@@ -21,9 +21,9 @@ import {
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
-  actionsUseProfile,
+  countUsage,
   defaultProfileIdOf,
   findProfile,
   mapProfileError,
@@ -43,17 +43,12 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
     super();
   }
 
-  private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
+  private async readExecutor(orgId: string): Promise<OrgExecutor> {
+    return kyselyExecutorFor(orgId, await this.provider.openOrg(orgId));
   }
 
   async list(orgId: string): Promise<ExecutionProfileRecord[]> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.readExecutor(orgId, session);
+    const executor = await this.readExecutor(orgId);
     const rows = await executor
       .selectFrom('execution_profiles')
       .selectAll()
@@ -65,13 +60,11 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   }
 
   async findById(orgId: string, profileId: string): Promise<ExecutionProfileRecord | undefined> {
-    const session = await this.provider.openOrg(orgId);
-    return findProfile(this.readExecutor(orgId, session), orgId, profileId);
+    return findProfile(await this.readExecutor(orgId), orgId, profileId);
   }
 
   async findByName(orgId: string, name: string): Promise<ExecutionProfileRecord | undefined> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.readExecutor(orgId, session);
+    const executor = await this.readExecutor(orgId);
     const row = await executor
       .selectFrom('execution_profiles')
       .selectAll()
@@ -82,25 +75,31 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   }
 
   async insert(orgId: string, input: CreateExecutionProfileInput): Promise<ExecutionProfileRecord> {
-    const session = await this.provider.openOrg(orgId);
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const name = input.name.trim();
     try {
-      await this.writeExecutor(orgId, session)
-        .insertInto('execution_profiles')
-        .values({
-          org_id: orgId,
-          id,
-          name,
-          system: false,
-          normalized_name: normalizeProfileName(name),
-          isolation: 'host',
-          docker_image: null,
-          created_at: now,
-          updated_at: now,
-        })
-        .execute();
+      await this.transactions.runInTransaction(
+        orgId,
+        async () => {
+          await this.provider.openOrg(orgId);
+          await writeExecutorFor(orgId)
+            .insertInto('execution_profiles')
+            .values({
+              org_id: orgId,
+              id,
+              name,
+              system: false,
+              normalized_name: normalizeProfileName(name),
+              isolation: 'host',
+              docker_image: null,
+              created_at: now,
+              updated_at: now,
+            })
+            .execute();
+        },
+        'execution profile insert',
+      );
     } catch (err) {
       throw mapProfileError(err, name);
     }
@@ -120,31 +119,37 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
     profileId: string,
     input: UpdateExecutionProfileInput,
   ): Promise<ExecutionProfileRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const existing = await findProfile(executor, orgId, profileId);
-    if (!existing) {
-      throw new ExecutionProfileNotFoundException(profileId);
-    }
-    assertProfileUpdatable(existing, input);
-    const next = resolveProfileUpdate(existing, input);
-    try {
-      await executor
-        .updateTable('execution_profiles')
-        .set({
-          name: next.name,
-          normalized_name: normalizeProfileName(next.name),
-          isolation: next.isolation,
-          docker_image: next.dockerImage,
-          updated_at: new Date().toISOString(),
-        })
-        .where('org_id', '=', orgId)
-        .where('id', '=', profileId)
-        .execute();
-    } catch (err) {
-      throw mapProfileError(err, next.name);
-    }
-    return { ...existing, ...next, nodeIds: await nodeIdsOf(executor, orgId, profileId) };
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const existing = await findProfile(executor, orgId, profileId);
+        if (!existing) {
+          throw new ExecutionProfileNotFoundException(profileId);
+        }
+        assertProfileUpdatable(existing, input);
+        const next = resolveProfileUpdate(existing, input);
+        try {
+          await executor
+            .updateTable('execution_profiles')
+            .set({
+              name: next.name,
+              normalized_name: normalizeProfileName(next.name),
+              isolation: next.isolation,
+              docker_image: next.dockerImage,
+              updated_at: new Date().toISOString(),
+            })
+            .where('org_id', '=', orgId)
+            .where('id', '=', profileId)
+            .execute();
+        } catch (err) {
+          throw mapProfileError(err, next.name);
+        }
+        return { ...existing, ...next, nodeIds: await nodeIdsOf(executor, orgId, profileId) };
+      },
+      'execution profile update',
+    );
   }
 
   async setNodes(
@@ -152,40 +157,44 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
     profileId: string,
     nodeIds: string[],
   ): Promise<ExecutionProfileRecord> {
-    const session = await this.provider.openOrg(orgId);
-    await this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      const existing = await findProfile(executor, orgId, profileId);
-      if (!existing) {
-        throw new ExecutionProfileNotFoundException(profileId);
-      }
-      await validateNodes(executor, session, orgId, nodeIds);
-      const now = new Date().toISOString();
-      await executor
-        .deleteFrom('execution_profile_nodes')
-        .where('org_id', '=', orgId)
-        .where('profile_id', '=', profileId)
-        .execute();
-      if (nodeIds.length > 0) {
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const existing = await findProfile(executor, orgId, profileId);
+        if (!existing) {
+          throw new ExecutionProfileNotFoundException(profileId);
+        }
+        await validateNodes(executor, session, orgId, nodeIds);
+        const now = new Date().toISOString();
         await executor
-          .insertInto('execution_profile_nodes')
-          .values(
-            nodeIds.map((nodeId) => ({
-              org_id: orgId,
-              profile_id: profileId,
-              node_id: nodeId,
-              created_at: now,
-            })),
-          )
+          .deleteFrom('execution_profile_nodes')
+          .where('org_id', '=', orgId)
+          .where('profile_id', '=', profileId)
           .execute();
-      }
-      await executor
-        .updateTable('execution_profiles')
-        .set({ updated_at: now })
-        .where('org_id', '=', orgId)
-        .where('id', '=', profileId)
-        .execute();
-    });
+        if (nodeIds.length > 0) {
+          await executor
+            .insertInto('execution_profile_nodes')
+            .values(
+              nodeIds.map((nodeId) => ({
+                org_id: orgId,
+                profile_id: profileId,
+                node_id: nodeId,
+                created_at: now,
+              })),
+            )
+            .execute();
+        }
+        await executor
+          .updateTable('execution_profiles')
+          .set({ updated_at: now })
+          .where('org_id', '=', orgId)
+          .where('id', '=', profileId)
+          .execute();
+      },
+      'execution profile set nodes',
+    );
     const updated = await this.findById(orgId, profileId);
     if (updated === undefined) {
       throw new ExecutionProfileNotFoundException(profileId);
@@ -194,122 +203,137 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   }
 
   async removeNodeFromAll(orgId: string, nodeId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      const now = new Date().toISOString();
-      await executor
-        .updateTable('execution_profiles')
-        .set({ updated_at: now })
-        .where('org_id', '=', orgId)
-        .where('id', 'in', (eb) =>
-          eb
-            .selectFrom('execution_profile_nodes')
-            .select('profile_id')
-            .where('org_id', '=', orgId)
-            .where('node_id', '=', nodeId),
-        )
-        .execute();
-      await executor
-        .deleteFrom('execution_profile_nodes')
-        .where('org_id', '=', orgId)
-        .where('node_id', '=', nodeId)
-        .execute();
-    });
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const now = new Date().toISOString();
+        await executor
+          .updateTable('execution_profiles')
+          .set({ updated_at: now })
+          .where('org_id', '=', orgId)
+          .where('id', 'in', (eb) =>
+            eb
+              .selectFrom('execution_profile_nodes')
+              .select('profile_id')
+              .where('org_id', '=', orgId)
+              .where('node_id', '=', nodeId),
+          )
+          .execute();
+        await executor
+          .deleteFrom('execution_profile_nodes')
+          .where('org_id', '=', orgId)
+          .where('node_id', '=', nodeId)
+          .execute();
+      },
+      'execution profile remove node',
+    );
   }
 
   async getDefault(orgId: string): Promise<string | undefined> {
-    const session = await this.provider.openOrg(orgId);
-    return defaultProfileIdOf(this.readExecutor(orgId, session), orgId);
+    return defaultProfileIdOf(await this.readExecutor(orgId), orgId);
   }
 
   async setDefault(orgId: string, profileId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const profile = await findProfile(this.readExecutor(orgId, session), orgId, profileId);
-    if (!profile) {
-      throw new ExecutionProfileNotFoundException(profileId);
-    }
-    const now = new Date().toISOString();
-    await this.writeExecutor(orgId, session)
-      .insertInto('org_execution_settings')
-      .values({ org_id: orgId, default_profile_id: profileId, updated_at: now })
-      .onConflict((conflict) =>
-        conflict.column('org_id').doUpdateSet({
-          default_profile_id: profileId,
-          updated_at: now,
-        }),
-      )
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const profile = await findProfile(executor, orgId, profileId);
+        if (!profile) {
+          throw new ExecutionProfileNotFoundException(profileId);
+        }
+        const now = new Date().toISOString();
+        await executor
+          .insertInto('org_execution_settings')
+          .values({ org_id: orgId, default_profile_id: profileId, updated_at: now })
+          .onConflict((conflict) =>
+            conflict.column('org_id').doUpdateSet({
+              default_profile_id: profileId,
+              updated_at: now,
+            }),
+          )
+          .execute();
+      },
+      'execution profile set default',
+    );
   }
 
   async delete(orgId: string, profileId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const existing = await findProfile(executor, orgId, profileId);
-    if (!existing) {
-      throw new ExecutionProfileNotFoundException(profileId);
-    }
-    if (existing.system) {
-      throw new ExecutionProfileSystemException('cannot delete system profile');
-    }
-    await executor
-      .deleteFrom('execution_profiles')
-      .where('org_id', '=', orgId)
-      .where('id', '=', profileId)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const existing = await findProfile(executor, orgId, profileId);
+        if (!existing) {
+          throw new ExecutionProfileNotFoundException(profileId);
+        }
+        if (existing.system) {
+          throw new ExecutionProfileSystemException('cannot delete system profile');
+        }
+        await executor
+          .deleteFrom('execution_profiles')
+          .where('org_id', '=', orgId)
+          .where('id', '=', profileId)
+          .execute();
+      },
+      'execution profile delete',
+    );
   }
 
   async ensureLocalDefault(orgId: string, relayNodeId: string): Promise<ExecutionProfileRecord> {
-    const session = await this.provider.openOrg(orgId);
     const now = new Date().toISOString();
-    await this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      await executor
-        .insertInto('execution_profiles')
-        .values({
-          org_id: orgId,
-          id: LOCAL_EXECUTION_PROFILE_ID,
-          name: LOCAL_EXECUTION_PROFILE_NAME,
-          system: true,
-          normalized_name: normalizeProfileName(LOCAL_EXECUTION_PROFILE_NAME),
-          isolation: 'host',
-          docker_image: null,
-          created_at: now,
-          updated_at: now,
-        })
-        .onConflict((conflict) => conflict.doNothing())
-        .execute();
-      await executor
-        .insertInto('execution_profile_nodes')
-        .values({
-          org_id: orgId,
-          profile_id: LOCAL_EXECUTION_PROFILE_ID,
-          node_id: relayNodeId,
-          created_at: now,
-        })
-        .onConflict((conflict) => conflict.doNothing())
-        .execute();
-      await executor
-        .insertInto('org_execution_settings')
-        .values({
-          org_id: orgId,
-          default_profile_id: LOCAL_EXECUTION_PROFILE_ID,
-          updated_at: now,
-        })
-        .onConflict((conflict) =>
-          conflict.column('org_id').doUpdateSet({
-            default_profile_id: sql`coalesce(org_execution_settings.default_profile_id, excluded.default_profile_id)`,
-            updated_at: sql`case when org_execution_settings.default_profile_id is null then excluded.updated_at else org_execution_settings.updated_at end`,
-          }),
-        )
-        .execute();
-    });
-    const sessionAfter = await this.provider.openOrg(orgId);
-    const profile = await findProfile(
-      this.readExecutor(orgId, sessionAfter),
+    await this.transactions.runInTransaction(
       orgId,
-      LOCAL_EXECUTION_PROFILE_ID,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await executor
+          .insertInto('execution_profiles')
+          .values({
+            org_id: orgId,
+            id: LOCAL_EXECUTION_PROFILE_ID,
+            name: LOCAL_EXECUTION_PROFILE_NAME,
+            system: true,
+            normalized_name: normalizeProfileName(LOCAL_EXECUTION_PROFILE_NAME),
+            isolation: 'host',
+            docker_image: null,
+            created_at: now,
+            updated_at: now,
+          })
+          .onConflict((conflict) => conflict.doNothing())
+          .execute();
+        await executor
+          .insertInto('execution_profile_nodes')
+          .values({
+            org_id: orgId,
+            profile_id: LOCAL_EXECUTION_PROFILE_ID,
+            node_id: relayNodeId,
+            created_at: now,
+          })
+          .onConflict((conflict) => conflict.doNothing())
+          .execute();
+        await executor
+          .insertInto('org_execution_settings')
+          .values({
+            org_id: orgId,
+            default_profile_id: LOCAL_EXECUTION_PROFILE_ID,
+            updated_at: now,
+          })
+          .onConflict((conflict) =>
+            conflict.column('org_id').doUpdateSet({
+              default_profile_id: sql`coalesce(org_execution_settings.default_profile_id, excluded.default_profile_id)`,
+              updated_at: sql`case when org_execution_settings.default_profile_id is null then excluded.updated_at else org_execution_settings.updated_at end`,
+            }),
+          )
+          .execute();
+      },
+      'execution profile ensure local',
     );
+    const profile = await this.findById(orgId, LOCAL_EXECUTION_PROFILE_ID);
     if (profile === undefined) {
       throw new ExecutionProfileNotFoundException(LOCAL_EXECUTION_PROFILE_ID);
     }
@@ -317,26 +341,6 @@ export class ExecutionProfileAdapter extends ExecutionProfilePort {
   }
 
   async countUsage(orgId: string, profileId: string): Promise<ProfileUsage> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.readExecutor(orgId, session);
-    const defaultProfileId = await defaultProfileIdOf(executor, orgId);
-    const agents = await sql<{ count: number | string }>`
-      SELECT count(*) AS count FROM agents
-      WHERE org_id = ${orgId} AND execution_profile_id = ${profileId}
-    `.execute(executor);
-    const rules = await sql<{ actions: string }>`
-      SELECT actions FROM board_rules WHERE org_id = ${orgId}
-    `.execute(executor);
-    let boardRules = 0;
-    for (const row of rules.rows) {
-      if (actionsUseProfile(row.actions, profileId)) {
-        boardRules += 1;
-      }
-    }
-    return {
-      orgDefault: defaultProfileId === profileId,
-      agents: Number(agents.rows[0]?.count ?? 0),
-      boardRules,
-    };
+    return countUsage(await this.readExecutor(orgId), orgId, profileId);
   }
 }

@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { invalidateOrgSqliteCache, openOrgSqlite } from './org-sqlite-session.ts';
 import { TicketKeyStoreAdapter } from './ticket-key.adapter.ts';
 
@@ -42,7 +48,14 @@ function readRow(orgId: string): TicketKeyRow | null {
   );
 }
 
+function createKeys(): TicketKeyStoreAdapter {
+  const provider = new SqlitePersistenceProvider(layout);
+  bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+  return new TicketKeyStoreAdapter(provider);
+}
+
 afterEach(() => {
+  unbindOrgTransactions();
   if (home) {
     invalidateOrgSqliteCache(layout, ORG_1);
     invalidateOrgSqliteCache(layout, ORG_2);
@@ -54,7 +67,7 @@ afterEach(() => {
 describe('TicketKeyStoreAdapter', () => {
   test('ensure mints one key per org and get reads the persisted row', async () => {
     layout = createLayout();
-    const keys = new TicketKeyStoreAdapter(new SqlitePersistenceProvider(layout));
+    const keys = createKeys();
 
     expect(await keys.get(ORG_1)).toBeNull();
     const before = Date.now();
@@ -77,7 +90,7 @@ describe('TicketKeyStoreAdapter', () => {
 
   test('rotate replaces the key, keeps createdAt and records rotatedAt', async () => {
     layout = createLayout();
-    const keys = new TicketKeyStoreAdapter(new SqlitePersistenceProvider(layout));
+    const keys = createKeys();
     const originalKey = await keys.ensure(ORG_1);
     const originalRow = readRow(ORG_1);
 
@@ -102,7 +115,7 @@ describe('TicketKeyStoreAdapter', () => {
 
   test('keys are scoped per org', async () => {
     layout = createLayout();
-    const keys = new TicketKeyStoreAdapter(new SqlitePersistenceProvider(layout));
+    const keys = createKeys();
 
     const first = await keys.ensure(ORG_1);
     const second = await keys.ensure(ORG_2);

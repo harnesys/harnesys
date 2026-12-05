@@ -11,6 +11,7 @@ import type {
   AgentOwnerLink,
 } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ActorsTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { writeExecutorFor } from './org-executor.ts';
@@ -26,10 +27,6 @@ export class ActorDirectoryAdapter extends ActorDirectoryPort {
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   async findById(orgId: string, actorId: string): Promise<ActorRecord | null> {
@@ -177,46 +174,51 @@ export class ActorDirectoryAdapter extends ActorDirectoryPort {
   }
 
   async create(input: ActorSyncInput): Promise<ActorRecord> {
-    const session = await this.provider.openOrg(input.orgId);
-    const executor = this.writeExecutor(input.orgId, session);
-    const now = new Date().toISOString();
-    const inserted = await executor
-      .insertInto('actors')
-      .values({
-        id: crypto.randomUUID(),
-        org_id: input.orgId,
-        kind: input.kind,
-        ref_id: input.refId,
-        display_name: input.displayName,
-        handle: input.handle,
-        avatar: input.avatar,
-        color: input.color,
-        status: input.status,
-        listed: input.listed ? 1 : 0,
-        created_at: now,
-        updated_at: now,
-      })
-      .onConflict((conflict) => conflict.columns(['org_id', 'kind', 'ref_id']).doNothing())
-      .returningAll()
-      .executeTakeFirst();
-    if (inserted !== undefined) {
-      return toActorRecord(inserted);
-    }
-    const existing = await executor
-      .selectFrom('actors')
-      .selectAll()
-      .where('org_id', '=', input.orgId)
-      .where('kind', '=', input.kind)
-      .where('ref_id', '=', input.refId)
-      .executeTakeFirst();
-    if (existing === undefined) {
-      throw new Error(`actor ${input.kind}:${input.refId} was not stored`);
-    }
-    return toActorRecord(existing);
+    return await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        const executor = writeExecutorFor(input.orgId);
+        const now = new Date().toISOString();
+        const inserted = await executor
+          .insertInto('actors')
+          .values({
+            id: crypto.randomUUID(),
+            org_id: input.orgId,
+            kind: input.kind,
+            ref_id: input.refId,
+            display_name: input.displayName,
+            handle: input.handle,
+            avatar: input.avatar,
+            color: input.color,
+            status: input.status,
+            listed: input.listed ? 1 : 0,
+            created_at: now,
+            updated_at: now,
+          })
+          .onConflict((conflict) => conflict.columns(['org_id', 'kind', 'ref_id']).doNothing())
+          .returningAll()
+          .executeTakeFirst();
+        if (inserted !== undefined) {
+          return toActorRecord(inserted);
+        }
+        const existing = await executor
+          .selectFrom('actors')
+          .selectAll()
+          .where('org_id', '=', input.orgId)
+          .where('kind', '=', input.kind)
+          .where('ref_id', '=', input.refId)
+          .executeTakeFirst();
+        if (existing === undefined) {
+          throw new Error(`actor ${input.kind}:${input.refId} was not stored`);
+        }
+        return toActorRecord(existing);
+      },
+      'actor create',
+    );
   }
 
   async update(orgId: string, actorId: string, patch: ActorPatch): Promise<ActorRecord | null> {
-    const session = await this.provider.openOrg(orgId);
     const set: Partial<ActorsTable> = { updated_at: new Date().toISOString() };
     if (patch.displayName !== undefined) {
       set.display_name = patch.displayName;
@@ -236,14 +238,21 @@ export class ActorDirectoryAdapter extends ActorDirectoryPort {
     if (patch.listed !== undefined) {
       set.listed = patch.listed ? 1 : 0;
     }
-    const row = await this.writeExecutor(orgId, session)
-      .updateTable('actors')
-      .set(set)
-      .where('org_id', '=', orgId)
-      .where('id', '=', actorId)
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? null : toActorRecord(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('actors')
+          .set(set)
+          .where('org_id', '=', orgId)
+          .where('id', '=', actorId)
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? null : toActorRecord(row);
+      },
+      'actor update',
+    );
   }
 }
 

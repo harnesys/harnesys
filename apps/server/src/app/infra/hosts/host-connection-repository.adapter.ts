@@ -23,6 +23,7 @@ import {
   type InsertHostConnectionInput,
   type UpdateHostConnectionPatch,
 } from '../../domain/host/host-connection-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
@@ -89,43 +90,49 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
   }
 
   async insert(orgId: string, input: InsertHostConnectionInput): Promise<HostConnectionRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const writer = this.writer(orgId, session);
-    const clash = await writer
-      .selectFrom('host_connections')
-      .select('id')
-      .where('org_id', '=', orgId)
-      .where('name', '=', input.name)
-      .executeTakeFirst();
-    if (clash !== undefined) {
-      throw new HostNameTakenException(input.name);
-    }
-    try {
-      await writer
-        .insertInto('host_connections')
-        .values({
-          id: input.id,
-          org_id: orgId,
-          name: input.name,
-          description: input.description,
-          transport: input.transport.kind,
-          config_json: JSON.stringify(input.transport),
-          host_keys_json: JSON.stringify(input.hostKeys),
-          node_id: input.nodeId,
-          fleet_json: null,
-          facts_json: null,
-          status_json: JSON.stringify(DEFAULT_STATUS),
-          created_at: input.createdAt,
-          updated_at: input.updatedAt,
-        })
-        .execute();
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw new HostNameTakenException(input.name);
-      }
-      throw error;
-    }
-    return this.readRequired(writer, orgId, input.id);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const writer = writeExecutorFor(orgId);
+        const clash = await writer
+          .selectFrom('host_connections')
+          .select('id')
+          .where('org_id', '=', orgId)
+          .where('name', '=', input.name)
+          .executeTakeFirst();
+        if (clash !== undefined) {
+          throw new HostNameTakenException(input.name);
+        }
+        try {
+          await writer
+            .insertInto('host_connections')
+            .values({
+              id: input.id,
+              org_id: orgId,
+              name: input.name,
+              description: input.description,
+              transport: input.transport.kind,
+              config_json: JSON.stringify(input.transport),
+              host_keys_json: JSON.stringify(input.hostKeys),
+              node_id: input.nodeId,
+              fleet_json: null,
+              facts_json: null,
+              status_json: JSON.stringify(DEFAULT_STATUS),
+              created_at: input.createdAt,
+              updated_at: input.updatedAt,
+            })
+            .execute();
+        } catch (error) {
+          if (isUniqueViolation(error)) {
+            throw new HostNameTakenException(input.name);
+          }
+          throw error;
+        }
+        return this.readRequired(writer, orgId, input.id);
+      },
+      'host connection insert',
+    );
   }
 
   async update(
@@ -133,8 +140,22 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
     connectionId: string,
     patch: UpdateHostConnectionPatch,
   ): Promise<HostConnectionRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const writer = this.writer(orgId, session);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await this.updateWithin(writeExecutorFor(orgId), orgId, connectionId, patch);
+      },
+      'host connection update',
+    );
+  }
+
+  private async updateWithin(
+    writer: OrgExecutor,
+    orgId: string,
+    connectionId: string,
+    patch: UpdateHostConnectionPatch,
+  ): Promise<HostConnectionRecord> {
     const existing = await this.readRequired(writer, orgId, connectionId);
     if (patch.name !== undefined && patch.name !== existing.name) {
       const clash = await writer
@@ -180,12 +201,18 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
   }
 
   async remove(orgId: string, connectionId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .deleteFrom('host_connections')
-      .where('org_id', '=', orgId)
-      .where('id', '=', connectionId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('host_connections')
+          .where('org_id', '=', orgId)
+          .where('id', '=', connectionId)
+          .execute();
+      },
+      'host connection remove',
+    );
   }
 
   async setNodeId(orgId: string, connectionId: string, nodeId: string | null): Promise<void> {
@@ -225,17 +252,23 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
     connectionId: string,
     columns: Partial<HostConnectionsTable>,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writer(orgId, session)
-      .updateTable('host_connections')
-      .set({ ...columns, updated_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('id', '=', connectionId)
-      .returning('id')
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new HostNotFoundException(connectionId);
-    }
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('host_connections')
+          .set({ ...columns, updated_at: new Date().toISOString() })
+          .where('org_id', '=', orgId)
+          .where('id', '=', connectionId)
+          .returning('id')
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new HostNotFoundException(connectionId);
+        }
+      },
+      'host connection columns set',
+    );
   }
 
   private async readRequired(
@@ -257,10 +290,6 @@ export class HostConnectionRepositoryAdapter extends HostConnectionRepositoryPor
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   private toRecord(row: HostConnectionsTable): HostConnectionRecord {

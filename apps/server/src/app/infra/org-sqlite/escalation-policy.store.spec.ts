@@ -6,8 +6,13 @@ import { Logger } from '@harnesys/brix';
 import { EscalationPolicyService } from '../../application/escalation/escalation-policy.service.ts';
 import type { DepartmentPatch, DepartmentRecord } from '../../domain/department/department.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { type PersistenceHarness, sqliteHarness } from '../persistence/org-persistence.fixture.ts';
-import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { EscalationPolicyStore } from './escalation-policy.store.ts';
 
 const NOW = '2026-12-03T12:00:00.000Z';
@@ -50,7 +55,8 @@ beforeAll(async () => {
   harness = sqliteHarness(mkdtempSync(join(tmpdir(), 'harnesys-escalation-policy-')));
   orgId = harness.orgId('escalation-policy');
   await harness.provider.openOrg(orgId);
-  const transactions = directTransactions();
+  const transactions = new OrgTransactionStore(harness.provider, new RecordingLogger());
+  bindOrgTransactions(transactions);
   const store = new EscalationPolicyStore(harness.provider, transactions);
   service = new EscalationPolicyService(
     store,
@@ -61,6 +67,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  unbindOrgTransactions();
   await harness.close();
 });
 

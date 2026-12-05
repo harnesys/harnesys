@@ -1,8 +1,9 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import type { Attachment } from 'harnesys';
 import { type Kysely, sql, type Transaction } from 'kysely';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
-import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
@@ -33,10 +34,6 @@ export interface AppendPeopleMessageResult {
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
-function writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-  return writeExecutorFor(orgId, session);
-}
-
 async function nextThreadSeq(
   executor: OrgExecutor,
   orgId: string,
@@ -60,22 +57,39 @@ export async function appendPeopleMessage(
   orgId: string,
   input: AppendPeopleMessageInput,
 ): Promise<AppendPeopleMessageResult> {
-  const session = await persistence.openOrg(orgId);
-  const executor = writeExecutor(orgId, session);
-  if (input.clientEventId) {
-    const existing = await executor
-      .selectFrom('run_events')
-      .select('thread_seq')
-      .where('org_id', '=', orgId)
-      .where('thread_id', '=', input.threadId)
-      .where('client_event_id', '=', input.clientEventId)
-      .where('conversational', '=', 1)
-      .executeTakeFirst();
-    if (existing !== undefined) {
-      return { threadSeq: existing.thread_seq, duplicate: true };
-    }
-  }
-  const threadSeq = await nextThreadSeq(executor, orgId, input.threadId);
+  return await orgTransactions().runInTransaction(
+    orgId,
+    async () => {
+      await persistence.openOrg(orgId);
+      const executor = writeExecutorFor(orgId);
+      if (input.clientEventId) {
+        const existing = await executor
+          .selectFrom('run_events')
+          .select('thread_seq')
+          .where('org_id', '=', orgId)
+          .where('thread_id', '=', input.threadId)
+          .where('client_event_id', '=', input.clientEventId)
+          .where('conversational', '=', 1)
+          .executeTakeFirst();
+        if (existing !== undefined) {
+          return { threadSeq: existing.thread_seq, duplicate: true };
+        }
+      }
+      const threadSeq = await nextThreadSeq(executor, orgId, input.threadId);
+      await insertPeopleEvent(executor, orgId, input, threadSeq);
+      await bumpThreadConversationCount(executor, orgId, input.threadId, 1);
+      return { threadSeq, duplicate: false };
+    },
+    'transcript append',
+  );
+}
+
+async function insertPeopleEvent(
+  executor: OrgExecutor,
+  orgId: string,
+  input: AppendPeopleMessageInput,
+  threadSeq: number,
+): Promise<void> {
   const event = {
     type: 'user',
     text: input.text,
@@ -105,8 +119,6 @@ export async function appendPeopleMessage(
       conversational: 1,
     })
     .execute();
-  await bumpThreadConversationCount(executor, orgId, input.threadId, 1);
-  return { threadSeq, duplicate: false };
 }
 
 export interface ConversationalEventRow {

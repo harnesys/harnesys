@@ -8,6 +8,7 @@ import {
   NODE_COMMANDS_TTL_SEC,
 } from '../../domain/fleet/work-claim.constants.ts';
 import { isQueueableCommand, type WorkerCommand } from '../../domain/fleet/worker-command.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
@@ -36,125 +37,157 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
     this.log = logger.child('node-commands');
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
-
   async enqueue(orgId: string, nodeId: string, command: WorkerCommand): Promise<void> {
     if (!isQueueableCommand(command)) {
       return;
     }
     const json = JSON.stringify(command);
     assertNoPlaintextSecrets(json);
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    await this.pruneExpired(orgId, session, executor, nodeId);
-    await this.enforceLimit(orgId, session, executor, nodeId);
-    const values = {
-      org_id: orgId,
-      id: randomUUID(),
-      node_id: nodeId,
-      command_json: json,
-      created_at: new Date().toISOString(),
-      status: 'pending',
-      claimed_at: null,
-      claimed_by: null,
-    };
-    if (session.dialect === 'postgres') {
-      await executor.insertInto('node_commands').values(values).execute();
-      return;
-    }
-    await sql`INSERT INTO node_commands (
-      id, node_id, command_json, created_at, status, claimed_at, claimed_by
-    ) VALUES (
-      ${values.id}, ${values.node_id}, ${values.command_json}, ${values.created_at},
-      ${values.status}, NULL, NULL
-    )`.execute(executor);
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await this.pruneExpired(orgId, session, executor, nodeId);
+        await this.enforceLimit(orgId, session, executor, nodeId);
+        const values = {
+          org_id: orgId,
+          id: randomUUID(),
+          node_id: nodeId,
+          command_json: json,
+          created_at: new Date().toISOString(),
+          status: 'pending',
+          claimed_at: null,
+          claimed_by: null,
+        };
+        if (session.dialect === 'postgres') {
+          await executor.insertInto('node_commands').values(values).execute();
+          return;
+        }
+        await sql`INSERT INTO node_commands (
+          id, node_id, command_json, created_at, status, claimed_at, claimed_by
+        ) VALUES (
+          ${values.id}, ${values.node_id}, ${values.command_json}, ${values.created_at},
+          ${values.status}, NULL, NULL
+        )`.execute(executor);
+      },
+      'node command enqueue',
+    );
   }
 
   async list(
     orgId: string,
     nodeId: string,
   ): Promise<Array<{ id: string; command: WorkerCommand }>> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    await this.pruneExpired(orgId, session, executor, nodeId);
-    await this.reclaimStaleClaims(orgId, session, executor, nodeId);
-    const base = executor
-      .selectFrom('node_commands')
-      .select(COMMAND_COLUMNS)
-      .where('node_id', '=', nodeId)
-      .where('status', '=', 'pending');
-    const query = scopeByOrg(base, session, orgId);
-    const rows = await query.orderBy('created_at').execute();
-    const out: Array<{ id: string; command: WorkerCommand }> = [];
-    for (const row of rows) {
-      const command = parseCommand(row.command_json);
-      if (!command) {
-        await this.remove(orgId, row.id);
-        continue;
-      }
-      out.push({ id: row.id, command });
-    }
-    return out;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await this.pruneExpired(orgId, session, executor, nodeId);
+        await this.reclaimStaleClaims(orgId, session, executor, nodeId);
+        const base = executor
+          .selectFrom('node_commands')
+          .select(COMMAND_COLUMNS)
+          .where('node_id', '=', nodeId)
+          .where('status', '=', 'pending');
+        const query = scopeByOrg(base, session, orgId);
+        const rows = await query.orderBy('created_at').execute();
+        const out: Array<{ id: string; command: WorkerCommand }> = [];
+        for (const row of rows) {
+          const command = parseCommand(row.command_json);
+          if (!command) {
+            await this.remove(orgId, row.id);
+            continue;
+          }
+          out.push({ id: row.id, command });
+        }
+        return out;
+      },
+      'node command list',
+    );
   }
 
   async claim(orgId: string, nodeId: string, id: string): Promise<WorkerCommand | null> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .updateTable('node_commands')
-      .set({
-        status: 'claimed',
-        claimed_at: new Date().toISOString(),
-        claimed_by: nodeId,
-      })
-      .where('id', '=', id)
-      .where('node_id', '=', nodeId)
-      .where('status', '=', 'pending');
-    const query = scopeByOrg(base, session, orgId);
-    const row = await query.returning(COMMAND_COLUMNS).executeTakeFirst();
-    if (row === undefined) {
-      return null;
-    }
-    const command = parseCommand(row.command_json);
-    if (!command) {
-      await this.remove(orgId, row.id);
-      return null;
-    }
-    return command;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .updateTable('node_commands')
+          .set({
+            status: 'claimed',
+            claimed_at: new Date().toISOString(),
+            claimed_by: nodeId,
+          })
+          .where('id', '=', id)
+          .where('node_id', '=', nodeId)
+          .where('status', '=', 'pending');
+        const query = scopeByOrg(base, session, orgId);
+        const row = await query.returning(COMMAND_COLUMNS).executeTakeFirst();
+        if (row === undefined) {
+          return null;
+        }
+        const command = parseCommand(row.command_json);
+        if (!command) {
+          await this.remove(orgId, row.id);
+          return null;
+        }
+        return command;
+      },
+      'node command claim',
+    );
   }
 
   async complete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .updateTable('node_commands')
-      .set({ status: 'done' })
-      .where('id', '=', id)
-      .where('status', '=', 'claimed');
-    const query = scopeByOrg(base, session, orgId);
-    await query.execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .updateTable('node_commands')
+          .set({ status: 'done' })
+          .where('id', '=', id)
+          .where('status', '=', 'claimed');
+        const query = scopeByOrg(base, session, orgId);
+        await query.execute();
+      },
+      'node command complete',
+    );
   }
 
   async release(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .updateTable('node_commands')
-      .set({ status: 'pending', claimed_at: null, claimed_by: null })
-      .where('id', '=', id)
-      .where('status', '=', 'claimed');
-    const query = scopeByOrg(base, session, orgId);
-    await query.execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .updateTable('node_commands')
+          .set({ status: 'pending', claimed_at: null, claimed_by: null })
+          .where('id', '=', id)
+          .where('status', '=', 'claimed');
+        const query = scopeByOrg(base, session, orgId);
+        await query.execute();
+      },
+      'node command release',
+    );
   }
 
   async remove(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor.deleteFrom('node_commands').where('id', '=', id);
-    const query = scopeByOrg(base, session, orgId);
-    await query.execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor.deleteFrom('node_commands').where('id', '=', id);
+        const query = scopeByOrg(base, session, orgId);
+        await query.execute();
+      },
+      'node command remove',
+    );
   }
 
   async removeByRunPlace(
@@ -163,28 +196,34 @@ export class NodeCommandQueueAdapter extends NodeCommandQueuePort {
     runId: string,
     maxLeaseEpoch?: number,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .selectFrom('node_commands')
-      .select(COMMAND_COLUMNS)
-      .where('node_id', '=', nodeId);
-    const rows = await scopeByOrg(base, session, orgId).execute();
-    const ids = rows.flatMap((row) => {
-      const command = parseCommand(row.command_json);
-      if (command?.type !== 'RUN_PLACE' || command.envelope.runId !== runId) {
-        return [];
-      }
-      if (maxLeaseEpoch !== undefined && command.envelope.leaseEpoch > maxLeaseEpoch) {
-        return [];
-      }
-      return [row.id];
-    });
-    if (ids.length === 0) {
-      return;
-    }
-    const deleteBase = executor.deleteFrom('node_commands').where('id', 'in', ids);
-    await scopeByOrg(deleteBase, session, orgId).execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .selectFrom('node_commands')
+          .select(COMMAND_COLUMNS)
+          .where('node_id', '=', nodeId);
+        const rows = await scopeByOrg(base, session, orgId).execute();
+        const ids = rows.flatMap((row) => {
+          const command = parseCommand(row.command_json);
+          if (command?.type !== 'RUN_PLACE' || command.envelope.runId !== runId) {
+            return [];
+          }
+          if (maxLeaseEpoch !== undefined && command.envelope.leaseEpoch > maxLeaseEpoch) {
+            return [];
+          }
+          return [row.id];
+        });
+        if (ids.length === 0) {
+          return;
+        }
+        const deleteBase = executor.deleteFrom('node_commands').where('id', 'in', ids);
+        await scopeByOrg(deleteBase, session, orgId).execute();
+      },
+      'node command remove by run',
+    );
   }
 
   async drain(

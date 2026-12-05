@@ -1,6 +1,10 @@
 import { Database } from 'bun:sqlite';
 import { eq } from 'drizzle-orm';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import type { ThreadInsert } from '../../domain/thread/thread.ts';
 import { sourceMaterializations } from '../org-sqlite/org.schema.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
@@ -24,7 +28,9 @@ import {
   threadPlansTable,
   threadsTable,
 } from '../org-sqlite/schema/index.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
 import { AGENT_A, ISSUE_ID, ORG_1, ORG_2 } from './thread-repository.fixture.constants.ts';
 import {
@@ -94,6 +100,7 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
   ensureOrgDb(layout, ORG_1);
   ensureOrgDb(layout, ORG_2);
   const provider = new SqlitePersistenceProvider(layout);
+  bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
   const adapter = new ThreadRepositoryAdapter(provider);
   const db = (orgId = ORG_1): OrgSqliteDb => openOrgSqlite(layout, orgId).db;
 
@@ -331,6 +338,7 @@ export function createThreadRepoHarness(home: string): ThreadRepoHarness {
         .run();
     },
     dispose: () => {
+      unbindOrgTransactions();
       invalidateOrgSqliteCache(layout, ORG_1);
       invalidateOrgSqliteCache(layout, ORG_2);
     },

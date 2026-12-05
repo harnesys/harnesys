@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { MemoryScopeId } from 'harnesys';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../../domain/persistence/transaction-context.ts';
 import type { SqliteOrgSession } from '../../persistence/persistence-provider.ts';
 import { sessionProvider } from '../../persistence/sqlite/persistence-session.fixture.ts';
 import {
@@ -36,11 +40,13 @@ describe('OrgPinPort', () => {
 
   beforeEach(async () => {
     harness = await createOrgTransactionHarness([SCOPE.orgId, 'org-2']);
+    bindOrgTransactions(harness.store);
     session = harness.sessionOf(SCOPE.orgId);
     port = new OrgPinPort(sessionProvider(harness.sessions));
   });
 
   afterEach(() => {
+    unbindOrgTransactions();
     harness.dispose();
   });
 

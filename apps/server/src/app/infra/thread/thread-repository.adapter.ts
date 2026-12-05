@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { WorkspaceRef } from '@harnesys/contracts';
 import { type Kysely, type Transaction } from 'kysely';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import type {
   ThreadActiveRun,
@@ -15,13 +16,13 @@ import { type OrgSession, PersistenceProvider } from '../persistence/persistence
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { sourceRootsOf } from '../persistence/source-roots.query.ts';
 import { projectLegacyRunDirectory } from './legacy-workspace-ref.ts';
-import { ACTIVE_RUN_STATUSES, toActiveRun } from './thread-active-run.mapping.ts';
 import { mapThreadConstraintError } from './thread-constraint-error.ts';
 import { lockThreadRowsForDeletion } from './thread-deletion-lock.query.ts';
 import { findLatestChatWithAgentRow, findThreadByDmKeyRow } from './thread-lookup.queries.ts';
 import { threadPatchUpdates } from './thread-patch-updates.ts';
 import { toThread } from './thread-row-mapping.ts';
 import { threadHasRunsRow } from './thread-run-existence.query.ts';
+import { findActiveRun, listActiveRuns, threadIdsWithRuns } from './thread-run-lookup.query.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -35,8 +36,19 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     return kyselyExecutorFor(orgId, session);
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
+  private async write<T>(
+    orgId: string,
+    label: string,
+    work: (executor: OrgExecutor) => Promise<T>,
+  ): Promise<T> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await work(writeExecutorFor(orgId));
+      },
+      label,
+    );
   }
 
   async findByDmKey(orgId: string, dmKey: string): Promise<ThreadRecord | undefined> {
@@ -92,8 +104,12 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   }
 
   async insert(rec: ThreadInsert): Promise<ThreadRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const executor = this.writeExecutor(rec.orgId, session);
+    return await this.write(rec.orgId, 'thread insert', (executor) =>
+      this.insertWithin(executor, rec),
+    );
+  }
+
+  private async insertWithin(executor: OrgExecutor, rec: ThreadInsert): Promise<ThreadRecord> {
     try {
       const sourceRoots = await sourceRootsOf(executor, rec.orgId);
       const workspaceRef = rec.workspaceRef ?? null;
@@ -136,8 +152,17 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   }
 
   async patch(orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
+    return await this.write(orgId, 'thread patch', (executor) =>
+      this.patchWithin(executor, orgId, id, patch),
+    );
+  }
+
+  private async patchWithin(
+    executor: OrgExecutor,
+    orgId: string,
+    id: string,
+    patch: ThreadPatch,
+  ): Promise<ThreadRecord> {
     const sourceRoots = await sourceRootsOf(executor, orgId);
     const row = await executor
       .updateTable('threads')
@@ -157,8 +182,17 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     id: string,
     workspaceRef: WorkspaceRef | null,
   ): Promise<ThreadRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
+    return await this.write(orgId, 'thread workspace ref set', (executor) =>
+      this.setWorkspaceRefWithin(executor, orgId, id, workspaceRef),
+    );
+  }
+
+  private async setWorkspaceRefWithin(
+    executor: OrgExecutor,
+    orgId: string,
+    id: string,
+    workspaceRef: WorkspaceRef | null,
+  ): Promise<ThreadRecord> {
     const sourceRoots = await sourceRootsOf(executor, orgId);
     const legacy = projectLegacyRunDirectory(workspaceRef, sourceRoots);
     const row = await executor
@@ -182,63 +216,59 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   }
 
   async touch(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .updateTable('threads')
-      .set({ updated_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await this.write(orgId, 'thread touch', (executor) =>
+      executor
+        .updateTable('threads')
+        .set({ updated_at: new Date().toISOString() })
+        .where('org_id', '=', orgId)
+        .where('id', '=', id)
+        .execute(),
+    );
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('threads')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await this.write(orgId, 'thread delete', (executor) =>
+      executor.deleteFrom('threads').where('org_id', '=', orgId).where('id', '=', id).execute(),
+    );
   }
 
   override async deleteMany(orgId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) {
       return;
     }
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('threads')
-      .where('org_id', '=', orgId)
-      .where('id', 'in', ids)
-      .execute();
+    await this.write(orgId, 'thread delete many', (executor) =>
+      executor.deleteFrom('threads').where('org_id', '=', orgId).where('id', 'in', ids).execute(),
+    );
   }
 
   async deleteByAgent(orgId: string, agentId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('threads')
-      .where('org_id', '=', orgId)
-      .where('kind', '!=', 'group')
-      .where('id', 'in', (eb) =>
-        eb
-          .selectFrom('thread_members')
-          .innerJoin('actors', (join) =>
-            join
-              .onRef('actors.id', '=', 'thread_members.actor_id')
-              .onRef('actors.org_id', '=', 'thread_members.org_id'),
-          )
-          .innerJoin('threads as memberThread', (join) =>
-            join
-              .onRef('memberThread.id', '=', 'thread_members.thread_id')
-              .onRef('memberThread.org_id', '=', 'thread_members.org_id'),
-          )
-          .select('thread_members.thread_id')
-          .where('thread_members.org_id', '=', orgId)
-          .where('actors.kind', '=', 'agent')
-          .where('actors.ref_id', '=', agentId)
-          .where('memberThread.org_id', '=', orgId)
-          .where('memberThread.kind', '!=', 'group'),
-      )
-      .execute();
+    await this.write(orgId, 'thread delete by agent', (executor) =>
+      executor
+        .deleteFrom('threads')
+        .where('org_id', '=', orgId)
+        .where('kind', '!=', 'group')
+        .where('id', 'in', (eb) =>
+          eb
+            .selectFrom('thread_members')
+            .innerJoin('actors', (join) =>
+              join
+                .onRef('actors.id', '=', 'thread_members.actor_id')
+                .onRef('actors.org_id', '=', 'thread_members.org_id'),
+            )
+            .innerJoin('threads as memberThread', (join) =>
+              join
+                .onRef('memberThread.id', '=', 'thread_members.thread_id')
+                .onRef('memberThread.org_id', '=', 'thread_members.org_id'),
+            )
+            .select('thread_members.thread_id')
+            .where('thread_members.org_id', '=', orgId)
+            .where('actors.kind', '=', 'agent')
+            .where('actors.ref_id', '=', agentId)
+            .where('memberThread.org_id', '=', orgId)
+            .where('memberThread.kind', '!=', 'group'),
+        )
+        .execute(),
+    );
   }
 
   async listByIssue(orgId: string, issueId: string): Promise<ThreadRecord[]> {
@@ -287,17 +317,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
 
   async threadIdsWithRuns(orgId: string): Promise<Set<string>> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
-      .selectFrom('runs')
-      .innerJoin('threads', (join) =>
-        join.onRef('threads.id', '=', 'runs.thread_id').onRef('threads.org_id', '=', 'runs.org_id'),
-      )
-      .select('runs.thread_id')
-      .distinct()
-      .where('threads.org_id', '=', orgId)
-      .where('runs.org_id', '=', orgId)
-      .execute();
-    return new Set(rows.map((row) => row.thread_id));
+    return threadIdsWithRuns(this.readExecutor(orgId, session), orgId);
   }
 
   async threadHasRuns(orgId: string, threadId: string): Promise<boolean> {
@@ -311,40 +331,11 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
 
   async listActiveRuns(orgId: string): Promise<ThreadActiveRun[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
-      .selectFrom('runs')
-      .innerJoin('threads', (join) =>
-        join.onRef('threads.id', '=', 'runs.thread_id').onRef('threads.org_id', '=', 'runs.org_id'),
-      )
-      .selectAll('runs')
-      .where('threads.org_id', '=', orgId)
-      .where('runs.org_id', '=', orgId)
-      .where('runs.parent_run_id', 'is', null)
-      .where('runs.status', 'in', [...ACTIVE_RUN_STATUSES])
-      .orderBy('runs.created_at', 'desc')
-      .execute();
-    const runs = rows.map(toActiveRun);
-    return runs.filter(
-      (run, index, all) => all.findIndex((item) => item.threadId === run.threadId) === index,
-    );
+    return listActiveRuns(this.readExecutor(orgId, session), orgId);
   }
 
   async findActiveRun(orgId: string, threadId: string): Promise<ThreadActiveRun | undefined> {
     const session = await this.provider.openOrg(orgId);
-    const row = await this.readExecutor(orgId, session)
-      .selectFrom('runs')
-      .innerJoin('threads', (join) =>
-        join.onRef('threads.id', '=', 'runs.thread_id').onRef('threads.org_id', '=', 'runs.org_id'),
-      )
-      .selectAll('runs')
-      .where('threads.org_id', '=', orgId)
-      .where('runs.org_id', '=', orgId)
-      .where('runs.thread_id', '=', threadId)
-      .where('runs.parent_run_id', 'is', null)
-      .where('runs.status', 'in', [...ACTIVE_RUN_STATUSES])
-      .orderBy('runs.created_at', 'desc')
-      .limit(1)
-      .executeTakeFirst();
-    return row === undefined ? undefined : toActiveRun(row);
+    return findActiveRun(this.readExecutor(orgId, session), orgId, threadId);
   }
 }

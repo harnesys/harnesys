@@ -94,8 +94,8 @@ export class SqliteModelQuota implements ModelQuotaPort {
   }
 
   private async loadKeyState(key: string): Promise<QuotaKeyState> {
-    const session = await this.provider.openOrg(this.orgId);
-    const rows = await writeExecutorFor(this.orgId, session)
+    await this.provider.openOrg(this.orgId);
+    const rows = await writeExecutorFor(this.orgId)
       .selectFrom('model_quota_windows')
       .select(['bucket', 'window_start', 'requests', 'tokens'])
       .where('model_key', '=', key)
@@ -114,8 +114,8 @@ export class SqliteModelQuota implements ModelQuotaPort {
   }
 
   private async persistKey(key: string, keyState: QuotaKeyState): Promise<void> {
-    const session = await this.provider.openOrg(this.orgId);
-    const executor = writeExecutorFor(this.orgId, session);
+    await this.provider.openOrg(this.orgId);
+    const executor = writeExecutorFor(this.orgId);
     for (const [bucket, state] of keyState.buckets) {
       await sql`
         INSERT INTO model_quota_windows

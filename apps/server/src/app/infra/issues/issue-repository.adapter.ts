@@ -73,56 +73,74 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
   }
 
   async insert(rec: IssueInsert): Promise<IssueRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const executor = this.writeExecutor(rec.orgId, session);
-    const row = await executor
-      .insertInto('issues')
-      .values(toRow(rec))
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new Error(`issue ${rec.id} was not stored`);
-    }
-    const [issue] = await this.mapRows(rec.orgId, [row], executor);
-    if (issue === undefined) {
-      throw new Error('issue was not read back');
-    }
-    return issue;
+    return await this.transactions.runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const executor = this.writeExecutor(rec.orgId);
+        const row = await executor
+          .insertInto('issues')
+          .values(toRow(rec))
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new Error(`issue ${rec.id} was not stored`);
+        }
+        const [issue] = await this.mapRows(rec.orgId, [row], executor);
+        if (issue === undefined) {
+          throw new Error('issue was not read back');
+        }
+        return issue;
+      },
+      'issue insert',
+    );
   }
 
   async update(orgId: string, id: string, patch: IssuePatch): Promise<IssueRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const row = await executor
-      .updateTable('issues')
-      .set(issuePatchUpdates(patch))
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new IssueNotFoundException(id);
-    }
-    const [issue] = await this.mapRows(orgId, [row], executor);
-    if (issue === undefined) {
-      throw new Error('issue was not read back');
-    }
-    return issue;
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = this.writeExecutor(orgId);
+        const row = await executor
+          .updateTable('issues')
+          .set(issuePatchUpdates(patch))
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new IssueNotFoundException(id);
+        }
+        const [issue] = await this.mapRows(orgId, [row], executor);
+        if (issue === undefined) {
+          throw new Error('issue was not read back');
+        }
+        return issue;
+      },
+      'issue update',
+    );
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('issues')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await this.writeExecutor(orgId)
+          .deleteFrom('issues')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'issue delete',
+    );
   }
 
   async clearLabelFromAll(orgId: string, labelId: string): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      const executor = writeExecutorFor(orgId, session);
+      await this.provider.openOrg(orgId);
+      const executor = writeExecutorFor(orgId);
       const rows = await executor
         .selectFrom('issues')
         .select(['id', 'labels'])
@@ -147,8 +165,8 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     return kyselyExecutorFor(orgId, session);
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
+  private writeExecutor(orgId: string): OrgExecutor {
+    return writeExecutorFor(orgId);
   }
 
   private async mapRows(

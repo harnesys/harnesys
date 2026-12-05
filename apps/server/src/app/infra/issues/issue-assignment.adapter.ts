@@ -26,8 +26,8 @@ export class IssueAssignmentAdapter extends IssueAssignmentPort {
 
   async write(input: IssueAssignmentInput): Promise<IssueAssignmentRecord> {
     return await this.transactions.runInTransaction(input.orgId, async () => {
-      const session = await this.provider.openOrg(input.orgId);
-      const executor = writeExecutorFor(input.orgId, session);
+      await this.provider.openOrg(input.orgId);
+      const executor = writeExecutorFor(input.orgId);
       const assigned = input.toActorId !== null;
       await executor
         .updateTable('issues')

@@ -22,6 +22,7 @@ import type { ActorsTable, OrgDB } from '../persistence/schema/org-db.ts';
 import { sourceRootsOf } from '../persistence/source-roots.query.ts';
 import type { SourceRoot } from '../thread/legacy-workspace-ref.ts';
 import { packConfig, toRecord } from './agent-config-pack.ts';
+import { primaryDepartmentIdOf, primaryDepartmentIds } from './agent-department.query.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -37,10 +38,6 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   async list(orgId: string): Promise<AgentRecord[]> {
@@ -105,19 +102,13 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
 
   async insert(rec: AgentRecord): Promise<AgentRecord> {
     const session = await this.provider.openOrg(rec.orgId);
-    const executor = this.writeExecutor(rec.orgId, session);
     try {
-      const sourceRoots = await sourceRootsOf(executor, rec.orgId);
-      const row = await executor
-        .insertInto('agents')
-        .values(toInsert(rec, sourceRoots))
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw new Error(`agent ${rec.id} was not stored`);
-      }
-      const record = await this.pruneOne(executor, rec.orgId, toRecord(row, sourceRoots, null));
-      const owner = await ownerRefOf(executor, rec.orgId, row.owner_actor_id);
+      const record = await this.transactions.runInTransaction(
+        rec.orgId,
+        async () => this.insertWithin(writeExecutorFor(rec.orgId), rec),
+        'agent insert',
+      );
+      const owner = await this.ownerRef(rec.orgId, session, record.ownerActorId);
       this.deskEvents.emit(rec.orgId, {
         type: 'agent',
         agent: toAgentPublic(record, owner),
@@ -128,11 +119,24 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     }
   }
 
+  private async insertWithin(executor: OrgExecutor, rec: AgentRecord): Promise<AgentRecord> {
+    const sourceRoots = await sourceRootsOf(executor, rec.orgId);
+    const row = await executor
+      .insertInto('agents')
+      .values(toInsert(rec, sourceRoots))
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new Error(`agent ${rec.id} was not stored`);
+    }
+    return await this.pruneOne(executor, rec.orgId, toRecord(row, sourceRoots, null));
+  }
+
   async update(orgId: string, id: string, patch: AgentPatch): Promise<AgentRecord> {
     const session = await this.provider.openOrg(orgId);
     try {
       const record = await this.transactions.runInTransaction(orgId, () =>
-        this.updateWithin(writeExecutorFor(orgId, session), session, orgId, id, patch),
+        this.updateWithin(writeExecutorFor(orgId), session, orgId, id, patch),
       );
       const owner = await this.ownerRef(orgId, session, record.ownerActorId);
       this.deskEvents.emit(orgId, { type: 'agent', agent: toAgentPublic(record, owner) });
@@ -190,12 +194,18 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('agents')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('agents')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'agent delete',
+    );
     this.deskEvents.emit(orgId, { type: 'agent-deleted', id });
   }
 
@@ -265,46 +275,6 @@ function toInsert(rec: AgentRecord, sourceRoots: SourceRoot[]) {
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };
-}
-
-async function primaryDepartmentIds(
-  executor: OrgExecutor,
-  orgId: string,
-): Promise<Map<string, string>> {
-  const rows = await executor
-    .selectFrom('department_members')
-    .innerJoin('actors', (join) =>
-      join
-        .onRef('actors.id', '=', 'department_members.actor_id')
-        .onRef('actors.org_id', '=', 'department_members.org_id'),
-    )
-    .select(['actors.ref_id as agent_id', 'department_members.department_id'])
-    .where('department_members.org_id', '=', orgId)
-    .where('department_members.is_primary', '=', 1)
-    .where('actors.kind', '=', 'agent')
-    .execute();
-  return new Map(rows.map((row) => [row.agent_id, row.department_id]));
-}
-
-async function primaryDepartmentIdOf(
-  executor: OrgExecutor,
-  orgId: string,
-  agentId: string,
-): Promise<string | null> {
-  const row = await executor
-    .selectFrom('department_members')
-    .innerJoin('actors', (join) =>
-      join
-        .onRef('actors.id', '=', 'department_members.actor_id')
-        .onRef('actors.org_id', '=', 'department_members.org_id'),
-    )
-    .select('department_members.department_id')
-    .where('department_members.org_id', '=', orgId)
-    .where('department_members.is_primary', '=', 1)
-    .where('actors.kind', '=', 'agent')
-    .where('actors.ref_id', '=', agentId)
-    .executeTakeFirst();
-  return row?.department_id ?? null;
 }
 
 async function ownerRefOf(

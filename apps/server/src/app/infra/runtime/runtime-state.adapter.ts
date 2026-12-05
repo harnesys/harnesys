@@ -134,7 +134,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
     }
     await this.transactions.runInTransaction(this.orgId, async () => {
       if (TERMINAL_STATUS.has(snapshot.status)) {
-        await writeExecutorFor(this.orgId, this.session)
+        await writeExecutorFor(this.orgId)
           .deleteFrom('run_snapshots')
           .where('org_id', '=', this.orgId)
           .where('run_id', '=', snapshot.runId)
@@ -150,7 +150,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
         runtime_version: snapshot.runtimeVersion,
         updated_at: Date.now(),
       };
-      await writeExecutorFor(this.orgId, this.session)
+      await writeExecutorFor(this.orgId)
         .insertInto('run_snapshots')
         .values(values)
         .onConflict((conflict) =>

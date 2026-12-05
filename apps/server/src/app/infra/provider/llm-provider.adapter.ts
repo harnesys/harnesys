@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import {
   type LlmProvider,
   type LlmProviderInsert,
@@ -26,10 +27,6 @@ export class LlmProviderAdapter extends LlmProviderPort {
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   async list(orgId: string): Promise<LlmProvider[]> {
@@ -65,35 +62,40 @@ export class LlmProviderAdapter extends LlmProviderPort {
   }
 
   async insert(rec: LlmProviderInsert): Promise<LlmProvider> {
-    const session = await this.provider.openOrg(rec.orgId);
     try {
-      const row = await this.writeExecutor(rec.orgId, session)
-        .insertInto('llm_providers')
-        .values({
-          org_id: rec.orgId,
-          id: rec.id,
-          name: rec.name,
-          driver: rec.driver,
-          api_url: rec.apiUrl,
-          api_key: rec.apiKey,
-          headers: JSON.stringify(rec.headers),
-          enabled: rec.enabled,
-          created_at: rec.createdAt,
-          updated_at: rec.updatedAt,
-        })
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw new Error(`provider ${rec.id} was not stored`);
-      }
-      return toProvider(row);
+      return await orgTransactions().runInTransaction(
+        rec.orgId,
+        async () => {
+          await this.provider.openOrg(rec.orgId);
+          const row = await writeExecutorFor(rec.orgId)
+            .insertInto('llm_providers')
+            .values({
+              org_id: rec.orgId,
+              id: rec.id,
+              name: rec.name,
+              driver: rec.driver,
+              api_url: rec.apiUrl,
+              api_key: rec.apiKey,
+              headers: JSON.stringify(rec.headers),
+              enabled: rec.enabled,
+              created_at: rec.createdAt,
+              updated_at: rec.updatedAt,
+            })
+            .returningAll()
+            .executeTakeFirst();
+          if (row === undefined) {
+            throw new Error(`provider ${rec.id} was not stored`);
+          }
+          return toProvider(row);
+        },
+        'llm provider insert',
+      );
     } catch (err) {
       throw mapProviderError(err, 'provider exists');
     }
   }
 
   async update(orgId: string, id: string, patch: LlmProviderPatch): Promise<LlmProvider> {
-    const session = await this.provider.openOrg(orgId);
     const { headers, ...rest } = patch;
     const update: {
       name?: string;
@@ -107,29 +109,42 @@ export class LlmProviderAdapter extends LlmProviderPort {
       update.headers = JSON.stringify(headers);
     }
     try {
-      const row = await this.writeExecutor(orgId, session)
-        .updateTable('llm_providers')
-        .set(update)
-        .where('org_id', '=', orgId)
-        .where('id', '=', id)
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw new ProviderNotFoundException(id);
-      }
-      return toProvider(row);
+      return await orgTransactions().runInTransaction(
+        orgId,
+        async () => {
+          await this.provider.openOrg(orgId);
+          const row = await writeExecutorFor(orgId)
+            .updateTable('llm_providers')
+            .set(update)
+            .where('org_id', '=', orgId)
+            .where('id', '=', id)
+            .returningAll()
+            .executeTakeFirst();
+          if (row === undefined) {
+            throw new ProviderNotFoundException(id);
+          }
+          return toProvider(row);
+        },
+        'llm provider update',
+      );
     } catch (err) {
       throw mapProviderError(err, 'provider exists');
     }
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('llm_providers')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('llm_providers')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'llm provider delete',
+    );
   }
 }
 

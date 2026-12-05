@@ -13,7 +13,7 @@ export async function lockThreadRowsForDeletion(
   if (!canLockRows(session)) {
     return;
   }
-  const executor = writeExecutorFor(orgId, session);
+  const executor = writeExecutorFor(orgId);
   await rowLocked(
     executor
       .selectFrom('agents')

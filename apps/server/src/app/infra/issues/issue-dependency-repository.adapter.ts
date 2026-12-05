@@ -3,6 +3,7 @@ import type { IssueDependencyType } from '@harnesys/contracts';
 import type { Kysely, Transaction } from 'kysely';
 import type { IssueDependencyInsert, IssueDependencyRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
@@ -51,44 +52,60 @@ export class IssueDependencyRepositoryAdapter extends IssueDependencyRepositoryP
   }
 
   async insert(rec: IssueDependencyInsert): Promise<IssueDependencyRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const row = await this.writeExecutor(rec.orgId, session)
-      .insertInto('issue_dependencies')
-      .values({
-        org_id: rec.orgId,
-        issue_id: rec.issueId,
-        depends_on_issue_id: rec.dependsOnIssueId,
-        type: rec.type,
-        created_at: rec.createdAt,
-      })
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new Error(`issue dependency ${rec.issueId} -> ${rec.dependsOnIssueId} was not stored`);
-    }
-    return toDependency(row);
+    return await orgTransactions().runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const row = await writeExecutorFor(rec.orgId)
+          .insertInto('issue_dependencies')
+          .values({
+            org_id: rec.orgId,
+            issue_id: rec.issueId,
+            depends_on_issue_id: rec.dependsOnIssueId,
+            type: rec.type,
+            created_at: rec.createdAt,
+          })
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new Error(
+            `issue dependency ${rec.issueId} -> ${rec.dependsOnIssueId} was not stored`,
+          );
+        }
+        return toDependency(row);
+      },
+      'issue dependency insert',
+    );
   }
 
   async delete(orgId: string, issueId: string, dependsOnIssueId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('issue_dependencies')
-      .where('org_id', '=', orgId)
-      .where((eb) =>
-        eb.or([
-          eb.and([eb('issue_id', '=', issueId), eb('depends_on_issue_id', '=', dependsOnIssueId)]),
-          eb.and([eb('issue_id', '=', dependsOnIssueId), eb('depends_on_issue_id', '=', issueId)]),
-        ]),
-      )
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('issue_dependencies')
+          .where('org_id', '=', orgId)
+          .where((eb) =>
+            eb.or([
+              eb.and([
+                eb('issue_id', '=', issueId),
+                eb('depends_on_issue_id', '=', dependsOnIssueId),
+              ]),
+              eb.and([
+                eb('issue_id', '=', dependsOnIssueId),
+                eb('depends_on_issue_id', '=', issueId),
+              ]),
+            ]),
+          )
+          .execute();
+      },
+      'issue dependency delete',
+    );
   }
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

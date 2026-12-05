@@ -1,15 +1,45 @@
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { sql } from 'kysely';
 import {
   ExecutionProfileNameTakenException,
   ExecutionProfileNodeNotFoundException,
 } from '../../domain/execution-profile/execution-profile.error.ts';
-import type { ExecutionProfileRecord } from '../../domain/execution-profile/execution-profile.ts';
+import type {
+  ExecutionProfileRecord,
+  ProfileUsage,
+} from '../../domain/execution-profile/execution-profile.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { ExecutionProfilesTable, OrgDB } from '../persistence/schema/org-db.ts';
 
 export type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+export async function countUsage(
+  executor: OrgExecutor,
+  orgId: string,
+  profileId: string,
+): Promise<ProfileUsage> {
+  const defaultProfileId = await defaultProfileIdOf(executor, orgId);
+  const agents = await sql<{ count: number | string }>`
+    SELECT count(*) AS count FROM agents
+    WHERE org_id = ${orgId} AND execution_profile_id = ${profileId}
+  `.execute(executor);
+  const rules = await sql<{ actions: string }>`
+    SELECT actions FROM board_rules WHERE org_id = ${orgId}
+  `.execute(executor);
+  let boardRules = 0;
+  for (const row of rules.rows) {
+    if (actionsUseProfile(row.actions, profileId)) {
+      boardRules += 1;
+    }
+  }
+  return {
+    orgDefault: defaultProfileId === profileId,
+    agents: Number(agents.rows[0]?.count ?? 0),
+    boardRules,
+  };
+}
 
 export async function findProfile(
   executor: OrgExecutor,

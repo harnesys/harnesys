@@ -7,6 +7,7 @@ import type {
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonTriggerInstanceStore } from './addon-trigger-instance.store.ts';
 import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
@@ -32,8 +33,14 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
   }
 
   override async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
-    const session = await this.provider.openOrg(row.orgId);
-    return new AddonTriggerInstanceStore(writeExecutorFor(row.orgId, session)).create(row);
+    return await orgTransactions().runInTransaction(
+      row.orgId,
+      async () => {
+        await this.provider.openOrg(row.orgId);
+        return await new AddonTriggerInstanceStore(writeExecutorFor(row.orgId)).create(row);
+      },
+      'trigger instance create',
+    );
   }
 
   override async update(
@@ -41,24 +48,39 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
     instanceId: string,
     patch: TriggerInstancePatch,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).update(
+    await orgTransactions().runInTransaction(
       orgId,
-      instanceId,
-      patch,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonTriggerInstanceStore(writeExecutorFor(orgId)).update(
+          orgId,
+          instanceId,
+          patch,
+        );
+      },
+      'trigger instance update',
     );
   }
 
   override async remove(orgId: string, instanceId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).remove(orgId, instanceId);
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonTriggerInstanceStore(writeExecutorFor(orgId)).remove(orgId, instanceId);
+      },
+      'trigger instance remove',
+    );
   }
 
   override async removeAddon(orgId: string, addonId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).removeAddon(
+    await orgTransactions().runInTransaction(
       orgId,
-      addonId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonTriggerInstanceStore(writeExecutorFor(orgId)).removeAddon(orgId, addonId);
+      },
+      'trigger instance remove addon',
     );
   }
 
@@ -67,18 +89,30 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
     if (!orgId) {
       return false;
     }
-    const session = await this.provider.openOrg(orgId);
-    return new AddonTriggerInstanceStore(writeExecutorFor(orgId, session)).recordFire(
-      instanceId,
-      runKey,
-      firedAt,
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await new AddonTriggerInstanceStore(writeExecutorFor(orgId)).recordFire(
+          instanceId,
+          runKey,
+          firedAt,
+        );
+      },
+      'trigger fire record',
     );
   }
 
   override async completeFire(completion: TriggerFireCompletion): Promise<void> {
-    const session = await this.provider.openOrg(completion.orgId);
-    await new AddonTriggerInstanceStore(writeExecutorFor(completion.orgId, session)).completeFire(
-      completion,
+    await orgTransactions().runInTransaction(
+      completion.orgId,
+      async () => {
+        await this.provider.openOrg(completion.orgId);
+        await new AddonTriggerInstanceStore(writeExecutorFor(completion.orgId)).completeFire(
+          completion,
+        );
+      },
+      'trigger fire complete',
     );
   }
 
@@ -97,10 +131,16 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
 
   override async cleanupFires(olderThan: number): Promise<void> {
     for (const org of this.orgs.list()) {
-      const session = await this.provider.openOrg(org.orgId);
-      await new AddonTriggerInstanceStore(writeExecutorFor(org.orgId, session)).cleanupFires(
+      await orgTransactions().runInTransaction(
         org.orgId,
-        olderThan,
+        async () => {
+          await this.provider.openOrg(org.orgId);
+          await new AddonTriggerInstanceStore(writeExecutorFor(org.orgId)).cleanupFires(
+            org.orgId,
+            olderThan,
+          );
+        },
+        'trigger fire cleanup',
       );
     }
   }

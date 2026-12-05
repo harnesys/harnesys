@@ -1,9 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
+import { BareOrgWriteException } from '../../domain/persistence/transaction.error.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import {
-  activeOrgTransaction,
-  transactionExecutorOf,
-} from '../persistence/transaction/active-org-transaction.ts';
+import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
 export type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -15,14 +13,10 @@ export function readExecutorFor(
   return kyselyExecutorFor(orgId, session);
 }
 
-export function writeExecutorFor(
-  orgId: string,
-  session: { readonly kysely: Kysely<OrgDB> },
-): OrgExecutor {
+export function writeExecutorFor(orgId: string): OrgExecutor {
   const transaction = transactionExecutorOf(orgId);
   if (transaction !== undefined) {
     return transaction;
   }
-  activeOrgTransaction(orgId);
-  return session.kysely;
+  throw new BareOrgWriteException(orgId);
 }

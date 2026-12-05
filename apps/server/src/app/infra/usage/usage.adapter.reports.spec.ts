@@ -1,14 +1,20 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
 import { issueBoardsTable } from '../org-sqlite/schema/issue-boards.ts';
 import { issueExecutionsTable } from '../org-sqlite/schema/issue-executions.ts';
 import { issuesTable } from '../org-sqlite/schema/issues.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { UsageAdapter } from './usage.adapter.ts';
 
 class FakeUsers extends UserRepository {
@@ -50,11 +56,25 @@ function adapterAt(home: string): UsageAdapter {
   );
 }
 
+function bindTransactionsAt(home: string): void {
+  bindOrgTransactions(
+    new OrgTransactionStore(
+      new SqlitePersistenceProvider(createTestLayout(home)),
+      new RecordingLogger(),
+    ),
+  );
+}
+
 describe('UsageAdapter org isolation on SQLite', () => {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-usage-orgs-'));
   const adapter = adapterAt(home);
 
+  beforeAll(() => {
+    bindTransactionsAt(home);
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -96,7 +116,12 @@ describe('UsageAdapter summary', () => {
   const adapter = adapterAt(home);
   const orgId = 'org-1';
 
+  beforeAll(() => {
+    bindTransactionsAt(home);
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -138,7 +163,12 @@ describe('UsageAdapter issues report', () => {
   const adapter = new UsageAdapter(provider, new FakeUsers(), new FakeMemberships());
   const orgId = 'org-issues';
 
+  beforeAll(() => {
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 

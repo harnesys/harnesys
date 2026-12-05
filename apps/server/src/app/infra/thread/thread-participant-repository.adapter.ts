@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
-import type { Kysely, Selectable, Transaction } from 'kysely';
+import type { Selectable } from 'kysely';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import {
   ThreadNotFoundException,
   ThreadValidationException,
@@ -12,10 +13,9 @@ import type {
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { OrgDB, ThreadParticipantsTable } from '../persistence/schema/org-db.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { ThreadParticipantsTable } from '../persistence/schema/org-db.ts';
 
-type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ThreadParticipantRow = Selectable<ThreadParticipantsTable>;
 
 export const THREAD_PARTICIPANT_BATCH_SIZE = 500;
@@ -49,10 +49,6 @@ function toRecord(row: ThreadParticipantRow): ThreadParticipantRecord {
 export class ThreadParticipantRepositoryAdapter extends ThreadParticipantRepositoryPort {
   constructor(private readonly provider: PersistenceProvider) {
     super();
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   async listByThread(orgId: string, threadId: string): Promise<ThreadParticipantRecord[]> {
@@ -113,38 +109,46 @@ export class ThreadParticipantRepositoryAdapter extends ThreadParticipantReposit
   }
 
   async ensure(rec: ThreadParticipantInsert): Promise<ThreadParticipantRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const executor = this.writeExecutor(rec.orgId, session);
-    await executor
-      .insertInto('thread_participants')
-      .values({
-        id: rec.id,
-        org_id: rec.orgId,
-        thread_id: rec.threadId,
-        provider: rec.provider,
-        provider_user_id: rec.providerUserId,
-        display_name: rec.displayName,
-        username: rec.username ?? null,
-        role: rec.role ?? 'member',
-        first_seen_at: rec.firstSeenAt,
-        last_seen_at: rec.lastSeenAt ?? null,
-        created_at: rec.createdAt,
-        updated_at: rec.updatedAt,
-      })
-      .onConflict((conflict) => conflict.doNothing())
-      .execute();
-    const row = await executor
-      .selectFrom('thread_participants')
-      .selectAll()
-      .where('org_id', '=', rec.orgId)
-      .where('thread_id', '=', rec.threadId)
-      .where('provider', '=', rec.provider)
-      .where('provider_user_id', '=', rec.providerUserId)
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new ThreadValidationException(`thread participant not stored: ${rec.providerUserId}`);
-    }
-    return toRecord(row);
+    return await orgTransactions().runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const executor = writeExecutorFor(rec.orgId);
+        await executor
+          .insertInto('thread_participants')
+          .values({
+            id: rec.id,
+            org_id: rec.orgId,
+            thread_id: rec.threadId,
+            provider: rec.provider,
+            provider_user_id: rec.providerUserId,
+            display_name: rec.displayName,
+            username: rec.username ?? null,
+            role: rec.role ?? 'member',
+            first_seen_at: rec.firstSeenAt,
+            last_seen_at: rec.lastSeenAt ?? null,
+            created_at: rec.createdAt,
+            updated_at: rec.updatedAt,
+          })
+          .onConflict((conflict) => conflict.doNothing())
+          .execute();
+        const row = await executor
+          .selectFrom('thread_participants')
+          .selectAll()
+          .where('org_id', '=', rec.orgId)
+          .where('thread_id', '=', rec.threadId)
+          .where('provider', '=', rec.provider)
+          .where('provider_user_id', '=', rec.providerUserId)
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new ThreadValidationException(
+            `thread participant not stored: ${rec.providerUserId}`,
+          );
+        }
+        return toRecord(row);
+      },
+      'thread participant ensure',
+    );
   }
 
   async setRole(
@@ -153,14 +157,20 @@ export class ThreadParticipantRepositoryAdapter extends ThreadParticipantReposit
     id: string,
     role: ThreadParticipantRole,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .updateTable('thread_participants')
-      .set({ role, updated_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('thread_id', '=', threadId)
-      .where('id', '=', id)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('thread_participants')
+          .set({ role, updated_at: new Date().toISOString() })
+          .where('org_id', '=', orgId)
+          .where('thread_id', '=', threadId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'thread participant role set',
+    );
   }
 
   async touchSeen(
@@ -169,25 +179,37 @@ export class ThreadParticipantRepositoryAdapter extends ThreadParticipantReposit
     providerUserId: string,
     at: string,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .updateTable('thread_participants')
-      .set({ last_seen_at: at, updated_at: at })
-      .where('org_id', '=', orgId)
-      .where('thread_id', '=', threadId)
-      .where('provider', '=', 'app')
-      .where('provider_user_id', '=', providerUserId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('thread_participants')
+          .set({ last_seen_at: at, updated_at: at })
+          .where('org_id', '=', orgId)
+          .where('thread_id', '=', threadId)
+          .where('provider', '=', 'app')
+          .where('provider_user_id', '=', providerUserId)
+          .execute();
+      },
+      'thread participant touch',
+    );
   }
 
   async remove(orgId: string, threadId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('thread_participants')
-      .where('org_id', '=', orgId)
-      .where('thread_id', '=', threadId)
-      .where('id', '=', id)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('thread_participants')
+          .where('org_id', '=', orgId)
+          .where('thread_id', '=', threadId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'thread participant remove',
+    );
   }
 
   async countByThread(orgId: string, threadId: string): Promise<number> {

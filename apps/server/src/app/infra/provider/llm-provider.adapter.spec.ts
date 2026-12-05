@@ -1,8 +1,12 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModelLookupError } from 'harnesys';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import {
   type LlmModelInsert,
   type LlmProviderInsert,
@@ -15,7 +19,9 @@ import {
 } from '../../domain/provider/provider.error.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { LlmModelAdapter } from './llm-model.adapter.ts';
 import { LlmProviderAdapter } from './llm-provider.adapter.ts';
 
@@ -71,7 +77,12 @@ describe('Llm providers and models on SQLite', () => {
   const providers = new LlmProviderAdapter(persistence);
   const models = new LlmModelAdapter(persistence);
 
+  beforeAll(() => {
+    bindOrgTransactions(new OrgTransactionStore(persistence, new RecordingLogger()));
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 

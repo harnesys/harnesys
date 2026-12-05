@@ -5,7 +5,13 @@ import { dirname } from 'node:path';
 import { Logger } from '@harnesys/brix';
 import type { MachineOrgEntry } from '@harnesys/contracts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { sqliteHarness, sqliteLayout, tempHome } from '../persistence/org-persistence.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { AddonJobStateRepositoryAdapter } from './addon-job-state-repository.adapter.ts';
 import { OrgAddonRepositoryAdapter } from './org-addon-repository.adapter.ts';
 
@@ -60,6 +66,7 @@ describe('addon startup org isolation', () => {
     const badOrg = 'bad-org';
     try {
       const healthy = await harness.provider.openOrg(healthyOrg);
+      bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
       const store = new TestOrgStore();
       store.upsert({ orgId: healthyOrg, name: 'Healthy', description: '', role: 'relay' });
       store.upsert({ orgId: badOrg, name: 'Bad', description: '', role: 'relay' });
@@ -110,6 +117,7 @@ VALUES ('9999_future_schema', '2026-12-03T00:00:00.000Z');
       ).toBe(true);
       expect(await healthy.kysely.selectFrom('org_addons').selectAll().execute()).toHaveLength(1);
     } finally {
+      unbindOrgTransactions();
       await harness.close();
     }
   });

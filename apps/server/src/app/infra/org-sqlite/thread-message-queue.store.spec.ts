@@ -1,8 +1,12 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import type { RunAcceptedResponse } from '@harnesys/contracts';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { RunRecord } from 'harnesys';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import type { OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
@@ -49,6 +53,7 @@ function setup(orgIds: readonly string[] = ['org-1']): TestHarness {
   );
   const provider = sessionProvider(sessions);
   const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  bindOrgTransactions(transactions);
   const firstOrg = orgIds[0];
   if (firstOrg !== undefined) {
     insertThread(db, 'thread-1', firstOrg);
@@ -149,6 +154,10 @@ function queueRowCount(harness: TestHarness): number {
 }
 
 describe('thread message queue', () => {
+  afterEach(() => {
+    unbindOrgTransactions();
+  });
+
   test('drain delivers head as a run when idle and clears the queue', async () => {
     const h = setup();
     await enqueue(h, 'hello');

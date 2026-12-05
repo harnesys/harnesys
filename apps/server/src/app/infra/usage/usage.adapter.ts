@@ -3,6 +3,7 @@ import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { UsageValidationError } from '../../domain/usage/usage.errors.ts';
 import type {
   ManualPrice,
@@ -102,28 +103,34 @@ export class UsageAdapter implements UsagePort {
   }
 
   async record(orgId: string, record: NewUsageRecord): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .insertInto('usage')
-      .values({
-        id: record.id,
-        org_id: orgId,
-        ts: record.ts,
-        project_id: record.projectId ?? null,
-        agent_id: record.agentId ?? null,
-        run_id: record.runId,
-        model: record.model,
-        model_id: record.modelId ?? null,
-        input_tokens: record.inputTokens,
-        output_tokens: record.outputTokens,
-        cache_read_tokens: record.cacheReadTokens ?? null,
-        cache_write_tokens: record.cacheWriteTokens ?? null,
-        reasoning_tokens: record.reasoningTokens ?? null,
-        images: record.images ?? null,
-        cost_usd: record.costUsd ?? 0,
-        pricing_source: record.pricingSource ?? 'none',
-      })
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .insertInto('usage')
+          .values({
+            id: record.id,
+            org_id: orgId,
+            ts: record.ts,
+            project_id: record.projectId ?? null,
+            agent_id: record.agentId ?? null,
+            run_id: record.runId,
+            model: record.model,
+            model_id: record.modelId ?? null,
+            input_tokens: record.inputTokens,
+            output_tokens: record.outputTokens,
+            cache_read_tokens: record.cacheReadTokens ?? null,
+            cache_write_tokens: record.cacheWriteTokens ?? null,
+            reasoning_tokens: record.reasoningTokens ?? null,
+            images: record.images ?? null,
+            cost_usd: record.costUsd ?? 0,
+            pricing_source: record.pricingSource ?? 'none',
+          })
+          .execute();
+      },
+      'usage record',
+    );
   }
 
   async sumRunTokens(orgId: string, runId: string): Promise<number> {
@@ -216,34 +223,46 @@ export class UsageAdapter implements UsagePort {
   }
 
   async setPriceOverride(orgId: string, modelId: string, price: ManualPrice): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const values = {
-      org_id: orgId,
-      model_id: modelId,
-      input_per_1m: price.inputPer1M,
-      output_per_1m: price.outputPer1M,
-    };
-    await this.writeExecutor(orgId, session)
-      .insertInto('price_overrides')
-      .values(values)
-      .onConflict((conflict) =>
-        conflict.columns(conflictColumns(session, ['model_id'] as const)).doUpdateSet({
-          input_per_1m: values.input_per_1m,
-          output_per_1m: values.output_per_1m,
-        }),
-      )
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const values = {
+          org_id: orgId,
+          model_id: modelId,
+          input_per_1m: price.inputPer1M,
+          output_per_1m: price.outputPer1M,
+        };
+        await writeExecutorFor(orgId)
+          .insertInto('price_overrides')
+          .values(values)
+          .onConflict((conflict) =>
+            conflict.columns(conflictColumns(session, ['model_id'] as const)).doUpdateSet({
+              input_per_1m: values.input_per_1m,
+              output_per_1m: values.output_per_1m,
+            }),
+          )
+          .execute();
+      },
+      'price override put',
+    );
   }
 
   async deletePriceOverride(orgId: string, modelId: string): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    const removed = await this.writeExecutor(orgId, session)
-      .deleteFrom('price_overrides')
-      .where('org_id', '=', orgId)
-      .where('model_id', '=', modelId)
-      .returning('model_id')
-      .executeTakeFirst();
-    return removed !== undefined;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const removed = await writeExecutorFor(orgId)
+          .deleteFrom('price_overrides')
+          .where('org_id', '=', orgId)
+          .where('model_id', '=', modelId)
+          .returning('model_id')
+          .executeTakeFirst();
+        return removed !== undefined;
+      },
+      'price override delete',
+    );
   }
 
   async markBudgetMark(
@@ -253,24 +272,30 @@ export class UsageAdapter implements UsagePort {
     percent: number,
     markedAt: string,
   ): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const existing = await executor
-      .selectFrom('budget_marks')
-      .select('entity_id')
-      .where('org_id', '=', orgId)
-      .where('entity_id', '=', entityId)
-      .where('scope', '=', scope)
-      .where('percent', '=', percent)
-      .executeTakeFirst();
-    if (existing !== undefined) {
-      return false;
-    }
-    await executor
-      .insertInto('budget_marks')
-      .values({ org_id: orgId, entity_id: entityId, scope, percent, marked_at: markedAt })
-      .execute();
-    return true;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const existing = await executor
+          .selectFrom('budget_marks')
+          .select('entity_id')
+          .where('org_id', '=', orgId)
+          .where('entity_id', '=', entityId)
+          .where('scope', '=', scope)
+          .where('percent', '=', percent)
+          .executeTakeFirst();
+        if (existing !== undefined) {
+          return false;
+        }
+        await executor
+          .insertInto('budget_marks')
+          .values({ org_id: orgId, entity_id: entityId, scope, percent, marked_at: markedAt })
+          .execute();
+        return true;
+      },
+      'budget mark',
+    );
   }
 
   async summary(orgId: string, request: UsageSummaryRequest): Promise<UsageSummary> {
@@ -283,10 +308,6 @@ export class UsageAdapter implements UsagePort {
 
   private readerOf(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   private groupByOf(value: string | undefined): UsageGroupBy {

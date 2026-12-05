@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Transaction } from 'kysely';
+import { BareOrgWriteException } from '../../../domain/persistence/transaction.error.ts';
 import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import {
   kyselyExecutorFor,
@@ -77,14 +78,13 @@ describe('OrgTransactionStore executors', () => {
     expect(kyselyExecutorFor(ORG_A, handle)).toBe(handle.kyselyReader);
   });
 
-  test('writeExecutorFor resolves the transaction inside its scope and the writer outside', async () => {
-    const handle = openOrgSqlite(harness.layout, ORG_A);
+  test('writeExecutorFor resolves the transaction inside its scope and refuses bare writes outside', async () => {
     let executor: unknown;
     await harness.store.runInTransaction(ORG_A, () => {
-      executor = writeExecutorFor(ORG_A, handle);
+      executor = writeExecutorFor(ORG_A);
     });
 
     expect(executor).toBeInstanceOf(Transaction);
-    expect(writeExecutorFor(ORG_A, handle)).toBe(handle.kysely);
+    expect(() => writeExecutorFor(ORG_A)).toThrow(BareOrgWriteException);
   });
 });

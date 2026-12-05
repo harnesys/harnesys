@@ -1,5 +1,6 @@
 import type { MemoryScopeId, PinPort, PinRecord, PinSource, PinUpsertInput } from 'harnesys';
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { orgTransactions } from '../../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../../persistence/persistence-provider.ts';
@@ -25,38 +26,50 @@ export class OrgPinPort implements PinPort {
   }
 
   async upsert(scope: MemoryScopeId, input: PinUpsertInput): Promise<PinRecord> {
-    const session = await this.provider.openOrg(scope.orgId);
     const updatedAt = new Date().toISOString();
-    await this.writerOf(scope.orgId, session)
-      .insertInto('memory_pins')
-      .values({
-        org_id: scope.orgId,
-        agent_name: scope.agentName,
-        key: input.key,
-        text: input.text,
-        source: input.source,
-        updated_at: updatedAt,
-      })
-      .onConflict((conflict) =>
-        conflict.columns(['org_id', 'agent_name', 'key']).doUpdateSet({
-          text: input.text,
-          source: input.source,
-          updated_at: updatedAt,
-        }),
-      )
-      .execute();
+    await orgTransactions().runInTransaction(
+      scope.orgId,
+      async () => {
+        await this.provider.openOrg(scope.orgId);
+        await writeExecutorFor(scope.orgId)
+          .insertInto('memory_pins')
+          .values({
+            org_id: scope.orgId,
+            agent_name: scope.agentName,
+            key: input.key,
+            text: input.text,
+            source: input.source,
+            updated_at: updatedAt,
+          })
+          .onConflict((conflict) =>
+            conflict.columns(['org_id', 'agent_name', 'key']).doUpdateSet({
+              text: input.text,
+              source: input.source,
+              updated_at: updatedAt,
+            }),
+          )
+          .execute();
+      },
+      'pin upsert',
+    );
     return { key: input.key, text: input.text, updatedAt, source: input.source };
   }
 
   async remove(scope: MemoryScopeId, key: string): Promise<boolean> {
-    const session = await this.provider.openOrg(scope.orgId);
-    const result = await this.writerOf(scope.orgId, session)
-      .deleteFrom('memory_pins')
-      .where('org_id', '=', scope.orgId)
-      .where('agent_name', '=', scope.agentName)
-      .where('key', '=', key)
-      .executeTakeFirst();
-    return Number(result.numDeletedRows) > 0;
+    return await orgTransactions().runInTransaction(
+      scope.orgId,
+      async () => {
+        await this.provider.openOrg(scope.orgId);
+        const result = await writeExecutorFor(scope.orgId)
+          .deleteFrom('memory_pins')
+          .where('org_id', '=', scope.orgId)
+          .where('agent_name', '=', scope.agentName)
+          .where('key', '=', key)
+          .executeTakeFirst();
+        return Number(result.numDeletedRows) > 0;
+      },
+      'pin remove',
+    );
   }
 
   async projectForWindow(scope: MemoryScopeId, budgetTokens: number): Promise<string> {
@@ -75,10 +88,6 @@ export class OrgPinPort implements PinPort {
 
   private readerOf(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writerOf(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

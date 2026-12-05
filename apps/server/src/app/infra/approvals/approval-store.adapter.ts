@@ -36,8 +36,8 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     return kyselyExecutorFor(orgId, session);
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
+  private writeExecutor(orgId: string): OrgExecutor {
+    return writeExecutorFor(orgId);
   }
 
   async request(
@@ -46,7 +46,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
   ): Promise<{ id: string; created: boolean }> {
     return this.transactions.runInTransaction(orgId, async () => {
       const session = await this.provider.openOrg(orgId);
-      const executor = this.writeExecutor(orgId, session);
+      const executor = this.writeExecutor(orgId);
       await lockRunRequests(executor, session, orgId, input.runId);
       const existing = await executor
         .selectFrom('approvals')
@@ -105,8 +105,8 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     input: ApprovalDecideInput,
   ): Promise<{ winner: boolean; status: ApprovalStatus }> {
     return this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      const executor = this.writeExecutor(orgId, session);
+      await this.provider.openOrg(orgId);
+      const executor = this.writeExecutor(orgId);
       const row = await findRow(executor, orgId, input.approvalId);
       if (row === null) {
         throw new ApprovalNotFoundException(input.approvalId);
@@ -192,8 +192,8 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
 
   async markRunCancelled(orgId: string, runId: string): Promise<ApprovalRecord[]> {
     return this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      const rows = await this.writeExecutor(orgId, session)
+      await this.provider.openOrg(orgId);
+      const rows = await this.writeExecutor(orgId)
         .updateTable('approvals')
         .set({
           status: 'cancelled',
@@ -243,8 +243,8 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
 
   async markResumeApplied(orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
     return this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      const row = await this.writeExecutor(orgId, session)
+      await this.provider.openOrg(orgId);
+      const row = await this.writeExecutor(orgId)
         .updateTable('approvals')
         .set({ resume_state: 'applied' })
         .where('org_id', '=', orgId)
@@ -258,8 +258,8 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
 
   async markResumeCancelled(orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
     return this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      const row = await this.writeExecutor(orgId, session)
+      await this.provider.openOrg(orgId);
+      const row = await this.writeExecutor(orgId)
         .updateTable('approvals')
         .set({
           status: 'cancelled',

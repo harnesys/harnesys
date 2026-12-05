@@ -1,18 +1,16 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
-import { type Kysely, sql, type Transaction } from 'kysely';
+import { sql } from 'kysely';
 import {
   type InviteRecord,
   InviteRepository,
   type IssueInviteRecordInput,
 } from '../../domain/fleet/invite-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
-import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
-
-type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 const INVITE_COLUMNS = ['id', 'node_name', 'expires_at', 'used_at', 'created_at'] as const;
 
@@ -26,32 +24,34 @@ export class InviteRepositoryAdapter extends InviteRepository {
     super();
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
-
   async insert(orgId: string, invite: IssueInviteRecordInput): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const values = {
-      org_id: orgId,
-      id: invite.id,
-      code_hash: hashInviteCode(invite.code),
-      node_name: invite.nodeName,
-      expires_at: invite.expiresAt,
-      used_at: null,
-      created_at: invite.createdAt,
-    };
-    if (session.dialect === 'postgres') {
-      await executor.insertInto('invites').values(values).execute();
-      return;
-    }
-    await sql`INSERT INTO invites (
-      id, code_hash, node_name, expires_at, used_at, created_at
-    ) VALUES (
-      ${values.id}, ${values.code_hash}, ${values.node_name}, ${values.expires_at}, NULL,
-      ${values.created_at}
-    )`.execute(executor);
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const values = {
+          org_id: orgId,
+          id: invite.id,
+          code_hash: hashInviteCode(invite.code),
+          node_name: invite.nodeName,
+          expires_at: invite.expiresAt,
+          used_at: null,
+          created_at: invite.createdAt,
+        };
+        if (session.dialect === 'postgres') {
+          await executor.insertInto('invites').values(values).execute();
+          return;
+        }
+        await sql`INSERT INTO invites (
+          id, code_hash, node_name, expires_at, used_at, created_at
+        ) VALUES (
+          ${values.id}, ${values.code_hash}, ${values.node_name}, ${values.expires_at}, NULL,
+          ${values.created_at}
+        )`.execute(executor);
+      },
+      'invite insert',
+    );
   }
 
   async findByCode(orgId: string, code: string): Promise<InviteRecord | null> {
@@ -91,17 +91,23 @@ export class InviteRepositoryAdapter extends InviteRepository {
     usedAt: string,
     requireUnexpired: boolean,
   ): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const scoped = executor
-      .updateTable('invites')
-      .set({ used_at: usedAt })
-      .where('id', '=', inviteId)
-      .where('used_at', 'is', null);
-    const unexpired = requireUnexpired ? scoped.where('expires_at', '>', usedAt) : scoped;
-    const query = scopeByOrg(unexpired, session, orgId);
-    const claimed = await query.returning('id').executeTakeFirst();
-    return claimed !== undefined;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const scoped = executor
+          .updateTable('invites')
+          .set({ used_at: usedAt })
+          .where('id', '=', inviteId)
+          .where('used_at', 'is', null);
+        const unexpired = requireUnexpired ? scoped.where('expires_at', '>', usedAt) : scoped;
+        const query = scopeByOrg(unexpired, session, orgId);
+        const claimed = await query.returning('id').executeTakeFirst();
+        return claimed !== undefined;
+      },
+      'invite consume',
+    );
   }
 }
 

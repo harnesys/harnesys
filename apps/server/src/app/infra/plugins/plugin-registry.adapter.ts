@@ -53,35 +53,45 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
   }
 
   async upsert(rec: PluginInstallRecord): Promise<PluginInstallRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
     try {
-      const row = await this.writePlugin(this.writer(rec.orgId, session), rec);
-      return toRecord(row);
+      return await this.transactions.runInTransaction(
+        rec.orgId,
+        async () => {
+          await this.provider.openOrg(rec.orgId);
+          const row = await this.writePlugin(writeExecutorFor(rec.orgId), rec);
+          return toRecord(row);
+        },
+        'plugin upsert',
+      );
     } catch (error) {
       throw mapPluginError(error);
     }
   }
 
   async delete(orgId: string, name: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      await executor
-        .deleteFrom('plugins')
-        .where('org_id', '=', orgId)
-        .where('name', '=', name)
-        .execute();
-      await executor
-        .deleteFrom('plugin_approvals')
-        .where('org_id', '=', orgId)
-        .where('plugin_name', '=', name)
-        .execute();
-      await executor
-        .deleteFrom('plugin_server_state')
-        .where('org_id', '=', orgId)
-        .where('plugin_name', '=', name)
-        .execute();
-    });
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await executor
+          .deleteFrom('plugins')
+          .where('org_id', '=', orgId)
+          .where('name', '=', name)
+          .execute();
+        await executor
+          .deleteFrom('plugin_approvals')
+          .where('org_id', '=', orgId)
+          .where('plugin_name', '=', name)
+          .execute();
+        await executor
+          .deleteFrom('plugin_server_state')
+          .where('org_id', '=', orgId)
+          .where('plugin_name', '=', name)
+          .execute();
+      },
+      'plugin delete',
+    );
   }
 
   async setGrants(
@@ -89,24 +99,28 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
     name: string,
     classes: GrantClass[],
   ): Promise<PluginInstallRecord> {
-    const session = await this.provider.openOrg(orgId);
-    return this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      const current = await this.findLocked(executor, session, orgId, name);
-      if (!current) {
-        throw new PluginNotFoundException(name);
-      }
-      const grants: PluginGrants = {};
-      for (const grantClass of classes) {
-        grants[grantClass] = true;
-      }
-      const row = await this.writePlugin(executor, {
-        ...toRecord(current),
-        grants,
-        updatedAt: new Date().toISOString(),
-      });
-      return toRecord(row);
-    });
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const current = await this.findLocked(executor, session, orgId, name);
+        if (!current) {
+          throw new PluginNotFoundException(name);
+        }
+        const grants: PluginGrants = {};
+        for (const grantClass of classes) {
+          grants[grantClass] = true;
+        }
+        const row = await this.writePlugin(executor, {
+          ...toRecord(current),
+          grants,
+          updatedAt: new Date().toISOString(),
+        });
+        return toRecord(row);
+      },
+      'plugin set grants',
+    );
   }
 
   async setOption(
@@ -115,35 +129,45 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
     key: string,
     value: PluginOptionValue,
   ): Promise<PluginInstallRecord> {
-    const session = await this.provider.openOrg(orgId);
-    return this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      const current = await this.findLocked(executor, session, orgId, name);
-      if (!current) {
-        throw new PluginNotFoundException(name);
-      }
-      const record = toRecord(current);
-      const row = await this.writePlugin(executor, {
-        ...record,
-        options: { ...record.options, [key]: value },
-        updatedAt: new Date().toISOString(),
-      });
-      return toRecord(row);
-    });
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const current = await this.findLocked(executor, session, orgId, name);
+        if (!current) {
+          throw new PluginNotFoundException(name);
+        }
+        const record = toRecord(current);
+        const row = await this.writePlugin(executor, {
+          ...record,
+          options: { ...record.options, [key]: value },
+          updatedAt: new Date().toISOString(),
+        });
+        return toRecord(row);
+      },
+      'plugin set option',
+    );
   }
 
   async approveServer(orgId: string, name: string, serverId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .insertInto('plugin_approvals')
-      .values({
-        org_id: orgId,
-        plugin_name: name,
-        server_id: serverId,
-        approved_at: new Date().toISOString(),
-      })
-      .onConflict((oc) => oc.columns(['org_id', 'plugin_name', 'server_id']).doNothing())
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .insertInto('plugin_approvals')
+          .values({
+            org_id: orgId,
+            plugin_name: name,
+            server_id: serverId,
+            approved_at: new Date().toISOString(),
+          })
+          .onConflict((oc) => oc.columns(['org_id', 'plugin_name', 'server_id']).doNothing())
+          .execute();
+      },
+      'plugin approve server',
+    );
   }
 
   async approvals(orgId: string, name: string): Promise<string[]> {
@@ -163,27 +187,33 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
     orgId: string,
     disabled: boolean,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writer(orgId, session);
-    if (disabled) {
-      await executor
-        .insertInto('plugin_server_state')
-        .values({
-          plugin_name: name,
-          server_id: serverId,
-          org_id: orgId,
-          disabled_at: new Date().toISOString(),
-        })
-        .onConflict((oc) => oc.columns(['org_id', 'plugin_name', 'server_id']).doNothing())
-        .execute();
-      return;
-    }
-    await executor
-      .deleteFrom('plugin_server_state')
-      .where('org_id', '=', orgId)
-      .where('plugin_name', '=', name)
-      .where('server_id', '=', serverId)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        if (disabled) {
+          await executor
+            .insertInto('plugin_server_state')
+            .values({
+              plugin_name: name,
+              server_id: serverId,
+              org_id: orgId,
+              disabled_at: new Date().toISOString(),
+            })
+            .onConflict((oc) => oc.columns(['org_id', 'plugin_name', 'server_id']).doNothing())
+            .execute();
+          return;
+        }
+        await executor
+          .deleteFrom('plugin_server_state')
+          .where('org_id', '=', orgId)
+          .where('plugin_name', '=', name)
+          .where('server_id', '=', serverId)
+          .execute();
+      },
+      'plugin server disabled',
+    );
   }
 
   async isServerDisabled(name: string, serverId: string, orgId: string): Promise<boolean> {
@@ -273,10 +303,6 @@ export class PluginRegistryAdapter extends PluginRegistryPort {
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
   }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
 }
 
 export function pluginRowId(orgId: string, name: string): string {
@@ -302,10 +328,7 @@ function toRecord(row: Selectable<PluginsTable>): PluginInstallRecord {
 }
 
 function asFormat(value: string | null): PluginInstallFormat {
-  if (value === 'agent-plugins' || value === 'claude-compat' || value === 'unknown') {
-    return value;
-  }
-  return 'unknown';
+  return value === 'agent-plugins' || value === 'claude-compat' ? value : 'unknown';
 }
 
 function parseJsonObject(raw: string): Record<string, unknown> {

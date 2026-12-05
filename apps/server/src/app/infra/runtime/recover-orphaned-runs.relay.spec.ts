@@ -3,6 +3,10 @@ import { expect, test } from 'bun:test';
 import { Logger } from '@harnesys/brix';
 import type { RunRecord } from 'harnesys';
 import { InMemoryRunEventStore, InMemoryRunLifecycleStore } from 'harnesys';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
 import { CREATE_EVENT_CLAIMS_SQL } from '../org-sqlite/org-sql-fleet.ts';
 import { CREATE_RUNS_SQL } from '../org-sqlite/org-sql-run-org.ts';
@@ -66,6 +70,7 @@ function setup() {
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const logger = new CapturingLogger();
   const transactions = transactionStoreOf(orgSession, logger);
+  bindOrgTransactions(transactions);
   const seed = (rec: RunRecord): void => {
     lifecycle.runs.set(rec.runId, { ...rec });
     void kysely
@@ -103,7 +108,10 @@ function setup() {
     recover,
     session,
     transactions,
-    close: () => sqlite.close(),
+    close: () => {
+      unbindOrgTransactions();
+      sqlite.close();
+    },
   };
 }
 

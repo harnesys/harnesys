@@ -11,6 +11,7 @@ import {
   type BrowserLoginAttemptStart,
   type BrowserLoginAttemptSubmit,
 } from '../../domain/browser/login-attempt.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
@@ -37,20 +38,26 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
     const attemptId = crypto.randomUUID();
     const expiresAt = new Date(now.getTime() + ATTEMPT_TTL_MS);
     this.kinds.set(attemptId, input.kind);
-    const session = await this.provider.openOrg(input.orgId);
-    await this.writer(input.orgId, session)
-      .insertInto('browser_login_attempts')
-      .values({
-        id: attemptId,
-        org_id: input.orgId,
-        credential_id: input.credentialId,
-        run_id: input.runId,
-        thread_id: input.threadId,
-        status: 'waiting',
-        expires_at: expiresAt.toISOString(),
-        created_at: now.toISOString(),
-      })
-      .execute();
+    await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        await writeExecutorFor(input.orgId)
+          .insertInto('browser_login_attempts')
+          .values({
+            id: attemptId,
+            org_id: input.orgId,
+            credential_id: input.credentialId,
+            run_id: input.runId,
+            thread_id: input.threadId,
+            status: 'waiting',
+            expires_at: expiresAt.toISOString(),
+            created_at: now.toISOString(),
+          })
+          .execute();
+      },
+      'browser login attempt start',
+    );
     return { attemptId, kind: input.kind, expiresAt: expiresAt.toISOString() };
   }
 
@@ -104,43 +111,55 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
   async complete(orgId: string, attemptId: string): Promise<void> {
     this.buffers.delete(attemptId);
     this.kinds.delete(attemptId);
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('browser_login_attempts')
-      .set({ status: 'completed' })
-      .where('org_id', '=', orgId)
-      .where('id', '=', attemptId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('browser_login_attempts')
+          .set({ status: 'completed' })
+          .where('org_id', '=', orgId)
+          .where('id', '=', attemptId)
+          .execute();
+      },
+      'browser login attempt complete',
+    );
   }
 
   async submit(input: BrowserLoginAttemptSubmit): Promise<{ accepted: boolean }> {
     const now = new Date().toISOString();
-    const session = await this.provider.openOrg(input.orgId);
-    const claimed = await this.writer(input.orgId, session)
-      .updateTable('browser_login_attempts')
-      .set({ status: 'completed' })
-      .where('org_id', '=', input.orgId)
-      .where('id', '=', input.attemptId)
-      .where('credential_id', '=', input.credentialId)
-      .where('status', '=', 'waiting')
-      .where('expires_at', '>', now)
-      .returning('expires_at')
-      .executeTakeFirst();
-    if (claimed === undefined) {
-      const row = await this.rowOf(input.orgId, input.attemptId);
-      if (row === null || row.credential_id !== input.credentialId) {
-        return { accepted: false };
-      }
-      if (Date.parse(row.expires_at) <= Date.now()) {
-        await this.markExpired(input.orgId, input.attemptId);
-      }
-      throw new AttemptExpiredException(input.attemptId);
-    }
-    this.buffers.set(input.attemptId, {
-      input: input.input,
-      expiresAt: Date.parse(claimed.expires_at),
-    });
-    return { accepted: true };
+    return await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        const claimed = await writeExecutorFor(input.orgId)
+          .updateTable('browser_login_attempts')
+          .set({ status: 'completed' })
+          .where('org_id', '=', input.orgId)
+          .where('id', '=', input.attemptId)
+          .where('credential_id', '=', input.credentialId)
+          .where('status', '=', 'waiting')
+          .where('expires_at', '>', now)
+          .returning('expires_at')
+          .executeTakeFirst();
+        if (claimed === undefined) {
+          const row = await this.rowOf(input.orgId, input.attemptId);
+          if (row === null || row.credential_id !== input.credentialId) {
+            return { accepted: false };
+          }
+          if (Date.parse(row.expires_at) <= Date.now()) {
+            await this.markExpired(input.orgId, input.attemptId);
+          }
+          throw new AttemptExpiredException(input.attemptId);
+        }
+        this.buffers.set(input.attemptId, {
+          input: input.input,
+          expiresAt: Date.parse(claimed.expires_at),
+        });
+        return { accepted: true };
+      },
+      'browser login attempt submit',
+    );
   }
 
   private async rowOf(
@@ -158,21 +177,23 @@ export class BrowserLoginAttemptAdapter extends BrowserLoginAttemptPort {
   }
 
   private async markExpired(orgId: string, attemptId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('browser_login_attempts')
-      .set({ status: 'expired' })
-      .where('org_id', '=', orgId)
-      .where('id', '=', attemptId)
-      .where('status', '=', 'waiting')
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('browser_login_attempts')
+          .set({ status: 'expired' })
+          .where('org_id', '=', orgId)
+          .where('id', '=', attemptId)
+          .where('status', '=', 'waiting')
+          .execute();
+      },
+      'browser login attempt expire',
+    );
   }
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }

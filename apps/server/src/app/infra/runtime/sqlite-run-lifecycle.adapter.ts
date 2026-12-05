@@ -9,7 +9,7 @@ import {
   type RunTransitionPatch,
   type SessionEvent,
 } from 'harnesys';
-import { type Kysely, sql, type Transaction } from 'kysely';
+import { type Kysely, type Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
@@ -27,8 +27,10 @@ import {
 } from './sqlite-run-lifecycle.helpers.ts';
 import {
   assertTransitionAllowed,
+  claimRunRow,
   createRunInTx,
   RUN_RECORD_COLUMNS,
+  renewLeaseRow,
   rowToRecord,
   selectRunRecord,
 } from './sqlite-run-records.ts';
@@ -53,7 +55,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   }
 
   private writeExecutor(): Kysely<OrgDB> | Transaction<OrgDB> {
-    return writeExecutorFor(this.deps.orgId, this.deps.session);
+    return writeExecutorFor(this.deps.orgId);
   }
 
   private appendCaptured(captured: SessionEvent[]): RunEventAppendWithinTx {
@@ -164,21 +166,20 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     return rows.map(rowToRecord);
   }
   async claim(runId: string, instanceId: string, ttlMs: number): Promise<RunRecord | null> {
-    const row = await this.writeExecutor()
-      .updateTable('runs')
-      .set({
-        status: 'running',
-        lease_instance_id: instanceId,
-        lease_expires_at: Date.now() + ttlMs,
-        lease_epoch: sql<number>`lease_epoch + 1`,
-        updated_at: new Date().toISOString(),
-      })
-      .where('org_id', '=', this.deps.orgId)
-      .where('run_id', '=', runId)
-      .where('status', '=', 'queued')
-      .returning(RUN_RECORD_COLUMNS)
-      .executeTakeFirst();
-    return row === undefined ? null : rowToRecord(row);
+    return this.deps.transactions.runInTransaction(
+      this.deps.orgId,
+      async () => {
+        const row = await claimRunRow(
+          this.writeExecutor(),
+          this.deps.orgId,
+          runId,
+          instanceId,
+          ttlMs,
+        );
+        return row === undefined ? null : rowToRecord(row);
+      },
+      `claim run ${runId}`,
+    );
   }
   async transition(
     runId: string,
@@ -250,25 +251,13 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   }
 
   async renewLease(runId: string, instanceId: string, ttlMs: number): Promise<boolean> {
-    const row = await this.writeExecutor()
-      .updateTable('runs')
-      .set({
-        lease_expires_at: Date.now() + ttlMs,
-        updated_at: new Date().toISOString(),
-      })
-      .where('org_id', '=', this.deps.orgId)
-      .where('run_id', '=', runId)
-      .where('lease_instance_id', '=', instanceId)
-      .where('lease_epoch', '=', (eb) =>
-        eb
-          .selectFrom('runs')
-          .select('lease_epoch')
-          .where('org_id', '=', this.deps.orgId)
-          .where('run_id', '=', runId),
-      )
-      .returning('run_id')
-      .executeTakeFirst();
-    return row !== undefined;
+    return this.deps.transactions.runInTransaction(
+      this.deps.orgId,
+      async () =>
+        (await renewLeaseRow(this.writeExecutor(), this.deps.orgId, runId, instanceId, ttlMs)) !==
+        undefined,
+      `renew lease run ${runId}`,
+    );
   }
 
   async listClaimable(opts?: { limit?: number; before?: string }): Promise<RunRecord[]> {

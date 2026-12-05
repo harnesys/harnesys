@@ -6,6 +6,7 @@ import {
 } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution, IssueExecutionState } from '../../domain/issue/issue-execution.ts';
 import { ISSUE_EXECUTION_ACTIVE_STATES } from '../../domain/issue/issue-execution.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssueExecutionsTable, OrgDB } from '../persistence/schema/org-db.ts';
@@ -93,42 +94,48 @@ export class IssueExecutionAdapter extends IssueExecutionPort {
   }
 
   async reserve(input: ReserveIssueExecutionInput): Promise<IssueExecution> {
-    const session = await this.provider.openOrg(input.orgId);
-    const executor = this.writeExecutor(input.orgId, session);
-    const inserted = await executor
-      .insertInto('issue_executions')
-      .values({
-        id: input.id,
-        org_id: input.orgId,
-        issue_id: input.issueId,
-        run_id: null,
-        agent_id: input.agentId,
-        worktree_id: input.worktreeId ?? null,
-        correlation_id: input.correlationId,
-        lease_epoch: 1,
-        state: 'reserved',
-        requested_status: input.requestedStatus,
-        rule_id: input.ruleId ?? null,
-        profile_id: input.profileId ?? null,
-        created_at: input.createdAt,
-        updated_at: input.updatedAt,
-      })
-      .onConflict((conflict) => conflict.doNothing())
-      .returningAll()
-      .executeTakeFirst();
-    if (inserted !== undefined) {
-      return mapRow(inserted);
-    }
-    const recovered = await findActiveReservation(
-      executor,
+    return await orgTransactions().runInTransaction(
       input.orgId,
-      input.issueId,
-      input.correlationId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        const executor = writeExecutorFor(input.orgId);
+        const inserted = await executor
+          .insertInto('issue_executions')
+          .values({
+            id: input.id,
+            org_id: input.orgId,
+            issue_id: input.issueId,
+            run_id: null,
+            agent_id: input.agentId,
+            worktree_id: input.worktreeId ?? null,
+            correlation_id: input.correlationId,
+            lease_epoch: 1,
+            state: 'reserved',
+            requested_status: input.requestedStatus,
+            rule_id: input.ruleId ?? null,
+            profile_id: input.profileId ?? null,
+            created_at: input.createdAt,
+            updated_at: input.updatedAt,
+          })
+          .onConflict((conflict) => conflict.doNothing())
+          .returningAll()
+          .executeTakeFirst();
+        if (inserted !== undefined) {
+          return mapRow(inserted);
+        }
+        const recovered = await findActiveReservation(
+          executor,
+          input.orgId,
+          input.issueId,
+          input.correlationId,
+        );
+        if (recovered !== null) {
+          return recovered;
+        }
+        throw new Error('issue execution reserve conflicted without an active execution');
+      },
+      'issue execution reserve',
     );
-    if (recovered !== null) {
-      return recovered;
-    }
-    throw new Error('issue execution reserve conflicted without an active execution');
   }
 
   async setWorktree(
@@ -137,16 +144,22 @@ export class IssueExecutionAdapter extends IssueExecutionPort {
     worktreeId: string,
     updatedAt: string,
   ): Promise<IssueExecution | null> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writeExecutor(orgId, session)
-      .updateTable('issue_executions')
-      .set({ worktree_id: worktreeId, updated_at: updatedAt })
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .where('state', 'in', ACTIVE_STATES)
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? null : mapRow(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('issue_executions')
+          .set({ worktree_id: worktreeId, updated_at: updatedAt })
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .where('state', 'in', ACTIVE_STATES)
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? null : mapRow(row);
+      },
+      'issue execution set worktree',
+    );
   }
 
   async activate(
@@ -155,16 +168,22 @@ export class IssueExecutionAdapter extends IssueExecutionPort {
     runId: string,
     updatedAt: string,
   ): Promise<IssueExecution | null> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writeExecutor(orgId, session)
-      .updateTable('issue_executions')
-      .set({ run_id: runId, state: 'active', updated_at: updatedAt })
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .where('state', '=', 'reserved')
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? null : mapRow(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('issue_executions')
+          .set({ run_id: runId, state: 'active', updated_at: updatedAt })
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .where('state', '=', 'reserved')
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? null : mapRow(row);
+      },
+      'issue execution activate',
+    );
   }
 
   async setState(
@@ -173,16 +192,22 @@ export class IssueExecutionAdapter extends IssueExecutionPort {
     state: IssueExecutionState,
     updatedAt: string,
   ): Promise<IssueExecution | null> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writeExecutor(orgId, session)
-      .updateTable('issue_executions')
-      .set({ state, updated_at: updatedAt })
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .where('state', '!=', 'released')
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? null : mapRow(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('issue_executions')
+          .set({ state, updated_at: updatedAt })
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .where('state', '!=', 'released')
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? null : mapRow(row);
+      },
+      'issue execution set state',
+    );
   }
 
   async release(orgId: string, id: string, updatedAt: string): Promise<IssueExecution | null> {
@@ -194,34 +219,36 @@ export class IssueExecutionAdapter extends IssueExecutionPort {
     runId: string,
     updatedAt: string,
   ): Promise<IssueExecution | null> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const existing = await executor
-      .selectFrom('issue_executions')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('run_id', '=', runId)
-      .executeTakeFirst();
-    if (existing === undefined || existing.state === 'released') {
-      return null;
-    }
-    const row = await executor
-      .updateTable('issue_executions')
-      .set({ state: 'released', updated_at: updatedAt })
-      .where('org_id', '=', orgId)
-      .where('id', '=', existing.id)
-      .where('state', '!=', 'released')
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? null : mapRow(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const existing = await executor
+          .selectFrom('issue_executions')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('run_id', '=', runId)
+          .executeTakeFirst();
+        if (existing === undefined || existing.state === 'released') {
+          return null;
+        }
+        const row = await executor
+          .updateTable('issue_executions')
+          .set({ state: 'released', updated_at: updatedAt })
+          .where('org_id', '=', orgId)
+          .where('id', '=', existing.id)
+          .where('state', '!=', 'released')
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? null : mapRow(row);
+      },
+      'issue execution release by run',
+    );
   }
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

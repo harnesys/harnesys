@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'kysely';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
@@ -87,6 +91,7 @@ describe('NodeRepositoryAdapter SQLite CRUD and presence', () => {
   let repo: NodeRepositoryAdapter;
 
   afterEach(() => {
+    unbindOrgTransactions();
     if (home) {
       rmSync(home, { recursive: true, force: true });
     }
@@ -96,6 +101,7 @@ describe('NodeRepositoryAdapter SQLite CRUD and presence', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-node-crud-'));
     layout = layoutAt(home);
     provider = new SqlitePersistenceProvider(layout);
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
     repo = new NodeRepositoryAdapter(layout, provider);
   }
 
@@ -187,6 +193,7 @@ describe('NodeRepositoryAdapter promotion transfer', () => {
   let repo: NodeRepositoryAdapter;
 
   afterEach(() => {
+    unbindOrgTransactions();
     if (home) {
       invalidateOrgSqliteCache(layout, ORG_ID);
       rmSync(home, { recursive: true, force: true });
@@ -198,6 +205,7 @@ describe('NodeRepositoryAdapter promotion transfer', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-node-snapshot-'));
     layout = layoutAt(home);
     provider = new SqlitePersistenceProvider(layout);
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
     repo = new NodeRepositoryAdapter(layout, provider);
     const session = await provider.openOrg(ORG_ID);
     session.sqlite

@@ -4,6 +4,10 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { openOrgSqlite, teardownOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import {
   actorsTable,
@@ -17,7 +21,9 @@ import {
   threadPlansTable,
   threadsTable,
 } from '../org-sqlite/schema/index.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { AttachmentRepositoryAdapter } from './attachment-repository.adapter.ts';
 import { ThreadExportReaderAdapter } from './thread-export-reader.adapter.ts';
 import { ThreadMemberRepositoryAdapter } from './thread-member-repository.adapter.ts';
@@ -37,16 +43,14 @@ const RUN_B = 'run-b';
 const AT = '2026-01-01T00:00:00.000Z';
 
 function sharedLayoutAt(home: string): HostFsLayoutPort {
-  const dir = join(home, 'shared');
   return {
-    orgDbPath: (_orgId: string) => join(dir, 'org.db'),
+    orgDbPath: (_orgId: string) => join(home, 'shared', 'org.db'),
     identityDbPath: () => join(home, 'identity.db'),
     ensureOrgDir: (_orgId: string) => {
-      mkdirSync(dir, { recursive: true });
+      mkdirSync(join(home, 'shared'), { recursive: true });
     },
   } as HostFsLayoutPort;
 }
-
 function seedPeripherals(layout: HostFsLayoutPort): void {
   const database = openOrgSqlite(layout, ORG_A).db;
   database
@@ -271,18 +275,19 @@ describe('thread peripherals org scope', () => {
     layout = sharedLayoutAt(home);
     seedPeripherals(layout);
     provider = new SqlitePersistenceProvider(layout);
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
   });
 
   afterEach(async () => {
+    unbindOrgTransactions();
     await teardownOrgSqlite(layout, ORG_A);
     rmSync(home, { recursive: true, force: true });
   });
 
   test('every repository read and write stays inside its org', async () => {
     const members = new ThreadMemberRepositoryAdapter(provider);
-    expect((await members.listByThread(ORG_A, THREAD_A)).map((row) => row.actorId)).toEqual([
-      ACTOR_A,
-    ]);
+    const actorIds = (await members.listByThread(ORG_A, THREAD_A)).map((row) => row.actorId);
+    expect(actorIds).toEqual([ACTOR_A]);
     expect(await members.listByThread(ORG_A, THREAD_B)).toEqual([]);
     expect(
       (await members.listByThreads(ORG_A, [THREAD_A, THREAD_B])).map((row) => row.threadId),
@@ -321,9 +326,8 @@ describe('thread peripherals org scope', () => {
     expect(await reader.readEvents(ORG_A, THREAD_B)).toEqual([]);
     expect((await reader.readRuns(ORG_A, THREAD_A)).map((row) => row.runId)).toEqual([RUN_A]);
     expect(await reader.readRuns(ORG_A, THREAD_B)).toEqual([]);
-    expect((await reader.readSnapshots(ORG_A, THREAD_A)).map((row) => row.sessionId)).toEqual([
-      'session-a',
-    ]);
+    const sessionIds = (await reader.readSnapshots(ORG_A, THREAD_A)).map((row) => row.sessionId);
+    expect(sessionIds).toEqual(['session-a']);
     expect(await reader.readSnapshots(ORG_A, THREAD_B)).toEqual([]);
     expect(await reader.readPlan(ORG_A, THREAD_A)).toMatchObject({ snapshot: '{"plan":"a"}' });
     expect(await reader.readPlan(ORG_A, THREAD_B)).toBeNull();

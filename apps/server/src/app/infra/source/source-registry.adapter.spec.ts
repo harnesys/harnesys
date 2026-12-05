@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { SourceAlreadyExistsException } from '../../domain/source/source.error.ts';
 import {
   type PersistenceHarness,
@@ -10,6 +14,7 @@ import {
   tempHome,
 } from '../persistence/org-persistence.fixture.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { SourceRegistryAdapter } from './source-registry.adapter.ts';
 
 const NOW = '2026-10-22T00:00:00.000Z';
@@ -54,6 +59,7 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
 
   beforeAll(() => {
     harness = createHarness();
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
     adapter = new SourceRegistryAdapter(
       harness.provider,
       orgStoreOf(orgIds),
@@ -64,6 +70,7 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
   afterAll(async () => {
     await removeOrgRows(harness.provider, orgIds);
     await harness.close();
+    unbindOrgTransactions();
   });
 
   test('creates, lists, reads, updates and removes a source', async () => {

@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionEvent } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { invalidateOrgSqliteCache, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { eventClaimsTable, runsTable, threadsTable } from '../org-sqlite/schema/index.ts';
 import {
@@ -67,13 +71,14 @@ describe('worker claimed runs', () => {
         updatedAt: STALE_ISO,
       })
       .run();
+    const transactions = transactionStoreOf(sessionOfOrg(session, ORG_ID));
     const lifecycle = new SqliteRunLifecycleStore({
       session,
       orgId: ORG_ID,
-      transactions: transactionStoreOf(sessionOfOrg(session, ORG_ID)),
+      transactions,
       appendWithinTx: (_tx, _runId, _threadId, _events): SessionEvent[] => [],
     });
-    return { session, lifecycle };
+    return { session, lifecycle, transactions };
   }
 
   function claim(doneAt: string | null): void {
@@ -106,15 +111,20 @@ describe('worker claimed runs', () => {
   });
 
   test('restart recovery leaves a worker claimed run alone', async () => {
-    const { session, lifecycle } = seed();
+    const { session, lifecycle, transactions } = seed();
     claim(null);
-    const resumed = await recoverOrphanedRuns({
-      session,
-      orgId: ORG_ID,
-      lifecycle,
-      enqueueReport: () => {},
-    });
-    expect(resumed).toBe(0);
-    expect((await lifecycle.get('run-1'))?.status).toBe('running');
+    bindOrgTransactions(transactions);
+    try {
+      const resumed = await recoverOrphanedRuns({
+        session,
+        orgId: ORG_ID,
+        lifecycle,
+        enqueueReport: () => {},
+      });
+      expect(resumed).toBe(0);
+      expect((await lifecycle.get('run-1'))?.status).toBe('running');
+    } finally {
+      unbindOrgTransactions();
+    }
   });
 });

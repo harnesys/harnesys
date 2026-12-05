@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { NodeRepositoryAdapter } from '../org-sqlite/node-repository.adapter.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import { invalidateOrgSqliteCache } from '../org-sqlite/org-sqlite-session.ts';
@@ -46,6 +50,7 @@ describe('OrgDbAdapter SQLite restore', () => {
   let orgDb: OrgDbAdapter;
 
   afterEach(() => {
+    unbindOrgTransactions();
     if (home) {
       invalidateOrgSqliteCache(layout, ORG_ID);
       rmSync(home, { recursive: true, force: true });
@@ -61,11 +66,13 @@ describe('OrgDbAdapter SQLite restore', () => {
       get: () => ({ id: 'host-1', name: 'spec-host', listen: '127.0.0.1:0', token: 'token' }),
       set: () => undefined,
     };
+    const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+    bindOrgTransactions(transactions);
     orgDb = new OrgDbAdapter(
       layout,
       machineConfig,
       provider,
-      new OrgTransactionStore(provider, new RecordingLogger()),
+      transactions,
       new NodeRepositoryAdapter(layout, provider),
       new RecordingLogger(),
     );

@@ -5,12 +5,11 @@ import type {
 } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { canLockRows } from '../persistence/org-sql.ts';
-import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { transactionExecutorOf } from '../persistence/transaction/active-org-transaction.ts';
 import { OrgAddonStore } from './org-addon.store.ts';
-import type { OrgExecutor } from './org-executor.ts';
 import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 
 @Injectable()
@@ -47,9 +46,15 @@ export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
   }
 
   override async findForUpdate(orgId: string, addonId: string): Promise<OrgAddonRow | null> {
-    const session = await this.provider.openOrg(orgId);
-    const lock = canLockRows(session) && transactionExecutorOf(orgId) !== undefined;
-    return new OrgAddonStore(writeExecutorFor(orgId, session)).findForUpdate(orgId, addonId, lock);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const lock = canLockRows(session) && transactionExecutorOf(orgId) !== undefined;
+        return await new OrgAddonStore(writeExecutorFor(orgId)).findForUpdate(orgId, addonId, lock);
+      },
+      'addon find for update',
+    );
   }
 
   override async upsert(row: OrgAddonRow): Promise<void> {
@@ -90,15 +95,17 @@ export class OrgAddonRepositoryAdapter extends OrgAddonRepositoryPort {
 
   private async withReader<T>(orgId: string, fn: (store: OrgAddonStore) => Promise<T>): Promise<T> {
     const session = await this.provider.openOrg(orgId);
-    return fn(new OrgAddonStore(this.executor(orgId, session, 'read')));
+    return fn(new OrgAddonStore(readExecutorFor(orgId, session)));
   }
 
   private async withWriter<T>(orgId: string, fn: (store: OrgAddonStore) => Promise<T>): Promise<T> {
-    const session = await this.provider.openOrg(orgId);
-    return fn(new OrgAddonStore(this.executor(orgId, session, 'write')));
-  }
-
-  private executor(orgId: string, session: OrgSession, mode: 'read' | 'write'): OrgExecutor {
-    return mode === 'read' ? readExecutorFor(orgId, session) : writeExecutorFor(orgId, session);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await fn(new OrgAddonStore(writeExecutorFor(orgId)));
+      },
+      'addon write',
+    );
   }
 }

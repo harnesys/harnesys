@@ -1,8 +1,16 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import type { MemoryScopeId, SemanticProjectQueryInput } from 'harnesys';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../../domain/persistence/transaction-context.ts';
 import { CREATE_AGENT_MEMORY_SQL } from '../../org-sqlite/org-sql.ts';
-import { inMemorySqliteProvider } from '../../persistence/sqlite/persistence-session.fixture.ts';
+import {
+  inMemorySqliteProvider,
+  RecordingLogger,
+} from '../../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../../persistence/transaction/org-transaction.store.ts';
 import { OrgSemanticPort } from './org-semantic.port.ts';
 
 const SCOPE: MemoryScopeId = { orgId: 'org-1', agentName: 'agent-1', threadId: 'thread-1' };
@@ -19,7 +27,15 @@ const INPUT: SemanticProjectQueryInput = {
 function setup() {
   const sqlite = new Database(':memory:');
   sqlite.exec(CREATE_AGENT_MEMORY_SQL);
-  return { port: new OrgSemanticPort(inMemorySqliteProvider(sqlite)), close: () => sqlite.close() };
+  const provider = inMemorySqliteProvider(sqlite);
+  bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+  return {
+    port: new OrgSemanticPort(provider),
+    close: () => {
+      unbindOrgTransactions();
+      sqlite.close();
+    },
+  };
 }
 
 describe('OrgSemanticPort projection budget', () => {

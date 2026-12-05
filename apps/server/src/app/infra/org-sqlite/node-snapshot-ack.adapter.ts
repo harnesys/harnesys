@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { SnapshotAckStatus } from '@harnesys/contracts';
 import { NodeSnapshotAckPort } from '../../domain/fleet/node-snapshot-ack.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
@@ -17,15 +18,25 @@ export class NodeSnapshotAckAdapter extends NodeSnapshotAckPort {
     revision: number,
     status: SnapshotAckStatus,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
     const now = new Date().toISOString();
-    await writeExecutorFor(orgId, session)
-      .insertInto('node_snapshot_acks')
-      .values({ org_id: orgId, node_id: nodeId, revision, status, updated_at: now })
-      .onConflict((conflict) =>
-        conflict.columns(['org_id', 'node_id']).doUpdateSet({ revision, status, updated_at: now }),
-      )
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .insertInto('node_snapshot_acks')
+          .values({ org_id: orgId, node_id: nodeId, revision, status, updated_at: now })
+          .onConflict((conflict) =>
+            conflict.columns(['org_id', 'node_id']).doUpdateSet({
+              revision,
+              status,
+              updated_at: now,
+            }),
+          )
+          .execute();
+      },
+      'node snapshot ack',
+    );
   }
 
   async find(

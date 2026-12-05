@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import type { DashboardWidgetStatus, JsonValue, WidgetDoc } from '@harnesys/contracts';
-import { WidgetDocSchema } from '@harnesys/contracts';
-import type { Kysely, Selectable, Transaction } from 'kysely';
+import type { JsonValue } from '@harnesys/contracts';
+import type { Kysely, Transaction } from 'kysely';
 import type {
   DashboardInsert,
   DashboardLayoutItemInput,
@@ -20,11 +19,10 @@ import { type OrgSession, PersistenceProvider } from '../persistence/persistence
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { DashboardWidgetsTable, OrgDB } from '../persistence/schema/org-db.ts';
 import {
-  parseJson,
-  parseRect,
   toDashboardInsertRow,
   toDashboardRecord,
   toWidgetInsertRow,
+  toWidgetRecord,
 } from './dashboard-store.mapper.ts';
 import { readWidgetStateRows, writeWidgetStateRows } from './dashboard-widget-state.store.ts';
 
@@ -81,13 +79,19 @@ export class DashboardStoreAdapter extends DashboardStorePort {
   }
 
   override async insertDashboard(rec: DashboardInsert): Promise<DashboardRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const row = await this.writer(rec.orgId, session)
-      .insertInto('dashboards')
-      .values(toDashboardInsertRow(rec))
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    return toDashboardRecord(row);
+    return await this.transactions.runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const row = await writeExecutorFor(rec.orgId)
+          .insertInto('dashboards')
+          .values(toDashboardInsertRow(rec))
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        return toDashboardRecord(row);
+      },
+      'dashboard insert',
+    );
   }
 
   override async updateDashboard(
@@ -95,54 +99,64 @@ export class DashboardStoreAdapter extends DashboardStorePort {
     dashboardId: string,
     patch: DashboardPatch,
   ): Promise<DashboardRecord | undefined> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writer(orgId, session)
-      .updateTable('dashboards')
-      .set({
-        ...(patch.name !== undefined ? { name: patch.name } : {}),
-        ...(patch.color !== undefined ? { color: patch.color } : {}),
-        ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-        updated_at: patch.updatedAt,
-      })
-      .where('org_id', '=', orgId)
-      .where('id', '=', dashboardId)
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? undefined : toDashboardRecord(row);
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('dashboards')
+          .set({
+            ...(patch.name !== undefined ? { name: patch.name } : {}),
+            ...(patch.color !== undefined ? { color: patch.color } : {}),
+            ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+            updated_at: patch.updatedAt,
+          })
+          .where('org_id', '=', orgId)
+          .where('id', '=', dashboardId)
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? undefined : toDashboardRecord(row);
+      },
+      'dashboard update',
+    );
   }
 
   override async deleteDashboard(orgId: string, dashboardId: string): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    return this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      const widgetIds = (
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const widgetIds = (
+          await executor
+            .selectFrom('dashboard_widgets')
+            .select('id')
+            .where('org_id', '=', orgId)
+            .where('dashboard_id', '=', dashboardId)
+            .execute()
+        ).map((row) => row.id);
+        if (widgetIds.length > 0) {
+          await executor
+            .deleteFrom('dashboard_widget_state')
+            .where('org_id', '=', orgId)
+            .where('widget_id', 'in', widgetIds)
+            .execute();
+        }
+        const removed = await executor
+          .deleteFrom('dashboards')
+          .where('org_id', '=', orgId)
+          .where('id', '=', dashboardId)
+          .returning('id')
+          .execute();
         await executor
-          .selectFrom('dashboard_widgets')
-          .select('id')
+          .deleteFrom('dashboard_widgets')
           .where('org_id', '=', orgId)
           .where('dashboard_id', '=', dashboardId)
-          .execute()
-      ).map((row) => row.id);
-      if (widgetIds.length > 0) {
-        await executor
-          .deleteFrom('dashboard_widget_state')
-          .where('org_id', '=', orgId)
-          .where('widget_id', 'in', widgetIds)
           .execute();
-      }
-      const removed = await executor
-        .deleteFrom('dashboards')
-        .where('org_id', '=', orgId)
-        .where('id', '=', dashboardId)
-        .returning('id')
-        .execute();
-      await executor
-        .deleteFrom('dashboard_widgets')
-        .where('org_id', '=', orgId)
-        .where('dashboard_id', '=', dashboardId)
-        .execute();
-      return removed.length > 0;
-    });
+        return removed.length > 0;
+      },
+      'dashboard delete',
+    );
   }
 
   override async listWidgets(orgId: string, dashboardId: string): Promise<DashboardWidgetRecord[]> {
@@ -153,7 +167,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
       .where('org_id', '=', orgId)
       .where('dashboard_id', '=', dashboardId)
       .execute();
-    return rows.map((row) => this.toWidgetRecord(row));
+    return rows.map((row) => toWidgetRecord(row, this.logger));
   }
 
   override async findWidget(
@@ -169,17 +183,23 @@ export class DashboardStoreAdapter extends DashboardStorePort {
       .where('dashboard_id', '=', dashboardId)
       .where('id', '=', widgetId)
       .executeTakeFirst();
-    return row === undefined ? undefined : this.toWidgetRecord(row);
+    return row === undefined ? undefined : toWidgetRecord(row, this.logger);
   }
 
   override async insertWidget(rec: DashboardWidgetInsert): Promise<DashboardWidgetRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const row = await this.writer(rec.orgId, session)
-      .insertInto('dashboard_widgets')
-      .values(toWidgetInsertRow(rec))
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    return this.toWidgetRecord(row);
+    return await this.transactions.runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const row = await writeExecutorFor(rec.orgId)
+          .insertInto('dashboard_widgets')
+          .values(toWidgetInsertRow(rec))
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        return toWidgetRecord(row, this.logger);
+      },
+      'widget insert',
+    );
   }
 
   override async updateWidget(
@@ -188,26 +208,32 @@ export class DashboardStoreAdapter extends DashboardStorePort {
     widgetId: string,
     patch: DashboardWidgetPatch,
   ): Promise<DashboardWidgetRecord | undefined> {
-    const session = await this.provider.openOrg(orgId);
-    const values: Partial<DashboardWidgetsTable> = { updated_at: patch.updatedAt };
-    if (patch.rect !== undefined) {
-      values.slot_json = JSON.stringify(patch.rect);
-    }
-    if (patch.doc !== undefined) {
-      values.doc_json = JSON.stringify(patch.doc);
-    }
-    if (patch.status !== undefined) {
-      values.status = patch.status;
-    }
-    const row = await this.writer(orgId, session)
-      .updateTable('dashboard_widgets')
-      .set(values)
-      .where('org_id', '=', orgId)
-      .where('dashboard_id', '=', dashboardId)
-      .where('id', '=', widgetId)
-      .returningAll()
-      .executeTakeFirst();
-    return row === undefined ? undefined : this.toWidgetRecord(row);
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const values: Partial<DashboardWidgetsTable> = { updated_at: patch.updatedAt };
+        if (patch.rect !== undefined) {
+          values.slot_json = JSON.stringify(patch.rect);
+        }
+        if (patch.doc !== undefined) {
+          values.doc_json = JSON.stringify(patch.doc);
+        }
+        if (patch.status !== undefined) {
+          values.status = patch.status;
+        }
+        const row = await writeExecutorFor(orgId)
+          .updateTable('dashboard_widgets')
+          .set(values)
+          .where('org_id', '=', orgId)
+          .where('dashboard_id', '=', dashboardId)
+          .where('id', '=', widgetId)
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? undefined : toWidgetRecord(row, this.logger);
+      },
+      'widget update',
+    );
   }
 
   override async deleteWidget(
@@ -215,23 +241,27 @@ export class DashboardStoreAdapter extends DashboardStorePort {
     dashboardId: string,
     widgetId: string,
   ): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    return this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      const removed = await executor
-        .deleteFrom('dashboard_widgets')
-        .where('org_id', '=', orgId)
-        .where('dashboard_id', '=', dashboardId)
-        .where('id', '=', widgetId)
-        .returning('id')
-        .execute();
-      await executor
-        .deleteFrom('dashboard_widget_state')
-        .where('org_id', '=', orgId)
-        .where('widget_id', '=', widgetId)
-        .execute();
-      return removed.length > 0;
-    });
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const removed = await executor
+          .deleteFrom('dashboard_widgets')
+          .where('org_id', '=', orgId)
+          .where('dashboard_id', '=', dashboardId)
+          .where('id', '=', widgetId)
+          .returning('id')
+          .execute();
+        await executor
+          .deleteFrom('dashboard_widget_state')
+          .where('org_id', '=', orgId)
+          .where('widget_id', '=', widgetId)
+          .execute();
+        return removed.length > 0;
+      },
+      'widget delete',
+    );
   }
 
   override async updateLayout(
@@ -240,19 +270,23 @@ export class DashboardStoreAdapter extends DashboardStorePort {
     items: DashboardLayoutItemInput[],
     updatedAt: string,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      for (const item of items) {
-        await executor
-          .updateTable('dashboard_widgets')
-          .set({ slot_json: JSON.stringify(item.rect), updated_at: updatedAt })
-          .where('org_id', '=', orgId)
-          .where('dashboard_id', '=', dashboardId)
-          .where('id', '=', item.widgetId)
-          .execute();
-      }
-    });
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        for (const item of items) {
+          await executor
+            .updateTable('dashboard_widgets')
+            .set({ slot_json: JSON.stringify(item.rect), updated_at: updatedAt })
+            .where('org_id', '=', orgId)
+            .where('dashboard_id', '=', dashboardId)
+            .where('id', '=', item.widgetId)
+            .execute();
+        }
+      },
+      'dashboard layout',
+    );
   }
 
   override async readWidgetState(
@@ -269,59 +303,26 @@ export class DashboardStoreAdapter extends DashboardStorePort {
     state: Record<string, JsonValue>,
     updatedAt: string,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
-      await rowLocked(
-        executor
-          .selectFrom('dashboard_widgets')
-          .select('id')
-          .where('org_id', '=', orgId)
-          .where('id', '=', widgetId),
-        session,
-      ).executeTakeFirst();
-      await writeWidgetStateRows(executor, orgId, widgetId, state, updatedAt);
-    });
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await rowLocked(
+          executor
+            .selectFrom('dashboard_widgets')
+            .select('id')
+            .where('org_id', '=', orgId)
+            .where('id', '=', widgetId),
+          session,
+        ).executeTakeFirst();
+        await writeWidgetStateRows(executor, orgId, widgetId, state, updatedAt);
+      },
+      'widget state write',
+    );
   }
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
-
-  private toWidgetRecord(row: Selectable<DashboardWidgetsTable>): DashboardWidgetRecord {
-    return {
-      orgId: row.org_id,
-      id: row.id,
-      dashboardId: row.dashboard_id,
-      rect: parseRect(row.slot_json),
-      doc: this.parseDoc(row.doc_json, row.id),
-      status: row.status as DashboardWidgetStatus,
-      ...(row.created_by ? { createdBy: row.created_by } : {}),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
-  }
-
-  /** Write paths validate docs (validateWidgetDoc); a failure here means manual DB edits. */
-  private parseDoc(raw: string, widgetId: string): WidgetDoc {
-    const parsed = WidgetDocSchema.safeParse(parseJson(raw));
-    if (parsed.success) {
-      return parsed.data;
-    }
-    this.logger.warn({ widgetId }, 'widget doc failed schema validation; rendering fallback');
-    return {
-      schemaVersion: 1,
-      title: 'invalid',
-      primitive: 'custom',
-      items: [],
-      state: {},
-      sources: [],
-      derived: {},
-      config: {},
-    };
   }
 }

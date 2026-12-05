@@ -8,6 +8,7 @@ import {
   decideSnapshotApply,
   isReplicaReadyForRevision,
 } from '../../domain/fleet/org-execution-snapshot.apply.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
@@ -20,32 +21,38 @@ export class OrgExecutionReplicaAdapter extends OrgExecutionReplicaPort {
 
   async apply(orgId: string, snapshot: OrgExecutionSnapshot): Promise<ReplicaApplyResult> {
     const decision = decideSnapshotApply(snapshot);
-    const session = await this.provider.openOrg(orgId);
-    const now = new Date().toISOString();
-    const payloadJson =
-      decision.status === 'accepted' && decision.snapshot
-        ? JSON.stringify(decision.snapshot)
-        : JSON.stringify(snapshot);
-    const schemaVersion =
-      decision.snapshot?.schemaVersion ??
-      (typeof snapshot.schemaVersion === 'number' ? snapshot.schemaVersion : 0);
-    const values = {
-      revision: decision.revision,
-      schema_version: schemaVersion,
-      status: decision.status,
-      payload_json: payloadJson,
-      accepted_at: now,
-    };
-    await writeExecutorFor(orgId, session)
-      .insertInto('org_execution_replica')
-      .values({ org_id: orgId, ...values })
-      .onConflict((conflict) => conflict.columns(['org_id']).doUpdateSet(values))
-      .execute();
-    return {
-      status: decision.status,
-      revision: decision.revision,
-      ...(decision.reason ? { reason: decision.reason } : {}),
-    };
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const now = new Date().toISOString();
+        const payloadJson =
+          decision.status === 'accepted' && decision.snapshot
+            ? JSON.stringify(decision.snapshot)
+            : JSON.stringify(snapshot);
+        const schemaVersion =
+          decision.snapshot?.schemaVersion ??
+          (typeof snapshot.schemaVersion === 'number' ? snapshot.schemaVersion : 0);
+        const values = {
+          revision: decision.revision,
+          schema_version: schemaVersion,
+          status: decision.status,
+          payload_json: payloadJson,
+          accepted_at: now,
+        };
+        await writeExecutorFor(orgId)
+          .insertInto('org_execution_replica')
+          .values({ org_id: orgId, ...values })
+          .onConflict((conflict) => conflict.columns(['org_id']).doUpdateSet(values))
+          .execute();
+        return {
+          status: decision.status,
+          revision: decision.revision,
+          ...(decision.reason ? { reason: decision.reason } : {}),
+        };
+      },
+      'replica apply',
+    );
   }
 
   async get(orgId: string): Promise<OrgExecutionSnapshot | null> {

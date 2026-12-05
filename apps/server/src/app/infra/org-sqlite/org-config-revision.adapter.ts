@@ -49,7 +49,7 @@ export class OrgConfigRevisionAdapter extends OrgConfigRevisionPort {
   ): Promise<{ revision: number; bumped: boolean }> {
     return this.transactions.runInTransaction(orgId, async () => {
       const session = await this.provider.openOrg(orgId);
-      const executor = writeExecutorFor(orgId, session);
+      const executor = writeExecutorFor(orgId);
       const now = new Date().toISOString();
       const row = await rowLocked(
         executor.selectFrom('org_config_revisions').selectAll().where('org_id', '=', orgId),

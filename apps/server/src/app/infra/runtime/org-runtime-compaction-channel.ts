@@ -90,8 +90,8 @@ export function createCompactionChannel(deps: CompactionChannelDeps): Compaction
     kyselyExecutorFor(deps.orgId, await sessionOf());
   const runWrite = <T>(work: (executor: OrgExecutor) => Promise<T>): Promise<T> =>
     deps.transactions.runInTransaction(deps.orgId, async () => {
-      const session = await sessionOf();
-      return work(writeExecutorFor(deps.orgId, session));
+      await sessionOf();
+      return work(writeExecutorFor(deps.orgId));
     });
 
   const settle: CompactionRequestSettle = async (requestId, outcome) => {

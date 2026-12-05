@@ -1,8 +1,20 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { eachSurfaceDialect, seedOrg } from './org-surfaces.fixture.ts';
 
 eachSurfaceDialect((harness) => {
   describe('hook runs', () => {
+    beforeAll(() => {
+      bindOrgTransactions(harness.transactions);
+    });
+
+    afterAll(() => {
+      unbindOrgTransactions();
+    });
+
     test('append-only records are scoped by org and agent', async () => {
       const orgA = await seedOrg(harness, 'hooks-a');
       const orgB = await seedOrg(harness, 'hooks-b');

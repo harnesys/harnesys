@@ -1,5 +1,9 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
@@ -38,10 +42,12 @@ function setup(): RollbackHarness {
     kyselyReader: kysely,
   };
   const provider = sessionProvider(new Map([[ORG_ID, session]]));
+  const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  bindOrgTransactions(transactions);
   return {
     sqlite,
     provider,
-    transactions: new OrgTransactionStore(provider, new RecordingLogger()),
+    transactions,
   };
 }
 
@@ -70,6 +76,10 @@ function countRows(harness: RollbackHarness, table: string): number {
 }
 
 describe('thread message queue enqueue atomicity', () => {
+  afterEach(() => {
+    unbindOrgTransactions();
+  });
+
   test('a failed run_events insert rolls back the seq, count, event, and queue writes', async () => {
     const harness = setup();
     const before = threadState(harness);

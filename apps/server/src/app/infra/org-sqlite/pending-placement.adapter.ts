@@ -7,6 +7,7 @@ import {
   type PlacementTriggerKind,
   upsertPendingPlacement,
 } from '../../domain/fleet/pending-placement.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB, PendingPlacementsTable } from '../persistence/schema/org-db.ts';
@@ -77,65 +78,73 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
     super();
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
-
   async upsert(row: PendingPlacement): Promise<PendingPlacement> {
-    const session = await this.provider.openOrg(row.orgId);
-    const executor = this.writeExecutor(row.orgId, session);
-    const existingRow = await this.findRow(session, executor, row.orgId, row.runId);
-    const existing = existingRow ? toRecord(row.orgId, existingRow) : null;
-    const next = upsertPendingPlacement(existing, row);
-    const values = toInsert(next);
-    if (session.dialect === 'postgres') {
-      await executor
-        .insertInto('pending_placements')
-        .values({
-          org_id: row.orgId,
-          ...values,
-          claimed_by: null,
-          claimed_at: null,
-          claim_expires_at: null,
-        })
-        .onConflict((conflict) =>
-          conflict.columns(['org_id', 'run_id']).doUpdateSet(placementUpdateSet(values)),
-        )
-        .execute();
-    } else {
-      await sql`INSERT INTO pending_placements (
-        run_id, thread_id, profile_id, config_revision, created_at, last_reason, attempt,
-        priority, trigger_kind, trigger_id, expires_at, environment, payload_json,
-        last_candidates_json, claimed_by, claimed_at, claim_expires_at
-      ) VALUES (
-        ${values.run_id}, ${values.thread_id}, ${values.profile_id}, ${values.config_revision},
-        ${values.created_at}, ${values.last_reason}, ${values.attempt}, ${values.priority},
-        ${values.trigger_kind}, ${values.trigger_id}, ${values.expires_at}, ${values.environment},
-        ${values.payload_json}, ${values.last_candidates_json}, NULL, NULL, NULL
-      )
-      ON CONFLICT(run_id) DO UPDATE SET
-        thread_id = excluded.thread_id,
-        profile_id = excluded.profile_id,
-        config_revision = excluded.config_revision,
-        created_at = excluded.created_at,
-        last_reason = excluded.last_reason,
-        attempt = excluded.attempt,
-        priority = excluded.priority,
-        trigger_kind = excluded.trigger_kind,
-        trigger_id = excluded.trigger_id,
-        expires_at = excluded.expires_at,
-        environment = excluded.environment,
-        payload_json = excluded.payload_json,
-        last_candidates_json = excluded.last_candidates_json`.execute(executor);
-    }
-    const saved = await this.findRow(session, executor, row.orgId, row.runId);
-    return saved ? toRecord(row.orgId, saved) : next;
+    return await orgTransactions().runInTransaction(
+      row.orgId,
+      async () => {
+        const session = await this.provider.openOrg(row.orgId);
+        const executor = writeExecutorFor(row.orgId);
+        const existingRow = await this.findRow(session, executor, row.orgId, row.runId);
+        const existing = existingRow ? toRecord(row.orgId, existingRow) : null;
+        const next = upsertPendingPlacement(existing, row);
+        const values = toInsert(next);
+        if (session.dialect === 'postgres') {
+          await executor
+            .insertInto('pending_placements')
+            .values({
+              org_id: row.orgId,
+              ...values,
+              claimed_by: null,
+              claimed_at: null,
+              claim_expires_at: null,
+            })
+            .onConflict((conflict) =>
+              conflict.columns(['org_id', 'run_id']).doUpdateSet(placementUpdateSet(values)),
+            )
+            .execute();
+        } else {
+          await sql`INSERT INTO pending_placements (
+            run_id, thread_id, profile_id, config_revision, created_at, last_reason, attempt,
+            priority, trigger_kind, trigger_id, expires_at, environment, payload_json,
+            last_candidates_json, claimed_by, claimed_at, claim_expires_at
+          ) VALUES (
+            ${values.run_id}, ${values.thread_id}, ${values.profile_id}, ${values.config_revision},
+            ${values.created_at}, ${values.last_reason}, ${values.attempt}, ${values.priority},
+            ${values.trigger_kind}, ${values.trigger_id}, ${values.expires_at}, ${values.environment},
+            ${values.payload_json}, ${values.last_candidates_json}, NULL, NULL, NULL
+          )
+          ON CONFLICT(run_id) DO UPDATE SET
+            thread_id = excluded.thread_id,
+            profile_id = excluded.profile_id,
+            config_revision = excluded.config_revision,
+            created_at = excluded.created_at,
+            last_reason = excluded.last_reason,
+            attempt = excluded.attempt,
+            priority = excluded.priority,
+            trigger_kind = excluded.trigger_kind,
+            trigger_id = excluded.trigger_id,
+            expires_at = excluded.expires_at,
+            environment = excluded.environment,
+            payload_json = excluded.payload_json,
+            last_candidates_json = excluded.last_candidates_json`.execute(executor);
+        }
+        const saved = await this.findRow(session, executor, row.orgId, row.runId);
+        return saved ? toRecord(row.orgId, saved) : next;
+      },
+      'placement upsert',
+    );
   }
 
   async findByRun(orgId: string, runId: string): Promise<PendingPlacement | null> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.findRow(session, this.writeExecutor(orgId, session), orgId, runId);
-    return row ? toRecord(orgId, row) : null;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const row = await this.findRow(session, writeExecutorFor(orgId), orgId, runId);
+        return row ? toRecord(orgId, row) : null;
+      },
+      'placement find by run',
+    );
   }
 
   async listByOrg(orgId: string): Promise<PendingPlacement[]> {
@@ -166,54 +175,78 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
     nowIso: string,
     claimExpiresAt: string,
   ): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .updateTable('pending_placements')
-      .set({ claimed_by: owner, claimed_at: nowIso, claim_expires_at: claimExpiresAt })
-      .where('run_id', '=', runId)
-      .where((eb) =>
-        eb.or([
-          eb('claimed_by', 'is', null),
-          eb('claimed_at', 'is', null),
-          eb('claim_expires_at', '<=', nowIso),
-        ]),
-      );
-    const query = scopeByOrg(base, session, orgId);
-    const claimed = await query.returning('run_id').executeTakeFirst();
-    return claimed !== undefined;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .updateTable('pending_placements')
+          .set({ claimed_by: owner, claimed_at: nowIso, claim_expires_at: claimExpiresAt })
+          .where('run_id', '=', runId)
+          .where((eb) =>
+            eb.or([
+              eb('claimed_by', 'is', null),
+              eb('claimed_at', 'is', null),
+              eb('claim_expires_at', '<=', nowIso),
+            ]),
+          );
+        const query = scopeByOrg(base, session, orgId);
+        const claimed = await query.returning('run_id').executeTakeFirst();
+        return claimed !== undefined;
+      },
+      'placement claim',
+    );
   }
 
   async release(orgId: string, runId: string, owner: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .updateTable('pending_placements')
-      .set({ claimed_by: null, claimed_at: null, claim_expires_at: null })
-      .where('run_id', '=', runId)
-      .where('claimed_by', '=', owner);
-    const query = scopeByOrg(base, session, orgId);
-    await query.execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .updateTable('pending_placements')
+          .set({ claimed_by: null, claimed_at: null, claim_expires_at: null })
+          .where('run_id', '=', runId)
+          .where('claimed_by', '=', owner);
+        const query = scopeByOrg(base, session, orgId);
+        await query.execute();
+      },
+      'placement release',
+    );
   }
 
   async removeClaimed(orgId: string, runId: string, owner: string): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .deleteFrom('pending_placements')
-      .where('run_id', '=', runId)
-      .where('claimed_by', '=', owner);
-    const query = scopeByOrg(base, session, orgId);
-    const removed = await query.returning('run_id').execute();
-    return removed.length > 0;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .deleteFrom('pending_placements')
+          .where('run_id', '=', runId)
+          .where('claimed_by', '=', owner);
+        const query = scopeByOrg(base, session, orgId);
+        const removed = await query.returning('run_id').execute();
+        return removed.length > 0;
+      },
+      'placement remove claimed',
+    );
   }
 
   async remove(orgId: string, runId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor.deleteFrom('pending_placements').where('run_id', '=', runId);
-    const query = scopeByOrg(base, session, orgId);
-    await query.execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor.deleteFrom('pending_placements').where('run_id', '=', runId);
+        const query = scopeByOrg(base, session, orgId);
+        await query.execute();
+      },
+      'placement remove',
+    );
   }
 
   async updateReason(
@@ -226,19 +259,25 @@ export class PendingPlacementAdapter extends PendingPlacementPort {
       lastCandidatesJson: string;
     },
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const base = executor
-      .updateTable('pending_placements')
-      .set({
-        last_reason: input.lastReason,
-        attempt: input.attempt,
-        config_revision: input.configRevision,
-        last_candidates_json: input.lastCandidatesJson,
-      })
-      .where('run_id', '=', runId);
-    const query = scopeByOrg(base, session, orgId);
-    await query.execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const base = executor
+          .updateTable('pending_placements')
+          .set({
+            last_reason: input.lastReason,
+            attempt: input.attempt,
+            config_revision: input.configRevision,
+            last_candidates_json: input.lastCandidatesJson,
+          })
+          .where('run_id', '=', runId);
+        const query = scopeByOrg(base, session, orgId);
+        await query.execute();
+      },
+      'placement update reason',
+    );
   }
 
   private async findRow(

@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { sessionProvider } from '../persistence/sqlite/persistence-session.fixture.ts';
 import type { OrgTransactionHarness } from '../persistence/transaction/org-transaction.fixture.ts';
 import { createOrgTransactionHarness } from '../persistence/transaction/org-transaction.fixture.ts';
@@ -12,10 +16,12 @@ describe('OrgMemorySettingsStore', () => {
 
   beforeEach(async () => {
     harness = await createOrgTransactionHarness([ORG_ID]);
+    bindOrgTransactions(harness.store);
     store = new OrgMemorySettingsStore(sessionProvider(harness.sessions));
   });
 
   afterEach(() => {
+    unbindOrgTransactions();
     harness.dispose();
   });
 

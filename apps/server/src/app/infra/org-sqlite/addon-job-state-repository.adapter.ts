@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { JobStateRow } from '../../domain/addons/ports/job-state-repository.port.ts';
 import { JobStateRepositoryPort } from '../../domain/addons/ports/job-state-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonJobStateStore } from './addon-job-state.store.ts';
 import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
@@ -45,8 +46,14 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
   }
 
   override async upsert(row: JobStateRow): Promise<void> {
-    const session = await this.provider.openOrg(row.orgId);
-    await new AddonJobStateStore(writeExecutorFor(row.orgId, session)).upsert(row);
+    await orgTransactions().runInTransaction(
+      row.orgId,
+      async () => {
+        await this.provider.openOrg(row.orgId);
+        await new AddonJobStateStore(writeExecutorFor(row.orgId)).upsert(row);
+      },
+      'addon job upsert',
+    );
   }
 
   override async recordRun(
@@ -56,13 +63,19 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
     ranAt: number,
     status: string | null,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonJobStateStore(writeExecutorFor(orgId, session)).recordRun(
+    await orgTransactions().runInTransaction(
       orgId,
-      addonId,
-      jobId,
-      ranAt,
-      status,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonJobStateStore(writeExecutorFor(orgId)).recordRun(
+          orgId,
+          addonId,
+          jobId,
+          ranAt,
+          status,
+        );
+      },
+      'addon job record run',
     );
   }
 
@@ -72,12 +85,18 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
     jobId: string,
     enabled: boolean,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonJobStateStore(writeExecutorFor(orgId, session)).setEnabled(
+    await orgTransactions().runInTransaction(
       orgId,
-      addonId,
-      jobId,
-      enabled,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonJobStateStore(writeExecutorFor(orgId)).setEnabled(
+          orgId,
+          addonId,
+          jobId,
+          enabled,
+        );
+      },
+      'addon job set enabled',
     );
   }
 
@@ -87,17 +106,29 @@ export class AddonJobStateRepositoryAdapter extends JobStateRepositoryPort {
     jobId: string,
     nextRunAt: number | null,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonJobStateStore(writeExecutorFor(orgId, session)).setNextRunAt(
+    await orgTransactions().runInTransaction(
       orgId,
-      addonId,
-      jobId,
-      nextRunAt,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonJobStateStore(writeExecutorFor(orgId)).setNextRunAt(
+          orgId,
+          addonId,
+          jobId,
+          nextRunAt,
+        );
+      },
+      'addon job set next run',
     );
   }
 
   override async removeAddon(orgId: string, addonId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonJobStateStore(writeExecutorFor(orgId, session)).removeAddon(orgId, addonId);
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonJobStateStore(writeExecutorFor(orgId)).removeAddon(orgId, addonId);
+      },
+      'addon job remove addon',
+    );
   }
 }

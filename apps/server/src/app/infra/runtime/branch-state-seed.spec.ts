@@ -4,9 +4,12 @@ import type { RunEventStore, RunLifecycleStore, RunRecord, SessionEvent, Snapsho
 import { RUNTIME_VERSION } from 'harnesys';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
@@ -14,6 +17,18 @@ import type { ThreadSessionRef } from './wait-ticker.ts';
 
 const ORG_ID = 'org-1';
 const THREAD_ID = 'thread-1';
+
+class MemoryOrgProvider extends PersistenceProvider {
+  readonly dialect = 'sqlite' as const;
+
+  constructor(private readonly session: OrgSession) {
+    super();
+  }
+
+  override openOrg(): Promise<OrgSession> {
+    return Promise.resolve(this.session);
+  }
+}
 
 class StubLifecycle implements RunLifecycleStore {
   async get(): Promise<RunRecord | null> {
@@ -166,6 +181,15 @@ const session = (() => {
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   return { kysely, kyselyReader: kysely };
 })();
+const transactions = new OrgTransactionStore(
+  new MemoryOrgProvider({
+    orgId: ORG_ID,
+    dialect: 'sqlite',
+    kysely: session.kysely,
+    kyselyReader: session.kyselyReader,
+  }),
+  new RecordingLogger(),
+);
 
 function seedHarness(events: SessionEvent[], sessions: Map<string, ThreadSessionRef> = new Map()) {
   const threads = new MemoryThreads();
@@ -177,7 +201,7 @@ function seedHarness(events: SessionEvent[], sessions: Map<string, ThreadSession
     events: new StubEvents(events),
     lifecycle: new StubLifecycle(),
     stateFactory: (threadId, runId) =>
-      new RuntimeStateStore(ORG_ID, threadId, runId, session, directTransactions()),
+      new RuntimeStateStore(ORG_ID, threadId, runId, session, transactions),
   });
 }
 
@@ -197,7 +221,7 @@ describe('branch-state-seed', () => {
   });
 
   test('run seed hydrates the persisted run snapshot instead of replaying the journal', async () => {
-    const writer = new RuntimeStateStore(ORG_ID, THREAD_ID, 'run-2', session, directTransactions());
+    const writer = new RuntimeStateStore(ORG_ID, THREAD_ID, 'run-2', session, transactions);
     await writer.commit(persistedSnapshot('run-2'), [], {
       kind: 'recorded',
       sequence: persistedSnapshot('run-2').sequence,

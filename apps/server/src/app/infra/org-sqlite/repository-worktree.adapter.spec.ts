@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import {
   WorktreeBranchInUseException,
   WorktreeNotFoundException,
 } from '../../domain/source/source.error.ts';
@@ -11,6 +15,8 @@ import {
   sqliteHarness,
   tempHome,
 } from '../persistence/org-persistence.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { RepositoryWorktreeAdapter } from './repository-worktree.adapter.ts';
 
 const NOW = '2026-10-22T00:00:00.000Z';
@@ -51,10 +57,12 @@ function worktreeSuite(createHarness: () => PersistenceHarness): void {
 
   beforeAll(() => {
     harness = createHarness();
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
     adapter = new RepositoryWorktreeAdapter(harness.provider);
   });
 
   afterAll(async () => {
+    unbindOrgTransactions();
     await removeOrgRows(harness.provider, orgIds);
     await harness.close();
   });

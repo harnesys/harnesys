@@ -6,6 +6,7 @@ import {
   AccountRepositoryPort,
 } from '../../domain/apps/ports/account-repository.port.ts';
 import type { AccountRecord, AccountUpdatePatch } from '../../domain/apps/records.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
@@ -77,29 +78,35 @@ export class AccountRepositoryAdapter extends AccountRepositoryPort {
   }
 
   async insert(record: AccountRecord): Promise<void> {
-    const session = await this.provider.openOrg(record.orgId);
-    await this.writer(record.orgId, session)
-      .insertInto('app_accounts')
-      .values({
-        id: record.id,
-        org_id: record.orgId,
-        app_id: record.appId,
-        kind: record.kind,
-        external_account_id: record.externalAccountId,
-        partition: record.partition,
-        label: record.label,
-        status: record.status,
-        last_error: record.lastError,
-        scopes_json: JSON.stringify(record.scopes),
-        expires_at: record.expiresAt,
-        config_json: JSON.stringify(record.config),
-        secret_fields_json: JSON.stringify(record.secretFields),
-        metadata_json: JSON.stringify(record.metadata),
-        verified_at: record.verifiedAt,
-        created_at: record.createdAt,
-        updated_at: record.updatedAt,
-      })
-      .execute();
+    await orgTransactions().runInTransaction(
+      record.orgId,
+      async () => {
+        await this.provider.openOrg(record.orgId);
+        await writeExecutorFor(record.orgId)
+          .insertInto('app_accounts')
+          .values({
+            id: record.id,
+            org_id: record.orgId,
+            app_id: record.appId,
+            kind: record.kind,
+            external_account_id: record.externalAccountId,
+            partition: record.partition,
+            label: record.label,
+            status: record.status,
+            last_error: record.lastError,
+            scopes_json: JSON.stringify(record.scopes),
+            expires_at: record.expiresAt,
+            config_json: JSON.stringify(record.config),
+            secret_fields_json: JSON.stringify(record.secretFields),
+            metadata_json: JSON.stringify(record.metadata),
+            verified_at: record.verifiedAt,
+            created_at: record.createdAt,
+            updated_at: record.updatedAt,
+          })
+          .execute();
+      },
+      'account insert',
+    );
   }
 
   async update(
@@ -107,35 +114,43 @@ export class AccountRepositoryAdapter extends AccountRepositoryPort {
     accountId: string,
     patch: AccountUpdatePatch,
   ): Promise<AccountRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writer(orgId, session)
-      .updateTable('app_accounts')
-      .set(updateRow(patch))
-      .where('org_id', '=', orgId)
-      .where('id', '=', accountId)
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new AccountNotFoundException(accountId);
-    }
-    return toAccount(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('app_accounts')
+          .set(updateRow(patch))
+          .where('org_id', '=', orgId)
+          .where('id', '=', accountId)
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new AccountNotFoundException(accountId);
+        }
+        return toAccount(row);
+      },
+      'account update',
+    );
   }
 
   async remove(orgId: string, accountId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .deleteFrom('app_accounts')
-      .where('org_id', '=', orgId)
-      .where('id', '=', accountId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('app_accounts')
+          .where('org_id', '=', orgId)
+          .where('id', '=', accountId)
+          .execute();
+      },
+      'account remove',
+    );
   }
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

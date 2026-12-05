@@ -5,8 +5,9 @@ import type {
   SourceVcs,
   UiVisibility,
 } from '@harnesys/contracts';
-import { type Kysely, type Transaction } from 'kysely';
+import { type Kysely, type Transaction, type UpdateObject } from 'kysely';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { SourceAlreadyExistsException } from '../../domain/source/source.error.ts';
 import {
   type InsertSourceInput,
@@ -26,6 +27,7 @@ import {
 } from './source-row-parse.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+type SourceUpdate = UpdateObject<OrgDB, 'sources'>;
 
 @Injectable()
 export class SourceRegistryAdapter extends SourceRegistryPort {
@@ -103,30 +105,36 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
   }
 
   async insert(input: InsertSourceInput): Promise<void> {
-    const session = await this.provider.openOrg(input.orgId);
-    try {
-      await this.writer(input.orgId, session)
-        .insertInto('sources')
-        .values({
-          id: input.id,
-          org_id: input.orgId,
-          name: input.name,
-          description: input.description ?? null,
-          distribution_json: JSON.stringify(input.distribution),
-          ui_visibility: input.uiVisibility,
-          managed: input.managed ? 1 : 0,
-          vcs_json: input.vcs === undefined ? null : JSON.stringify(input.vcs),
-          availability_json: JSON.stringify(input.availability ?? { hostIds: [] }),
-          created_at: input.createdAt,
-          updated_at: input.updatedAt,
-        })
-        .execute();
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw new SourceAlreadyExistsException(`Source already exists: ${input.id}`);
-      }
-      throw error;
-    }
+    await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        try {
+          await writeExecutorFor(input.orgId)
+            .insertInto('sources')
+            .values({
+              id: input.id,
+              org_id: input.orgId,
+              name: input.name,
+              description: input.description ?? null,
+              distribution_json: JSON.stringify(input.distribution),
+              ui_visibility: input.uiVisibility,
+              managed: input.managed ? 1 : 0,
+              vcs_json: input.vcs === undefined ? null : JSON.stringify(input.vcs),
+              availability_json: JSON.stringify(input.availability ?? { hostIds: [] }),
+              created_at: input.createdAt,
+              updated_at: input.updatedAt,
+            })
+            .execute();
+        } catch (error) {
+          if (isUniqueViolation(error)) {
+            throw new SourceAlreadyExistsException(`Source already exists: ${input.id}`);
+          }
+          throw error;
+        }
+      },
+      'source insert',
+    );
     this.sourceOrgs.set(input.id, input.orgId);
   }
 
@@ -135,23 +143,13 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
     sourceId: string,
     uiVisibility: UiVisibility,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('sources')
-      .set({ ui_visibility: uiVisibility, updated_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('id', '=', sourceId)
-      .execute();
+    await this.updateColumns(orgId, sourceId, 'source visibility update', {
+      ui_visibility: uiVisibility,
+    });
   }
 
   async updateName(orgId: string, sourceId: string, name: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('sources')
-      .set({ name, updated_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('id', '=', sourceId)
-      .execute();
+    await this.updateColumns(orgId, sourceId, 'source name update', { name });
   }
 
   async updateDistribution(
@@ -159,29 +157,15 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
     sourceId: string,
     distribution: SourceDistribution,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('sources')
-      .set({
-        distribution_json: JSON.stringify(distribution),
-        updated_at: new Date().toISOString(),
-      })
-      .where('org_id', '=', orgId)
-      .where('id', '=', sourceId)
-      .execute();
+    await this.updateColumns(orgId, sourceId, 'source distribution update', {
+      distribution_json: JSON.stringify(distribution),
+    });
   }
 
   async updateVcs(orgId: string, sourceId: string, vcs: SourceVcs | null): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('sources')
-      .set({
-        vcs_json: vcs === null ? null : JSON.stringify(vcs),
-        updated_at: new Date().toISOString(),
-      })
-      .where('org_id', '=', orgId)
-      .where('id', '=', sourceId)
-      .execute();
+    await this.updateColumns(orgId, sourceId, 'source vcs update', {
+      vcs_json: vcs === null ? null : JSON.stringify(vcs),
+    });
   }
 
   async updateAvailability(
@@ -189,44 +173,54 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
     sourceId: string,
     availability: SourceAvailability,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('sources')
-      .set({
-        availability_json: JSON.stringify(availability),
-        updated_at: new Date().toISOString(),
-      })
-      .where('org_id', '=', orgId)
-      .where('id', '=', sourceId)
-      .execute();
+    await this.updateColumns(orgId, sourceId, 'source availability update', {
+      availability_json: JSON.stringify(availability),
+    });
   }
 
   async updateLspJson(orgId: string, sourceId: string, lspJson: string | null): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('sources')
-      .set({ lsp_json: lspJson, updated_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('id', '=', sourceId)
-      .execute();
+    await this.updateColumns(orgId, sourceId, 'source lsp update', { lsp_json: lspJson });
   }
 
   async remove(orgId: string, sourceId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .deleteFrom('sources')
-      .where('org_id', '=', orgId)
-      .where('id', '=', sourceId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('sources')
+          .where('org_id', '=', orgId)
+          .where('id', '=', sourceId)
+          .execute();
+      },
+      'source remove',
+    );
     this.sourceOrgs.delete(sourceId);
+  }
+
+  private async updateColumns(
+    orgId: string,
+    sourceId: string,
+    label: string,
+    columns: SourceUpdate,
+  ): Promise<void> {
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('sources')
+          .set({ ...columns, updated_at: new Date().toISOString() })
+          .where('org_id', '=', orgId)
+          .where('id', '=', sourceId)
+          .execute();
+      },
+      label,
+    );
   }
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   private mapSource(row: {

@@ -44,6 +44,17 @@ export class TransactionHandleExpiredException extends DomainException {
   }
 }
 
+export class BareOrgWriteException extends DomainException {
+  constructor(orgId: string) {
+    super(
+      'BARE_ORG_WRITE',
+      `Write for org ${orgId} requires a unit of work; run it inside orgTransactions().runInTransaction`,
+      { orgId },
+      500,
+    );
+  }
+}
+
 export class TransactionScopedWriteRequiredException extends DomainException {
   constructor(orgId: string) {
     super(

@@ -51,7 +51,7 @@ export class OrgDbAdapter extends OrgDbPort {
   private async runBootstrap(orgId: string, name: string, forImport: boolean): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
       const session = await this.persistence.openOrg(orgId);
-      const executor = writeExecutorFor(orgId, session);
+      const executor = writeExecutorFor(orgId);
       const now = new Date().toISOString();
       const existing = await executor
         .selectFrom('orgs')
@@ -143,8 +143,8 @@ export class OrgDbAdapter extends OrgDbPort {
 
   async rename(orgId: string, name: string): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.persistence.openOrg(orgId);
-      const executor = writeExecutorFor(orgId, session);
+      await this.persistence.openOrg(orgId);
+      const executor = writeExecutorFor(orgId);
       await executor
         .updateTable('orgs')
         .set({ name, updated_at: new Date().toISOString() })
@@ -155,8 +155,8 @@ export class OrgDbAdapter extends OrgDbPort {
 
   async remove(orgId: string): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.persistence.openOrg(orgId);
-      const executor = writeExecutorFor(orgId, session);
+      await this.persistence.openOrg(orgId);
+      const executor = writeExecutorFor(orgId);
       if (this.persistence.dialect === 'postgres') {
         await clearPostgresOrg(executor, orgId);
         return;
@@ -184,8 +184,8 @@ export class OrgDbAdapter extends OrgDbPort {
   async snapshot(orgId: string, outPath: string): Promise<void> {
     if (this.persistence.dialect === 'postgres') {
       await this.transactions.runInTransaction(orgId, async () => {
-        const session = await this.persistence.openOrg(orgId);
-        const executor = writeExecutorFor(orgId, session);
+        await this.persistence.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
         await beginRepeatableReadExport(executor);
         await writeOrgArtifact(executor, orgId, outPath);
       });
@@ -215,8 +215,8 @@ export class OrgDbAdapter extends OrgDbPort {
       return;
     }
     await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.persistence.openOrg(orgId);
-      const executor = writeExecutorFor(orgId, session);
+      await this.persistence.openOrg(orgId);
+      const executor = writeExecutorFor(orgId);
       await readOrgArtifact(executor, orgId, artifactPath);
     });
   }

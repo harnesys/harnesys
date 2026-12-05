@@ -1,4 +1,5 @@
 import type { Kysely, Selectable, Transaction } from 'kysely';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
@@ -75,22 +76,24 @@ export class OrgMemorySettingsStore {
       >
     >,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const updatedAt = new Date().toISOString();
-    await this.writerOf(orgId, session)
-      .insertInto('org_memory_settings')
-      .values({ org_id: orgId, updated_at: updatedAt, ...patch })
-      .onConflict((conflict) =>
-        conflict.column('org_id').doUpdateSet({ ...patch, updated_at: updatedAt }),
-      )
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const updatedAt = new Date().toISOString();
+        await writeExecutorFor(orgId)
+          .insertInto('org_memory_settings')
+          .values({ org_id: orgId, updated_at: updatedAt, ...patch })
+          .onConflict((conflict) =>
+            conflict.column('org_id').doUpdateSet({ ...patch, updated_at: updatedAt }),
+          )
+          .execute();
+      },
+      'memory settings patch',
+    );
   }
 
   private readerOf(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writerOf(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }

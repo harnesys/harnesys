@@ -6,6 +6,7 @@ import {
   type IssueAttachmentCount,
   IssueAttachmentRepositoryPort,
 } from '../../domain/issue/issue-attachment-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
@@ -62,43 +63,57 @@ export class IssueAttachmentRepositoryAdapter extends IssueAttachmentRepositoryP
   }
 
   async insert(rec: IssueAttachmentRecord): Promise<IssueAttachmentRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const row = await this.writeExecutor(rec.orgId, session)
-      .insertInto('issue_attachments')
-      .values(toRow(rec))
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new Error(`issue attachment ${rec.id} was not stored`);
-    }
-    return toAttachment(row);
+    return await orgTransactions().runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const row = await writeExecutorFor(rec.orgId)
+          .insertInto('issue_attachments')
+          .values(toRow(rec))
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new Error(`issue attachment ${rec.id} was not stored`);
+        }
+        return toAttachment(row);
+      },
+      'issue attachment insert',
+    );
   }
 
   async delete(orgId: string, issueId: string, attachmentId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('issue_attachments')
-      .where('org_id', '=', orgId)
-      .where('issue_id', '=', issueId)
-      .where('id', '=', attachmentId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('issue_attachments')
+          .where('org_id', '=', orgId)
+          .where('issue_id', '=', issueId)
+          .where('id', '=', attachmentId)
+          .execute();
+      },
+      'issue attachment delete',
+    );
   }
 
   async deleteByIssue(orgId: string, issueId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('issue_attachments')
-      .where('org_id', '=', orgId)
-      .where('issue_id', '=', issueId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('issue_attachments')
+          .where('org_id', '=', orgId)
+          .where('issue_id', '=', issueId)
+          .execute();
+      },
+      'issue attachment delete by issue',
+    );
   }
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

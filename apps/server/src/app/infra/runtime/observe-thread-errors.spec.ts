@@ -1,9 +1,17 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import type { SessionEvent } from 'harnesys';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { observeThreadErrors } from './observe-thread-errors.ts';
 
 const ORG_ID = 'org-1';
@@ -11,8 +19,29 @@ const THREAD_ID = 'thread-1';
 
 type OrgExecutor = ReturnType<typeof createBunSqliteKysely<OrgDB>>;
 
+class MemoryOrgProvider extends PersistenceProvider {
+  readonly dialect = 'sqlite' as const;
+
+  constructor(private readonly session: OrgSession) {
+    super();
+  }
+
+  override openOrg(): Promise<OrgSession> {
+    return Promise.resolve(this.session);
+  }
+}
+
 function sessionOf(db: OrgExecutor) {
   return { kysely: db, kyselyReader: db };
+}
+
+function bindTransactions(db: OrgExecutor): void {
+  bindOrgTransactions(
+    new OrgTransactionStore(
+      new MemoryOrgProvider({ orgId: ORG_ID, dialect: 'sqlite', kysely: db, kyselyReader: db }),
+      new RecordingLogger(),
+    ),
+  );
 }
 
 async function setup(): Promise<OrgExecutor> {
@@ -55,8 +84,13 @@ async function insertRun(
 }
 
 describe('observeThreadErrors', () => {
+  afterEach(() => {
+    unbindOrgTransactions();
+  });
+
   test('surfaces every recognized event in a batch, not only the first', async () => {
     const db = await setup();
+    bindTransactions(db);
     const events = [
       { type: 'run.failed', runId: 'run-1', seq: 1, message: 'boom' },
       { type: 'done', runId: 'run-1', seq: 2 },
@@ -67,6 +101,7 @@ describe('observeThreadErrors', () => {
 
   test('records lastError for a failed run', async () => {
     const db = await setup();
+    bindTransactions(db);
     await observeThreadErrors(sessionOf(db), ORG_ID, THREAD_ID, 'run-1', [
       { type: 'run.failed', runId: 'run-1', seq: 1, message: 'boom' },
     ] as SessionEvent[]);

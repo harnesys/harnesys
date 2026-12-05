@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { sql, Transaction } from 'kysely';
-import { ConcurrentOrgTransactionException } from '../../../domain/persistence/transaction.error.ts';
+import { BareOrgWriteException } from '../../../domain/persistence/transaction.error.ts';
 import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
-import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
+import { kyselyExecutorFor, openOrgSqlite } from '../../org-sqlite/org-sqlite-session.ts';
 import {
   captureError,
   countInFile,
@@ -51,7 +51,7 @@ describe('org executors during a held SQLite transaction', () => {
     expect(countInFile(harness.probePath(ORG_ID))).toBe(2);
   });
 
-  test('a root write outside the scope is rejected before it touches the connection', async () => {
+  test('a root write outside any unit of work is rejected, held or idle', async () => {
     const entered = deferred();
     const release = deferred();
     const holding = harness.store.runInTransaction(ORG_ID, async () => {
@@ -60,14 +60,15 @@ describe('org executors during a held SQLite transaction', () => {
     });
     await entered.promise;
 
-    const session = await harness.provider.openOrg(ORG_ID);
-    const error = captureError(() => writeExecutorFor(ORG_ID, session));
+    const error = captureError(() => writeExecutorFor(ORG_ID));
 
-    expect(error).toBeInstanceOf(ConcurrentOrgTransactionException);
-    expectErrorCode(error, 'ORG_TRANSACTION_IN_PROGRESS');
+    expect(error).toBeInstanceOf(BareOrgWriteException);
+    expectErrorCode(error, 'BARE_ORG_WRITE');
     release.resolve();
     await holding;
-    expect(writeExecutorFor(ORG_ID, session)).toBe(session.kysely);
+    const idle = captureError(() => writeExecutorFor(ORG_ID));
+    expect(idle).toBeInstanceOf(BareOrgWriteException);
+    expectErrorCode(idle, 'BARE_ORG_WRITE');
   });
 
   test('the busy error names the label of the transaction holding the org', async () => {
@@ -83,10 +84,9 @@ describe('org executors during a held SQLite transaction', () => {
     );
     await entered.promise;
 
-    const session = await harness.provider.openOrg(ORG_ID);
-    const error = captureError(() => writeExecutorFor(ORG_ID, session));
+    const error = captureError(() => openOrgSqlite(harness.layout, ORG_ID));
 
-    expect(error).toBeInstanceOf(ConcurrentOrgTransactionException);
+    expect(error?.constructor.name).toBe('ConcurrentOrgTransactionException');
     expect((error as Error).message).toContain('append run events for run run-1');
     release.resolve();
     await holding;
@@ -95,12 +95,12 @@ describe('org executors during a held SQLite transaction', () => {
   test('a write inside the owning scope goes to the transaction', async () => {
     let inside: unknown;
     await harness.store.runInTransaction(ORG_ID, async () => {
-      const session = await harness.provider.openOrg(ORG_ID);
-      inside = writeExecutorFor(ORG_ID, session);
+      await harness.provider.openOrg(ORG_ID);
+      inside = writeExecutorFor(ORG_ID);
     });
 
-    const outside = await harness.provider.openOrg(ORG_ID);
     expect(inside).toBeInstanceOf(Transaction);
-    expect(writeExecutorFor(ORG_ID, outside)).toBe(outside.kysely);
+    const outside = captureError(() => writeExecutorFor(ORG_ID));
+    expect(outside).toBeInstanceOf(BareOrgWriteException);
   });
 });

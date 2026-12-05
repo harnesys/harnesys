@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import {
   DATABASE_URL,
   postgresHarness,
   RUN_POSTGRES,
@@ -31,9 +35,11 @@ function defineSuite(label: string, makeHarness: () => Promise<AdapterHarness>, 
 
     beforeAll(async () => {
       harness = await makeHarness();
+      bindOrgTransactions(harness.transactions);
     });
 
     afterAll(async () => {
+      unbindOrgTransactions();
       await harness.cleanup(orgIds);
       await harness.close();
     });

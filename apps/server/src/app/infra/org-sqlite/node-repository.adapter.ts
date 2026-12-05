@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ConflictException, Injectable } from '@harnesys/brix';
 import type { NodeStatus } from '@harnesys/contracts';
-import { type Kysely, type Selectable, sql, type Transaction } from 'kysely';
+import { type Selectable, sql } from 'kysely';
 import {
   type InsertNodeInput,
   type NodeRecord,
@@ -19,6 +19,7 @@ import {
 } from '../../domain/fleet/node-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { assertSqliteStorage } from '../../domain/persistence/storage-mode.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { assertSqliteArtifactMatchesOrg } from '../org-snapshot/org-artifact-validation.ts';
 import {
   invalidateOrgSqliteCache,
@@ -27,11 +28,9 @@ import {
 } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { scopeByOrg } from '../persistence/org-sql.ts';
-import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { NodesTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { NodesTable } from '../persistence/schema/org-db.ts';
 import { writeExecutorFor } from './org-executor.ts';
-
-type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class NodeRepositoryAdapter extends NodeRepository {
@@ -42,47 +41,49 @@ export class NodeRepositoryAdapter extends NodeRepository {
     super();
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
-
   async insert(orgId: string, node: InsertNodeInput): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    try {
-      if (session.dialect === 'postgres') {
-        await executor
-          .insertInto('nodes')
-          .values({
-            org_id: orgId,
-            id: node.id,
-            name: node.name,
-            role: node.role,
-            token_hash: node.tokenHash,
-            last_seen_at: node.lastSeenAt ?? null,
-            status: node.status ?? 'offline',
-            enrolled_at: node.enrolledAt,
-            disk_free_bytes: null,
-            disk_total_bytes: null,
-            docker_available: null,
-          })
-          .execute();
-      } else {
-        await sql`INSERT INTO nodes (
-          id, name, role, token_hash, last_seen_at, status, enrolled_at,
-          disk_free_bytes, disk_total_bytes, docker_available
-        ) VALUES (
-          ${node.id}, ${node.name}, ${node.role}, ${node.tokenHash},
-          ${node.lastSeenAt ?? null}, ${node.status ?? 'offline'}, ${node.enrolledAt},
-          NULL, NULL, NULL
-        )`.execute(executor);
-      }
-    } catch (err) {
-      if (isUniqueViolation(err) || isSqliteConstraint(err)) {
-        throw new ConflictException('node already enrolled or name taken');
-      }
-      throw err;
-    }
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        try {
+          if (session.dialect === 'postgres') {
+            await executor
+              .insertInto('nodes')
+              .values({
+                org_id: orgId,
+                id: node.id,
+                name: node.name,
+                role: node.role,
+                token_hash: node.tokenHash,
+                last_seen_at: node.lastSeenAt ?? null,
+                status: node.status ?? 'offline',
+                enrolled_at: node.enrolledAt,
+                disk_free_bytes: null,
+                disk_total_bytes: null,
+                docker_available: null,
+              })
+              .execute();
+          } else {
+            await sql`INSERT INTO nodes (
+              id, name, role, token_hash, last_seen_at, status, enrolled_at,
+              disk_free_bytes, disk_total_bytes, docker_available
+            ) VALUES (
+              ${node.id}, ${node.name}, ${node.role}, ${node.tokenHash},
+              ${node.lastSeenAt ?? null}, ${node.status ?? 'offline'}, ${node.enrolledAt},
+              NULL, NULL, NULL
+            )`.execute(executor);
+          }
+        } catch (err) {
+          if (isUniqueViolation(err) || isSqliteConstraint(err)) {
+            throw new ConflictException('node already enrolled or name taken');
+          }
+          throw err;
+        }
+      },
+      'node insert',
+    );
   }
 
   async findById(orgId: string, nodeId: string): Promise<NodeRecord | null> {
@@ -140,42 +141,54 @@ export class NodeRepositoryAdapter extends NodeRepository {
       dockerAvailable?: boolean | null;
     },
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const values: {
-      last_seen_at: string;
-      status: string;
-      disk_free_bytes?: number | null;
-      disk_total_bytes?: number | null;
-      docker_available?: boolean | null;
-    } = {
-      last_seen_at: patch.lastSeenAt,
-      status: patch.status,
-    };
-    if (patch.diskFreeBytes !== undefined) {
-      values.disk_free_bytes = patch.diskFreeBytes;
-    }
-    if (patch.diskTotalBytes !== undefined) {
-      values.disk_total_bytes = patch.diskTotalBytes;
-    }
-    if (patch.dockerAvailable !== undefined) {
-      values.docker_available = patch.dockerAvailable;
-    }
-    await scopeByOrg(
-      executor.updateTable('nodes').set(values).where('id', '=', nodeId),
-      session,
+    await orgTransactions().runInTransaction(
       orgId,
-    ).execute();
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const values: {
+          last_seen_at: string;
+          status: string;
+          disk_free_bytes?: number | null;
+          disk_total_bytes?: number | null;
+          docker_available?: boolean | null;
+        } = {
+          last_seen_at: patch.lastSeenAt,
+          status: patch.status,
+        };
+        if (patch.diskFreeBytes !== undefined) {
+          values.disk_free_bytes = patch.diskFreeBytes;
+        }
+        if (patch.diskTotalBytes !== undefined) {
+          values.disk_total_bytes = patch.diskTotalBytes;
+        }
+        if (patch.dockerAvailable !== undefined) {
+          values.docker_available = patch.dockerAvailable;
+        }
+        await scopeByOrg(
+          executor.updateTable('nodes').set(values).where('id', '=', nodeId),
+          session,
+          orgId,
+        ).execute();
+      },
+      'node presence update',
+    );
   }
 
   async setStatus(orgId: string, nodeId: string, status: NodeStatus): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    await scopeByOrg(
-      executor.updateTable('nodes').set({ status }).where('id', '=', nodeId),
-      session,
+    await orgTransactions().runInTransaction(
       orgId,
-    ).execute();
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await scopeByOrg(
+          executor.updateTable('nodes').set({ status }).where('id', '=', nodeId),
+          session,
+          orgId,
+        ).execute();
+      },
+      'node status update',
+    );
   }
 
   async updateRoleAndToken(
@@ -183,26 +196,38 @@ export class NodeRepositoryAdapter extends NodeRepository {
     nodeId: string,
     patch: { role: 'relay' | 'worker'; tokenHash: string | null },
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    await scopeByOrg(
-      executor
-        .updateTable('nodes')
-        .set({ role: patch.role, token_hash: patch.tokenHash })
-        .where('id', '=', nodeId),
-      session,
+    await orgTransactions().runInTransaction(
       orgId,
-    ).execute();
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await scopeByOrg(
+          executor
+            .updateTable('nodes')
+            .set({ role: patch.role, token_hash: patch.tokenHash })
+            .where('id', '=', nodeId),
+          session,
+          orgId,
+        ).execute();
+      },
+      'node role update',
+    );
   }
 
   async remove(orgId: string, nodeId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    await scopeByOrg(
-      executor.deleteFrom('nodes').where('id', '=', nodeId),
-      session,
+    await orgTransactions().runInTransaction(
       orgId,
-    ).execute();
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        await scopeByOrg(
+          executor.deleteFrom('nodes').where('id', '=', nodeId),
+          session,
+          orgId,
+        ).execute();
+      },
+      'node remove',
+    );
   }
 
   async readOrgName(orgId: string): Promise<string | null> {

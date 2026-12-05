@@ -6,7 +6,13 @@ import type {
   EscalationPolicyRecord,
   EscalationStepRecord,
 } from '../../domain/escalation/escalation.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { type PersistenceHarness, sqliteHarness } from '../persistence/org-persistence.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { EscalationEventStore } from './escalation-event.store.ts';
 
 const NOW = '2026-12-03T12:00:00.000Z';
@@ -18,12 +24,14 @@ let orgId: string;
 
 beforeAll(async () => {
   harness = sqliteHarness(tempHome());
+  bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
   store = new EscalationEventStore(harness.provider);
   orgId = harness.orgId('escalation-claim');
   await harness.provider.openOrg(orgId);
 });
 
 afterAll(async () => {
+  unbindOrgTransactions();
   await harness.close();
 });
 

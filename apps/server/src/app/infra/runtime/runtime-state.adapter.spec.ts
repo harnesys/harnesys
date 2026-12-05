@@ -2,12 +2,27 @@ import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, test } from 'bun:test';
 import type { Snapshot } from 'harnesys';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { RuntimeStateStore, repairDanglingToolCalls } from './runtime-state.adapter.ts';
 
 const ORG_ID = 'org-1';
+
+class MemoryOrgProvider extends PersistenceProvider {
+  readonly dialect = 'sqlite' as const;
+
+  constructor(private readonly session: OrgSession) {
+    super();
+  }
+
+  override openOrg(): Promise<OrgSession> {
+    return Promise.resolve(this.session);
+  }
+}
 
 function snapOf(runId: string, status: string, sequence = 5): Snapshot {
   return {
@@ -33,10 +48,19 @@ describe('RuntimeStateStore', () => {
   sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   const session = { kysely, kyselyReader: kysely };
+  const transactions = new OrgTransactionStore(
+    new MemoryOrgProvider({
+      orgId: ORG_ID,
+      dialect: 'sqlite',
+      kysely,
+      kyselyReader: kysely,
+    }),
+    new RecordingLogger(),
+  );
   afterAll(() => sqlite.close());
 
   function store(threadId: string, runId: string | null): RuntimeStateStore {
-    return new RuntimeStateStore(ORG_ID, threadId, runId, session, directTransactions());
+    return new RuntimeStateStore(ORG_ID, threadId, runId, session, transactions);
   }
 
   function insertSnapshot(values: {

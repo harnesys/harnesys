@@ -83,8 +83,8 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
 
   async insert(rec: IssueBoardInsert): Promise<IssueBoardRecord> {
     return this.transactions.runInTransaction(rec.orgId, async () => {
-      const session = await this.provider.openOrg(rec.orgId);
-      const executor = this.transactionExecutor(rec.orgId, session);
+      await this.provider.openOrg(rec.orgId);
+      const executor = this.transactionExecutor(rec.orgId);
       const row = await executor
         .insertInto('issue_boards')
         .values(toBoardRow(rec))
@@ -104,28 +104,40 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
   }
 
   async update(orgId: string, id: string, patch: IssueBoardPatch): Promise<IssueBoardRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const row = await executor
-      .updateTable('issue_boards')
-      .set(boardPatchUpdates(patch))
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new BoardValidationException([{ field: 'statuses', code: 'too-few' }]);
-    }
-    return hydrateBoard(executor, orgId, row);
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = this.transactionExecutor(orgId);
+        const row = await executor
+          .updateTable('issue_boards')
+          .set(boardPatchUpdates(patch))
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new BoardValidationException([{ field: 'statuses', code: 'too-few' }]);
+        }
+        return hydrateBoard(executor, orgId, row);
+      },
+      'board update',
+    );
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('issue_boards')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await this.transactionExecutor(orgId)
+          .deleteFrom('issue_boards')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'board delete',
+    );
   }
 
   async addStatus(orgId: string, boardId: string, input: BoardStatusInput): Promise<BoardStatus> {
@@ -224,22 +236,28 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
   }
 
   async removeRule(orgId: string, boardId: string, ruleId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const existing = await executor
-      .selectFrom('board_rules')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('id', '=', ruleId)
-      .executeTakeFirst();
-    if (existing === undefined || existing.board_id !== boardId) {
-      throw new RuleValidationException(`unknown rule: ${ruleId}`);
-    }
-    await executor
-      .deleteFrom('board_rules')
-      .where('org_id', '=', orgId)
-      .where('id', '=', ruleId)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = this.transactionExecutor(orgId);
+        const existing = await executor
+          .selectFrom('board_rules')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('id', '=', ruleId)
+          .executeTakeFirst();
+        if (existing === undefined || existing.board_id !== boardId) {
+          throw new RuleValidationException(`unknown rule: ${ruleId}`);
+        }
+        await executor
+          .deleteFrom('board_rules')
+          .where('org_id', '=', orgId)
+          .where('id', '=', ruleId)
+          .execute();
+      },
+      'board rule remove',
+    );
   }
 
   async reorderRules(orgId: string, boardId: string, order: string[]): Promise<void> {
@@ -273,7 +291,7 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
   ): Promise<T> {
     return this.transactions.runInTransaction(orgId, async () => {
       const session = await this.provider.openOrg(orgId);
-      const executor = this.transactionExecutor(orgId, session);
+      const executor = this.transactionExecutor(orgId);
       await lockBoard(session, executor, orgId, boardId);
       return work(executor);
     });
@@ -283,12 +301,8 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
     return kyselyExecutorFor(orgId, session);
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
-
-  private transactionExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
+  private transactionExecutor(orgId: string): OrgExecutor {
+    return writeExecutorFor(orgId);
   }
 }
 

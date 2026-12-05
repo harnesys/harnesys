@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { AddonTransportBindingRow } from '../../domain/addons/ports/transport-binding-repository.port.ts';
 import { AddonTransportBindingRepositoryPort } from '../../domain/addons/ports/transport-binding-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonTransportBindingStore } from './addon-transport-binding.store.ts';
 import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
@@ -46,8 +47,14 @@ export class AddonTransportBindingRepositoryAdapter extends AddonTransportBindin
   }
 
   override async add(row: AddonTransportBindingRow): Promise<void> {
-    const session = await this.provider.openOrg(row.orgId);
-    await new AddonTransportBindingStore(writeExecutorFor(row.orgId, session)).add(row);
+    await orgTransactions().runInTransaction(
+      row.orgId,
+      async () => {
+        await this.provider.openOrg(row.orgId);
+        await new AddonTransportBindingStore(writeExecutorFor(row.orgId)).add(row);
+      },
+      'transport binding add',
+    );
   }
 
   override async remove(
@@ -56,20 +63,29 @@ export class AddonTransportBindingRepositoryAdapter extends AddonTransportBindin
     provider: string,
     externalChatId: string,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonTransportBindingStore(writeExecutorFor(orgId, session)).remove(
+    await orgTransactions().runInTransaction(
       orgId,
-      addonId,
-      provider,
-      externalChatId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonTransportBindingStore(writeExecutorFor(orgId)).remove(
+          orgId,
+          addonId,
+          provider,
+          externalChatId,
+        );
+      },
+      'transport binding remove',
     );
   }
 
   override async removeAddon(orgId: string, addonId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonTransportBindingStore(writeExecutorFor(orgId, session)).removeAddon(
+    await orgTransactions().runInTransaction(
       orgId,
-      addonId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonTransportBindingStore(writeExecutorFor(orgId)).removeAddon(orgId, addonId);
+      },
+      'transport binding remove addon',
     );
   }
 }

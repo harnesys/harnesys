@@ -1,8 +1,20 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { accountRecord, appRecord, eachSurfaceDialect, seedOrg } from './org-surfaces.fixture.ts';
 
 eachSurfaceDialect((harness) => {
   describe('apps and accounts', () => {
+    beforeAll(() => {
+      bindOrgTransactions(harness.transactions);
+    });
+
+    afterAll(() => {
+      unbindOrgTransactions();
+    });
+
     test('CRUD, isolation, and referential cleanup', async () => {
       const orgA = await seedOrg(harness, 'apps-a');
       const orgB = await seedOrg(harness, 'apps-b');

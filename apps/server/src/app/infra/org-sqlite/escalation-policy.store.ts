@@ -53,8 +53,8 @@ export class EscalationPolicyStore extends EscalationPolicyRepositoryPort {
 
   async create(input: EscalationPolicyCreateInput): Promise<EscalationPolicyRecord> {
     return await this.transactions.runInTransaction(input.orgId, async () => {
-      const session = await this.provider.openOrg(input.orgId);
-      const executor = this.writeExecutor(input.orgId, session);
+      await this.provider.openOrg(input.orgId);
+      const executor = writeExecutorFor(input.orgId);
       const policyId = crypto.randomUUID();
       await executor
         .insertInto('escalation_policies')
@@ -82,8 +82,8 @@ export class EscalationPolicyStore extends EscalationPolicyRepositoryPort {
 
   async update(input: EscalationPolicyUpdateInput): Promise<EscalationPolicyRecord> {
     return await this.transactions.runInTransaction(input.orgId, async () => {
-      const session = await this.provider.openOrg(input.orgId);
-      const executor = this.writeExecutor(input.orgId, session);
+      await this.provider.openOrg(input.orgId);
+      const executor = writeExecutorFor(input.orgId);
       const set: Partial<EscalationPoliciesTable> = { updated_at: input.now };
       if (input.name !== undefined) {
         set.name = input.name;
@@ -118,18 +118,20 @@ export class EscalationPolicyStore extends EscalationPolicyRepositoryPort {
   }
 
   async delete(orgId: string, policyId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('escalation_policies')
-      .where('org_id', '=', orgId)
-      .where('id', '=', policyId)
-      .execute();
+    await this.transactions.runInTransaction(orgId, async () => {
+      await this.provider.openOrg(orgId);
+      await writeExecutorFor(orgId)
+        .deleteFrom('escalation_policies')
+        .where('org_id', '=', orgId)
+        .where('id', '=', policyId)
+        .execute();
+    });
   }
 
   async claimSeed(orgId: string, now: string): Promise<boolean> {
     return await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      const row = await this.writeExecutor(orgId, session)
+      await this.provider.openOrg(orgId);
+      const row = await writeExecutorFor(orgId)
         .insertInto('escalation_seed_state')
         .values({ org_id: orgId, seeded_at: now })
         .onConflict((conflict) => conflict.columns(['org_id']).doNothing())
@@ -208,10 +210,6 @@ export class EscalationPolicyStore extends EscalationPolicyRepositoryPort {
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

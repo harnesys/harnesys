@@ -82,12 +82,12 @@ describe('SqliteModelQuota', () => {
     const started = deferred();
     const release = deferred();
     const foreign = transactions.runInTransaction(ORG_ID, async () => {
-      const session = await provider.openOrg(ORG_ID);
+      await provider.openOrg(ORG_ID);
       await sql`
         INSERT INTO model_quota_windows
           (model_key, bucket, window_start, requests, tokens, reserved_requests, reserved_tokens)
         VALUES ('foreign-marker', 'rpm', 0, 1, 0, 0, 0)
-      `.execute(writeExecutorFor(ORG_ID, session));
+      `.execute(writeExecutorFor(ORG_ID));
       started.resolve();
       await release.promise;
       throw new Error('foreign rollback');

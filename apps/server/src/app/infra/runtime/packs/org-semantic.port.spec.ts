@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { MemoryScopeId, SemanticProjectInput, SemanticProjectQueryInput } from 'harnesys';
+import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../../domain/persistence/transaction-context.ts';
 import { decodeEmbedding } from '../../knowledge/embedding-vec.ts';
+import { RecordingLogger } from '../../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../../persistence/transaction/org-transaction.store.ts';
 import {
   FakeEmbeddings,
   seedFacts,
@@ -9,6 +16,19 @@ import {
 } from './org-semantic.port.fixture.ts';
 
 const SCOPE: MemoryScopeId = { orgId: 'org-1', agentName: 'agent-1', threadId: 'thread-1' };
+
+function setup(embeddings?: EmbeddingsPort) {
+  const harness = setupSemanticPort(embeddings);
+  bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
+  return {
+    port: harness.port,
+    provider: harness.provider,
+    close: () => {
+      unbindOrgTransactions();
+      harness.close();
+    },
+  };
+}
 
 const OTHER_THREAD: MemoryScopeId = { orgId: 'org-1', agentName: 'agent-1', threadId: 'thread-2' };
 
@@ -29,7 +49,7 @@ const QUERY: SemanticProjectQueryInput = {
 
 describe('OrgSemanticPort', () => {
   test('upsert list update remove roundtrip', async () => {
-    const { port, close } = setupSemanticPort();
+    const { port, close } = setup();
     try {
       const saved = await port.upsert(SCOPE, {
         scope: 'session',
@@ -57,7 +77,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('upsert with the same key updates within scope', async () => {
-    const { port, close } = setupSemanticPort();
+    const { port, close } = setup();
     try {
       const first = await port.upsert(SCOPE, {
         scope: 'long',
@@ -81,7 +101,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('long facts are durable across threads and session facts are thread-bound', async () => {
-    const { port, close } = setupSemanticPort();
+    const { port, close } = setup();
     try {
       await port.upsert(SCOPE, {
         scope: 'long',
@@ -106,7 +126,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('session upsert keys stay per thread', async () => {
-    const { port, close } = setupSemanticPort();
+    const { port, close } = setup();
     try {
       const first = await port.upsert(SCOPE, {
         scope: 'session',
@@ -129,7 +149,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('update of a missing fact throws', async () => {
-    const { port, close } = setupSemanticPort();
+    const { port, close } = setup();
     try {
       await expect(port.update(SCOPE, { id: 'ghost', text: 'x' })).rejects.toThrow();
     } finally {
@@ -138,7 +158,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('list applies the query limit', async () => {
-    const { port, close } = setupSemanticPort();
+    const { port, close } = setup();
     try {
       await port.upsert(SCOPE, { scope: 'long', text: 'fact one', source: 'agent' });
       await port.upsert(SCOPE, { scope: 'long', text: 'fact two', source: 'agent' });
@@ -153,7 +173,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('projectForWindow selects long and own session, hides superseded, fits budget', async () => {
-    const { port, provider, close } = setupSemanticPort();
+    const { port, provider, close } = setup();
     try {
       await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         { text: 'alpha beta', scope: 'long', importance: 9, updatedAt: '2026-01-05T00:00:00.000Z' },
@@ -195,7 +215,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('projectForWindow touches access counters', async () => {
-    const { port, provider, close } = setupSemanticPort();
+    const { port, provider, close } = setup();
     try {
       await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         { text: 'alpha beta', scope: 'long', importance: 9, updatedAt: '2026-01-05T00:00:00.000Z' },
@@ -227,7 +247,7 @@ describe('OrgSemanticPort', () => {
 
   test('upsert with embeddings writes decodable blob and embedding model', async () => {
     const embeddings = new FakeEmbeddings(true);
-    const { port, provider, close } = setupSemanticPort(embeddings);
+    const { port, provider, close } = setup(embeddings);
     try {
       await port.upsert(SCOPE, { scope: 'long', text: 'kubernetes in prod', source: 'agent' });
       expect(embeddings.embedCalls).toBe(1);
@@ -243,7 +263,7 @@ describe('OrgSemanticPort', () => {
   });
 
   test('projectForQuery ranks vector match above fresh irrelevant fact', async () => {
-    const { port, provider, close } = setupSemanticPort(new FakeEmbeddings(true));
+    const { port, provider, close } = setup(new FakeEmbeddings(true));
     try {
       await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         vecSeed('kubernetes cluster on bare metal', '2026-01-01T00:00:00.000Z', [1, 0, 0]),
@@ -261,7 +281,7 @@ describe('OrgSemanticPort', () => {
 
   test('projectForQuery without embeddings keeps hot order and skips embed calls', async () => {
     const embeddings = new FakeEmbeddings(false);
-    const { port, provider, close } = setupSemanticPort(embeddings);
+    const { port, provider, close } = setup(embeddings);
     try {
       await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
         { text: 'old note', scope: 'long', updatedAt: '2026-01-01T00:00:00.000Z' },

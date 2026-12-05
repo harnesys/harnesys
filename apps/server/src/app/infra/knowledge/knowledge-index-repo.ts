@@ -5,6 +5,7 @@ import type {
 } from '@harnesys/studio-shared';
 import type { KnowledgeHit, KnowledgeReadResult } from 'harnesys';
 import type { UpsertKnowledgeRootInput } from '../../domain/knowledge/knowledge-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import {
@@ -69,20 +70,24 @@ export class KnowledgeIndexRepo {
     return kyselyExecutorFor(this.orgId, this.session);
   }
 
-  private writeExecutor(): OrgExecutor {
-    return writeExecutorFor(this.orgId, this.session);
-  }
-
   listRoots(sourceId: string): Promise<KnowledgeRootRecord[]> {
     return listKnowledgeRoots(this.readExecutor(), this.orgId, sourceId);
   }
 
   upsertRoot(input: UpsertKnowledgeRootInput): Promise<KnowledgeRootRecord> {
-    return upsertKnowledgeRoot(this.writeExecutor(), input);
+    return orgTransactions().runInTransaction(
+      this.orgId,
+      () => upsertKnowledgeRoot(writeExecutorFor(this.orgId), input),
+      'knowledge root upsert',
+    );
   }
 
   async deleteRoot(sourceId: string, path: string): Promise<void> {
-    await deleteKnowledgeRoot(this.writeExecutor(), this.orgId, sourceId, path);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => deleteKnowledgeRoot(writeExecutorFor(this.orgId), this.orgId, sourceId, path),
+      'knowledge root delete',
+    );
   }
 
   countChunks(sourceId: string): Promise<number> {
@@ -94,18 +99,30 @@ export class KnowledgeIndexRepo {
   }
 
   async deleteForSource(sourceId: string): Promise<void> {
-    await deleteKnowledgeForSource(this.writeExecutor(), this.orgId, sourceId);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => deleteKnowledgeForSource(writeExecutorFor(this.orgId), this.orgId, sourceId),
+      'knowledge delete source',
+    );
   }
 
   getSettingsOrDefault(sourceId: string): Promise<KnowledgeSettingsRecord> {
-    return getSettingsOrDefault(this.writeExecutor(), this.orgId, sourceId);
+    return orgTransactions().runInTransaction(
+      this.orgId,
+      () => getSettingsOrDefault(writeExecutorFor(this.orgId), this.orgId, sourceId),
+      'knowledge settings get',
+    );
   }
 
   putSettings(
     sourceId: string,
     patch: UpsertKnowledgeSettingsRequest,
   ): Promise<KnowledgeSettingsRecord> {
-    return putSettingsRow(this.writeExecutor(), this.orgId, sourceId, patch);
+    return orgTransactions().runInTransaction(
+      this.orgId,
+      () => putSettingsRow(writeExecutorFor(this.orgId), this.orgId, sourceId, patch),
+      'knowledge settings put',
+    );
   }
 
   getState(sourceId: string): Promise<KnowledgeIndexStateRecord> {
@@ -120,18 +137,30 @@ export class KnowledgeIndexRepo {
     sourceId: string,
     patch: KnowledgeIndexStatePatch,
   ): Promise<KnowledgeIndexStateRecord> {
-    return upsertIndexState(this.writeExecutor(), this.orgId, sourceId, patch);
+    return orgTransactions().runInTransaction(
+      this.orgId,
+      () => upsertIndexState(writeExecutorFor(this.orgId), this.orgId, sourceId, patch),
+      'knowledge state upsert',
+    );
   }
 
   finishState(
     sourceId: string,
     patch: KnowledgeIndexStatePatch,
   ): Promise<KnowledgeIndexStateRecord> {
-    return finishIndexState(this.writeExecutor(), this.orgId, sourceId, patch);
+    return orgTransactions().runInTransaction(
+      this.orgId,
+      () => finishIndexState(writeExecutorFor(this.orgId), this.orgId, sourceId, patch),
+      'knowledge state finish',
+    );
   }
 
   async bumpProcessed(sourceId: string): Promise<void> {
-    await bumpProcessedRow(this.writeExecutor(), this.orgId, sourceId);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => bumpProcessedRow(writeExecutorFor(this.orgId), this.orgId, sourceId),
+      'knowledge bump processed',
+    );
   }
 
   listFiles(sourceId: string, status?: KnowledgeFileStatus): Promise<KnowledgeFileRecord[]> {
@@ -151,7 +180,11 @@ export class KnowledgeIndexRepo {
   }
 
   async upsertFile(input: UpsertKnowledgeFileInput): Promise<void> {
-    await upsertFileRow(this.writeExecutor(), this.orgId, input);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => upsertFileRow(writeExecutorFor(this.orgId), this.orgId, input),
+      'knowledge file upsert',
+    );
   }
 
   listFileUris(sourceId: string): Promise<string[]> {
@@ -159,33 +192,59 @@ export class KnowledgeIndexRepo {
   }
 
   async deleteFileAndChunks(sourceId: string, uri: string): Promise<void> {
-    await deleteFileRowsAndChunks(this.writeExecutor(), this.orgId, sourceId, uri);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => deleteFileRowsAndChunks(writeExecutorFor(this.orgId), this.orgId, sourceId, uri),
+      'knowledge file delete',
+    );
   }
 
   async deleteUriPrefix(sourceId: string, prefix: string): Promise<void> {
-    await deleteFileRowsByPrefix(this.writeExecutor(), this.orgId, sourceId, prefix);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => deleteFileRowsByPrefix(writeExecutorFor(this.orgId), this.orgId, sourceId, prefix),
+      'knowledge uri prefix delete',
+    );
   }
 
   async deleteMissingFiles(sourceId: string, seenUris: ReadonlySet<string>): Promise<void> {
-    await deleteMissingFileRows(this.writeExecutor(), this.orgId, sourceId, seenUris);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => deleteMissingFileRows(writeExecutorFor(this.orgId), this.orgId, sourceId, seenUris),
+      'knowledge missing files delete',
+    );
   }
 
   async deleteChunksForUri(sourceId: string, uri: string): Promise<void> {
-    await deleteChunkRowsForUri(this.writeExecutor(), this.orgId, sourceId, uri);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      () => deleteChunkRowsForUri(writeExecutorFor(this.orgId), this.orgId, sourceId, uri),
+      'knowledge chunks delete',
+    );
   }
 
   async deleteOrphanChunks(sourceId: string, seenUris: ReadonlySet<string>): Promise<void> {
-    await deleteOrphanChunkRows(
-      this.writeExecutor(),
+    await orgTransactions().runInTransaction(
       this.orgId,
-      sourceId,
-      seenUris,
-      new Set(await this.listFileUris(sourceId)),
+      async () =>
+        await deleteOrphanChunkRows(
+          writeExecutorFor(this.orgId),
+          this.orgId,
+          sourceId,
+          seenUris,
+          new Set(await this.listFileUris(sourceId)),
+        ),
+      'knowledge orphan chunks delete',
     );
   }
 
   async insertChunks(rows: KnowledgeChunkInsertInput[]): Promise<void> {
-    await insertChunkRows(this.writeExecutor(), this.session, this.orgId, rows);
+    await orgTransactions().runInTransaction(
+      this.orgId,
+      async () =>
+        await insertChunkRows(writeExecutorFor(this.orgId), this.session, this.orgId, rows),
+      'knowledge chunks insert',
+    );
   }
 
   countStaleChunks(sourceId: string, embedRef: string | null): Promise<number> {

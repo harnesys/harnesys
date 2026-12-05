@@ -1,6 +1,7 @@
 import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
 import { RUN_NON_TERMINAL, type RunLifecycleStore, type RunRecord } from 'harnesys';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import {
@@ -46,7 +47,7 @@ export function isOrphanedParentStatus(status: string): boolean {
 }
 
 export async function recoverOrphanedRuns(deps: RecoverOrphanedRunsDeps): Promise<number> {
-  await sweepTerminalSnapshots(deps.session, deps.orgId);
+  await sweepTerminalSnapshots(deps.orgId);
   const rows = await kyselyExecutorFor(deps.orgId, deps.session)
     .selectFrom('runs')
     .select(['run_id', 'thread_id'])
@@ -145,18 +146,24 @@ async function failOrphanedChild(
   }
 }
 
-async function sweepTerminalSnapshots(session: RunWriteSession, orgId: string): Promise<void> {
-  await writeExecutorFor(orgId, session)
-    .deleteFrom('run_snapshots')
-    .where('org_id', '=', orgId)
-    .where('run_id', 'in', (eb) =>
-      eb
-        .selectFrom('runs')
-        .select('run_id')
+async function sweepTerminalSnapshots(orgId: string): Promise<void> {
+  await orgTransactions().runInTransaction(
+    orgId,
+    async () => {
+      await writeExecutorFor(orgId)
+        .deleteFrom('run_snapshots')
         .where('org_id', '=', orgId)
-        .where('status', 'in', ['completed', 'failed', 'cancelled']),
-    )
-    .execute();
+        .where('run_id', 'in', (eb) =>
+          eb
+            .selectFrom('runs')
+            .select('run_id')
+            .where('org_id', '=', orgId)
+            .where('status', 'in', ['completed', 'failed', 'cancelled']),
+        )
+        .execute();
+    },
+    'orphaned snapshots sweep',
+  );
 }
 
 async function resumeOrphan(

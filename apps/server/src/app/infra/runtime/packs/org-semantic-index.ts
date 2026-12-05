@@ -7,6 +7,7 @@ import type {
   MemoryReindexResult,
 } from '../../../domain/agent/agent-memory.port.ts';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
+import { orgTransactions } from '../../../domain/persistence/transaction-context.ts';
 import { encodeEmbedding } from '../../knowledge/embedding-vec.ts';
 import { type OrgExecutor, writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
@@ -20,7 +21,6 @@ export interface EmbeddingOwner {
 
 interface ReindexContext {
   readonly orgId: string;
-  readonly session: OrgSession;
   readonly owner: EmbeddingOwner;
   readonly embeddings: EmbeddingsPort;
   readonly model: string;
@@ -130,7 +130,6 @@ export async function reindexAllFacts(input: MemoryReindexAllInput): Promise<Mem
   let failed = 0;
   const context: ReindexContext = {
     orgId,
-    session,
     owner: { orgId, agentName },
     embeddings,
     model,
@@ -188,11 +187,10 @@ async function reindexOneByOne(
       }
     } catch (error) {
       failed += 1;
-      await storeEmbeddingFailure(
-        writeExecutorFor(context.orgId, context.session),
-        context.owner,
-        row.id,
-        error,
+      await orgTransactions().runInTransaction(
+        context.orgId,
+        () => storeEmbeddingFailure(writeExecutorFor(context.orgId), context.owner, row.id, error),
+        'fact embedding failure',
       );
     }
   }
@@ -205,20 +203,24 @@ async function writeVector(
   vec: number[] | undefined,
 ): Promise<boolean> {
   if (vec === undefined) {
-    await storeEmbeddingFailure(
-      writeExecutorFor(context.orgId, context.session),
-      context.owner,
-      row.id,
-      new Error('no embedding returned'),
+    await orgTransactions().runInTransaction(
+      context.orgId,
+      () =>
+        storeEmbeddingFailure(
+          writeExecutorFor(context.orgId),
+          context.owner,
+          row.id,
+          new Error('no embedding returned'),
+        ),
+      'fact embedding failure',
     );
     return false;
   }
-  await storeEmbedding(
-    writeExecutorFor(context.orgId, context.session),
-    context.owner,
-    row.id,
-    vec,
-    context.model,
+  await orgTransactions().runInTransaction(
+    context.orgId,
+    () =>
+      storeEmbedding(writeExecutorFor(context.orgId), context.owner, row.id, vec, context.model),
+    'fact embedding store',
   );
   return true;
 }
@@ -249,15 +251,24 @@ export async function reindexFact(input: {
   try {
     [vec] = await embeddings.embed([row.text]);
   } catch (error) {
-    await storeEmbeddingFailure(writeExecutorFor(orgId, session), scopeId, row.id, error);
+    await orgTransactions().runInTransaction(
+      orgId,
+      () => storeEmbeddingFailure(writeExecutorFor(orgId), scopeId, row.id, error),
+      'fact embedding failure',
+    );
     throw error;
   }
   if (vec === undefined) {
-    await storeEmbeddingFailure(
-      writeExecutorFor(orgId, session),
-      scopeId,
-      row.id,
-      new Error('no embedding returned'),
+    await orgTransactions().runInTransaction(
+      orgId,
+      () =>
+        storeEmbeddingFailure(
+          writeExecutorFor(orgId),
+          scopeId,
+          row.id,
+          new Error('no embedding returned'),
+        ),
+      'fact embedding failure',
     );
     return toMemoryRecord({
       ...row,
@@ -266,7 +277,11 @@ export async function reindexFact(input: {
       embed_error: 'no embedding returned',
     });
   }
-  await storeEmbedding(writeExecutorFor(orgId, session), scopeId, row.id, vec, model);
+  await orgTransactions().runInTransaction(
+    orgId,
+    () => storeEmbedding(writeExecutorFor(orgId), scopeId, row.id, vec, model),
+    'fact embedding store',
+  );
   return toMemoryRecord({
     ...row,
     embedding: encodeEmbedding(vec),

@@ -1,9 +1,21 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { HostNameTakenException } from '../../domain/host/host.error.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { eachSurfaceDialect, hostInput, NOW, seedOrg } from './org-surfaces.fixture.ts';
 
 eachSurfaceDialect((harness) => {
   describe('hosts', () => {
+    beforeAll(() => {
+      bindOrgTransactions(harness.transactions);
+    });
+
+    afterAll(() => {
+      unbindOrgTransactions();
+    });
+
     test('CRUD, name conflicts, and cross-org isolation', async () => {
       const orgA = await seedOrg(harness, 'hosts-a');
       const orgB = await seedOrg(harness, 'hosts-b');

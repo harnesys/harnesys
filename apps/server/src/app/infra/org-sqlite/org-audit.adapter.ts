@@ -6,6 +6,7 @@ import {
   type OrgAuditPage,
   type OrgAuditRow,
 } from '../../domain/fleet/org-audit.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
@@ -51,21 +52,27 @@ export class OrgAuditAdapter extends OrgAudit {
   }
 
   async append(orgId: string, row: OrgAuditRow): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await writeExecutorFor(orgId, session)
-      .insertInto('org_audit')
-      .values({
-        org_id: orgId,
-        id: row.id,
-        at: row.at,
-        actor_kind: row.actorKind,
-        actor_id: row.actorId,
-        via_node_id: row.viaNodeId,
-        action: row.action,
-        resource: row.resource,
-        result: row.result,
-      })
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .insertInto('org_audit')
+          .values({
+            org_id: orgId,
+            id: row.id,
+            at: row.at,
+            actor_kind: row.actorKind,
+            actor_id: row.actorId,
+            via_node_id: row.viaNodeId,
+            action: row.action,
+            resource: row.resource,
+            result: row.result,
+          })
+          .execute();
+      },
+      'audit append',
+    );
   }
 
   async list(orgId: string, query: OrgAuditListQuery): Promise<OrgAuditPage> {

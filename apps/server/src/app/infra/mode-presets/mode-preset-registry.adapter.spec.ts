@@ -1,10 +1,16 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModePresetConflictException } from '../../domain/mode-presets/mode-preset.error.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { ModePresetRegistryAdapter } from './mode-preset-registry.adapter.ts';
 
 describe('ModePresetRegistryAdapter', () => {
@@ -12,7 +18,12 @@ describe('ModePresetRegistryAdapter', () => {
   const provider = new SqlitePersistenceProvider(createTestLayout(home));
   let orgId = '';
 
+  beforeAll(() => {
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 

@@ -13,6 +13,7 @@ import type {
   ModePresetRecord,
 } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
@@ -30,10 +31,6 @@ export class ModePresetRegistryAdapter extends ModePresetRegistryPort {
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   async list(orgId: string): Promise<ModePresetRecord[]> {
@@ -60,109 +57,135 @@ export class ModePresetRegistryAdapter extends ModePresetRegistryPort {
   }
 
   async insert(rec: ModePresetInsert): Promise<ModePresetRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
     try {
-      const row = await this.writeExecutor(rec.orgId, session)
-        .insertInto('mode_presets')
-        .values(toInsert(rec))
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw new Error(`mode preset ${rec.id} was not stored`);
-      }
-      return toRecord(row);
+      return await orgTransactions().runInTransaction(
+        rec.orgId,
+        async () => {
+          await this.provider.openOrg(rec.orgId);
+          const row = await writeExecutorFor(rec.orgId)
+            .insertInto('mode_presets')
+            .values(toInsert(rec))
+            .returningAll()
+            .executeTakeFirst();
+          if (row === undefined) {
+            throw new Error(`mode preset ${rec.id} was not stored`);
+          }
+          return toRecord(row);
+        },
+        'mode preset insert',
+      );
     } catch (err) {
       throw mapModePresetError(err);
     }
   }
 
   async update(orgId: string, id: string, patch: ModePresetPatch): Promise<ModePresetRecord> {
-    const session = await this.provider.openOrg(orgId);
     try {
-      const row = await this.writeExecutor(orgId, session)
-        .updateTable('mode_presets')
-        .set({
-          updated_at: patch.updatedAt,
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.description !== undefined ? { description: patch.description } : {}),
-          ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
-          ...(patch.skills !== undefined ? { skills_json: JSON.stringify(patch.skills) } : {}),
-          ...(patch.packs !== undefined ? { packs_json: JSON.stringify(patch.packs) } : {}),
-          ...(patch.disabledTools !== undefined
-            ? { disabled_tools_json: JSON.stringify(patch.disabledTools) }
-            : {}),
-          ...(patch.exposure !== undefined
-            ? { exposure_json: JSON.stringify(patch.exposure) }
-            : {}),
-          ...(patch.permissions !== undefined
-            ? { permissions_json: JSON.stringify(patch.permissions) }
-            : {}),
-          ...(patch.installedByDefault !== undefined
-            ? { installed_by_default: patch.installedByDefault ? 1 : 0 }
-            : {}),
-        })
-        .where('org_id', '=', orgId)
-        .where('id', '=', id)
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw new ModePresetNotFoundException(id);
-      }
-      return toRecord(row);
+      return await orgTransactions().runInTransaction(
+        orgId,
+        async () => {
+          await this.provider.openOrg(orgId);
+          const row = await writeExecutorFor(orgId)
+            .updateTable('mode_presets')
+            .set(updateSet(patch))
+            .where('org_id', '=', orgId)
+            .where('id', '=', id)
+            .returningAll()
+            .executeTakeFirst();
+          if (row === undefined) {
+            throw new ModePresetNotFoundException(id);
+          }
+          return toRecord(row);
+        },
+        'mode preset update',
+      );
     } catch (err) {
       throw mapModePresetError(err);
     }
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writeExecutor(orgId, session)
-      .deleteFrom('mode_presets')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .returning('id')
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new ModePresetNotFoundException(id);
-    }
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .deleteFrom('mode_presets')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .returning('id')
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new ModePresetNotFoundException(id);
+        }
+      },
+      'mode preset delete',
+    );
   }
 
   async ensureSeeded(orgId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const existing = await executor
-      .selectFrom('mode_presets')
-      .select('id')
-      .where('org_id', '=', orgId)
-      .limit(1)
-      .executeTakeFirst();
-    if (existing !== undefined) {
-      return;
-    }
-    const now = new Date().toISOString();
-    for (const seed of builtinModePresetSeed()) {
-      await executor
-        .insertInto('mode_presets')
-        .values(
-          toInsert({
-            orgId,
-            id: seed.id,
-            name: seed.name,
-            description: seed.description,
-            instructions: seed.instructions ?? '',
-            skills: seed.skills ?? [],
-            packs: seed.packs ?? {},
-            permissions: seed.permissions ?? {},
-            builtin: true,
-            installedByDefault: seed.installedByDefault,
-            createdAt: now,
-            updatedAt: now,
-          }),
-        )
-        .onConflict((oc) => oc.doNothing())
-        .execute();
-    }
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const existing = await executor
+          .selectFrom('mode_presets')
+          .select('id')
+          .where('org_id', '=', orgId)
+          .limit(1)
+          .executeTakeFirst();
+        if (existing !== undefined) {
+          return;
+        }
+        const now = new Date().toISOString();
+        for (const seed of builtinModePresetSeed()) {
+          await executor
+            .insertInto('mode_presets')
+            .values(
+              toInsert({
+                orgId,
+                id: seed.id,
+                name: seed.name,
+                description: seed.description,
+                instructions: seed.instructions ?? '',
+                skills: seed.skills ?? [],
+                packs: seed.packs ?? {},
+                permissions: seed.permissions ?? {},
+                builtin: true,
+                installedByDefault: seed.installedByDefault,
+                createdAt: now,
+                updatedAt: now,
+              }),
+            )
+            .onConflict((oc) => oc.doNothing())
+            .execute();
+        }
+      },
+      'mode preset seed',
+    );
   }
+}
+
+function updateSet(patch: ModePresetPatch) {
+  return {
+    updated_at: patch.updatedAt,
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.description !== undefined ? { description: patch.description } : {}),
+    ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
+    ...(patch.skills !== undefined ? { skills_json: JSON.stringify(patch.skills) } : {}),
+    ...(patch.packs !== undefined ? { packs_json: JSON.stringify(patch.packs) } : {}),
+    ...(patch.disabledTools !== undefined
+      ? { disabled_tools_json: JSON.stringify(patch.disabledTools) }
+      : {}),
+    ...(patch.exposure !== undefined ? { exposure_json: JSON.stringify(patch.exposure) } : {}),
+    ...(patch.permissions !== undefined
+      ? { permissions_json: JSON.stringify(patch.permissions) }
+      : {}),
+    ...(patch.installedByDefault !== undefined
+      ? { installed_by_default: patch.installedByDefault ? 1 : 0 }
+      : {}),
+  };
 }
 
 function toRecord(row: ModePresetRow): ModePresetRecord {

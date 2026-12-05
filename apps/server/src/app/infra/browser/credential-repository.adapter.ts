@@ -56,8 +56,22 @@ export class BrowserCredentialRepositoryAdapter extends BrowserCredentialReposit
     id: string,
     data: BrowserCredentialUpsert,
   ): Promise<BrowserCredentialRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const writer = this.writer(orgId, session);
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await this.putWithin(writeExecutorFor(orgId), orgId, id, data);
+      },
+      'browser credential put',
+    );
+  }
+
+  private async putWithin(
+    writer: OrgExecutor,
+    orgId: string,
+    id: string,
+    data: BrowserCredentialUpsert,
+  ): Promise<BrowserCredentialRecord> {
     const existing = await writer
       .selectFrom('browser_credentials')
       .select('id')
@@ -121,19 +135,25 @@ export class BrowserCredentialRepositoryAdapter extends BrowserCredentialReposit
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .deleteFrom('browser_credentials')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('browser_credentials')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'browser credential delete',
+    );
     await this.secrets.delete(orgId, `${BROWSER_LOGIN_PREFIX}${id}`);
   }
 
   async recordResult(orgId: string, id: string, ok: boolean): Promise<BrowserCredentialRecord> {
-    const session = await this.provider.openOrg(orgId);
     return this.transactions.runInTransaction(orgId, async () => {
-      const executor = writeExecutorFor(orgId, session);
+      const session = await this.provider.openOrg(orgId);
+      const executor = writeExecutorFor(orgId);
       const current = await rowLocked(
         executor
           .selectFrom('browser_credentials')
@@ -179,31 +199,33 @@ export class BrowserCredentialRepositoryAdapter extends BrowserCredentialReposit
   }
 
   async resetStatus(orgId: string, id: string): Promise<BrowserCredentialRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await this.writer(orgId, session)
-      .updateTable('browser_credentials')
-      .set({
-        status: 'unverified',
-        failure_count: 0,
-        locked_until: null,
-        updated_at: new Date().toISOString(),
-      })
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw missingRow(id);
-    }
-    return toRecord(row);
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('browser_credentials')
+          .set({
+            status: 'unverified',
+            failure_count: 0,
+            locked_until: null,
+            updated_at: new Date().toISOString(),
+          })
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw missingRow(id);
+        }
+        return toRecord(row);
+      },
+      'browser credential status reset',
+    );
   }
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

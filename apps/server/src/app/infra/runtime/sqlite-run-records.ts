@@ -9,6 +9,7 @@ import {
   type RunTransitionPatch,
   type SessionEvent,
 } from 'harnesys';
+import { sql } from 'kysely';
 import { type RunAttributionRow, runAttributionOf } from '../org-sqlite/run-attribution.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { RunEventAppendWithinTx, RunWriteExecutor } from './run-append-context.ts';
@@ -126,6 +127,57 @@ export async function selectRunRecord(
     .where('org_id', '=', orgId)
     .where('run_id', '=', runId)
     .executeTakeFirst();
+}
+
+export async function claimRunRow(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+  instanceId: string,
+  ttlMs: number,
+): Promise<RunRecordRow | undefined> {
+  return executor
+    .updateTable('runs')
+    .set({
+      status: 'running',
+      lease_instance_id: instanceId,
+      lease_expires_at: Date.now() + ttlMs,
+      lease_epoch: sql<number>`lease_epoch + 1`,
+      updated_at: new Date().toISOString(),
+    })
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .where('status', '=', 'queued')
+    .returning(RUN_RECORD_COLUMNS)
+    .executeTakeFirst();
+}
+
+export async function renewLeaseRow(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+  instanceId: string,
+  ttlMs: number,
+): Promise<string | undefined> {
+  const row = await executor
+    .updateTable('runs')
+    .set({
+      lease_expires_at: Date.now() + ttlMs,
+      updated_at: new Date().toISOString(),
+    })
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .where('lease_instance_id', '=', instanceId)
+    .where('lease_epoch', '=', (eb) =>
+      eb
+        .selectFrom('runs')
+        .select('lease_epoch')
+        .where('org_id', '=', orgId)
+        .where('run_id', '=', runId),
+    )
+    .returning('run_id')
+    .executeTakeFirst();
+  return row?.run_id;
 }
 
 async function findIdempotentRun(

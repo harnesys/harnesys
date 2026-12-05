@@ -1,11 +1,17 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { UsageAdapter } from './usage.adapter.ts';
 
 class FakeUsers extends UserRepository {
@@ -47,12 +53,26 @@ function adapterAt(home: string): UsageAdapter {
   );
 }
 
+function bindTransactionsAt(home: string): void {
+  bindOrgTransactions(
+    new OrgTransactionStore(
+      new SqlitePersistenceProvider(createTestLayout(home)),
+      new RecordingLogger(),
+    ),
+  );
+}
+
 describe('UsageAdapter price overrides', () => {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-usage-'));
   const adapter = adapterAt(home);
   const orgId = 'org-1';
 
+  beforeAll(() => {
+    bindTransactionsAt(home);
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -87,7 +107,12 @@ describe('UsageAdapter agent day range', () => {
   const adapter = adapterAt(home);
   const orgId = 'org-1';
 
+  beforeAll(() => {
+    bindTransactionsAt(home);
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -161,7 +186,12 @@ describe('UsageAdapter report grouping', () => {
   const adapter = adapterAt(home);
   const orgId = 'org-1';
 
+  beforeAll(() => {
+    bindTransactionsAt(home);
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -199,7 +229,12 @@ describe('UsageAdapter runs report', () => {
   const adapter = adapterAt(home);
   const orgId = 'org-1';
 
+  beforeAll(() => {
+    bindTransactionsAt(home);
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 

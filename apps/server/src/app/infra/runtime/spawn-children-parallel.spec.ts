@@ -163,7 +163,9 @@ async function executeParent(
     agentId: 'parent',
     agentName: 'parent',
   });
-  await harness.lifecycle.claim(PARENT_RUN, 'node-1', 60_000);
+  await harness.transactions.runInTransaction(ORG_ID, () =>
+    harness.lifecycle.claim(PARENT_RUN, 'node-1', 60_000),
+  );
   const engine = createRunEngine({
     lifecycle: harness.lifecycle,
     events: harness.events,

@@ -4,18 +4,28 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig } from '../../../config.schema.ts';
 import { AppConfigSchema } from '../../../config.schema.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import {
   invalidateOrgSqliteCache,
   type OrgSqliteHandle,
   openOrgSqlite,
 } from '../org-sqlite/org-sqlite-session.ts';
-import { sessionOfOrg } from '../persistence/sqlite/persistence-session.fixture.ts';
+import {
+  RecordingLogger,
+  sessionOfOrg,
+} from '../persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { knowledgeChunkId } from './knowledge-index-file.ts';
 import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import { KnowledgeIndexer } from './knowledge-indexer.ts';
 
 const ORG_ID = 'org-knowledge-repo';
+const ORG_OTHER = 'org-other';
 
 function configAt(home: string): AppConfig {
   return AppConfigSchema.parse({
@@ -37,12 +47,17 @@ describe('KnowledgeIndexRepo on SQLite', () => {
     project = mkdtempSync(join(tmpdir(), 'harnesys-knowledge-project-'));
     layout = new HostFsLayoutAdapter(configAt(home));
     handle = openOrgSqlite(layout, ORG_ID);
+    bindOrgTransactions(
+      new OrgTransactionStore(new SqlitePersistenceProvider(layout), new RecordingLogger()),
+    );
     repo = new KnowledgeIndexRepo(sessionOfOrg(handle, ORG_ID));
   }
 
   afterEach(() => {
+    unbindOrgTransactions();
     if (home) {
       invalidateOrgSqliteCache(layout, ORG_ID);
+      invalidateOrgSqliteCache(layout, ORG_OTHER);
     }
     if (home) {
       rmSync(home, { recursive: true, force: true });
@@ -133,10 +148,9 @@ describe('KnowledgeIndexRepo on SQLite', () => {
       },
     ];
     await repo.insertChunks(rows);
-    const otherRepo = new KnowledgeIndexRepo({
-      ...sessionOfOrg(handle, ORG_ID),
-      orgId: 'org-other',
-    });
+    const otherRepo = new KnowledgeIndexRepo(
+      sessionOfOrg(openOrgSqlite(layout, ORG_OTHER), ORG_OTHER),
+    );
     await otherRepo.insertChunks(
       rows.map((row) => ({
         ...row,

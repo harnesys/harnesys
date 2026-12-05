@@ -1,8 +1,12 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TeamBootstrapResult } from '@harnesys/contracts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
@@ -39,9 +43,14 @@ describe('TeamBootstrapRunStore', () => {
   });
 
   beforeEach(async () => {
+    bindOrgTransactions(transactions);
     orgId = crypto.randomUUID();
     layout.ensureOrgDir(orgId);
     await provider.openOrg(orgId);
+  });
+
+  afterEach(() => {
+    unbindOrgTransactions();
   });
 
   test('claims once and replays the stored result', async () => {

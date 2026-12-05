@@ -5,6 +5,7 @@ import type {
   TriggerScriptRunRow,
 } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { TriggerScriptRunRepositoryPort } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { readExecutorFor, writeExecutorFor } from './org-executor.ts';
 import { TriggerScriptRunStore } from './trigger-script-run.store.ts';
@@ -16,8 +17,14 @@ export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositor
   }
 
   override async record(input: TriggerScriptRunInput): Promise<void> {
-    const session = await this.provider.openOrg(input.orgId);
-    await new TriggerScriptRunStore(writeExecutorFor(input.orgId, session)).record(input);
+    await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(input.orgId)).record(input);
+      },
+      'script run record',
+    );
   }
 
   override async list(
@@ -34,32 +41,56 @@ export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositor
   }
 
   override async savePending(input: TriggerScriptPendingPost): Promise<void> {
-    const session = await this.provider.openOrg(input.orgId);
-    await new TriggerScriptRunStore(writeExecutorFor(input.orgId, session)).savePending(input);
+    await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(input.orgId)).savePending(input);
+      },
+      'script pending save',
+    );
   }
 
   override async takePending(
     orgId: string,
     runId: string,
   ): Promise<TriggerScriptPendingPost | null> {
-    const session = await this.provider.openOrg(orgId);
-    return new TriggerScriptRunStore(writeExecutorFor(orgId, session)).takePending(orgId, runId);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await new TriggerScriptRunStore(writeExecutorFor(orgId)).takePending(orgId, runId);
+      },
+      'script pending take',
+    );
   }
 
   override async removePendingForInstance(orgId: string, instanceId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new TriggerScriptRunStore(writeExecutorFor(orgId, session)).removePendingForInstance(
+    await orgTransactions().runInTransaction(
       orgId,
-      instanceId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(orgId)).removePendingForInstance(
+          orgId,
+          instanceId,
+        );
+      },
+      'script pending remove',
     );
   }
 
   override async saveDeferred(orgId: string, itemId: string, inputJson: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new TriggerScriptRunStore(writeExecutorFor(orgId, session)).saveDeferred(
+    await orgTransactions().runInTransaction(
       orgId,
-      itemId,
-      inputJson,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(orgId)).saveDeferred(
+          orgId,
+          itemId,
+          inputJson,
+        );
+      },
+      'script deferred save',
     );
   }
 
@@ -69,7 +100,13 @@ export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositor
   }
 
   override async dropDeferred(orgId: string, itemId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new TriggerScriptRunStore(writeExecutorFor(orgId, session)).dropDeferred(orgId, itemId);
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(orgId)).dropDeferred(orgId, itemId);
+      },
+      'script deferred drop',
+    );
   }
 }

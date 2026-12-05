@@ -2,7 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { TaskEnvelope } from '@harnesys/contracts';
 import { NODE_COMMANDS_CLAIM_TTL_SEC } from '../../domain/fleet/work-claim.constants.ts';
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import {
   type FleetHarness,
   fleetPostgresHarness,
@@ -51,12 +56,14 @@ function nodeRuntimeSuite(createHarness: () => FleetHarness): void {
 
   beforeAll(() => {
     harness = createHarness();
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, harness.logger));
     commands = new NodeCommandQueueAdapter(harness.provider, harness.logger);
     acks = new NodeSnapshotAckAdapter(harness.provider);
     receipts = new WorkerOrgOperationReceiptAdapter(harness.provider);
   });
 
   afterAll(async () => {
+    unbindOrgTransactions();
     await harness.cleanup(orgIds);
   });
 

@@ -5,6 +5,7 @@ import type {
   WorkerLeaseState,
 } from '../../domain/addons/ports/worker-lease.port.ts';
 import { AddonWorkerLeasePort } from '../../domain/addons/ports/worker-lease.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { AddonWorkerLeaseStore } from './addon-worker-lease.store.ts';
 import { writeExecutorFor } from './org-executor.ts';
@@ -16,12 +17,24 @@ export class AddonWorkerLeaseAdapter extends AddonWorkerLeasePort {
   }
 
   override async claim(input: WorkerLeaseClaim): Promise<WorkerLeaseState> {
-    const session = await this.provider.openOrg(input.orgId);
-    return new AddonWorkerLeaseStore(writeExecutorFor(input.orgId, session)).claim(input);
+    return await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        return await new AddonWorkerLeaseStore(writeExecutorFor(input.orgId)).claim(input);
+      },
+      'addon lease claim',
+    );
   }
 
   override async release(input: WorkerLeaseRelease): Promise<boolean> {
-    const session = await this.provider.openOrg(input.orgId);
-    return new AddonWorkerLeaseStore(writeExecutorFor(input.orgId, session)).release(input);
+    return await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        return await new AddonWorkerLeaseStore(writeExecutorFor(input.orgId)).release(input);
+      },
+      'addon lease release',
+    );
   }
 }

@@ -5,6 +5,10 @@ import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import type { RunLifecycleStore, RunRecord } from 'harnesys';
 import type { AppConfig } from '../../../config.schema.ts';
 import { AppConfigSchema } from '../../../config.schema.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { IssueExecutionAdapter } from '../org-sqlite/issue-execution.adapter.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { PostgresPersistenceProvider } from '../persistence/postgres/postgres-persistence-provider.ts';
@@ -50,16 +54,21 @@ function sqliteHarness(): Harness {
   const layout = createTestLayout(home);
   const provider = new SqlitePersistenceProvider(layout);
   const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  bindOrgTransactions(transactions);
   return {
     ...adaptersOf(provider, transactions),
     cleanup: async () => undefined,
-    close: async () => rmSync(home, { recursive: true, force: true }),
+    close: async () => {
+      unbindOrgTransactions();
+      rmSync(home, { recursive: true, force: true });
+    },
   };
 }
 
 function postgresHarness(): Harness {
   const provider = new PostgresPersistenceProvider(postgresConfig(DATABASE_URL));
   const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  bindOrgTransactions(transactions);
   return {
     ...adaptersOf(provider, transactions),
     cleanup: async (orgId) => {
@@ -76,7 +85,10 @@ function postgresHarness(): Harness {
       await db.deleteFrom('issue_boards').where('org_id', '=', orgId).execute();
       await db.deleteFrom('issue_labels').where('org_id', '=', orgId).execute();
     },
-    close: async () => provider.onModuleDestroy(),
+    close: async () => {
+      unbindOrgTransactions();
+      await provider.onModuleDestroy();
+    },
   };
 }
 

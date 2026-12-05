@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import {
   type FleetHarness,
   fleetPostgresHarness,
   fleetSqliteHarness,
@@ -39,11 +44,13 @@ function placementEventsSuite(createHarness: () => FleetHarness): void {
 
   beforeAll(() => {
     harness = createHarness();
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, harness.logger));
     placements = new PendingPlacementAdapter(harness.provider);
     events = new PendingRunEventAdapter(harness.provider);
   });
 
   afterAll(async () => {
+    unbindOrgTransactions();
     await harness.cleanup(orgIds);
   });
 

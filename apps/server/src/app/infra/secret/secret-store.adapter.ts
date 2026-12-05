@@ -1,7 +1,7 @@
 import { Configuration, Injectable } from '@harnesys/brix';
-import type { Kysely, Transaction } from 'kysely';
 import type { AppConfig } from '../../../config.schema.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import {
   SecretLockedException,
   SecretValueTooLargeException,
@@ -10,13 +10,10 @@ import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { conflictColumns } from '../persistence/org-sql.ts';
-import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { loadOrCreateMasterKey, type SecretKeyMaterial } from './master-key.ts';
 
 const MAX_SECRET_VALUE_BYTES = 64 * 1024;
-
-type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
 @Injectable()
 export class SecretStoreAdapter extends SecretStorePort {
@@ -73,39 +70,51 @@ export class SecretStoreAdapter extends SecretStorePort {
     const ciphertext = bytes.slice(0, bytes.length - 16);
     const tag = bytes.slice(bytes.length - 16);
     const now = new Date().toISOString();
-    const session = await this.provider.openOrg(orgId);
-    const values = {
-      org_id: orgId,
-      key,
-      ciphertext: Buffer.from(ciphertext),
-      iv: Buffer.from(iv),
-      tag: Buffer.from(tag),
-      key_version: 1,
-      created_at: now,
-      updated_at: now,
-    };
-    await this.writeExecutor(orgId, session)
-      .insertInto('secrets')
-      .values(values)
-      .onConflict((conflict) =>
-        conflict.columns(conflictColumns(session, ['key'] as const)).doUpdateSet({
-          ciphertext: values.ciphertext,
-          iv: values.iv,
-          tag: values.tag,
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const values = {
+          org_id: orgId,
+          key,
+          ciphertext: Buffer.from(ciphertext),
+          iv: Buffer.from(iv),
+          tag: Buffer.from(tag),
+          key_version: 1,
+          created_at: now,
           updated_at: now,
-        }),
-      )
-      .execute();
+        };
+        await writeExecutorFor(orgId)
+          .insertInto('secrets')
+          .values(values)
+          .onConflict((conflict) =>
+            conflict.columns(conflictColumns(session, ['key'] as const)).doUpdateSet({
+              ciphertext: values.ciphertext,
+              iv: values.iv,
+              tag: values.tag,
+              updated_at: now,
+            }),
+          )
+          .execute();
+      },
+      'secret put',
+    );
   }
 
   async delete(orgId: string, key: string): Promise<void> {
     this.requireKey();
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('secrets')
-      .where('org_id', '=', orgId)
-      .where('key', '=', key)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('secrets')
+          .where('org_id', '=', orgId)
+          .where('key', '=', key)
+          .execute();
+      },
+      'secret delete',
+    );
   }
 
   async listKeys(orgId: string): Promise<string[]> {
@@ -117,10 +126,6 @@ export class SecretStoreAdapter extends SecretStorePort {
       .where('org_id', '=', orgId)
       .execute();
     return rows.map((row) => row.key);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   private requireKey(): SecretKeyMaterial {

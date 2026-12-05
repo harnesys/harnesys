@@ -5,6 +5,10 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { RunRecord } from 'harnesys';
 import { InMemoryRunEventStore, InMemoryRunLifecycleStore } from 'harnesys';
 import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import {
   CREATE_RUN_EVENTS_SQL,
   CREATE_RUN_SNAPSHOTS_SQL,
   CREATE_RUNS_SQL,
@@ -27,25 +31,12 @@ import {
   sessionProvider,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { record, snapshotRow } from './recover-orphaned-runs.fixture.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 
 const ORG_ID = 'org-recover';
 const OTHER_ORG_ID = 'org-recover-other';
-
-function record(patch: Partial<RunRecord> & { runId: string; threadId: string }): RunRecord {
-  const now = new Date().toISOString();
-  return {
-    status: 'running',
-    attempt: 1,
-    leaseEpoch: 1,
-    lastSeq: 0,
-    createdAt: now,
-    updatedAt: now,
-    agentId: 'agent-1',
-    ...patch,
-  };
-}
 
 function setup() {
   const sqlite = new Database(':memory:');
@@ -67,6 +58,7 @@ function setup() {
   const session = runStoreSessionOf(orgSession);
   const persistence = sessionProvider(new Map([[ORG_ID, orgSession]]));
   const transactions = new OrgTransactionStore(persistence, new RecordingLogger());
+  bindOrgTransactions(transactions);
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const seed = (rec: RunRecord, orgId = ORG_ID): void => {
     lifecycle.runs.set(rec.runId, { ...rec });
@@ -101,24 +93,16 @@ function setup() {
         await enqueueThreadMessage(transactions, persistence, orgId, input);
       },
     });
-  return { db, lifecycle, seed, queuedReports, recover, close: () => sqlite.close() };
-}
-
-function snapshotRow(runId: string): {
-  runId: string;
-  sessionId: string;
-  snapshot: string;
-  status: string;
-  runtimeVersion: string;
-  updatedAt: number;
-} {
   return {
-    runId,
-    sessionId: 'session-1',
-    snapshot: '{}',
-    status: 'running',
-    runtimeVersion: '0.3.0',
-    updatedAt: Date.now(),
+    db,
+    lifecycle,
+    seed,
+    queuedReports,
+    recover,
+    close: () => {
+      unbindOrgTransactions();
+      sqlite.close();
+    },
   };
 }
 

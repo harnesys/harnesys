@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { SourceMaterializationAbsentException } from '../../domain/source/source.error.ts';
 import {
   type PersistenceHarness,
@@ -15,6 +19,7 @@ import {
   tempHome,
 } from '../persistence/org-persistence.fixture.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { SourceLocationAdapter } from './source-location.adapter.ts';
 import { SourceMaterializationAdapter } from './source-materialization.adapter.ts';
 import { SourceRegistryAdapter } from './source-registry.adapter.ts';
@@ -67,6 +72,7 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
 
   beforeAll(() => {
     harness = createHarness();
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
     const orgStore = { list: () => orgIds.map((orgId) => ({ orgId })) } as OrgMachineStore;
     sources = new SourceRegistryAdapter(harness.provider, orgStore, new RecordingLogger());
     materializations = new SourceMaterializationAdapter(harness.provider);
@@ -76,6 +82,7 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
   afterAll(async () => {
     await removeOrgRows(harness.provider, orgIds);
     await harness.close();
+    unbindOrgTransactions();
   });
 
   async function seedSource(orgId: string, sourceId: string): Promise<void> {

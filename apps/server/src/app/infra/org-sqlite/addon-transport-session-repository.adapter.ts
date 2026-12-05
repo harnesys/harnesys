@@ -49,8 +49,14 @@ export class AddonTransportSessionRepositoryAdapter extends AddonTransportSessio
   }
 
   override async open(row: TransportSessionRow): Promise<void> {
-    const session = await this.provider.openOrg(row.orgId);
-    await new AddonTransportSessionStore(writeExecutorFor(row.orgId, session)).open(row);
+    await this.transactions.runInTransaction(
+      row.orgId,
+      async () => {
+        await this.provider.openOrg(row.orgId);
+        await new AddonTransportSessionStore(writeExecutorFor(row.orgId)).open(row);
+      },
+      'transport session open',
+    );
   }
 
   override async listOpen(): Promise<TransportSessionRow[]> {
@@ -73,23 +79,26 @@ export class AddonTransportSessionRepositoryAdapter extends AddonTransportSessio
     addonId: string,
     patch: TransportSessionPatch,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonTransportSessionStore(writeExecutorFor(orgId, session)).patch(
+    await this.transactions.runInTransaction(
       orgId,
-      threadId,
-      runId,
-      addonId,
-      patch,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonTransportSessionStore(writeExecutorFor(orgId)).patch(
+          orgId,
+          threadId,
+          runId,
+          addonId,
+          patch,
+        );
+      },
+      'transport session patch',
     );
   }
 
   override async removeAddon(orgId: string, addonId: string): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      await new AddonTransportSessionStore(writeExecutorFor(orgId, session)).removeAddon(
-        orgId,
-        addonId,
-      );
+      await this.provider.openOrg(orgId);
+      await new AddonTransportSessionStore(writeExecutorFor(orgId)).removeAddon(orgId, addonId);
     });
   }
 
@@ -99,8 +108,8 @@ export class AddonTransportSessionRepositoryAdapter extends AddonTransportSessio
     messageId: string,
   ): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      await new AddonTransportSessionStore(writeExecutorFor(orgId, session)).rememberOutbound(
+      await this.provider.openOrg(orgId);
+      await new AddonTransportSessionStore(writeExecutorFor(orgId)).rememberOutbound(
         orgId,
         addonId,
         messageId,

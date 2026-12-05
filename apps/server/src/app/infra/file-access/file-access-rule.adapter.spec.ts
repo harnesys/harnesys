@@ -1,16 +1,22 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import {
   postgresHarness,
   RUN_POSTGRES,
   removeOrgRows,
 } from '../persistence/org-persistence.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { FileAccessRuleAdapter } from './file-access-rule.adapter.ts';
 
 let testOrgSeq = 0;
@@ -83,7 +89,12 @@ describe('FileAccessRuleAdapter', () => {
   const otherAgentId = '33333333-3333-4333-8333-00000000000b';
   const hostId = '22222222-2222-4222-8222-00000000000a';
 
+  beforeAll(() => {
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -153,7 +164,12 @@ describePostgres('FileAccessRuleAdapter on Postgres', () => {
     return id;
   }
 
+  beforeAll(() => {
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
+  });
+
   afterAll(async () => {
+    unbindOrgTransactions();
     await removeOrgRows(harness.provider, orgIds);
     await harness.close();
   });

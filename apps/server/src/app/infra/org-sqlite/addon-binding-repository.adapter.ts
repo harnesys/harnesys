@@ -39,8 +39,14 @@ export class AddonBindingRepositoryAdapter extends BindingRepositoryPort {
   }
 
   override async add(row: AddonBindingRow): Promise<void> {
-    const session = await this.provider.openOrg(row.orgId);
-    await new AddonBindingStore(writeExecutorFor(row.orgId, session)).add(row);
+    await this.transactions.runInTransaction(
+      row.orgId,
+      async () => {
+        await this.provider.openOrg(row.orgId);
+        await new AddonBindingStore(writeExecutorFor(row.orgId)).add(row);
+      },
+      'addon binding add',
+    );
   }
 
   override async remove(
@@ -49,12 +55,18 @@ export class AddonBindingRepositoryAdapter extends BindingRepositoryPort {
     connectionId: string,
     accountId: string,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonBindingStore(writeExecutorFor(orgId, session)).remove(
+    await this.transactions.runInTransaction(
       orgId,
-      addonId,
-      connectionId,
-      accountId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonBindingStore(writeExecutorFor(orgId)).remove(
+          orgId,
+          addonId,
+          connectionId,
+          accountId,
+        );
+      },
+      'addon binding remove',
     );
   }
 
@@ -65,8 +77,8 @@ export class AddonBindingRepositoryAdapter extends BindingRepositoryPort {
     accountIds: readonly string[],
   ): Promise<void> {
     await this.transactions.runInTransaction(orgId, async () => {
-      const session = await this.provider.openOrg(orgId);
-      await new AddonBindingStore(writeExecutorFor(orgId, session)).setBindings(
+      await this.provider.openOrg(orgId);
+      await new AddonBindingStore(writeExecutorFor(orgId)).setBindings(
         orgId,
         addonId,
         connectionId,
@@ -76,7 +88,13 @@ export class AddonBindingRepositoryAdapter extends BindingRepositoryPort {
   }
 
   override async removeAddon(orgId: string, addonId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await new AddonBindingStore(writeExecutorFor(orgId, session)).removeAddon(orgId, addonId);
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new AddonBindingStore(writeExecutorFor(orgId)).removeAddon(orgId, addonId);
+      },
+      'addon binding remove addon',
+    );
   }
 }

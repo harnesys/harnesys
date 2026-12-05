@@ -1,5 +1,6 @@
 import type { SessionEvent } from 'harnesys';
 import type { Kysely } from 'kysely';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import type { ThreadRunEvent } from '../../domain/thread/thread-events.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
@@ -93,23 +94,29 @@ async function writeLastError(
   threadId: string,
   lastError: { runId: string; message: string; at: string },
 ): Promise<void> {
-  const row = await kyselyExecutorFor(orgId, session)
-    .selectFrom('threads')
-    .select('metadata')
-    .where('org_id', '=', orgId)
-    .where('id', '=', threadId)
-    .executeTakeFirst();
-  if (!row) {
-    return;
-  }
-  const metadata = parseMetadata(row.metadata);
-  metadata.lastError = lastError;
-  await writeExecutorFor(orgId, session)
-    .updateTable('threads')
-    .set({ metadata: JSON.stringify(metadata) })
-    .where('org_id', '=', orgId)
-    .where('id', '=', threadId)
-    .execute();
+  await orgTransactions().runInTransaction(
+    orgId,
+    async () => {
+      const row = await kyselyExecutorFor(orgId, session)
+        .selectFrom('threads')
+        .select('metadata')
+        .where('org_id', '=', orgId)
+        .where('id', '=', threadId)
+        .executeTakeFirst();
+      if (!row) {
+        return;
+      }
+      const metadata = parseMetadata(row.metadata);
+      metadata.lastError = lastError;
+      await writeExecutorFor(orgId)
+        .updateTable('threads')
+        .set({ metadata: JSON.stringify(metadata) })
+        .where('org_id', '=', orgId)
+        .where('id', '=', threadId)
+        .execute();
+    },
+    'thread last error write',
+  );
 }
 
 async function clearLastError(
@@ -117,26 +124,32 @@ async function clearLastError(
   orgId: string,
   threadId: string,
 ): Promise<void> {
-  const row = await kyselyExecutorFor(orgId, session)
-    .selectFrom('threads')
-    .select('metadata')
-    .where('org_id', '=', orgId)
-    .where('id', '=', threadId)
-    .executeTakeFirst();
-  if (!row) {
-    return;
-  }
-  const metadata = parseMetadata(row.metadata);
-  if (metadata.lastError === undefined) {
-    return;
-  }
-  delete metadata.lastError;
-  await writeExecutorFor(orgId, session)
-    .updateTable('threads')
-    .set({ metadata: JSON.stringify(metadata) })
-    .where('org_id', '=', orgId)
-    .where('id', '=', threadId)
-    .execute();
+  await orgTransactions().runInTransaction(
+    orgId,
+    async () => {
+      const row = await kyselyExecutorFor(orgId, session)
+        .selectFrom('threads')
+        .select('metadata')
+        .where('org_id', '=', orgId)
+        .where('id', '=', threadId)
+        .executeTakeFirst();
+      if (!row) {
+        return;
+      }
+      const metadata = parseMetadata(row.metadata);
+      if (metadata.lastError === undefined) {
+        return;
+      }
+      delete metadata.lastError;
+      await writeExecutorFor(orgId)
+        .updateTable('threads')
+        .set({ metadata: JSON.stringify(metadata) })
+        .where('org_id', '=', orgId)
+        .where('id', '=', threadId)
+        .execute();
+    },
+    'thread last error clear',
+  );
 }
 
 function parseMetadata(raw: string): Record<string, unknown> {

@@ -7,6 +7,7 @@ import type {
   DepartmentMemberRecord,
 } from '../../domain/department/department.ts';
 import { DepartmentMembershipPort } from '../../domain/department/department-membership.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.ts';
@@ -76,32 +77,38 @@ export class DepartmentMembershipAdapter extends DepartmentMembershipPort {
   }
 
   async upsert(member: DepartmentMemberRecord): Promise<DepartmentMemberRecord> {
-    const session = await this.provider.openOrg(member.orgId);
     try {
-      const row = await this.writeExecutor(member.orgId, session)
-        .insertInto('department_members')
-        .values({
-          org_id: member.orgId,
-          department_id: member.departmentId,
-          actor_id: member.actorId,
-          role: member.role,
-          is_primary: member.isPrimary ? 1 : 0,
-          joined_at: member.joinedAt,
-        })
-        .onConflict((conflict) =>
-          conflict.columns(['org_id', 'department_id', 'actor_id']).doUpdateSet({
-            role: member.role,
-            is_primary: member.isPrimary ? 1 : 0,
-          }),
-        )
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw new DepartmentMembershipConflictException(
-          `department membership ${member.departmentId}/${member.actorId} was not stored`,
-        );
-      }
-      return toRecord(row);
+      return await orgTransactions().runInTransaction(
+        member.orgId,
+        async () => {
+          await this.provider.openOrg(member.orgId);
+          const row = await writeExecutorFor(member.orgId)
+            .insertInto('department_members')
+            .values({
+              org_id: member.orgId,
+              department_id: member.departmentId,
+              actor_id: member.actorId,
+              role: member.role,
+              is_primary: member.isPrimary ? 1 : 0,
+              joined_at: member.joinedAt,
+            })
+            .onConflict((conflict) =>
+              conflict.columns(['org_id', 'department_id', 'actor_id']).doUpdateSet({
+                role: member.role,
+                is_primary: member.isPrimary ? 1 : 0,
+              }),
+            )
+            .returningAll()
+            .executeTakeFirst();
+          if (row === undefined) {
+            throw new DepartmentMembershipConflictException(
+              `department membership ${member.departmentId}/${member.actorId} was not stored`,
+            );
+          }
+          return toRecord(row);
+        },
+        'department member upsert',
+      );
     } catch (err) {
       throw mapMembershipError(err);
     }
@@ -113,48 +120,56 @@ export class DepartmentMembershipAdapter extends DepartmentMembershipPort {
     actorId: string,
     patch: DepartmentMemberPatch,
   ): Promise<DepartmentMemberRecord | null> {
-    const session = await this.provider.openOrg(orgId);
     try {
-      const set: { role?: string; is_primary?: number } = {};
-      if (patch.role !== undefined) {
-        set.role = patch.role;
-      }
-      if (patch.isPrimary !== undefined) {
-        set.is_primary = patch.isPrimary ? 1 : 0;
-      }
-      if (Object.keys(set).length === 0) {
-        return this.find(orgId, departmentId, actorId);
-      }
-      const row = await this.writeExecutor(orgId, session)
-        .updateTable('department_members')
-        .set(set)
-        .where('org_id', '=', orgId)
-        .where('department_id', '=', departmentId)
-        .where('actor_id', '=', actorId)
-        .returningAll()
-        .executeTakeFirst();
-      return row === undefined ? null : toRecord(row);
+      return await orgTransactions().runInTransaction(
+        orgId,
+        async () => {
+          await this.provider.openOrg(orgId);
+          const set: { role?: string; is_primary?: number } = {};
+          if (patch.role !== undefined) {
+            set.role = patch.role;
+          }
+          if (patch.isPrimary !== undefined) {
+            set.is_primary = patch.isPrimary ? 1 : 0;
+          }
+          if (Object.keys(set).length === 0) {
+            return await this.find(orgId, departmentId, actorId);
+          }
+          const row = await writeExecutorFor(orgId)
+            .updateTable('department_members')
+            .set(set)
+            .where('org_id', '=', orgId)
+            .where('department_id', '=', departmentId)
+            .where('actor_id', '=', actorId)
+            .returningAll()
+            .executeTakeFirst();
+          return row === undefined ? null : toRecord(row);
+        },
+        'department member update',
+      );
     } catch (err) {
       throw mapMembershipError(err);
     }
   }
 
   async remove(orgId: string, departmentId: string, actorId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('department_members')
-      .where('org_id', '=', orgId)
-      .where('department_id', '=', departmentId)
-      .where('actor_id', '=', actorId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('department_members')
+          .where('org_id', '=', orgId)
+          .where('department_id', '=', departmentId)
+          .where('actor_id', '=', actorId)
+          .execute();
+      },
+      'department member remove',
+    );
   }
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

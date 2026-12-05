@@ -13,6 +13,7 @@ import {
   NOTIFICATION_LIST_MAX_LIMIT,
 } from '../../domain/notifications/notification.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
@@ -54,47 +55,53 @@ export class NotificationStore extends NotificationStorePort {
       sourceId,
       deliveredAt: null,
     };
-    const session = await this.provider.openOrg(orgId);
-    const executor = this.writeExecutor(orgId, session);
-    const query = executor
-      .insertInto('notifications')
-      .values({
-        id: record.id,
-        org_id: orgId,
-        channel: record.channel,
-        title: record.title,
-        text: record.text,
-        fields_json: JSON.stringify(record.fields),
-        read_at: null,
-        created_at: record.createdAt,
-        source_instance_id: record.instanceId,
-        recipient_actor_id: recipientActorId,
-        kind,
-        source_kind: sourceKind,
-        source_id: sourceId,
-        dedupe_key: dedupeKey,
-        delivered_at: null,
-      })
-      .returningAll();
-    const inserted =
-      dedupeKey !== null && recipientActorId !== null
-        ? await query
-            .onConflict((conflict) =>
-              conflict
-                .columns(['org_id', 'recipient_actor_id', 'dedupe_key'])
-                .where('dedupe_key', 'is not', null)
-                .doNothing(),
-            )
-            .executeTakeFirst()
-        : await query.onConflict((conflict) => conflict.doNothing()).executeTakeFirst();
-    if (inserted !== undefined) {
-      return { record: rowToRecord(inserted), created: true };
-    }
-    const existing = await findRowByDedupe(executor, orgId, recipientActorId, dedupeKey);
-    if (existing === null) {
-      throw new Error(`notification ${record.id} conflicted without a dedupe row`);
-    }
-    return { record: rowToRecord(existing), created: false };
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const query = executor
+          .insertInto('notifications')
+          .values({
+            id: record.id,
+            org_id: orgId,
+            channel: record.channel,
+            title: record.title,
+            text: record.text,
+            fields_json: JSON.stringify(record.fields),
+            read_at: null,
+            created_at: record.createdAt,
+            source_instance_id: record.instanceId,
+            recipient_actor_id: recipientActorId,
+            kind,
+            source_kind: sourceKind,
+            source_id: sourceId,
+            dedupe_key: dedupeKey,
+            delivered_at: null,
+          })
+          .returningAll();
+        const inserted =
+          dedupeKey !== null && recipientActorId !== null
+            ? await query
+                .onConflict((conflict) =>
+                  conflict
+                    .columns(['org_id', 'recipient_actor_id', 'dedupe_key'])
+                    .where('dedupe_key', 'is not', null)
+                    .doNothing(),
+                )
+                .executeTakeFirst()
+            : await query.onConflict((conflict) => conflict.doNothing()).executeTakeFirst();
+        if (inserted !== undefined) {
+          return { record: rowToRecord(inserted), created: true };
+        }
+        const existing = await findRowByDedupe(executor, orgId, recipientActorId, dedupeKey);
+        if (existing === null) {
+          throw new Error(`notification ${record.id} conflicted without a dedupe row`);
+        }
+        return { record: rowToRecord(existing), created: false };
+      },
+      'notification append',
+    );
   }
 
   override async list(
@@ -117,8 +124,14 @@ export class NotificationStore extends NotificationStorePort {
   }
 
   override async markRead(orgId: string, id: string): Promise<NotificationRecord | null> {
-    const session = await this.provider.openOrg(orgId);
-    return await this.markRowRead(this.writeExecutor(orgId, session), orgId, id, null);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await this.markRowRead(writeExecutorFor(orgId), orgId, id, null);
+      },
+      'notification mark read',
+    );
   }
 
   override async markReadForActor(
@@ -126,8 +139,14 @@ export class NotificationStore extends NotificationStorePort {
     id: string,
     actorId: string,
   ): Promise<NotificationRecord | null> {
-    const session = await this.provider.openOrg(orgId);
-    return await this.markRowRead(this.writeExecutor(orgId, session), orgId, id, actorId);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await this.markRowRead(writeExecutorFor(orgId), orgId, id, actorId);
+      },
+      'notification mark read actor',
+    );
   }
 
   override async markDeliveredForActor(
@@ -138,28 +157,40 @@ export class NotificationStore extends NotificationStorePort {
     if (ids.length === 0) {
       return 0;
     }
-    const session = await this.provider.openOrg(orgId);
-    const result = await this.writeExecutor(orgId, session)
-      .updateTable('notifications')
-      .set({ delivered_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('recipient_actor_id', '=', actorId)
-      .where('id', 'in', [...ids])
-      .where('delivered_at', 'is', null)
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows ?? 0);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const result = await writeExecutorFor(orgId)
+          .updateTable('notifications')
+          .set({ delivered_at: new Date().toISOString() })
+          .where('org_id', '=', orgId)
+          .where('recipient_actor_id', '=', actorId)
+          .where('id', 'in', [...ids])
+          .where('delivered_at', 'is', null)
+          .executeTakeFirst();
+        return Number(result.numUpdatedRows ?? 0);
+      },
+      'notification mark delivered',
+    );
   }
 
   override async markAllReadForActor(orgId: string, actorId: string): Promise<number> {
-    const session = await this.provider.openOrg(orgId);
-    const result = await this.writeExecutor(orgId, session)
-      .updateTable('notifications')
-      .set({ read_at: new Date().toISOString() })
-      .where('org_id', '=', orgId)
-      .where('recipient_actor_id', '=', actorId)
-      .where('read_at', 'is', null)
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows ?? 0);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const result = await writeExecutorFor(orgId)
+          .updateTable('notifications')
+          .set({ read_at: new Date().toISOString() })
+          .where('org_id', '=', orgId)
+          .where('recipient_actor_id', '=', actorId)
+          .where('read_at', 'is', null)
+          .executeTakeFirst();
+        return Number(result.numUpdatedRows ?? 0);
+      },
+      'notification mark all read',
+    );
   }
 
   override async unreadCount(orgId: string): Promise<number> {
@@ -301,9 +332,5 @@ export class NotificationStore extends NotificationStorePort {
 
   private readerOf(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }

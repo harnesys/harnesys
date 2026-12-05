@@ -13,12 +13,27 @@ import {
   type ToolDefinition,
 } from 'harnesys';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
-import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
+
+class MemoryOrgProvider extends PersistenceProvider {
+  readonly dialect = 'sqlite' as const;
+
+  constructor(private readonly session: OrgSession) {
+    super();
+  }
+
+  override openOrg(): Promise<OrgSession> {
+    return Promise.resolve(this.session);
+  }
+}
 
 export const THREAD_ID = 'thread-hitl';
 export const CWD = '/private/var/folders/9n/rd8dcm_j16g_hg2pv661mn3w0000gn/T/opencode';
@@ -178,6 +193,15 @@ const stateSession = (() => {
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
   return { kysely, kyselyReader: kysely };
 })();
+const stateTransactions = new OrgTransactionStore(
+  new MemoryOrgProvider({
+    orgId: 'org-1',
+    dialect: 'sqlite',
+    kysely: stateSession.kysely,
+    kyselyReader: stateSession.kyselyReader,
+  }),
+  new RecordingLogger(),
+);
 
 export interface Stack {
   claimer: RunClaimer;
@@ -259,7 +283,7 @@ export function buildStack(): Stack {
     events,
     lifecycle,
     stateFactory: (threadId, runId) =>
-      new RuntimeStateStore('org-1', threadId, runId, stateSession, directTransactions()),
+      new RuntimeStateStore('org-1', threadId, runId, stateSession, stateTransactions),
   });
   const claimer = createRunClaimer({
     lifecycle,

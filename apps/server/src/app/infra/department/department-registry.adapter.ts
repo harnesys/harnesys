@@ -43,10 +43,6 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
     return kyselyExecutorFor(orgId, session);
   }
 
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
-  }
-
   async list(orgId: string): Promise<DepartmentRecord[]> {
     const session = await this.provider.openOrg(orgId);
     return this.listWithin(this.readExecutor(orgId, session), orgId);
@@ -76,20 +72,15 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
 
   async insert(rec: DepartmentRecord): Promise<DepartmentRecord> {
     const session = await this.provider.openOrg(rec.orgId);
-    const executor = this.writeExecutor(rec.orgId, session);
     try {
-      const row = await executor
-        .insertInto('departments')
-        .values(toInsert(rec))
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        throw new Error(`department ${rec.id} was not stored`);
-      }
-      const record = toRecord(row);
+      const record = await this.transactions.runInTransaction(
+        rec.orgId,
+        async () => this.insertWithin(writeExecutorFor(rec.orgId), rec),
+        'department insert',
+      );
       this.deskEvents.emit(rec.orgId, {
         type: 'department',
-        department: await this.publicOf(executor, rec.orgId, record),
+        department: await this.publicOf(this.readExecutor(rec.orgId, session), rec.orgId, record),
       });
       return record;
     } catch (err) {
@@ -97,11 +88,26 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
     }
   }
 
+  private async insertWithin(
+    executor: OrgExecutor,
+    rec: DepartmentRecord,
+  ): Promise<DepartmentRecord> {
+    const row = await executor
+      .insertInto('departments')
+      .values(toInsert(rec))
+      .returningAll()
+      .executeTakeFirst();
+    if (row === undefined) {
+      throw new Error(`department ${rec.id} was not stored`);
+    }
+    return toRecord(row);
+  }
+
   async update(orgId: string, id: string, patch: DepartmentPatch): Promise<DepartmentRecord> {
     const session = await this.provider.openOrg(orgId);
     try {
       const record = await this.transactions.runInTransaction(orgId, () =>
-        this.updateWithin(writeExecutorFor(orgId, session), session, orgId, id, patch),
+        this.updateWithin(writeExecutorFor(orgId), session, orgId, id, patch),
       );
       this.deskEvents.emit(orgId, {
         type: 'department',
@@ -146,12 +152,18 @@ export class DepartmentRegistryAdapter extends DepartmentRegistryPort {
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('departments')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('departments')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'department delete',
+    );
     this.deskEvents.emit(orgId, { type: 'department-deleted', id });
   }
 

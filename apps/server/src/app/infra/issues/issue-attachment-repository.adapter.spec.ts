@@ -1,11 +1,17 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { IssueAttachmentRecord } from '../../domain/issue/issue.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createTestLayout } from './board-repository.test-layout.ts';
 import { IssueAttachmentRepositoryAdapter } from './issue-attachment-repository.adapter.ts';
 
@@ -42,6 +48,7 @@ describe('IssueAttachmentRepositoryAdapter.countsByIssue', () => {
     layout = createTestLayout(home);
     layout.ensureOrgDir(ORG_ID);
     const provider = new SqlitePersistenceProvider(layout);
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
     const session = await provider.openOrg(ORG_ID);
     await session.kysely
       .insertInto('issue_boards')
@@ -84,6 +91,10 @@ describe('IssueAttachmentRepositoryAdapter.countsByIssue', () => {
 
   afterAll(() => {
     rmSync(home, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    unbindOrgTransactions();
   });
 
   test('counts attachments per issue in one grouped query', async () => {

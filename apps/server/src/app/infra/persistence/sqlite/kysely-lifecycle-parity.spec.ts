@@ -198,8 +198,11 @@ describe('run lifecycle parity', () => {
   test('claim and lease renewal match their drizzle writes', async () => {
     seedLifecycleRows(fixture);
     const store = runLifecycleOf(fixture);
+    const transactions = transactionStoreOf(sessionOfOrg(fixture.handle, ORG_ID));
+    const inTx = <T>(work: () => Promise<T>): Promise<T> =>
+      transactions.runInTransaction(ORG_ID, work);
     const claimStart = Date.now();
-    const claimed = await store.claim('r-claim-k', 'i9', 5000);
+    const claimed = await inTx(() => store.claim('r-claim-k', 'i9', 5000));
     const claimEnd = Date.now();
     const drizzleClaimed = oracleClaim(fixture, 'r-claim-d', 'i9', 5000);
     expect(claimed).toMatchObject({ status: 'running', leaseInstanceId: 'i9', leaseEpoch: 5 });
@@ -210,14 +213,14 @@ describe('run lifecycle parity', () => {
     });
     expect(claimed?.leaseExpiresAt).toBeGreaterThanOrEqual(claimStart + 5000);
     expect(claimed?.leaseExpiresAt).toBeLessThanOrEqual(claimEnd + 5000);
-    expect(await store.claim('r-taken', 'i9', 5000)).toBeNull();
+    expect(await inTx(() => store.claim('r-taken', 'i9', 5000))).toBeNull();
     expect(oracleClaim(fixture, 'r-taken', 'i9', 5000)).toBeNull();
 
     const renewStart = Date.now();
-    expect(await store.renewLease('r-renew-k', 'i1', 7000)).toBe(true);
+    expect(await inTx(() => store.renewLease('r-renew-k', 'i1', 7000))).toBe(true);
     expect(oracleRenewLease(fixture, 'r-renew-d', 'i1', 7000)).toBe(true);
     expect(getOf('r-renew-k')?.leaseExpiresAt).toBeGreaterThanOrEqual(renewStart + 7000);
-    expect(await store.renewLease('r-renew-k', 'i2', 7000)).toBe(false);
+    expect(await inTx(() => store.renewLease('r-renew-k', 'i2', 7000))).toBe(false);
     expect(oracleRenewLease(fixture, 'r-renew-d', 'i2', 7000)).toBe(false);
   });
 });

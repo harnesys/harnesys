@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import {
   type PersistenceHarness,
   postgresHarness,
   RUN_POSTGRES,
@@ -7,6 +11,8 @@ import {
   sqliteHarness,
   tempHome,
 } from '../persistence/org-persistence.fixture.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { PermissionRuleStoreAdapter } from './permission-rule-store.adapter.ts';
 
 const HOME = tempHome('permission-rules');
@@ -25,9 +31,11 @@ function ruleSuite(createHarness: () => PersistenceHarness): void {
   beforeAll(() => {
     harness = createHarness();
     adapter = new PermissionRuleStoreAdapter(harness.provider);
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
   });
 
   afterAll(async () => {
+    unbindOrgTransactions();
     await removeOrgRows(harness.provider, orgIds);
     await harness.close();
   });

@@ -12,6 +12,7 @@ import {
   PermissionRuleStorePort,
   type PermissionRuleWriteInput,
 } from '../../domain/permissions/permission-rule-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { conflictTargetSql } from '../persistence/org-sql.ts';
@@ -40,30 +41,36 @@ export class PermissionRuleStoreAdapter extends PermissionRuleStorePort {
   }
 
   async record(orgId: string, input: PermissionRuleWriteInput): Promise<PermissionRuleRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const id = randomUUID();
-    const now = new Date().toISOString();
-    const conflictTarget = conflictTargetSql(session, [
-      'kind',
-      'pattern',
-      "coalesce(agent_id, '')",
-      "coalesce(action, '')",
-      'effect',
-      "coalesce(host_id, '')",
-    ]);
-    const result = await sql<PermissionRuleRow>`
-      insert into permission_rules
-        (id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at, updated_at)
-      values
-        (${id}, ${orgId}, ${input.agentId ?? null}, ${input.hostId ?? null}, ${input.kind}, ${input.pattern}, ${input.action ?? null}, ${input.effect}, ${input.decidedBy ?? null}, ${now}, ${now})
-      on conflict (${conflictTarget}) do update set updated_at = permission_rules.updated_at
-      returning id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at
-    `.execute(this.writer(orgId, session));
-    const row = result.rows[0];
-    if (row === undefined) {
-      throw new Error(`permission rule ${id} was not stored`);
-    }
-    return rowToRecord(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.provider.openOrg(orgId);
+        const id = randomUUID();
+        const now = new Date().toISOString();
+        const conflictTarget = conflictTargetSql(session, [
+          'kind',
+          'pattern',
+          "coalesce(agent_id, '')",
+          "coalesce(action, '')",
+          'effect',
+          "coalesce(host_id, '')",
+        ]);
+        const result = await sql<PermissionRuleRow>`
+          insert into permission_rules
+            (id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at, updated_at)
+          values
+            (${id}, ${orgId}, ${input.agentId ?? null}, ${input.hostId ?? null}, ${input.kind}, ${input.pattern}, ${input.action ?? null}, ${input.effect}, ${input.decidedBy ?? null}, ${now}, ${now})
+          on conflict (${conflictTarget}) do update set updated_at = permission_rules.updated_at
+          returning id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at
+        `.execute(writeExecutorFor(orgId));
+        const row = result.rows[0];
+        if (row === undefined) {
+          throw new Error(`permission rule ${id} was not stored`);
+        }
+        return rowToRecord(row);
+      },
+      'permission rule record',
+    );
   }
 
   async list(orgId: string, filter?: PermissionRuleFilter): Promise<PermissionRuleRecord[]> {
@@ -88,14 +95,20 @@ export class PermissionRuleStoreAdapter extends PermissionRuleStorePort {
   }
 
   async revoke(orgId: string, ruleId: string): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    const deleted = await this.writer(orgId, session)
-      .deleteFrom('permission_rules')
-      .where('org_id', '=', orgId)
-      .where('id', '=', ruleId)
-      .returning('id')
-      .executeTakeFirst();
-    return deleted !== undefined;
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const deleted = await writeExecutorFor(orgId)
+          .deleteFrom('permission_rules')
+          .where('org_id', '=', orgId)
+          .where('id', '=', ruleId)
+          .returning('id')
+          .executeTakeFirst();
+        return deleted !== undefined;
+      },
+      'permission rule revoke',
+    );
   }
 
   async hasOperation(orgId: string, agentId: string, operation: string): Promise<boolean> {
@@ -134,10 +147,6 @@ export class PermissionRuleStoreAdapter extends PermissionRuleStorePort {
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

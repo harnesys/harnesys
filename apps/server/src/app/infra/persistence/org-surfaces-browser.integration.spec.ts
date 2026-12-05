@@ -1,6 +1,10 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { BrowserCredentialValidationException } from '../../domain/browser/browser-credential.error.ts';
 import type { BrowserCredentialUpsert } from '../../domain/browser/credential-repository.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { eachSurfaceDialect, seedOrg } from './org-surfaces.fixture.ts';
 
 const CREDENTIAL: BrowserCredentialUpsert = {
@@ -21,6 +25,14 @@ const CREDENTIAL: BrowserCredentialUpsert = {
 
 eachSurfaceDialect((harness) => {
   describe('browser', () => {
+    beforeAll(() => {
+      bindOrgTransactions(harness.transactions);
+    });
+
+    afterAll(() => {
+      unbindOrgTransactions();
+    });
+
     test('credentials, lockout, and login attempt claim', async () => {
       const orgA = await seedOrg(harness, 'browser-a');
       const orgB = await seedOrg(harness, 'browser-b');

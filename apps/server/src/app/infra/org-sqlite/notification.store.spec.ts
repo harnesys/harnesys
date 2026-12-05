@@ -1,9 +1,19 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import type { NotificationAppendInput } from '../../domain/notifications/notification.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { FakeLayout } from '../addons/catalog/fake-layout.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { NotificationStore } from './notification.store.ts';
+
+function bindTransactions(provider: SqlitePersistenceProvider): void {
+  bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+}
 
 function message(
   title: string,
@@ -37,7 +47,9 @@ function personal(
 }
 
 function storeAt(layout: FakeLayout): NotificationStore {
-  return new NotificationStore(new SqlitePersistenceProvider(layout));
+  const provider = new SqlitePersistenceProvider(layout);
+  bindTransactions(provider);
+  return new NotificationStore(provider);
 }
 
 async function seedActors(
@@ -71,10 +83,15 @@ async function seedActors(
 async function storeWithActors(actorIds: readonly string[]): Promise<NotificationStore> {
   const provider = new SqlitePersistenceProvider(new FakeLayout());
   await seedActors(provider, 'org-1', actorIds);
+  bindTransactions(provider);
   return new NotificationStore(provider);
 }
 
 describe('NotificationStore', () => {
+  afterEach(() => {
+    unbindOrgTransactions();
+  });
+
   test('append persists the record and returns created with fields and instance roundtrip', async () => {
     const store = storeAt(new FakeLayout());
     const first = await store.append('org-1', message('first'));
@@ -207,7 +224,12 @@ describe('NotificationStore org isolation on SQLite', () => {
   const orgB = 'org-b';
   const sharedId = 'shared-notification';
 
+  beforeAll(() => {
+    bindTransactions(provider);
+  });
+
   afterAll(() => {
+    unbindOrgTransactions();
     rmSync(layout.root, { recursive: true, force: true });
   });
 

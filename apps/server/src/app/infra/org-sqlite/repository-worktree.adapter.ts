@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import { type Kysely, type Transaction } from 'kysely';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import {
   RepositoryWorktreePort,
   type UpsertRepositoryWorktreeInput,
@@ -121,61 +122,67 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
   }
 
   async upsert(input: UpsertRepositoryWorktreeInput): Promise<RepositoryWorktree> {
-    const session = await this.provider.openOrg(input.orgId);
-    const values = {
-      id: input.id,
-      org_id: input.orgId,
-      source_id: input.sourceId,
-      host_id: input.hostId,
-      branch: input.branch,
-      base_commit: input.baseCommit ?? null,
-      state: input.state,
-      active_run_id: input.activeRunId ?? null,
-      operation_id: input.operationId,
-      issue_id: input.issueId ?? null,
-      last_error_code: input.lastErrorCode ?? null,
-      created_at: input.createdAt,
-      updated_at: input.updatedAt,
-    };
-    try {
-      const row = await this.writer(input.orgId, session)
-        .insertInto('repository_worktrees')
-        .values(values)
-        .onConflict((conflict) =>
-          conflict.columns(conflictColumns(session, ['id'] as const)).doUpdateSet({
-            source_id: values.source_id,
-            host_id: values.host_id,
-            branch: values.branch,
-            base_commit: values.base_commit,
-            state: values.state,
-            active_run_id: values.active_run_id,
-            operation_id: values.operation_id,
-            issue_id: values.issue_id,
-            last_error_code: values.last_error_code,
-            updated_at: values.updated_at,
-          }),
-        )
-        .returningAll()
-        .executeTakeFirst();
-      if (row === undefined) {
-        return mapRow(values);
-      }
-      return mapRow(row);
-    } catch (error) {
-      if (!isUniqueViolation(error)) {
-        throw error;
-      }
-      const occupied = await this.findActiveByBranch(
-        input.orgId,
-        input.sourceId,
-        input.hostId,
-        input.branch,
-      );
-      if (occupied) {
-        throw new WorktreeBranchInUseException(input.branch, occupied.id);
-      }
-      throw error;
-    }
+    return await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        const session = await this.provider.openOrg(input.orgId);
+        const values = {
+          id: input.id,
+          org_id: input.orgId,
+          source_id: input.sourceId,
+          host_id: input.hostId,
+          branch: input.branch,
+          base_commit: input.baseCommit ?? null,
+          state: input.state,
+          active_run_id: input.activeRunId ?? null,
+          operation_id: input.operationId,
+          issue_id: input.issueId ?? null,
+          last_error_code: input.lastErrorCode ?? null,
+          created_at: input.createdAt,
+          updated_at: input.updatedAt,
+        };
+        try {
+          const row = await writeExecutorFor(input.orgId)
+            .insertInto('repository_worktrees')
+            .values(values)
+            .onConflict((conflict) =>
+              conflict.columns(conflictColumns(session, ['id'] as const)).doUpdateSet({
+                source_id: values.source_id,
+                host_id: values.host_id,
+                branch: values.branch,
+                base_commit: values.base_commit,
+                state: values.state,
+                active_run_id: values.active_run_id,
+                operation_id: values.operation_id,
+                issue_id: values.issue_id,
+                last_error_code: values.last_error_code,
+                updated_at: values.updated_at,
+              }),
+            )
+            .returningAll()
+            .executeTakeFirst();
+          if (row === undefined) {
+            return mapRow(values);
+          }
+          return mapRow(row);
+        } catch (error) {
+          if (!isUniqueViolation(error)) {
+            throw error;
+          }
+          const occupied = await this.findActiveByBranch(
+            input.orgId,
+            input.sourceId,
+            input.hostId,
+            input.branch,
+          );
+          if (occupied) {
+            throw new WorktreeBranchInUseException(input.branch, occupied.id);
+          }
+          throw error;
+        }
+      },
+      'worktree upsert',
+    );
   }
 
   async setState(
@@ -188,18 +195,24 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       updatedAt: string;
     },
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('repository_worktrees')
-      .set({
-        state: patch.state,
-        ...(patch.baseCommit !== undefined ? { base_commit: patch.baseCommit } : {}),
-        ...(patch.lastErrorCode !== undefined ? { last_error_code: patch.lastErrorCode } : {}),
-        updated_at: patch.updatedAt,
-      })
-      .where('org_id', '=', orgId)
-      .where('id', '=', worktreeId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('repository_worktrees')
+          .set({
+            state: patch.state,
+            ...(patch.baseCommit !== undefined ? { base_commit: patch.baseCommit } : {}),
+            ...(patch.lastErrorCode !== undefined ? { last_error_code: patch.lastErrorCode } : {}),
+            updated_at: patch.updatedAt,
+          })
+          .where('org_id', '=', orgId)
+          .where('id', '=', worktreeId)
+          .execute();
+      },
+      'worktree set state',
+    );
   }
 
   async setActiveRunId(
@@ -208,40 +221,54 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
     activeRunId: string | null,
     updatedAt: string,
   ): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('repository_worktrees')
-      .set({ active_run_id: activeRunId, updated_at: updatedAt })
-      .where('org_id', '=', orgId)
-      .where('id', '=', worktreeId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('repository_worktrees')
+          .set({ active_run_id: activeRunId, updated_at: updatedAt })
+          .where('org_id', '=', orgId)
+          .where('id', '=', worktreeId)
+          .execute();
+      },
+      'worktree set active run',
+    );
   }
 
   async clearActiveRun(orgId: string, runId: string, updatedAt: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .updateTable('repository_worktrees')
-      .set({ active_run_id: null, updated_at: updatedAt })
-      .where('org_id', '=', orgId)
-      .where('active_run_id', '=', runId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('repository_worktrees')
+          .set({ active_run_id: null, updated_at: updatedAt })
+          .where('org_id', '=', orgId)
+          .where('active_run_id', '=', runId)
+          .execute();
+      },
+      'worktree clear active run',
+    );
   }
 
   async remove(orgId: string, worktreeId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writer(orgId, session)
-      .deleteFrom('repository_worktrees')
-      .where('org_id', '=', orgId)
-      .where('id', '=', worktreeId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('repository_worktrees')
+          .where('org_id', '=', orgId)
+          .where('id', '=', worktreeId)
+          .execute();
+      },
+      'worktree remove',
+    );
   }
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writer(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

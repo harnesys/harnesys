@@ -1,13 +1,19 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import { agentsTable } from '../org-sqlite/schema/agents.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { AttachmentRepositoryAdapter } from './attachment-repository.adapter.ts';
 import { AttachmentStorageAdapter } from './attachment-storage.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
@@ -85,6 +91,9 @@ describe('attachment adapters', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-attachments-'));
     layout = createLayout(home);
     layout.ensureOrgDir(orgId);
+    bindOrgTransactions(
+      new OrgTransactionStore(new SqlitePersistenceProvider(layout), new RecordingLogger()),
+    );
     const sqlite = new Database(join(home, 'orgs', orgId, 'org.db'), { create: true });
     try {
       sqlite.exec('PRAGMA foreign_keys = ON');
@@ -122,6 +131,10 @@ describe('attachment adapters', () => {
 
   afterAll(() => {
     rmSync(home, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    unbindOrgTransactions();
   });
 
   test('repository stores and lists attachment rows', async () => {

@@ -1,11 +1,15 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { UploadThreadAttachmentUseCase } from '../../application/threads/upload-thread-attachment.use-case.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { MAX_ATTACHMENT_BYTES } from '../../domain/thread/attachment.ts';
 import { AttachmentRepositoryPort } from '../../domain/thread/attachment-repository.port.ts';
 import { AttachmentStoragePort } from '../../domain/thread/attachment-storage.port.ts';
@@ -14,7 +18,9 @@ import type { ThreadActiveRun, ThreadRecord } from '../../domain/thread/thread.t
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import { agentsTable } from '../org-sqlite/schema/agents.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { AttachmentRepositoryAdapter } from './attachment-repository.adapter.ts';
 import { AttachmentStorageAdapter } from './attachment-storage.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
@@ -207,6 +213,9 @@ describe('UploadThreadAttachmentUseCase', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-upload-'));
     layout = createLayout(home);
     layout.ensureOrgDir(ORG_ID);
+    bindOrgTransactions(
+      new OrgTransactionStore(new SqlitePersistenceProvider(layout), new RecordingLogger()),
+    );
     await seedThreadRow();
     attachments = new AttachmentRepositoryAdapter(new SqlitePersistenceProvider(layout));
     storage = new AttachmentStorageAdapter();
@@ -214,6 +223,10 @@ describe('UploadThreadAttachmentUseCase', () => {
 
   afterAll(() => {
     rmSync(home, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    unbindOrgTransactions();
   });
 
   function useCase(): UploadThreadAttachmentUseCase {

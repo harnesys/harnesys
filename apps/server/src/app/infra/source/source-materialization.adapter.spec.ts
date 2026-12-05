@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import {
   type PersistenceHarness,
   postgresHarness,
   RUN_POSTGRES,
@@ -9,6 +13,7 @@ import {
   tempHome,
 } from '../persistence/org-persistence.fixture.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { SourceMaterializationAdapter } from './source-materialization.adapter.ts';
 import { SourceRegistryAdapter } from './source-registry.adapter.ts';
 
@@ -44,6 +49,7 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
 
   beforeAll(() => {
     harness = createHarness();
+    bindOrgTransactions(new OrgTransactionStore(harness.provider, new RecordingLogger()));
     sources = new SourceRegistryAdapter(
       harness.provider,
       { list: () => orgIds.map((orgId) => ({ orgId })) } as OrgMachineStore,
@@ -55,6 +61,7 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
   afterAll(async () => {
     await removeOrgRows(harness.provider, orgIds);
     await harness.close();
+    unbindOrgTransactions();
   });
 
   test('upserts, reads, lists and removes materializations', async () => {

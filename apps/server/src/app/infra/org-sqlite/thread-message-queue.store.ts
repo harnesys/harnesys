@@ -1,11 +1,12 @@
 import type { Kysely, Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import type {
   EnqueueThreadMessageInput,
   EnqueueThreadMessageResult,
 } from '../../domain/thread/thread-message-queue.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
-import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
@@ -16,10 +17,6 @@ import { appendPeopleMessage } from './thread-transcript.store.ts';
 export type { QueuedThreadMessage } from './thread-message-queue.row.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
-
-function writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-  return writeExecutorFor(orgId, session);
-}
 
 async function insertTargets(
   executor: OrgExecutor,
@@ -135,8 +132,8 @@ async function enqueueInUnit(
   orgId: string,
   input: EnqueueThreadMessageInput,
 ): Promise<EnqueueThreadMessageResult> {
-  const session = await persistence.openOrg(orgId);
-  const executor = writeExecutor(orgId, session);
+  await persistence.openOrg(orgId);
+  const executor = writeExecutorFor(orgId);
   if (!input.threadScoped) {
     return enqueueSingle(executor, orgId, input);
   }
@@ -287,13 +284,19 @@ export async function markThreadMessageDelivered(
   itemId: string,
   deliveredAt: string,
 ): Promise<void> {
-  const session = await persistence.openOrg(orgId);
-  await writeExecutor(orgId, session)
-    .updateTable('thread_message_queue')
-    .set({ delivered_at: deliveredAt })
-    .where('org_id', '=', orgId)
-    .where('item_id', '=', itemId)
-    .execute();
+  await orgTransactions().runInTransaction(
+    orgId,
+    async () => {
+      await persistence.openOrg(orgId);
+      await writeExecutorFor(orgId)
+        .updateTable('thread_message_queue')
+        .set({ delivered_at: deliveredAt })
+        .where('org_id', '=', orgId)
+        .where('item_id', '=', itemId)
+        .execute();
+    },
+    'queue mark delivered',
+  );
 }
 
 export async function clearThreadMessageDelivered(
@@ -301,13 +304,19 @@ export async function clearThreadMessageDelivered(
   orgId: string,
   itemId: string,
 ): Promise<void> {
-  const session = await persistence.openOrg(orgId);
-  await writeExecutor(orgId, session)
-    .updateTable('thread_message_queue')
-    .set({ delivered_at: null })
-    .where('org_id', '=', orgId)
-    .where('item_id', '=', itemId)
-    .execute();
+  await orgTransactions().runInTransaction(
+    orgId,
+    async () => {
+      await persistence.openOrg(orgId);
+      await writeExecutorFor(orgId)
+        .updateTable('thread_message_queue')
+        .set({ delivered_at: null })
+        .where('org_id', '=', orgId)
+        .where('item_id', '=', itemId)
+        .execute();
+    },
+    'queue clear delivered',
+  );
 }
 
 export async function deleteQueuedThreadMessage(
@@ -316,14 +325,20 @@ export async function deleteQueuedThreadMessage(
   threadId: string,
   itemId: string,
 ): Promise<string[]> {
-  const session = await persistence.openOrg(orgId);
-  const removed = await writeExecutor(orgId, session)
-    .deleteFrom('thread_message_queue')
-    .where('org_id', '=', orgId)
-    .where('thread_id', '=', threadId)
-    .where('item_id', '=', itemId)
-    .where('delivered_at', 'is', null)
-    .returning('item_id')
-    .execute();
-  return removed.map((row) => row.item_id);
+  return await orgTransactions().runInTransaction(
+    orgId,
+    async () => {
+      await persistence.openOrg(orgId);
+      const removed = await writeExecutorFor(orgId)
+        .deleteFrom('thread_message_queue')
+        .where('org_id', '=', orgId)
+        .where('thread_id', '=', threadId)
+        .where('item_id', '=', itemId)
+        .where('delivered_at', 'is', null)
+        .returning('item_id')
+        .execute();
+      return removed.map((row) => row.item_id);
+    },
+    'queue delete message',
+  );
 }

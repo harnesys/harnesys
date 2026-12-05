@@ -50,7 +50,7 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
   }): Promise<AcquireWriteLeaseResult> {
     return this.transactions.runInTransaction(input.orgId, async () => {
       const session = await this.provider.openOrg(input.orgId);
-      const executor = writeExecutorFor(input.orgId, session);
+      const executor = writeExecutorFor(input.orgId);
       const now = new Date().toISOString();
       const existing = await rowLocked(
         executor
@@ -103,15 +103,21 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
   }
 
   async release(orgId: string, sourceId: string, runId: string): Promise<boolean> {
-    const session = await this.provider.openOrg(orgId);
-    const row = await writeExecutorFor(orgId, session)
-      .deleteFrom('source_write_leases')
-      .where('org_id', '=', orgId)
-      .where('source_id', '=', sourceId)
-      .where('run_id', '=', runId)
-      .returning('source_id')
-      .executeTakeFirst();
-    return row !== undefined;
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .deleteFrom('source_write_leases')
+          .where('org_id', '=', orgId)
+          .where('source_id', '=', sourceId)
+          .where('run_id', '=', runId)
+          .returning('source_id')
+          .executeTakeFirst();
+        return row !== undefined;
+      },
+      'lease release',
+    );
   }
 
   async find(orgId: string, sourceId: string): Promise<SourceWriteLeaseRecord | null> {
@@ -131,16 +137,22 @@ export class SourceWriteLeaseAdapter extends SourceWriteLeasePort {
     runId: string;
     expiresAt: string;
   }): Promise<boolean> {
-    const session = await this.provider.openOrg(input.orgId);
-    const row = await writeExecutorFor(input.orgId, session)
-      .updateTable('source_write_leases')
-      .set({ expires_at: input.expiresAt })
-      .where('org_id', '=', input.orgId)
-      .where('source_id', '=', input.sourceId)
-      .where('run_id', '=', input.runId)
-      .returning('source_id')
-      .executeTakeFirst();
-    return row !== undefined;
+    return await this.transactions.runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        const row = await writeExecutorFor(input.orgId)
+          .updateTable('source_write_leases')
+          .set({ expires_at: input.expiresAt })
+          .where('org_id', '=', input.orgId)
+          .where('source_id', '=', input.sourceId)
+          .where('run_id', '=', input.runId)
+          .returning('source_id')
+          .executeTakeFirst();
+        return row !== undefined;
+      },
+      'lease renew',
+    );
   }
 }
 

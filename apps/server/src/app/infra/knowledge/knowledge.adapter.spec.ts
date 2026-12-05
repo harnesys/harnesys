@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import type { AppConfig } from '../../../config.schema.ts';
 import { AppConfigSchema } from '../../../config.schema.ts';
 import type { FilesWatcherPort } from '../../domain/knowledge/files-watcher.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import {
   invalidateOrgSqliteCache,
@@ -12,7 +16,9 @@ import {
   openOrgSqlite,
   teardownOrgSqlite,
 } from '../org-sqlite/org-sqlite-session.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { KnowledgeAdapter } from './knowledge.adapter.ts';
 import { KnowledgeIndexEventsAdapter } from './knowledge-index-events.adapter.ts';
 
@@ -37,6 +43,7 @@ describe('KnowledgeAdapter teardown', () => {
   let handle: OrgSqliteHandle | undefined;
 
   afterEach(() => {
+    unbindOrgTransactions();
     if (home) {
       invalidateOrgSqliteCache(layout, ORG_ID);
     }
@@ -49,6 +56,8 @@ describe('KnowledgeAdapter teardown', () => {
   test('evicts the per-org runtime so the next use reopens the new database', async () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-knowledge-teardown-'));
     layout = new HostFsLayoutAdapter(configAt(home));
+    const provider = new SqlitePersistenceProvider(layout);
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
     const adapter = new KnowledgeAdapter(
       layout,
       null as never,
@@ -57,7 +66,7 @@ describe('KnowledgeAdapter teardown', () => {
       null as never,
       new KnowledgeIndexEventsAdapter(),
       filesWatcher,
-      new SqlitePersistenceProvider(layout),
+      provider,
       null as never,
     );
     await adapter.cancel(ORG_ID, 'source-1');

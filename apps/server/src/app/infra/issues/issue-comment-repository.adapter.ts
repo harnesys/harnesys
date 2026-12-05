@@ -6,6 +6,7 @@ import {
   type IssueCommentCount,
   IssueCommentRepositoryPort,
 } from '../../domain/issue/issue-comment-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
@@ -47,38 +48,46 @@ export class IssueCommentRepositoryAdapter extends IssueCommentRepositoryPort {
   }
 
   async insert(rec: IssueCommentInsert): Promise<IssueCommentRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const executor = this.writeExecutor(rec.orgId, session);
-    const row = await executor
-      .insertInto('issue_comments')
-      .values(toRow(rec))
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new Error(`issue comment ${rec.id} was not stored`);
-    }
-    const [comment] = await this.mapRows(rec.orgId, [row], executor);
-    if (comment === undefined) {
-      throw new Error('comment was not read back');
-    }
-    return comment;
+    return await orgTransactions().runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const executor = writeExecutorFor(rec.orgId);
+        const row = await executor
+          .insertInto('issue_comments')
+          .values(toRow(rec))
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new Error(`issue comment ${rec.id} was not stored`);
+        }
+        const [comment] = await this.mapRows(rec.orgId, [row], executor);
+        if (comment === undefined) {
+          throw new Error('comment was not read back');
+        }
+        return comment;
+      },
+      'issue comment insert',
+    );
   }
 
   async deleteByIssue(orgId: string, issueId: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('issue_comments')
-      .where('org_id', '=', orgId)
-      .where('issue_id', '=', issueId)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('issue_comments')
+          .where('org_id', '=', orgId)
+          .where('issue_id', '=', issueId)
+          .execute();
+      },
+      'issue comment delete by issue',
+    );
   }
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 
   private async mapRows(

@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { HookRun } from '@harnesys/contracts';
 import type { HookRunInput } from '../../domain/agent/hook-run-store.port.ts';
 import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import {
   captureThrown,
   createOrgTransactionHarness,
   type OrgTransactionHarness,
@@ -30,10 +34,12 @@ describe('HookRunAdapter', () => {
 
   beforeEach(async () => {
     harness = await createOrgTransactionHarness([ORG_ID]);
+    bindOrgTransactions(harness.store);
     adapter = new HookRunAdapter(harness.provider);
   });
 
   afterEach(() => {
+    unbindOrgTransactions();
     harness.dispose();
   });
 

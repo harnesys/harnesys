@@ -1,13 +1,19 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig, HarnesysPathsConfig } from '../../../config.schema.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { SecretLockedException } from '../../domain/secret/secret.error.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { loadOrCreateMasterKey } from './master-key.ts';
 import { SecretStoreAdapter } from './secret-store.adapter.ts';
 
@@ -108,8 +114,18 @@ describe('SecretStoreAdapter', () => {
 
   beforeEach(() => {
     loadOrCreateMasterKey(home);
+    bindOrgTransactions(
+      new OrgTransactionStore(
+        new SqlitePersistenceProvider(createLayout(home)),
+        new RecordingLogger(),
+      ),
+    );
     orgId = nextOrgId();
     createLayout(home).ensureOrgDir(orgId);
+  });
+
+  afterEach(() => {
+    unbindOrgTransactions();
   });
 
   test('roundtrip set then get', async () => {

@@ -1,9 +1,13 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import type { RunAcceptedResponse } from '@harnesys/contracts';
 import { isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { InMemoryRunEventStore, InMemoryRunLifecycleStore, type RunRecord } from 'harnesys';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { CREATE_RUN_EVENTS_SQL, CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../org-sqlite/org-sql.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
 import * as schema from '../org-sqlite/schema/index.ts';
@@ -29,6 +33,10 @@ import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 
 const ORG_ID = 'org-queue-drain';
 
+afterEach(() => {
+  unbindOrgTransactions();
+});
+
 function setup() {
   const sqlite = new Database(':memory:');
   sqlite.exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
@@ -42,6 +50,7 @@ function setup() {
   );
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
   const transactions = new OrgTransactionStore(persistence, new RecordingLogger());
+  bindOrgTransactions(transactions);
   const sent: SendThreadMessageInput[] = [];
   const delivered: { itemId: string; runId: string }[] = [];
   const deps: ThreadQueueDrainerDeps = {

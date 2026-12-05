@@ -6,6 +6,7 @@ import type {
   IssueLabelRecord,
 } from '../../domain/issue/label.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
@@ -44,58 +45,72 @@ export class IssueLabelRepositoryAdapter extends IssueLabelRepositoryPort {
   }
 
   async insert(rec: IssueLabelInsert): Promise<IssueLabelRecord> {
-    const session = await this.provider.openOrg(rec.orgId);
-    const row = await this.writeExecutor(rec.orgId, session)
-      .insertInto('issue_labels')
-      .values(toLabelRow(rec))
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new Error(`issue label ${rec.id} was not stored`);
-    }
-    return toLabel(row);
+    return await orgTransactions().runInTransaction(
+      rec.orgId,
+      async () => {
+        await this.provider.openOrg(rec.orgId);
+        const row = await writeExecutorFor(rec.orgId)
+          .insertInto('issue_labels')
+          .values(toLabelRow(rec))
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new Error(`issue label ${rec.id} was not stored`);
+        }
+        return toLabel(row);
+      },
+      'issue label insert',
+    );
   }
 
   async update(orgId: string, id: string, patch: IssueLabelPatch): Promise<IssueLabelRecord> {
-    const session = await this.provider.openOrg(orgId);
-    const updates: LabelUpdate = {};
-    if (patch.title !== undefined) {
-      updates.title = patch.title;
-    }
-    if (patch.color !== undefined) {
-      updates.color = patch.color;
-    }
-    if (patch.updatedAt !== undefined) {
-      updates.updated_at = patch.updatedAt;
-    }
-    const row = await this.writeExecutor(orgId, session)
-      .updateTable('issue_labels')
-      .set(updates)
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirst();
-    if (row === undefined) {
-      throw new Error(`issue label ${id} was not found`);
-    }
-    return toLabel(row);
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const updates: LabelUpdate = {};
+        if (patch.title !== undefined) {
+          updates.title = patch.title;
+        }
+        if (patch.color !== undefined) {
+          updates.color = patch.color;
+        }
+        if (patch.updatedAt !== undefined) {
+          updates.updated_at = patch.updatedAt;
+        }
+        const row = await writeExecutorFor(orgId)
+          .updateTable('issue_labels')
+          .set(updates)
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .returningAll()
+          .executeTakeFirst();
+        if (row === undefined) {
+          throw new Error(`issue label ${id} was not found`);
+        }
+        return toLabel(row);
+      },
+      'issue label update',
+    );
   }
 
   async delete(orgId: string, id: string): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await this.writeExecutor(orgId, session)
-      .deleteFrom('issue_labels')
-      .where('org_id', '=', orgId)
-      .where('id', '=', id)
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .deleteFrom('issue_labels')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .execute();
+      },
+      'issue label delete',
+    );
   }
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
-  }
-
-  private writeExecutor(orgId: string, session: OrgSession): OrgExecutor {
-    return writeExecutorFor(orgId, session);
   }
 }
 

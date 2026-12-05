@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
+import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
+import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { EventClaimAdapter } from './event-claim.adapter.ts';
 import { openOrgSqlite, teardownOrgSqlite } from './org-sqlite-session.ts';
 
@@ -35,10 +41,13 @@ describe('EventClaimAdapter', () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-event-claim-'));
     layout = createLayout(home);
-    adapter = new EventClaimAdapter(new SqlitePersistenceProvider(layout));
+    const provider = new SqlitePersistenceProvider(layout);
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+    adapter = new EventClaimAdapter(provider);
   });
 
   afterEach(async () => {
+    unbindOrgTransactions();
     await teardownOrgSqlite(layout, ORG_A);
     await teardownOrgSqlite(layout, ORG_B);
     rmSync(home, { recursive: true, force: true });

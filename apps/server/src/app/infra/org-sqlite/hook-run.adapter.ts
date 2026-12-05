@@ -3,6 +3,7 @@ import type { AgentHookEffect, HookRun } from '@harnesys/contracts';
 import { HookEffectSchema, HookEventNameSchema, HookRunStatusSchema } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import { type HookRunInput, HookRunStorePort } from '../../domain/agent/hook-run-store.port.ts';
+import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { HookRunsTable } from '../persistence/schema/org-db.ts';
 import { writeExecutorFor } from './org-executor.ts';
@@ -15,26 +16,32 @@ export class HookRunAdapter extends HookRunStorePort {
   }
 
   async record(orgId: string, input: HookRunInput): Promise<void> {
-    const session = await this.provider.openOrg(orgId);
-    await writeExecutorFor(orgId, session)
-      .insertInto('hook_runs')
-      .values({
-        id: crypto.randomUUID(),
-        org_id: orgId,
-        agent_id: input.agentId,
-        hook_id: input.hookId,
-        event: input.event,
-        handler_type: input.handlerType,
-        status: input.status,
-        duration_ms: input.durationMs,
-        summary: input.summary ?? null,
-        error_code: input.errorCode ?? null,
-        effects_json: JSON.stringify(input.effects),
-        run_id: input.runId ?? null,
-        thread_id: input.threadId ?? null,
-        created_at: new Date().toISOString(),
-      })
-      .execute();
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .insertInto('hook_runs')
+          .values({
+            id: crypto.randomUUID(),
+            org_id: orgId,
+            agent_id: input.agentId,
+            hook_id: input.hookId,
+            event: input.event,
+            handler_type: input.handlerType,
+            status: input.status,
+            duration_ms: input.durationMs,
+            summary: input.summary ?? null,
+            error_code: input.errorCode ?? null,
+            effects_json: JSON.stringify(input.effects),
+            run_id: input.runId ?? null,
+            thread_id: input.threadId ?? null,
+            created_at: new Date().toISOString(),
+          })
+          .execute();
+      },
+      'hook run record',
+    );
   }
 
   async list(orgId: string, agentId: string, limit: number): Promise<HookRun[]> {
