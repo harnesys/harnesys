@@ -4,6 +4,7 @@ import type {
   CreateThreadBody,
   ListThreadsResponse,
   MessageQuote,
+  ThreadDeleteImpact,
   ThreadPublic,
   ThreadSyncResponse,
   WorkspaceRef,
@@ -318,4 +319,11 @@ export function updateThreadIssue(
 export function deleteThreadRecord(id: string): Promise<void> {
   const orgId = requireOrgId();
   return apiJson<void>(`${threadsBase(orgId)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function threadDeleteImpact(id: string): Promise<ThreadDeleteImpact> {
+  const orgId = requireOrgId();
+  return apiJson<ThreadDeleteImpact>(
+    `${threadsBase(orgId)}/${encodeURIComponent(id)}/delete-impact`,
+  );
 }

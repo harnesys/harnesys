@@ -23,7 +23,8 @@ References load with `load_skill` `{ "name": "automations", "file":
    instances may share one thread as long as they all carry the same `workspace`
    (or none); their fires serialize through the thread queue, a fire on a busy
    thread is queued and delivered later. Defaults are the calling thread and
-   agent; pass `threadId`/`agentId` to target another.
+   agent; pass `threadId`/`agentId` to target another — the result's
+   `delivery.warning` then flags that this chat sees nothing (see Target).
 3. `automation_create` with `addonId`, `kind`, `label`, `config`, optional
    `instructions`, `workspace` and `scripts`.
 4. `automation_get` — confirm what the host stored (config defaults are filled in).
@@ -120,6 +121,27 @@ agent owns (the WebUI automation form's **New dedicated thread** creates one) or
 at a group thread that includes it (the owner manages group members in thread
 settings). Thread kinds and membership: `harnesys-system` skill, "Threads and
 agents".
+
+Another thread, another agent, or both is allowed — delegation and shared group
+threads use it. The consequence stays visible: only the target agent is woken, so a
+fire on another thread or for another agent never appears in your conversation.
+`automation_create`, `automation_update`, `automation_get` and `automation_list`
+return `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? }`;
+`warning` appears whenever the fire does not run you in this chat, names the
+destination, and says where to read the outcome. Before reporting that nothing
+arrived, read `automation_fires` (outcome, reason, runId) and `threads_tail` on the
+target thread. When you mean to wake yourself, omit `threadId`/`agentId` — they
+default to this thread and you. Pick a foreign target only when the work belongs
+there (delegation, a shared group thread) and say why in the label or
+`instructions`; never copy an id from `threads_list` without checking whose it is.
+
+A deleted wake thread does not vanish from the automation: the row stays visible and
+`automation_get`/`automation_list` (plus the WebUI list) mark the target missing
+with a warning — an enabled row "looks active but fires nothing", a paused one says
+its wake thread is gone. Re-enabling such a row is rejected with
+`target.threadId not found … retarget the automation`; fix it with
+`automation_update threadId` first. Deleting a thread pauses the automations that
+wake it, and the WebUI deletion dialog names them before the delete.
 
 `workspace` binds the thread's working directory for fired runs:
 `inherit` keeps the thread default, `folder { path }` points at an existing

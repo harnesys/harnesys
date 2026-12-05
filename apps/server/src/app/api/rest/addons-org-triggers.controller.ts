@@ -21,13 +21,21 @@ import { ListTriggerScriptRunsUseCase } from '../../application/addons/triggers/
 import { ManageTriggerInstanceUseCase } from '../../application/addons/triggers/manage-instance.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../application/addons/triggers/test-trigger-script.use-case.ts';
 import { TriggerTargetUnionSchema } from '../../application/addons/triggers/trigger-target.schema.ts';
+import {
+  missingTargetWarning,
+  triggerTargetHealth,
+} from '../../application/addons/triggers/trigger-target-health.ts';
 import { principalUserId } from '../../application/threads/run-attribution.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
 import { PLATFORM_TRIGGER_OWNER } from '../../domain/addons/platform-trigger.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
-import type { TriggerInstancePatch } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type {
+  TriggerInstancePatch,
+  TriggerInstanceRow,
+} from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { AddonOrgAdminGuard } from '../guards/addon-org-admin.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
@@ -60,15 +68,15 @@ export class AddonsOrgTriggersController {
     private readonly orgAddons: OrgAddonRepositoryPort,
     private readonly scriptRunList: ListTriggerScriptRunsUseCase,
     private readonly testScript: TestTriggerScriptUseCase,
+    private readonly threads: ThreadRepositoryPort,
   ) {}
   @Get()
   async list(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
   ): Promise<{ items: TriggerInstanceView[] }> {
-    return {
-      items: (await this.instances.list(orgId, addonId)).map((row) => this.viewOf(row)),
-    };
+    const rows = await this.instances.list(orgId, addonId);
+    return { items: await Promise.all(rows.map((row) => this.viewOf(row))) };
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -208,19 +216,12 @@ export class AddonsOrgTriggersController {
     }
   }
 
-  private viewOf(row: {
-    id: string;
-    orgId: string;
-    addonId: string;
-    triggerId: string;
-    label: string;
-    configJson: string;
-    instructions: string;
-    targetJson: string;
-    enabled: boolean;
-    createdAt: string;
-    updatedAt: string;
-  }): TriggerInstanceView {
+  private async viewOf(row: TriggerInstanceRow): Promise<TriggerInstanceView> {
+    const health = await triggerTargetHealth(this.threads, row.orgId, row);
+    const warnings =
+      health.missing && health.threadId !== null
+        ? [missingTargetWarning(row.enabled, health.threadId)]
+        : [];
     return {
       instanceId: row.id,
       addonId: row.addonId,
@@ -230,6 +231,7 @@ export class AddonsOrgTriggersController {
       instructions: row.instructions,
       target: this.parseOf(row.targetJson),
       status: row.enabled ? 'active' : 'paused',
+      warnings,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };

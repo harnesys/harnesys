@@ -41,6 +41,8 @@ import { SendThreadRunUseCase } from './send-thread-run.use-case.ts';
 import { StreamRunEventsUseCase } from './stream-run-events.use-case.ts';
 import { SyncThreadEventsUseCase } from './sync-thread-events.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadAutomationService } from './thread-automation.service.ts';
+import { ThreadDeleteImpactUseCase } from './thread-delete-impact.use-case.ts';
 import { ThreadDepartureService } from './thread-departure.service.ts';
 import { ThreadMentionNotifier } from './thread-mention.notifier.ts';
 import { ThreadMessageQueueUseCase } from './thread-message-queue.use-case.ts';
@@ -81,6 +83,7 @@ const useCases = [
   StreamRunEventsUseCase,
   DeleteThreadUseCase,
   DeleteThreadEventUseCase,
+  ThreadDeleteImpactUseCase,
   UpdateThreadBindingUseCase,
   UpdateThreadIssueUseCase,
   UpdateThreadMetaUseCase,
@@ -122,7 +125,8 @@ const useCases = [
     ThreadAccessService,
     ThreadMentionNotifier,
     ThreadDepartureService,
+    ThreadAutomationService,
   ],
-  exports: [...useCases, ThreadMentionNotifier, ThreadDepartureService],
+  exports: [...useCases, ThreadMentionNotifier, ThreadDepartureService, ThreadAutomationService],
 })
 export class ThreadUseCaseModule {}

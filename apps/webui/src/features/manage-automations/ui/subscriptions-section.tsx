@@ -122,7 +122,14 @@ export function SubscriptionsSection() {
               aria-label={`Toggle ${instance.label}`}
               data-testid={`subscription-toggle-${instance.instanceId}`}
             />
-            <span className="min-w-0 flex-1 truncate text-sm">{instance.label}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm">{instance.label}</span>
+              {instance.warnings.length > 0 ? (
+                <span className="truncate text-[11px] text-destructive">
+                  {instance.warnings[0]}
+                </span>
+              ) : null}
+            </span>
             <span className="hidden min-w-0 max-w-64 truncate font-mono text-[11px] text-muted-foreground md:block">
               {subscriptionEventsSummary(instance)}
             </span>

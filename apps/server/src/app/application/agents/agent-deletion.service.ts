@@ -13,6 +13,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { departAgentActor } from '../actors/agent-actor-sync.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import { AssignmentService } from '../issues/assignment.service.ts';
+import { ThreadAutomationService } from '../threads/thread-automation.service.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 
 export type AgentDeletionActiveRuns = 'cancel' | 'refuse';
@@ -45,6 +46,7 @@ export class AgentDeletionService {
     private readonly transactions: OrgTransactionPort,
     private readonly assignments: AssignmentService,
     private readonly threadDepartures: ThreadDepartureService,
+    private readonly threadAutomations: ThreadAutomationService,
     private readonly executor: LocalExecutorPort,
   ) {}
 
@@ -230,6 +232,7 @@ export class AgentDeletionService {
       }
     }
     await this.threads.deleteMany(orgId, [...actorThreads.ownThreadIds]);
+    await this.threadAutomations.pauseForRemovedThreads(orgId, actorThreads.ownThreadIds);
   }
 
   private async nextAutoReplyAgent(

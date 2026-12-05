@@ -19,6 +19,7 @@ import {
 import { ListTriggerScriptRunsUseCase } from '../../../application/addons/triggers/list-trigger-script-runs.use-case.ts';
 import { ManageTriggerInstanceUseCase } from '../../../application/addons/triggers/manage-instance.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../../application/addons/triggers/test-trigger-script.use-case.ts';
+import { missingTargetWarning } from '../../../application/addons/triggers/trigger-target-health.ts';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import {
   PLATFORM_SUBSCRIPTION_DESCRIPTOR,
@@ -277,9 +278,18 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
 
   private async decorate(row: TriggerInstanceRow): Promise<AutomationInstance> {
     const instance = toInstance(row);
+    const health = await this.manage.targetHealth(row.orgId, row);
+    const withTarget =
+      health.missing && health.threadId !== null
+        ? {
+            ...instance,
+            targetMissing: true,
+            targetWarning: missingTargetWarning(row.enabled, health.threadId),
+          }
+        : instance;
     const descriptor = await this.findDescriptor(row.orgId, row.addonId, row.triggerId);
     const actions = descriptor === null ? [] : actionsOf(descriptor);
-    return actions.length === 0 ? instance : { ...instance, actions };
+    return actions.length === 0 ? withTarget : { ...withTarget, actions };
   }
 
   private async assertConnection(

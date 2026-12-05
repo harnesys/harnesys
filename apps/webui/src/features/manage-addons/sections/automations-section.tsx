@@ -105,7 +105,14 @@ function TriggerList({ orgId, addonId }: { orgId: string; addonId: string }) {
               onCheckedChange={() => void toggle(instance)}
               aria-label={`Toggle ${instance.label}`}
             />
-            <span className="min-w-0 flex-1 truncate text-sm">{instance.label}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm">{instance.label}</span>
+              {instance.warnings.length > 0 ? (
+                <span className="truncate text-[11px] text-destructive">
+                  {instance.warnings[0]}
+                </span>
+              ) : null}
+            </span>
             <Badge variant="outline">{instance.triggerId}</Badge>
             <Button
               type="button"

@@ -1,5 +1,4 @@
 import { Injectable } from '@harnesys/brix';
-import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentSemanticStorePort } from '../../domain/agent/agent-memory.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -9,7 +8,7 @@ import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
-import { triggerInstanceThreadId } from './trigger-thread-binding.ts';
+import { ThreadAutomationService } from './thread-automation.service.ts';
 
 export interface DeleteThreadRequest {
   orgId: string;
@@ -24,7 +23,7 @@ export class DeleteThreadUseCase {
     private readonly storage: AttachmentStoragePort,
     private readonly layout: HostFsLayoutPort,
     private readonly executor: LocalExecutorPort,
-    private readonly triggerInstances: TriggerInstanceRepositoryPort,
+    private readonly automations: ThreadAutomationService,
     private readonly semantic: AgentSemanticStorePort,
     private readonly access: ThreadAccessService,
     private readonly audience: ThreadAudienceResolver,
@@ -39,7 +38,7 @@ export class DeleteThreadUseCase {
       await this.access.assertManage(request.orgId, thread, request.principal);
     }
     await this.cancelActiveRun(request.orgId, request.threadId);
-    await this.disableThreadTriggers(request.orgId, request.threadId);
+    await this.automations.pauseForRemovedThreads(request.orgId, [request.threadId]);
     await this.threads.delete(request.orgId, request.threadId);
     await this.semantic.removeThreadFacts(request.orgId, request.threadId);
     await this.storage.removeThread(this.layout.threadDir(request.orgId, request.threadId));
@@ -54,14 +53,6 @@ export class DeleteThreadUseCase {
         if (!(error instanceof ThreadNotFoundException)) {
           throw error;
         }
-      }
-    }
-  }
-
-  private async disableThreadTriggers(orgId: string, threadId: string): Promise<void> {
-    for (const instance of await this.triggerInstances.list(orgId)) {
-      if (triggerInstanceThreadId(instance) === threadId && instance.enabled) {
-        await this.triggerInstances.update(orgId, instance.id, { enabled: false });
       }
     }
   }

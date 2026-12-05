@@ -19,6 +19,7 @@ import { SaveBoardRuleUseCase } from '../issues/save-board-rule.use-case.ts';
 import { NotificationService } from '../notifications/notification.service.ts';
 import { MemoryThreadMembers, MemoryThreads } from '../threads/thread.fakes.ts';
 import { ThreadAudienceResolver } from '../threads/thread-audience.resolver.ts';
+import { fakeThreadAutomations } from '../threads/thread-automation.fakes.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import {
   agentDetail,
@@ -198,6 +199,7 @@ export function buildHarness(options?: {
       transactions,
       { departActor: async () => ({ actorId: 'unused', issueIds: [] }) } as never,
       threadDepartures,
+      fakeThreadAutomations(),
       {
         lifecycle: async () => ({
           activeByThread: async () => null,

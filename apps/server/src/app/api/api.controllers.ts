@@ -92,6 +92,7 @@ import { TeamsController } from './rest/teams.controller.ts';
 import { OrgTerminalsController, TerminalsController } from './rest/terminals.controller.ts';
 import { ThreadAttachmentsController } from './rest/thread-attachments.controller.ts';
 import { ThreadCompactController } from './rest/thread-compact.controller.ts';
+import { ThreadDeleteImpactController } from './rest/thread-delete-impact.controller.ts';
 import { ThreadExportController } from './rest/thread-export.controller.ts';
 import { ThreadFilesController } from './rest/thread-files.controller.ts';
 import { ThreadHistoryController } from './rest/thread-history.controller.ts';
@@ -179,6 +180,7 @@ export const API_CONTROLLERS = [
   AddonViewersController,
   BrowserController,
   ThreadsController,
+  ThreadDeleteImpactController,
   ThreadMembersController,
   ThreadSyncController,
   ThreadHistoryController,

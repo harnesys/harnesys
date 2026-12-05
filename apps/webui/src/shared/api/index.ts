@@ -304,6 +304,7 @@ export {
   retryRun,
   sendThreadRun,
   syncThreadEvents,
+  threadDeleteImpact,
   toStudioSummary,
   type UpdateThreadBindingInput,
   updateThreadBinding,

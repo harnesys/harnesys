@@ -104,7 +104,8 @@ and delegate-ownership checks. One delete runs four phases:
    `departure`).
 3. Thread cleanup through `ThreadDepartureService.departActor`, then a `group` thread whose
    `autoReplyAgentId` is the deleted agent is repointed to the next agent member, and non-group threads
-   that belong to the agent (chat/issue memberships) are deleted.
+   that belong to the agent (chat/issue memberships) are deleted; `ThreadAutomationService` pauses the
+   automations that targeted those threads so they do not keep firing into missing ids.
 4. One `OrgTransactionPort.runInTransaction` removes unit memberships
    (`DepartmentMembershipService.removeActor`), deletes the `agents` row and departs the actor through
    `departAgentActor`.

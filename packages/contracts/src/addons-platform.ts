@@ -238,6 +238,8 @@ export const TriggerInstanceViewSchema = z.object({
   instructions: z.string().default(''),
   target: z.unknown().optional(),
   status: TriggerInstanceStatusSchema,
+  /** Target problems that make the instance fire nothing, e.g. a deleted wake thread. */
+  warnings: z.array(z.string()).default([]),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });

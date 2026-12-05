@@ -27,6 +27,7 @@ import { NotificationTargetResolver } from '../../notifications/notification-tar
 import { assertStoredTarget, sameWorkspace, workspaceOf } from './target-validation.ts';
 import { descriptorFor, parseTriggerConfigJson } from './trigger-descriptor.ts';
 import type { TriggerTarget, TriggerTargetUnion } from './trigger-target.schema.ts';
+import { type TriggerTargetHealth, triggerTargetHealth } from './trigger-target-health.ts';
 
 export interface CreateTriggerInstanceInput {
   orgId: string;
@@ -116,6 +117,7 @@ export class ManageTriggerInstanceUseCase {
 
   async enable(input: TriggerInstanceActionInput): Promise<void> {
     const instance = await this.require(input.orgId, input.instanceId);
+    await this.assertTarget(input.orgId, this.parseTarget(instance.targetJson));
     await this.triggers.update(input.orgId, instance.id, { enabled: true });
     try {
       await this.start({ ...instance, enabled: true });
@@ -125,6 +127,10 @@ export class ManageTriggerInstanceUseCase {
       throw error;
     }
     this.emitChanged(input.orgId, instance.addonId, instance.triggerId, 'changed');
+  }
+
+  async targetHealth(orgId: string, instance: TriggerInstanceRow): Promise<TriggerTargetHealth> {
+    return await triggerTargetHealth(this.threads, orgId, instance);
   }
 
   async disable(input: TriggerInstanceActionInput): Promise<void> {
@@ -164,6 +170,7 @@ export class ManageTriggerInstanceUseCase {
     if (disabling) {
       await this.stop(current.id, orgId, current.addonId, 'paused');
     }
+    await this.assertEnableAllowed(orgId, current, effective, enabling);
     const nextPatch =
       patchedTarget === undefined
         ? effective
@@ -185,6 +192,22 @@ export class ManageTriggerInstanceUseCase {
       }
     }
     this.emitChanged(orgId, current.addonId, current.triggerId, 'changed');
+  }
+
+  private async assertEnableAllowed(
+    orgId: string,
+    current: TriggerInstanceRow,
+    effective: TriggerInstancePatch,
+    enabling: boolean,
+  ): Promise<void> {
+    if (!enabling) {
+      return;
+    }
+    await this.assertTarget(
+      orgId,
+      this.parseTarget(effective.targetJson ?? current.targetJson),
+      current.id,
+    );
   }
 
   private async start(instance: TriggerInstanceRow): Promise<void> {

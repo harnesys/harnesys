@@ -108,7 +108,11 @@ async function assertThreadTarget(
 ): Promise<TriggerTarget> {
   const thread = await deps.threads.findById(orgId, target.threadId);
   if (!thread || thread.orgId !== orgId) {
-    throw new AddonException('invalid_params', 422, 'target.threadId not found');
+    throw new AddonException(
+      'invalid_params',
+      422,
+      `target.threadId not found: thread ${target.threadId} no longer exists; retarget the automation to an existing thread (automation_update threadId) or delete it`,
+    );
   }
   if (target.workspace !== undefined && (thread.kind === 'issue' || thread.kind === 'group')) {
     throw new AddonException(

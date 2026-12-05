@@ -53,6 +53,7 @@ export {
   UpdateThreadPolicyBodySchema,
 } from './thread.ts';
 export * from './thread-body.ts';
+export * from './thread-delete-impact.ts';
 export * from './thread-files.ts';
 export * from './thread-issue.ts';
 export * from './trigger-fires.ts';

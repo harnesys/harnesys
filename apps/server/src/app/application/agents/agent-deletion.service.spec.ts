@@ -11,6 +11,7 @@ import { MemoryActorStore, NullActorLogger } from '../actors/actor-directory.fix
 import { MemoryAgents, memoryAgent } from '../threads/agent.fakes.ts';
 import { MemoryThreadMembers, MemoryThreads, memoryThread } from '../threads/thread.fakes.ts';
 import { ThreadAudienceResolver } from '../threads/thread-audience.resolver.ts';
+import { fakeThreadAutomations } from '../threads/thread-automation.fakes.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import { AgentDeletionService } from './agent-deletion.service.ts';
 
@@ -117,6 +118,7 @@ function build(options: BuildOptions = {}) {
       },
     } as never,
     threadDepartures,
+    fakeThreadAutomations(),
     {
       lifecycle: async () => lifecycle,
       cancel: async (_orgId: string, runId: string) => {

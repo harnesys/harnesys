@@ -36,6 +36,10 @@ export interface AutomationInstance {
   target: Record<string, unknown> | null;
   targetKind?: 'thread' | 'notify';
   channel?: string | null;
+  /** Set when the stored thread target no longer exists in the org. */
+  targetMissing?: boolean;
+  /** Human-readable explanation for targetMissing, ready to relay to the agent. */
+  targetWarning?: string;
   actions?: AutomationActionDescriptor[];
   createdAt: string;
   updatedAt: string;
