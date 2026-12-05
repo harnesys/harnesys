@@ -17,8 +17,18 @@ export type CompactionAnchorEvent = SessionEvent & { type: 'compaction' };
 export type CompactionProgressEvent = SessionEvent & { type: 'compaction.progress' };
 export type AskEvent = ToolAskEvent;
 
+export type ChunkDraftKind =
+  | 'reasoning'
+  | 'tools'
+  | 'text'
+  | 'ask'
+  | 'source'
+  | 'file'
+  | 'hook'
+  | 'spawn';
+
 export interface ChunkDraft {
-  kind: 'reasoning' | 'tools' | 'text' | 'ask' | 'source' | 'file' | 'hook' | 'spawn';
+  kind: ChunkDraftKind;
   key: string;
   event?: SessionEvent;
   reasoning?: ReasoningEvent[];

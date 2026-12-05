@@ -146,7 +146,7 @@ function publishItem(item: ItemDraft): FeedItem {
     }
     const published: FeedItem = {
       type: 'chunk',
-      key: chunk.key || item.key,
+      key: chunk.key,
       chunk: chunk as Extract<FeedChunk, { type: 'text' | 'ask' | 'source' | 'file' | 'hook' }>,
     };
     item.published = published;
@@ -161,7 +161,7 @@ function publishItem(item: ItemDraft): FeedItem {
   const toolsKey = item.chunks.find((chunk) => chunk.kind === 'tools')?.pairs?.[0]?.key;
   const published: FeedItem = {
     type: 'group',
-    key: toolsKey ?? `group-${item.key || chunks[0]?.key || 'x'}`,
+    key: toolsKey ?? `group-${item.key}`,
     chunks,
   };
   item.published = published;
@@ -217,7 +217,7 @@ function publishReasoningChunk(chunk: ChunkDraft): FeedChunk {
     return prev;
   }
   const published: FeedChunk = {
-    key: chunk.key || 'reasoning',
+    key: chunk.key,
     type: 'reasoning',
     events,
   };
@@ -238,7 +238,7 @@ function publishEventChunk(chunk: ChunkDraft): FeedChunk {
     return prev;
   }
   const published = {
-    key: chunk.key || `${chunk.kind}-x`,
+    key: chunk.key,
     type: chunk.kind,
     event: chunk.event,
   } as FeedChunk;

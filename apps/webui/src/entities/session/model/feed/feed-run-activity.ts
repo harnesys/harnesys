@@ -2,6 +2,7 @@ import type { SessionEvent } from '@harnesys/studio-shared';
 import type {
   AskEvent,
   ChunkDraft,
+  ChunkDraftKind,
   ItemDraft,
   PairDraft,
   ReasoningEvent,
@@ -9,6 +10,14 @@ import type {
   SegmentDraft,
 } from './feed-run-drafts';
 import type { ToolCallDone, ToolCallOpen } from './feed-types';
+
+function newChunk<K extends ChunkDraftKind>(
+  kind: K,
+  key: string,
+  init?: Pick<ChunkDraft, 'event' | 'reasoning' | 'pairs'>,
+): ChunkDraft & { kind: K } {
+  return { ...init, kind, key, dirty: true, published: null };
+}
 
 export function activityProcess(run: RunDraft, ev: SessionEvent): void {
   let activity = lastActivity(run);
@@ -18,13 +27,9 @@ export function activityProcess(run: RunDraft, ev: SessionEvent): void {
   activity.eventCount += 1;
   if (ev.type === 'reasoning-delta') {
     flushTools(activity);
-    const chunk = lastBufferChunk(activity, () => ({
-      kind: 'reasoning',
-      key: `reasoning-${activity.chunkOrdinal}`,
-      reasoning: [],
-      dirty: true,
-      published: null,
-    }));
+    const chunk = lastBufferChunk(activity, () =>
+      newChunk('reasoning', `reasoning-${activity.chunkOrdinal}`, { reasoning: [] }),
+    );
     activity.chunkOrdinal += 1;
     chunk.reasoning?.push(ev as ReasoningEvent);
     chunk.dirty = true;
@@ -49,13 +54,7 @@ export function activityProcess(run: RunDraft, ev: SessionEvent): void {
     flushTools(activity);
     flushReasoning(activity);
     const group = openGroup(activity);
-    group.chunks.push({
-      kind: 'spawn',
-      key: `spawn-${ev.spawnId}`,
-      event: ev as SessionEvent & { type: 'agent.spawned' },
-      dirty: true,
-      published: null,
-    });
+    group.chunks.push(newChunk('spawn', `spawn-${ev.spawnId}`, { event: ev }));
     group.dirty = true;
     return;
   }
@@ -65,8 +64,9 @@ export function activityProcess(run: RunDraft, ev: SessionEvent): void {
     const last = group.chunks[group.chunks.length - 1];
     let chunk = last as ChunkDraft & { kind: 'tools' };
     if (last?.kind !== 'tools') {
-      chunk = { kind: 'tools', key: '', pairs: [], dirty: true, published: null };
+      chunk = newChunk('tools', `tools-${activity.chunkOrdinal}`, { pairs: [] });
       group.chunks.push(chunk);
+      activity.chunkOrdinal += 1;
       group.dirty = true;
     }
     chunk.dirty = true;
@@ -78,10 +78,11 @@ function pushStandalone(
   activity: SegmentDraft,
   ev: SessionEvent & { type: 'hook' | 'source' | 'file' },
 ): void {
+  const key = `${ev.type}-${activity.itemOrdinal}`;
   activity.items.push({
     group: false,
-    key: `${ev.type}-${activity.itemOrdinal}`,
-    chunks: [{ kind: ev.type, key: '', event: ev, dirty: true, published: null }],
+    key,
+    chunks: [newChunk(ev.type, key, { event: ev })],
     dirty: true,
     published: null,
   });
@@ -103,13 +104,7 @@ function askProcess(run: RunDraft, activity: SegmentDraft, ev: AskEvent): void {
   flushTools(activity);
   flushReasoning(activity);
   flushGroup(activity);
-  const chunk: ChunkDraft = {
-    kind: 'ask',
-    key: `ask-${ev.askId ?? activity.itemOrdinal}`,
-    event: ev,
-    dirty: true,
-    published: null,
-  };
+  const chunk = newChunk('ask', `ask-${ev.askId ?? activity.itemOrdinal}`, { event: ev });
   const item: ItemDraft = {
     group: false,
     key: chunk.key,
@@ -232,8 +227,15 @@ function openGroup(activity: SegmentDraft): ItemDraft {
   if (last?.group) {
     return last;
   }
-  const item: ItemDraft = { group: true, key: '', chunks: [], dirty: true, published: null };
+  const item: ItemDraft = {
+    group: true,
+    key: `g-${activity.itemOrdinal}`,
+    chunks: [],
+    dirty: true,
+    published: null,
+  };
   activity.items.push(item);
+  activity.itemOrdinal += 1;
   activity.dirty = true;
   return item;
 }
@@ -263,13 +265,12 @@ function flushReasoning(activity: SegmentDraft): void {
     return;
   }
   const group = openGroup(activity);
-  group.chunks.push({
-    kind: 'reasoning',
-    key: '',
-    reasoning: activity.reasoningBuffer,
-    dirty: true,
-    published: null,
-  });
+  group.chunks.push(
+    newChunk('reasoning', `reasoning-${activity.chunkOrdinal}`, {
+      reasoning: activity.reasoningBuffer,
+    }),
+  );
+  activity.chunkOrdinal += 1;
   group.dirty = true;
   activity.reasoningBuffer = [];
 }
@@ -279,13 +280,10 @@ function flushTools(activity: SegmentDraft): void {
     return;
   }
   const group = openGroup(activity);
-  group.chunks.push({
-    kind: 'tools',
-    key: '',
-    pairs: activity.toolsBuffer,
-    dirty: true,
-    published: null,
-  });
+  group.chunks.push(
+    newChunk('tools', `tools-${activity.chunkOrdinal}`, { pairs: activity.toolsBuffer }),
+  );
+  activity.chunkOrdinal += 1;
   group.dirty = true;
   activity.toolsBuffer = [];
 }
@@ -296,12 +294,13 @@ function flushGroup(activity: SegmentDraft): void {
   }
   const item: ItemDraft = {
     group: true,
-    key: '',
+    key: `g-${activity.itemOrdinal}`,
     chunks: activity.groupChunks,
     dirty: true,
     published: null,
   };
   activity.items.push(item);
+  activity.itemOrdinal += 1;
   activity.groupChunks = [];
 }
 
