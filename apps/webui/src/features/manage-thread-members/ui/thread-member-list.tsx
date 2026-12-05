@@ -1,8 +1,8 @@
 import type { ActorPublic, ActorRef, ThreadMemberRole } from '@harnesys/contracts';
 import type { ThreadParticipantRef } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { CrownIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { ActorAvatar, ActorKindBadge } from '@/entities/actor';
+import { CrownIcon, Trash2Icon } from 'lucide-react';
+import { ActorAvatar, ActorKindBadge, ActorPicker, actorPickerGroups } from '@/entities/actor';
 import type { Thread } from '@/entities/thread';
 import {
   addThreadMember,
@@ -80,8 +80,8 @@ export function ThreadMemberList({ thread }: { thread: Thread }) {
   const available = (actorsQuery.data?.items ?? []).filter(
     (actor) => actor.status === 'active' && !memberIds.has(actor.id),
   );
-  const people = thread.kind === 'chat' ? [] : available.filter((actor) => actor.kind === 'user');
-  const agents = available.filter((actor) => actor.kind === 'agent');
+  const addable =
+    thread.kind === 'chat' ? available.filter((actor) => actor.kind === 'agent') : available;
   const changeRole = (actorId: string, role: ThreadMemberRole) =>
     void mutateThread(() => updateThreadMember(thread.id, actorId, role));
   return (
@@ -140,8 +140,7 @@ export function ThreadMemberList({ thread }: { thread: Thread }) {
       ) : null}
       {canChangeMembers ? (
         <AddMemberMenu
-          people={people}
-          agents={agents}
+          actors={addable}
           onAdd={(actorId) => void mutateThread(() => addThreadMember(thread.id, actorId))}
         />
       ) : null}
@@ -201,57 +200,28 @@ function MemberActions({
 }
 
 function AddMemberMenu({
-  people,
-  agents,
+  actors,
   onAdd,
 }: {
-  people: ActorPublic[];
-  agents: ActorPublic[];
+  actors: ActorPublic[];
   onAdd: (actorId: string) => void;
 }) {
-  if (people.length === 0 && agents.length === 0) {
+  if (actors.length === 0) {
     return null;
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 w-full justify-start gap-1.5 text-xs"
-            data-testid="thread-member-add"
-          />
+    <ActorPicker
+      groups={actorPickerGroups(actors)}
+      placeholder="Add member"
+      searchPlaceholder="Search people and agents"
+      emptyText="No one matches the search"
+      testId="thread-member-add"
+      triggerClassName="h-7 min-h-0 py-0 text-xs"
+      onSelect={(entry) => {
+        if (entry.kind === 'actor') {
+          onAdd(entry.actor.id);
         }
-      >
-        <PlusIcon className="size-3.5" /> Add member
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-64 min-w-44 overflow-y-auto">
-        {people.length > 0 ? (
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>People</DropdownMenuLabel>
-            {people.map((actor) => (
-              <DropdownMenuItem key={actor.id} onClick={() => onAdd(actor.id)}>
-                <ActorAvatar actor={actor} size="xs" />
-                <span className="truncate">{actor.displayName}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        ) : null}
-        {agents.length > 0 ? (
-          <DropdownMenuGroup>
-            {people.length > 0 ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuLabel>Agents</DropdownMenuLabel>
-            {agents.map((actor) => (
-              <DropdownMenuItem key={actor.id} onClick={() => onAdd(actor.id)}>
-                <ActorAvatar actor={actor} size="xs" />
-                <span className="truncate">{actor.displayName}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }}
+    />
   );
 }

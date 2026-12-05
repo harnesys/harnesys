@@ -1,15 +1,66 @@
-import type { ApprovalStatus } from '@harnesys/contracts';
+import type { ApprovalKind, ApprovalStatus } from '@harnesys/contracts';
+import type { LucideIcon } from 'lucide-react';
 import { AlertTriangleIcon, ClockIcon } from 'lucide-react';
 import {
   deciderLabel,
   type InboxApprovalRecord,
+  kindLabel,
   statusLabel,
   statusTone,
 } from '@/entities/approval';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
+import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { StatusDot } from '@/shared/ui/status-dot';
+import { InboxFieldChip } from './inbox-field-chip';
+
+const APPROVAL_KIND_TONE: Record<ApprovalKind, { strip: string; chip: string; text: string }> = {
+  tool: {
+    strip: 'border-l-status-info',
+    chip: 'bg-status-info/15',
+    text: 'text-status-info',
+  },
+  file_access: { strip: 'border-l-status-ok', chip: 'bg-status-ok/15', text: 'text-status-ok' },
+  spend: { strip: 'border-l-status-warn', chip: 'bg-status-warn/15', text: 'text-status-warn' },
+  memory: {
+    strip: 'border-l-status-violet',
+    chip: 'bg-status-violet/15',
+    text: 'text-status-violet',
+  },
+  question: { strip: 'border-l-live', chip: 'bg-live/15', text: 'text-live' },
+};
+
+export function approvalDetailBlockClassName(kind: ApprovalKind): string {
+  return cn(
+    'flex min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5',
+    APPROVAL_KIND_TONE[kind].chip,
+  );
+}
+
+export function approvalCardClassName(kind: ApprovalKind, pending: boolean): string {
+  return cn(
+    'flex flex-col gap-3 rounded-lg border border-l-2 bg-card p-4 pl-5 transition-opacity',
+    APPROVAL_KIND_TONE[kind].strip,
+    !pending && 'opacity-70 hover:opacity-100',
+  );
+}
+
+interface ApprovalKindBadgeProps {
+  kind: ApprovalKind;
+  icon: LucideIcon;
+  label?: string;
+}
+
+export function ApprovalKindBadge({ kind, icon: Icon, label }: ApprovalKindBadgeProps) {
+  const tone = APPROVAL_KIND_TONE[kind];
+  return (
+    <Badge variant="secondary" className={cn('border-transparent', tone.chip, tone.text)}>
+      <Icon data-icon="inline-start" />
+      {label ?? kindLabel(kind)}
+    </Badge>
+  );
+}
 
 export function AgeBadge({ createdAt }: { createdAt: string }) {
   const timeZone = useOrgTimeZone();
@@ -26,9 +77,14 @@ export function ApprovalTargetLine({ approval }: { approval: InboxApprovalRecord
     return null;
   }
   return (
-    <p className="text-muted-foreground text-xs">
-      Target: <span className="text-foreground">{approval.target.displayName}</span>
-    </p>
+    <div className="w-fit">
+      <InboxFieldChip
+        label="Target"
+        value={approval.target.displayName}
+        className={APPROVAL_KIND_TONE[approval.kind].chip}
+        labelClassName={APPROVAL_KIND_TONE[approval.kind].text}
+      />
+    </div>
   );
 }
 

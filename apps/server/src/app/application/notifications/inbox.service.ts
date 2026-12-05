@@ -90,8 +90,10 @@ export class InboxService {
             snapshot: approvalSnapshot,
             filter: { status: 'pending' },
           });
-    const unread =
-      (await this.notifications.unreadCountForActor(input.orgId, actor.id)) + approvalUnread;
+    const unread = includeNotifications
+      ? (await this.notifications.unreadCountForActor(input.orgId, actor.id, notificationKind)) +
+        approvalUnread
+      : approvalUnread;
     return {
       items: page,
       unread,

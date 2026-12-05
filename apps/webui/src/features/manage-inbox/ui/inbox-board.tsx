@@ -10,12 +10,13 @@ import { InboxList } from './inbox-list';
 
 type InboxTab = 'all' | 'assignments' | 'mentions' | 'approvals' | 'escalations';
 
-const TAB_KINDS: Record<Exclude<InboxTab, 'approvals'>, InboxItemKind | undefined> = {
-  all: undefined,
-  assignments: 'assignment',
-  mentions: 'mention',
-  escalations: 'escalation',
-};
+const TABS: readonly { value: InboxTab; label: string; kind: InboxItemKind | undefined }[] = [
+  { value: 'all', label: 'All', kind: undefined },
+  { value: 'assignments', label: 'Assignments', kind: 'assignment' },
+  { value: 'mentions', label: 'Mentions', kind: 'mention' },
+  { value: 'approvals', label: 'Approvals', kind: 'approval' },
+  { value: 'escalations', label: 'Escalations', kind: 'escalation' },
+];
 
 function parseInboxTab(value: string | null): InboxTab {
   if (
@@ -35,7 +36,13 @@ export function InboxBoard() {
   const tab = parseInboxTab(searchParams.get('tab'));
   const selectedApprovalId = searchParams.get('approval');
   const [status, setStatus] = useState<InboxStatus>('unread');
-  const unread = useInboxUnread(orgId);
+  const counts = {
+    all: useInboxUnread(orgId).data?.unread,
+    assignments: useInboxUnread(orgId, 'assignment').data?.unread,
+    mentions: useInboxUnread(orgId, 'mention').data?.unread,
+    approvals: useInboxUnread(orgId, 'approval').data?.unread,
+    escalations: useInboxUnread(orgId, 'escalation').data?.unread,
+  };
   const selectTab = (value: string) => {
     const nextTab = parseInboxTab(value);
     const next = new URLSearchParams(searchParams);
@@ -48,21 +55,22 @@ export function InboxBoard() {
   return (
     <Tabs value={tab} onValueChange={selectTab}>
       <TabsList className="h-8 w-full">
-        <TabsTrigger value="all" className="flex-1" data-testid="inbox-tab-all">
-          All{unread.data ? ` (${unread.data.unread})` : ''}
-        </TabsTrigger>
-        <TabsTrigger value="assignments" className="flex-1" data-testid="inbox-tab-assignments">
-          Assignments
-        </TabsTrigger>
-        <TabsTrigger value="mentions" className="flex-1" data-testid="inbox-tab-mentions">
-          Mentions
-        </TabsTrigger>
-        <TabsTrigger value="approvals" className="flex-1" data-testid="inbox-tab-approvals">
-          Approvals
-        </TabsTrigger>
-        <TabsTrigger value="escalations" className="flex-1" data-testid="inbox-tab-escalations">
-          Escalations
-        </TabsTrigger>
+        {TABS.map((entry) => {
+          const count = counts[entry.value];
+          return (
+            <TabsTrigger
+              key={entry.value}
+              value={entry.value}
+              className="flex-1"
+              data-testid={`inbox-tab-${entry.value}`}
+            >
+              {entry.label}
+              {count === undefined ? null : (
+                <span className="text-muted-foreground tabular-nums">({count})</span>
+              )}
+            </TabsTrigger>
+          );
+        })}
       </TabsList>
       <TabsContent value="all" className="mt-4">
         <InboxListPanel tab="all" status={status} onStatusChange={setStatus} />
@@ -93,6 +101,7 @@ function InboxListPanel({
   onStatusChange: (status: InboxStatus) => void;
 }) {
   const markAll = useMarkAllInboxRead();
+  const kind = TABS.find((entry) => entry.value === tab)?.kind;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -137,7 +146,7 @@ function InboxListPanel({
           </Button>
         ) : null}
       </div>
-      <InboxList kind={TAB_KINDS[tab]} status={status} />
+      <InboxList kind={kind} status={status} />
     </div>
   );
 }

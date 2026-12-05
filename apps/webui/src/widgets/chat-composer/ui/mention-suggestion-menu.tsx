@@ -9,6 +9,7 @@ import {
   type SuggestionProps,
 } from '@tiptap/suggestion';
 import { forwardRef, useCallback, useImperativeHandle, useState } from 'react';
+import { ActorKindBadge } from '@/entities/actor';
 import { AgentAvatar } from '@/entities/agent';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { INLINE_ENTITY_TYPE } from '../model/inline-entity-node';
@@ -161,7 +162,7 @@ export const MentionSuggestionMenu = forwardRef<
   );
   return (
     <div
-      className="w-64 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
+      className="w-72 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
       data-testid="mention-suggestion-menu"
     >
       <ul className="max-h-56 overflow-y-auto py-1">
@@ -179,9 +180,14 @@ export const MentionSuggestionMenu = forwardRef<
                 onClick={() => onSelect(option)}
               >
                 <MentionAvatar option={option} />
-                <span className="truncate">{option.label}</span>
-                <span className="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">
-                  {option.kind === 'agent' ? 'agent' : 'user'}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-sm">{option.label}</span>
+                    <ActorKindBadge kind={option.kind} />
+                  </span>
+                  <span className="truncate text-[11px] text-muted-foreground">
+                    @{option.handle}
+                  </span>
                 </span>
               </button>
             </li>
@@ -195,7 +201,7 @@ export const MentionSuggestionMenu = forwardRef<
 function MentionAvatar({ option }: { option: MentionOption }) {
   if (option.kind === 'agent') {
     return (
-      <AgentAvatar initials={option.initials} color={option.color} title={option.label} size="xs" />
+      <AgentAvatar initials={option.initials} color={option.color} title={option.label} size="sm" />
     );
   }
   return (
@@ -205,7 +211,7 @@ function MentionAvatar({ option }: { option: MentionOption }) {
       src={option.avatar}
       color={option.color}
       title={option.label}
-      size="xs"
+      size="sm"
     />
   );
 }

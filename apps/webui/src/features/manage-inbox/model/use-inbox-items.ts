@@ -15,8 +15,8 @@ export function useInboxItems(kind: InboxItemKind | undefined, status: InboxStat
   return useInfiniteQuery(inboxInfiniteQuery(orgId, { kind, status }));
 }
 
-export function useInboxUnread(orgId: string) {
-  return useQuery(inboxQuery(orgId, { status: 'unread', limit: 1 }));
+export function useInboxUnread(orgId: string, kind?: InboxItemKind) {
+  return useQuery(inboxQuery(orgId, { kind, status: 'unread', limit: 1 }));
 }
 
 export function useMarkInboxRead() {

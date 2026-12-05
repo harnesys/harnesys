@@ -1,4 +1,11 @@
-import { ChevronRightIcon, FilterIcon, MessageSquareIcon, PlusIcon } from 'lucide-react';
+import {
+  ChevronRightIcon,
+  FilterIcon,
+  ListIcon,
+  ListTreeIcon,
+  MessageSquareIcon,
+  PlusIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Agent } from '@/entities/agent';
@@ -68,6 +75,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const hiddenKinds = useAllSection((state) => state.hiddenKinds);
   const collapsedKinds = useAllSection((state) => state.collapsedKinds);
   const expandedAgents = useAllSection((state) => state.expandedAgents);
+  const displayMode = useAllSection((state) => state.displayMode);
   const toggleKindCollapsed = useAllSection((state) => state.toggleKindCollapsed);
   const toggleAgentExpanded = useAllSection((state) => state.toggleAgentExpanded);
   const resetFilters = useAllSection((state) => state.resetFilters);
@@ -96,7 +104,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     hiddenKinds,
     isActive,
   });
-  const renderRow = (thread: Thread) => (
+  const renderRow = (thread: Thread, dimmedAvatar = false) => (
     <ConversationRow
       key={thread.id}
       thread={thread}
@@ -105,6 +113,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       onSelectDone={onSelectDone}
       departments={[]}
       statusMode="inline"
+      dimmedAvatar={dimmedAvatar}
     />
   );
   const renderKind = (group: AllKindGroup) => (
@@ -112,6 +121,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       key={group.kind}
       group={group}
       collapsed={collapsedKinds.includes(group.kind)}
+      flat={displayMode === 'flat'}
       onToggle={() => toggleKindCollapsed(group.kind)}
       renderRow={renderRow}
       agentById={agentById}
@@ -174,6 +184,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
 function AllKindSection({
   group,
   collapsed,
+  flat,
   onToggle,
   renderRow,
   agentById,
@@ -184,8 +195,9 @@ function AllKindSection({
 }: {
   group: AllKindGroup;
   collapsed: boolean;
+  flat: boolean;
   onToggle: () => void;
-  renderRow: (thread: Thread) => ReactNode;
+  renderRow: (thread: Thread, dimmedAvatar?: boolean) => ReactNode;
   agentById: ReadonlyMap<string, Agent>;
   departmentById: ReadonlyMap<string, Department>;
   expandedAgents: readonly string[];
@@ -196,14 +208,16 @@ function AllKindSection({
   let content: ReactNode;
   if (collapsed) {
     content = null;
-  } else if (group.agentGroups.length > 0) {
+  } else if (flat || group.agentGroups.length === 0) {
+    content = group.threads.map((thread) => renderRow(thread));
+  } else {
     content = group.agentGroups.map((agentGroup) => {
       if (!agentGroup.agentId) {
-        return agentGroup.threads.map(renderRow);
+        return agentGroup.threads.map((thread) => renderRow(thread));
       }
       const agent = agentById.get(agentGroup.agentId);
       if (!agent) {
-        return agentGroup.threads.map(renderRow);
+        return agentGroup.threads.map((thread) => renderRow(thread));
       }
       const key = `${group.kind}:${agent.id}`;
       return (
@@ -219,12 +233,10 @@ function AllKindSection({
           expanded={expandedAgents.includes(key)}
           onToggle={() => onToggleAgent(key)}
         >
-          {agentGroup.threads.map(renderRow)}
+          {agentGroup.threads.map((thread) => renderRow(thread, true))}
         </AgentFoldCard>
       );
     });
-  } else {
-    content = group.threads.map(renderRow);
   }
   return (
     <div data-testid={`all-kind-${group.kind}`}>
@@ -256,19 +268,38 @@ function AllKindSection({
 
 export function AllSectionActions() {
   const startChat = useStartChat();
+  const displayMode = useAllSection((state) => state.displayMode);
+  const toggleDisplayMode = useAllSection((state) => state.toggleDisplayMode);
+  const flat = displayMode === 'flat';
+  const modeLabel = flat ? 'Grouped tree' : 'Flat list';
+  const ModeIcon = flat ? ListTreeIcon : ListIcon;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      title="New chat"
-      aria-label="New chat"
-      data-testid="all-create-chat"
-      onClick={startChat}
-    >
-      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-      <span className="sr-only">New chat</span>
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        title={modeLabel}
+        aria-label={modeLabel}
+        data-testid="all-display-mode"
+        onClick={toggleDisplayMode}
+      >
+        <ModeIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <span className="sr-only">{modeLabel}</span>
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        title="New chat"
+        aria-label="New chat"
+        data-testid="all-create-chat"
+        onClick={startChat}
+      >
+        <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <span className="sr-only">New chat</span>
+      </Button>
+    </>
   );
 }
 

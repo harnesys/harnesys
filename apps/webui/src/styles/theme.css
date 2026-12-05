@@ -53,6 +53,7 @@
   --color-status-ok: var(--status-ok);
   --color-status-warn: var(--status-warn);
   --color-status-info: var(--status-info);
+  --color-status-violet: var(--status-violet);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -86,6 +87,7 @@
   --status-ok: #2f9e6a;
   --status-warn: #b38600;
   --status-info: #3e63dd;
+  --status-violet: #7c4dff;
   --chart-1: #c4622d;
   --chart-2: #667078;
   --chart-3: #1a1d22;
@@ -125,6 +127,7 @@
   --status-ok: #3ecf8e;
   --status-warn: #e8c03a;
   --status-info: #6e8dff;
+  --status-violet: #a78bfa;
   --chart-1: #d4783a;
   --chart-2: #8a9098;
   --chart-3: #ecedef;

@@ -11,7 +11,6 @@ import type { IssueFormDraft } from '../../model/issue-draft';
 import { draftDiff } from '../../model/issue-draft';
 import { moveIssueStatus, updateIssuePatch } from '../../model/issues';
 import type { IssueDetailState } from '../../model/use-issue-detail';
-import { IssueAssigneeDialog } from './issue-assignee-dialog';
 import { IssueAttachments } from './issue-attachments';
 import { IssueComments } from './issue-comments';
 import { IssueDependencies } from './issue-dependencies';
@@ -52,7 +51,7 @@ export function DrawerBody({
   onOpenIssue,
 }: DrawerBodyProps) {
   const [copied, setCopied] = useState(false);
-  const [assigneeOpen, setAssigneeOpen] = useState(false);
+  const [assigneePickerOpen, setAssigneePickerOpen] = useState(false);
   const parent = useIssueStore((state) => {
     const parentId = issue.parentIssueId;
     return parentId ? state.byId(parentId) : undefined;
@@ -90,7 +89,7 @@ export function DrawerBody({
     if (archived) {
       return;
     }
-    setAssigneeOpen(true);
+    setAssigneePickerOpen(true);
   };
 
   const onBoardChange = (nextBoardId: string): void => {
@@ -154,7 +153,8 @@ export function DrawerBody({
           readOnly={archived}
           onDraftChange={setDraft}
           onStatusChange={onStatusChange}
-          onOpenAssigneePicker={onAssigneeOpen}
+          assigneePickerOpen={assigneePickerOpen}
+          onAssigneePickerOpenChange={setAssigneePickerOpen}
           onBoardChange={onBoardChange}
           onDetailReload={detail.reload}
           onClose={onClose}
@@ -167,14 +167,6 @@ export function DrawerBody({
         isDraft={isDraft}
         onSave={onSave}
         onDelete={onDelete}
-      />
-      <IssueAssigneeDialog
-        orgId={orgId}
-        issue={issue}
-        open={assigneeOpen}
-        readOnly={archived}
-        onOpenChange={setAssigneeOpen}
-        onChanged={detail.reload}
       />
     </>
   );

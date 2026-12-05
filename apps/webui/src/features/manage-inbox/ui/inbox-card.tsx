@@ -17,7 +17,6 @@ import {
   ApprovalButtons,
   defaultShellScope,
   type InboxApprovalRecord,
-  kindLabel,
   ruleOf,
   ShellCommandBlock,
   shellCommandOf,
@@ -26,7 +25,6 @@ import {
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { useOrgId } from '@/shared/config/location';
 import { alert } from '@/shared/services/overlay';
-import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { useApprovalDecide } from '../model/use-approvals';
@@ -34,7 +32,10 @@ import { FileInboxCard } from './file-inbox-card';
 import {
   AgeBadge,
   ApprovalFooter,
+  ApprovalKindBadge,
   ApprovalTargetLine,
+  approvalCardClassName,
+  approvalDetailBlockClassName,
   NoDeadlineNote,
   StaleWarning,
   StatusBadge,
@@ -173,12 +174,9 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
     );
   }
   return (
-    <article className="flex flex-col gap-3 rounded-lg border bg-card p-4" data-testid="inbox-card">
-      <header className="flex items-center gap-2">
-        <Badge variant="secondary">
-          <KindIcon data-icon="inline-start" />
-          {kindLabel(approval.kind)}
-        </Badge>
+    <article className={approvalCardClassName(approval.kind, pending)} data-testid="inbox-card">
+      <header className="flex items-center gap-2.5">
+        <ApprovalKindBadge kind={approval.kind} icon={KindIcon} />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {agentName ?? `${approval.agentId.slice(0, 8)}…`}
         </span>
@@ -191,7 +189,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
       <p className="text-sm leading-snug">{approval.question}</p>
       <ApprovalTargetLine approval={approval} />
       {tool ? (
-        <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
+        <div className={approvalDetailBlockClassName(approval.kind)}>
           <TerminalIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-mono text-xs">{tool.name}</span>
           {tool.inputPreview ? (
@@ -284,12 +282,9 @@ function ShellInboxCard({
   const canDeny = approval.options.includes('deny');
   const truncated = contextTool?.truncated === true && contextTool.command === undefined;
   return (
-    <article className="flex flex-col gap-3 rounded-lg border bg-card p-4" data-testid="inbox-card">
-      <header className="flex items-center gap-2">
-        <Badge variant="secondary">
-          <TerminalIcon data-icon="inline-start" />
-          Shell
-        </Badge>
+    <article className={approvalCardClassName('tool', pending)} data-testid="inbox-card">
+      <header className="flex items-center gap-2.5">
+        <ApprovalKindBadge kind="tool" icon={TerminalIcon} label="Shell" />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {agentName ?? `${approval.agentId.slice(0, 8)}…`}
         </span>

@@ -7,14 +7,18 @@ import type {
 import { CheckIcon, CoinsIcon, FlagIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { InboxApprovalRecord } from '@/entities/approval';
-import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import {
+  AgeBadge,
   ApprovalFooter,
+  ApprovalKindBadge,
   ApprovalTargetLine,
+  approvalCardClassName,
+  approvalDetailBlockClassName,
   NoDeadlineNote,
   StaleWarning,
+  StatusBadge,
 } from './inbox-card-badges';
 import { InboxStopRunButton } from './inbox-stop-run-button';
 
@@ -70,26 +74,22 @@ export function SpendInboxCard({
   const valid = Number.isFinite(parsed) && parsed >= 1;
   const extend = budget && valid ? extendAmount(budget.kind, parsed) : undefined;
   return (
-    <article className="flex flex-col gap-3 rounded-lg border bg-card p-4" data-testid="inbox-card">
-      <header className="flex items-center gap-2">
-        <Badge variant="secondary">
-          <CoinsIcon data-icon="inline-start" />
-          Spend
-        </Badge>
+    <article className={approvalCardClassName(approval.kind, pending)} data-testid="inbox-card">
+      <header className="flex items-center gap-2.5">
+        <ApprovalKindBadge kind={approval.kind} icon={CoinsIcon} />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {agentName ?? `${approval.agentId.slice(0, 8)}…`}
         </span>
         {pending ? (
-          <span className="text-muted-foreground text-xs">{approval.createdAt}</span>
+          <AgeBadge createdAt={approval.createdAt} />
         ) : (
-          <span className="text-muted-foreground text-xs">{approval.status}</span>
+          <StatusBadge status={approval.status} />
         )}
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
       <ApprovalTargetLine approval={approval} />
       {budget ? (
-        <div className="flex min-w-0 items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5">
-          <CoinsIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <div className={approvalDetailBlockClassName(approval.kind)}>
           <span className="shrink-0 text-xs">
             used {budget.used} of {budget.limit} {unit}
           </span>

@@ -28,6 +28,7 @@ interface ConversationRowProps {
   onSelectDone: () => void;
   departments: readonly ConversationDepartment[];
   statusMode?: 'dot' | 'inline';
+  dimmedAvatar?: boolean;
 }
 
 export function ConversationRow({
@@ -37,6 +38,7 @@ export function ConversationRow({
   onSelectDone,
   departments,
   statusMode = 'dot',
+  dimmedAvatar = false,
 }: ConversationRowProps) {
   const { openThread } = useStudioNavigation();
   const timeZone = useOrgTimeZone();
@@ -94,7 +96,9 @@ export function ConversationRow({
       strong={unread || selected}
       leading={
         <span className="relative inline-flex shrink-0">
-          <ConversationLeading thread={thread} member={member} title={title} />
+          <span className={cn('inline-flex', dimmedAvatar && 'opacity-60')}>
+            <ConversationLeading thread={thread} member={member} title={title} />
+          </span>
           {unread ? (
             <span
               title="Unread messages"

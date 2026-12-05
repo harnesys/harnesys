@@ -8,7 +8,7 @@ Source: `CATALOG_ENTRIES` in `packages/contracts/src/dashboards/catalog/`. `:org
 
 GET /orgs/:orgId/agents
 
-Installed agents with the graph default model, role and instructions.
+Installed agents with model, role and instructions.
 
 Invalidated by: `desk`
 Query: none
@@ -24,7 +24,7 @@ Query: none
 | `items[].primaryModel` | object \| null |
 | `items[].primaryModel.provider` | string |
 | `items[].primaryModel.model` | string |
-| `items[].primaryModel.effort` | string \| undefined |
+| `items[].primaryModel.effort` | string |
 | `items[].budgetUsdDaily` | number \| null |
 | `items[].level` | "top" \| "delegate" |
 | `items[].parentId` | string \| null |

@@ -23,6 +23,7 @@ import { ConnectionMissingBanner, NameAgentBlock } from './trigger-standard-bloc
 import { TriggerTargetField } from './trigger-target-field';
 
 export function TriggerHeader({
+  orgId,
   detail,
   descriptor,
   standard,
@@ -36,6 +37,7 @@ export function TriggerHeader({
   onLabel,
   onAgent,
 }: {
+  orgId: string;
   detail: OrgAddonDetail;
   descriptor: AddonTriggerDescriptor;
   standard: TriggerStandardOverrides;
@@ -61,6 +63,7 @@ export function TriggerHeader({
       ) : null}
       {standard.name?.disabled ? null : (
         <NameAgentBlock
+          orgId={orgId}
           standard={
             notify ? { ...standard, agent: { ...standard.agent, disabled: true } } : standard
           }

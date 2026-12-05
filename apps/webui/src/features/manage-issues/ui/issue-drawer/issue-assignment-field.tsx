@@ -1,31 +1,84 @@
-import type { IssueAssignmentPublic } from '@harnesys/contracts';
+import type { ActorPublic, IssueAssignmentPublic } from '@harnesys/contracts';
 import type { IssueRecord } from '@harnesys/studio-shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { HistoryIcon, UserRoundIcon } from 'lucide-react';
-import { ActorAvatar, ActorKindBadge } from '@/entities/actor';
+import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import {
+  ActorAvatar,
+  ActorKindBadge,
+  ActorPicker,
+  type ActorPickerEntry,
+  type ActorPickerGroup,
+  actorPickerGroups,
+} from '@/entities/actor';
+import { type Department, useDepartmentStore } from '@/entities/department';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { issueAssignmentsQuery } from '@/shared/api';
+import { issueAssignmentsQuery, issueAssignmentsQueryKey, orgActorsQuery } from '@/shared/api';
 import { formatDateTime, formatFullDate } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Label } from '@/shared/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
-import { type DispatchTone, dispatchLine } from '../../model/issue-assignment';
+import {
+  assignIssueEntry,
+  type DispatchTone,
+  dispatchLine,
+  unassignIssueEntry,
+} from '../../model/issue-assignment';
 
 export function IssueAssignmentField({
   orgId,
   issue,
   readOnly,
-  onOpenPicker,
+  pickerOpen,
+  onPickerOpenChange,
+  onChanged,
 }: {
   orgId: string;
   issue: IssueRecord;
   readOnly: boolean;
-  onOpenPicker: () => void;
+  pickerOpen: boolean;
+  onPickerOpenChange: (open: boolean) => void;
+  onChanged: () => void;
 }) {
   const timeZone = useOrgTimeZone();
+  const queryClient = useQueryClient();
+  const actorsQuery = useQuery(orgActorsQuery(orgId));
+  const departments = useDepartmentStore(useShallow((state) => state.inOrg(orgId)));
+  const [pending, setPending] = useState(false);
   const ledger = useQuery(issueAssignmentsQuery(orgId, issue.id));
   const dispatch = dispatchLine(issue);
+  const groups = pickerGroups(actorsQuery.data?.items ?? [], departments);
+  const refresh = () => {
+    void queryClient.invalidateQueries({
+      queryKey: issueAssignmentsQueryKey(orgId, issue.id),
+    });
+    onChanged();
+  };
+  const pick = async (entry: ActorPickerEntry): Promise<void> => {
+    if (readOnly || pending) {
+      return;
+    }
+    setPending(true);
+    const ok = await assignIssueEntry(orgId, issue.id, entry);
+    setPending(false);
+    if (ok) {
+      refresh();
+    }
+  };
+  const clear = (): void => {
+    if (readOnly || pending) {
+      return;
+    }
+    setPending(true);
+    void unassignIssueEntry(orgId, issue.id).then((ok) => {
+      setPending(false);
+      if (ok) {
+        refresh();
+      }
+    });
+  };
   return (
     <div className="space-y-1.5" data-testid={`issue-assignment-${issue.id}`}>
       <div className="flex items-center justify-between gap-2">
@@ -87,16 +140,21 @@ export function IssueAssignmentField({
             </span>
           </>
         )}
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          disabled={readOnly}
-          data-testid={`issue-assign-open-${issue.id}`}
-          onClick={onOpenPicker}
-        >
-          {issue.assignee ? 'Change' : 'Assign'}
-        </Button>
+        <ActorPicker
+          groups={groups}
+          value={issue.assignee}
+          open={pickerOpen}
+          onOpenChange={onPickerOpenChange}
+          disabled={readOnly || actorsQuery.isPending || pending}
+          testId="issue-assignee-picker"
+          searchPlaceholder="Search people, agents and units"
+          emptyText="No matching assignees"
+          placeholder={issue.assignee ? 'Change' : 'Assign'}
+          showValueInTrigger={false}
+          triggerClassName="w-auto min-w-24 min-h-0 h-7 px-2 py-0 text-xs"
+          clear={issue.assignee ? { label: 'Unassign', checked: false, onClear: clear } : undefined}
+          onSelect={(entry) => void pick(entry)}
+        />
       </div>
       {issue.assignedBy ? (
         <p className="text-[10px] text-muted-foreground">
@@ -106,6 +164,28 @@ export function IssueAssignmentField({
       ) : null}
     </div>
   );
+}
+
+function pickerGroups(
+  actors: readonly ActorPublic[],
+  departments: readonly Department[],
+): ActorPickerGroup[] {
+  return actorPickerGroups(
+    actors,
+    departments.map((department) => ({
+      id: department.id,
+      name: department.name,
+      departmentKind: department.kind,
+      leadName: department.lead?.displayName ?? null,
+    })),
+  ).map((group) => ({
+    ...group,
+    entries: group.entries.map((entry) =>
+      entry.kind === 'actor' && !entry.actor.assignable
+        ? { ...entry, disabledReason: 'Only active actors can be assigned' }
+        : entry,
+    ),
+  }));
 }
 
 function dispatchToneClass(tone: DispatchTone): string {

@@ -1,6 +1,7 @@
 import type {
   NotificationAppendInput,
   NotificationAppendResult,
+  NotificationKind,
   NotificationListFilter,
   NotificationRecord,
   NotificationUnreadSummary,
@@ -35,7 +36,11 @@ export abstract class NotificationStorePort {
 
   abstract unreadCount(orgId: string): Promise<number>;
 
-  abstract unreadCountForActor(orgId: string, actorId: string): Promise<number>;
+  abstract unreadCountForActor(
+    orgId: string,
+    actorId: string,
+    kind?: NotificationKind,
+  ): Promise<number>;
 
   abstract unreadSummaryForActor(
     orgId: string,

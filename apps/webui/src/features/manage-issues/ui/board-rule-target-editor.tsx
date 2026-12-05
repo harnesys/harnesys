@@ -49,7 +49,7 @@ export function AssignTargetEditor({
     onChange({ kind: 'assignee-department-lead' });
   };
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <ActorPicker
         groups={groups}
         value={value}
@@ -60,6 +60,7 @@ export function AssignTargetEditor({
         }
         searchPlaceholder="Search people, agents and units"
         testId="rule-assign-target-picker"
+        triggerClassName="h-7 min-h-0 py-0 text-xs"
         onSelect={(entry) => onChange(targetForEntry(entry))}
       />
       {target.kind !== 'assignee-department-lead' ? (
@@ -129,6 +130,7 @@ export function NotifyTargetsEditor({
           placeholder="Add person, agent or unit"
           searchPlaceholder="Search people, agents and units"
           testId="rule-notify-target-picker"
+          triggerClassName="h-7 min-h-0 py-0 text-xs"
           onSelect={(entry) => add(notificationTargetForEntry(entry))}
         />
         <Select

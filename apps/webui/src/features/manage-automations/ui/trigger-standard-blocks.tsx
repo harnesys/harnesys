@@ -1,5 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
+import { ActorPicker, actorPickerGroups } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import type { TriggerStandardOverrides } from '@/features/manage-addons/lib/view-sections';
+import { orgActorsQuery } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -45,6 +48,7 @@ export function InstructionsBlock({
 }
 
 export function NameAgentBlock({
+  orgId,
   standard,
   label,
   agents,
@@ -52,6 +56,7 @@ export function NameAgentBlock({
   onLabel,
   onAgent,
 }: {
+  orgId: string;
   standard: TriggerStandardOverrides;
   label: string;
   agents: Agent[];
@@ -59,6 +64,10 @@ export function NameAgentBlock({
   onLabel: (value: string) => void;
   onAgent: (value: string) => void;
 }) {
+  const actorsQuery = useQuery(orgActorsQuery(orgId));
+  const actorItems = actorsQuery.data?.items ?? [];
+  const agentIds = new Set(agents.map((agent) => agent.id));
+  const selectedActor = actorItems.find((actor) => actor.agentId === agentId) ?? null;
   return (
     <Field data-invalid={label.trim().length === 0 || undefined}>
       <FieldLabel htmlFor="addon-trigger-label">{standard.name?.label ?? 'Name'}</FieldLabel>
@@ -80,28 +89,25 @@ export function NameAgentBlock({
             <span className="text-[11px] text-muted-foreground">
               {standard.agent?.label ?? 'Agent'}
             </span>
-            <Select
-              items={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
-              value={agentId || null}
-              onValueChange={(value) => {
-                if (typeof value === 'string') {
-                  onAgent(value);
+            <ActorPicker
+              groups={actorPickerGroups(
+                actorItems.filter(
+                  (actor) =>
+                    actor.kind === 'agent' && actor.agentId !== null && agentIds.has(actor.agentId),
+                ),
+              )}
+              value={selectedActor}
+              placeholder="Select agent"
+              searchPlaceholder="Search agents"
+              emptyText="No agents found"
+              disabled={actorsQuery.isPending}
+              testId="addon-trigger-agent"
+              onSelect={(entry) => {
+                if (entry.kind === 'actor' && entry.actor.agentId) {
+                  onAgent(entry.actor.agentId);
                 }
               }}
-            >
-              <SelectTrigger id="addon-trigger-agent" className="w-full">
-                <SelectValue placeholder="Select agent" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {agents.map((agent) => (
-                    <SelectItem key={agent.id} value={agent.id}>
-                      {agent.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            />
           </div>
         )}
       </div>

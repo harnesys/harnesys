@@ -3,6 +3,7 @@ import { Injectable } from '@harnesys/brix';
 import type {
   NotificationAppendInput,
   NotificationAppendResult,
+  NotificationKind,
   NotificationListFilter,
   NotificationRecord,
   NotificationUnreadSummary,
@@ -165,8 +166,12 @@ export class NotificationStore extends NotificationStorePort {
     return await this.countUnread(orgId, null);
   }
 
-  override async unreadCountForActor(orgId: string, actorId: string): Promise<number> {
-    return await this.countUnread(orgId, actorId);
+  override async unreadCountForActor(
+    orgId: string,
+    actorId: string,
+    kind?: NotificationKind,
+  ): Promise<number> {
+    return await this.countUnread(orgId, actorId, kind);
   }
 
   override async unreadSummaryForActor(
@@ -272,7 +277,11 @@ export class NotificationStore extends NotificationStorePort {
     return (await query.executeTakeFirst()) ?? null;
   }
 
-  private async countUnread(orgId: string, actorId: string | null): Promise<number> {
+  private async countUnread(
+    orgId: string,
+    actorId: string | null,
+    kind?: NotificationKind,
+  ): Promise<number> {
     const session = await this.provider.openOrg(orgId);
     let query = this.readerOf(orgId, session)
       .selectFrom('notifications')
@@ -283,6 +292,9 @@ export class NotificationStore extends NotificationStorePort {
       actorId === null
         ? query.where('recipient_actor_id', 'is', null)
         : query.where('recipient_actor_id', '=', actorId);
+    if (kind !== undefined) {
+      query = query.where('kind', '=', kind);
+    }
     const row = await query.executeTakeFirst();
     return Number(row?.count ?? 0);
   }

@@ -37,7 +37,8 @@ export interface MetadataPanelProps {
   readOnly: boolean;
   onDraftChange: (draft: IssueFormDraft) => void;
   onStatusChange: (statusKey: string) => void;
-  onOpenAssigneePicker: () => void;
+  assigneePickerOpen: boolean;
+  onAssigneePickerOpenChange: (open: boolean) => void;
   onBoardChange: (boardId: string) => void;
   onDetailReload: () => void;
   onClose: () => void;
@@ -63,7 +64,8 @@ export function IssueMetadataPanel({
   readOnly,
   onDraftChange,
   onStatusChange,
-  onOpenAssigneePicker,
+  assigneePickerOpen,
+  onAssigneePickerOpenChange,
   onBoardChange,
   onDetailReload,
   onClose,
@@ -120,7 +122,9 @@ export function IssueMetadataPanel({
           orgId={orgId}
           issue={issue}
           readOnly={readOnly}
-          onOpenPicker={onOpenAssigneePicker}
+          pickerOpen={assigneePickerOpen}
+          onPickerOpenChange={onAssigneePickerOpenChange}
+          onChanged={onDetailReload}
         />
       </MetaField>
 

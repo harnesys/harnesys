@@ -1,11 +1,10 @@
 import type { ActorPublic } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ActorAvatar, ActorKindBadge } from '@/entities/actor';
+import { ActorPickerMenu, actorPickerGroups } from '@/entities/actor';
 import { openActorChat, openGroupThread, openNewThread } from '@/features/switch-thread';
 import { myActorQuery, orgActorsQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { cn } from '@/shared/lib/utils';
 import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import {
@@ -28,8 +27,6 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
   const candidates = (actors.data?.items ?? []).filter(
     (actor) => actor.status === 'active' && actor.id !== me.data?.id,
   );
-  const people = candidates.filter((actor) => actor.kind === 'user');
-  const agents = candidates.filter((actor) => actor.kind === 'agent');
   const selectedActors = candidates.filter((actor) => selected.includes(actor.id));
   const direct = selectedActors.length === 1 ? (selectedActors[0] ?? null) : null;
   const isGroup = selectedActors.length > 1;
@@ -91,7 +88,10 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
   }
 
   return (
-    <DialogContent layoutKey="create-chat">
+    <DialogContent
+      layoutKey="create-chat"
+      className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md"
+    >
       <DialogHeader>
         <DialogTitle>New chat</DialogTitle>
         <DialogDescription>
@@ -99,9 +99,23 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
           agent to reopen your latest chat with it.
         </DialogDescription>
       </DialogHeader>
-      <div className="space-y-4">
-        <ActorGroup label="People" actors={people} selected={selected} onToggle={toggle} />
-        <ActorGroup label="Agents" actors={agents} selected={selected} onToggle={toggle} />
+      <div className="min-h-0 space-y-4 overflow-y-auto">
+        <div className="rounded-lg border border-border/60 p-2">
+          <ActorPickerMenu
+            groups={actorPickerGroups(candidates)}
+            selection="multi"
+            checkedIds={selected}
+            searchPlaceholder="Search people and agents"
+            emptyText="No one available to chat with"
+            className="min-w-0"
+            listClassName="max-h-none"
+            onPick={(entry) => {
+              if (entry.kind === 'actor') {
+                toggle(entry.actor);
+              }
+            }}
+          />
+        </div>
         {isGroup ? (
           <div className="space-y-1">
             <label htmlFor="chat-group-title" className="font-medium text-muted-foreground text-xs">
@@ -159,48 +173,6 @@ export function CreateChatDialog({ onResolve }: DialogComponentProps<string | nu
         </Button>
       </DialogFooter>
     </DialogContent>
-  );
-}
-
-function ActorGroup({
-  label,
-  actors,
-  selected,
-  onToggle,
-}: {
-  label: string;
-  actors: ActorPublic[];
-  selected: string[];
-  onToggle: (actor: ActorPublic) => void;
-}) {
-  if (actors.length === 0) {
-    return null;
-  }
-  return (
-    <div className="space-y-1">
-      <div className="font-medium text-muted-foreground text-xs">{label}</div>
-      <div className="flex max-h-40 flex-wrap gap-1 overflow-auto">
-        {actors.map((actor) => (
-          <button
-            key={actor.id}
-            type="button"
-            aria-pressed={selected.includes(actor.id)}
-            data-testid={`new-chat-actor-${actor.id}`}
-            onClick={() => onToggle(actor)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-2 text-sm transition-colors',
-              selected.includes(actor.id)
-                ? 'bg-live/15 text-foreground ring-1 ring-live/40'
-                : 'bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
-          >
-            <ActorAvatar actor={actor} size="xs" />
-            <span className="max-w-36 truncate">{actor.displayName}</span>
-            <ActorKindBadge kind={actor.kind} />
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

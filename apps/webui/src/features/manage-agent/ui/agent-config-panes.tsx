@@ -1,11 +1,11 @@
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { useShallow } from 'zustand/react/shallow';
+import { ActorPicker, actorPickerGroups } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
 import { ColorSwatches } from '@/shared/ui/color-swatches';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { AgentBudgetFields } from './agent-budget-fields';
@@ -25,6 +25,12 @@ export function AgentIdentityPane({
   const primaryUnit =
     departments.find((department) => department.id === agent?.departmentId) ?? null;
   const owner = agent?.owner ?? null;
+  const unitOptions = departments.map((department) => ({
+    id: department.id,
+    name: department.name,
+    departmentKind: department.kind,
+    leadName: department.lead?.displayName ?? null,
+  }));
   return (
     <FieldGroup className="min-h-0 flex-1 gap-3">
       <AgentOwnershipSummary owner={owner} primaryUnitName={primaryUnit?.name ?? null} />
@@ -74,28 +80,24 @@ export function AgentIdentityPane({
         render={({ field }) => (
           <Field className="shrink-0">
             <FieldLabel>Department (primary unit)</FieldLabel>
-            <Select
-              value={field.value ?? ''}
-              items={{
-                '': 'No department',
-                ...Object.fromEntries(
-                  departments.map((department) => [department.id, department.name]),
-                ),
+            <ActorPicker
+              groups={actorPickerGroups([], unitOptions)}
+              unitValue={unitOptions.find((unit) => unit.id === field.value) ?? null}
+              placeholder="No department"
+              searchPlaceholder="Search units"
+              emptyText="No matching units"
+              testId="agent-department-picker"
+              clear={{
+                label: 'No department',
+                checked: !field.value,
+                onClear: () => field.onChange(null),
               }}
-              onValueChange={(next) => field.onChange(next === '' ? null : next)}
-            >
-              <SelectTrigger className="w-full" size="sm">
-                <SelectValue placeholder="No department" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">No department</SelectItem>
-                {departments.map((department) => (
-                  <SelectItem key={department.id} value={department.id}>
-                    {department.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onSelect={(entry) => {
+                if (entry.kind === 'unit') {
+                  field.onChange(entry.id);
+                }
+              }}
+            />
             <p className="text-[11px] text-muted-foreground leading-snug">
               Saving moves this agent&apos;s primary unit membership. Secondary memberships are
               managed in Settings → Organization → Structure.

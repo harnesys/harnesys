@@ -13,13 +13,20 @@ import {
   FileScopeCrumbs,
   type FileScopeOption,
   type InboxApprovalRecord,
-  kindLabel,
   RememberPanel,
   ruleOf,
 } from '@/entities/approval';
-import { Badge } from '@/shared/ui/badge';
+import { cn } from '@/shared/lib/utils';
 import { Input } from '@/shared/ui/input';
-import { AgeBadge, ApprovalFooter, ApprovalTargetLine, StatusBadge } from './inbox-card-badges';
+import {
+  AgeBadge,
+  ApprovalFooter,
+  ApprovalKindBadge,
+  ApprovalTargetLine,
+  approvalCardClassName,
+  approvalDetailBlockClassName,
+  StatusBadge,
+} from './inbox-card-badges';
 import { InboxStopRunButton } from './inbox-stop-run-button';
 
 export function FileInboxCard({
@@ -55,12 +62,9 @@ export function FileInboxCard({
   const canRun = approval.options.includes('approve');
   const canBlock = approval.options.includes('block_path');
   return (
-    <article className="flex flex-col gap-3 rounded-lg border bg-card p-4" data-testid="inbox-card">
-      <header className="flex items-center gap-2">
-        <Badge variant="secondary">
-          <FileIcon data-icon="inline-start" />
-          {kindLabel(approval.kind)}
-        </Badge>
+    <article className={approvalCardClassName(approval.kind, pending)} data-testid="inbox-card">
+      <header className="flex items-center gap-2.5">
+        <ApprovalKindBadge kind={approval.kind} icon={FileIcon} />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {agentName ?? `${approval.agentId.slice(0, 8)}...`}
         </span>
@@ -72,9 +76,14 @@ export function FileInboxCard({
       </header>
       <p className="text-sm leading-snug">{approval.question}</p>
       <ApprovalTargetLine approval={approval} />
-      <p className="truncate font-mono text-[11px] text-muted-foreground">
+      <div
+        className={cn(
+          approvalDetailBlockClassName(approval.kind),
+          'w-fit font-mono text-[11px] text-muted-foreground',
+        )}
+      >
         {file.action === 'edit' ? 'Edit' : 'Read'} · {file.runtime} · {file.host}
-      </p>
+      </div>
       {pending ? (
         <>
           <RememberPanel>

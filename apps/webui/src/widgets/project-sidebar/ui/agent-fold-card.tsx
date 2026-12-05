@@ -49,7 +49,7 @@ export function AgentFoldCard({
         metaRight={<RowActivityTrailing activity={activity} />}
         tags={
           unitName ? (
-            <span className="ml-auto shrink-0 rounded-full border px-1.5 text-[10px] text-muted-foreground leading-4">
+            <span className="shrink-0 rounded-full px-1.5 text-[10px] text-muted-foreground leading-4">
               {unitName}
             </span>
           ) : null
