@@ -119,6 +119,9 @@ export function AgentGenerationFields({
               <FieldLegend variant="label" className="text-muted-foreground text-xs">
                 Output bounds
               </FieldLegend>
+              <p className="text-[10px] text-muted-foreground leading-snug">
+                Hard limits on the size of one model reply. Blank uses the provider default.
+              </p>
               <div className="grid grid-cols-2 gap-3">
                 {limits.map((item) => {
                   const fieldId = `${idPrefix}-${item.name}`;
@@ -168,6 +171,10 @@ export function AgentGenerationFields({
               <FieldLegend variant="label" className="text-muted-foreground text-xs">
                 Sampling
               </FieldLegend>
+              <p className="text-[10px] text-muted-foreground leading-snug">
+                How deterministic the model is. Lower temperature and top P give more repeatable
+                replies; blank uses the provider default.
+              </p>
               <FieldGroup className="gap-2.5">
                 {sliders.map((item) => {
                   const fieldId = `${idPrefix}-${item.name}`;

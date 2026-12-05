@@ -2,6 +2,10 @@
   stroke: color-mix(in oklab, var(--muted-foreground) 70%, transparent);
 }
 
+.agent-graph-flow .react-flow__edgelabel-renderer {
+  z-index: 3;
+}
+
 .agent-graph-flow .react-flow__attribution {
   display: none;
 }

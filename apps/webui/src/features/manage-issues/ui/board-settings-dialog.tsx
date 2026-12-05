@@ -11,21 +11,16 @@ import {
   openComposeTeamPresetDialog,
 } from '@/features/preset-marketplace';
 import { orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
-import {
-  entityColorTintClass,
-  entityColorTintStyle,
-  isCustomColor,
-} from '@/shared/lib/entity-colors';
-import { cn } from '@/shared/lib/utils';
 import { alert, type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { ColorSwatches } from '@/shared/ui/color-swatches';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
-import { BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON } from '../model/board-icons';
+import { BOARD_ICON_SUGGESTIONS, DEFAULT_BOARD_ICON } from '../model/board-icons';
 import { deleteIssueBoardCascade, updateIssueBoardRecord } from '../model/boards';
 import { errorMessage } from '../model/issue-errors';
 import { BoardDangerZone } from './board-danger-zone';
@@ -86,16 +81,14 @@ export function BoardSettingsDialog({
     return null;
   }
   const departments = departmentsQuery.data?.items ?? [];
-  const selectedDepartment = departments.find((entry) => entry.id === departmentId) ?? null;
-  const unitGroups = actorPickerGroups(
-    [],
-    departments.map((department) => ({
-      id: department.id,
-      name: department.name,
-      departmentKind: department.kind,
-      leadName: department.lead?.displayName ?? null,
-    })),
-  );
+  const unitOptions = departments.map((department) => ({
+    id: department.id,
+    name: department.name,
+    departmentKind: department.kind,
+    leadName: department.lead?.displayName ?? null,
+  }));
+  const selectedDepartment = unitOptions.find((entry) => entry.id === departmentId) ?? null;
+  const unitGroups = actorPickerGroups([], unitOptions);
   const canSave = name.trim().length > 0 && !saving;
   const submitLabel = creating ? 'Create board' : 'Save board';
   const busyLabel = creating ? 'Creating...' : 'Saving...';
@@ -123,18 +116,52 @@ export function BoardSettingsDialog({
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
         <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="board-name">Name</FieldLabel>
-            <Input
-              id="board-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              aria-required="true"
-              placeholder={creating ? 'e.g. Product roadmap' : undefined}
-              data-testid="board-settings-name"
-              autoFocus
-            />
-          </Field>
+          <div className="space-y-2">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,12rem)] gap-2">
+              <span aria-hidden="true" />
+              <FieldLabel htmlFor="board-name">Name</FieldLabel>
+              <FieldLabel>Owning unit</FieldLabel>
+              <IconPicker
+                variant="compact"
+                value={icon}
+                onChange={(next) => setIcon(next ?? DEFAULT_BOARD_ICON)}
+                suggestions={BOARD_ICON_SUGGESTIONS}
+                color={color}
+                testIdPrefix="board-settings-icon"
+              />
+              <Input
+                id="board-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                aria-required="true"
+                placeholder={creating ? 'e.g. Product roadmap' : undefined}
+                data-testid="board-settings-name"
+                autoFocus
+              />
+              <ActorPicker
+                groups={unitGroups}
+                unitValue={selectedDepartment}
+                placeholder="No unit"
+                searchPlaceholder="Search units"
+                emptyText="No units yet — create one in Settings → Structure"
+                testId="board-settings-unit"
+                clear={{
+                  label: 'No unit',
+                  checked: departmentId === '',
+                  onClear: () => setDepartmentId(''),
+                }}
+                onSelect={(entry: ActorPickerEntry) => {
+                  if (entry.kind === 'unit') {
+                    setDepartmentId(entry.id);
+                  }
+                }}
+              />
+            </div>
+            <p className="text-muted-foreground text-xs">
+              Escalations for this board&apos;s issues start at this unit&apos;s lead, then move up
+              its chain. Without a unit, rules use the assignee&apos;s primary unit.
+            </p>
+          </div>
           <Field>
             <FieldLabel htmlFor="board-description">Description</FieldLabel>
             <Textarea
@@ -145,79 +172,17 @@ export function BoardSettingsDialog({
               placeholder="What is this board for?"
             />
           </Field>
-          <Field>
-            <FieldLabel>Owning unit</FieldLabel>
-            <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <ActorPicker
-                  groups={unitGroups}
-                  placeholder={selectedDepartment?.name ?? 'No owning unit'}
-                  searchPlaceholder="Search units"
-                  emptyText="No units yet — create one in Settings → Structure"
-                  testId="board-settings-unit"
-                  onSelect={(entry: ActorPickerEntry) => {
-                    if (entry.kind === 'unit') {
-                      setDepartmentId(entry.id);
-                    }
-                  }}
-                />
-              </div>
-              {departmentId !== '' ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  data-testid="board-settings-unit-clear"
-                  onClick={() => setDepartmentId('')}
-                >
-                  Clear
-                </Button>
-              ) : null}
-            </div>
-            <p className="text-muted-foreground text-xs">
-              Escalations for this board&apos;s issues start at this unit&apos;s lead, then move up
-              its chain. Without a unit, rules use the assignee&apos;s primary unit.
-            </p>
-          </Field>
         </FieldGroup>
         <Field>
           <FieldLabel>Color</FieldLabel>
-          <ColorSwatches
+          <ColorPicker
+            size="lg"
             value={color}
             onChange={setColor}
+            allowDefault
+            allowCustom
             testIdPrefix="board-settings-color"
-            extraItem={
-              isCustomColor(color) && color !== null
-                ? { value: color, label: 'Color custom', color }
-                : undefined
-            }
           />
-        </Field>
-        <Field>
-          <FieldLabel>Icon</FieldLabel>
-          <div className="flex flex-wrap gap-1.5">
-            {BOARD_ICON_OPTIONS.map((option) => {
-              const OptionIcon = option.icon;
-              const selected = icon === option.name;
-              return (
-                <button
-                  key={option.name}
-                  type="button"
-                  aria-pressed={selected}
-                  className={cn(
-                    'flex size-8 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:bg-muted/60',
-                    selected && cn('border-transparent', entityColorTintClass(color)),
-                  )}
-                  style={selected ? entityColorTintStyle(color) : undefined}
-                  data-testid={`board-settings-icon-${option.name}`}
-                  onClick={() => setIcon(option.name)}
-                >
-                  <OptionIcon className="size-4" />
-                </button>
-              );
-            })}
-          </div>
         </Field>
         <div className="space-y-2 border-t pt-4">
           <h4 className="flex items-center gap-2 font-medium text-sm">

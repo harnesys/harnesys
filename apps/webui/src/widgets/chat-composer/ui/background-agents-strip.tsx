@@ -4,6 +4,7 @@ import { agentColorClass, useAgentStore } from '@/entities/agent';
 import { formatDuration, type SpawnInfo, useFeedSpawns } from '@/entities/session';
 import { useOpenSpawnTab } from '@/features/ide';
 import { cancelRun } from '@/shared/api';
+import { entityColorDotStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { InputGroupAddon } from '@/shared/ui/input-group';
@@ -39,6 +40,7 @@ function BackgroundAgentRow({
         <span
           aria-hidden
           className={cn('size-2 shrink-0 rounded-full', agentColorClass(agent?.color ?? null))}
+          style={entityColorDotStyle(agent?.color ?? null)}
         />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">

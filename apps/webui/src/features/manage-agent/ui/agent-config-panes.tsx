@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { ActorPicker, actorPickerGroups } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
-import { ColorSwatches } from '@/shared/ui/color-swatches';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
@@ -34,7 +34,7 @@ export function AgentIdentityPane({
   return (
     <FieldGroup className="min-h-0 flex-1 gap-3">
       <AgentOwnershipSummary owner={owner} primaryUnitName={primaryUnit?.name ?? null} />
-      <div className="grid shrink-0 grid-cols-2 gap-3">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-3">
         <Controller
           control={form.control}
           name="name"
@@ -73,47 +73,50 @@ export function AgentIdentityPane({
             </Field>
           )}
         />
+        <Controller
+          control={form.control}
+          name="departmentId"
+          render={({ field }) => (
+            <Field className="shrink-0">
+              <FieldLabel>Department (primary unit)</FieldLabel>
+              <ActorPicker
+                groups={actorPickerGroups([], unitOptions)}
+                unitValue={unitOptions.find((unit) => unit.id === field.value) ?? null}
+                placeholder="No department"
+                searchPlaceholder="Search units"
+                emptyText="No matching units"
+                testId="agent-department-picker"
+                clear={{
+                  label: 'No department',
+                  checked: !field.value,
+                  onClear: () => field.onChange(null),
+                }}
+                onSelect={(entry) => {
+                  if (entry.kind === 'unit') {
+                    field.onChange(entry.id);
+                  }
+                }}
+              />
+            </Field>
+          )}
+        />
       </div>
-      <Controller
-        control={form.control}
-        name="departmentId"
-        render={({ field }) => (
-          <Field className="shrink-0">
-            <FieldLabel>Department (primary unit)</FieldLabel>
-            <ActorPicker
-              groups={actorPickerGroups([], unitOptions)}
-              unitValue={unitOptions.find((unit) => unit.id === field.value) ?? null}
-              placeholder="No department"
-              searchPlaceholder="Search units"
-              emptyText="No matching units"
-              testId="agent-department-picker"
-              clear={{
-                label: 'No department',
-                checked: !field.value,
-                onClear: () => field.onChange(null),
-              }}
-              onSelect={(entry) => {
-                if (entry.kind === 'unit') {
-                  field.onChange(entry.id);
-                }
-              }}
-            />
-            <p className="text-[11px] text-muted-foreground leading-snug">
-              Saving moves this agent&apos;s primary unit membership. Secondary memberships are
-              managed in Settings → Organization → Structure.
-            </p>
-          </Field>
-        )}
-      />
+      <p className="shrink-0 text-[11px] text-muted-foreground leading-snug">
+        Saving moves this agent&apos;s primary unit membership. Secondary memberships are managed in
+        Settings → Organization → Structure.
+      </p>
       <Controller
         control={form.control}
         name="color"
         render={({ field }) => (
           <Field className="shrink-0">
             <FieldLabel>Color</FieldLabel>
-            <ColorSwatches
+            <ColorPicker
+              size="lg"
               value={field.value ?? null}
               onChange={field.onChange}
+              allowDefault
+              allowCustom
               testIdPrefix="agent-color"
             />
           </Field>

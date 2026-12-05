@@ -1,13 +1,20 @@
-import type { GraphRoute, Node, ToolCallBatch } from 'harnesys';
-import { PlusIcon, XIcon } from 'lucide-react';
-import { Button } from '@/shared/ui/button';
+import type { Node, ToolCallBatch } from 'harnesys';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
-import { Input } from '@/shared/ui/input';
-import { Textarea } from '@/shared/ui/textarea';
+import { specByType } from '../model/agent-graph-catalog';
+import { fieldHelp, MESSAGES_PATH } from '../model/agent-graph-help';
+import type { GraphIssue } from '../model/agent-graph-issues';
 import { ConcurrencyField, concurrencyString } from './agent-graph-concurrency-field';
-import { ControlNodeFields } from './agent-graph-control-fields';
+import { ControlNodeFields, isControlNode } from './agent-graph-control-fields';
+import { ExprField } from './agent-graph-expr-field';
+import type { GraphFieldContext } from './agent-graph-field-context';
 import { GraphInput } from './agent-graph-input';
+import { IssueList } from './agent-graph-issue-list';
+import { JsonNodeEditor } from './agent-graph-json-node-editor';
 import { NodeModelFields } from './agent-graph-node-model-fields';
+import { RouteNodeFields } from './agent-graph-route-fields';
+
+type FieldIssues = (field: string) => GraphIssue[];
+const INLINE_ISSUE_TYPES = new Set(['core:end', 'llm:generate', 'tool:call', 'control:route']);
 export interface AgentGraphNodeFieldsProps {
   id: string;
   node: Node;
@@ -15,6 +22,8 @@ export interface AgentGraphNodeFieldsProps {
   onChange: (node: Node) => void;
   primaryNodeId?: string;
   onPrimaryChange?: (id: string | undefined) => void;
+  ctx: GraphFieldContext;
+  issues: GraphIssue[];
 }
 export function AgentGraphNodeFields({
   id,
@@ -23,13 +32,37 @@ export function AgentGraphNodeFields({
   onChange,
   primaryNodeId,
   onPrimaryChange,
+  ctx,
+  issues,
 }: AgentGraphNodeFieldsProps) {
+  const spec = specByType(node.type);
+  const base = `graph.nodes.${id}.`;
+  const fieldIssues: FieldIssues = (field) =>
+    issues.filter((issue) => issue.path?.startsWith(`${base}${field}`));
+  const generalIssues = issues.filter(
+    (issue) => !INLINE_ISSUE_TYPES.has(node.type) || !issue.path?.startsWith(base),
+  );
   return (
-    <FieldGroup className="gap-2">
+    <FieldGroup className="gap-3" data-testid="graph-node-fields">
+      {spec ? (
+        <div>
+          <p className="font-medium text-[12px] leading-4">
+            {spec.label}
+            <span className="ml-1.5 font-mono text-[10px] text-muted-foreground">{spec.type}</span>
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground leading-snug">
+            {spec.description}
+          </p>
+        </div>
+      ) : null}
+      <IssueList issues={generalIssues} />
       <Field>
         <FieldLabel htmlFor="graph-node-id" className="text-[11px]">
-          Id
+          Node id
         </FieldLabel>
+        <FieldDescription className="text-[10px] leading-snug">
+          Name other nodes can refer to, for example as a Goto target.
+        </FieldDescription>
         <GraphInput
           id="graph-node-id"
           value={id}
@@ -43,6 +76,8 @@ export function AgentGraphNodeFields({
         onChange={onChange}
         primaryNodeId={primaryNodeId}
         onPrimaryChange={onPrimaryChange}
+        ctx={ctx}
+        fieldIssues={fieldIssues}
       />
     </FieldGroup>
   );
@@ -53,88 +88,83 @@ function NodeTypeFields({
   onChange,
   primaryNodeId,
   onPrimaryChange,
+  ctx,
+  fieldIssues,
 }: {
   id: string;
   node: Node;
   onChange: (node: Node) => void;
   primaryNodeId?: string;
   onPrimaryChange?: (id: string | undefined) => void;
+  ctx: GraphFieldContext;
+  fieldIssues: FieldIssues;
 }) {
   switch (node.type) {
     case 'core:start':
-      return <p className="text-[11px] text-muted-foreground">Start has no configurable fields.</p>;
+      return <p className="text-[11px] text-muted-foreground">Start has no settings.</p>;
     case 'core:end':
       return (
-        <Field>
-          <FieldLabel htmlFor="graph-end-output">Output (expr)</FieldLabel>
-          <GraphInput
-            id="graph-end-output"
-            value={typeof node.output === 'string' ? node.output : ''}
-            placeholder="optional"
-            onChange={(event) => {
-              const value = event.target.value;
-              onChange(value === '' ? { type: 'core:end' } : { type: 'core:end', output: value });
-            }}
-          />
-        </Field>
+        <ExprField
+          id="graph-end-output"
+          label="Output"
+          value={typeof node.output === 'string' ? node.output : ''}
+          placeholder="optional"
+          help={fieldHelp('core:end', 'output')}
+          suggestions={ctx.suggestions('core:end', 'output')}
+          issues={fieldIssues('output')}
+          onChange={(value) =>
+            onChange(value === '' ? { type: 'core:end' } : { type: 'core:end', output: value })
+          }
+        />
       );
     case 'llm:generate':
       return (
         <>
-          <Field>
+          <Field data-invalid={fieldIssues('prompt').length > 0 || undefined}>
             <FieldLabel htmlFor="graph-llm-prompt">Prompt</FieldLabel>
             <GraphInput
               id="graph-llm-prompt"
               value={node.prompt}
+              aria-invalid={fieldIssues('prompt').length > 0 || undefined}
               onChange={(event) => onChange({ ...node, prompt: event.target.value })}
             />
+            <FieldDescription className="text-[10px] leading-snug">
+              {fieldHelp('llm:generate', 'prompt')}
+            </FieldDescription>
+            <IssueList issues={fieldIssues('prompt')} />
           </Field>
+          <ExprField
+            id="graph-llm-messages"
+            label="Messages"
+            value={typeof node.messages === 'string' ? node.messages : ''}
+            placeholder={MESSAGES_PATH}
+            help={fieldHelp('llm:generate', 'messages')}
+            suggestions={ctx.suggestions('llm:generate', 'messages')}
+            issues={fieldIssues('messages')}
+            onChange={(value) => {
+              const messages = value.trim();
+              const { messages: current, ...rest } = node;
+              onChange(messages ? { ...node, messages } : rest);
+            }}
+          />
           <Field>
-            <FieldLabel htmlFor="graph-llm-messages">Messages (expr)</FieldLabel>
-            <GraphInput
-              id="graph-llm-messages"
-              value={typeof node.messages === 'string' ? node.messages : ''}
-              onChange={(event) => {
-                const value = event.target.value;
-                onChange(
-                  value === ''
-                    ? {
-                        type: 'llm:generate',
-                        prompt: node.prompt,
-                        ...(node.model !== undefined ? { model: node.model } : {}),
-                        tools: node.tools,
-                      }
-                    : {
-                        type: 'llm:generate',
-                        prompt: node.prompt,
-                        messages: value,
-                        ...(node.model !== undefined ? { model: node.model } : {}),
-                        tools: node.tools,
-                      },
-                );
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-llm-tools">Tools (comma-separated)</FieldLabel>
+            <FieldLabel htmlFor="graph-llm-tools">Tools</FieldLabel>
             <GraphInput
               id="graph-llm-tools"
               value={(node.tools ?? []).join(', ')}
-              placeholder="empty = no tools"
+              placeholder="empty = all tools"
               onChange={(event) => {
                 const tools = event.target.value
                   .split(',')
                   .map((part) => part.trim())
                   .filter((part) => part.length > 0);
-                onChange({
-                  type: 'llm:generate',
-                  prompt: node.prompt,
-                  ...(node.messages !== undefined ? { messages: node.messages } : {}),
-                  ...(node.model !== undefined ? { model: node.model } : {}),
-                  ...(tools.length > 0 ? { tools } : {}),
-                });
+                const { tools: current, ...rest } = node;
+                onChange(tools.length > 0 ? { ...node, tools } : rest);
               }}
             />
+            <FieldDescription className="text-[10px] leading-snug">
+              {fieldHelp('llm:generate', 'tools')}
+            </FieldDescription>
           </Field>
           <NodeModelFields
             nodeId={id}
@@ -148,7 +178,7 @@ function NodeTypeFields({
     case 'control:route':
       return (
         <>
-          <RouteNodeFields node={node} onChange={onChange} />
+          <RouteNodeFields node={node} onChange={onChange} fieldIssues={fieldIssues} />
           <NodeModelFields nodeId={id} node={node} onChange={onChange} />
         </>
       );
@@ -159,165 +189,35 @@ function NodeTypeFields({
       const batch = node;
       return (
         <>
-          <Field>
-            <FieldLabel htmlFor="graph-tool-calls">Calls (expr)</FieldLabel>
-            <GraphInput
-              id="graph-tool-calls"
-              value={batch.calls}
-              onChange={(event) =>
-                onChange({
-                  type: 'tool:call',
-                  calls: event.target.value,
-                  concurrency: batch.concurrency,
-                })
-              }
-            />
-          </Field>
+          <ExprField
+            id="graph-tool-calls"
+            label="Calls"
+            value={batch.calls}
+            help={fieldHelp('tool:call', 'calls')}
+            suggestions={ctx.suggestions('tool:call', 'calls')}
+            issues={fieldIssues('calls')}
+            onChange={(calls) =>
+              onChange({ type: 'tool:call', calls, concurrency: batch.concurrency })
+            }
+          />
           <ConcurrencyField
             value={concurrencyString(batch.concurrency)}
             onChange={(concurrency) =>
               onChange({ type: 'tool:call', calls: batch.calls, concurrency })
             }
           />
+          <FieldDescription className="text-[10px] leading-snug">
+            {fieldHelp('tool:call', 'concurrency')}
+          </FieldDescription>
         </>
       );
     }
-    case 'control:assign':
-    case 'control:spawn':
-    case 'control:handoff':
-    case 'control:goto':
-    case 'control:map':
-    case 'control:yield':
-    case 'control:wait':
-    case 'control:interrupt':
-      return <ControlNodeFields node={node} onChange={onChange} />;
     default:
-      return <JsonNodeEditor node={node} onChange={onChange} />;
-  }
-}
-type RouteNode = Extract<Node, { type: 'control:route' }>;
-const ROUTE_KEY_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
-function RouteNodeFields({ node, onChange }: { node: RouteNode; onChange: (node: Node) => void }) {
-  const routes = node.routes ?? [];
-  const withRoutes = (next: GraphRoute[]): Node => ({ ...node, routes: next });
-  return (
-    <>
-      <Field>
-        <FieldLabel htmlFor="graph-route-prompt">Instruction (template)</FieldLabel>
-        <GraphInput
-          id="graph-route-prompt"
-          value={node.prompt ?? ''}
-          placeholder="optional; {$expr} slots allowed"
-          onChange={(event) => {
-            const value = event.target.value;
-            onChange(value === '' ? { ...node, prompt: undefined } : { ...node, prompt: value });
-          }}
-        />
-      </Field>
-      <FieldGroup className="gap-1.5">
-        <FieldLabel className="text-[11px]">Routes</FieldLabel>
-        {routes.map((route, index) => (
-          <div key={index} className="flex items-center gap-1">
-            <Input
-              aria-label={`Route ${index + 1} key`}
-              value={route.key}
-              placeholder="key"
-              className={`h-7 flex-1 font-mono text-[11px] ${
-                ROUTE_KEY_RE.test(route.key) ? '' : 'border-destructive'
-              }`}
-              onChange={(event) => {
-                const next = routes.map((item, i) =>
-                  i === index ? { ...item, key: event.target.value } : item,
-                );
-                onChange(withRoutes(next));
-              }}
-            />
-            <Input
-              aria-label={`Route ${index + 1} label`}
-              value={route.label ?? ''}
-              placeholder="Label"
-              className="h-7 w-20 text-[11px]"
-              onChange={(event) => {
-                const label = event.target.value;
-                const next = routes.map((item, i) =>
-                  i === index ? { ...item, label: label === '' ? undefined : label } : item,
-                );
-                onChange(withRoutes(next));
-              }}
-            />
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-7 shrink-0"
-              aria-label={`Remove route ${route.key}`}
-              onClick={() => onChange(withRoutes(routes.filter((_, i) => i !== index)))}
-            >
-              <XIcon className="size-3.5" />
-            </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="h-6 w-fit"
-          onClick={() =>
-            onChange(withRoutes([...routes, { key: `route-${routes.length + 1}`, label: '' }]))
-          }
-        >
-          <PlusIcon /> Add route
-        </Button>
-      </FieldGroup>
-      <Field>
-        <FieldLabel htmlFor="graph-route-min-confidence">Min confidence (0–1)</FieldLabel>
-        <GraphInput
-          id="graph-route-min-confidence"
-          inputMode="decimal"
-          value={node.minConfidence !== undefined ? String(node.minConfidence) : ''}
-          placeholder="empty = accept any"
-          onChange={(event) => {
-            const raw = event.target.value.trim();
-            const parsed = raw === '' ? undefined : Number(raw);
-            onChange({
-              ...node,
-              minConfidence:
-                parsed !== undefined && Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
-                  ? parsed
-                  : undefined,
-            });
-          }}
-        />
-        <FieldDescription>
-          Calibrated threshold for decision models; chat models are accepted as-is.
-        </FieldDescription>
-      </Field>
-    </>
-  );
-}
-export function JsonNodeEditor({ node, onChange }: { node: Node; onChange: (node: Node) => void }) {
-  return (
-    <Field>
-      <FieldLabel htmlFor="graph-node-json">Node (JSON)</FieldLabel>
-      <Textarea
-        id="graph-node-json"
-        className="min-h-40 font-mono text-xs"
-        value={safeJson(node)}
-        onChange={(event) => {
-          const parsed = tryParseNode(event.target.value);
-          if (parsed !== undefined) {
-            onChange(parsed);
-          }
-        }}
-      />
-    </Field>
-  );
-}
-function safeJson(value: unknown): string {
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch {
-    return '';
+      return isControlNode(node) ? (
+        <ControlNodeFields node={node} onChange={onChange} ctx={ctx} />
+      ) : (
+        <JsonNodeEditor node={node} onChange={onChange} />
+      );
   }
 }
 function isToolCallBatch(node: Node): node is ToolCallBatch {
@@ -325,25 +225,4 @@ function isToolCallBatch(node: Node): node is ToolCallBatch {
     return false;
   }
   return 'calls' in node && typeof node.calls === 'string';
-}
-function tryParseNode(raw: string): Node | undefined {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      parsed !== null &&
-      typeof parsed === 'object' &&
-      !Array.isArray(parsed) &&
-      'type' in parsed &&
-      typeof (
-        parsed as {
-          type: unknown;
-        }
-      ).type === 'string'
-    ) {
-      return parsed as Node;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
 }

@@ -91,6 +91,10 @@ export default defineConfig(({ mode }) => {
         '@harnesys/studio-shared': path.resolve(root, '../../packages/studio-shared/types.ts'),
         'harnesys/domain': path.resolve(root, '../../packages/harnesys/domain.ts'),
         'harnesys/models': path.resolve(root, '../../packages/harnesys/models.ts'),
+        'harnesys/validate': path.resolve(
+          root,
+          '../../packages/harnesys/src/application/validate.ts',
+        ),
         harnesys: path.resolve(root, '../../packages/harnesys/index.ts'),
       },
     },

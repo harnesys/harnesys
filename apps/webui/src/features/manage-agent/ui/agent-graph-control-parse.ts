@@ -25,17 +25,6 @@ export function tryParseObject(raw: string): Record<string, unknown> | undefined
   }
   return undefined;
 }
-export function tryParseStringArray(raw: string): string[] | undefined {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
-      return parsed as string[];
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
 export function tryParseJsonSchema(raw: string): JsonSchema | undefined {
   try {
     const parsed: unknown = JSON.parse(raw);

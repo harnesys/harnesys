@@ -1,8 +1,8 @@
 import type { Node } from 'harnesys';
-import { Field, FieldLabel } from '@/shared/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import { ConcurrencyField, concurrencyString } from './agent-graph-concurrency-field';
+import { fieldHelp } from '../model/agent-graph-help';
 import {
   INTERRUPT_REASONS,
   inputAsText,
@@ -11,50 +11,44 @@ import {
   safeJson,
   tryParseJsonSchema,
   tryParseObject,
-  tryParseStringArray,
 } from './agent-graph-control-parse';
-import { GraphInput } from './agent-graph-input';
+import { ExprField } from './agent-graph-expr-field';
+import type { GraphFieldContext } from './agent-graph-field-context';
+import { MapNodeFields } from './agent-graph-map-fields';
 import { SpawnNodeFields } from './agent-graph-spawn-fields';
+import { WaitNodeFields } from './agent-graph-wait-fields';
 
 type ControlNode = Extract<
   Node,
-  | {
-      type: 'control:assign';
-    }
-  | {
-      type: 'control:spawn';
-    }
-  | {
-      type: 'control:handoff';
-    }
-  | {
-      type: 'control:goto';
-    }
-  | {
-      type: 'control:map';
-    }
-  | {
-      type: 'control:yield';
-    }
-  | {
-      type: 'control:wait';
-    }
-  | {
-      type: 'control:interrupt';
-    }
+  | { type: 'control:assign' }
+  | { type: 'control:spawn' }
+  | { type: 'control:handoff' }
+  | { type: 'control:goto' }
+  | { type: 'control:map' }
+  | { type: 'control:yield' }
+  | { type: 'control:wait' }
+  | { type: 'control:interrupt' }
 >;
+export function isControlNode(node: Node): node is ControlNode {
+  return node.type.startsWith('control:') && node.type !== 'control:route';
+}
 export function ControlNodeFields({
   node,
   onChange,
+  ctx,
 }: {
   node: ControlNode;
   onChange: (node: Node) => void;
+  ctx: GraphFieldContext;
 }) {
   switch (node.type) {
     case 'control:assign':
       return (
         <Field>
-          <FieldLabel htmlFor="graph-assign-patch">Patch (JSON)</FieldLabel>
+          <FieldLabel htmlFor="graph-assign-patch">Patch</FieldLabel>
+          <FieldDescription className="text-[10px] leading-snug">
+            {fieldHelp('control:assign', 'patch')}
+          </FieldDescription>
           <Textarea
             id="graph-assign-patch"
             className="min-h-24 font-mono text-xs"
@@ -69,297 +63,80 @@ export function ControlNodeFields({
         </Field>
       );
     case 'control:spawn':
-      return <SpawnNodeFields node={node} onChange={onChange} />;
+      return <SpawnNodeFields node={node} onChange={onChange} ctx={ctx} />;
+    case 'control:map':
+      return <MapNodeFields node={node} onChange={onChange} ctx={ctx} />;
+    case 'control:wait':
+      return <WaitNodeFields node={node} onChange={onChange} ctx={ctx} />;
     case 'control:handoff':
       return (
         <>
+          <ExprField
+            id="graph-handoff-agent"
+            label="Agent id"
+            value={typeof node.agentId === 'string' ? node.agentId : String(node.agentId)}
+            help={fieldHelp('control:handoff', 'agentId')}
+            suggestions={ctx.suggestions('control:handoff', 'agentId')}
+            onChange={(agentId) =>
+              onChange({ type: 'control:handoff', agentId, input: node.input })
+            }
+          />
           <Field>
-            <FieldLabel htmlFor="graph-handoff-agent">Agent id</FieldLabel>
-            <GraphInput
-              id="graph-handoff-agent"
-              value={typeof node.agentId === 'string' ? node.agentId : String(node.agentId)}
-              onChange={(event) =>
-                onChange({
-                  type: 'control:handoff',
-                  agentId: event.target.value,
-                  input: node.input,
-                })
-              }
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-handoff-input">Input (expr or JSON)</FieldLabel>
+            <FieldLabel htmlFor="graph-handoff-input">Input</FieldLabel>
+            <FieldDescription className="text-[10px] leading-snug">
+              {fieldHelp('control:handoff', 'input')}
+            </FieldDescription>
             <Textarea
               id="graph-handoff-input"
               className="min-h-20 font-mono text-xs"
               value={inputAsText(node.input)}
-              onChange={(event) => {
+              onChange={(event) =>
                 onChange({
                   type: 'control:handoff',
                   agentId: node.agentId,
                   input: parseInputField(event.target.value),
-                });
-              }}
+                })
+              }
             />
           </Field>
         </>
       );
     case 'control:goto':
       return (
-        <Field>
-          <FieldLabel htmlFor="graph-goto-target">Target (expr)</FieldLabel>
-          <GraphInput
-            id="graph-goto-target"
-            value={typeof node.target === 'string' ? node.target : String(node.target)}
-            onChange={(event) => onChange({ type: 'control:goto', target: event.target.value })}
-          />
-        </Field>
-      );
-    case 'control:map':
-      return (
-        <>
-          <Field>
-            <FieldLabel htmlFor="graph-map-items">Items (expr)</FieldLabel>
-            <GraphInput
-              id="graph-map-items"
-              value={node.items}
-              onChange={(event) =>
-                onChange({
-                  ...node,
-                  type: 'control:map',
-                  items: event.target.value,
-                })
-              }
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-map-enter">Enter (node id)</FieldLabel>
-            <GraphInput
-              id="graph-map-enter"
-              value={node.enter}
-              onChange={(event) =>
-                onChange({
-                  ...node,
-                  type: 'control:map',
-                  enter: event.target.value,
-                })
-              }
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-map-body">Body (JSON string[])</FieldLabel>
-            <Textarea
-              id="graph-map-body"
-              className="min-h-20 font-mono text-xs"
-              value={safeJson(node.body)}
-              onChange={(event) => {
-                const parsed = tryParseStringArray(event.target.value);
-                if (parsed !== undefined) {
-                  onChange({ ...node, type: 'control:map', body: parsed });
-                }
-              }}
-            />
-          </Field>
-          <ConcurrencyField
-            value={concurrencyString(node.concurrency)}
-            onChange={(concurrency) => onChange({ ...node, type: 'control:map', concurrency })}
-          />
-          <Field>
-            <FieldLabel htmlFor="graph-map-instruction">
-              Instruction (template, $item/$index, optional)
-            </FieldLabel>
-            <Textarea
-              id="graph-map-instruction"
-              className="min-h-20 font-mono text-xs"
-              value={node.instruction ?? ''}
-              onChange={(event) => {
-                const raw = event.target.value;
-                if (!raw.trim()) {
-                  const { instruction: _i, ...rest } = node;
-                  onChange({ ...rest, type: 'control:map' });
-                  return;
-                }
-                onChange({ ...node, type: 'control:map', instruction: raw });
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-map-maxtokens">Max tokens per item (optional)</FieldLabel>
-            <GraphInput
-              id="graph-map-maxtokens"
-              value={node.maxTokensPerItem !== undefined ? String(node.maxTokensPerItem) : ''}
-              onChange={(event) => {
-                const raw = event.target.value.trim();
-                if (!raw) {
-                  const { maxTokensPerItem: _m, ...rest } = node;
-                  onChange({ ...rest, type: 'control:map' });
-                  return;
-                }
-                const n = Number(raw);
-                if (Number.isInteger(n) && n >= 1) {
-                  onChange({ ...node, type: 'control:map', maxTokensPerItem: n });
-                }
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-map-timeout">Timeout ms (optional)</FieldLabel>
-            <GraphInput
-              id="graph-map-timeout"
-              value={node.timeoutMs !== undefined ? String(node.timeoutMs) : ''}
-              onChange={(event) => {
-                const raw = event.target.value.trim();
-                if (!raw) {
-                  const { timeoutMs: _t, onTimeout: _o, ...rest } = node;
-                  onChange({ ...rest, type: 'control:map' });
-                  return;
-                }
-                const n = Number(raw);
-                if (Number.isFinite(n) && n > 0) {
-                  onChange({ ...node, type: 'control:map', timeoutMs: n });
-                }
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-map-ontimeout">On timeout</FieldLabel>
-            <Select
-              value={node.onTimeout ?? 'fail'}
-              onValueChange={(value) => {
-                if (value !== 'fail' && value !== 'partial') {
-                  return;
-                }
-                onChange({ ...node, type: 'control:map', onTimeout: value });
-              }}
-            >
-              <SelectTrigger id="graph-map-ontimeout" className="w-full" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="fail">fail</SelectItem>
-                <SelectItem value="partial">partial</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-        </>
+        <ExprField
+          id="graph-goto-target"
+          label="Target"
+          value={typeof node.target === 'string' ? node.target : String(node.target)}
+          placeholder="node id"
+          help={fieldHelp('control:goto', 'target')}
+          suggestions={ctx.suggestions('control:goto', 'target')}
+          onChange={(target) => onChange({ type: 'control:goto', target })}
+        />
       );
     case 'control:yield':
       return (
-        <Field>
-          <FieldLabel htmlFor="graph-yield-value">Value (expr, optional)</FieldLabel>
-          <GraphInput
-            id="graph-yield-value"
-            value={typeof node.value === 'string' ? node.value : ''}
-            onChange={(event) => {
-              const v = event.target.value.trim();
-              if (!v) {
-                onChange({ type: 'control:yield' });
-                return;
-              }
-              onChange({ type: 'control:yield', value: event.target.value });
-            }}
-          />
-        </Field>
-      );
-    case 'control:wait':
-      return (
-        <>
-          <Field>
-            <FieldLabel htmlFor="graph-wait-delay">Delay ms (sleep)</FieldLabel>
-            <GraphInput
-              id="graph-wait-delay"
-              value={node.delayMs !== undefined ? String(node.delayMs) : ''}
-              onChange={(event) => {
-                const raw = event.target.value.trim();
-                if (!raw) {
-                  const { delayMs: _d, ...rest } = node;
-                  onChange({ ...rest, type: 'control:wait' });
-                  return;
-                }
-                const n = Number(raw);
-                if (Number.isFinite(n) && n >= 1) {
-                  const { untilMs: _u, timeoutMs: _t, onTimeout: _o, awaitKey: _a, ...rest } = node;
-                  onChange({ ...rest, type: 'control:wait', delayMs: n });
-                }
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-wait-until">Until ms (expr, sleep)</FieldLabel>
-            <GraphInput
-              id="graph-wait-until"
-              value={typeof node.untilMs === 'string' ? node.untilMs : ''}
-              onChange={(event) => {
-                const v = event.target.value.trim();
-                if (!v) {
-                  const { untilMs: _u, ...rest } = node;
-                  onChange({ ...rest, type: 'control:wait' });
-                  return;
-                }
-                const { delayMs: _d, timeoutMs: _t, onTimeout: _o, awaitKey: _a, ...rest } = node;
-                onChange({ ...rest, type: 'control:wait', untilMs: event.target.value });
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-wait-await">Await key (expr)</FieldLabel>
-            <GraphInput
-              id="graph-wait-await"
-              value={typeof node.awaitKey === 'string' ? node.awaitKey : ''}
-              onChange={(event) => {
-                const v = event.target.value.trim();
-                if (!v) {
-                  const { awaitKey: _a, ...rest } = node;
-                  onChange({ ...rest, type: 'control:wait' });
-                  return;
-                }
-                const { delayMs: _d, untilMs: _u, ...rest } = node;
-                onChange({ ...rest, type: 'control:wait', awaitKey: event.target.value });
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-wait-timeout">Gate timeout ms</FieldLabel>
-            <GraphInput
-              id="graph-wait-timeout"
-              value={node.timeoutMs !== undefined ? String(node.timeoutMs) : ''}
-              onChange={(event) => {
-                const raw = event.target.value.trim();
-                if (!raw) {
-                  const { timeoutMs: _t, onTimeout: _o, ...rest } = node;
-                  onChange({ ...rest, type: 'control:wait' });
-                  return;
-                }
-                const n = Number(raw);
-                if (Number.isFinite(n) && n >= 1) {
-                  const { delayMs: _d, untilMs: _u, ...rest } = node;
-                  onChange({ ...rest, type: 'control:wait', timeoutMs: n });
-                }
-              }}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="graph-wait-schema">Resume schema (JSON, gate)</FieldLabel>
-            <Textarea
-              id="graph-wait-schema"
-              className="min-h-20 font-mono text-xs"
-              value={safeJson(node.resumeSchema ?? { type: 'object' })}
-              onChange={(event) => {
-                const parsed = tryParseJsonSchema(event.target.value);
-                if (parsed !== undefined) {
-                  const { delayMs: _d, untilMs: _u, ...rest } = node;
-                  onChange({ ...rest, type: 'control:wait', resumeSchema: parsed });
-                }
-              }}
-            />
-          </Field>
-        </>
+        <ExprField
+          id="graph-yield-value"
+          label="Value"
+          value={typeof node.value === 'string' ? node.value : ''}
+          placeholder="optional"
+          help={fieldHelp('control:yield', 'value')}
+          suggestions={ctx.suggestions('control:yield', 'value')}
+          onChange={(value) =>
+            value.trim()
+              ? onChange({ type: 'control:yield', value })
+              : onChange({ type: 'control:yield' })
+          }
+        />
       );
     case 'control:interrupt':
       return (
         <>
           <Field>
             <FieldLabel htmlFor="graph-interrupt-reason">Reason</FieldLabel>
+            <FieldDescription className="text-[10px] leading-snug">
+              {fieldHelp('control:interrupt', 'reason')}
+            </FieldDescription>
             <Select
               value={node.reason}
               onValueChange={(value) => {
@@ -386,7 +163,10 @@ export function ControlNodeFields({
             </Select>
           </Field>
           <Field>
-            <FieldLabel htmlFor="graph-interrupt-schema">Resume schema (JSON)</FieldLabel>
+            <FieldLabel htmlFor="graph-interrupt-schema">Resume schema</FieldLabel>
+            <FieldDescription className="text-[10px] leading-snug">
+              {fieldHelp('control:interrupt', 'resumeSchema')}
+            </FieldDescription>
             <Textarea
               id="graph-interrupt-schema"
               className="min-h-24 font-mono text-xs"

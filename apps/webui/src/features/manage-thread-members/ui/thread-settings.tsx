@@ -17,13 +17,15 @@ import { getActiveOrgId } from '@/shared/api/active-org';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { Button } from '@/shared/ui/button';
+import { ColorPicker, HEX_COLOR_PALETTE } from '@/shared/ui/color-picker';
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from '@/shared/ui/field';
+import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
 import { InputGroupButton } from '@/shared/ui/input-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { Switch } from '@/shared/ui/switch';
-import { ThreadColorPicker, ThreadIconPicker } from '@/shared/ui/thread-appearance-picker';
 import { toast } from '@/shared/ui/toast';
+import { THREAD_ICON_SUGGESTIONS } from '../model/thread-icons';
 import { mutateThread } from '../model/thread-members-mutation';
 import { DownloadThreadDiagnostics } from './download-thread-diagnostics';
 import { ThreadContextFiles } from './thread-context-files';
@@ -212,14 +214,23 @@ function AppearanceField({ thread }: { thread: Thread }) {
       <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
         Appearance
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <ThreadIconPicker
+      <div className="space-y-2">
+        <IconPicker
           value={thread.icon ?? null}
           onChange={(icon) => void mutateThread(() => updateThreadMeta(thread.id, { icon }))}
+          suggestions={THREAD_ICON_SUGGESTIONS}
+          allowNone
+          ariaLabel="Channel icon"
+          testIdPrefix="thread-icon"
         />
-        <ThreadColorPicker
+        <ColorPicker
+          size="sm"
+          items={HEX_COLOR_PALETTE}
+          allowDefault
+          allowCustom
           value={thread.color ?? null}
           onChange={(color) => void mutateThread(() => updateThreadMeta(thread.id, { color }))}
+          testIdPrefix="thread-color"
         />
       </div>
     </section>

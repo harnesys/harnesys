@@ -9,7 +9,7 @@ import {
   type UiTheme,
 } from '@/shared/lib/appearance';
 import { cn } from '@/shared/lib/utils';
-import { ColorSwatches, type ColorSwatchItem } from '@/shared/ui/color-swatches';
+import { ColorPicker, type ColorPickerItem } from '@/shared/ui/color-picker';
 import { SettingsField, SettingsOptionGrid, SettingsSection } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -26,7 +26,7 @@ const THEME_CHOICES: {
   { value: 'system', label: 'System', icon: LaptopIcon },
 ];
 
-const ACCENT_SWATCH_ITEMS: ColorSwatchItem[] = UI_ACCENTS.map((id) => ({
+const ACCENT_SWATCH_ITEMS: ColorPickerItem[] = UI_ACCENTS.map((id) => ({
   value: id,
   label: UI_ACCENT_SWATCHES[id].label,
   color: UI_ACCENT_SWATCHES[id].swatch,
@@ -94,7 +94,7 @@ export function AppearancePane() {
           description="Highlight color for live state, focus rings, and charts."
           testId="accent-select"
         >
-          <ColorSwatches
+          <ColorPicker
             value={accent}
             testIdPrefix="accent"
             items={ACCENT_SWATCH_ITEMS}

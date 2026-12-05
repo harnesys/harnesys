@@ -9,29 +9,20 @@ import {
   ReactFlow,
   useReactFlow,
 } from '@xyflow/react';
-import { Maximize2Icon, MinusIcon, PlusIcon } from 'lucide-react';
 import { useCallback } from 'react';
-import { Button } from '@/shared/ui/button';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
-import type {
-  AgentGraphFlowEdge,
-  AgentGraphFlowNode,
-  GraphRankdir,
-} from '../model/agent-graph-document';
+import type { AgentGraphFlowEdge, AgentGraphFlowNode } from '../model/agent-graph-document';
 import { ROUTE_DEFAULT_HANDLE } from '../model/agent-graph-document';
-import { layoutGraph } from '../model/agent-graph-layout';
+import { AgentGraphEdge } from './agent-graph-edge';
 import { AgentGraphNode } from './agent-graph-node';
 import { AGENT_GRAPH_DND_TYPE } from './agent-graph-palette';
 
 const NODE_TYPES = { 'agent-graph-node': AgentGraphNode };
-const DEFAULT_EDGE_OPTIONS = { type: 'default' as const };
+const EDGE_TYPES = { default: AgentGraphEdge };
 export interface AgentGraphCanvasProps {
   nodes: AgentGraphFlowNode[];
   edges: AgentGraphFlowEdge[];
-  rankdir: GraphRankdir;
   onNodesChange: (nodes: AgentGraphFlowNode[]) => void;
   onEdgesChange: (edges: AgentGraphFlowEdge[]) => void;
-  onRankdirChange: (rankdir: GraphRankdir) => void;
   onDropType: (
     type: string,
     position: {
@@ -44,14 +35,12 @@ export interface AgentGraphCanvasProps {
 export function AgentGraphCanvas({
   nodes,
   edges,
-  rankdir,
   onNodesChange,
   onEdgesChange,
-  onRankdirChange,
   onDropType,
   onSelectionChange,
 }: AgentGraphCanvasProps) {
-  const { screenToFlowPosition, fitView, zoomIn, zoomOut } = useReactFlow();
+  const { screenToFlowPosition } = useReactFlow();
   const handleNodesChange = useCallback(
     (changes: NodeChange<AgentGraphFlowNode>[]) => {
       onNodesChange(applyNodeChanges(changes, nodes));
@@ -116,99 +105,14 @@ export function AgentGraphCanvas({
     },
     [edges, isValidConnection, nodes, onEdgesChange],
   );
-  const runAutoLayout = useCallback(() => {
-    const positions = layoutGraph(
-      nodes.map((node) => ({ id: node.id })),
-      edges.map((edge) => ({ source: edge.source, target: edge.target })),
-      rankdir,
-    );
-    onNodesChange(
-      nodes.map((node) => ({
-        ...node,
-        position: positions[node.id] ?? node.position,
-        data: { ...node.data, rankdir },
-      })),
-    );
-    requestAnimationFrame(() => {
-      void fitView({ padding: 0.2, duration: 200 });
-    });
-  }, [edges, fitView, nodes, onNodesChange, rankdir]);
-  const setRankdir = useCallback(
-    (next: GraphRankdir) => {
-      onRankdirChange(next);
-      onNodesChange(
-        nodes.map((node) => ({
-          ...node,
-          data: { ...node.data, rankdir: next },
-        })),
-      );
-    },
-    [nodes, onNodesChange, onRankdirChange],
-  );
   return (
     <div className="agent-graph-flow absolute inset-0 min-h-0 min-w-0">
-      <div className="pointer-events-auto absolute right-2 bottom-2 z-20 flex items-center gap-1.5">
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="h-6"
-          onClick={() => {
-            void zoomOut({ duration: 200 });
-          }}
-        >
-          <MinusIcon />
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="h-6"
-          onClick={() => {
-            void zoomIn({ duration: 200 });
-          }}
-        >
-          <PlusIcon />
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="h-6"
-          onClick={() => {
-            void fitView({ padding: 0.2, duration: 200 });
-          }}
-        >
-          <Maximize2Icon />
-        </Button>
-        <Button type="button" size="xs" variant="outline" className="h-6" onClick={runAutoLayout}>
-          Auto
-        </Button>
-        <ToggleGroup
-          variant="segment"
-          size="sm"
-          value={[rankdir]}
-          onValueChange={(value) => {
-            const next = value[0];
-            if (next === 'TB' || next === 'LR') {
-              setRankdir(next);
-            }
-          }}
-        >
-          <ToggleGroupItem value="TB" className="h-6 min-h-6 min-w-6 px-2 text-[11px]">
-            TB
-          </ToggleGroupItem>
-          <ToggleGroupItem value="LR" className="h-6 min-h-6 min-w-6 px-2 text-[11px]">
-            LR
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
       <ReactFlow
         className="h-full w-full bg-background"
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
-        defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
+        edgeTypes={EDGE_TYPES}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
         onConnect={onConnect}

@@ -13,6 +13,7 @@
     "./plugins-catalog": "./plugins-catalog.ts",
     "./lsp": "./lsp.ts",
     "./skills": "./skills.ts",
+    "./validate": "./src/application/validate.ts",
     "./adapters/node": "./src/adapters/node/index.ts",
     "./file-access": "./src/adapters/actions/file-access.ts"
   },

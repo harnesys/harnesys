@@ -1,39 +1,11 @@
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
-import { ArrowLeftIcon, CheckIcon, XIcon } from 'lucide-react';
+import { ArrowLeftIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { ColorPicker, HEX_COLOR_PALETTE } from '@/shared/ui/color-picker';
 import { Input } from '@/shared/ui/input';
-import { DEFAULT_LABEL_COLOR, LABEL_COLORS } from '@/shared/ui/label-colors';
+import { DEFAULT_LABEL_COLOR } from '@/shared/ui/label-colors';
 import { createIssueLabelAction, renameIssueLabelAction } from '../../model/issue-detail-actions';
-
-function LabelColorPicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (color: string) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {LABEL_COLORS.map((hex) => (
-        <button
-          key={hex}
-          type="button"
-          aria-label={`Color ${hex}`}
-          onClick={() => onChange(hex)}
-          className={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded-full border transition-transform hover:scale-105',
-            value === hex && 'ring-2 ring-ring/60',
-          )}
-          style={{ backgroundColor: hex }}
-        >
-          {value === hex ? <CheckIcon className="size-2.5 text-white" /> : null}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function LabelForm({
   orgId,
@@ -108,7 +80,18 @@ export function LabelForm({
       </div>
       <div className="space-y-1.5">
         <span className="font-medium text-[10px] text-muted-foreground">Color</span>
-        <LabelColorPicker value={color} onChange={setColor} />
+        <ColorPicker
+          size="sm"
+          value={color}
+          items={HEX_COLOR_PALETTE}
+          allowCustom
+          onChange={(next) => {
+            if (next) {
+              setColor(next);
+            }
+          }}
+          testIdPrefix="label-color"
+        />
       </div>
       <Button
         type="button"

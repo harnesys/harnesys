@@ -14,6 +14,7 @@ import {
   updateIssueStatusRecord,
 } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Switch } from '@/shared/ui/switch';
@@ -171,12 +172,18 @@ export function BoardStatusesEditor({
           className="flex items-center gap-1.5 rounded-md border px-2 py-1.5"
           data-testid={`board-status-row-${status.key}`}
         >
-          <input
-            type="color"
-            value={status.color ?? '#94a3b8'}
-            onChange={(event) => patch(status, { color: event.target.value })}
-            className="size-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
-            aria-label={`${status.label} color`}
+          <ColorPicker
+            variant="popover"
+            size="sm"
+            value={status.color ?? null}
+            allowCustom
+            ariaLabel={`${status.label} color`}
+            onChange={(color) => {
+              if (color) {
+                patch(status, { color });
+              }
+            }}
+            testIdPrefix={`board-status-color-${status.key}`}
           />
           <Input
             defaultValue={status.label}

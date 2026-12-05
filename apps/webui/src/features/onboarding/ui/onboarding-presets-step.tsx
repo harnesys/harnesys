@@ -7,6 +7,7 @@ import { agentColorTintClass } from '@/entities/agent';
 import { createAgentFromPreset } from '@/features/manage-agent';
 import { presetCapabilityNames } from '@/features/preset-marketplace';
 import { listPresetDetails } from '@/shared/api';
+import { entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/toast';
@@ -159,7 +160,10 @@ function AgentPresetCard({
       } ${isPicked ? 'border-foreground/40 bg-accent/50 ring-2 ring-live' : 'border-border'}`}
       onClick={onPick}
     >
-      <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${color}`}>
+      <span
+        className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${color}`}
+        style={entityColorTintStyle(detail.body.color ?? null)}
+      >
         <BotIcon className="size-5" />
       </span>
       <span className="min-w-0 flex-1">

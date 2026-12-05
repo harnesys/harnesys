@@ -1,3 +1,4 @@
+import { entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import type { Agent } from '../model/agent';
 import { agentColorTintClass } from '../model/agent-colors';
@@ -29,6 +30,7 @@ export function AgentAvatar({ initials, color, title, size = 'sm', className }: 
         agentColorTintClass(color),
         className,
       )}
+      style={entityColorTintStyle(color)}
     >
       {initials.slice(0, 2)}
     </span>

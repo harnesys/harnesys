@@ -1,6 +1,29 @@
-import { HashIcon, PuzzleIcon } from 'lucide-react';
-import { DynamicIcon, type IconName } from 'lucide-react/dynamic';
+import { HashIcon, type LucideIcon, type LucideProps, PuzzleIcon } from 'lucide-react';
+import { DynamicIcon, dynamicIconImports, type IconName, iconNames } from 'lucide-react/dynamic';
+import { type ComponentType, forwardRef } from 'react';
 import { cn } from '@/shared/lib/utils';
+
+export type IconComponent = ComponentType<{ className?: string }>;
+
+export const LUCIDE_ICON_NAMES: readonly string[] = iconNames;
+
+export function isLucideIconName(name: string): name is IconName {
+  return Object.hasOwn(dynamicIconImports, name);
+}
+
+const DYNAMIC_ICONS: Record<string, LucideIcon> = Object.fromEntries(
+  iconNames.map((name) => [name, dynamicIcon(name)]),
+);
+
+function dynamicIcon(name: IconName): LucideIcon {
+  return forwardRef<SVGSVGElement, LucideProps>((props, ref) => (
+    <DynamicIcon {...props} name={name} ref={ref} />
+  ));
+}
+
+export function lucideIcon(name: string, Fallback: LucideIcon): IconComponent {
+  return DYNAMIC_ICONS[name] ?? Fallback;
+}
 
 /**
  * Renders an icon reference coming from the API: either a lucide icon name
@@ -19,13 +42,8 @@ export function IconRef({ icon, className }: { icon: string; className?: string 
       />
     );
   }
-  return (
-    <DynamicIcon
-      name={icon as IconName}
-      className={className}
-      fallback={() => <PuzzleIcon className={className} />}
-    />
-  );
+  const Icon = lucideIcon(icon, PuzzleIcon);
+  return <Icon className={className} />;
 }
 
 export function ChannelIcon({

@@ -37,14 +37,21 @@ const KIND_ICONS: Record<InboxItemKind, typeof InboxIcon> = {
   approval: ShieldCheckIcon,
 };
 
-const NEUTRAL_TONE = {
+interface InboxTone {
+  strip: string;
+  icon: string;
+  chip: string;
+  label: string;
+}
+
+const NEUTRAL_TONE: InboxTone = {
   strip: 'border-l-muted-foreground/50',
   icon: 'bg-muted text-foreground',
   chip: 'bg-muted',
   label: 'text-muted-foreground',
-} as const;
+};
 
-const KIND_TONE: Record<InboxItemKind, typeof NEUTRAL_TONE> = {
+const KIND_TONE: Record<InboxItemKind, InboxTone> = {
   system: NEUTRAL_TONE,
   structure: NEUTRAL_TONE,
   agent: {

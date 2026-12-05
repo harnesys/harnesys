@@ -305,6 +305,7 @@ describe('0045_assignments migration', () => {
         { version: '0050_queue_mentions' },
         { version: '0051_agent_ownership' },
         { version: '0052_graph_models' },
+        { version: '0053_thread_issue_titles' },
       ]);
 
       const backupsAfterFirst = backups();

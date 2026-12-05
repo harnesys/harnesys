@@ -21,14 +21,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/shared/ui/alert-dialog';
+import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { toast } from '@/shared/ui/toast';
+import { DASHBOARD_ICON_SUGGESTIONS } from '../../model/icon-options';
 import type { WidgetDraft } from '../../model/inspector-store';
 import { useDashboardInspectorStore } from '../../model/inspector-store';
 import { sameWidgetDoc } from '../../model/widget-form';
 import { ApproveWidgetDialog } from '../approve-widget-dialog';
-import { IconPicker } from '../icon-picker';
 import { WidgetJsonEditorDialog } from '../widget-json-editor-dialog';
 import { SourcesEditor } from './inspector-sources';
 import { StateEditor } from './inspector-state';
@@ -203,6 +204,7 @@ function WidgetConstructor({
             <IconPicker
               value={doc.icon ?? null}
               onChange={(icon) => edit({ ...doc, icon: icon ?? undefined })}
+              suggestions={DASHBOARD_ICON_SUGGESTIONS}
               testIdPrefix="inspector-widget-icon"
               allowNone
             />

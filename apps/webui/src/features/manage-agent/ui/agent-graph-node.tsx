@@ -4,6 +4,7 @@ import { memo } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { specByType } from '../model/agent-graph-catalog';
 import { type AgentGraphFlowNode, ROUTE_DEFAULT_HANDLE } from '../model/agent-graph-document';
+import { issueTitle } from '../model/agent-graph-selection';
 import { graphTypeIcon, graphTypeTint } from './agent-graph-appearance';
 
 interface RouteRow {
@@ -38,7 +39,10 @@ function AgentGraphNodeInner({ id, data, selected }: NodeProps<AgentGraphFlowNod
       className={cn(
         'flex min-w-[148px] max-w-[176px] flex-col rounded-md border border-border bg-popover shadow-sm',
         selected && 'ring-1 ring-sidebar-ring',
+        data.issue === 'error' && 'border-destructive/70',
+        data.issue === 'warning' && 'border-amber-400/70',
       )}
+      title={issueTitle(data.issue)}
     >
       <div className="flex items-center gap-2 px-1.5 py-1">
         {showTarget ? (
@@ -60,7 +64,10 @@ function AgentGraphNodeInner({ id, data, selected }: NodeProps<AgentGraphFlowNod
           <p className="truncate font-medium text-[12px] leading-4">
             {id}
             {isPrimary ? (
-              <span className="ml-1 rounded bg-primary/15 px-1 align-middle font-medium text-[8px] text-primary uppercase">
+              <span
+                className="ml-1 rounded bg-primary/15 px-1 align-middle font-medium text-[8px] text-primary uppercase"
+                title="Default node: its model is the agent default for the chat composer"
+              >
                 Default
               </span>
             ) : null}
@@ -74,6 +81,14 @@ function AgentGraphNodeInner({ id, data, selected }: NodeProps<AgentGraphFlowNod
             type="source"
             position={sourcePosition}
             className={cn('!size-1.5 !border-0', tint.handle)}
+          />
+        ) : null}
+        {data.issue ? (
+          <span
+            className={cn(
+              'mr-1 size-1.5 shrink-0 rounded-full',
+              data.issue === 'error' ? 'bg-destructive' : 'bg-amber-400',
+            )}
           />
         ) : null}
       </div>

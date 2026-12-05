@@ -65,7 +65,7 @@ export function entityColorTintClass(color: string | null): string {
   }
   return ENTITY_COLOR_TINT_CLASSES[color] ?? NEUTRAL_TINT_CLASS;
 }
-export function isCustomColor(color: string | null): boolean {
+export function isCustomColor(color: string | null): color is string {
   return color?.startsWith('#') === true;
 }
 export function entityColorTintStyle(color: string | null): CSSProperties {
@@ -76,4 +76,7 @@ export function entityColorTintStyle(color: string | null): CSSProperties {
     backgroundColor: `color-mix(in oklab, ${color} 15%, transparent)`,
     color,
   };
+}
+export function entityColorDotStyle(color: string | null): CSSProperties {
+  return isCustomColor(color) ? { backgroundColor: color } : {};
 }

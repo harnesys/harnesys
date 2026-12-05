@@ -16,6 +16,7 @@ import { useThreadEvents } from '@/features/desk';
 import type { IdeTab } from '@/features/ide';
 import { useOpenSpawnTab } from '@/features/ide';
 import { cancelRun, getRunSubtree } from '@/shared/api';
+import { entityColorDotStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import {
@@ -81,6 +82,7 @@ function SpawnFallbackPanel({
           <span
             aria-hidden
             className={cn('size-2 shrink-0 rounded-full', agentColorClass(agentColor))}
+            style={entityColorDotStyle(agentColor)}
           />
           <span className="truncate font-medium text-[12px]" title={agentId}>
             {agentName ?? agentFallbackName(agentId)}
@@ -270,6 +272,7 @@ export function SpawnView({
                   'size-2 shrink-0 rounded-full',
                   agentColorClass(agent?.color ?? null),
                 )}
+                style={entityColorDotStyle(agent?.color ?? null)}
               />
               {agent?.name ?? agentFallbackName(spawn.agentId)}
             </span>

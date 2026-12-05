@@ -1,5 +1,6 @@
 import type { Edge as FlowEdge, Node as FlowNode } from '@xyflow/react';
-import type { Edge, Expr, Node } from 'harnesys';
+import type { AgentModelRef, Edge, Expr, Node } from 'harnesys';
+import { edgeLabelKeys } from './agent-graph-edge-labels';
 import { layoutGraph } from './agent-graph-layout';
 export type GraphRankdir = 'TB' | 'LR';
 export interface GraphNodePosition {
@@ -9,6 +10,8 @@ export interface GraphNodePosition {
 export interface StudioGraphLayout {
   rankdir: GraphRankdir;
   positions: Record<string, GraphNodePosition>;
+  /** Manually placed edge labels, keyed by edge label key (`from>to#n`). */
+  labels?: Record<string, GraphNodePosition>;
 }
 export interface StudioGraphDocument {
   nodes: Record<string, Node>;
@@ -26,14 +29,26 @@ export interface AgentGraphFlowNodeData {
   spec: Node;
   rankdir: GraphRankdir;
   primary?: string;
+  issue?: 'error' | 'warning';
   [key: string]: unknown;
 }
+export type EdgeRoute =
+  | { kind: 'back'; side: -1 | 1 }
+  | { kind: 'parallel'; index: number; count: number };
 export interface AgentGraphFlowEdgeData {
   when?: Expr;
+  route?: EdgeRoute;
+  labelKey?: string;
+  /** Position of the label along the edge polyline, 0 = source, 1 = target. */
+  labelAt?: number;
+  /** Absolute label position set by dragging the label. */
+  label?: GraphNodePosition;
   [key: string]: unknown;
 }
 export type AgentGraphFlowNode = FlowNode<AgentGraphFlowNodeData, 'agent-graph-node'>;
-export type AgentGraphFlowEdge = FlowEdge<AgentGraphFlowEdgeData>;
+export type AgentGraphFlowEdge = FlowEdge<AgentGraphFlowEdgeData> & {
+  data: AgentGraphFlowEdgeData;
+};
 const DEFAULT_THINK: Node = {
   type: 'llm:generate',
   prompt: 'main',
@@ -94,16 +109,34 @@ export function toFlow(doc: StudioGraphDocument): {
       data: { spec, rankdir, ...(doc.primary !== undefined ? { primary: doc.primary } : {}) },
     };
   });
-  const edges: AgentGraphFlowEdge[] = doc.edges.map((edge, index) => ({
-    id: `e-${index}-${edge.from}-${edge.to}`,
-    source: edge.from,
-    target: edge.to,
-    ...(routeHandleOf(edge, doc.nodes[edge.from]?.type) !== undefined
-      ? { sourceHandle: routeHandleOf(edge, doc.nodes[edge.from]?.type) }
-      : {}),
-    data: edge.when !== undefined ? { when: edge.when } : {},
-  }));
+  const keys = edgeLabelKeys(doc.edges.map((edge) => [edge.from, edge.to]));
+  const edges: AgentGraphFlowEdge[] = doc.edges.map((edge, index) => {
+    const labelKey = keys[index];
+    const label = labelKey === undefined ? undefined : doc.layout?.labels?.[labelKey];
+    const handle = routeHandleOf(edge, doc.nodes[edge.from]?.type);
+    return {
+      id: `e-${index}-${edge.from}-${edge.to}`,
+      source: edge.from,
+      target: edge.to,
+      ...(handle !== undefined ? { sourceHandle: handle } : {}),
+      data: {
+        ...(edge.when !== undefined ? { when: edge.when } : {}),
+        ...(labelKey !== undefined ? { labelKey } : {}),
+        ...(label !== undefined ? { label } : {}),
+      },
+    };
+  });
   return { nodes, edges };
+}
+function labelsOf(edges: AgentGraphFlowEdge[]): Record<string, GraphNodePosition> {
+  const labels: Record<string, GraphNodePosition> = {};
+  for (const edge of edges) {
+    const { labelKey, label } = edge.data;
+    if (labelKey !== undefined && label !== undefined) {
+      labels[labelKey] = label;
+    }
+  }
+  return labels;
 }
 export function fromFlow(
   nodes: AgentGraphFlowNode[],
@@ -123,21 +156,39 @@ export function fromFlow(
     }
     return { from: edge.source, to: edge.target };
   });
+  const labels = labelsOf(edges);
   return {
     nodes: graphNodes,
     edges: graphEdges,
-    layout: { rankdir, positions },
+    layout: { rankdir, positions, ...(Object.keys(labels).length > 0 ? { labels } : {}) },
   };
+}
+export function withFlowEdge(
+  edges: AgentGraphFlowEdge[],
+  index: number,
+  edge: Edge,
+): AgentGraphFlowEdge[] {
+  return edges.map((item, i) =>
+    i === index
+      ? {
+          ...item,
+          source: edge.from,
+          target: edge.to,
+          data: edge.when !== undefined ? { when: edge.when } : {},
+        }
+      : item,
+  );
 }
 export function ensurePositions(doc: StudioGraphDocument): StudioGraphDocument {
   const rankdir = doc.layout?.rankdir ?? 'TB';
   const positions = doc.layout?.positions;
+  const labels = doc.layout?.labels;
   const nodeIds = Object.keys(doc.nodes);
   const hasAll = positions !== undefined && nodeIds.every((id) => positions[id] !== undefined);
   if (hasAll && positions) {
     return {
       ...doc,
-      layout: { rankdir, positions },
+      layout: { rankdir, positions, ...(labels ? { labels } : {}) },
     };
   }
   const laidOut = layoutGraph(
@@ -198,4 +249,22 @@ export function withDefaultEdges(
       data: {},
     },
   ];
+}
+export function primaryAfterNodes(
+  nodes: AgentGraphFlowNode[],
+  current: string | undefined,
+): string | undefined {
+  if (current !== undefined && nodes.some((node) => node.id === current)) {
+    return current;
+  }
+  return nodes.find((node) => node.data.spec.type === 'llm:generate')?.id;
+}
+export function withDefaultModel(node: Node, ref: AgentModelRef | undefined): Node {
+  if (ref === undefined) {
+    return node;
+  }
+  if (node.type !== 'llm:generate' && node.type !== 'control:route') {
+    return node;
+  }
+  return { ...node, model: ref };
 }

@@ -5,16 +5,16 @@ import {
   useDeleteDashboard,
   useUpdateDashboard,
 } from '@/features/dashboards/dashboards-queries';
-import { DEFAULT_ICON } from '@/features/dashboards/model/icon-options';
+import { DASHBOARD_ICON_SUGGESTIONS, DEFAULT_ICON } from '@/features/dashboards/model/icon-options';
 import { useOrgId } from '@/shared/config/location';
 import { alert, type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
-import { ColorSwatches } from '@/shared/ui/color-swatches';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
 import { toast } from '@/shared/ui/toast';
-import { IconPicker } from './icon-picker';
 
 export type DashboardSettingsResult =
   | { action: 'created'; dashboardId: string }
@@ -127,9 +127,12 @@ export function DashboardSettingsDialog({
           </Field>
           <Field>
             <FieldLabel>Color</FieldLabel>
-            <ColorSwatches
+            <ColorPicker
+              size="lg"
               value={color}
               onChange={setColor}
+              allowDefault
+              allowCustom
               testIdPrefix="dashboard-settings-color"
             />
           </Field>
@@ -138,6 +141,7 @@ export function DashboardSettingsDialog({
             <IconPicker
               value={icon}
               onChange={(name) => setIcon(name ?? DEFAULT_ICON)}
+              suggestions={DASHBOARD_ICON_SUGGESTIONS}
               color={color}
               testIdPrefix="dashboard-settings-icon"
             />

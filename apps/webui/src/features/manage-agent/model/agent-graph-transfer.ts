@@ -19,6 +19,7 @@ const GraphFileSchema = z.object({
     .object({
       rankdir: z.enum(['TB', 'LR']),
       positions: z.record(z.string(), z.object({ x: z.number(), y: z.number() })),
+      labels: z.record(z.string(), z.object({ x: z.number(), y: z.number() })).optional(),
     })
     .optional(),
   primary: z.string().optional(),

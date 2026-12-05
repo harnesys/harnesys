@@ -8,6 +8,7 @@ import {
 } from '@/shared/lib/git-status-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { SettingsSection } from '@/shared/ui/settings-kit';
 
 export function GitStatusColorsSection() {
@@ -54,15 +55,7 @@ function GitStatusColorRow({ row }: { row: GitStatusSettingsRow }) {
   const setColor = useGitStatusColors((state) => state.setColor);
   const value = colors[row.status];
   return (
-    <label className="group/row flex min-w-0 cursor-pointer items-center gap-4 border-border/60 border-b py-2 last:border-b-0">
-      <input
-        type="color"
-        value={value}
-        onChange={(event) => setColor(row.status, event.target.value)}
-        data-testid={`git-color-${row.status}`}
-        aria-label={`${row.label} color`}
-        className="sr-only"
-      />
+    <div className="flex min-w-0 items-center gap-4 border-border/60 border-b py-2 last:border-b-0">
       <span
         className={cn(
           'min-w-0 flex-1 truncate font-medium text-sm',
@@ -72,15 +65,21 @@ function GitStatusColorRow({ row }: { row: GitStatusSettingsRow }) {
       >
         {row.label}
       </span>
-      <span
-        className="flex size-7 shrink-0 items-center justify-center rounded-md transition-shadow group-hover/row:ring-1 group-hover/row:ring-border"
-        style={{ backgroundColor: `${value}26` }}
-      >
-        <span className="size-3.5 rounded-full" style={{ backgroundColor: value }} />
-      </span>
+      <ColorPicker
+        variant="popover"
+        value={value}
+        allowCustom
+        ariaLabel={`${row.label} color`}
+        onChange={(next) => {
+          if (next) {
+            setColor(row.status, next);
+          }
+        }}
+        testIdPrefix={`git-color-${row.status}`}
+      />
       <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
         {value}
       </span>
-    </label>
+    </div>
   );
 }

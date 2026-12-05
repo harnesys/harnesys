@@ -10,7 +10,7 @@ import {
 import { isEntityColorName } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
 import { RowHeader } from '@/shared/ui/capability-rows';
-import { ColorSwatches } from '@/shared/ui/color-swatches';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { Input } from '@/shared/ui/input';
 import { RowListSkeleton, SettingsField, SettingsSave } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
@@ -144,11 +144,13 @@ function ProfileEditor({ me }: { me: CurrentUserView }) {
         label="Color"
         description="Used for your initials avatar when no picture is uploaded."
       >
-        <ColorSwatches
+        <ColorPicker
+          size="lg"
           value={color}
           onChange={(next) => {
             setColor(next && isEntityColorName(next) ? next : null);
           }}
+          allowDefault
           testIdPrefix="account-color"
         />
       </SettingsField>

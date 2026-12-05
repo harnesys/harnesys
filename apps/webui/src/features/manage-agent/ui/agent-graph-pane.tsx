@@ -1,7 +1,7 @@
 import '@xyflow/react/dist/style.css';
 import { useQuery } from '@tanstack/react-query';
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react';
-import type { AgentModelRef, Diagnostic, Edge, Node } from 'harnesys';
+import type { Edge, Node } from 'harnesys';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
@@ -14,19 +14,34 @@ import {
   ensurePositions,
   fromFlow,
   type GraphRankdir,
+  primaryAfterNodes,
   type StudioGraphDocument,
   toFlow,
   withDefaultEdges,
+  withDefaultModel,
+  withFlowEdge,
 } from '../model/agent-graph-document';
+import { withEdgeLabels, withoutEdgeLabels } from '../model/agent-graph-edge-labels';
+import { suggestionsForField } from '../model/agent-graph-help';
+import { graphIssues, sortIssues } from '../model/agent-graph-issues';
+import { routeEdges, withAutoLayout } from '../model/agent-graph-layout';
 import { refOfModelId } from '../model/agent-graph-model-ref';
+import {
+  edgeSelectionAt,
+  issueSeverityByNode,
+  suggestionContextFor,
+  withoutIssueMarks,
+} from '../model/agent-graph-selection';
 import { AgentGraphCanvas } from './agent-graph-canvas';
-import { AgentGraphInspector, type AgentGraphSelection } from './agent-graph-inspector';
+import { EdgeActionsContext } from './agent-graph-edge-actions';
+import type { AgentGraphSelection } from './agent-graph-inspector';
 import { AgentGraphPalette } from './agent-graph-palette';
-import { AgentGraphTransferBar } from './agent-graph-transfer-bar';
+import { AgentGraphSidePanel } from './agent-graph-side-panel';
+import { AgentGraphToolbar } from './agent-graph-toolbar';
+import { useGraphCanvasActions } from './use-graph-canvas-actions';
 export interface AgentGraphPaneProps {
   value?: StudioGraphDocument | null;
   onChange?: (doc: StudioGraphDocument) => void;
-  diagnostics?: Diagnostic[];
   agentName?: string;
 }
 export function AgentGraphPane(props: AgentGraphPaneProps) {
@@ -36,12 +51,7 @@ export function AgentGraphPane(props: AgentGraphPaneProps) {
     </ReactFlowProvider>
   );
 }
-function AgentGraphPaneInner({
-  value,
-  onChange,
-  diagnostics = [],
-  agentName,
-}: AgentGraphPaneProps) {
+function AgentGraphPaneInner({ value, onChange, agentName }: AgentGraphPaneProps) {
   const orgId = getActiveOrgId() ?? '';
   const providers = useQuery(providersQuery(orgId)).data ?? [];
   const settings = useQuery(orgSettingsQuery(orgId)).data;
@@ -53,6 +63,7 @@ function AgentGraphPaneInner({
   const [primaryId, setPrimaryId] = useState<string | undefined>(initialDoc.primary);
   const [toolPolicy, setToolPolicy] = useState<'explicit' | undefined>(initialDoc.toolPolicy);
   const [selection, setSelection] = useState<AgentGraphSelection>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const { fitView } = useReactFlow();
   const seeded = useRef(false);
   useEffect(() => {
@@ -63,6 +74,13 @@ function AgentGraphPaneInner({
     const doc = ensurePositions(value ?? defaultReactGraph());
     onChange?.(doc);
   }, [onChange, value]);
+  const issues = sortIssues(graphIssues(fromFlow(nodes, edges, rankdir)));
+  const issueByNode = issueSeverityByNode(issues);
+  const drawnEdges = withEdgeLabels(routeEdges(edges, nodes, rankdir), nodes, rankdir);
+  const decoratedNodes = nodes.map((node) => {
+    const issue = issueByNode.get(node.id);
+    return issue === undefined ? node : { ...node, data: { ...node.data, issue } };
+  });
   const emit = useCallback(
     (
       nextNodes: AgentGraphFlowNode[],
@@ -82,30 +100,56 @@ function AgentGraphPaneInner({
   );
   const replaceNodes = useCallback(
     (next: AgentGraphFlowNode[]) => {
-      const nextPrimary = primaryAfterNodes(next, primaryId);
+      const kept = withoutIssueMarks(next);
+      const nextPrimary = primaryAfterNodes(kept, primaryId);
       if (nextPrimary !== primaryId) {
         setPrimaryId(nextPrimary);
       }
-      setNodes(next);
-      emit(next, edges, rankdir, nextPrimary);
+      setNodes(kept);
+      emit(kept, edges, rankdir, nextPrimary);
     },
     [edges, emit, primaryId, rankdir],
   );
-  const replaceEdges = useCallback(
-    (next: AgentGraphFlowEdge[]) => {
-      setEdges(next);
-      emit(nodes, next, rankdir);
+  const applyFlow = useCallback(
+    (nextNodes: AgentGraphFlowNode[], nextEdges: AgentGraphFlowEdge[]) => {
+      const kept = withoutIssueMarks(nextNodes);
+      const nextPrimary = primaryAfterNodes(kept, primaryId);
+      setNodes(kept);
+      setEdges(nextEdges);
+      if (nextPrimary !== primaryId) {
+        setPrimaryId(nextPrimary);
+      }
+      emit(kept, nextEdges, rankdir, nextPrimary);
     },
-    [emit, nodes, rankdir],
+    [emit, primaryId, rankdir],
   );
+  const applyLayout = useCallback(
+    (nextNodes: AgentGraphFlowNode[], nextRankdir: GraphRankdir) => {
+      const nextEdges = withoutEdgeLabels(edges);
+      setNodes(withoutIssueMarks(nextNodes));
+      setEdges(nextEdges);
+      setRankdir(nextRankdir);
+      emit(nextNodes, nextEdges, nextRankdir);
+    },
+    [edges, emit],
+  );
+  const applySelectionMarks = useCallback(
+    (nodeId: string | undefined, edgeIndex: number | undefined) => {
+      setNodes((prev) => prev.map((node) => ({ ...node, selected: node.id === nodeId })));
+      setEdges((prev) => prev.map((edge, i) => ({ ...edge, selected: i === edgeIndex })));
+    },
+    [],
+  );
+  const { autoLayout, changeRankdir, focusIssue, edgeActions } = useGraphCanvasActions({
+    nodes,
+    edges,
+    rankdir,
+    applyFlow,
+    applyLayout,
+    applySelectionMarks,
+  });
   const addNode = useCallback(
-    (
-      type: string,
-      position?: {
-        x: number;
-        y: number;
-      },
-    ) => {
+    (type: string, position?: { x: number; y: number }) => {
       const catalog = specByType(type);
       if (!catalog) {
         return;
@@ -126,14 +170,18 @@ function AgentGraphPaneInner({
           ...(nextPrimary === undefined ? {} : { primary: nextPrimary }),
         },
       };
-      const nextNodes = [...nodes, nextNode];
       const nextEdges = withDefaultEdges(nodes, edges, nextNode);
+      const nextNodes = position
+        ? [...nodes, nextNode]
+        : withAutoLayout([...nodes, nextNode], nextEdges, rankdir);
       setNodes(nextNodes);
       setEdges(nextEdges);
       if (nextPrimary !== primaryId) {
         setPrimaryId(nextPrimary);
       }
       emit(nextNodes, nextEdges, rankdir, nextPrimary);
+      setSelection({ kind: 'node', id, node: spec });
+      setGuideOpen(false);
     },
     [defaultModelRef, edges, emit, nodes, primaryId, rankdir],
   );
@@ -179,23 +227,13 @@ function AgentGraphPaneInner({
   );
   const onChangeEdge = useCallback(
     (index: number, edge: Edge) => {
-      const current = edges[index];
-      if (!current) {
-        return;
-      }
-      const nextEdges = edges.map((item, i) =>
-        i === index
-          ? {
-              ...item,
-              source: edge.from,
-              target: edge.to,
-              data: edge.when !== undefined ? { when: edge.when } : {},
-            }
-          : item,
-      );
+      const nextEdges = withFlowEdge(edges, index, edge);
       setEdges(nextEdges);
       emit(nodes, nextEdges, rankdir);
-      setSelection({ kind: 'edge', index, edge });
+      const picked = edgeSelectionAt(nextEdges, nodes, index);
+      if (picked) {
+        setSelection({ kind: 'edge', ...picked });
+      }
     },
     [edges, emit, nodes, rankdir],
   );
@@ -205,35 +243,20 @@ function AgentGraphPaneInner({
         const node = nodes.find((item) => item.id === nodeIds[0]);
         if (node) {
           setSelection({ kind: 'node', id: node.id, node: node.data.spec });
+          setGuideOpen(false);
           return;
         }
       }
-      if (edgeIds.length === 1) {
-        const index = edges.findIndex((item) => item.id === edgeIds[0]);
-        const flowEdge = edges[index];
-        if (flowEdge) {
-          setSelection({
-            kind: 'edge',
-            index,
-            edge: {
-              from: flowEdge.source,
-              to: flowEdge.target,
-              ...(flowEdge.data?.when !== undefined ? { when: flowEdge.data.when } : {}),
-            },
-          });
-          return;
-        }
+      const index = edges.findIndex((item) => item.id === edgeIds[0]);
+      const picked = edgeIds.length === 1 ? edgeSelectionAt(edges, nodes, index) : undefined;
+      if (picked) {
+        setSelection({ kind: 'edge', ...picked });
+        setGuideOpen(false);
+        return;
       }
       setSelection(null);
     },
     [edges, nodes],
-  );
-  const onRankdirChange = useCallback(
-    (next: GraphRankdir) => {
-      setRankdir(next);
-      emit(nodes, edges, next);
-    },
-    [edges, emit, nodes],
   );
   const onPrimaryChange = useCallback(
     (next: string | undefined) => {
@@ -251,81 +274,69 @@ function AgentGraphPaneInner({
     }),
     [edges, nodes, primaryId, rankdir, toolPolicy],
   );
-  const applyImportedGraph = useCallback(
+  const applyDocument = useCallback(
     (doc: StudioGraphDocument) => {
       const prepared = ensurePositions(doc);
       const flow = toFlow(prepared);
       setNodes(flow.nodes);
       setEdges(flow.edges);
-      setRankdir(prepared.layout?.rankdir ?? 'TB');
+      const dir = prepared.layout?.rankdir ?? 'TB';
+      setRankdir(dir);
       setPrimaryId(prepared.primary);
       setToolPolicy(prepared.toolPolicy);
       setSelection(null);
-      emit(
-        flow.nodes,
-        flow.edges,
-        prepared.layout?.rankdir ?? 'TB',
-        prepared.primary,
-        prepared.toolPolicy,
-      );
+      emit(flow.nodes, flow.edges, dir, prepared.primary, prepared.toolPolicy);
       requestAnimationFrame(() => {
         void fitView({ padding: 0.2, duration: 200 });
       });
     },
     [emit, fitView],
   );
+  const selectionNodeId = selection?.kind === 'edge' ? selection.edge.from : selection?.id;
+  const suggestionContext = suggestionContextFor(nodes, edges, selectionNodeId);
   return (
     <div className="relative min-h-0 w-full min-w-0 flex-1 overflow-hidden rounded-md border border-border">
-      <AgentGraphCanvas
-        nodes={nodes}
-        edges={edges}
-        rankdir={rankdir}
-        onNodesChange={replaceNodes}
-        onEdgesChange={replaceEdges}
-        onRankdirChange={onRankdirChange}
-        onDropType={(type, position) => addNode(type, position)}
-        onSelectionChange={onSelectionChange}
-      />
+      <EdgeActionsContext value={edgeActions}>
+        <AgentGraphCanvas
+          nodes={decoratedNodes}
+          edges={drawnEdges}
+          onNodesChange={replaceNodes}
+          onEdgesChange={(next) => applyFlow(nodes, next)}
+          onDropType={addNode}
+          onSelectionChange={onSelectionChange}
+        />
+      </EdgeActionsContext>
       <div className="pointer-events-none absolute inset-0 z-10">
-        <AgentGraphTransferBar
+        <AgentGraphToolbar
           agentName={agentName}
           getDocument={buildDocument}
-          onImported={applyImportedGraph}
+          onImported={applyDocument}
+          onApplyTemplate={applyDocument}
+          rankdir={rankdir}
+          onRankdirChange={changeRankdir}
+          onAutoLayout={autoLayout}
         />
-        <div className="pointer-events-auto absolute top-1/2 left-2 z-10 w-10 -translate-y-1/2">
-          <AgentGraphPalette onAdd={(type) => addNode(type)} />
-        </div>
-        <div className="pointer-events-auto absolute top-2 right-2 flex max-h-[calc(100%-1rem)] w-48 flex-col overflow-hidden rounded-lg border border-border/80 bg-popover/95 shadow-md backdrop-blur-sm">
-          <AgentGraphInspector
+        <AgentGraphPalette onAdd={addNode} />
+        <div className="pointer-events-auto absolute top-2 right-2 bottom-2 z-10 flex w-72 flex-col overflow-hidden rounded-lg border border-border/80 bg-popover/95 shadow-md backdrop-blur-sm">
+          <AgentGraphSidePanel
             selection={selection}
-            diagnostics={diagnostics}
+            issues={issues}
+            fieldContext={{
+              nodes: nodes.map((node) => ({ id: node.id, type: node.data.spec.type })),
+              suggestions: (nodeType, field) =>
+                suggestionsForField(nodeType, field, suggestionContext),
+            }}
             onChangeNode={onChangeNode}
             onRenameNode={onRenameNode}
             onChangeEdge={onChangeEdge}
             primaryNodeId={primaryId}
             onPrimaryChange={onPrimaryChange}
+            guideOpen={guideOpen}
+            onGuideOpenChange={setGuideOpen}
+            onSelectIssue={(issue) => focusIssue(issue, setSelection)}
           />
         </div>
       </div>
     </div>
   );
-}
-function primaryAfterNodes(
-  nodes: AgentGraphFlowNode[],
-  current: string | undefined,
-): string | undefined {
-  if (current !== undefined && nodes.some((node) => node.id === current)) {
-    return current;
-  }
-  return nodes.find((node) => node.data.spec.type === 'llm:generate')?.id;
-}
-
-function withDefaultModel(node: Node, ref: AgentModelRef | undefined): Node {
-  if (ref === undefined) {
-    return node;
-  }
-  if (node.type !== 'llm:generate' && node.type !== 'control:route') {
-    return node;
-  }
-  return { ...node, model: ref };
 }

@@ -1,5 +1,6 @@
 import type { JsonValue } from '@harnesys/contracts';
 import { useState } from 'react';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Switch } from '@/shared/ui/switch';
@@ -53,12 +54,17 @@ export function ScalarField({ spec, value, onChange }: ScalarFieldProps): React.
     return (
       <div className="flex items-center justify-between gap-2 text-[13px]">
         <FieldLabel spec={spec} />
-        <input
-          type="color"
-          value={typeof value === 'string' && value !== '' ? value : '#000000'}
-          onChange={(event) => onChange(event.target.value)}
-          className="h-7 w-14 cursor-pointer rounded border"
-          aria-label={spec.label}
+        <ColorPicker
+          variant="popover"
+          value={typeof value === 'string' && value !== '' ? value : null}
+          allowCustom
+          ariaLabel={spec.label}
+          onChange={(next) => {
+            if (next) {
+              onChange(next);
+            }
+          }}
+          testIdPrefix={`inspector-color-${spec.key}`}
         />
       </div>
     );

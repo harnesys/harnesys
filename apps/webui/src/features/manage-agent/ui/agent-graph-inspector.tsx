@@ -1,9 +1,13 @@
-import './agent-graph-flow.css';
-import type { Diagnostic, Edge, Node } from 'harnesys';
-import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import type { Edge, Node } from 'harnesys';
+import { FieldGroup } from '@/shared/ui/field';
 import { specByType } from '../model/agent-graph-catalog';
+import { EDGE_WHEN_HELP, suggestionsForField } from '../model/agent-graph-help';
+import type { GraphIssue } from '../model/agent-graph-issues';
+import { ExprField } from './agent-graph-expr-field';
+import type { GraphFieldContext } from './agent-graph-field-context';
 import { GraphInput } from './agent-graph-input';
-import { AgentGraphNodeFields, JsonNodeEditor } from './agent-graph-node-fields';
+import { JsonNodeEditor } from './agent-graph-json-node-editor';
+import { AgentGraphNodeFields } from './agent-graph-node-fields';
 export type AgentGraphSelection =
   | {
       kind: 'node';
@@ -13,12 +17,14 @@ export type AgentGraphSelection =
   | {
       kind: 'edge';
       index: number;
+      sourceType: string | undefined;
       edge: Edge;
     }
   | null;
 export interface AgentGraphInspectorProps {
   selection: AgentGraphSelection;
-  diagnostics?: Diagnostic[];
+  issues: GraphIssue[];
+  fieldContext: GraphFieldContext;
   onChangeNode: (id: string, node: Node) => void;
   onRenameNode: (fromId: string, toId: string) => void;
   onChangeEdge: (index: number, edge: Edge) => void;
@@ -27,159 +33,121 @@ export interface AgentGraphInspectorProps {
 }
 export function AgentGraphInspector({
   selection,
-  diagnostics = [],
+  issues,
+  fieldContext,
   onChangeNode,
   onRenameNode,
   onChangeEdge,
   primaryNodeId,
   onPrimaryChange,
 }: AgentGraphInspectorProps) {
-  return (
-    <aside className="agent-graph-inspector flex max-h-full w-full flex-col overflow-hidden">
-      <div className="shrink-0 border-border border-b px-2.5 py-1.5">
-        <p className="font-medium text-[10px] text-muted-foreground uppercase tracking-[0.08em]">
-          Inspector
-        </p>
-      </div>
-      <div className="min-h-0 overflow-y-auto px-2.5 py-2">
-        <InspectorBody
-          selection={selection}
-          onChangeNode={onChangeNode}
-          onRenameNode={onRenameNode}
-          onChangeEdge={onChangeEdge}
-          primaryNodeId={primaryNodeId}
-          onPrimaryChange={onPrimaryChange}
-        />
-      </div>
-      {diagnostics.length > 0 ? (
-        <div className="max-h-40 shrink-0 overflow-y-auto border-border border-t px-3 py-2">
-          <p className="mb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-[0.08em]">
-            Diagnostics
-          </p>
-          <ul className="flex flex-col gap-1">
-            {diagnostics.map((item) => (
-              <li
-                key={`${item.code}:${item.path ?? ''}:${item.message}`}
-                className="text-[11px] text-destructive leading-snug"
-              >
-                {item.path ? `${item.path}: ` : null}
-                {item.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </aside>
-  );
-}
-function InspectorBody({
-  selection,
-  onChangeNode,
-  onRenameNode,
-  onChangeEdge,
-  primaryNodeId,
-  onPrimaryChange,
-}: {
-  selection: AgentGraphSelection;
-  onChangeNode: (id: string, node: Node) => void;
-  onRenameNode: (fromId: string, toId: string) => void;
-  onChangeEdge: (index: number, edge: Edge) => void;
-  primaryNodeId?: string;
-  onPrimaryChange?: (id: string | undefined) => void;
-}) {
   if (selection == null) {
-    return <p className="text-muted-foreground text-sm">Select a node.</p>;
+    return (
+      <p className="text-[11px] text-muted-foreground leading-snug">
+        Select a node or edge on the canvas to edit it.
+      </p>
+    );
   }
   if (selection.kind === 'edge') {
     return (
-      <EdgeWhenFields
+      <EdgeFields
         edge={selection.edge}
+        sourceType={selection.sourceType}
+        fieldContext={fieldContext}
+        issues={issues.filter((issue) => issue.edgeIndex === selection.index)}
         onChange={(edge) => onChangeEdge(selection.index, edge)}
       />
     );
   }
-  return (
-    <NodeInspectorBody
+  const known = specByType(selection.node.type) !== undefined;
+  return known ? (
+    <AgentGraphNodeFields
       key={selection.id}
       id={selection.id}
       node={selection.node}
-      onChangeNode={onChangeNode}
-      onRenameNode={onRenameNode}
+      onChangeId={(nextId) => onRenameNode(selection.id, nextId)}
+      onChange={(next) => onChangeNode(selection.id, next)}
       primaryNodeId={primaryNodeId}
       onPrimaryChange={onPrimaryChange}
+      ctx={fieldContext}
+      issues={issues.filter((issue) => issue.nodeId === selection.id)}
+    />
+  ) : (
+    <UnknownNodeFields
+      id={selection.id}
+      node={selection.node}
+      onChange={(next) => onChangeNode(selection.id, next)}
+      onRename={(nextId) => onRenameNode(selection.id, nextId)}
     />
   );
 }
-function NodeInspectorBody({
+function UnknownNodeFields({
   id,
   node,
-  onChangeNode,
-  onRenameNode,
-  primaryNodeId,
-  onPrimaryChange,
+  onChange,
+  onRename,
 }: {
   id: string;
   node: Node;
-  onChangeNode: (id: string, node: Node) => void;
-  onRenameNode: (fromId: string, toId: string) => void;
-  primaryNodeId?: string;
-  onPrimaryChange?: (id: string | undefined) => void;
+  onChange: (node: Node) => void;
+  onRename: (nextId: string) => void;
 }) {
-  const known = specByType(node.type) !== undefined;
-  const isCustom = node.type.startsWith('custom:');
-  if (!known || isCustom) {
-    return (
-      <FieldGroup className="gap-2">
-        <Field>
-          <FieldLabel htmlFor="graph-unknown-id" className="text-[11px]">
-            Id
-          </FieldLabel>
-          <GraphInput
-            id="graph-unknown-id"
-            value={id}
-            onChange={(event) => onRenameNode(id, event.target.value)}
-            className="font-mono"
-          />
-        </Field>
-        <JsonNodeEditor node={node} onChange={(next) => onChangeNode(id, next)} />
-      </FieldGroup>
-    );
-  }
-  return (
-    <AgentGraphNodeFields
-      id={id}
-      node={node}
-      onChangeId={(nextId) => onRenameNode(id, nextId)}
-      onChange={(next) => onChangeNode(id, next)}
-      primaryNodeId={primaryNodeId}
-      onPrimaryChange={onPrimaryChange}
-    />
-  );
-}
-function EdgeWhenFields({ edge, onChange }: { edge: Edge; onChange: (edge: Edge) => void }) {
   return (
     <FieldGroup className="gap-2">
-      <p className="font-mono text-[11px] text-muted-foreground">
-        {edge.from} → {edge.to}
+      <p className="text-[11px] text-amber-400 leading-snug">
+        This node type is not known to Studio. Edit it as JSON.
       </p>
-      <Field>
-        <FieldLabel htmlFor="graph-edge-when" className="text-[11px]">
-          When (expr)
-        </FieldLabel>
-        <GraphInput
-          id="graph-edge-when"
-          value={edge.when ?? ''}
-          placeholder="optional"
-          onChange={(event) => {
-            const value = event.target.value;
-            if (value === '') {
-              onChange({ from: edge.from, to: edge.to });
-              return;
-            }
-            onChange({ from: edge.from, to: edge.to, when: value });
-          }}
-        />
-      </Field>
+      <JsonNodeEditor node={node} onChange={onChange} />
+      <GraphInput
+        aria-label="Node id"
+        value={id}
+        className="font-mono"
+        onChange={(event) => onRename(event.target.value)}
+      />
+    </FieldGroup>
+  );
+}
+function EdgeFields({
+  edge,
+  sourceType,
+  fieldContext,
+  issues,
+  onChange,
+}: {
+  edge: Edge;
+  sourceType: string | undefined;
+  fieldContext: GraphFieldContext;
+  issues: GraphIssue[];
+  onChange: (edge: Edge) => void;
+}) {
+  const label = specByType(sourceType ?? '')?.label.toLowerCase();
+  return (
+    <FieldGroup className="gap-2">
+      <div>
+        <p className="font-medium text-[12px] leading-4">Edge</p>
+        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+          {edge.from} → {edge.to}
+        </p>
+      </div>
+      <ExprField
+        id="graph-edge-when"
+        label="Condition"
+        value={edge.when ?? ''}
+        placeholder={label ? `optional; runs when leaving ${label}` : 'optional'}
+        help={EDGE_WHEN_HELP}
+        suggestions={suggestionsForField(sourceType, 'when', {
+          typesBefore: sourceType ? [sourceType] : [],
+          typesInGraph: fieldContext.nodes.map((entry) => entry.type),
+          inMapBody: false,
+        })}
+        issues={issues}
+        onChange={(value) => {
+          const when = value.trim();
+          onChange(
+            when ? { from: edge.from, to: edge.to, when } : { from: edge.from, to: edge.to },
+          );
+        }}
+      />
     </FieldGroup>
   );
 }
