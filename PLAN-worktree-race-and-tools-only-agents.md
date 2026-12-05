@@ -229,3 +229,44 @@ One agent thread per check. No new fixtures, no browser.
    - Absent: the words "pack", "owner-disabled" in any tool description, tool result or `<capabilities>` note in that thread.
 6. `org_team_bootstrap` with an agent whose `tools` include a tool outside its preset.
    - Pass: the created agent can call that tool in a run.
+
+## 7. Paste-ready agent check (live dev stand)
+
+Preconditions set by the owner in the UI before the run: a board status with the hook "create worktree on entering this status" (for example `In Progress`), and a source with a default branch. Then paste this into one agent thread on the dev stand:
+
+```
+Run these checks one by one and report each as PASS or FAIL with the tool result excerpt. Do not create commits.
+
+1. my_inbox: call my_inbox with action "list".
+   PASS: items return and no approval card appears. FAIL: a permission prompt.
+
+2. automation_events: call automation_events with name "platform:issues:changed".
+   PASS: the entry has a "payload" object (JSON Schema) whose properties include issueId, boardId, change, issue.
+   Call it again with no input: PASS: entries have name and source and no "payload".
+
+3. tools_catalog: call tools_catalog with query "file".
+   PASS: result is { tools: [names] } and contains read_file or write_file.
+   Call load_tools with names ["packs_tools"]: PASS: the answer says the tool is unknown or suggests the nearest name tools_catalog; FAIL: a tool named packs_tools loads.
+
+4. agents: call load_skill with "agent-creator", then agents_create with name "tools-only-check", role "checker",
+   instructions "You check tool wiring.", tools ["read_file", "grep"].
+   PASS: the result has a "tools" field and no "packs" or "packsConfig" field.
+   Then agents_list: PASS: no row has "packs" or "packsDisabled".
+   Then agents_update with agentId <that id> and tools ["read_file", "grep", "web_search"]:
+   PASS if the run is in an org-wide host and the result shows tools containing web_search;
+   PASS also if the error says tools can be replaced only on delegates created by you.
+   FAIL: an error that mentions "pack", or a result with a "packs" field.
+
+5. worktree wake-up: call issue_create with title "worktree wake-up check", board <board>, sourceId <source>, branch <default branch>.
+   Then call issue_move with that issue to the status that has the worktree hook.
+   Immediately call issue_nudge on it: PASS: outcome "waiting" and a message that the worktree is being created; FAIL: outcome "failed", or an error text containing "is not ready".
+   Call issue_get on it after the run has started: PASS: a run is linked to the issue and it started after the worktree existed.
+   FAIL: a notification "issue needs a worktree", or a failed run with "worktree ... is not ready".
+
+6. agent text: in this thread, look at every tool result and system note you received in steps 1 to 5.
+   PASS: none of them contains the words "pack", "packs", "owner-disabled" or "not-granted". Report each occurrence with the tool name.
+
+Report a final line: "ALL PASS" or the list of failed checks.
+```
+
+Expected owner-side view after step 4: the agent `tools-only-check` in the owner UI shows the `files` pack enabled (and `web` as well if `agents_update` succeeded).

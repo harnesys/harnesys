@@ -58,6 +58,7 @@ export const TaskEnvelopeSchema = z.object({
   leaseEpoch: z.number().int().nonnegative(),
   expiresAt: z.string().min(1),
   inputText: z.string().optional(),
+  clientEventId: z.string().min(1).optional(),
   relayLastSeq: z.number().int().nonnegative().optional(),
   configRevision: z.number().int().nonnegative(),
   mode: z.string().min(1).optional(),

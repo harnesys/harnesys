@@ -10,6 +10,7 @@ const RUN_ID = '22222222-2222-4222-8222-222222222222';
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const USER_ACTOR = '44444444-4444-4444-8444-444444444444';
 const AGENT_ACTOR = '55555555-5555-4555-8555-555555555555';
+const CLIENT_EVENT_ID = '66666666-6666-4666-8666-666666666666';
 
 function remoteInput() {
   const agent = memoryAgent({ id: AGENT_ID, name: 'Coder' });
@@ -30,6 +31,7 @@ describe('remote placement mention round trip', () => {
     const envelope = buildRemoteEnvelope({
       input,
       runId: RUN_ID,
+      clientEventId: CLIENT_EVENT_ID,
       leaseEpoch: 1,
       expiresAt: '2026-12-04T00:00:00.000Z',
       relayLastSeq: 0,

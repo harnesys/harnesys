@@ -208,6 +208,9 @@ export class PlacePendingRunUseCase {
       leaseEpoch,
       expiresAt,
       inputText: input.pending.payload.text,
+      ...(input.pending.payload.clientEventId
+        ? { clientEventId: input.pending.payload.clientEventId }
+        : {}),
       relayLastSeq,
       configRevision,
       attachments,

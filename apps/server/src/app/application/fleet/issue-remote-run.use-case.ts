@@ -143,6 +143,7 @@ export class IssueRemoteRunUseCase {
     const envelope = buildRemoteEnvelope({
       input,
       runId: created.runId,
+      clientEventId,
       leaseEpoch,
       expiresAt,
       relayLastSeq: afterWait?.lastSeq ?? 0,
@@ -303,6 +304,7 @@ function remoteUserEvents(
 export function buildRemoteEnvelope(args: {
   input: IssueRemoteRunInput;
   runId: string;
+  clientEventId: string;
   leaseEpoch: number;
   expiresAt: string;
   relayLastSeq: number;
@@ -322,6 +324,7 @@ export function buildRemoteEnvelope(args: {
     inputText: input.quote
       ? `${quoteBlockText(input.quote)}${input.text ?? ''}`
       : (input.text ?? ''),
+    clientEventId: args.clientEventId,
     relayLastSeq: args.relayLastSeq,
     configRevision: args.configRevision,
     attachments: args.attachmentMetas,

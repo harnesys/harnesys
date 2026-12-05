@@ -30,6 +30,7 @@ export async function startPlacedForwarder(args: {
       {
         type: 'user',
         text: envelope.inputText ?? '',
+        ...(envelope.clientEventId ? { clientEventId: envelope.clientEventId } : {}),
         ...(envelope.mentionedActorIds && envelope.mentionedActorIds.length > 0
           ? { mentionedActorIds: envelope.mentionedActorIds }
           : {}),
