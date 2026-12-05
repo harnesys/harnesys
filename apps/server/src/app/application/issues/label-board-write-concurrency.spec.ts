@@ -6,6 +6,10 @@ import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import type { DepartmentPatch, DepartmentRecord } from '../../domain/department/department.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { IssueBoardRepositoryAdapter } from '../../infra/issues/board-repository.adapter.ts';
 import { createTestLayout } from '../../infra/issues/board-repository.test-layout.ts';
 import { IssueLabelRepositoryAdapter } from '../../infra/issues/label-repository.adapter.ts';
@@ -94,6 +98,7 @@ layout.ensureOrgDir(orgId);
 const provider = new SqlitePersistenceProvider(layout);
 const store = new OrgTransactionStore(provider, new RecordingLogger());
 const transactions = new PausableTransactions(store);
+bindOrgTransactions(store);
 const boards = new IssueBoardRepositoryAdapter(provider, transactions);
 const labels = new IssueLabelRepositoryAdapter(provider);
 const events = new StubEvents();
@@ -142,6 +147,7 @@ describe('label and board writes on one org', () => {
 });
 
 afterAll(() => {
+  unbindOrgTransactions();
   invalidateOrgSqliteCache(layout, orgId);
   rmSync(home, { recursive: true, force: true });
 });

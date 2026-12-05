@@ -8,6 +8,10 @@ import type { ThreadQueueDrainResult } from '../../domain/thread/local-executor.
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import type { ThreadRunEvent } from '../../domain/thread/thread-events.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { withOrgSqlite } from '../../infra/org-sqlite/org-sqlite-session.ts';
 import { listQueuedThreadMessages } from '../../infra/org-sqlite/thread-message-queue.store.ts';
 import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
@@ -98,6 +102,8 @@ function harness(layout: TempLayout, orgId: string): SendHarness {
   const threads = new MemoryThreads();
   threads.seed(memoryThread({ id: THREAD_ID, orgId }));
   const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  unbindOrgTransactions();
+  bindOrgTransactions(transactions);
   const notifier = Object.create(ThreadMentionNotifier.prototype) as ThreadMentionNotifier;
   notifier.notify = async () => {};
   const send = new SendThreadMessageUseCase(
@@ -164,6 +170,7 @@ function counters(layout: TempLayout, orgId: string, threadId: string): ThreadCo
 const root = mkdtempSync(join(tmpdir(), 'send-msg-'));
 
 afterAll(() => {
+  unbindOrgTransactions();
   rmSync(root, { recursive: true, force: true });
 });
 

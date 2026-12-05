@@ -3,6 +3,10 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig } from '../../../config.schema.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../domain/persistence/transaction-context.ts';
 import { ExecutionProfileAdapter } from '../../infra/execution-profile/execution-profile.adapter.ts';
 import { HostFsLayoutAdapter } from '../../infra/fs-layout/host-fs-layout.adapter.ts';
 import { MachineConfigAdapter } from '../../infra/machine-json/machine-config.adapter.ts';
@@ -37,6 +41,7 @@ describe('CreateRelayOrgUseCase', () => {
   let home = '';
 
   afterEach(() => {
+    unbindOrgTransactions();
     if (home) {
       rmSync(home, { recursive: true, force: true });
     }
@@ -49,6 +54,8 @@ describe('CreateRelayOrgUseCase', () => {
     const machineConfig = new MachineConfigAdapter(layout, config);
     const provider = new SqlitePersistenceProvider(layout);
     const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+    unbindOrgTransactions();
+    bindOrgTransactions(transactions);
     const store = new OrgMachineStoreAdapter(layout);
     const orgDb = new OrgDbAdapter(
       layout,

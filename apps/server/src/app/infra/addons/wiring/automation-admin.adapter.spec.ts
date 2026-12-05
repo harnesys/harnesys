@@ -37,10 +37,16 @@ import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.
 import { toThreadRecord } from '../../../domain/thread/thread.ts';
 import { AddonTriggerInstanceRepositoryAdapter } from '../../org-sqlite/addon-trigger-instance-repository.adapter.ts';
 import { ensureAddonsPlatformSchema } from '../../org-sqlite/org-sql-addons-platform.ts';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../../domain/persistence/transaction-context.ts';
 import type { OrgSession } from '../../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import type { OrgDB } from '../../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../../persistence/sqlite/bun-sqlite-dialect.ts';
+import { RecordingLogger } from '../../persistence/sqlite/persistence-session.fixture.ts';
+import { OrgTransactionStore } from '../../persistence/transaction/org-transaction.store.ts';
 import { AutomationAdminAdapter } from './automation-admin.adapter.ts';
 
 const ORG = 'org-1';
@@ -52,6 +58,7 @@ const CRON_ADDON = 'harnesys.scheduler';
 const CRON_KIND = 'scheduler.cron';
 let open: { db: Kysely<OrgDB>; sqlite: Database } | null = null;
 afterEach(async () => {
+  unbindOrgTransactions();
   if (open !== null) {
     await open.db.destroy();
     open.sqlite.close();
@@ -124,8 +131,11 @@ function addonRow(addonId: string, version: string): OrgAddonRow {
 
 function buildHarness() {
   const { db } = openDb();
+  const provider = new MemoryProvider(db);
+  unbindOrgTransactions();
+  bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
   const repo = new AddonTriggerInstanceRepositoryAdapter(
-    new MemoryProvider(db),
+    provider,
     new NoopOrgMachineStore(),
   );
   const orgAddons = new InMemoryOrgAddons();
