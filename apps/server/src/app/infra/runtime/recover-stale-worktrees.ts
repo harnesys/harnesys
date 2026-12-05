@@ -1,13 +1,16 @@
+import { settleWorktree } from '../../application/source/settle-worktree.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { decideStaleCreatingRecovery } from '../../domain/source/repository-worktree.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 
 export interface RecoverStaleWorktreesDeps {
   orgId: string;
   worktrees: RepositoryWorktreePort;
+  worktreeEvents: WorktreeEventsPort;
   driver: SourceDriverPort;
   layout: HostFsLayoutPort;
   machineConfig: MachineConfigPort;
@@ -36,12 +39,20 @@ export async function recoverStaleWorktrees(
     if (action.kind === 'keep') {
       continue;
     }
-    await deps.worktrees.setState(deps.orgId, row.id, {
-      state: action.kind === 'adopt' ? 'ready' : 'failed',
-      ...(action.kind === 'adopt' ? { baseCommit: action.head } : {}),
-      ...(action.kind === 'fail' ? { lastErrorCode: action.reason } : {}),
-      updatedAt: now.toISOString(),
-    });
+    await settleWorktree(
+      { worktrees: deps.worktrees, worktreeEvents: deps.worktreeEvents },
+      {
+        orgId: deps.orgId,
+        worktreeId: row.id,
+        sourceId: row.sourceId,
+        branch: row.branch,
+        issueId: row.issueId,
+        state: action.kind === 'adopt' ? 'ready' : 'failed',
+        lastErrorCode: action.kind === 'fail' ? action.reason : null,
+      },
+      action.kind === 'adopt' ? { baseCommit: action.head } : {},
+      now.toISOString(),
+    );
     recovered += 1;
   }
   return recovered;

@@ -46,7 +46,10 @@ export function ConversationRow({
   const unread = thread.unread && !muted;
   const inlineTrailing =
     statusMode === 'inline' ? (
-      <RowActivityTrailing activity={threadActivity(thread, running, waiting)} />
+      <RowActivityTrailing
+        activity={threadActivity(thread, running, waiting)}
+        dotClassName="size-1.5"
+      />
     ) : null;
   const metaRight =
     muted || inlineTrailing ? (

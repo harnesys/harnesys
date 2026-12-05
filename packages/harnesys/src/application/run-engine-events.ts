@@ -1,3 +1,4 @@
+import { type WorkspaceRef, WorkspaceRefSchema } from '@harnesys/contracts';
 import { EVENT_TYPES } from '../constants.ts';
 import type { Attachment } from '../domain/attachment.ts';
 import type { Event } from '../domain/snapshot.ts';
@@ -99,6 +100,10 @@ function normalizeModelUsage(raw: unknown, meta?: Record<string, unknown>): Mode
     usage.durationMs = durationMs;
   }
   return usage;
+}
+function workspaceRefOf(raw: unknown): WorkspaceRef | undefined {
+  const parsed = WorkspaceRefSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
 }
 export function eventToSessionEvent(ev: Event): SessionEvent | null {
   const t = ev.type;
@@ -530,12 +535,14 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
       };
     }
     if (t === 'agent.spawned') {
+      const workspace = workspaceRefOf(m?.workspace);
       return {
         type: 'agent.spawned',
         agentId,
         ...(typeof m?.agentName === 'string' ? { agentName: m.agentName } : {}),
         spawnId,
         ...(m?.taskInput !== undefined ? { taskInput: m.taskInput } : {}),
+        ...(workspace === undefined ? {} : { workspace }),
       };
     }
     return { type: t, agentId, spawnId };

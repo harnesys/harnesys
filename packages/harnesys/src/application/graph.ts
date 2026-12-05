@@ -2136,6 +2136,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             spawnId: t.spawnId,
             taskInput: t.call.input,
             ...(t.quota?.maxSteps === undefined ? {} : { quotaSteps: t.quota.maxSteps }),
+            ...(t.call.workspace === undefined ? {} : { workspace: t.call.workspace }),
           });
           yield e;
         }

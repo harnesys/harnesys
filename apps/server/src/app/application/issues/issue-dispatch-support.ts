@@ -10,7 +10,7 @@ import type { RepositoryWorktree } from '../../domain/source/repository-worktree
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { pickReusableWorktree } from './issue-worktree-binding.ts';
+import { pickRunnableWorktree } from './issue-worktree-binding.ts';
 
 export type IssueDispatchPlan = IssueWorkspacePlan | 'unbound';
 
@@ -72,9 +72,14 @@ export async function resolveIssueWorkspace(
     input.localHostId,
     branch,
   );
-  const worktree = active === null ? null : pickReusableWorktree([active]);
-  if (worktree !== null) {
-    return { plan: 'worktree', sourceId, branch, worktree };
+  if (active !== null) {
+    if (active.state === 'creating') {
+      return { plan: 'pending', sourceId, branch, worktree: active };
+    }
+    const worktree = pickRunnableWorktree([active]);
+    if (worktree !== null) {
+      return { plan: 'worktree', sourceId, branch, worktree };
+    }
   }
   const activeBranch = await resolveCheckoutBranch({
     orgId: input.orgId,

@@ -16,7 +16,7 @@ export interface AutoCreateIssueWorktreeDeps {
   sources: SourceRegistryPort;
   worktrees: RepositoryWorktreePort;
   machineConfig: MachineConfigPort;
-  createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'execute'>;
+  createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   events: IssueEventsPort;
   logger: Logger;
 }
@@ -25,6 +25,7 @@ export async function autoCreateIssueWorktree(
   deps: AutoCreateIssueWorktreeDeps,
   orgId: string,
   issue: IssueRecord,
+  enteredStatusKey: string,
 ): Promise<void> {
   const source = await resolveDispatchSource(deps.sources, orgId, issue);
   if (source === null || !hasGitVcs(source)) {
@@ -43,22 +44,29 @@ export async function autoCreateIssueWorktree(
   if (
     !shouldAutoCreateWorktree({
       issue,
-      enteredStatusKey: issue.statusKey,
+      enteredStatusKey,
       hasActiveWorktree: active !== null,
     })
   ) {
     return;
   }
-  void deps.createIssueWorktree
-    .execute({ orgId, issueId: issue.id, body: {} })
-    .catch((error: unknown) => {
-      const reason = error instanceof Error ? error.message : String(error);
-      deps.logger.warn({ orgId, issueId: issue.id, branch, reason }, 'worktree auto-create failed');
-      deps.events.emit(orgId, {
-        type: 'rule-notification',
-        boardId: issue.boardId,
-        issueId: issue.id,
-        text: worktreeAutoCreateFailedText(branch, reason),
-      });
+  let settled: Promise<unknown>;
+  try {
+    const started = await deps.createIssueWorktree.start({ orgId, issueId: issue.id, body: {} });
+    settled = started.settled;
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error);
+    deps.logger.warn({ orgId, issueId: issue.id, branch, reason }, 'worktree auto-create failed');
+    deps.events.emit(orgId, {
+      type: 'rule-notification',
+      boardId: issue.boardId,
+      issueId: issue.id,
+      text: worktreeAutoCreateFailedText(branch, reason),
     });
+    return;
+  }
+  settled.catch((error: unknown) => {
+    const reason = error instanceof Error ? error.message : String(error);
+    deps.logger.warn({ orgId, issueId: issue.id, branch, reason }, 'worktree auto-create failed');
+  });
 }

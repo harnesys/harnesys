@@ -1,11 +1,15 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import { Cron } from 'croner';
+import { worktreeAutoCreateFailedText } from '../../application/issues/issue-dispatch-support.ts';
 import { ReconcileIssueUseCase } from '../../application/issues/reconcile-issue.use-case.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueReconcilerPort } from '../../domain/issue/issue-reconciler.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import type { WorktreeSettledEvent } from '../../domain/source/worktree-events.port.ts';
+import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 
 @Injectable()
 export class IssueReconcilerAdapter
@@ -17,6 +21,7 @@ export class IssueReconcilerAdapter
   private sweeping = false;
   private job: Cron | null = null;
   private unsubscribe: (() => void) | null = null;
+  private unsubscribeWorktrees: (() => void) | null = null;
 
   constructor(
     private readonly reconcile: ReconcileIssueUseCase,
@@ -24,6 +29,7 @@ export class IssueReconcilerAdapter
     private readonly boards: IssueBoardRepositoryPort,
     private readonly orgs: OrgMachineStore,
     private readonly events: IssueEventsPort,
+    private readonly worktreeEvents: WorktreeEventsPort,
     logger: Logger,
   ) {
     super();
@@ -47,6 +53,9 @@ export class IssueReconcilerAdapter
         void this.reconcileOrg(orgId);
       }
     });
+    this.unsubscribeWorktrees = this.worktreeEvents.subscribe((event) => {
+      void this.onWorktreeSettled(event);
+    });
     this.log.info({ tick: '*/30 * * * * *' }, 'issue reconciler armed');
   }
 
@@ -55,6 +64,8 @@ export class IssueReconcilerAdapter
     this.job = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.unsubscribeWorktrees?.();
+    this.unsubscribeWorktrees = null;
   }
 
   async reconcileIssue(orgId: string, issueId: string): Promise<void> {
@@ -96,6 +107,51 @@ export class IssueReconcilerAdapter
       }
       await this.reconcileIssue(orgId, issue.id);
     }
+  }
+
+  private async onWorktreeSettled(event: WorktreeSettledEvent): Promise<void> {
+    const rows = await this.issues.listByOrg(event.orgId);
+    const open = rows.filter((row) => row.closedAt === null && row.archivedAt === null);
+    const targets = this.worktreeTargetIssues(open, event);
+    if (event.state === 'failed') {
+      this.notifyWorktreeFailure(event, targets);
+    }
+    for (const issue of targets) {
+      await this.reconcileIssue(event.orgId, issue.id);
+    }
+  }
+
+  private worktreeTargetIssues(open: IssueRecord[], event: WorktreeSettledEvent): IssueRecord[] {
+    const target = event.branch.trim().toLowerCase();
+    const byId = new Map<string, IssueRecord>();
+    for (const row of open) {
+      if (row.sourceId === event.sourceId && (row.branch?.trim().toLowerCase() ?? '') === target) {
+        byId.set(row.id, row);
+      }
+    }
+    if (event.issueId !== null) {
+      const bound = open.find((row) => row.id === event.issueId);
+      if (bound) {
+        byId.set(bound.id, bound);
+      }
+    }
+    return [...byId.values()];
+  }
+
+  private notifyWorktreeFailure(event: WorktreeSettledEvent, targets: IssueRecord[]): void {
+    if (event.issueId === null) {
+      return;
+    }
+    const bound = targets.find((row) => row.id === event.issueId);
+    if (!bound) {
+      return;
+    }
+    this.events.emit(event.orgId, {
+      type: 'rule-notification',
+      boardId: bound.boardId,
+      issueId: bound.id,
+      text: worktreeAutoCreateFailedText(event.branch, event.lastErrorCode ?? 'WORKTREE_FAILED'),
+    });
   }
 
   private async sweepAll(): Promise<void> {

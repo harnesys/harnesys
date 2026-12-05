@@ -48,7 +48,9 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
    explaining there (e.g. `platform:sources:changed` lists `kind`/`fileKind`/`changedPath`).
    `available: false` means the declaring add-on is disabled: a pattern hitting
    only those events never fires until it is enabled again. List here first — never guess
-   names.
+   names. Call `automation_events` with `name` to get that entry's `payload` — the JSON
+   Schema of the event payload — and read it before writing a filter, whose keys are
+   dot-paths into it (e.g. `issue.statusKey`, `change`).
 2. `automation_create` with `config` `{ events, filters? }`: `events` is a
    comma-separated list of glob patterns over full names (`platform:issues:*`,
    `platform:runs:failed`, `harnesys.scheduler:schedules:missed`, `*:*:failed`). A

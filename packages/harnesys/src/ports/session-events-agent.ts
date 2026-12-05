@@ -1,3 +1,5 @@
+import type { WorkspaceRef } from '@harnesys/contracts';
+
 export type AgentSessionEvents =
   | {
       type: 'agent.handoff';
@@ -11,6 +13,7 @@ export type AgentSessionEvents =
       spawnId: string;
       taskInput?: unknown;
       quotaSteps?: number;
+      workspace?: WorkspaceRef;
       seq?: number;
       runId?: string;
     }

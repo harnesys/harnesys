@@ -19,6 +19,7 @@ export const EventCatalogEntrySchema = z.object({
   description: z.string().optional(),
   source: EventCatalogSourceSchema,
   dedup: EventCatalogDedupSchema.optional(),
+  payload: z.record(z.string(), z.unknown()).optional(),
 });
 export type EventCatalogEntry = z.infer<typeof EventCatalogEntrySchema>;
 

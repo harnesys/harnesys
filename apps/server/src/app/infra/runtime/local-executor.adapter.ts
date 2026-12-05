@@ -57,6 +57,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 import {
   type CompactThreadResult,
@@ -136,6 +137,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     private readonly waitGate: WaitTickerGatePort,
     private readonly issueExecutions: IssueExecutionPort,
     private readonly issueEvents: IssueEventsPort,
+    private readonly worktreeEvents: WorktreeEventsPort,
     private readonly containers: WorkspaceContainerPort,
     private readonly nodes: NodeRepository,
     private readonly worktrees: RepositoryWorktreePort,
@@ -254,6 +256,7 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
       waitGate: this.waitGate,
       issueExecutions: this.issueExecutions,
       issueEvents: this.issueEvents,
+      worktreeEvents: this.worktreeEvents,
       ...packToolsDeps(this),
       ...(this.lsp ? { lsp: this.lsp } : {}),
       transactions: this.transactions,
@@ -325,10 +328,8 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
   removeThreadEvent = (orgId: string, threadId: string, threadSeq: number): Promise<SessionEvent> =>
     this.ensure(orgId).then((runtime) => runtime.removeThreadEvent(threadId, threadSeq));
 
-  async tickWaitTimers(orgId: string): Promise<number> {
-    const rt = await this.ensure(orgId);
-    return rt.tickWaitTimers();
-  }
+  tickWaitTimers = async (orgId: string): Promise<number> =>
+    (await this.ensure(orgId)).tickWaitTimers();
 
   wakeRuns = async (orgId: string, wakeKey: string, agentId?: string): Promise<number> =>
     (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);

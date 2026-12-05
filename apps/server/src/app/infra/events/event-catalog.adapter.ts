@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { AddonManifest, EventDescriptor } from '@harnesys/sdk';
 import { EventDescriptorSchema } from '@harnesys/sdk';
+import { z } from 'zod';
 import { AddonPackageCatalogPort } from '../../domain/addons/ports/addon-package-catalog.port.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import type { EventCatalogEntry } from '../../domain/events/event-catalog.port.ts';
@@ -30,6 +31,7 @@ export class EventCatalogAdapter extends EventCatalogPort {
       if (definition.dedup !== undefined) {
         entry.dedup = definition.dedup;
       }
+      entry.payload = z.toJSONSchema(definition.payload);
       return entry;
     });
     const seen = new Set(entries.map((entry) => entry.name));

@@ -21,7 +21,6 @@ export function myInboxTool(deps: MyInboxToolDeps): ToolDefinition {
   return tool('my_inbox', {
     group: 'core',
     description: MY_INBOX_DESCRIPTION,
-    operations: ['read', 'write'],
     sideEffect: 'write',
     input: {
       type: 'object',

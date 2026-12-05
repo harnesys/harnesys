@@ -8,6 +8,7 @@ export interface EventCatalogEntry {
   description?: string;
   source: EventCatalogSource;
   dedup?: EventDedup;
+  payload?: Record<string, unknown>;
 }
 
 export abstract class EventCatalogPort {

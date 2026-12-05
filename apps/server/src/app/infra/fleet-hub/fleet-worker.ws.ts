@@ -12,6 +12,7 @@ import { NodeSnapshotAckPort } from '../../domain/fleet/node-snapshot-ack.port.t
 import { MaterializationEventsPort } from '../../domain/source/materialization-events.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { bunWebsocket, upgradeWebSocket } from '../ws/bun-websocket.ts';
 import { handleSourceMaterialization, handleSourceWorktree } from './fleet-worker.source-frames.ts';
 import { acknowledgeQueuedRunPlace, readRunPlaceAck } from './run-place-queue.ts';
@@ -65,6 +66,7 @@ export function registerFleetWorkerWs(app: HonoLike, container: Container): void
             materializations,
             materializationEvents,
             worktrees,
+            worktreeEvents: container.resolve<WorktreeEventsPort>(WorktreeEventsPort),
             buildSnapshot,
             snapshotAcks,
             commands,
@@ -93,6 +95,7 @@ async function handleFrame(input: {
   materializations: SourceMaterializationPort;
   materializationEvents: MaterializationEventsPort;
   worktrees: RepositoryWorktreePort;
+  worktreeEvents: WorktreeEventsPort;
   buildSnapshot: BuildOrgExecutionSnapshotUseCase;
   snapshotAcks: NodeSnapshotAckPort;
   commands: NodeCommandQueuePort;
@@ -108,6 +111,7 @@ async function handleFrame(input: {
     materializations,
     materializationEvents,
     worktrees,
+    worktreeEvents,
     buildSnapshot,
     snapshotAcks,
     commands,
@@ -165,10 +169,8 @@ async function handleFrame(input: {
       materializations,
       materializationEvents,
     ).catch(() => ws.close(1011, 'materialization ack failed'));
-    return;
-  }
-  if (frame.kind === 'SOURCE_WORKTREE') {
-    void handleSourceWorktree(frame, ws, link, worktrees).catch(() =>
+  } else if (frame.kind === 'SOURCE_WORKTREE') {
+    void handleSourceWorktree(frame, ws, link, worktrees, worktreeEvents).catch(() =>
       ws.close(1011, 'worktree ack failed'),
     );
   }

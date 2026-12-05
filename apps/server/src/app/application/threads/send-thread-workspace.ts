@@ -4,6 +4,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
+import { pickRunnableWorktree } from '../issues/issue-worktree-binding.ts';
 
 export interface WorkspaceIntentDeps {
   issues: IssueRepositoryPort;
@@ -37,12 +38,13 @@ export async function workspaceIntentOf(
   if (!branch) {
     return { kind: 'source', sourceId, ...subpath };
   }
-  const worktree = await deps.worktrees.findActiveByBranch(
+  const active = await deps.worktrees.findActiveByBranch(
     orgId,
     sourceId,
     deps.machineConfig.get().id,
     branch,
   );
+  const worktree = active === null ? null : pickRunnableWorktree([active]);
   return worktree
     ? { kind: 'worktree', sourceId, worktreeId: worktree.id, ...subpath }
     : { kind: 'source', sourceId, ...subpath };

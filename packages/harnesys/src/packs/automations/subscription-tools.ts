@@ -1,3 +1,4 @@
+import type { EventCatalogEntry } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { AutomationAdminPort } from '../../ports/automation-admin.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
@@ -6,6 +7,10 @@ import { runGuard } from '../issues/run-guard.ts';
 export interface SubscriptionToolsDeps {
   automations: AutomationAdminPort;
   resolveScope: () => CapabilityScope;
+}
+
+interface EventsInput {
+  name?: string;
 }
 
 interface FiresInput {
@@ -18,10 +23,27 @@ export function createSubscriptionTools(deps: SubscriptionToolsDeps): ToolDefini
     tool('automation_events', {
       group: 'automations',
       description:
-        'Event catalog for platform subscriptions (the menu automation_create subscribes to; list it before creating or editing one). Entries: { name (namespace:domain:event, e.g. platform:issues:changed), source ("platform" | { addonId, available }), title?, description? (only when declared) }. source.available=false: the declaring add-on is disabled, so a pattern matching only such events never fires. Patterns are globs over the full name; * matches anywhere, including across ":" segments: platform:*, platform:issues:*, acme.github:pulls:*, *:*:failed.',
-      input: { type: 'object' },
-      execute: () =>
-        runGuard(async () => ({ items: await deps.automations.events(deps.resolveScope().orgId) })),
+        'Event catalog for platform subscriptions (the menu automation_create subscribes to; list it before creating or editing one). Entries: { name (namespace:domain:event, e.g. platform:issues:changed), source ("platform" | { addonId, available }), title?, description? (only when declared) }. Pass name to return only that entry, including its payload: the JSON Schema of the event payload; subscription filters are dot-paths into that payload (e.g. issue.statusKey, change). source.available=false: the declaring add-on is disabled, so a pattern matching only such events never fires. Patterns are globs over the full name; * matches anywhere, including across ":" segments: platform:*, platform:issues:*, acme.github:pulls:*, *:*:failed.',
+      input: {
+        type: 'object',
+        properties: {
+          name: {
+            type: 'string',
+            minLength: 1,
+            description: 'Return only this event, including its payload schema.',
+          },
+        },
+        additionalProperties: false,
+      },
+      execute: (raw) =>
+        runGuard(async () => {
+          const input = (raw ?? {}) as EventsInput;
+          const entries = await deps.automations.events(deps.resolveScope().orgId);
+          if (input.name === undefined) {
+            return { items: entries.map(withoutPayload) };
+          }
+          return { items: entries.filter((entry) => entry.name === input.name) };
+        }),
     }),
     tool('automation_fires', {
       group: 'automations',
@@ -47,4 +69,10 @@ export function createSubscriptionTools(deps: SubscriptionToolsDeps): ToolDefini
         }),
     }),
   ];
+}
+
+function withoutPayload(entry: EventCatalogEntry): EventCatalogEntry {
+  const compact: EventCatalogEntry = { ...entry };
+  delete compact.payload;
+  return compact;
 }

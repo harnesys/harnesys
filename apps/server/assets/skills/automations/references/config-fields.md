@@ -72,7 +72,9 @@ stores it. Its two fields:
 - `events` (required): comma-separated glob patterns over full event names
   `namespace:domain:event`. `platform:*` are host events, `<addonId>:*` are declared
   by add-ons (`automation_events` is the catalog, availability included). A pattern
-  matching no catalog event fails with 422 and the nearest names.
+  matching no catalog event fails with 422 and the nearest names. `automation_events`
+  with `name` returns that entry's `payload` — the JSON Schema of the event payload —
+  to read before writing filter dot-paths.
 - `filters` (optional): a JSON string of dot-path matchers over the event payload —
   equality (`{"change": "status"}`), a value list (`{"change": ["status","closed"]}`)
   or a glob (`{"fileKind": {"glob": "*.md"}}`), all paths ANDed. Invalid JSON is

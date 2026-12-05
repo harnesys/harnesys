@@ -45,6 +45,14 @@ function mapDispatchResult(
   if (result.kind === 'blocked') {
     return { outcome: 'failed', retryAt: null, message: result.notification };
   }
+  if (result.kind === 'pending') {
+    return {
+      outcome: 'waiting',
+      retryAt: null,
+      message:
+        'the worktree for this issue is being created; the run starts when it is ready — do not nudge again',
+    };
+  }
   if (result.kind === 'idempotent') {
     return {
       outcome: 'waiting',

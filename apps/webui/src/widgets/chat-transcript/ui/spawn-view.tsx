@@ -28,6 +28,7 @@ import {
 import { RunAttributionBadge } from '@/shared/ui/run-attribution-badge';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
+import { SpawnLocationChip } from '@/widgets/chat-composer';
 import { ThreadDock } from '@/widgets/thread-dock';
 import { agentFallbackName } from '../model/agent-label';
 import { spawnFallback } from '../model/spawn-fallback';
@@ -276,6 +277,7 @@ export function SpawnView({
           meta: (
             <>
               <span className="truncate">{STATUS_LABEL[spawn.status]}</span>
+              <SpawnLocationChip threadId={threadId} workspace={spawn.workspace} />
               {running ? <RunAttributionBadge run={activeRun} /> : null}
             </>
           ),

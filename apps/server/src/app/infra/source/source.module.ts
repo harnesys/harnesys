@@ -8,6 +8,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceOperationGrantPort } from '../../domain/source/source-operation-grant.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
+import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { RepositoryWorktreeAdapter } from '../org-sqlite/repository-worktree.adapter.ts';
 import { SourceOperationGrantAdapter } from '../org-sqlite/source-operation-grant.adapter.ts';
@@ -18,6 +19,7 @@ import { SourceLocationAdapter } from './source-location.adapter.ts';
 import { SourceMaterializationAdapter } from './source-materialization.adapter.ts';
 import { SourceRegistryAdapter } from './source-registry.adapter.ts';
 import { SourceRegistryEventsAdapter } from './source-registry-events.adapter.ts';
+import { WorktreeEventsAdapter } from './worktree-events.adapter.ts';
 
 @Module({
   global: true,
@@ -27,6 +29,7 @@ import { SourceRegistryEventsAdapter } from './source-registry-events.adapter.ts
     { provide: SourceRegistryEventsPort, useClass: SourceRegistryEventsAdapter },
     { provide: SourceMaterializationPort, useClass: SourceMaterializationAdapter },
     { provide: MaterializationEventsPort, useClass: MaterializationEventsAdapter },
+    { provide: WorktreeEventsPort, useClass: WorktreeEventsAdapter },
     { provide: SourceLocationPort, useClass: SourceLocationAdapter },
     { provide: SourceOperationGrantPort, useClass: SourceOperationGrantAdapter },
     { provide: RepositoryWorktreePort, useClass: RepositoryWorktreeAdapter },
@@ -38,6 +41,7 @@ import { SourceRegistryEventsAdapter } from './source-registry-events.adapter.ts
     SourceRegistryEventsPort,
     SourceMaterializationPort,
     MaterializationEventsPort,
+    WorktreeEventsPort,
     SourceLocationPort,
     SourceOperationGrantPort,
     RepositoryWorktreePort,

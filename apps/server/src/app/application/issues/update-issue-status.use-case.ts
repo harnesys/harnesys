@@ -151,6 +151,19 @@ export class UpdateIssueStatusUseCase {
     });
     warnResolvedOutcome(this.log, orgId, board.id, resolved);
     const now = new Date().toISOString();
+    await autoCreateIssueWorktree(
+      {
+        sources: this.sources,
+        worktrees: this.worktrees,
+        machineConfig: this.machineConfig,
+        createIssueWorktree: this.createIssueWorktree,
+        events: this.events,
+        logger: this.log,
+      },
+      orgId,
+      issue,
+      resolved.finalStatusKey,
+    );
     const finalIssue = await this.applyResolvedFire({
       orgId,
       issue,
@@ -168,18 +181,6 @@ export class UpdateIssueStatusUseCase {
       issue: finalIssue,
       change: issueStatusChangeKind(board, issue.statusKey, finalIssue.statusKey),
     });
-    await autoCreateIssueWorktree(
-      {
-        sources: this.sources,
-        worktrees: this.worktrees,
-        machineConfig: this.machineConfig,
-        createIssueWorktree: this.createIssueWorktree,
-        events: this.events,
-        logger: this.log,
-      },
-      orgId,
-      finalIssue,
-    );
     for (const notification of resolved.notifications) {
       this.events.emit(orgId, {
         type: 'rule-notification',

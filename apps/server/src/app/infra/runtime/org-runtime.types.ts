@@ -62,6 +62,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 import {
   type CompactThreadResult,
@@ -157,6 +158,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   sourceLocation: SourceLocationPort;
   materializations: SourceMaterializationPort;
   worktrees?: RepositoryWorktreePort;
+  worktreeEvents?: WorktreeEventsPort;
   sourceDriver?: SourceDriverPort;
   providers: LlmProviderPort;
   models: LlmModelPort;

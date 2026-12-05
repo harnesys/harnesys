@@ -1,4 +1,4 @@
-import type { SessionEvent, SessionEventType } from '@harnesys/studio-shared';
+import type { SessionEvent, SessionEventType, WorkspaceRef } from '@harnesys/studio-shared';
 
 export type SpawnStatus = 'running' | 'done' | 'failed';
 export type SpawnToolPhase = 'requested' | 'completed' | 'failed';
@@ -24,6 +24,7 @@ export interface SpawnInfo {
   steps: number;
   tokens: number;
   quotaSteps?: number;
+  workspace?: WorkspaceRef;
   preview?: string;
   spawnedAt?: number;
   lastSeenAt?: number;

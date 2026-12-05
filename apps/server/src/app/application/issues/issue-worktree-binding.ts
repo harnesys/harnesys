@@ -26,13 +26,17 @@ export async function observeWorktreeBinding(
   input: ObserveWorktreeInput,
   row: RepositoryWorktree,
 ): Promise<IssueWorktreeBinding | null> {
-  if (row.state !== 'ready' && row.state !== 'creating') {
+  if (row.state !== 'ready') {
     return null;
   }
   return observeBinding(input, row);
 }
 
-export function pickReusableWorktree(rows: RepositoryWorktree[]): RepositoryWorktree | null {
+export function pickRunnableWorktree(rows: RepositoryWorktree[]): RepositoryWorktree | null {
+  return rows.find((row) => row.state === 'ready') ?? null;
+}
+
+export function pickReservedWorktree(rows: RepositoryWorktree[]): RepositoryWorktree | null {
   return rows.find((row) => row.state === 'ready' || row.state === 'creating') ?? null;
 }
 
@@ -81,15 +85,6 @@ async function observeBinding(
   if (row.hostId !== localHostId) {
     return observeRemoteBinding(input, row);
   }
-  if (row.state !== 'ready') {
-    return {
-      sourceId: row.sourceId,
-      worktreeId: row.id,
-      hostId: row.hostId,
-      dirty: false,
-      unpushed: false,
-    };
-  }
   const observation = await input.driver
     .observeWorktree(
       {
@@ -122,7 +117,7 @@ async function observeRemoteBinding(
     dirty: true,
     unpushed: true,
   };
-  if (!input.contentProxy || row.state !== 'ready') {
+  if (!input.contentProxy) {
     return blocked;
   }
   try {

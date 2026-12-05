@@ -62,6 +62,7 @@ export interface DispatchIssueExecutionInput {
 export type DispatchIssueExecutionResult =
   | { kind: 'blocked'; notification: string }
   | { kind: 'idempotent' }
+  | { kind: 'pending' }
   | { kind: 'dispatched'; runId: string | null; outcome: string; error?: string };
 
 export interface EvaluateIssueDispatchInput {
@@ -82,6 +83,7 @@ export interface EvaluateIssueDispatchInput {
 
 export type IssueDispatchEvaluation =
   | { kind: 'blocked'; notification: string }
+  | { kind: 'pending'; worktreeId: string }
   | { kind: 'idempotent' }
   | { kind: 'active'; execution: IssueExecution }
   | { kind: 'handoff-blocked'; reason: string }
@@ -112,6 +114,9 @@ export async function evaluateIssueDispatch(
       kind: 'blocked',
       notification: blockedWorktreeNotificationText(workspace.branch ?? ''),
     };
+  }
+  if (workspace.plan === 'pending' && workspace.worktree !== null) {
+    return { kind: 'pending', worktreeId: workspace.worktree.id };
   }
   const observation = await resolveObservation(input, workspace);
   const existing = await input.executions.findActiveByIssue(input.orgId, input.issue.id);
@@ -153,6 +158,7 @@ export function previewIssueDispatch(evaluation: IssueDispatchEvaluation): Issue
     case 'blocked':
     case 'handoff-blocked':
       return 'blocked';
+    case 'pending':
     case 'idempotent':
     case 'active':
       return 'waiting';
@@ -173,6 +179,9 @@ export async function dispatchIssueExecution(
       text: evaluation.notification,
     });
     return { kind: 'blocked', notification: evaluation.notification };
+  }
+  if (evaluation.kind === 'pending') {
+    return { kind: 'pending' };
   }
   if (evaluation.kind === 'active') {
     throw new IssueExecutionActiveException(input.issue.id, evaluation.execution.id);

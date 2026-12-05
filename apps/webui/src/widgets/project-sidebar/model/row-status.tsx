@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Thread } from '@/entities/thread';
 import { cn } from '@/shared/lib/utils';
+import { StatusDot } from '@/shared/ui/status-dot';
 
 export type RowRunStatus = 'running' | 'waiting' | null;
 
@@ -162,9 +163,18 @@ export function FoldStatsMeta({ stats }: { stats: FoldStats }) {
   );
 }
 
-export function RowActivityTrailing({ activity }: { activity: RowActivity | null }) {
+export function RowActivityTrailing({
+  activity,
+  dotClassName = 'size-2',
+}: {
+  activity: RowActivity | null;
+  dotClassName?: string;
+}) {
   if (!activity) {
     return null;
+  }
+  if (activity === 'running') {
+    return <StatusDot tone="live" label="Running" className={dotClassName} />;
   }
   return (
     <span className={cn('text-[10px] leading-4', ACTIVITY_CLASSES[activity])}>
