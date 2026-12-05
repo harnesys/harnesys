@@ -11,7 +11,6 @@ import { useAutomationsInProjects, useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { useAllSection } from '../model/all-section.store';
 import {
   ALL_KIND_LABELS,
@@ -26,6 +25,7 @@ import { useOpenThread } from '../model/thread-actions';
 import { isThreadActive } from '../model/thread-order';
 import { AgentFoldCard } from './agent-fold-card';
 import { ALL_KIND_ICONS } from './all-kind-meta';
+import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
 import { ConversationRow } from './conversations-row';
 import { SidebarEmpty } from './sidebar-empty';
@@ -127,12 +127,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   };
   let content: ReactNode;
   if (loading && threads.length === 0) {
-    content = (
-      <div className="flex flex-col gap-1 px-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
+    content = <AllSectionSkeleton />;
   } else if (threads.length === 0) {
     content = (
       <div className="px-1">
