@@ -1,12 +1,11 @@
 import { CircleDotIcon, MessagesSquareIcon } from 'lucide-react';
-import { useAgentStore } from '@/entities/agent';
 import { useIssueBoardStore } from '@/entities/issue';
 import { useActiveOrgStore } from '@/entities/org-machine';
-import { setActiveThreadId } from '@/entities/thread';
+import { setActiveThreadId, useThreadStore } from '@/entities/thread';
+import { openCreateChatDialog } from '@/features/create-chat';
 import { useDeskStore } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
 import { startCreateIssue } from '@/features/manage-issues/model/issues';
-import { openNewThread } from '@/features/switch-thread';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import {
@@ -18,7 +17,6 @@ import {
   CategoryLandingTitle,
 } from '@/shared/ui/category-landing';
 import { toast } from '@/shared/ui/toast';
-import { pickAgent } from './agent-pick-dialog';
 import { pickBoard } from './board-pick-dialog';
 export function IdeHome() {
   const urlOrgId = useOrgId();
@@ -40,23 +38,18 @@ export function IdeHome() {
           <CategoryLandingActionCard
             icon={<MessagesSquareIcon />}
             title="New thread"
-            description="Pick an agent and start a chat."
+            description="Start a chat with a person or agent."
             onClick={() => {
-              void pickAgent(useAgentStore.getState().items.filter((a) => a.orgId === orgId)).then(
-                async (agentId) => {
-                  if (!agentId) {
-                    return;
-                  }
-                  const threadId = await openNewThread(agentId, orgId);
-                  if (!threadId) {
-                    return;
-                  }
-                  useIdeStore.getState().openThread(orgId, agentId, threadId);
-                  useDeskStore.getState().setFocusedThreadId(threadId);
-                  setActiveThreadId(agentId, threadId);
-                  openThread(orgId, threadId);
-                },
-              );
+              void openCreateChatDialog().then((threadId) => {
+                const thread = threadId ? useThreadStore.getState().byId(threadId) : null;
+                if (!thread?.orgId) {
+                  return;
+                }
+                useIdeStore.getState().openThread(thread.orgId, thread.agentId, thread.id);
+                useDeskStore.getState().setFocusedThreadId(thread.id);
+                setActiveThreadId(thread.agentId, thread.id);
+                openThread(thread.orgId, thread.id);
+              });
             }}
           />
           <CategoryLandingActionCard
