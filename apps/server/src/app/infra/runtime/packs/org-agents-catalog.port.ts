@@ -69,9 +69,6 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     filter?: { role?: string; name?: string },
   ): Promise<AgentCatalogSummary[]> {
     const rows = (await this.deps.agents.list(scope.orgId)).filter((row) => {
-      if (row.parentId !== null && row.parentId !== scope.agentId) {
-        return false;
-      }
       if (filter?.role !== undefined && row.role !== filter.role) {
         return false;
       }
@@ -105,13 +102,11 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
   }
 
   async listDefinitions(scope: CapabilityScope): Promise<AgentCatalogDefinition[]> {
-    const visible = (await this.deps.agents.list(scope.orgId)).filter(
-      (row) => row.parentId === null || row.parentId === scope.agentId,
-    );
+    const rows = await this.deps.agents.list(scope.orgId);
     const plugin = await this.enabledPluginAgents(scope);
     return [
       ...(await Promise.all(
-        visible.map(async (row) => ({
+        rows.map(async (row) => ({
           id: row.id,
           definition: await definitionOf(row),
         })),

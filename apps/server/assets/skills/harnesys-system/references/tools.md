@@ -118,7 +118,7 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 | Tool | Does |
 |---|---|
 | `tools_catalog` | The live tool catalog for this deployment: default `{ tools: [names] }`, or `{ tools: [{ name, description, sideEffect?, operations? }] }` with `detail: true`; `query` filters by name/description substring. |
-| `agents_list` | List agents with id, name, role, `tools` (the agent's tool allowlist), skills, mcpServers, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions unless a filter isolates one agent or `verbose: true`. |
+| `agents_list` | List every agent in the project, including delegates of other agents, with id, name, role, `tools` (the agent's tool allowlist), skills, mcpServers, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions unless a filter isolates one agent or `verbose: true`. |
 | `agents_create` | Create a standalone top-level agent. `tools` is required (exact names from `tools_catalog`, prefer 2-5). Omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. `model` seeds missing graph nodes; when omitted, the project default model does. |
 | `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no delegation tools). `tools` is required; core is not auto-added. |
 | `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and their settle reports enter the thread as steering messages that wake a new run — never wait or poll for one; per-call `budget`, `permissions`, optional `workspace`, `sourceIds`, `sourceLevels`. |
