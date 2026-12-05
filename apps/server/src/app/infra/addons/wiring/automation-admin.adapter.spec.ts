@@ -31,8 +31,6 @@ import {
   MemoryActorStore,
   MemoryThreadMembers,
 } from '../../../application/threads/thread-member.fakes.ts';
-import { BindingRepositoryPort } from '../../../domain/addons/ports/binding-repository.port.ts';
-import type { OrgAddonRow } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.ts';
 import {
   bindOrgTransactions,
@@ -47,6 +45,7 @@ import type { OrgDB } from '../../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../../persistence/sqlite/bun-sqlite-dialect.ts';
 import { RecordingLogger } from '../../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../../persistence/transaction/org-transaction.store.ts';
+import { addonRow, NoopBindings } from './automation-admin.adapter.fakes.ts';
 import { AutomationAdminAdapter } from './automation-admin.adapter.ts';
 
 const ORG = 'org-1';
@@ -97,38 +96,6 @@ class NoopOrgMachineStore extends OrgMachineStore {
   }
 }
 
-class NoopBindings extends BindingRepositoryPort {
-  async list() {
-    return [];
-  }
-  async accountsFor() {
-    return [];
-  }
-  async byAccount() {
-    return [];
-  }
-  async add(): Promise<void> {}
-  async remove(): Promise<void> {}
-  async setBindings(): Promise<void> {}
-  async removeAddon(): Promise<void> {}
-}
-
-function addonRow(addonId: string, version: string): OrgAddonRow {
-  return {
-    orgId: ORG,
-    addonId,
-    version,
-    enabled: true,
-    grantsJson: '[]',
-    grantsDigest: '',
-    configJson: '{}',
-    health: 'stopped',
-    lastError: null,
-    createdAt: '2026-12-02T00:00:00.000Z',
-    updatedAt: '2026-12-02T00:00:00.000Z',
-  };
-}
-
 function buildHarness() {
   const { db } = openDb();
   const provider = new MemoryProvider(db);
@@ -142,8 +109,8 @@ function buildHarness() {
   const threadMembers = new MemoryThreadMembers();
   const actors = new MemoryActorStore();
 
-  void orgAddons.upsert(addonRow(WEBHOOK_ADDON, '2.2.2'));
-  void orgAddons.upsert(addonRow(CRON_ADDON, '1.6.0'));
+  void orgAddons.upsert(addonRow(ORG, WEBHOOK_ADDON, '2.2.2'));
+  void orgAddons.upsert(addonRow(ORG, CRON_ADDON, '1.6.0'));
 
   const webhook = testManifest({
     id: WEBHOOK_ADDON,
