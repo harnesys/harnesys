@@ -28,7 +28,8 @@ export function FileScopeCrumbs({
   const [expanded, setExpanded] = useState(false);
   const segments = path.split('/').filter((segment) => segment.length > 0);
   const dirAsk = isDirAskTool(toolName);
-  const dirs = dirAsk ? segments : segments.slice(0, -1);
+  const dirs = segments.slice(0, -1);
+  const leafPattern = dirAsk ? `/${segments.join('/')}/**` : path;
   const dirCrumb = (index: number): { key: string; element: ReactNode } => {
     const prefix = dirs.slice(0, index + 1).join('/');
     const pattern = `/${prefix}/**`;
@@ -58,20 +59,18 @@ export function FileScopeCrumbs({
   const fileCrumb = (
     <button
       type="button"
-      title={dirAsk ? `${path}/**` : `This exact file: ${path}`}
+      title={dirAsk ? leafPattern : `This exact file: ${path}`}
       disabled={disabled}
       onClick={() => {
-        if (dirAsk) {
-          onSelect({ level: 'dir', label: 'Everything in folder', pattern: `${path}/**` });
-          return;
-        }
-        onSelect({ level: 'exact', label: 'This exact file', pattern: path });
+        onSelect(
+          dirAsk
+            ? { level: 'dir', label: 'Everything in folder', pattern: leafPattern }
+            : { level: 'exact', label: 'This exact file', pattern: path },
+        );
       }}
       className={cn(
         'shrink-0 rounded px-1 font-mono text-[11px] transition-colors hover:bg-muted',
-        (dirAsk ? selectedPattern === `${path}/**` : selectedPattern === path)
-          ? 'bg-muted text-foreground'
-          : 'text-foreground',
+        selectedPattern === leafPattern ? 'bg-muted text-foreground' : 'text-foreground',
       )}
     >
       {segments.at(-1) ?? path}

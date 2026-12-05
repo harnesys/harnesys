@@ -17,6 +17,7 @@ export {
 export {
   type ApprovalScope,
   type ApprovalTarget,
+  alwaysAllowLabelOf,
   defaultFileScope,
   defaultShellScope,
   type FileScopeOption,

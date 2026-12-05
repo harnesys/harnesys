@@ -8,6 +8,7 @@ import { FileIcon } from 'lucide-react';
 import { useState } from 'react';
 import {
   ApprovalButtons,
+  alwaysAllowLabelOf,
   defaultFileScope,
   FileBlockCheckbox,
   FileScopeCrumbs,
@@ -134,6 +135,7 @@ export function FileInboxCard({
                   onDecide('approve', ruleOf(selected, 'agent'));
                 }}
                 alwaysAllowDisabled={!canAllow}
+                alwaysAllowLabel={alwaysAllowLabelOf(selected, true)}
               />
             </div>
           </div>

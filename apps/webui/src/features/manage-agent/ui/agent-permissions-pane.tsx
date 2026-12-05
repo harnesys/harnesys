@@ -5,44 +5,18 @@ import type { ReactNode } from 'react';
 import { Pane, RowList } from '@/shared/ui/capability-rows';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { PERM_OPS } from '../model/agent-permissions';
+import { operationLabel } from '../model/operation-labels';
 
 interface PermissionRowSpec {
   op: ModeOp;
-  label: string;
-  description: string;
   icon: ReactNode;
 }
 const PERMISSION_ROWS: PermissionRowSpec[] = [
-  {
-    op: 'fs.write',
-    label: 'File writes',
-    description: 'Allows writes only where source access is set to Write',
-    icon: <FilePenIcon />,
-  },
-  {
-    op: 'process',
-    label: 'Shell',
-    description: 'Run commands within the selected execution environment',
-    icon: <TerminalIcon />,
-  },
-  {
-    op: 'network',
-    label: 'Network',
-    description: 'Fetch pages and call APIs',
-    icon: <GlobeIcon />,
-  },
-  {
-    op: 'mcp',
-    label: 'MCP tools',
-    description: 'Tools from connected MCP servers',
-    icon: <PlugIcon />,
-  },
-  {
-    op: 'agents',
-    label: 'Create agents',
-    description: 'Add agents and subagents to the project',
-    icon: <BotIcon />,
-  },
+  { op: 'fs.write', icon: <FilePenIcon /> },
+  { op: 'process', icon: <TerminalIcon /> },
+  { op: 'network', icon: <GlobeIcon /> },
+  { op: 'mcp', icon: <PlugIcon /> },
+  { op: 'agents', icon: <BotIcon /> },
 ];
 interface AgentPermissionsPaneProps {
   value: PermissionMap | null;
@@ -88,7 +62,8 @@ function PermissionRow({
   gate: PermissionGate;
   onGateChange: (gate: PermissionGate) => void;
 }) {
-  const { op, label, description, icon } = spec;
+  const { op, icon } = spec;
+  const { label, description } = operationLabel(op);
   return (
     <div className="flex items-center gap-2 py-2" data-testid={`perm-row-${op}`}>
       <div className="min-w-0 flex-1">

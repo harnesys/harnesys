@@ -232,11 +232,12 @@ async function upgradeSourceLevel(
 }
 
 function folderRuleOf(file: ApprovalFileContext): FileApprovalRule {
+  const folder = dirname(file.canonicalPath);
   return {
     kind: 'file-path',
     target: 'agent',
     effect: 'allow',
-    pattern: dirname(file.canonicalPath),
+    pattern: folder === sep ? file.canonicalPath : `${folder}/**`,
   };
 }
 

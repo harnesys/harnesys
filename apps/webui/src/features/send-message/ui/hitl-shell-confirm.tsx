@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import {
   ApprovalButtons,
+  alwaysAllowLabelOf,
   defaultFileScope,
   defaultShellScope,
+  FileScopeCrumbs,
+  type FileScopeOption,
+  RememberPanel,
   ruleOf,
   ShellCommandBlock,
   shellCommandOf,
@@ -82,36 +86,36 @@ export function ShellConfirmCard({
   );
 }
 
-const FILE_TOOL_NAMES = new Set([
-  'read_file',
-  'list_dir',
-  'glob',
-  'grep',
-  'write_file',
-  'edit_file',
-  'delete_file',
-  'move_file',
-]);
+const FILE_TOOL_QUESTIONS: Record<string, string> = {
+  read_file: 'Read this file?',
+  list_dir: 'List this folder?',
+  glob: 'Find files in this folder?',
+  grep: 'Search this folder?',
+  write_file: 'Write this file?',
+  edit_file: 'Edit this file?',
+  delete_file: 'Delete this file?',
+  move_file: 'Move this file?',
+};
 
 export function isFileToolAsk(name: string | undefined): boolean {
-  return name !== undefined && FILE_TOOL_NAMES.has(name);
+  return name !== undefined && Object.hasOwn(FILE_TOOL_QUESTIONS, name);
+}
+
+function fileAskTitle(toolName: string | undefined): string {
+  return (toolName !== undefined ? FILE_TOOL_QUESTIONS[toolName] : undefined) ?? 'Read this file?';
 }
 
 export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; threadId: string }) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
+  const [choice, setChoice] = useState<FileScopeOption | null>(null);
   const toolName = pending.tool?.name;
   const subject = pending.tool?.subject?.file ?? null;
   const requestedPath = requestedPathOf(pending.tool?.input);
   const canonical = subject?.path ?? (requestedPath?.startsWith('/') ? requestedPath : null);
-  const selected = canonical ? defaultFileScope(canonical, toolName) : null;
-  const isEdit = subject
-    ? subject.action === 'edit'
-    : toolName === 'write_file' ||
-      toolName === 'edit_file' ||
-      toolName === 'delete_file' ||
-      toolName === 'move_file';
+  const selected = choice ?? (canonical ? defaultFileScope(canonical, toolName) : null);
   const scoped = pending.source === 'permission';
+  const alwaysAllowLabel = alwaysAllowLabelOf(selected, scoped);
   const send = async (payload: Record<string, unknown>, title: string) => {
     if (busy) {
       return;
@@ -140,7 +144,7 @@ export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; t
   return (
     <HitlShell>
       <div className="flex flex-col gap-1.5 px-3 pt-2.5">
-        <p className="font-medium text-sm">{isEdit ? 'Edit this file?' : 'Read this file?'}</p>
+        <p className="font-medium text-sm">{fileAskTitle(toolName)}</p>
         {subject ? (
           <p className="text-[11px] text-muted-foreground">Outside the run's working directory.</p>
         ) : null}
@@ -150,6 +154,17 @@ export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; t
         >
           {canonical ?? requestedPath}
         </p>
+        {canonical !== null ? (
+          <RememberPanel>
+            <FileScopeCrumbs
+              path={canonical}
+              toolName={toolName}
+              selectedPattern={selected?.pattern ?? ''}
+              onSelect={setChoice}
+              disabled={busy}
+            />
+          </RememberPanel>
+        ) : null}
       </div>
       <InputGroupTextarea
         value={reason}
@@ -172,6 +187,7 @@ export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; t
           alwaysAllowReason={
             canonical ? undefined : 'Only relative path in the ask — allow once instead'
           }
+          alwaysAllowLabel={alwaysAllowLabel}
         />
       </InputGroupAddon>
     </HitlShell>

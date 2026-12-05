@@ -24,9 +24,14 @@ export interface ShellScopeOption {
 export type ApprovalScope = FileScopeOption | ShellScopeOption;
 
 const DIR_DEFAULT_TOOLS = new Set(['grep', 'list_dir', 'glob']);
+const PARENT_DIR_DEFAULT_TOOLS = new Set(['read_file']);
 
 export function isDirAskTool(toolName: string | undefined): boolean {
   return toolName !== undefined && DIR_DEFAULT_TOOLS.has(toolName);
+}
+
+function isParentDirDefaultTool(toolName: string | undefined): boolean {
+  return toolName !== undefined && PARENT_DIR_DEFAULT_TOOLS.has(toolName);
 }
 
 export function fileScopeOptions(
@@ -58,10 +63,15 @@ export function defaultFileScope(
   toolName: string | undefined,
 ): FileScopeOption | null {
   const options = fileScopeOptions(canonicalPath, toolName);
-  if (isDirAskTool(toolName)) {
-    return options[0] ?? null;
+  if (isDirAskTool(toolName) || isParentDirDefaultTool(toolName)) {
+    return options.find((option) => option.level === 'dir') ?? options[0] ?? null;
   }
   return options.find((option) => option.level === 'exact') ?? options[0] ?? null;
+}
+
+export function alwaysAllowLabelOf(scope: FileScopeOption | null, always: boolean): string {
+  const subject = scope?.level === 'dir' ? 'folder' : 'file';
+  return `${always ? 'Always allow' : 'Allow'} this ${subject}`;
 }
 
 export function defaultShellScope(options: ShellScopeOption[]): ShellScopeOption | null {

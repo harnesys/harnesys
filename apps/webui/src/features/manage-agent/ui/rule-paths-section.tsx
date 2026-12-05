@@ -1,0 +1,199 @@
+import type { PermissionRuleEffect } from '@harnesys/contracts';
+import { BanIcon, CheckIcon, GlobeIcon, LaptopIcon, PlusIcon, XIcon } from 'lucide-react';
+import type { PermissionRulePublic } from '@/entities/permission-rule/api/permission-rule';
+import { Button } from '@/shared/ui/button';
+import { Row, RowHeader, RowList, RowSection } from '@/shared/ui/capability-rows';
+
+export type RuleAction = 'read' | 'edit';
+
+interface RuleGroup {
+  key: string;
+  pattern: string;
+  hostId: string | null;
+  hostLabel: string;
+  agentId: string | null;
+  actions: { id: string; action: RuleAction; effect: PermissionRuleEffect }[];
+}
+
+interface RulePathsSectionProps {
+  rules: PermissionRulePublic[];
+  nodeNames: Record<string, string>;
+  onAdd: () => void;
+  onRevoke: (ruleId: string) => void;
+}
+
+const TABLE_GRID =
+  'grid grid-cols-[minmax(140px,200px)_minmax(160px,1fr)_56px_56px_44px] items-center gap-3';
+
+export function RulePathsSection({ rules, nodeNames, onAdd, onRevoke }: RulePathsSectionProps) {
+  const groups = fileRuleGroupsOf(rules, nodeNames);
+  const shellRules = rules.filter((rule) => rule.kind === 'shell-cmd');
+  return (
+    <section className="flex flex-col gap-2" data-testid="rule-paths-section">
+      <RowHeader label="File paths and shell commands">
+        <Button variant="ghost" size="xs" onClick={onAdd}>
+          <PlusIcon /> Add rule
+        </Button>
+      </RowHeader>
+      {groups.length === 0 && shellRules.length === 0 ? (
+        <p className="px-1 text-muted-foreground text-sm">
+          No exceptions. The run's working directory is open by default.
+        </p>
+      ) : (
+        <div className="flex flex-col">
+          {groups.length === 0 ? null : (
+            <RowSection label="File paths" count={groups.length}>
+              {groups.map((group) => (
+                <RuleTableRow key={group.key} group={group} onRevoke={onRevoke} />
+              ))}
+            </RowSection>
+          )}
+          {shellRules.length === 0 ? null : (
+            <RowSection label="Shell commands" count={shellRules.length}>
+              <RowList>
+                {shellRules.map((rule) => (
+                  <Row
+                    key={rule.id}
+                    chevron="none"
+                    icon={
+                      rule.effect === 'allow' ? (
+                        <CheckIcon className="text-status-ok" />
+                      ) : (
+                        <BanIcon className="text-destructive" />
+                      )
+                    }
+                    title={rule.pattern}
+                    summary={rule.effect === 'allow' ? 'Allowed without asking' : 'Denied'}
+                    actions={
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Delete rule ${rule.pattern}`}
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() => onRevoke(rule.id)}
+                      >
+                        <XIcon />
+                      </Button>
+                    }
+                    alwaysShowActions
+                    testId="rule-shell-row"
+                  />
+                ))}
+              </RowList>
+            </RowSection>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function fileRuleGroupsOf(
+  rules: PermissionRulePublic[],
+  nodeNames: Record<string, string>,
+): RuleGroup[] {
+  const groups = new Map<string, RuleGroup>();
+  for (const rule of rules) {
+    if (rule.kind !== 'fs-path') {
+      continue;
+    }
+    const key = `${rule.agentId ?? ''}|${rule.hostId ?? ''}|${rule.pattern}`;
+    const entry = { id: rule.id, action: rule.action ?? 'read', effect: rule.effect };
+    const existing = groups.get(key);
+    if (existing) {
+      existing.actions.push(entry);
+      continue;
+    }
+    groups.set(key, {
+      key,
+      pattern: rule.pattern,
+      hostId: rule.hostId,
+      hostLabel: rule.hostId === null ? 'any host' : (nodeNames[rule.hostId] ?? rule.hostId),
+      agentId: rule.agentId,
+      actions: [entry],
+    });
+  }
+  return [...groups.values()];
+}
+
+function RuleTableRow({
+  group,
+  onRevoke,
+}: {
+  group: RuleGroup;
+  onRevoke: (ruleId: string) => void;
+}) {
+  const stateOf = (action: RuleAction): PermissionRuleEffect | 'none' => {
+    const entry = group.actions.find((item) => item.action === action);
+    return entry?.effect ?? 'none';
+  };
+  return (
+    <div className="-mx-2 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/40">
+      <div className={TABLE_GRID}>
+        <span className="flex shrink-0 items-center gap-1.5" title={group.hostLabel}>
+          {group.hostId === null ? (
+            <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <LaptopIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          )}
+          <span className="truncate text-muted-foreground text-xs">{group.hostLabel}</span>
+        </span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            dir="rtl"
+            className="min-w-0 truncate text-left"
+            title={`${group.pattern}${group.agentId === null ? ' · organization-wide' : ''}`}
+          >
+            <span className="block font-mono text-[12px] leading-5">{group.pattern}</span>
+          </span>
+          {group.agentId === null ? (
+            <span className="shrink-0 rounded bg-muted px-1 font-mono text-[9px] text-muted-foreground leading-4">
+              org
+            </span>
+          ) : null}
+        </div>
+        <div className="flex justify-center" title={stateTitle('read', stateOf('read'))}>
+          <AccessCell state={stateOf('read')} />
+        </div>
+        <div className="flex justify-center" title={stateTitle('edit', stateOf('edit'))}>
+          <AccessCell state={stateOf('edit')} />
+        </div>
+        <div className="flex justify-center">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Delete rules for ${group.pattern}`}
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              for (const entry of group.actions) {
+                onRevoke(entry.id);
+              }
+            }}
+          >
+            <XIcon />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AccessCell({ state }: { state: PermissionRuleEffect | 'none' }) {
+  if (state === 'allow') {
+    return <CheckIcon className="size-3.5 text-status-ok" />;
+  }
+  if (state === 'deny') {
+    return <BanIcon className="size-3.5 text-destructive" />;
+  }
+  return <span className="text-muted-foreground/50 text-xs">–</span>;
+}
+
+function stateTitle(action: RuleAction, state: PermissionRuleEffect | 'none'): string {
+  if (state === 'allow') {
+    return `${action} allowed`;
+  }
+  if (state === 'deny') {
+    return `${action} denied`;
+  }
+  return `${action} not configured`;
+}

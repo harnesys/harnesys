@@ -9,6 +9,7 @@ export function ApprovalButtons({
   alwaysAllowDisabled,
   alwaysAllowReason,
   denyLabel = 'Deny',
+  alwaysAllowLabel = 'Always allow',
 }: {
   busy: boolean;
   onDeny?: () => void;
@@ -18,6 +19,7 @@ export function ApprovalButtons({
   alwaysAllowDisabled: boolean;
   alwaysAllowReason?: string;
   denyLabel?: string;
+  alwaysAllowLabel?: string;
 }) {
   const alwaysDisabled = busy || alwaysAllowDisabled;
   return (
@@ -70,7 +72,7 @@ export function ApprovalButtons({
             className="h-7"
             onClick={onAlwaysAllow}
           >
-            Always allow
+            {alwaysAllowLabel}
           </Button>
         </span>
       </div>
