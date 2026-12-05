@@ -56,7 +56,8 @@ export function SpawnLocationChip({
 }) {
   const orgId = useOrgId();
   const thread = useThreadStore((state) => state.byId(threadId));
-  const agent = useAgentStore((state) => (thread ? state.byId(thread.agentId) : undefined));
+  const agentId = thread?.agentId ?? null;
+  const agent = useAgentStore((state) => (agentId === null ? undefined : state.byId(agentId)));
   const sourcesQuery = useQuery({
     ...listSourcesQuery(orgId ?? ''),
     enabled: Boolean(orgId),
