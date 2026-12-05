@@ -12,6 +12,7 @@ export {
   agentFieldsSchema,
   toAgentDraft,
 } from './model/agent-fields';
+export { specByType } from './model/agent-graph-catalog';
 export type {
   GraphRankdir,
   HarnesysGraph,
@@ -19,7 +20,12 @@ export type {
   StudioGraphLayout,
 } from './model/agent-graph-document';
 export { defaultReactGraph, fromFlow, harnesysGraphOf, toFlow } from './model/agent-graph-document';
-export { sanitizeForModel } from './model/agent-model-info';
+export {
+  modelIdOfRef,
+  refOfModelId,
+  withModelRef,
+} from './model/agent-graph-model-ref';
+export { modelEfforts, sanitizeForModel } from './model/agent-model-info';
 export { pluginStatusBadge, pluginStatusText } from './model/component-origin';
 export { type CreateAgentResult, createAgent, refreshOrgAgents } from './model/create-agent';
 export {
@@ -30,11 +36,13 @@ export {
 export { deleteAgent } from './model/delete-agent';
 export type { ModelGroup, ModelOption } from './model/model-groups';
 export { modelGroups, modelOptions } from './model/model-groups';
-export { updateAgent, updateAgentCapabilities } from './model/update-agent';
+export { updateAgent, updateAgentCapabilities, updateAgentGraph } from './model/update-agent';
 export { AgentContextFields } from './ui/agent-context-fields';
 export { AgentEffortField, AgentGenerationFields } from './ui/agent-generation-fields';
+export { graphTypeIcon } from './ui/agent-graph-appearance';
 export type { AgentGraphPaneProps } from './ui/agent-graph-pane';
 export { AgentGraphPane } from './ui/agent-graph-pane';
 export { ModeChecklist } from './ui/agent-mode-editor';
 export { ConfigEntityCard, initialsFromLabel } from './ui/config-entity-card';
+export { effortLabel } from './ui/effort-label';
 export { ModelSelect } from './ui/model-select';

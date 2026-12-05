@@ -32,7 +32,7 @@ System seeding compares the installed directory hash with the bundled one and **
 Installing a skill (Skills page, `install_skill`, `create_skill`, seeding) only adds it to the **org registry** — no agent can use it yet. Access is per agent: the skill name must be granted in that agent's `skills` field. Install ≠ grant.
 
 - An agent has `skills: string[]`. Omitted or empty means **no filesystem skills**: `load_skill` fails for every name.
-- The allowlist filters roots 1–5 only. Pack-granted skills bypass it: the `web` pack ships `browser`, the `dashboards` pack ships `dashboards-widget-authoring` (a pointer that expects the filesystem skill `widget-creator` to be granted as well).
+- The allowlist filters roots 1–5 only. Tool-granted skills bypass it: the web tools ship `browser`, the dashboard tools ship `dashboards-widget-authoring` (a pointer that expects the filesystem skill `widget-creator` to be granted as well).
 - Referencing a nonexistent skill does not fail agent creation; it simply never loads. Confirm the name on the Skills page before granting it.
 - `load_skill` input is `{ name }` to get instructions plus the supporting-file list, or `{ name, file }` to read one `references/...` file. There is no separate `load_skill_file` tool.
 
@@ -42,8 +42,8 @@ Nine ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `au
 
 | Skill | Use |
 |---|---|
-| `agent-creator` | Graphs, packs, budgets, HITL and agent-authoring traps before `agents_create`. |
-| `workspace-ops` | Workspace-level operations: agent catalog, packs, skills, memory, delegation. |
+| `agent-creator` | Graphs, tool grants, budgets, HITL and agent-authoring traps before `agents_create`. |
+| `workspace-ops` | Workspace-level operations: agent catalog, tool grants, skills, memory, delegation. |
 | `issue-ops` | Board dispatch cycle, rules, issue workflow recipes. |
 | `org-admin` | Root-level org configuration: units, leads, primary units, owners, board units, member access, escalation policy. |
 | `automations` | Trigger config fields, pre/post script gates and the action table. |

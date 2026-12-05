@@ -1,9 +1,18 @@
-import type { PackCatalogEntry, PackRegistration } from 'harnesys';
-import { packCatalog } from 'harnesys';
+import type { PackCatalogEntry, PackRegistration, ToolPackIndex } from 'harnesys';
+import { indexToolPacks, packCatalog } from 'harnesys';
 import type { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
 
 export function orgPackRegistrations(registry: PackRegistryPort): PackRegistration[] {
   return registry.registrations();
+}
+
+export function orgToolPackIndex(registry: PackRegistryPort): ToolPackIndex {
+  return indexToolPacks(
+    orgPackRegistrations(registry).map((registration) => ({
+      pack: registration.pack.name,
+      tools: registration.pack.meta.tools.map((tool) => tool.name),
+    })),
+  );
 }
 
 export function listOrgPackCatalog(registry: PackRegistryPort): PackCatalogEntry[] {

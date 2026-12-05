@@ -1,12 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import { InMemoryRunEventStore } from '../adapters/in-memory-run-event-store.ts';
-import { InMemoryRunLifecycleStore } from '../adapters/in-memory-run-lifecycle-store.ts';
+import { describe, expect, test } from 'bun:test';
 import { InMemoryRuntimeState } from '../adapters/in-memory-runtime-state.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { PackRegistration } from '../domain/pack.ts';
 import { definePack, registerPack } from '../domain/pack.ts';
 import type { Event } from '../domain/snapshot.ts';
-import type { ModelsPort } from '../ports/models.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { bindCapabilitySetTools, makeLoadSkillServiceTools } from './agent-identity.ts';
@@ -17,7 +14,6 @@ import {
   resolveCapabilitySet,
   sandboxUniverse,
 } from './capability-set.ts';
-import { createRuntime } from './create-runtime.ts';
 import type { GraphOpts } from './graph.ts';
 import { prepareHandoff } from './graph-handoff.ts';
 import { inheritedCapabilityUniverse } from './graph-spawn.ts';
@@ -26,10 +22,6 @@ import { fallbackScope, type PackRunOutput } from './packs/pack-run.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 
 const CTX = {} as never;
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-});
 
 function toolOf(name: string, extra: Partial<ToolDefinition> = {}): ToolDefinition {
   return {
@@ -197,7 +189,6 @@ describe('runtime capability wiring', () => {
     ) as {
       loaded: string[];
       unknown: string[];
-      unavailable?: Record<string, string[]>;
     };
     expect(result.loaded).toEqual(['allowed']);
     expect(registry.has('blocked')).toBe(false);
@@ -207,11 +198,6 @@ describe('runtime capability wiring', () => {
     expect(registry.has('mode_blocked')).toBe(false);
     expect(registry.has('alpha_off')).toBe(false);
     expect(registry.has('not_listed')).toBe(false);
-    expect(result.unavailable?.['owner-disabled']).toContain('blocked');
-    expect(result.unavailable?.['runtime-unavailable']).toContain('sandboxed');
-    expect(result.unavailable?.['permission-denied']).toContain('denied');
-    expect(result.unavailable?.['not-granted']).toContain('mcp_off');
-    expect(result.unavailable?.['not-granted']).toContain('alpha_off');
     expect(result.unknown).toContain('not_listed');
   });
 
@@ -308,8 +294,10 @@ describe('runtime capability wiring', () => {
     const load = prepared.toolRegistry.get('load_tools');
     const result = load?.execute({ names: ['blocked', 'mcp_off'] }, CTX) as {
       loaded: string[];
+      unavailable?: string[];
     };
     expect(result.loaded).toEqual([]);
+    expect(result.unavailable).toEqual(expect.arrayContaining(['blocked', 'mcp_off']));
     const notes = (
       await Promise.all(
         prepared.capabilityNotes.map((provider) =>
@@ -324,7 +312,10 @@ describe('runtime capability wiring', () => {
         ),
       )
     ).flat();
-    expect(notes.some((note) => note.text.includes('blocked — agent disallowedTools'))).toBe(true);
+    expect(
+      notes.some((note) => note.text.includes('mcp_off — server not in agent mcpServers')),
+    ).toBe(true);
+    expect(notes.some((note) => note.text.includes('blocked'))).toBe(false);
   });
 
   test('hook delegates replace parent capability notes with their own boundaries', async () => {
@@ -366,9 +357,6 @@ describe('runtime capability wiring', () => {
       )
     ).flat();
     expect(childNotes.some((note) => note.text.includes('parent-only'))).toBe(false);
-    expect(childNotes.some((note) => note.text.includes('blocked — agent disallowedTools'))).toBe(
-      true,
-    );
     expect(opts?.capabilitySet?.boundaries.tools.get('blocked')).toBe('owner-disabled');
     expect(opts?.capabilitySet?.boundaries.tools.get('mcp_off')).toBe('not-granted');
     expect(opts?.toolRegistry?.has('allowed')).toBe(true);
@@ -466,96 +454,4 @@ describe('runtime capability wiring', () => {
       code: 'SKILL_NOT_ENABLED',
     });
   });
-
-  test('direct runtime start and run inject the capability note', async () => {
-    const bodies: string[] = [];
-    globalThis.fetch = Object.assign(
-      async (_url: unknown, init?: { body?: unknown }) => {
-        bodies.push(String(init?.body ?? ''));
-        return sseResponse('done');
-      },
-      { preconnect: () => {} },
-    );
-    const agent: AgentDefinition = {
-      id: 'wired',
-      prompts: { main: { instructions: 'work' } },
-      model: { provider: 'prov', model: 'test' },
-      disallowedTools: ['echo'],
-      graph: {
-        nodes: {
-          start: { type: 'core:start' },
-          think: {
-            type: 'llm:generate',
-            prompt: 'main',
-            messages: '$state.messages',
-            tools: [],
-          },
-          end: { type: 'core:end' },
-        },
-        edges: [
-          { from: 'start', to: 'think' },
-          { from: 'think', to: 'end' },
-        ],
-      },
-    };
-    const models: ModelsPort = {
-      get: async () => ({
-        name: 'prov',
-        driver: 'openai-compatible',
-        apiUrl: 'http://127.0.0.1:9/v1',
-        enabled: true,
-        model: { name: 'test', context_length: 128000 },
-      }),
-    };
-    const events = new InMemoryRunEventStore();
-    const runtime = await createRuntime({
-      models,
-      tools: [toolOf('echo')],
-      agents: { resolve: () => agent, list: () => [] },
-      lifecycle: new InMemoryRunLifecycleStore(events),
-      events,
-    });
-    const startState = new InMemoryRuntimeState('thread-start');
-    for await (const _ of runtime.start(agent, { input: 'hi', state: startState })) {
-      // drain
-    }
-    const runState = new InMemoryRuntimeState('thread-run');
-    await runtime.run(agent, { input: 'hi', state: runState });
-    expect(bodies).toHaveLength(2);
-    for (const body of bodies) {
-      expect(body).toContain('<capabilities>');
-      expect(body).toContain('echo — agent disallowedTools');
-    }
-    await runtime.close();
-  });
 });
-
-function sseResponse(content: string): Response {
-  const encoder = new TextEncoder();
-  const chunks = [
-    JSON.stringify({
-      id: 'c1',
-      object: 'chat.completion.chunk',
-      created: 1,
-      model: 'test',
-      choices: [{ index: 0, delta: { role: 'assistant', content } }],
-    }),
-    JSON.stringify({
-      id: 'c1',
-      object: 'chat.completion.chunk',
-      created: 1,
-      model: 'test',
-      choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-    }),
-  ];
-  const stream = new ReadableStream({
-    start(controller) {
-      for (const chunk of chunks) {
-        controller.enqueue(encoder.encode(`data: ${chunk}\n\n`));
-      }
-      controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-      controller.close();
-    },
-  });
-  return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
-}

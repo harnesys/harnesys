@@ -1,7 +1,7 @@
 ---
 name: workspace-ops
-description: Set up and run a harnesys workspace - agents, packs, skills, schedules, memory, and delegation through spawn and handoff
-when_to_use: "For workspace-level operations: configuring the agent catalog, packs, schedules, memory roots; delegating multi-agent work; verifying workspace state"
+description: Set up and run a harnesys workspace - agents, tools, skills, schedules, memory, and delegation through spawn and handoff
+when_to_use: "For workspace-level operations: configuring the agent catalog, tool grants, schedules, memory roots; delegating multi-agent work; verifying workspace state"
 ---
 
 # Project Operations
@@ -32,15 +32,14 @@ Before creating anything, check what exists (`agents_list`). Creating a new top-
 When creating (`agents_create`/`agents_create_subagent`) or reviewing an agent:
 
 - `name`, `role`, `instructions`, `tools` (required)
-- `tools`: exact tool names, not pack names. Call `packs_tools` first and list only what the role needs (2-5 is a good target). Omit `packs` and the host infers it from `tools`; a pack-provided name must map to an enabled pack, an ambiguous or unknown name fails with suggestions, and host/MCP/core names no pack owns are echoed in `unverifiedTools`.
-- `capabilities` (legacy key in Studio records and presets; the bridge maps it to `packs`): per pack, `{}`/`true` = enabled with defaults, `{ spec: {...} }` = enabled with settings, `false`/`null` = explicitly off. Use the same value shapes as `packs`, documented in `harnesys-system`, `references/packs.md`.
+- `tools`: exact tool names from `tools_catalog`, not group names. Call `tools_catalog` first and list only what the role needs (2-5 is a good target). The host resolves every name to what grants it; a name nothing grants fails with the nearest matches, and host/MCP/core names outside the catalog are accepted and echoed in `unverifiedTools`.
 - `skills`: names from the registry; a name that does not exist does not fail creation — it simply never loads, so confirm it before granting.
 - `mcpServers`: server IDs registered in this org (`mcp_list`), not paths in a config file
 - `budget`: omit `graph` and the host builds the default ReAct loop with `budget: { maxSteps: 50, policy: "ask" }` when budget is omitted. Custom cyclic graphs require `maxSteps` or `deadlineMs`; `policy` is `ask` or `error`; subagents use `error`.
 
-Capability packs: a pack is a bundle of tools; `tools` is the allowlist that narrows it. `packs` value shapes are `true`/`{}` (enabled with defaults), `{ spec?, disabledTools?, exposure? }` (enabled with settings or trims), `false`/`null` (explicitly off). An absent key is not-granted, not owner-disabled; `disabledTools` and mode/allowlist trims are owner-disabled. `disabledTools`, `disallowedTools`, mode lists, permission denies and the sandbox win over `tools`. Once `tools` is set, a pack upgrade cannot add a tool to that agent. The full pack→tool inventory, capability states and every value shape are maintained in one place: the `harnesys-system` skill, `references/packs.md` (load with `load_skill`). Unknown pack names are accepted at save; at run start they grant no tools and log `[capabilities] pack "x" is not registered by the host` — check the name instead of assuming a save error.
+The `tools` array is the whole grant. Once it is set, a later upgrade cannot add a tool to that agent; `disallowedTools`, mode lists, permission denies and the sandbox all win over the allowlist. `tools: []` is a valid empty allowlist: no project or host tools, while core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes. The tool catalog by group is maintained in one place: the `harnesys-system` skill, `references/tools.md` (load with `load_skill`); `tools_catalog` reports the live list for this deployment.
 
-For a missing tool, read `packs_tools`: `owner-disabled`/`not-granted` need the owner to enable or grant, and `runtime-unavailable` is a host/fleet or sandbox limit. `load_tools` reports `permission-denied` (policy) and `deferred` (load by exact name). Do not treat these as bugs, retry the same call, or substitute another tool.
+For a missing tool, call `tools_catalog`: a name it does not list is not granted by this deployment, so report the gap or ask the owner rather than retrying. `load_tools` returns withheld names under `unavailable`: `runtime-unavailable` is a host/fleet or sandbox limit and `permission-denied` is policy — neither is retryable; `deferred` needs loading by exact name. Do not treat these as bugs, retry the same call, or substitute another tool.
 
 ## Memory and knowledge
 
@@ -53,7 +52,7 @@ Verify memory state after any change (`pin_list`, `memory_list`, `knowledge_sear
 
 ## Automations
 
-Recurring and event-driven runs are trigger instances: installed add-ons provide their kinds, and the host itself offers a platform `subscription` kind (Event subscriptions bullet below). The host stores each instance with its agent, thread, permission mode, workspace, instructions, config and pre/post scripts. The `automations` pack manages every kind without per-add-on tools.
+Recurring and event-driven runs are trigger instances: installed add-ons provide their kinds, and the host itself offers a platform `subscription` kind (Event subscriptions bullet below). The host stores each instance with its agent, thread, permission mode, workspace, instructions, config and pre/post scripts. The `automation_*` tools manage every kind without per-add-on tools.
 
 - `automation_kind_list` returns each kind with its `configFields` (type, required, options, help, visibility). Build `config` from that schema; the host rejects missing required fields and values outside the options.
 - `automation_list` and `automation_get` show instances and their target. `automation_create` defaults threadId/agentId to this thread and agent; several instances may share one thread as long as they carry the same workspace (or none), and their fires serialize through the thread queue.
@@ -61,7 +60,7 @@ Recurring and event-driven runs are trigger instances: installed add-ons provide
 - `automation_set_enabled` pauses or resumes; `automation_delete` requires `confirm=true`.
 - An instance can carry **pre/post scripts** with a gate. The pre script runs before the fire limits and can suppress the run (`exit 2`, unmatched gate, or a failed command under `skip-run`); the post script runs after the run reaches a terminal status (`always | success | failure`). Their `pwd` is the instance workspace. Debug with `automation_script_runs` and `automation_script_test`.
 - Instances created by an add-on from its own config (repo events, mail, chat feeds) are listed by `automation_list`; edit their scripts and config with `automation_update`.
-- Kind-specific operations (`status`, `test`, `deliveries`, `rotate_secret` and similar) are actions declared by the trigger kind: discover them with `automation_kind_list`/`automation_get` and invoke them with `automation_action`. Do not expect add-on-specific trigger tools; the `automations` pack is the single surface.
+- Kind-specific operations (`status`, `test`, `deliveries`, `rotate_secret` and similar) are actions declared by the trigger kind: discover them with `automation_kind_list`/`automation_get` and invoke them with `automation_action`. Do not expect add-on-specific trigger tools; the `automation_*` tools are the single surface.
 - **Event subscriptions** sit next to schedules and need no add-on: read the catalog with `automation_events` (names are `namespace:domain:event` — `platform:issues:*`, `platform:runs:failed`, plus declared add-on events like `harnesys.scheduler:schedules:missed`), then `automation_create` without `addonId`/`kind` with `config { events: "comma-separated glob patterns", filters? }` and a thread target (wakes with the event payload; busy → queued) or a notify target (`channel` + `recipient` instead of `threadId`: `inbox`, `telegram`, `email`, `webhook`). The inbox recipient is `{}` (org notice), `{actorId}`, `{departmentId, targetKind: "department-lead"|"department-members"}`, or `{targetKind: "org-role", role: "owner"|"admin"}`; unresolved targets fail with the fix named. `automation_fires` shows the 7-day journal: outcome `fired`/`queued`/`notified`/`script-only`/`failed`/`suppressed` with the reason. Call `automation_events { name }` to read the event's `payload` schema before writing a filter.
 - `wait` joins work inside one run (a `map` fan-out result, a dispatched issue this run acts on, a one-off `wait(delayMs)`) and is never a way to await a spawned child: the child's settle report enters the thread as a steering message, and a parked run holds it until the wait resolves. It exists only on top-level runs — a sandboxed delegate cannot park. To react when an external event happens, create the trigger targeting this thread and end the turn — the fire wakes a new run. Automations are for recurring or next-session fires.
 
@@ -74,7 +73,7 @@ Spawn (delegation):
 - Resolve the target from `agents_list` first; `agentId` must be an exact id, unique prefix (8+ chars), or name. Ambiguous or unknown fails.
 - Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/`map`, and no `plan_*`/`pin_*` writes. The full allow/deny list is in `agent-creator` §5 and the `harnesys-system` runtime reference.
 - Delegates inherit your effective shared sources and their levels; the child's own record can only clip them. `sourceIds`/`sourceLevels` narrow further — an id outside your sources or a level above yours fails. `workspace` moves the child run root (not just cwd): `inherit` (default), `thread`, `source`/`worktree` with an optional `subpath`, or an absolute existing `folder`. The final path must exist, be a directory, and be readable by you; a `folder` must also be outside protected roots. The child can never exceed your file access; a container-isolated parent accepts only paths inside its mounted primary/thread directory.
-- Children cannot answer asks: their budget needs `policy: "error"`, and their definitions must not enable the `agents` pack.
+- Children cannot answer asks: their budget needs `policy: "error"`, and their definitions must not include delegation tools.
 - Spawns always run in background: the call returns started handles immediately; a settling child's report enters this thread as a steering message and wakes a new run — end the turn after spawning (or continue independent work); never call `wait`, sleep or poll for a child. Full child output comes from `agents_status` (`spawnId`, `output: true`).
 
 Handoff (ownership transfer):
@@ -84,7 +83,7 @@ Handoff (ownership transfer):
 
 Wake a colleague (threads_wake):
 
-- `threads_wake { threadId, text, dedupKey? }` (from the `threads` pack) posts into another thread's queue and never interrupts a step in progress: an idle thread starts a run now (`delivered` + `runId`), a busy one or a thread parked in `wait` gets it after the run finishes or the wait resolves (`queued`). `dedupKey` is permanent per thread — the same key enqueues at most once, ever — so a retry with the same key is safe; for recurring wakes put the date in the key, otherwise later days coalesce into the first. Group threads reject wakes; address that agent in the group chat. Read what is still pending with `threads_inbox`.
+- `threads_wake { threadId, text, dedupKey? }` (a threads tool) posts into another thread's queue and never interrupts a step in progress: an idle thread starts a run now (`delivered` + `runId`), a busy one or a thread parked in `wait` gets it after the run finishes or the wait resolves (`queued`). `dedupKey` is permanent per thread — the same key enqueues at most once, ever — so a retry with the same key is safe; for recurring wakes put the date in the key, otherwise later days coalesce into the first. Group threads reject wakes; address that agent in the group chat. Read what is still pending with `threads_inbox`.
 - Use it to hand a fact or a request to the colleague who already owns the thread; use `agents_handoff` only when you are giving up the current thread, `agents_spawn` for throw-away research.
 
 State accumulation:
@@ -92,13 +91,13 @@ State accumulation:
 - `control:assign` with `patch: { key: Expr | literal }`; expressions read slots (`$input`, `$state`, `$output`, `$resume`).
 - For concurrent writes to the same slot set `state.reducers` (`replace` vs `merge`) to avoid race conditions.
 
-Track execution with the plan pack: each step names an owner and exit criteria; update statuses with one batched `plan_item_update` (`items` array) after each round. Re-spawn children with sharper questions rather than repeating the same prompt.
+Track execution with the plan tools: each step names an owner and exit criteria; update statuses with one batched `plan_item_update` (`items` array) after each round. Re-spawn children with sharper questions rather than repeating the same prompt.
 
 ## Verify after changes
 
-1. `agents_list` - agents exist with the intended `tools`, capabilities, skills and graph
+1. `agents_list` - agents exist with the intended `tools`, skills and graph
 2. Automations screen (or the installed automation tools) - correct cron, target thread/agent and instructions
-3. `plan_get` - plan state if the plan pack is in use
+3. `plan_get` - plan state if the plan tools are in use
 4. `pin_list` / `memory_list` / `knowledge_search` / `threads_search` - memory state
 5. Skills page / `list_skills` and `mcp_list` - registry state; `read_file` / `shell` - file-level check of the actual workspace files
 
@@ -108,7 +107,7 @@ Track execution with the plan pack: each step names an owner and exit criteria; 
 |---|---|
 | New top-level agent for one-shot research | `agents_list`, then `agents_spawn` a delegate |
 | Creating or spawning without checking `agents_list` | Always list first; reuse by id or name |
-| Creating an agent without `tools` or without `packs_tools` | Pass 2-5 exact tool names; omit `packs` to infer from them |
+| Creating an agent without `tools` or without `tools_catalog` | Pass 2-5 exact tool names from `tools_catalog` |
 | Spawn with ambiguous `agentId` or incomplete input | Exact id/prefix/name; full task in input, children cannot ask back |
 | Handoff to a delegate or unknown agent | Handoff only to top-level; spawn delegates |
 | Cyclic graph without `budget.maxSteps`/`deadlineMs` | Set the budget; `policy: "error"` for subagents |

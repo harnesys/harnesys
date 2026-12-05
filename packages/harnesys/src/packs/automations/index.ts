@@ -57,7 +57,7 @@ export const automationsCapability = definePack<
       {
         name: 'automation_events',
         description:
-          'Event catalog for platform subscriptions: name and source per entry, title only on add-on entries; patterns are globs over the full event name.',
+          'Event catalog for platform subscriptions: name and source per entry, title only on add-on entries; pass name to return only that entry with payload, the JSON Schema of the event payload — subscription filters are dot-paths into it; patterns are globs over the full event name.',
       },
       {
         name: 'automation_fires',
@@ -87,7 +87,7 @@ export const automationsCapability = definePack<
         tag: 'automations',
         text:
           'Every add-on trigger is managed through the automation_* tools: list kinds with automation_kind_list, create with automation_create, inspect with automation_get, edit with automation_update. ' +
-          'Platform event subscriptions skip the add-on: read the catalog with automation_events, then call automation_create without addonId/kind with config { events: "comma-separated glob patterns", filters?: "JSON string" } and a thread target; automation_fires reads the per-fire journal (7 days) with outcome and reason. ' +
+          'Platform event subscriptions skip the add-on: read the catalog with automation_events — pass name to get that entry with payload, the JSON Schema of the event payload, because filters are dot-paths into it; then call automation_create without addonId/kind with config { events: "comma-separated glob patterns", filters?: "JSON string" } and a thread target; automation_fires reads the per-fire journal (7 days) with outcome and reason. ' +
           'A trigger kind carries its own config fields; automation_kind_list returns them with type, required, options and help, so build config from that schema instead of guessing. ' +
           'Kind-specific operations (status, test, deliveries, rotate_secret, and any other) are declared as actions: discover them in automation_kind_list or automation_get and invoke them with automation_action. ' +
           'Pre/post scripts are part of the target: pass scripts to automation_create/automation_update, or update only the scripts by passing scripts to automation_update. ' +

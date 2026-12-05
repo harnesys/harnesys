@@ -3,6 +3,7 @@ import type {
   CreateAgentBody,
   TeamBootstrapAgentInput,
 } from '@harnesys/contracts';
+import { packsForTools } from 'harnesys';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { DEFAULT_REACT_BUDGET } from '../agents/react-preset.ts';
 import type { TeamBootstrapPlanAgent, TeamBootstrapPlanInput } from './bootstrap-org-team.plan.ts';
@@ -10,6 +11,12 @@ import type { TeamBootstrapPlanAgent, TeamBootstrapPlanInput } from './bootstrap
 export function planAgents(input: TeamBootstrapPlanInput): TeamBootstrapPlanAgent[] {
   const names = new Set(input.existingAgentNames);
   return input.body.agents.map((agent) => planAgent(input, agent, names));
+}
+
+interface PlannedIdentity {
+  name: string;
+  role: string;
+  instructions: string;
 }
 
 function planAgent(
@@ -36,7 +43,7 @@ function planAgent(
     unit: agent.unit ?? null,
     unitRole: agent.unitRole,
     isPrimary: agent.isPrimary,
-    body: buildAgentBody(agent, preset, name, role, instructions),
+    body: buildAgentBody(input, agent, preset, { name, role, instructions }),
   };
 }
 
@@ -89,17 +96,16 @@ function assertSources(knownSourceIds: ReadonlySet<string>, agent: TeamBootstrap
 }
 
 function buildAgentBody(
+  input: TeamBootstrapPlanInput,
   agent: TeamBootstrapAgentInput,
   preset: AgentPresetBody | undefined,
-  name: string,
-  role: string,
-  instructions: string,
+  identity: PlannedIdentity,
 ): CreateAgentBody {
   const tools = agent.tools ?? preset?.tools;
   return {
-    name,
-    role,
-    instructions,
+    name: identity.name,
+    role: identity.role,
+    instructions: identity.instructions,
     level: 'top',
     ...(agent.budgetUsdDaily !== undefined ? { budgetUsdDaily: agent.budgetUsdDaily } : {}),
     sharedSourceIds: agent.sharedSourceIds ?? [],
@@ -107,13 +113,15 @@ function buildAgentBody(
     skills: agent.skills ?? preset?.skills ?? [],
     mcpServers: agent.mcpServers ?? preset?.mcpServers ?? [],
     ...(tools !== undefined ? { tools } : {}),
-    config: buildConfig(agent, preset),
+    config: buildConfig(input, agent, preset, tools),
   };
 }
 
 function buildConfig(
+  input: TeamBootstrapPlanInput,
   agent: TeamBootstrapAgentInput,
   preset: AgentPresetBody | undefined,
+  tools: readonly string[] | undefined,
 ): Record<string, unknown> {
   const config: Record<string, unknown> = {};
   let budgetJson = agent.budget ?? preset?.budget;
@@ -123,13 +131,40 @@ function buildConfig(
   setConfig(config, 'graphJson', agent.graph ?? preset?.graph);
   setConfig(config, 'budgetJson', budgetJson);
   const packs = agent.packs ?? preset?.capabilities;
-  setConfig(config, 'capabilitiesJson', packs);
-  if (packs !== undefined) {
+  const capabilitiesJson = resolveCapabilities(input, agent, packs, tools);
+  if (capabilitiesJson !== undefined) {
+    config.capabilitiesJson = capabilitiesJson;
     config.capabilitiesExplicit = true;
   }
   setConfig(config, 'permissionsJson', agent.permissions ?? preset?.permissions);
   setConfig(config, 'color', agent.color ?? preset?.color);
   return config;
+}
+
+function resolveCapabilities(
+  input: TeamBootstrapPlanInput,
+  agent: TeamBootstrapAgentInput,
+  packs: Record<string, Record<string, unknown> | null> | undefined,
+  tools: readonly string[] | undefined,
+): Record<string, unknown> | undefined {
+  const fromTools = tools === undefined ? {} : ownedPacks(input, agent, tools);
+  const capabilitiesJson: Record<string, unknown> = { ...(packs ?? {}), ...fromTools };
+  if (packs === undefined && Object.keys(capabilitiesJson).length === 0) {
+    return undefined;
+  }
+  return capabilitiesJson;
+}
+
+function ownedPacks(
+  input: TeamBootstrapPlanInput,
+  agent: TeamBootstrapAgentInput,
+  tools: readonly string[],
+): Record<string, true> {
+  const resolved = packsForTools(tools, input.toolPackIndex);
+  if ('error' in resolved) {
+    throw new TeamValidationException(`agent "${agent.key}": ${resolved.error}`);
+  }
+  return resolved.packs;
 }
 
 function setConfig(config: Record<string, unknown>, key: string, value: unknown): void {

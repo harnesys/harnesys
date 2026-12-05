@@ -36,7 +36,7 @@ const SEARXNG_MIN_DELAY_MS = 1000;
 const SEARXNG_TIMEOUT_MS = 10000;
 const FAILURE_HINT = 'Stop retrying and tell the user that web search is temporarily unavailable.';
 const UNREACHABLE_FALLBACK_HINT =
-  'In-pack fallbacks: fetch for a known URL, browser_fetch/browser when the web pack grants them.';
+  'Fallbacks in this run: fetch for a known URL, browser_fetch/browser when they are granted.';
 
 export interface FailureGuidance {
   url: string;
@@ -68,7 +68,7 @@ export function describeFailure(
   const detail = error instanceof Error ? error.message : String(error);
   if (guidance !== undefined && isConnectivityFailure(error)) {
     return new Error(
-      `${provider} at ${guidance.url} is unreachable (${detail}): check that the instance is deployed and reachable, set a different searxngUrl in the web pack settings, or switch provider (supported: ${guidance.providers.join(', ')}). ${UNREACHABLE_FALLBACK_HINT} ${FAILURE_HINT}`,
+      `${provider} at ${guidance.url} is unreachable (${detail}): check that the instance is deployed and reachable, ask the owner to set a different searxngUrl in this workspace's web settings, or switch provider (supported: ${guidance.providers.join(', ')}). ${UNREACHABLE_FALLBACK_HINT} ${FAILURE_HINT}`,
     );
   }
   return new Error(`${provider}: ${detail}. ${FAILURE_HINT}`);

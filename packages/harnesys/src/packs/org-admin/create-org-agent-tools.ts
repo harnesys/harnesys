@@ -22,7 +22,7 @@ export function createOrgAgentTools(deps: CreateOrgAdminToolsParams): ToolDefini
   return [
     tool('org_agent_owner_set', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Set or clear an agent's accountable owner. Ownership drives the approval target and escalation assignee resolution; it does not transfer when the owner departs. Returns { agentId, ownerActorId, owner } (owner null after clearing). Resolve the agent id via the agents pack and the person actor id via org_directory.`,
+      description: `${ROOT_TRUST} Set or clear an agent's accountable owner. Ownership drives the approval target and escalation assignee resolution; it does not transfer when the owner departs. Returns { agentId, ownerActorId, owner } (owner null after clearing). Resolve the agent id via the agents tools and the person actor id via org_directory.`,
       operations: ['write'],
       sideEffect: 'write',
       input: {

@@ -6,7 +6,7 @@ when_to_use: "For issue board workflows: reading the dispatch cycle, wiring colu
 
 # Issue Board Operations
 
-Reference for issue boards and board automation rules. All tools below belong to the issues pack.
+Reference for issue boards and board automation rules. All the work below runs through the tools listed here.
 
 ## Assignee fields
 
@@ -210,7 +210,7 @@ targeted at this thread wakes a new run on settlement (see the `automations` ski
 already finished; check `fireTrail` or the executor thread to distinguish that from
 "never dispatched".
 
-For keys that are not issue-bound, use the `signals` pack (the agent must have it
+For keys that are not issue-bound, use `signal_fire` (the agent must have it
 granted): agree on a key (e.g. `deploy:done`), park with `wait({ signal: key })`, and
 the finishing agent calls `signal_fire({ key })`.
 

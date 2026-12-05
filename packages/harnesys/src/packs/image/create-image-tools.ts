@@ -85,7 +85,7 @@ function endpointErrorHint(err: string): string {
   if (!/no endpoint|not found for model|unsupported model|404/i.test(err)) {
     return err;
   }
-  return `${err} — the configured image model cannot serve image requests; switch the Image model in this agent's Image pack settings, or attach a provider model of kind Image on the Models page, then retry`;
+  return `${err} — the configured image model cannot serve image requests; switch the Image model in this workspace's Image settings, or attach a provider model of kind Image on the Models page, then retry`;
 }
 
 export function createImageTools(deps: CreateImageToolsParams): ToolDefinition[] {

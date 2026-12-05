@@ -62,7 +62,7 @@ Open from the Dashboards section; each dashboard is a tab with a pixel canvas an
 - Widgets are `WidgetDoc` JSON. The inspector edits the selected widget: layout rect, sources, props, derived values, state, bindings, events/actions, refresh; there is a raw JSON editor and a template gallery.
 - Agent-authored widgets land as **drafts**. A human reviews the widget’s effects (sources, API calls, external invocations, vault entries) in the approve dialog, then activates it.
 - Dashboard settings (gear) rename, recolor, change icon or delete; widgets can be moved on the 8 px grid, resized and deleted.
-- Full authoring contract lives in the bundled `widget-creator` skill; the `dashboards` pack exposes `dashboards_*` and `dashboard_widgets_*` tools.
+- Full authoring contract lives in the bundled `widget-creator` skill; the dashboard tools (`dashboards_*`, `dashboard_widgets_*`) are the agent surface.
 
 ## Chat
 

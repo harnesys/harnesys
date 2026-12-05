@@ -16,29 +16,21 @@ interface DeferredToolListing {
   description: string;
 }
 
-type UnavailableName = Extract<
-  ToolAvailability,
-  'owner-disabled' | 'not-granted' | 'runtime-unavailable' | 'permission-denied' | 'deferred'
->;
-type UnavailableListing = Partial<Record<UnavailableName, string[]>>;
+const WITHHELD_AVAILABILITIES: readonly ToolAvailability[] = [
+  'owner-disabled',
+  'not-granted',
+  'runtime-unavailable',
+  'permission-denied',
+  'deferred',
+];
 
 const UNAVAILABLE_HINT =
-  'Each unavailable name carries its cause: owner-disabled and not-granted are owner decisions; runtime-unavailable is a host/fleet limitation; permission-denied is policy; deferred tools must be loaded by exact name. Do not report them as bugs, retry, or work around them.';
+  'Names listed as unavailable are withheld for this run by an owner, host, or permission decision. Do not report them as bugs, retry, or work around them.';
 
 function deferredToolsOf(registry: Map<string, ToolDefinition>): DeferredToolListing[] {
   return [...registry.values()]
     .filter((def) => def.exposure === 'deferred')
     .map((def) => ({ name: def.name, description: def.description }));
-}
-
-function isUnavailableName(value: ToolAvailability | undefined): value is UnavailableName {
-  return (
-    value === 'owner-disabled' ||
-    value === 'not-granted' ||
-    value === 'runtime-unavailable' ||
-    value === 'permission-denied' ||
-    value === 'deferred'
-  );
 }
 
 export function createLoadToolsTool(
@@ -49,7 +41,7 @@ export function createLoadToolsTool(
   const boundaries = opts.boundaries;
   return tool('load_tools', {
     description:
-      'Load tool schemas by exact name. Deferred tools are not callable until loaded: pass their names to load_tools, then call them normally. Call load_tools with no names to list every deferred tool for this run; unknown names return the nearest registered matches, while names withheld by the owner, host, or permission policy are reported with their cause.',
+      'Load tool schemas by exact name. Deferred tools are not callable until loaded: pass their names to load_tools, then call them normally. Call load_tools with no names to list every deferred tool for this run; unknown names return the nearest registered matches, while names withheld for this run come back in unavailable.',
     sideEffect: 'read',
     revealsTools: true,
     input: {
@@ -75,7 +67,7 @@ export function createLoadToolsTool(
       }
       const loaded: string[] = [];
       const unknown: string[] = [];
-      const unavailable: UnavailableListing = {};
+      const unavailable: string[] = [];
       const suggestions: Record<string, string[]> = {};
       const tools: {
         name: string;
@@ -93,10 +85,8 @@ export function createLoadToolsTool(
         }
         if (!def) {
           const availability = toolAvailabilityOf(boundaries, name);
-          if (isUnavailableName(availability)) {
-            const names = unavailable[availability] ?? [];
-            names.push(name);
-            unavailable[availability] = names;
+          if (availability !== undefined && WITHHELD_AVAILABILITIES.includes(availability)) {
+            unavailable.push(name);
             continue;
           }
           unknown.push(name);
@@ -112,9 +102,9 @@ export function createLoadToolsTool(
       return {
         loaded,
         unknown,
-        ...(Object.keys(unavailable).length > 0 ? { unavailable } : {}),
+        ...(unavailable.length > 0 ? { unavailable } : {}),
         ...(Object.keys(suggestions).length > 0 ? { suggestions } : {}),
-        ...(unknown.length > 0 || Object.keys(unavailable).length > 0
+        ...(unknown.length > 0 || unavailable.length > 0
           ? {
               hint:
                 unknown.length > 0

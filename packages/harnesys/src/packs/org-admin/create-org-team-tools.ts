@@ -1,4 +1,4 @@
-import { TeamBootstrapBodySchema } from '@harnesys/contracts';
+import { TeamBootstrapToolBodySchema } from '@harnesys/contracts';
 import { z } from 'zod';
 import type { JsonSchema } from '../../domain/json-schema.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
@@ -10,7 +10,7 @@ import {
   runGuard,
 } from './shared.ts';
 
-const INPUT_SCHEMA = z.toJSONSchema(TeamBootstrapBodySchema, { io: 'input' }) as JsonSchema;
+const INPUT_SCHEMA = z.toJSONSchema(TeamBootstrapToolBodySchema, { io: 'input' }) as JsonSchema;
 
 export function createOrgTeamTools(deps: CreateOrgAdminToolsParams): ToolDefinition[] {
   return [
@@ -22,7 +22,7 @@ export function createOrgTeamTools(deps: CreateOrgAdminToolsParams): ToolDefinit
       input: INPUT_SCHEMA,
       execute: async (raw) =>
         runGuard(async () => {
-          const parsed = TeamBootstrapBodySchema.safeParse(raw ?? {});
+          const parsed = TeamBootstrapToolBodySchema.safeParse(raw ?? {});
           if (!parsed.success) {
             return { error: issuesOf(parsed.error) };
           }

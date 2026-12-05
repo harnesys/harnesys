@@ -27,6 +27,7 @@ import {
   snapshotState,
   stubLayout,
   stubMachineConfig,
+  stubPackRegistry,
   stubSources,
 } from './bootstrap-org-team.fakes.ts';
 import { ORG_ID, OWNER_ACTOR_ID, PRESET } from './bootstrap-org-team.fixtures.ts';
@@ -157,6 +158,7 @@ export function buildBootstrapHarness(): BootstrapHarness {
     runs,
     executor,
     transactions,
+    stubPackRegistry(),
   );
   transactions.capture = () =>
     snapshotState({

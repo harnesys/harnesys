@@ -1,5 +1,12 @@
 import type { TeamBootstrapResult } from '@harnesys/contracts';
-import { type TeamBootstrapRunClaim, TeamBootstrapRunPort } from 'harnesys';
+import type { PackRegistration } from 'harnesys';
+import {
+  definePack,
+  registerPack,
+  type TeamBootstrapRunClaim,
+  TeamBootstrapRunPort,
+} from 'harnesys';
+import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
 import {
   type EscalationPolicyCreateInput,
   EscalationPolicyRepositoryPort,
@@ -181,4 +188,51 @@ class StubMachineConfig extends MachineConfigPort {
 
 export function stubMachineConfig(): MachineConfigPort {
   return new StubMachineConfig();
+}
+
+function filesRegistration(): PackRegistration {
+  return registerPack(
+    definePack({
+      name: 'files',
+      version: '1.0.0',
+      description: 'files pack stub',
+      meta: {
+        tools: [
+          { name: 'read_file', description: 'read a file' },
+          { name: 'write_file', description: 'write a file' },
+        ],
+        skills: [],
+        hasSettings: false,
+      },
+      create: () => ({}),
+    }),
+  );
+}
+
+class FakePackRegistry extends PackRegistryPort {
+  private readonly items: PackRegistration[] = [filesRegistration()];
+
+  register(): void {
+    throw new Error('not used');
+  }
+
+  unregister(): void {
+    throw new Error('not used');
+  }
+
+  registrations(): PackRegistration[] {
+    return this.items;
+  }
+
+  find(name: string): PackRegistration | undefined {
+    return this.items.find((registration) => registration.pack.name === name);
+  }
+
+  revision(): number {
+    return this.items.length;
+  }
+}
+
+export function stubPackRegistry(): PackRegistryPort {
+  return new FakePackRegistry();
 }

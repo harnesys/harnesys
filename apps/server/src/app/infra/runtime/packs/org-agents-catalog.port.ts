@@ -9,11 +9,10 @@ import type {
   AgentsCatalogPort,
   CapabilityScope,
   PackInventoryGroup,
-  PackOverride,
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
-import { primaryModelRefOfGraph } from 'harnesys';
+import { indexPackInventory, packsForTools, primaryModelRefOfGraph } from 'harnesys';
 import { syncAgentActor } from '../../../application/actors/agent-actor-sync.ts';
 import {
   assertUniqueAgentName,
@@ -23,6 +22,7 @@ import { agentGraphOfConfig } from '../../../application/agents/agent-graph.ts';
 import { assertAgentHooks } from '../../../application/agents/agent-hooks.validation.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
+import { agentPackDeclarations } from '../../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../../domain/execution-profile/execution-profile.port.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
@@ -131,11 +131,6 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     });
     const def = await definitionOf(created);
     const primaryModel = primaryModelRefOfGraph(agentGraphOfConfig(created.config));
-    const packsConfig = Object.fromEntries(
-      Object.entries(def.packs ?? {}).filter(
-        (entry): entry is [string, PackOverride] => entry[1] !== false && entry[1] !== null,
-      ),
-    );
     return {
       id: created.id,
       name: created.name,
@@ -143,8 +138,6 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       instructions: created.instructions,
       parentId: created.parentId,
       ...(def.tools !== undefined ? { tools: def.tools } : {}),
-      packs: Object.keys(def.packs ?? {}).filter((name) => def.packs?.[name]),
-      ...(Object.keys(packsConfig).length > 0 ? { packsConfig } : {}),
       ...(primaryModel === undefined ? {} : { model: primaryModel }),
       ...(def.budget ? { budget: def.budget } : {}),
       ...(def.permissions ? { permissions: def.permissions } : {}),
@@ -214,6 +207,17 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
       next.executionProfileId = executionProfileId;
     }
     const config = buildConfigPatch(agent, patch);
+    if (config !== undefined && patch.tools !== undefined) {
+      const index = indexPackInventory(await packInventoryOf(this.deps));
+      const resolved = packsForTools(patch.tools, index);
+      if ('error' in resolved) {
+        throw new Error(resolved.error);
+      }
+      Object.assign(config, {
+        capabilitiesJson: { ...agentPackDeclarations(agent.config).packs, ...resolved.packs },
+        capabilitiesExplicit: true,
+      });
+    }
     if (config !== undefined) {
       next.config = config;
     }

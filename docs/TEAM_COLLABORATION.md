@@ -769,7 +769,7 @@ approver, create a session or bypass `OrgAccessGuard`; those remain human surfac
 ### 7.5 Agents pack: host writes, placed reads
 
 `agents_list`, `agents_create`, `agents_create_subagent`, `agents_update`, `agents_delete` and
-`packs_tools` are host tools. Write access is explicit in `OrgAgentsCatalogDeps.writes`:
+`tools_catalog` are host tools. Write access is explicit in `OrgAgentsCatalogDeps.writes`:
 
 - `{ kind: 'local', createAgent, deleteAgent, actors, transactions }` on the host. `orgPackInputs`
   builds it through `hostAgentWrites`: `deleteAgent` calls `AgentDeletionService` with
@@ -778,7 +778,7 @@ approver, create a session or bypass `OrgAccessGuard`; those remain human surfac
   `RuntimeModule`; a missing service makes runtime open fail with an explicit error instead of
   silently disabling writes.
 - `{ kind: 'unavailable', reason }` on placed/fleet runs (`placedWireDeps`), because the placed
-  runtime owns only a read-only snapshot. `list`, `get`, `listDefinitions` and `packs_tools` still
+  runtime owns only a read-only snapshot. `list`, `get`, `listDefinitions` and `tools_catalog` still
   work; `agents_create`, `agents_update` and `agents_delete` return the reason as an actionable
   error. There is no silent fallback and no local agent write path on the fleet side.
 

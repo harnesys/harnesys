@@ -119,7 +119,7 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
     }),
     tool('issue_attachment_add', {
       group: 'issues',
-      description: `Attach files to issues (sourceId + sourcePath). sourcePath resolves against the source root first (find files with grep/glob from the files pack) and stays a live pointer there; a path inside the current run root — the thread directory your file tools write to (relative, e.g. report.md) — is attached as a copied snapshot that outlives the run. issue_get lists attachments. One issueId/sourceId/sourcePath or an attachments batch ({ attached, failed }). ${BATCH_CALL_HINT}`,
+      description: `Attach files to issues (sourceId + sourcePath). sourcePath resolves against the source root first (find files with grep/glob when those tools are granted) and stays a live pointer there; a path inside the current run root — the thread directory your file tools write to (relative, e.g. report.md) — is attached as a copied snapshot that outlives the run. issue_get lists attachments. One issueId/sourceId/sourcePath or an attachments batch ({ attached, failed }). ${BATCH_CALL_HINT}`,
       input: {
         type: 'object',
         properties: {

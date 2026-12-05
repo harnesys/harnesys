@@ -209,16 +209,6 @@ describe('agents_update tools replacement', () => {
     });
     expect(calls[0]?.patch.tools).toEqual(['read_file']);
   });
-  test('rejects tools on a top-level target in org-wide hosts', async () => {
-    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
-    const rows: AgentCatalogSummary[] = [summary({ id: 'top-1', name: 'Planner', parentId: null })];
-    const update = updateTool(depsWith(rows, calls));
-    const out = (await update.execute({ agentId: 'Planner', tools: ['read_file'] }, ctx)) as {
-      error: string;
-    };
-    expect(out.error).toContain('only on delegates created by you');
-    expect(calls).toHaveLength(0);
-  });
   test('rejects owner-only and unknown input keys instead of a silent no-op', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
     const update = updateTool(depsWith([summary({})], calls));
@@ -239,13 +229,9 @@ describe('agents_update tools replacement', () => {
     expect(typo.error).toContain('unknown field "tols"');
     expect(calls).toHaveLength(0);
   });
-  test('rejects tools outside the target existing packs and cannot clear with null', async () => {
+  test('cannot clear tools with null', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
     const update = updateTool(depsWith(delegateRows, calls, { ownDelegatesOnly: true }));
-    const outside = (await update.execute({ agentId: 'Helper', tools: ['mcp_search'] }, ctx)) as {
-      error: string;
-    };
-    expect(outside.error).toContain('not provided by the target agent');
     const clear = (await update.execute({ agentId: 'Helper', tools: null }, ctx)) as {
       error: string;
     };

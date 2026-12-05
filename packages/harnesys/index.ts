@@ -238,6 +238,16 @@ export {
 export { createToolRegistry, validateToolInput } from './src/application/tool-registry.ts';
 export { createLoadToolsTool } from './src/application/tools/create-load-tools-tool.ts';
 export { aliasTool } from './src/application/tools/tool-alias.ts';
+export type {
+  ToolPackEntry,
+  ToolPackIndex,
+  ToolPacksResolution,
+} from './src/application/tools-to-packs.ts';
+export {
+  indexPackInventory,
+  indexToolPacks,
+  packsForTools,
+} from './src/application/tools-to-packs.ts';
 export { validateStructural } from './src/application/validate.ts';
 export {
   BINARY_PROBE_BYTES,

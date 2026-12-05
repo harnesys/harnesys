@@ -49,10 +49,12 @@ When a tool, skill or pack cannot be offered, the surface must name the cause in
   around it; the owner or user changes the policy.
 - `deferred`: reachable after `load_tools` with the exact name.
 
-`packs_tools` exposes `availability`, `reason` and `allowed`; `load_tools` returns withheld names under
-`unavailable`; unknown names are typos and return nearest matches. Agents must not report these states
-as bugs, retry the identical call, or substitute another tool. The same distinction applies to
-`load_skill`. A pack upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool stays unavailable until it is listed.
+`tools_catalog` returns `{ tools: [names] }` (or `{ tools: [{ name, description, sideEffect?, operations? }] }`
+with `detail:true`); `load_tools` returns withheld names under `unavailable` as a flat name list. Agents must
+not report these states as bugs, retry the identical call, or substitute another tool; the owner-side causes
+are surfaced in the server log and the owner read model instead. The same distinction applies to
+`load_skill`. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool
+stays unavailable until it is listed.
 
 ## Compact-by-default listings
 
@@ -61,18 +63,18 @@ the fields needed to decide (identity, enablement, assignments, limits), never f
 caller already carries in its system prompt. Full detail is opt-in and self-advertised:
 
 - the tool description states both shapes;
-- the compact result itself carries a `note` naming the exact flag (`packs_tools`: `pack:"<source>"` /
+- the compact result itself carries a `note` naming the exact flag (`tools_catalog`: `query:"<substr>"` /
   `detail:true`; `agents_list`: single-agent filter or `verbose:true`).
 
 Hard budget: a default listing must stay under `DEFAULT_TOOL_OUTPUT_MAX_CHARS`
 (`packages/harnesys/src/constants.ts`) so the harness never clips the middle of an inventory.
 When trimming, keep decision fields: dropping `instructions` from `agents_list` rows keeps
-name/role/model/packs/budget, which is what delegation decisions read.
+name/role/model/tools/budget, which is what delegation decisions read.
 
 ## Contract surfaces move together
 
 A behavior change ships, in the same diff, every surface that describes it: tool description, pack meta
-(`packages/harnesys/src/packs/*/index.ts`), `harnesys-system/references/packs.md`, affected skill prose.
+(`packages/harnesys/src/packs/*/index.ts`), `harnesys-system/references/tools.md`, affected skill prose.
 The `tools` allowlist belongs in the same surfaces as `packs`: it narrows pack, host and MCP tools,
 cannot be widened by a pack upgrade, and is required by `agents_create`/`agents_create_subagent`.
 Generated skill references (`scripts/gen-widget-skill-refs.ts`, CI `skills:check`) regenerate with the

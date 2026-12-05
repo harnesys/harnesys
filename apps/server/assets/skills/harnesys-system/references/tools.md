@@ -1,0 +1,354 @@
+# Tool catalog — every tool by group
+
+The tools below are the built-in surface, grouped by what grants them (the same grouping the run prompt shows under `Capabilities available in this model call:`). Names and one-line purposes come from the tool definitions in `packages/harnesys/src/packs/*`. A run sees the tools its agents grant plus its host and MCP sources, narrowed by the agent's `tools` allowlist. The agent's own Tools section is authoritative for that agent; this file describes what exists in general. `tools_catalog` (from the agents group) reports the live list for the current deployment.
+
+## Tool allowlist
+
+`tools` is the agent's exact allowlist of tool names. `agents_create` and `agents_create_subagent` require it: call `tools_catalog` first, list only the tools the role needs (2-5 is a good target). The host resolves every listed name to what grants it; a name nothing grants fails with the nearest matches, while host/MCP/core names outside the catalog are accepted and echoed in `unverifiedTools`.
+
+- `tools: []` is a valid empty allowlist: no project or host tools. Core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes; host run-context tools such as `threads_history` are exempt on main-thread runs.
+- `disallowedTools`, mode lists, permission denies, and the sandbox are applied before the allowlist. An allowlisted tool still cannot beat them.
+- Once `tools` is set, a later upgrade cannot add a tool to that agent. Add the name explicitly with `agents_update`.
+- Tool-name aliases are accepted in `tools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
+
+## Exposure: direct, deferred, `load_tools`
+
+- Every tool defaults to `direct`: it appears in the agent's Tools section immediately.
+- `deferred` tools are hidden from the Tools section; a tail note lists every deferred name (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. Call `load_tools` with no names to list every deferred tool; unknown names return the nearest matches.
+- MCP server tools are created deferred by default (`packages/harnesys/src/application/mcp/create-mcp-tool.ts`), so an agent using MCP must call `load_tools` first. When the agent has a `tools` allowlist, its MCP tool names must be listed there too.
+- A mode preset can preload a subset (everything outside it becomes deferred for that mode) and override single tools' exposure.
+- `load_tools` is injected by the host only when the run has deferred tools; `load_skill` is injected for skill access. Neither appears in the tool tables below.
+
+## Core loop
+
+Host-mandated loop tools. No permission gate. Always needed for a functioning agent.
+
+| Tool | Does |
+|---|---|
+| `ask_user` | Ask the human a question and park the run until the reply. |
+| `map` | Queue a fan-out over a JSON array (max 32) for the graph `control:map` node; per-item template with `$item`/`$index`. A worker is a text-only model call: it sees only its item text plus the shared `instruction` — no thread history, no fan-out goal, no tools (a tool call fails that item). Items must be self-contained tasks; shared goal/context belongs in `instruction`. |
+| `wait` | Park the run on a timer (1 ms–7 d) or a signal (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). Never for a spawned child — its settle report is a steering message, and a parked run holds it until the wait resolves. Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
+| `my_inbox` | Read the acting agent's personal notifications (`action: 'list'` marks the returned rows delivered) and acknowledge handled ids from a previous list (`action: 'acknowledge'` marks them read). Org notices are shared and never acknowledged here. |
+
+The core group also adds the `core-tools` tail note explaining when to use `map`, `wait`, `ask_user`, `my_inbox`.
+
+## Files
+
+Gates: `fs.read` for reads, `fs.write` for writes.
+
+| Tool | Does |
+|---|---|
+| `read_file` | Read a text file with numbered lines; offset/limit, 2000-line cap, `truncated` flag. |
+| `file_read_image` | Read png/jpeg/webp and show it to the model next turn; oversized files are downscaled. |
+| `extract_file_text` | Extract text from PDF (text layer), DOCX, XLSX/XLS (sheets as Markdown) and CSV. |
+| `write_file` | Write or create a text file, or a `files` batch; replaces an existing file unless `overwrite: false` (per entry or call-wide). |
+| `write_xlsx` | Create a multi-sheet Excel workbook with bold headers and column widths. |
+| `write_docx` | Create a Word document from blocks: headings, paragraphs, bullets, tables, page breaks. |
+| `edit_file` | Exact string replace; unified diff for a single edit, counts for an `edits` batch. |
+| `delete_file` | Delete a file by path, a `paths` batch, or files by glob pattern (`pattern` defaults to dry-run, `dry_run: false` executes; directories need `recursive: true`). |
+| `move_file` | Move or rename a file or a `moves` batch; creates the target parent directory, refuses an existing target unless `overwrite: true`. |
+| `list_dir` | List directory entries under the workdir. |
+| `glob` | Find files by glob pattern (`path` scans another directory, e.g. an attached source root; results stay workdir-relative). |
+| `grep` | Search file contents with a regular expression. |
+| `attach_file` | Attach a file to the agent reply for the user: `mode: 'copy'` (default) snapshots bytes as a thread attachment, `mode: 'link'` references an existing thread-dir or connected-source file in place. Read-gated; `name` overrides the display name. |
+
+Batches (`write_file` `files`, `edit_file` `edits`, `delete_file` `paths`, `move_file` `moves`): business errors land in `failed[]` while valid entries still apply; an access-policy denial on any path aborts the whole call before anything executes.
+
+## Shell
+
+Thread shell, terminals, SSH. Gate: `process` on every tool.
+
+| Tool | Does |
+|---|---|
+| `shell` | Run a shell command; optional background, terminal or remote target. |
+| `terminal_spawn` | Start a named terminal session (host, ssh or REPL) kept across calls and shared in the sidebar. |
+| `terminal_write` | Write to a session stdin; `0x03` = Ctrl+C, `0x04` = EOF. |
+| `terminal_read` | Read session output (non-destructive); until-regex matches the raw PTY stream since `since` (max 30 s). |
+| `terminal_kill` | Kill a session or background job, including a user-opened shell. |
+| `terminal_list` | List sessions and background jobs, including user-opened ones. |
+| `hosts_list` | Registered SSH hosts: exact connection name, address, user, last-known state, fleet-node flag. |
+| `port_forward` | Open an SSH port forward as a background job. |
+| `remote_copy` | Copy files over SSH through a tar pipe (push/pull). |
+
+A remote target names a registered Harnesys host by its exact connection name (`hosts_list` returns those names). On an SSH target only the command runs remotely — file tools keep operating on the run host. `shell` has no path gate: file-access rules apply to the file tools, not to commands, but core conduct still forbids using the shell to reach a path those tools would refuse.
+
+## Image
+
+| Tool | Does |
+|---|---|
+| `image_generate` | Generate an image from a detailed English prompt; returns the image's absolute path and attaches the image to the chat. |
+
+## Decision
+
+| Tool | Does |
+|---|---|
+| `decide` | Estimate calibrated probabilities for questions about one shared state: `boolean` → P(true); `choice` → winning key plus the full map; `score` → expected level index plus the distribution; `box` → normalized top/bottom/left/right fractions from exactly one image. Up to 16 questions per call. |
+
+## Web
+
+Search, HTTP, browser. Gate: `network`. Ships the `browser` skill (bypasses the agent's `skills` allowlist). Search provider and result limits follow the organization's browser settings unless the owner overrides them.
+
+| Tool | Does |
+|---|---|
+| `web_search` | Web search for current information. Every entry echoes the `provider` that served it. Single `query` or batched `queries` (up to 5). |
+| `fetch` | HTTP request (GET/POST/PUT/PATCH/DELETE/HEAD) for http/https URLs. |
+| `browser_login` | Log the browser session into a website with an org-approved credential; the password stays in the vault. |
+| `browser_credentials` | List website logins granted to this agent; use the id with `browser_login`. An empty list means the owner has granted none. |
+| `browser_fetch` | One-shot page scrape to Markdown without a browser session; only on one-shot engines (obscura, lightpanda). |
+| `browser` | Full agent-browser CLI surface in a thread session; load the `browser` skill for commands. |
+| `browser_close` | Close the browser session and stop the engine. |
+
+## LSP
+
+Language server. Gate: `fs.read`.
+
+| Tool | Does |
+|---|---|
+| `lsp_diagnostics` | Diagnostics for a file. |
+| `lsp_definition` | Go to definition. |
+| `lsp_references` | Find references. |
+| `lsp_hover` | Hover / type info. |
+
+The language server is rooted at the run root: files outside it are rejected — for a file in another project or a shared source, run its own checker from its directory instead.
+
+## Agents
+
+Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a permissions change on create/update asks the user even when `agents` is allowed. Delegation tools are forbidden on subagents (nesting ban).
+
+| Tool | Does |
+|---|---|
+| `tools_catalog` | The live tool catalog for this deployment: default `{ tools: [names] }`, or `{ tools: [{ name, description, sideEffect?, operations? }] }` with `detail: true`; `query` filters by name/description substring. |
+| `agents_list` | List agents with id, name, role, `tools` (the agent's tool allowlist), skills, mcpServers, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions unless a filter isolates one agent or `verbose: true`. |
+| `agents_create` | Create a standalone top-level agent. `tools` is required (exact names from `tools_catalog`, prefer 2-5). Omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. `model` seeds missing graph nodes; when omitted, the project default model does. |
+| `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no delegation tools). `tools` is required; core is not auto-added. |
+| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and their settle reports enter the thread as steering messages that wake a new run — never wait or poll for one; per-call `budget`, `permissions`, optional `workspace`, `sourceIds`, `sourceLevels`. |
+| `agents_status` | Board of background subagents in this thread; `spawnId` returns one child detail (tail, `error`, `blocked`, effects, `toolUse`), and `output: true` collects the full output. |
+| `agents_send` | Steer a running background subagent; the text is applied at its next safe point. |
+| `agents_stop` | Stop a running background subagent; it cannot be revived. |
+| `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
+| `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools. `tools` replaces the allowlist with exact names from `tools_catalog` (never clearable; unknown names fail with nearest matches). Setting `permissions` always parks an approval ask; graph stays owner-only. |
+| `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |
+
+`agents_create` and `agents_create_subagent` accept `hooks` (lifecycle handlers, same schema as `agents_update`); `agents_list` returns them when present.
+
+## Automations
+
+Trigger management and event subscriptions. No permission gate. Manages trigger instances of every installed add-on without per-add-on tools, and subscribes directly to the host event bus.
+
+| Tool | Does |
+|---|---|
+| `automation_kind_list` | List installed trigger kinds with `configFields`, `connection`, `limits` and `actions`; optional `addonId` filter. |
+| `automation_list` | List instances with addonId, kind, label, enabled, config and target. |
+| `automation_get` | Read one instance including the full target and pre/post scripts. |
+| `automation_create` | Create an instance for any kind; omit `addonId`/`kind` to create a platform event subscription instead (`config { events, filters? }`, target = thread or notify). |
+| `automation_update` | Patch label/config/instructions/enabled or target fields; `scripts` alone updates only scripts. |
+| `automation_action` | Invoke a kind-declared action (`status`, `test`, `deliveries`, `rotate_secret`, ...) with input validated against the action `inputSchema`. |
+| `automation_set_enabled` | Pause or resume an instance. |
+| `automation_delete` | Delete an instance permanently; requires `confirm=true`. |
+| `automation_events` | The event catalog for subscriptions: entries `{ name, source }`; with `name`, the entry's `payload` JSON Schema (filters are dot-paths into it). |
+| `automation_fires` | The per-fire journal (7 days), newest first. |
+| `automation_script_runs` | Recent pre/post script runs with status, exit code, gate verdict and output tails. |
+| `automation_script_test` | Run a pre script and gate in the workspace without firing. |
+
+The system skill `automations` documents config field types, the gate matrix and the action table; list it in the agent's `skills` to make `load_skill("automations")` work.
+
+## MCP
+
+MCP server management. Gate: `mcp_manage`.
+
+| Tool | Does |
+|---|---|
+| `mcp_list` | List MCP servers with config, cached connection status and `lastCheck`. |
+| `mcp_connect` | Register or replace a server, probe it, return its tools. |
+| `mcp_check` | Health-check a server with a fresh probe. |
+| `mcp_toggle` | Enable or disable a server. |
+| `mcp_remove` | Remove a server entry. |
+
+## Plan
+
+This thread's execution plan. No permission gate. Adds the `active-plan` tail note while a plan has pending work.
+
+| Tool | Does |
+|---|---|
+| `plan_save` | Create or overwrite the thread plan (overview + ordered items). |
+| `plan_item_update` | Update item statuses by id, unique prefix or order, with an optional `resultNote`; supports an `items` batch. |
+| `plan_delete` | Delete the thread plan and clear it from the inspector. |
+| `plan_get` | Read the current plan and item statuses. |
+
+## Threads
+
+Thread discovery, transcripts and wakes. Gate: `read` on the history/list/read paths; `threads_wake` is a `write` and `threads_inbox` a `read`.
+
+| Tool | Does |
+|---|---|
+| `threads_list` | List threads in the org; `current=true` is this chat. |
+| `threads_history` | Read older messages of this or another thread, paged with `beforeSeq`. |
+| `threads_search` | Keyword search over transcripts (`scope=thread` or `scope=org`). |
+| `threads_tail` | Last run-journal events of a thread (runId, kind, time, preview). |
+| `threads_wake` | Enqueue a message for a thread's agent (`threadId`, `text` 1..8000, optional `dedupKey` 1..128). `dedupKey` is permanent per thread. Group threads are rejected. |
+| `threads_inbox` | List the thread's undelivered inbox items (FIFO, `limit` 1..100, default 20). |
+
+The wake goes through the same queue trigger fires use: a message never interrupts a tool call or model step in progress. `references/runtime.md` covers the delivery states.
+
+## Issues
+
+Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail note. A dispatched executor must end on the board: comment the result and move the card, or comment the blocker and leave it; a thread-only message is not board-visible.
+
+| Tool | Does |
+|---|---|
+| `issue_board_list` | List boards with statuses, owning unit (`departmentId`) and automation rules. |
+| `source_list` | List sources an issue can bind to (git or folder). |
+| `board_create` | Create a board from a template (`dev`, `simple`, `crm`, `blank`). |
+| `board_update` | Edit name/description/color/icon. |
+| `board_rule_save` | Create or update a rule (trigger → conditions → actions). |
+| `board_rule_delete` | Delete a rule; requires `confirm=true`. |
+| `board_delete` | Delete a board and all its issues; requires `confirm=true`. |
+| `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId`; open blockers suppress agent firing and the result carries `fireSuppressed`. |
+| `issue_move` | Move to any status; optional assignee override and comment; `preview=true` (single issue only) runs the preflight and writes nothing. |
+| `issue_update` | Edit fields, labels, assignee (`assigneeActorId`; `unassign` clears), due date (`clear`), or board. |
+| `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit. |
+| `issue_escalate` | Preview the applicable escalation policy; fires only with `confirm=true`; `advance=true` skips unresolved earlier steps but never a claimed/in-flight step. |
+| `issue_archive` | Archive issues to hide them from the board (`archived=false` restores); batch via `issueIds`. |
+| `issue_nudge` | Re-fire the assignee on a started-status issue and return `{ issue, outcome, retryAt, message }`. |
+| `issue_redispatch` | Force a fresh dispatch attempt on a started-status issue (clears `blockedReason`/`retryAt`). |
+| `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules. |
+| `issue_list` | Filter by board/status/`assigneeActorId`/`assigneeKind`/label/priority/type; archived issues hidden unless `includeArchived=true`. |
+| `issue_comment` | Add a comment as this agent. |
+| `issue_dependency` | Add or remove a `blocks`/`relates`/`duplicate` dependency. |
+| `issue_attachment_add` | Attach a source file reference (`sourceId` + path). |
+| `label_list` | List dispatch labels. |
+| `label_create` | Create a dispatch label. |
+| `label_delete` | Delete a label; requires `confirm=true`. |
+
+Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_archive` `issueIds`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label_create` `labels`, `label_delete` `labelIds`.
+
+## Directory
+
+Organization structure and people. Opt-in, read-only. Owner/UI writes require `member.manage`. Not on by default: the owner grants the directory tools to the agent. Adds a `team` tail note at run start.
+
+| Tool | Does |
+|---|---|
+| `org_directory` | Read people, agents and units. `query` matches display name, handle or unit name; `kind` filters people/agents; `departmentId` limits to a subtree. Actor rows carry `id` (assignment/escalation target), `agentId` (`agents_spawn`/`agents_update` target), `units`, `status`, `openAssignments`. |
+| `org_unit_get` | Read one unit by `departmentId`: unit fields, `lead`, `members`, `parentChain`. |
+| `org_chart` | Read the unit tree: roots without `departmentId`, or that unit's subtree with it. |
+
+Actor rows carry two ids: `id` for assignment/escalation/notifications, `agentId` for `agents_spawn`, `agents_update`, `org_agent_owner_set`. Use the matching id for the job.
+
+## Org-admin
+
+Root-level organization configuration. Opt-in; grant it only to the one master/configuration agent the owner designates — it is not a worker surface. Host/main runtime only (the fleet path does not register these tools). Writes run through the structure, membership, agent-registry, board and escalation paths.
+
+| Tool | Does |
+|---|---|
+| `org_unit_create` | Create a unit with optional parent and lead; duplicate names, cycles and depth beyond 20 are refused. |
+| `org_unit_update` | Patch name/kind/description/parent/lead; `leadActorId: null` clears the lead. |
+| `org_unit_delete` | Delete a leaf unit (`confirm=true`); refused with children. |
+| `org_unit_member_add` | Add an actor with `role` (`lead`/`deputy`/`member`) and `isPrimary`. |
+| `org_unit_member_update` | Change role/primary flag; demoting a lead promotes the earliest active deputy. |
+| `org_unit_member_remove` | Remove one membership; a lead removal runs deputy promotion. |
+| `org_unit_chain` | Read the chain from a unit in `accountable` or `any` mode. |
+| `org_actor_primary_unit_set` | Set or clear (`null`) an actor's single primary unit. |
+| `org_member_list` | List people with `userId`, login, name, capabilities and derived role preset. |
+| `org_member_update` | Set a role preset or replace the full `capabilities` set (exactly one); last-owner guard. |
+| `org_member_remove` | Offboard a person (`confirm=true`); revokes sessions, departs the actor, removes units and unassigns open cards. |
+| `org_agent_owner_set` | Set or clear (`null`) an agent's owner. |
+| `org_board_unit_set` | Set or clear (`null`) a board's owning unit. |
+| `org_escalation_policy_list` | List org/unit policies with steps, `enabled` and `effectiveFrom`. |
+| `org_escalation_policy_create` | Create one policy per event and scope with 1–10 steps. |
+| `org_escalation_policy_update` | Patch name/enabled/steps; scope and event are immutable. |
+| `org_escalation_policy_delete` | Delete a policy and its steps (`confirm=true`). |
+| `org_escalation_policy_preview` | Resolve every step's targets with `status` before enabling a policy. |
+| `org_escalation_events` | Read the escalation history for one subject, newest first. |
+| `org_team_bootstrap` | Host-only one-call bootstrap (units, agents, a board with statuses/rules, unit escalation policies) in one transaction; `idempotencyKey` replays the result. |
+
+The master-agent recipe is the system skill `org-admin` (`apps/server/assets/skills/org-admin`); list it in the agent's `skills` to make `load_skill("org-admin")` work.
+
+## Signals
+
+Free-form wake keys. No permission gate. Adds the `signals-usage` tail note.
+
+| Tool | Does |
+|---|---|
+| `signal_fire` | Fire a key (`'<kind>:<id>'`, e.g. `deploy:done`): runs parked on it via `wait({ signal: key })` resume immediately (fires are sticky per org). |
+
+## Manager
+
+Org observation. Read-only.
+
+| Tool | Does |
+|---|---|
+| `manager_pulse` | Org snapshot: agents with today spend vs daily budget, failed threads, pending approvals, open issues, total spend today. |
+| `usage_report` | Token and cost usage by day or by agent, with input/output tokens, USD and run count. |
+
+## Dashboards
+
+Dashboards and widgets. Destructive calls are marked in their descriptions. Ships the `dashboards-widget-authoring` skill (a pointer to the filesystem skill `widget-creator`, which must also be granted for the full contract).
+
+| Tool | Does |
+|---|---|
+| `dashboards_create` | Create an empty dashboard; returns the id. |
+| `dashboards_list` | List org dashboards with widget counts. |
+| `dashboards_get` | Dashboard detail: widgets, rects, docs, draft/active status. |
+| `dashboards_update` | Rename a dashboard. |
+| `dashboards_delete` | Delete a dashboard and all widgets (destructive). |
+| `dashboard_catalog_get` | Org API catalog for widget sources: method, path template, query and response JSON Schema. |
+| `dashboard_templates_list` | Starter widget templates with id, title, suggested rect and counts. |
+| `dashboard_templates_get` | Full WidgetDoc of one template with the org id substituted. |
+| `dashboard_widgets_validate` | Dry-run a WidgetDoc: `{ ok, issues: [{ path, message }] }`. |
+| `dashboard_widgets_create` | Create a widget (rect + doc); always lands as a draft for human approval. |
+| `dashboard_widgets_update` | Update rect and/or doc; a doc change to an agent-created widget returns it to draft. |
+| `dashboard_widgets_delete` | Delete a widget. |
+| `dashboard_widgets_move` | Batch-move widgets on the 8 px grid. |
+| `dashboard_widgets_test` | Dry-run a source definition: validates url, headers, vault secrets. |
+
+## Memory
+
+Three memory surfaces, each its own group.
+
+Pin-memory (pinned rules):
+
+| Tool | Does |
+|---|---|
+| `pin_set` | Upsert a pin that stays visible in the agent window: one key/text or a `pins` batch. |
+| `pin_list` | List pins for this agent scope. |
+| `pin_remove` | Remove pins: one key or a `keys` batch; reports removed/not_found. |
+
+Semantic-memory (curated facts):
+
+| Tool | Does |
+|---|---|
+| `memory_write` | Write curated facts (session or long): one scope/text or a `facts` batch. |
+| `memory_list` | List curated facts. |
+| `memory_update` | Update fact texts: one id/text or an `updates` batch. |
+| `memory_delete` | Delete facts: one id or an `ids` batch; reports deleted/not_found. |
+
+Knowledge-memory (indexed corpus). The tools are exposed only when the run has at least one shared knowledge source:
+
+| Tool | Does |
+|---|---|
+| `knowledge_search` | Search the indexed knowledge corpus. Unconfigured or unindexed setup answers with an actionable error and the exact setup steps, never a silent empty list; `[]` means "indexed, no matches". |
+| `knowledge_read` | Read a document by id from search hits; same actionable setup errors as `knowledge_search`. |
+
+## Skills
+
+Org skill management. Gates: `fs.write` for create/install/delete, `network` for install and search.
+
+| Tool | Does |
+|---|---|
+| `create_skill` | Create an org skill from a description and Markdown instructions. |
+| `list_skills` | List skills visible to the org across all tiers: name, origin, `installedFrom`, `updateAvailable`; no bodies. |
+| `delete_skill` | Delete an org-owned skill; other tiers are refused and the error names the tier. |
+| `install_skill` | Install skills into the org from a git repository. |
+| `search_skills` | Search the skills.sh registry. |
+
+## Sources
+
+Project source management. Gates: `read` for `sources_list`, `write` for `sources_attach` and `sources_update`; `sources_attach` additionally always asks the user.
+
+| Tool | Does |
+|---|---|
+| `sources_list` | List the project's sources (connected folders and repositories): id, name, whether it is the managed workspace, vcs, visibility, host. |
+| `sources_attach` | Connect an existing directory on the host as a project source (`absolutePath` must already exist). |
+| `sources_update` | Reconfigure a connected source: `sourceId` plus at least one of `name` / `uiVisibility`. |
+
+Use it when the task is the source list itself. Do not confuse it with the issues group's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourceIds`, patched via `agents_update`.

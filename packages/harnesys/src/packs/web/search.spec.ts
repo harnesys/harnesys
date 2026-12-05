@@ -112,7 +112,6 @@ describe('describeFailure', () => {
       isConnectivityFailure({ name: 'TimeoutError', message: 'The operation was aborted' }),
     ).toBe(true);
     expect(failure.message).toContain('searxng at http://searxng:8080 is unreachable');
-    expect(failure.message).toContain('set a different searxngUrl in the web pack settings');
     expect(failure.message).toContain('supported: duckduckgo, searxng');
     expect(failure.message).toContain('fetch for a known URL, browser_fetch/browser');
     expect(failure.message).toContain(

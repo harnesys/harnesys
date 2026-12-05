@@ -1,34 +1,28 @@
 import type { ExplainEntry, ExplainStatus } from './capability-explain.ts';
+import { packNameOf } from './capability-explain.ts';
 import type { LlmNote, LlmNoteProvider } from './llm-notes.ts';
 
 const DIGEST_MAX_LINES = 12;
 const ABSENT_STATUSES: readonly ExplainStatus[] = [
-  'disabled',
-  'misconfigured',
+  'deferred',
   'runtime-unavailable',
-  'dropped-by-mode',
   'denied-by-universe',
   'denied-by-permission',
 ];
 
+function sourceLabel(source: string): string {
+  return packNameOf(source) ?? source;
+}
+
 export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<string>): string[] {
   const lines: string[] = [];
   const emitted = new Set<string>();
-  const absent = explain.filter((entry) => {
-    if (entry.kind === 'pack') {
-      return (
-        entry.status === 'disabled' ||
-        entry.status === 'misconfigured' ||
-        entry.status === 'runtime-unavailable' ||
-        entry.status === 'denied-by-universe'
-      );
-    }
-    return (
+  const absent = explain.filter(
+    (entry) =>
       entry.kind === 'tool' &&
       ABSENT_STATUSES.includes(entry.status) &&
-      present?.has(entry.item) !== true
-    );
-  });
+      present?.has(entry.item) !== true,
+  );
   const groupCounts = new Map<string, number>();
   for (const entry of absent) {
     const key = `${entry.source} ${entry.reason}`;
@@ -42,7 +36,7 @@ export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<
         continue;
       }
       emitted.add(key);
-      lines.push(`${entry.source} — ${groupSize} tools: ${entry.reason}`);
+      lines.push(`${sourceLabel(entry.source)} — ${groupSize} tools: ${entry.reason}`);
       continue;
     }
     const line = `${entry.item} — ${entry.reason}`;
@@ -66,7 +60,7 @@ export function capabilityNote(digest: string[]): LlmNote | null {
   return {
     tag: 'capabilities',
     text:
-      'Capabilities unavailable to this run — each line names the cause. Owner-disabled and not-granted entries are intentional owner decisions: ask the owner to change them. Misconfigured entries mean the stored pack configuration value is invalid: ask the owner to fix the pack value in the project UI; this is not an owner-disabled decision. Runtime-unavailable entries are host/fleet limitations: move the agent to a host with the pack or remove the pack. Permission-denied entries are permission policy. Deferred tools load with load_tools. Do not report these as bugs, retry, or work around them. If a task needs one, deliver the partial result and state the exact blocker instead of retrying:\n' +
+      'Tools listed below are not available in this run; each line names the reason. A deferred tool loads with load_tools under its exact name. For every other listed tool the run simply cannot use it: do not retry it, work around it, or report it as a bug. If a task needs one, deliver the partial result and state the exact blocker instead:\n' +
       digest.map((line) => `- ${line}`).join('\n'),
   };
 }

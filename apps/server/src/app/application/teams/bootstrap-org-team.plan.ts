@@ -12,6 +12,7 @@ import type {
   TeamBootstrapUnitRef,
 } from '@harnesys/contracts';
 import { TEAM_BOOTSTRAP_MAX_DEPTH } from '@harnesys/contracts';
+import type { ToolPackIndex } from 'harnesys';
 import type { DepartmentRecord } from '../../domain/department/department.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { planAgents } from './bootstrap-org-team.agents.plan.ts';
@@ -79,6 +80,7 @@ export interface TeamBootstrapPlanInput {
   presets: ReadonlyMap<string, AgentPresetBody>;
   knownOwnerActorIds: ReadonlySet<string>;
   knownSourceIds: ReadonlySet<string>;
+  toolPackIndex: ToolPackIndex;
 }
 
 export function planBootstrapTeam(input: TeamBootstrapPlanInput): TeamBootstrapPlan {

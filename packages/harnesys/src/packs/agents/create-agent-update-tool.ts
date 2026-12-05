@@ -1,8 +1,4 @@
 import { resolveAgentTarget } from '../../application/agent-target-resolve.ts';
-import { PACK_PREFIX } from '../../application/capability-explain.ts';
-import { CORE_SERVICE_TOOLS } from '../../application/tool-availability.ts';
-import { nearestToolNames } from '../../application/tool-name-suggest.ts';
-import type { CapabilityScope } from '../../domain/pack.ts';
 import type { AgentCatalogSummary } from '../../ports/agents-catalog.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { permissionsAskGate } from './agent-permissions.ts';
@@ -46,48 +42,6 @@ function notOwnedDelegate(name: string): { error: string } {
   };
 }
 
-async function validateToolReplacement(
-  deps: CreateAgentsToolsParams,
-  scope: CapabilityScope,
-  row: AgentCatalogSummary,
-  tools: string[],
-): Promise<{ error: string } | null> {
-  if (row.parentId !== scope.agentId) {
-    return {
-      error:
-        'tools can be replaced only on delegates created by you; top-level agents are managed in the project UI',
-    };
-  }
-  if (deps.agents.packInventory === undefined) {
-    return { error: 'pack inventory is not available in this host; cannot verify tools' };
-  }
-  const groups = await deps.agents.packInventory({ ...scope, agentId: row.id });
-  const allowed = new Set<string>(CORE_SERVICE_TOOLS);
-  const candidates = new Set<string>(CORE_SERVICE_TOOLS);
-  for (const group of groups) {
-    if (!group.source.startsWith(PACK_PREFIX) || group.availability !== 'enabled') {
-      continue;
-    }
-    for (const name of [...group.tools.map((tool) => tool.name), ...(group.deferred ?? [])]) {
-      allowed.add(name);
-      candidates.add(name);
-    }
-  }
-  const invalid = tools.filter((tool) => !allowed.has(tool));
-  if (invalid.length === 0) {
-    return null;
-  }
-  const details = invalid.map((tool) => {
-    const suggest = nearestToolNames(tool, candidates);
-    return suggest.length > 0 ? `${tool} (did you mean: ${suggest.join(', ')}?)` : tool;
-  });
-  return {
-    error:
-      `tools not provided by the target agent's enabled packs: ${details.join('; ')}. ` +
-      'tools replaces the allowlist only; packs cannot be inferred here (owner-only).',
-  };
-}
-
 async function applyUpdate(
   deps: CreateAgentsToolsParams,
   raw: unknown,
@@ -116,17 +70,6 @@ async function applyUpdate(
   if ('error' in collected) {
     return collected;
   }
-  if (collected.patch.tools !== undefined) {
-    const toolsError = await validateToolReplacement(
-      deps,
-      scope,
-      target.row,
-      collected.patch.tools,
-    );
-    if (toolsError !== null) {
-      return toolsError;
-    }
-  }
   if (Object.keys(collected.patch).length === 0) {
     return { error: 'nothing to update' };
   }
@@ -146,8 +89,8 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
       'Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
       'Patchable fields are the input properties besides agentId (at least one required); omitted fields stay as they are, but budget and permissions replace the stored value wholesale. ' +
       'permissions always asks the user for approval (passing them inside config fails). ' +
-      "tools is a replacement allowlist of exact names, only for delegates created by you: it cannot be cleared, and every tool must already belong to the target's enabled packs. " +
-      'packs/capabilities/graph/modes and their *Json keys are owner-only and rejected — use the project UI. ' +
+      'tools is a replacement allowlist of exact tool names from tools_catalog: it cannot be cleared, unknown names fail with the nearest matches, and the host wires each accepted name to what grants it for the agent. ' +
+      'graph/modes and their *Json keys are owner-only and rejected — use the project UI. ' +
       'Ownership is not changed here: use org_agent_owner_set with an active person actorId. ' +
       'agentId accepts an exact id, a unique id prefix (8+ chars), or a name; unknown targets, plugin agents and ambiguous names fail with an error. ' +
       'Returns { agentId }.',

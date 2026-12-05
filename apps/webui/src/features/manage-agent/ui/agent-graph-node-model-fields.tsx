@@ -1,6 +1,7 @@
 import type { AgentGenerationSettings, ProviderPublic } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import type { AgentModelRef, Node } from 'harnesys';
+import { modelRefOfNode } from 'harnesys/domain';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { providersQuery } from '@/shared/api';
@@ -12,7 +13,7 @@ import {
   type AgentFieldsOutput,
   emptyAgentFields,
 } from '../model/agent-fields';
-import { modelIdOfRef, refOfModelId } from '../model/agent-graph-model-ref';
+import { modelIdOfRef, refOfModelId, withModelRef } from '../model/agent-graph-model-ref';
 import { sanitizeForModel } from '../model/agent-model-info';
 import { AgentEffortField, AgentGenerationFields } from './agent-generation-fields';
 import { ModelSelect } from './model-select';
@@ -74,7 +75,7 @@ function ModelFields({
   providers: ProviderPublic[];
   onChange: (node: Node) => void;
 }) {
-  const currentRef = modelRefOf(node);
+  const currentRef = modelRefOfNode(node);
   const form = useForm<AgentFieldsInput, unknown, AgentFieldsOutput>({
     defaultValues: seedValues(currentRef, providers),
   });
@@ -82,7 +83,7 @@ function ModelFields({
     if (providers.length === 0 || form.formState.isDirty) {
       return;
     }
-    form.reset(seedValues(modelRefOf(node), providers));
+    form.reset(seedValues(modelRefOfNode(node), providers));
   }, [form, node, providers]);
   const modelId = form.watch('modelId');
   const commit = (nextModelId: string | null) => {
@@ -174,23 +175,6 @@ function numberOrNull(value: string | undefined): number | undefined {
   }
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
-}
-function modelRefOf(node: Node): AgentModelRef | undefined {
-  if (node.type !== 'llm:generate' && node.type !== 'control:route') {
-    return undefined;
-  }
-  const model = node.model;
-  if (model === undefined || typeof model === 'string') {
-    return undefined;
-  }
-  return model;
-}
-function withModelRef(node: Node, ref: AgentModelRef | undefined): Node {
-  if (node.type !== 'llm:generate' && node.type !== 'control:route') {
-    return node;
-  }
-  const { model: _dropped, ...rest } = node;
-  return ref === undefined ? (rest as Node) : ({ ...rest, model: ref } as Node);
 }
 function numberString(value: number | undefined): string {
   return value === undefined ? '' : String(value);

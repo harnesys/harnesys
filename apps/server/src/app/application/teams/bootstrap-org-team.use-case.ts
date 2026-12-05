@@ -3,6 +3,7 @@ import type { AgentPresetBody, TeamBootstrapBody, TeamBootstrapResult } from '@h
 import { TeamBootstrapBodySchema } from '@harnesys/contracts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { PackRegistryPort } from '../../domain/capabilities/pack-registry.port.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PresetNotFoundException } from '../../domain/presets/preset.error.ts';
@@ -11,6 +12,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { TeamBootstrapRunPort } from '../../domain/teams/team-bootstrap-run.port.ts';
 import { requireActiveUserActor } from '../agents/agent.helpers.ts';
+import { orgToolPackIndex } from '../capabilities/org-pack-catalog.ts';
 import { planBootstrapTeam, type TeamBootstrapPlan } from './bootstrap-org-team.plan.ts';
 import { TeamBootstrapExecutor } from './team-bootstrap-executor.service.ts';
 
@@ -31,6 +33,7 @@ export class BootstrapOrgTeamUseCase {
     private readonly runs: TeamBootstrapRunPort,
     private readonly executor: TeamBootstrapExecutor,
     private readonly transactions: OrgTransactionPort,
+    private readonly packRegistry: PackRegistryPort,
   ) {}
 
   async execute(request: BootstrapOrgTeamRequest): Promise<TeamBootstrapResult> {
@@ -91,6 +94,7 @@ export class BootstrapOrgTeamUseCase {
       presets,
       knownOwnerActorIds,
       knownSourceIds,
+      toolPackIndex: orgToolPackIndex(this.packRegistry),
     });
   }
 

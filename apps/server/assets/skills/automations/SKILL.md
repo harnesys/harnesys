@@ -1,6 +1,6 @@
 ---
 name: automations
-description: "Manage automations through the automations pack: add-on trigger kinds and config fields, platform event subscriptions, target threads and notification channels, pre/post scripts with gates, kind actions, and runtime verification."
+description: "Manage automations through the automation_* tools: add-on trigger kinds and config fields, platform event subscriptions, target threads and notification channels, pre/post scripts with gates, kind actions, and runtime verification."
 when_to_use: "Use when creating, editing, pausing or debugging an automation (cron schedule, webhook, repository event, platform event subscription) for any installed add-on or the platform event catalog."
 ---
 
@@ -134,7 +134,7 @@ has the default title renames it after the trigger title.
 
 `scripts` is part of the target: `{ pre?, post? }`. A pre script runs before the
 fire limits and can suppress the run; a post script runs after the run reaches a
-terminal status. `acknowledged` is set by this pack; `scripts: {}` clears both.
+terminal status. `acknowledged` is set by these tools; `scripts: {}` clears both.
 
 - pre: `script`, optional `gate`, `onError` (skip-run | run-with-note | ignore),
   `injectStdout`, `onWorkspaceMissing` (skip-run | fail).

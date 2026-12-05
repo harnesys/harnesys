@@ -1,3 +1,4 @@
+import type { AgentGraph } from '@harnesys/studio-shared';
 import {
   type AgentCapabilitiesPatch,
   type AgentDraft,
@@ -52,6 +53,14 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
   useThreadStore.setState((state) => ({
     items: state.items.map((item) => (item.agentId === agentId ? { ...item } : item)),
   }));
+}
+
+export async function updateAgentGraph(orgId: string, agentId: string, graph: AgentGraph) {
+  const existing = await getOrgAgent(orgId, agentId);
+  const record = await updateAgentInOrg(orgId, agentId, {
+    config: { ...(existing.config ?? {}), graphJson: graph },
+  });
+  useAgentStore.getState().upsert(toClientAgentFromPublic(record));
 }
 
 export async function updateAgentCapabilities(

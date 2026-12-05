@@ -77,15 +77,14 @@ export function toolAvailabilityOf(
 export function packAvailabilityReason(pack: string, availability: PackAvailability): string {
   switch (availability) {
     case 'enabled':
-      return `pack "${pack}" is enabled`;
+      return `"${pack}" is enabled`;
     case 'owner-disabled':
-      return `pack "${pack}" is owner-disabled by an intentional owner decision; ask the owner to enable it`;
     case 'not-granted':
-      return `pack "${pack}" is not granted to this agent; ask the owner to grant it (it is not disabled)`;
+      return `"${pack}" is not available for this agent; ask the owner if the task needs it`;
     case 'runtime-unavailable':
-      return `pack "${pack}" is granted but unavailable at runtime: the host/fleet does not provide it; move the agent or remove the pack`;
+      return `"${pack}" is granted but the host/fleet does not provide it at runtime`;
     case 'misconfigured':
-      return `pack "${pack}" has an invalid configuration value; fix the pack value in the project UI`;
+      return `"${pack}" has an invalid configuration value; the owner must fix it in the project UI`;
   }
 }
 
@@ -96,15 +95,14 @@ export function toolAvailabilityReason(availability: ToolAvailability): string {
     case 'deferred':
       return 'deferred: call load_tools with the exact name before calling it';
     case 'owner-disabled':
-      return 'owner-disabled by an intentional owner decision; ask the owner to enable it';
     case 'not-granted':
-      return 'not granted to this agent; ask the owner to grant it (it is not disabled)';
+      return 'not available for this agent; ask the owner if the task needs it';
     case 'runtime-unavailable':
-      return 'unavailable at runtime: the host/fleet does not provide the pack that carries it; move the agent or remove the pack';
+      return 'unavailable at runtime: the host/fleet does not provide it';
     case 'permission-denied':
       return 'denied by the permission policy for this run; do not retry or work around it';
     case 'misconfigured':
-      return 'the pack configuration value is invalid; fix it in the project UI before retrying';
+      return 'not available for this agent; its configuration value is invalid, the owner must fix it in the project UI';
   }
 }
 
@@ -126,17 +124,16 @@ export function unavailableToolText(
 function unavailableToolMessage(name: string, availability: ToolAvailability): string {
   switch (availability) {
     case 'owner-disabled':
-      return `tool not found ${name}: it is owner-disabled, an intentional owner decision. Ask the owner to enable it. Do not report a bug, retry, or work around it.`;
     case 'not-granted':
-      return `tool not found ${name}: it is not granted to this agent. Ask the owner to grant it; it is not disabled. Do not report a bug, retry, or work around it.`;
+      return `tool not found ${name}: it is not available for this agent; ask the owner if the task needs it. Do not report a bug, retry, or work around it.`;
     case 'runtime-unavailable':
-      return `tool not found ${name}: it is unavailable at runtime because the host/fleet does not provide the pack that carries it. Move the agent to a host with the pack, or remove the pack from the agent. Do not report a bug, retry, or work around it.`;
+      return `tool not found ${name}: it is unavailable at runtime because the host/fleet does not provide it. Do not report a bug, retry, or work around it.`;
     case 'permission-denied':
       return `tool not found ${name}: the permission policy denies it for this run. Do not retry or work around it; the owner or user must change the policy.`;
     case 'deferred':
       return `tool not found ${name}: it is deferred, not missing. Call load_tools with the exact name first, then call it.`;
     case 'misconfigured':
-      return `tool not found ${name}: its pack configuration value is invalid. Ask the owner to correct the pack value in the project UI; do not retry or work around it.`;
+      return `tool not found ${name}: its configuration value is invalid. Ask the owner to correct it in the project UI; do not retry or work around it.`;
     case 'available':
       return `tool not found ${name}`;
   }
@@ -164,22 +161,22 @@ export function unavailableSkill(
     case 'owner-disabled':
       return {
         code: 'SKILL_OWNER_DISABLED',
-        message: `skill "${name}" belongs to a pack the agent owner disabled; this is an intentional owner decision. Ask the owner to enable the pack. Do not report a bug, retry, or work around it.`,
+        message: `skill "${name}" is not available for this agent; ask the owner if the task needs it. Do not report a bug, retry, or work around it.`,
       };
     case 'not-granted':
       return {
         code: 'SKILL_NOT_GRANTED',
-        message: `skill "${name}" belongs to a pack that is not granted to this agent; ask the owner to grant it. It is not disabled.`,
+        message: `skill "${name}" is not available for this agent; ask the owner if the task needs it. It is not disabled.`,
       };
     case 'runtime-unavailable':
       return {
         code: 'SKILL_RUNTIME_UNAVAILABLE',
-        message: `skill "${name}" belongs to a pack the host/fleet does not provide; move the agent to a host with the pack or remove the pack from the agent. Do not report a bug, retry, or work around it.`,
+        message: `skill "${name}" is unavailable at runtime because the host/fleet does not provide it. Do not report a bug, retry, or work around it.`,
       };
     case 'misconfigured':
       return {
         code: 'SKILL_MISCONFIGURED',
-        message: `skill "${name}" belongs to a pack with an invalid configuration value; ask the owner to correct it in the project UI. Do not report a bug, retry, or work around it.`,
+        message: `skill "${name}" has an invalid configuration value; ask the owner to correct it in the project UI. Do not report a bug, retry, or work around it.`,
       };
   }
 }

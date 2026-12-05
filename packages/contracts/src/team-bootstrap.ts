@@ -48,43 +48,53 @@ export const TeamBootstrapPacksSchema = z.record(
 );
 export type TeamBootstrapPacks = z.infer<typeof TeamBootstrapPacksSchema>;
 
+const teamBootstrapAgentFields = {
+  key: BootstrapKeySchema,
+  presetId: PresetIdSchema.optional(),
+  name: z.string().trim().min(1).optional(),
+  role: z.string().trim().min(1).optional(),
+  instructions: z.string().trim().min(1).optional(),
+  ownerActorId: z.string().uuid().nullable().optional(),
+  unit: TeamBootstrapUnitRefSchema.optional(),
+  unitRole: DepartmentMemberRoleSchema.default('member'),
+  isPrimary: z.boolean().default(true),
+  budgetUsdDaily: z.number().nonnegative().nullable().optional(),
+  sharedSourceIds: z.array(z.string().trim().min(1)).optional(),
+  sourceLevels: z.record(z.string(), AgentSourceLevelSchema).optional(),
+  skills: z.array(z.string()).optional(),
+  mcpServers: z.array(z.string()).optional(),
+  tools: z.array(z.string().trim().min(1)).optional(),
+  budget: AgentPresetBudgetSchema.optional(),
+  graph: TeamBootstrapGraphSchema.optional(),
+  permissions: z.record(z.string(), z.enum(['allow', 'ask', 'deny'])).optional(),
+  color: EntityColorSchema.optional(),
+};
+
+interface TeamBootstrapAgentGuard {
+  presetId?: string;
+  name?: string;
+  role?: string;
+  instructions?: string;
+}
+
+function assertPresetOrFields(value: TeamBootstrapAgentGuard, ctx: z.RefinementCtx): void {
+  if (value.presetId !== undefined) {
+    return;
+  }
+  for (const field of ['name', 'role', 'instructions'] as const) {
+    if (value[field] === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [field],
+        message: `${field} is required when presetId is omitted`,
+      });
+    }
+  }
+}
+
 export const TeamBootstrapAgentInputSchema = z
-  .object({
-    key: BootstrapKeySchema,
-    presetId: PresetIdSchema.optional(),
-    name: z.string().trim().min(1).optional(),
-    role: z.string().trim().min(1).optional(),
-    instructions: z.string().trim().min(1).optional(),
-    ownerActorId: z.string().uuid().nullable().optional(),
-    unit: TeamBootstrapUnitRefSchema.optional(),
-    unitRole: DepartmentMemberRoleSchema.default('member'),
-    isPrimary: z.boolean().default(true),
-    budgetUsdDaily: z.number().nonnegative().nullable().optional(),
-    sharedSourceIds: z.array(z.string().trim().min(1)).optional(),
-    sourceLevels: z.record(z.string(), AgentSourceLevelSchema).optional(),
-    skills: z.array(z.string()).optional(),
-    mcpServers: z.array(z.string()).optional(),
-    packs: TeamBootstrapPacksSchema.optional(),
-    tools: z.array(z.string().trim().min(1)).optional(),
-    budget: AgentPresetBudgetSchema.optional(),
-    graph: TeamBootstrapGraphSchema.optional(),
-    permissions: z.record(z.string(), z.enum(['allow', 'ask', 'deny'])).optional(),
-    color: EntityColorSchema.optional(),
-  })
-  .superRefine((value, ctx) => {
-    if (value.presetId !== undefined) {
-      return;
-    }
-    for (const field of ['name', 'role', 'instructions'] as const) {
-      if (value[field] === undefined) {
-        ctx.addIssue({
-          code: 'custom',
-          path: [field],
-          message: `${field} is required when presetId is omitted`,
-        });
-      }
-    }
-  });
+  .object({ ...teamBootstrapAgentFields, packs: TeamBootstrapPacksSchema.optional() })
+  .superRefine(assertPresetOrFields);
 export type TeamBootstrapAgentInput = z.infer<typeof TeamBootstrapAgentInputSchema>;
 
 export const TeamBootstrapBoardSchema = z.object({
@@ -125,6 +135,14 @@ export const TeamBootstrapBodySchema = z.object({
     .default([]),
 });
 export type TeamBootstrapBody = z.infer<typeof TeamBootstrapBodySchema>;
+
+export const TeamBootstrapToolBodySchema = TeamBootstrapBodySchema.extend({
+  agents: z
+    .array(z.object(teamBootstrapAgentFields).superRefine(assertPresetOrFields))
+    .min(1)
+    .max(TEAM_BOOTSTRAP_MAX_AGENTS),
+});
+export type TeamBootstrapToolBody = z.infer<typeof TeamBootstrapToolBodySchema>;
 
 export const TeamBootstrapModeSchema = z.enum(['applied', 'replayed']);
 export type TeamBootstrapMode = z.infer<typeof TeamBootstrapModeSchema>;

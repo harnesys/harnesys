@@ -6,9 +6,9 @@ description: Helps users discover and install agent skills when they ask questio
 # Find Skills
 
 This skill helps you discover and install skills for the current organization using
-the `search_skills`, `install_skill`, and `create_skill` tools from the `skills` pack.
-If the pack is not enabled for you, ask the user to enable it in the agent settings;
-in a sandboxed delegate there is no user — return the missing pack and setup step to
+the `search_skills`, `install_skill`, and `create_skill` tools.
+If those tools are missing for you, ask the user to grant them in the agent settings;
+in a sandboxed delegate there is no user — return the missing tools and setup step to
 your parent instead of blocking on a question.
 
 **No interactive user:** a spawned delegate cannot call `ask_user` (it settles with
@@ -89,5 +89,5 @@ skill for your organization so it's available next time. Which do you prefer?
 ## Browsing the Web
 
 For interactive research (comparing skills.sh pages, reading a repository README,
-checking stars and recent activity), use the `browser` tool from the `web` pack and
+checking stars and recent activity), use the `browser` tool and
 load the `browser` skill for its commands. There is no `agent-browser` tool.

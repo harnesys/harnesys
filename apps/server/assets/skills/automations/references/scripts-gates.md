@@ -16,7 +16,7 @@ thread's workspace.
 }
 ```
 
-`acknowledged` is set by the pack; send it only if you build the object yourself.
+`acknowledged` is set by the automation tools; send it only if you build the object yourself.
 `scripts: {}` clears both stages.
 
 ## Script

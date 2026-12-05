@@ -100,8 +100,6 @@ describe('agents_list', () => {
     expect(out).toHaveLength(2);
     const worker = out.find((row) => row.name === 'Worker');
     expect(worker?.instructions).toBeUndefined();
-    expect(worker?.packs).toEqual(['files']);
-    expect(worker?.packsDisabled).toEqual(['shell']);
     expect(worker?.tools).toEqual(['read_file']);
     expect(worker?.budget).toEqual(BUDGET);
     expect(worker?.level).toBe('top');
@@ -208,7 +206,6 @@ function createDeps(
           role: input.role,
           instructions: input.instructions,
           tools: input.tools,
-          packs: Object.keys(input.packs ?? {}),
           ownerActorId: null,
           owner: null,
           ownerWarning: 'No owner is assigned',
@@ -247,26 +244,6 @@ describe('agents_create tools', () => {
     expect(calls[0]?.tools).toEqual(['read_file', 'threads_history']);
     expect(out.tools).toEqual(['read_file', 'threads_history']);
     expect(out.unverifiedTools).toEqual(['threads_history']);
-  });
-  test('explicit packs reject a tool from a disabled pack', async () => {
-    const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
-    const out = (await tool.execute(
-      { ...CREATE_BASE, tools: ['read_file'], packs: { files: null } },
-      ctx,
-    )) as { error: string };
-    expect(out.error).toContain('not enabled in packs');
-  });
-  test('disabledTools wins over an explicitly requested tool', async () => {
-    const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
-    const out = (await tool.execute(
-      {
-        ...CREATE_BASE,
-        tools: ['write_file'],
-        packs: { files: { disabledTools: ['write_file'] } },
-      },
-      ctx,
-    )) as { error: string };
-    expect(out.error).toContain('disabledTools');
   });
   test('unknown tools fail with nearest matches', async () => {
     const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');

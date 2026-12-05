@@ -55,7 +55,6 @@ describe('BootstrapOrgTeamUseCase', () => {
     const crawlerAgent = h.agents.items.get(result.agents[1]?.id ?? '');
     expect(lead?.ownerActorId).toBe(OWNER_ACTOR_ID);
     expect(lead?.config.toolsJson).toEqual(['read_file', 'write_file']);
-    expect(lead?.config.capabilitiesJson).toEqual({ issues: {} });
     expect(lead?.config.capabilitiesExplicit).toBe(true);
     expect(lead?.config.permissionsJson).toEqual({ 'fs.write': 'ask' });
     expect(lead?.config.budgetJson).toEqual({ maxSteps: 12 });
@@ -64,7 +63,6 @@ describe('BootstrapOrgTeamUseCase', () => {
     expect(crawlerAgent?.sharedSourceIds).toEqual([SOURCE_ID]);
     expect(crawlerAgent?.sourceLevels).toEqual({ [SOURCE_ID]: 'edit' });
     expect(crawlerAgent?.config.toolsJson).toEqual(['write_file']);
-    expect(crawlerAgent?.config.capabilitiesExplicit).toBeUndefined();
     expect(crawlerAgent?.config.color).toBe('green');
 
     const memberships = h.memberships.rows;

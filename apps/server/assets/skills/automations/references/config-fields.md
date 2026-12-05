@@ -54,7 +54,7 @@ to remove it (for a group, `{"payload": null}` clears every child).
 
 `limits` (when present) are add-on-owned: bursts, burst windows, per-minute caps.
 They are enforced by the add-on on its own ingress path and cannot be changed
-through this pack. `connection` names the account store a kind needs; create fails
+through these tools. `connection` names the account store a kind needs; create fails
 until an account is connected in the add-on UI.
 
 ## Platform subscription config

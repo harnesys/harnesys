@@ -6,13 +6,13 @@ when_to_use: "When the owner asks the master agent to change org structure, repo
 
 # Organization Administration
 
-This pack is root-level configuration. Its changes take effect immediately for every agent and person in the organization. Grant it only to the one master/configuration agent the owner designates; never to worker agents, delegates or broad role presets.
+This surface is root-level configuration. Its changes take effect immediately for every agent and person in the organization. Grant these tools only to the one master/configuration agent the owner designates; never to worker agents, delegates or broad role presets.
 
-Host prerequisite: the master agent must run on the host/main runtime; the fleet path does not register this pack, so a fleet-placed run with `org-admin` granted gets zero `org_*` tools and the fatal `pack "org-admin" is not registered by the host`. If the master is fleet-placed, remove the pack or move the agent to the host.
+Host prerequisite: the master agent must run on the host/main runtime; the fleet path does not register these tools, so a fleet-placed run with `org-admin` granted gets zero `org_*` tools. If the master is fleet-placed, do the work on the host.
 
-Required grants for the master agent:
+Required grants for the master agent (each a tool group in its `tools` allowlist):
 
-- `org-admin` — this pack.
+- `org-admin` — these `org_*` tools.
 - `directory` — `org_directory` and `org_unit_get` for actor and unit ids, statuses and warnings.
 - `issues` — `issue_board_list`, `issue_get` and the rule tools when the task names a board or an escalation subject.
 - `agents` — `agents_list` when the task names an agent that is not already in the directory output.
@@ -82,13 +82,13 @@ A step is `{ afterMinutes, target, action }`:
 - Policy selection walks the subject's owning unit and its ancestors: the nearest **enabled** unit policy wins; otherwise the **enabled** org policy applies. A disabled unit policy does not shadow the org fallback and does not suppress it for its subtree. There is no stacking.
 - `effectiveFrom` prevents edits from backfilling: a step edit or re-enable applies only to anchors at or after the new timestamp. No historical backfill.
 - Defaults are seeded once per org by `escalation_seed_state`: 3 org policies with 8 steps in total (`issue.unassigned` 2 h/24 h/72 h, `issue.stalled` 24 h/72 h/7 d, `approval.pending` 1 h/8 h). The first policy read or sweep claims the marker. Deleting a default after the marker does not recreate it. An org with its own policy for an event receives only the missing defaults.
-- Manual escalation belongs to the `issues` pack: `issue_escalate` previews and fires the first pending step for one issue. When that step has no reachable target, the preview offers `advance`; `advance=true` is opt-in, skips the unresolved earlier steps for this anchor and records them as `manual-skip` in the audit trail. This pack edits policy definitions and never fires an escalation. Use `issue_escalate` when the owner wants one subject escalated now; use `org_escalation_policy_*` when the owner wants future subjects handled differently.
+- Manual escalation belongs to the issues tools: `issue_escalate` previews and fires the first pending step for one issue. When that step has no reachable target, the preview offers `advance`; `advance=true` is opt-in, skips the unresolved earlier steps for this anchor and records them as `manual-skip` in the audit trail. This surface edits policy definitions and never fires an escalation. Use `issue_escalate` when the owner wants one subject escalated now; use `org_escalation_policy_*` when the owner wants future subjects handled differently.
 
 ## Board owning units and rule targets
 
-`org_board_unit_set` updates the board's `departmentId`. `issue_board_list` (issues pack) shows the current value; `board_update` does not expose it. The owning unit is the starting point for `issue.unassigned`, `issue.stalled` and `issue.overdue` resolution. With no owning unit, escalation falls back to the assignee's primary unit. Approvals use the requesting agent's primary unit, not the board unit.
+`org_board_unit_set` updates the board's `departmentId`. `issue_board_list` (an issues tool) shows the current value; `board_update` does not expose it. The owning unit is the starting point for `issue.unassigned`, `issue.stalled` and `issue.overdue` resolution. With no owning unit, escalation falls back to the assignee's primary unit. Approvals use the requesting agent's primary unit, not the board unit.
 
-Board rules keep the `assign {target}` and `notify {targets[], text}` vocabulary. Rule targets are `{targetKind:"actor",actorId}`, `{targetKind:"department-lead"|"department-members",departmentId}`, `{targetKind:"assignee-department-lead"}`, `{targetKind:"org-role",role}`, `{targetKind:"assignee"}` and `{targetKind:"author"}`. `assign` accepts `actor`, `department-lead` or `assignee-department-lead`; `author` is notify-only. Changing the owning unit does not rewrite rules; re-save a rule when its target must follow the new unit. Rule edits remain in the issues pack (`board_rule_save`), not here.
+Board rules keep the `assign {target}` and `notify {targets[], text}` vocabulary. Rule targets are `{targetKind:"actor",actorId}`, `{targetKind:"department-lead"|"department-members",departmentId}`, `{targetKind:"assignee-department-lead"}`, `{targetKind:"org-role",role}`, `{targetKind:"assignee"}` and `{targetKind:"author"}`. `assign` accepts `actor`, `department-lead` or `assignee-department-lead`; `author` is notify-only. Changing the owning unit does not rewrite rules; re-save a rule when its target must follow the new unit. Rule edits remain in the issues tools (`board_rule_save`), not here.
 
 ## Recipes
 
@@ -161,16 +161,16 @@ Board rules keep the `assign {target}` and `notify {targets[], text}` vocabulary
 
 ## Guardrails
 
-- This pack is root-level configuration. Never grant it to a subagent, a worker, a preset role or an agent that also runs untrusted input. One designated master agent is the intended holder.
+- These tools are root-level configuration. Never grant them to a subagent, a worker, a preset role or an agent that also runs untrusted input. One designated master agent is the intended holder.
 - Agents never decide approvals. Approval authority is person-only; the master may inspect policy and member access but must not attempt to decide or delegate a decision.
-- Invitations and credentials are human flows. This pack has no invite, password, secret, app-connection, Telegram, Google or GitHub tool. Report the missing setup step; never invent a user, token or credential.
+- Invitations and credentials are human flows. This surface has no invite, password, secret, app-connection, Telegram, Google or GitHub tool. Report the missing setup step; never invent a user, token or credential.
 - There is no DM or chat configuration tool. Thread membership and channel setup stay in the owner UI and the thread tools; do not use a member or unit change as a substitute.
-- Changes are immediate: there is no staging, preview transaction or undo. Deleting a unit, policy or member is irreversible through this pack. Read back after every write.
+- Changes are immediate: there is no staging, preview transaction or undo. Deleting a unit, policy or member is irreversible through these tools. Read back after every write.
 - The irreversible tools `org_unit_delete`, `org_member_remove` and `org_escalation_policy_delete` require `confirm=true`. Confirmation is a statement that the owner asked for this exact change, not a retry mechanism. `org_unit_member_remove` is destructive to the membership but reversible by re-adding and takes no confirm.
 - Keep the org fallback. Pausing a unit policy is safe only when an enabled org policy for the same event exists; deleting the org policy removes the fallback for the whole org.
 - Owner departure does not transfer ownership, and the last-owner guard exists to keep the org administrable. Never work around it.
 - Escalation history is the audit trail and survives policy deletion: events keep their policy and step snapshots. Report `skipped`/`failed` events with their reason instead of claiming delivery.
-- Do not use this pack for daily issue dispatch, comments, labels or board status edits; those belong to the `issues` pack.
+- Do not use these tools for daily issue dispatch, comments, labels or board status edits; those belong to the issues tools.
 
 ## Verification checklist
 

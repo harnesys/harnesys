@@ -156,7 +156,7 @@ describe('unknown tool name', () => {
     );
     expect(done.result.isError).toBe(true);
     const text = String(done.result.result);
-    expect(text).toContain('intentional owner decision');
+    expect(text).toContain('it is not available for this agent');
     expect(text).toContain('Do not report a bug, retry, or work around it');
     expect(text).not.toContain('did you mean');
   });
