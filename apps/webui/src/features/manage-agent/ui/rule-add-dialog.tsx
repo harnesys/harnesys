@@ -1,4 +1,5 @@
 import type { CreatePermissionRuleBody, PermissionRuleEffect } from '@harnesys/contracts';
+import { fileRulePatternIssue } from '@harnesys/contracts';
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import {
@@ -36,6 +37,8 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
   const [effect, setEffect] = useState<PermissionRuleEffect>('allow');
   const [scope, setScope] = useState<RuleScope>(agentId === null ? 'org' : 'agent');
   const trimmedPattern = pattern.trim();
+  const patternIssue =
+    kind === 'fs-path' && trimmedPattern !== '' ? fileRulePatternIssue(trimmedPattern) : undefined;
   const previewPattern = trimmedPattern === '' ? '—' : trimmedPattern;
   const preview =
     kind === 'fs-path'
@@ -43,7 +46,7 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
       : `${previewPattern} · ${effect}`;
 
   function submit() {
-    if (trimmedPattern === '') {
+    if (trimmedPattern === '' || patternIssue !== undefined) {
       return;
     }
     if (kind === 'fs-path') {
@@ -162,10 +165,14 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
           </ToggleGroup>
         </Field>
         <p
-          className="wrap-anywhere rounded-md bg-muted/50 px-2 py-1.5 font-mono text-muted-foreground text-xs"
+          className={
+            patternIssue === undefined
+              ? 'wrap-anywhere rounded-md bg-muted/50 px-2 py-1.5 font-mono text-muted-foreground text-xs'
+              : 'wrap-anywhere rounded-md bg-destructive/10 px-2 py-1.5 text-destructive text-xs'
+          }
           data-testid="rule-add-preview"
         >
-          {preview}
+          {patternIssue ?? preview}
         </p>
         <DialogFooter>
           <Button type="button" variant="ghost" disabled={isPending} onClick={onClose}>
@@ -173,7 +180,7 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
           </Button>
           <Button
             type="button"
-            disabled={trimmedPattern === '' || isPending}
+            disabled={trimmedPattern === '' || patternIssue !== undefined || isPending}
             onClick={submit}
             data-testid="rule-add-submit"
           >

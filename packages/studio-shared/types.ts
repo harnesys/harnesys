@@ -258,6 +258,7 @@ export type {
   ThreadAgentRef,
   ThreadKind,
   ThreadLastError,
+  ThreadOrigin,
   ThreadRecord,
   ThreadSummary,
 } from './src/thread.ts';

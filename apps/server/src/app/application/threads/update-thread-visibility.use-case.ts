@@ -29,12 +29,7 @@ export class UpdateThreadVisibilityUseCase {
       throw new ThreadNotFoundException(request.threadId);
     }
     const context = await this.access.assertManage(request.orgId, thread, request.principal);
-    if (
-      thread.kind === 'direct' ||
-      thread.kind === 'issue' ||
-      thread.kind === 'schedule' ||
-      thread.kind === 'webhook'
-    ) {
+    if (thread.kind === 'direct' || thread.kind === 'issue') {
       throw new ThreadKindImmutable(
         `${thread.kind} threads cannot change visibility; create a new thread instead`,
       );

@@ -12,6 +12,7 @@ export function toStudioSummary(record: ContractThreadSummary): ThreadSummary {
     participants: record.participants,
     projectId: record.orgId,
     kind: record.kind,
+    origin: record.origin,
     visibility: record.visibility,
     issueId: record.issueId ?? null,
     parentThreadId: record.parentThreadId,

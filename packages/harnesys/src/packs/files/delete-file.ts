@@ -6,7 +6,7 @@ import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import { resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import { globMatches } from './glob.ts';
+import { allowedGlobMatches } from './glob.ts';
 import { withPathLock } from './path-lock.ts';
 
 interface DeleteFileInput {
@@ -121,7 +121,7 @@ async function deletePattern(
   options: FilesOptions,
   blocklist: readonly string[],
 ): Promise<unknown> {
-  const matches = await globMatches(ctx, pattern, options, 'edit');
+  const matches = await allowedGlobMatches(ctx, pattern, options, 'edit');
   if (parsed.dry_run !== false) {
     return { pattern, matches, deleted: 0, dry_run: true, next: dryRunNext(matches.length) };
   }

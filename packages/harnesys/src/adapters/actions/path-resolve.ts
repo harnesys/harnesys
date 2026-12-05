@@ -21,7 +21,7 @@ function canonicalPath(target: string): string {
   }
   return path.resolve(realpathOrResolve(current), ...suffix);
 }
-function isWithin(workdir: string, resolved: string): boolean {
+export function isWithin(workdir: string, resolved: string): boolean {
   if (resolved === workdir) {
     return true;
   }

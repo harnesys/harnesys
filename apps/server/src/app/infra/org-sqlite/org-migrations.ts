@@ -41,6 +41,14 @@ import {
   THREAD_ISSUE_TITLES_MIGRATION_VERSION,
 } from './org-migrations.thread-issue-titles.ts';
 import {
+  applyThreadKindsMigration,
+  THREAD_KINDS_MIGRATION_VERSION,
+} from './org-migrations.thread-kinds.ts';
+import {
+  applyThreadOriginMigration,
+  THREAD_ORIGIN_MIGRATION_VERSION,
+} from './org-migrations.thread-origin.ts';
+import {
   applyThreadsMigration,
   prepareThreadsMigration,
   THREADS_MIGRATION_VERSION,
@@ -143,6 +151,18 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: THREAD_ISSUE_TITLES_MIGRATION_VERSION,
     run: (sqlite) => {
       applyThreadIssueTitlesMigration(sqlite);
+    },
+  },
+  {
+    version: THREAD_KINDS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyThreadKindsMigration(sqlite);
+    },
+  },
+  {
+    version: THREAD_ORIGIN_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyThreadOriginMigration(sqlite);
     },
   },
 ];

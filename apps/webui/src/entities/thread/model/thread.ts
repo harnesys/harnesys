@@ -4,6 +4,7 @@ import type {
   ThreadKind,
   ThreadLastError,
   ThreadMemberRef,
+  ThreadOrigin,
   ThreadParticipantRef,
   ThreadPolicy,
 } from '@harnesys/studio-shared';
@@ -17,6 +18,7 @@ export interface Thread {
   orgId?: string;
   title: string;
   kind: ThreadKind;
+  origin?: ThreadOrigin;
   visibility?: ThreadVisibility;
   issueId?: string | null;
   parentThreadId?: string | null;

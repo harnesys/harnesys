@@ -1,7 +1,13 @@
 import type { FileAction } from '../../ports/file-access.ts';
 import type { ToolCallGate, ToolContext, ToolGate } from '../../ports/tools.ts';
 import type { FilesOptions } from './files-options.ts';
-import { canonicalizePath, resolveAllowedPath } from './path-resolve.ts';
+import type { PathFilter } from './path-blocklist.ts';
+import {
+  canonicalizePath,
+  isWithin,
+  resolveAllowedPath,
+  resolveWorkdirPath,
+} from './path-resolve.ts';
 
 export function fileAccessGate(
   action: FileAction,
@@ -26,6 +32,13 @@ export function fileAccessGateAll(
       }
     }
     return strictestGate(decisions);
+  };
+}
+
+export function combineGates(gates: readonly ToolGate[]): ToolGate {
+  return async (input, ctx) => {
+    const decisions = await Promise.all(gates.map((gate) => gate(input, ctx)));
+    return strictestGate(decisions.filter((decision) => decision !== undefined));
   };
 }
 
@@ -79,4 +92,30 @@ export function fileAccessAllows(
     return true;
   }
   return ctx.fileAccess({ path: canonical, action }).decision === 'allow';
+}
+
+export function scanKeepFilter(
+  ctx: ToolContext,
+  workdir: string,
+  approvedRoot: string | undefined,
+  action: FileAction,
+): PathFilter {
+  const fileAccess = ctx.fileAccess;
+  if (!fileAccess) {
+    return (canonical) => {
+      try {
+        resolveWorkdirPath(workdir, canonical);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+  }
+  if (approvedRoot === undefined) {
+    return (canonical) => fileAccessAllows(ctx, canonical, action);
+  }
+  return (canonical) => {
+    const decision = fileAccess({ path: canonical, action }).decision;
+    return decision === 'allow' || (decision === 'ask' && isWithin(approvedRoot, canonical));
+  };
 }

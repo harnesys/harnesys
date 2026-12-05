@@ -104,7 +104,7 @@ and delegate-ownership checks. One delete runs four phases:
    `departure`).
 3. Thread cleanup through `ThreadDepartureService.departActor`, then a `group` thread whose
    `autoReplyAgentId` is the deleted agent is repointed to the next agent member, and non-group threads
-   that belong to the agent (chat/issue/schedule/webhook memberships) are deleted.
+   that belong to the agent (chat/issue memberships) are deleted.
 4. One `OrgTransactionPort.runInTransaction` removes unit memberships
    (`DepartmentMembershipService.removeActor`), deletes the `agents` row and departs the actor through
    `departAgentActor`.
@@ -581,7 +581,8 @@ recipients.
 | `chat` | 1 person + 1 active agent | required at creation; absent, archived or inactive agents are rejected | `members` (new) | personal agent conversation |
 | `group` | 2+ actors, any mix | optional | `org` | channel |
 | `issue` | one runtime agent per thread | required | `org` | agent transcript for an issue |
-| `schedule`, `webhook` | one agent | required | `org` | automation threads |
+
+`origin` is `user` or `automation`: the automation form marks the dedicated thread it creates, and the sidebar groups those threads under **Runs**. Reusing an existing user thread as a trigger target does not change its origin.
 
 `visibility` is `org` (any `desk.read` holder reads, `desk.write` writes) or `members` (member actors
 only). Linked external reads (`linkedExternalRead`) are deferred to Wave 2 external guests and the
@@ -590,7 +591,7 @@ holders only when it has no active owner. Opening a `members` thread without acc
 `THREAD_FORBIDDEN` 403, never an empty transcript. An orphan `members` thread (no active owner) is
 visible to `member.manage` holders for repair.
 
-`issue`, `schedule` and `webhook` always resolve to `org` through `effectiveThreadVisibility`; their
+`issue` always resolves to `org` through `effectiveThreadVisibility`; its
 stored visibility cannot be changed (`THREAD_KIND_IMMUTABLE` 409).
 
 ### 6.2 Direct messages and chats

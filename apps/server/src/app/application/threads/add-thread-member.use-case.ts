@@ -37,7 +37,7 @@ export class AddThreadMemberUseCase {
     if (thread.kind === 'direct') {
       throw new ThreadMemberInvalid('direct thread membership is immutable');
     }
-    if (thread.kind === 'issue' || thread.kind === 'schedule' || thread.kind === 'webhook') {
+    if (thread.kind === 'issue') {
       throw new ThreadMemberInvalid(`a ${thread.kind} thread has exactly one runtime agent member`);
     }
     const actor = await this.actors.findById(request.orgId, request.body.actorId);

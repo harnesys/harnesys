@@ -13,6 +13,7 @@ export function toClientThread(record: ThreadSummary | ThreadRecord): Thread {
     orgId,
     title: record.title,
     kind: record.kind,
+    origin: record.origin,
     visibility: record.visibility,
     issueId: record.issueId ?? null,
     parentThreadId: record.parentThreadId,

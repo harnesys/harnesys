@@ -32,12 +32,29 @@ export const ListPermissionRulesResponseSchema = z.object({
 });
 export type ListPermissionRulesResponse = z.infer<typeof ListPermissionRulesResponseSchema>;
 
-export const CreatePermissionRuleBodySchema = z.object({
-  agentId: z.string().uuid().nullable().optional(),
-  hostId: z.string().uuid().nullable().optional(),
-  kind: z.enum(['fs-path', 'shell-cmd']),
-  pattern: z.string().trim().min(1),
-  action: z.enum(['read', 'edit']).optional(),
-  effect: PermissionRuleEffectSchema,
-});
+export function fileRulePatternIssue(pattern: string): string | undefined {
+  if (pattern.startsWith('/')) {
+    return undefined;
+  }
+  return 'File path rules must be absolute: start the pattern with "/" (for example /Users/me/Projects/**)';
+}
+
+export const CreatePermissionRuleBodySchema = z
+  .object({
+    agentId: z.string().uuid().nullable().optional(),
+    hostId: z.string().uuid().nullable().optional(),
+    kind: z.enum(['fs-path', 'shell-cmd']),
+    pattern: z.string().trim().min(1),
+    action: z.enum(['read', 'edit']).optional(),
+    effect: PermissionRuleEffectSchema,
+  })
+  .superRefine((body, ctx) => {
+    if (body.kind !== 'fs-path') {
+      return;
+    }
+    const issue = fileRulePatternIssue(body.pattern);
+    if (issue !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['pattern'], message: issue });
+    }
+  });
 export type CreatePermissionRuleBody = z.infer<typeof CreatePermissionRuleBodySchema>;

@@ -1,5 +1,9 @@
 import { statSync } from 'node:fs';
-import { resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import {
+  combineGates,
+  fileAccessGate,
+  resolveFileTarget,
+} from '../../adapters/actions/file-guard.ts';
 import {
   JOB_STARTUP_PROBE_MS,
   type JobStartupOutcome,
@@ -15,7 +19,8 @@ import {
 } from '../../application/process-jobs/ssh-argv.ts';
 import { defaultSshRuntimeDir } from '../../application/process-jobs/ssh-process-backend.ts';
 import type { ProcessJobRecord } from '../../domain/process-job.ts';
-import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
+import type { FileAction } from '../../ports/file-access.ts';
+import type { ToolContext, ToolDefinition, ToolGate } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import type { SshTargetResolver, TerminalSessionPorts } from './terminal-targets.ts';
 import {
@@ -48,12 +53,15 @@ function executionError(err: unknown): { error: string } {
 function tailDetail(tail: string): string {
   return tail.length === 0 ? '' : `: ${tail}`;
 }
+function copyAction(direction: string): FileAction {
+  return direction === 'push' ? 'read' : 'edit';
+}
 function resolveCopyLocal(
   ctx: ToolContext,
   target: string,
   direction: RemoteCopyDirection,
 ): RemoteCopyLocal {
-  const canonical = resolveFileTarget(ctx, target, direction === 'push' ? 'read' : 'edit', {});
+  const canonical = resolveFileTarget(ctx, target, copyAction(direction), {});
   const stats = statSync(canonical, { throwIfNoEntry: false });
   if (direction === 'push') {
     if (stats === undefined) {
@@ -129,10 +137,16 @@ export function forwardTools(
   ports: TerminalSessionPorts,
   options: ForwardToolsOptions = {},
 ): ToolDefinition[] {
-  const copyAskGate = (input: unknown) => {
+  const copyAskGate: ToolGate = (input) => {
     const host = (input as TerminalCopyInput).host;
     return sshAskGate(typeof host === 'string' && host !== '' ? host : undefined, ports);
   };
+  const copyFileGate: ToolGate = (input, ctx) =>
+    fileAccessGate(
+      copyAction((input as TerminalCopyInput).direction),
+      (input) => (input as TerminalCopyInput).local_path,
+    )(input, ctx);
+  const copyGate = combineGates([copyFileGate, copyAskGate]);
   const probeMs = () => options.startupProbeMs ?? JOB_STARTUP_PROBE_MS;
   return [
     tool('port_forward', {
@@ -228,7 +242,7 @@ export function forwardTools(
         },
         required: ['direction', 'local_path', 'remote_path', 'host'],
       },
-      gate: copyAskGate,
+      gate: copyGate,
       async execute(input, ctx) {
         const parsed = input as TerminalCopyInput;
         if (parsed.direction !== 'push' && parsed.direction !== 'pull') {

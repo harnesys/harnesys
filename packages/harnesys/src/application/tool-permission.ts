@@ -38,6 +38,15 @@ export interface PermissionGateDone {
   result: ToolCallResult;
   message: ToolMessage;
 }
+export interface PermissionGatePass {
+  approvalNote?: string;
+}
+export type PermissionGateOutcome = PermissionGateDone | PermissionGatePass;
+export function isPermissionGateDone(
+  outcome: PermissionGateOutcome,
+): outcome is PermissionGateDone {
+  return 'result' in outcome;
+}
 export const PERMISSION_RESUME_SCHEMA = {
   type: 'object',
   properties: { approved: { type: 'boolean' } },
@@ -140,19 +149,31 @@ export function skippedGateResult(
     message: buildToolMessage({ toolCallId: call.id, name: call.name, content }),
   };
 }
+export function approvalNoteText(
+  operation: string | undefined,
+  subject: ToolAskSubject | undefined,
+  scope: PermissionResumeScope | undefined,
+): string {
+  const file = subject?.file;
+  const target = file !== undefined ? `${file.action} ${file.path}` : operation;
+  const scopePart = scope === undefined ? '' : ` · scope: ${scope}`;
+  return target === undefined
+    ? `approved by user${scopePart}`
+    : `approved by user: ${target}${scopePart}`;
+}
 export async function applyPermissionGate(input: {
   call: PermissionGateCall;
   ctx: PermissionGateContext;
   idx: number;
   operation: string | undefined;
   subject?: ToolAskSubject;
-}): Promise<PermissionGateDone | null> {
+}): Promise<PermissionGateOutcome> {
   const { call, ctx, idx, operation } = input;
   if (loadCheckpoint(ctx.state, ctx.nodeId)?.granted?.[call.id]) {
-    return null;
+    return {};
   }
   if (operation && loadRunOpGrant(ctx.state, operation)) {
-    return null;
+    return {};
   }
   if (operation !== undefined && ctx.permissionGrants !== undefined) {
     const durable = await ctx.permissionGrants.granted(ctx.agentId ?? '', operation);
@@ -161,7 +182,7 @@ export async function applyPermissionGate(input: {
         ctx.resumePayload = undefined;
       }
       recordGranted(ctx.state, ctx.nodeId, call.id);
-      return null;
+      return {};
     }
   }
   const approved = resumeApproved(ctx);
@@ -183,7 +204,7 @@ export async function applyPermissionGate(input: {
     if (operation && scope !== 'once') {
       recordRunOpGrant(ctx.state, operation);
     }
-    return null;
+    return { approvalNote: approvalNoteText(operation, input.subject, scope) };
   }
   if (ctx.sandbox) {
     throwPermissionAsk(call, ctx, idx, operation, input.subject);

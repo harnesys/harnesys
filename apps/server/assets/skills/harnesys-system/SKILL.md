@@ -27,7 +27,7 @@ One server process (`apps/server`, Bun + Hono) hosts many organizations. Each or
 
 ## Threads and agents
 
-A thread either belongs to one agent or to a member list. `chat`, `schedule`, `webhook` and `issue` threads are personal: they hold exactly one agent, no API adds a second one, and a trigger that targets such a thread can only run that agent. `group` threads hold several agents; the owner manages the member list in the thread settings, and no agent tool changes it.
+A thread either belongs to one agent or to a member list. `chat` and `issue` threads are personal: they hold exactly one agent, no API adds a second one, and a trigger that targets such a thread can only run that agent. `group` threads hold several agents; the owner manages the member list in the thread settings, and no agent tool changes it.
 
 A trigger's `target.agentId` must already be a member of `target.threadId`. To hand work to another agent, target a thread that agent owns or a group thread that includes it; the automation form's **New dedicated thread** creates a chat thread for the chosen agent. `threads_wake` and trigger fires deliver into a thread's agent inbox; `threads_wake` rejects group threads (address the agent in the group chat instead).
 

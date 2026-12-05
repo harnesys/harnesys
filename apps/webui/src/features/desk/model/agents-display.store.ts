@@ -6,8 +6,6 @@ import { AGENTS_DISPLAY_STORAGE_KEY } from '@/shared/config/constants';
 export const AGENT_THREAD_KINDS: readonly Exclude<ThreadKind, 'group' | 'direct'>[] = [
   'chat',
   'issue',
-  'schedule',
-  'webhook',
 ];
 
 interface AgentsDisplayState {
@@ -82,7 +80,7 @@ export const useAgentsDisplayStore = create<AgentsDisplayState>()(
     }),
     {
       name: AGENTS_DISPLAY_STORAGE_KEY,
-      version: 6,
+      version: 7,
       partialize: (state) => ({
         expanded: state.expanded,
         threadKindFilter: state.threadKindFilter,

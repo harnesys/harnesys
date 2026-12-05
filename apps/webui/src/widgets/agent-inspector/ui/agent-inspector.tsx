@@ -36,12 +36,21 @@ export function AgentInspector({ width }: { width: number }) {
   }
   return (
     <aside
-      className="flex h-svh shrink-0 flex-col self-stretch bg-background"
+      className="flex h-svh shrink-0 flex-col bg-background"
       style={{ width }}
       data-testid="agent-inspector"
     >
       <header className="shrink-0">
-        <div className="flex h-10 items-center px-2.5">
+        <div className="px-2.5 pt-3 pb-3">
+          <InspectorSummary
+            agent={agent}
+            thread={thread}
+            entries={entries}
+            streaming={streaming}
+            waiting={waiting}
+          />
+        </div>
+        <div className="flex items-center px-2.5">
           <Tabs
             value={inspectorTab}
             className="w-full gap-0"
@@ -66,17 +75,8 @@ export function AgentInspector({ width }: { width: number }) {
             </TabsList>
           </Tabs>
         </div>
-        <div className="px-2.5 pt-3">
-          <InspectorSummary
-            agent={agent}
-            thread={thread}
-            entries={entries}
-            streaming={streaming}
-            waiting={waiting}
-          />
-        </div>
       </header>
-      <ScrollArea className="mt-2 min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col px-2.5 pt-3 pb-10">
           {inspectorTab === 'memory' && <MemoryPane agent={agent} />}
           {inspectorTab === 'requests' && <RawRequestsPane />}

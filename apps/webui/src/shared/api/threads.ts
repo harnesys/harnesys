@@ -28,7 +28,8 @@ export interface CreateThreadInput {
   color?: string;
   agentId?: string;
   memberActorIds?: string[];
-  kind?: 'chat' | 'group' | 'schedule' | 'webhook' | 'issue';
+  kind?: 'chat' | 'group' | 'issue';
+  origin?: 'user' | 'automation';
   issueId?: string;
   parentThreadId?: string;
   forkAt?: string;
@@ -89,6 +90,7 @@ export function createThreadRecord(body: CreateThreadInput): Promise<ThreadRecor
     ...(body.icon ? { icon: body.icon } : {}),
     ...(body.color ? { color: body.color } : {}),
     ...(body.kind ? { kind: body.kind } : {}),
+    ...(body.origin ? { origin: body.origin } : {}),
     ...(body.issueId ? { issueId: body.issueId } : {}),
     ...(body.parentThreadId ? { parentThreadId: body.parentThreadId } : {}),
     ...(body.forkAt ? { forkAt: body.forkAt } : {}),

@@ -209,7 +209,7 @@ export function createMcpTools(deps: CreateMcpToolsParams): ToolDefinition[] {
       sideEffect: 'write',
       description:
         'Install (or replace) an MCP server at ORG level: stored in the org config, verified with a live probe. ' +
-        'Pass command (+args/env/cwd) for a stdio server or url (+type sse|http, headers) for a remote one. ' +
+        'Pass command (+args/env) for a stdio server or url (+type sse|http, headers) for a remote one. ' +
         'A broken entry is rejected and nothing is stored. Returns { serverId, connected, tools }. ' +
         'Org install alone gives you nothing: grant the server to an agent (yourself included) via agents_update mcpServers, ' +
         'then load_tools in your next message. ' +

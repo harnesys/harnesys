@@ -45,7 +45,7 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
     tool('threads_list', {
       group: 'thread',
       description:
-        "List threads in this project. Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat. Personal threads (chat, schedule, webhook, issue) hold one agent member (agentId is null when the agent departed); group threads list every member actor, including people. Address people and agents by @handle in group threads.",
+        "List threads in this project. Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat. Personal threads (chat, issue) hold one agent member (agentId is null when the agent departed); group threads list every member actor, including people. Address people and agents by @handle in group threads.",
       input: { type: 'object' },
       execute: async () =>
         runGuard(async () => {

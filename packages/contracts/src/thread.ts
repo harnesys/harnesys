@@ -5,8 +5,11 @@ import { OrgIdSchema } from './org-machine.ts';
 import { ThreadActiveRunSchema, ThreadLastErrorSchema } from './thread-runs.ts';
 import { WorkspaceRefSchema } from './workspace-ref.ts';
 
-export const ThreadKindSchema = z.enum(['direct', 'chat', 'group', 'schedule', 'webhook', 'issue']);
+export const ThreadKindSchema = z.enum(['direct', 'chat', 'group', 'issue']);
 export type ThreadKind = z.infer<typeof ThreadKindSchema>;
+
+export const ThreadOriginSchema = z.enum(['user', 'automation']);
+export type ThreadOrigin = z.infer<typeof ThreadOriginSchema>;
 
 export const ThreadVisibilitySchema = z.enum(['org', 'members']);
 export type ThreadVisibility = z.infer<typeof ThreadVisibilitySchema>;
@@ -75,6 +78,7 @@ export const ThreadSummarySchema = z.object({
   policy: ThreadPolicySchema,
   participants: z.array(ThreadParticipantSchema),
   kind: ThreadKindSchema,
+  origin: ThreadOriginSchema.default('user'),
   visibility: ThreadVisibilitySchema,
   issueId: z.string().uuid().nullable(),
   parentThreadId: z.string().uuid().nullable(),
@@ -224,6 +228,7 @@ export const CreateThreadBodySchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
   kind: ThreadKindSchema.optional(),
+  origin: ThreadOriginSchema.optional(),
   issueId: z.string().uuid().optional(),
   parentThreadId: z.string().uuid().optional(),
   forkAt: z.string().trim().min(1).optional(),

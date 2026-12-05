@@ -45,11 +45,9 @@ function lastCompactRunKey(runs: FeedRun[]): string | null {
   }
   return null;
 }
-export type TriggerThreadKind = 'schedule' | 'webhook' | 'issue';
 export interface ThreadJournalProps {
   threadId: string;
   agent: Agent;
-  kind: TriggerThreadKind;
 }
 export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
   const events = useThreadEvents(threadId);

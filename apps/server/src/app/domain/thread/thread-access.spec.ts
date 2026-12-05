@@ -76,19 +76,17 @@ describe('thread access policy', () => {
     ).toBe(false);
   });
 
-  test('issue, schedule and webhook threads read as org even when a stale row says members', () => {
-    for (const kind of ['issue', 'schedule', 'webhook'] as const) {
-      expect(
-        canReadThread(
-          facts({
-            kind,
-            visibility: 'members',
-            memberRoles: new Map(),
-            memberActorIds: new Set(),
-          }),
-        ),
-      ).toBe(true);
-    }
+  test('issue threads read as org even when a stale row says members', () => {
+    expect(
+      canReadThread(
+        facts({
+          kind: 'issue',
+          visibility: 'members',
+          memberRoles: new Map(),
+          memberActorIds: new Set(),
+        }),
+      ),
+    ).toBe(true);
   });
 
   test('writing needs access and desk.write; owning needs owner or member.manage', () => {

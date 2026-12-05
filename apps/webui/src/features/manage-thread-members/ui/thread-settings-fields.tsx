@@ -17,8 +17,6 @@ export const DEFAULT_HISTORY_MODE_BY_KIND = {
   direct: 'none',
   chat: 'full',
   group: 'last',
-  schedule: 'none',
-  webhook: 'none',
   issue: 'full',
 } as const;
 

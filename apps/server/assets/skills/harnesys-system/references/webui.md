@@ -71,7 +71,7 @@ The New chat dialog (`features/create-chat`) starts one of three conversations: 
 private by default (`members`, owner plus agent); the thread settings popover offers **Share with
 org** (`PATCH /threads/:id/visibility`), mute/read state, members and roles, context files,
 responder mode and leave/delete. A `group` channel lists every member actor; a person-to-person DM
-is idempotent by `dm_key`. Legacy `chat`, `issue`, `schedule` and `webhook` threads stay org-visible.
+is idempotent by `dm_key`. Legacy `chat` and `issue` threads stay org-visible; old `schedule` and `webhook` rows are migrated to `chat`.
 The composer sends explicit `mentionedActorIds` with the `@handle` text; a mention of a person lands
 in their inbox, a mention of an agent wakes that agent. Direct messages and Channels are separate
 sidebar sections; agent threads stay under the agent row.

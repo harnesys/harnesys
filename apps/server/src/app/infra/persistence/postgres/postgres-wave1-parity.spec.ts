@@ -44,6 +44,8 @@ const WAVE1_VERSIONS = [
   '0051_agent_ownership',
   '0052_graph_models',
   '0053_thread_issue_titles',
+  '0054_thread_kinds',
+  '0055_thread_origin',
 ] as const;
 
 const SQLITE_DDL = [

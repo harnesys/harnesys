@@ -66,9 +66,6 @@ export function validateThreadKind(input: {
   if (kind !== 'issue' && issueId !== null) {
     throw new ThreadValidationException('issueId requires kind "issue"');
   }
-  if ((kind === 'schedule' || kind === 'webhook') && input.agent === null) {
-    throw new ThreadValidationException(`a ${kind} thread requires agentId`);
-  }
   if (kind === 'chat') {
     validateChat(input);
   }

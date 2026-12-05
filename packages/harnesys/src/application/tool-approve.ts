@@ -1,7 +1,7 @@
 import { SANDBOX_DENIED_STATE_TOOLS } from '../constants.ts';
 import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
-import { presentCallOutput, serializeToolOutput } from './clip-tool-output.ts';
+import { presentCallOutput, presentCallResult, serializeToolOutput } from './clip-tool-output.ts';
 import { unsupportedControlIntentText } from './graph-agent-controls.ts';
 import {
   emitHook,
@@ -26,7 +26,9 @@ import type { ToolCallContext, ToolCallResult } from './tool-call.ts';
 import { buildToolMessage, type ToolMessage } from './tool-message.ts';
 import {
   applyPermissionGate,
+  isPermissionGateDone,
   PERMISSION_RESUME_SCHEMA,
+  type PermissionGatePass,
   permissionResumeMatches,
   resumeApproved,
   sandboxDenyText,
@@ -61,6 +63,11 @@ export interface SingleToolCallDone {
 }
 function codeError(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });
+}
+function recordApproval(approvals: string[], outcome: PermissionGatePass): void {
+  if (outcome.approvalNote !== undefined) {
+    approvals.push(outcome.approvalNote);
+  }
 }
 
 const HOOK_ASK_PREFIX = 'perm/';
@@ -150,6 +157,7 @@ export async function runSingleToolCall(
     };
   }
   const gateAllowedByRule = callGate?.decision === 'allow';
+  const approvals: string[] = [];
   if (def.operations && ctx.permissions) {
     const permCheck = checkPermission(ctx.permissions, def.operations);
     const bypassAsk = gateAllowedByRule && permCheck.gate === 'ask';
@@ -168,29 +176,31 @@ export async function runSingleToolCall(
         };
       }
       if (permCheck.gate === 'ask') {
-        const parked = await applyPermissionGate({
+        const outcome = await applyPermissionGate({
           call,
           ctx,
           idx,
           operation: permCheck.operation,
         });
-        if (parked) {
-          return parked;
+        if (isPermissionGateDone(outcome)) {
+          return outcome;
         }
+        recordApproval(approvals, outcome);
       }
     }
   }
   if (callGate?.decision === 'ask') {
-    const parked = await applyPermissionGate({
+    const outcome = await applyPermissionGate({
       call,
       ctx,
       idx,
       operation: def.operations?.[0],
       subject: callGate.subject,
     });
-    if (parked) {
-      return parked;
+    if (isPermissionGateDone(outcome)) {
+      return outcome;
     }
+    recordApproval(approvals, outcome);
   }
   if (ctx.signal.aborted) {
     return {
@@ -290,10 +300,14 @@ export async function runSingleToolCall(
         message: message(notQueued),
       };
     }
-    return {
-      result: { id: call.id, name: call.name, result: out, isError: false },
-      message: message(await presentCallOutput(ctx, call, out)),
+    const result: ToolCallResult = {
+      id: call.id,
+      name: call.name,
+      result: out,
+      isError: false,
+      ...(approvals.length === 0 ? {} : { approval: approvals.join('\n') }),
     };
+    return { result, message: await presentCallResult(ctx, call, result) };
   } catch (e) {
     if (
       (
@@ -414,11 +428,7 @@ export async function executeApproveBatch(
         continue;
       }
       results[idx] = result;
-      toolMessages[idx] = buildToolMessage({
-        toolCallId: call.id,
-        name: call.name,
-        content: await presentCallOutput(ctx, call, result.result),
-      });
+      toolMessages[idx] = await presentCallResult(ctx, call, result);
     }
   }
   async function runCall(idx: number): Promise<void> {

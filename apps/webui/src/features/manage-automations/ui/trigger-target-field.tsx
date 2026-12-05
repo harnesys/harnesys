@@ -27,6 +27,7 @@ export async function resolveTriggerThread(input: {
     agentId: input.agentId,
     kind: 'chat',
     title: input.label,
+    origin: 'automation',
     policy: { historyMode: 'none' },
   });
   return thread.id;

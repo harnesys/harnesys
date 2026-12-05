@@ -114,7 +114,7 @@ for the platform `subscription` config (`events`/`filters`).
 
 `threadId` + `agentId` are the run destination; `modeId` optionally pins an agent
 mode. The agent must already be a member of the target thread. Personal threads
-(`chat`, `schedule`, `webhook`, `issue`) hold exactly one agent, so a trigger there
+(`chat`, `issue`) hold exactly one agent, so a trigger there
 can only run that agent; to run another agent, point the trigger at a thread that
 agent owns (the WebUI automation form's **New dedicated thread** creates one) or
 at a group thread that includes it (the owner manages group members in thread

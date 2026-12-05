@@ -16,7 +16,7 @@ export function effectiveThreadVisibility(
   kind: ThreadKind,
   visibility: ThreadVisibility,
 ): ThreadVisibility {
-  if (kind === 'issue' || kind === 'schedule' || kind === 'webhook') {
+  if (kind === 'issue') {
     return 'org';
   }
   if (kind === 'direct') {

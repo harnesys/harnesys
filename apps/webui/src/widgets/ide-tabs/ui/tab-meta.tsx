@@ -1,7 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  CalendarClockIcon,
-  EarthIcon,
   FileDiffIcon,
   FileIcon,
   LayoutDashboardIcon,
@@ -74,13 +72,6 @@ function ThreadTabIcon({ threadId }: { threadId: string }) {
   const agent = useAgentStore((state) =>
     thread ? state.items.find((item) => item.id === thread.agentId) : undefined,
   );
-  const kind = thread?.kind ?? 'chat';
-  if (kind === 'schedule') {
-    return <CalendarClockIcon className="size-3.5 shrink-0 opacity-70" />;
-  }
-  if (kind === 'webhook') {
-    return <EarthIcon className="size-3.5 shrink-0 opacity-70" />;
-  }
   if (agent) {
     return <AgentRecordAvatar agent={agent} title={agent.name} />;
   }

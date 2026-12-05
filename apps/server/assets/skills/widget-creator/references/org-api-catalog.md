@@ -502,7 +502,8 @@ Query: none
 | `items[].participants[].username` | string \| null |
 | `items[].participants[].role` | "member" \| "blocked" |
 | `items[].participants[].lastSeenAt` | string \| null |
-| `items[].kind` | "direct" \| "chat" \| "group" \| "schedule" \| "webhook" \| "issue" |
+| `items[].kind` | "direct" \| "chat" \| "group" \| "issue" |
+| `items[].origin` | "user" \| "automation" |
 | `items[].visibility` | "org" \| "members" |
 | `items[].issueId` | string \| null |
 | `items[].parentThreadId` | string \| null |

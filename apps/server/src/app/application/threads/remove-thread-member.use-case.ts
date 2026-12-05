@@ -43,7 +43,7 @@ export class RemoveThreadMemberUseCase {
     if (thread.kind === 'direct') {
       throw new ThreadMemberInvalid('direct thread membership is immutable');
     }
-    if (thread.kind === 'issue' || thread.kind === 'schedule' || thread.kind === 'webhook') {
+    if (thread.kind === 'issue') {
       throw new ThreadMemberInvalid(`a ${thread.kind} thread has exactly one runtime agent member`);
     }
     const target = context.members.find((row) => row.actorId === request.actorId);

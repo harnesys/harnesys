@@ -15,7 +15,7 @@ import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
-import { useAutomationsInProjects, useWaitingThreads } from '@/features/desk';
+import { useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -68,10 +68,6 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const issues = useIssueStore((state) => state.items);
   const boards = useIssueBoardStore((state) => state.boards);
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
-  const automations = useAutomationsInProjects(orgId ? [orgId] : []);
-  const triggerThreadIds = new Set(
-    automations.map((item) => item.threadId).filter((id): id is string => id !== null),
-  );
   const actorDepartments = useActorDepartments();
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
   const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
@@ -121,7 +117,6 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     issueFilter.matches(thread) && (showFinished || !issueFilter.finishedIds.has(thread.id));
   const view = allThreadsView({
     threads,
-    triggerThreadIds,
     viewerActorId,
     departmentsOf,
     unitScopes: scopes,

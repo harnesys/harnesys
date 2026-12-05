@@ -6,9 +6,6 @@ import { confirmDeleteThread, openNewThread } from '@/features/switch-thread';
 import { deleteThreadRecord } from '@/shared/api';
 import { useStudioNavigation } from '@/shared/config/navigation';
 export function openThreadRecord(thread: Thread, projectId: string): void {
-  if (thread.kind === 'schedule' || thread.kind === 'webhook') {
-    return;
-  }
   useIdeStore.getState().openThread(projectId, thread.agentId, thread.id);
   useDeskStore.getState().setFocusedThreadId(thread.id);
   setActiveThreadId(thread.agentId, thread.id);

@@ -2,6 +2,7 @@ import type {
   RunLifecycleStatus,
   ThreadActiveRun,
   ThreadMemberPublic,
+  ThreadOrigin,
   ThreadParticipant,
   ThreadPublic,
   ThreadSummary,
@@ -221,6 +222,10 @@ export function pinnedOf(thread: ThreadRecord): boolean {
   return thread.metadata.pinned === true;
 }
 
+export function originOf(thread: ThreadRecord): ThreadOrigin {
+  return thread.metadata.origin === 'automation' ? 'automation' : 'user';
+}
+
 export function runModeOf(thread: ThreadRecord): string | undefined {
   const mode = thread.metadata.runMode;
   return typeof mode === 'string' ? mode : undefined;
@@ -305,6 +310,7 @@ export function toThreadSummary(input: ThreadSummaryInput): ThreadSummary {
     policy: thread.policy,
     participants,
     kind: thread.kind,
+    origin: originOf(thread),
     visibility: thread.visibility,
     issueId: thread.issueId ?? null,
     parentThreadId: thread.parentThreadId,

@@ -1,8 +1,9 @@
 import type { PermissionRuleEffect } from '@harnesys/contracts';
+import { fileRulePatternIssue } from '@harnesys/contracts';
 import { BanIcon, CheckIcon, GlobeIcon, LaptopIcon, PlusIcon, XIcon } from 'lucide-react';
 import type { PermissionRulePublic } from '@/entities/permission-rule/api/permission-rule';
 import { Button } from '@/shared/ui/button';
-import { Row, RowHeader, RowList, RowSection } from '@/shared/ui/capability-rows';
+import { Row, RowChip, RowHeader, RowList, RowSection } from '@/shared/ui/capability-rows';
 
 export type RuleAction = 'read' | 'edit';
 
@@ -127,6 +128,7 @@ function RuleTableRow({
     const entry = group.actions.find((item) => item.action === action);
     return entry?.effect ?? 'none';
   };
+  const patternIssue = fileRulePatternIssue(group.pattern);
   return (
     <div className="-mx-2 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/40">
       <div className={TABLE_GRID}>
@@ -146,6 +148,11 @@ function RuleTableRow({
           >
             <span className="block font-mono text-[12px] leading-5">{group.pattern}</span>
           </span>
+          {patternIssue === undefined ? null : (
+            <span className="inline-flex shrink-0" title={patternIssue}>
+              <RowChip tone="danger">never matches</RowChip>
+            </span>
+          )}
           {group.agentId === null ? (
             <span className="shrink-0 rounded bg-muted px-1 font-mono text-[9px] text-muted-foreground leading-4">
               org

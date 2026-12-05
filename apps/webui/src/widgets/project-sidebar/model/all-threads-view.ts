@@ -37,7 +37,7 @@ export const ALL_VIEW_OPTIONS: readonly { id: AllView; label: string }[] = [
   { id: 'inactive', label: 'Inactive' },
 ];
 
-export function allKindOf(thread: Thread, triggerThreadIds: ReadonlySet<string>): AllThreadKind {
+export function allKindOf(thread: Thread): AllThreadKind {
   if (thread.kind === 'issue') {
     return 'issues';
   }
@@ -47,7 +47,7 @@ export function allKindOf(thread: Thread, triggerThreadIds: ReadonlySet<string>)
   if (thread.kind === 'group') {
     return 'groups';
   }
-  if (thread.kind === 'schedule' || thread.kind === 'webhook' || triggerThreadIds.has(thread.id)) {
+  if (thread.origin === 'automation') {
     return 'runs';
   }
   return 'agents';
@@ -66,7 +66,6 @@ export interface AllKindGroup {
 
 export interface AllThreadsViewInput {
   threads: readonly Thread[];
-  triggerThreadIds: ReadonlySet<string>;
   viewerActorId: string | null;
   departmentsOf: (thread: Thread) => readonly string[];
   unitScopes: readonly string[];
@@ -91,7 +90,7 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
   const showActive = allStates || input.views.includes('active');
   const showInactive = allStates || input.views.includes('inactive');
   const filtered = input.threads.filter((thread) => {
-    const kind = allKindOf(thread, input.triggerThreadIds);
+    const kind = allKindOf(thread);
     if (!visibleKinds.includes(kind)) {
       return false;
     }
@@ -109,7 +108,7 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
   });
   const kindGroups: AllKindGroup[] = [];
   for (const kind of visibleKinds) {
-    const group = filtered.filter((thread) => allKindOf(thread, input.triggerThreadIds) === kind);
+    const group = filtered.filter((thread) => allKindOf(thread) === kind);
     if (group.length > 0) {
       const threads = input.flatSort
         ? sortFlatThreads(group, input.flatSort, input.agentNameOf)

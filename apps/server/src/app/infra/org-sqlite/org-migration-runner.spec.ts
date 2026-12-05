@@ -41,6 +41,8 @@ describe('org migration ledger', () => {
         { version: '0051_agent_ownership' },
         { version: '0052_graph_models' },
         { version: '0053_thread_issue_titles' },
+        { version: '0054_thread_kinds' },
+        { version: '0055_thread_origin' },
       ]);
     } finally {
       sqlite.close();

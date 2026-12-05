@@ -8,6 +8,7 @@ import {
 } from '../domain/tool-output.ts';
 import type { PathsConfig } from '../ports/paths.ts';
 import { redactSecrets } from './redact-secrets.ts';
+import { buildToolMessage, type ToolMessage } from './tool-message.ts';
 export function serializeToolOutput(value: unknown): string {
   if (typeof value === 'string') {
     return value;
@@ -79,12 +80,13 @@ export async function presentToolOutput(input: {
   }
   return formatClipped(safe, settings, savedPath);
 }
+export interface ToolOutputContext {
+  sessionId: string;
+  paths?: PathsConfig;
+  toolOutput?: ToolOutputSettings | null;
+}
 export async function presentCallOutput(
-  ctx: {
-    sessionId: string;
-    paths?: PathsConfig;
-    toolOutput?: ToolOutputSettings | null;
-  },
+  ctx: ToolOutputContext,
   call: {
     id: string;
     name: string;
@@ -98,6 +100,24 @@ export async function presentCallOutput(
     sessionId: ctx.sessionId,
     paths: ctx.paths,
     settings: ctx.toolOutput,
+  });
+}
+export async function presentCallResult(
+  ctx: ToolOutputContext,
+  call: {
+    id: string;
+    name: string;
+  },
+  result: {
+    result: unknown;
+    approval?: string;
+  },
+): Promise<ToolMessage> {
+  const output = await presentCallOutput(ctx, call, result.result);
+  return buildToolMessage({
+    toolCallId: call.id,
+    name: call.name,
+    content: result.approval === undefined ? output : `${result.approval}\n${output}`,
   });
 }
 export function spilledOutputLine(textLength: number, savedPath: string | null): string {

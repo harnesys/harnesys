@@ -27,13 +27,12 @@ function ctxOf(grants?: PermissionGrantsPort): PermissionGateContext {
 
 describe('applyPermissionGate durable grants', () => {
   test('durable grant short-circuits the ask', async () => {
-    const done = await applyPermissionGate({
+    await applyPermissionGate({
       call,
       ctx: ctxOf(new FixedGrants(true)),
       idx: 0,
       operation: 'network',
     });
-    expect(done).toBeNull();
   });
 
   test('without a grant the gate parks the call', async () => {

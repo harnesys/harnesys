@@ -4,7 +4,7 @@ import type { ToolDefinition } from '../ports/tools.ts';
 import { runSingleToolCall } from './tool-approve.ts';
 import type { ToolCallContext } from './tool-call.ts';
 import type { PermissionGateContext } from './tool-permission.ts';
-import { applyPermissionGate, skippedGateResult } from './tool-permission.ts';
+import { applyPermissionGate, isPermissionGateDone, skippedGateResult } from './tool-permission.ts';
 
 let executed = 0;
 
@@ -162,7 +162,7 @@ describe('applyPermissionGate rejected resume', () => {
       idx: 0,
       operation: 'fs.write',
     });
-    expect(done?.result.result).toBe('denied by user: not now');
+    expect(isPermissionGateDone(done) && done.result.result).toBe('denied by user: not now');
     expect(gate.resumePayload).toBeUndefined();
   });
 
@@ -178,6 +178,6 @@ describe('applyPermissionGate rejected resume', () => {
       idx: 0,
       operation: 'fs.write',
     });
-    expect(done?.result.result).toBe('denied by user: nope');
+    expect(isPermissionGateDone(done) && done.result.result).toBe('denied by user: nope');
   });
 });

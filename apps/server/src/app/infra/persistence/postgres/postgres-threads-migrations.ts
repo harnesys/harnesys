@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { SEED_USER_ACTORS_SQL } from './postgres-actors-migrations.ts';
 import type { PostgresMigration } from './postgres-migration-runner.ts';
 
@@ -82,8 +83,69 @@ const THREAD_ISSUE_TITLES_MIGRATION: PostgresMigration = {
   ],
 };
 
+const THREAD_KINDS_MIGRATION: PostgresMigration = {
+  version: '0054_thread_kinds',
+  statements: ["UPDATE threads SET kind = 'chat' WHERE kind IN ('schedule', 'webhook')"],
+};
+
+const THREAD_ORIGIN_MIGRATION: PostgresMigration = {
+  version: '0055_thread_origin',
+  statements: [],
+  run: async (database) => {
+    const relations = await sql<{ threads: string | null; triggers: string | null }>`
+      SELECT
+        to_regclass('threads')::text AS threads,
+        to_regclass('addon_trigger_instances')::text AS triggers
+    `.execute(database);
+    const relation = relations.rows[0];
+    if (!relation?.threads || !relation.triggers) {
+      return;
+    }
+    const triggers = await sql<{ target_json: string }>`
+      SELECT target_json FROM addon_trigger_instances
+    `.execute(database);
+    const targetIds = new Set<string>();
+    for (const trigger of triggers.rows) {
+      const threadId = parseObject(trigger.target_json)?.threadId;
+      if (typeof threadId === 'string' && threadId.length > 0) {
+        targetIds.add(threadId);
+      }
+    }
+    for (const threadId of targetIds) {
+      const threads = await sql<{ policy: string; metadata: string }>`
+        SELECT policy, metadata FROM threads WHERE id = ${threadId}
+      `.execute(database);
+      const thread = threads.rows[0];
+      if (!thread || parseObject(thread.policy)?.historyMode !== 'none') {
+        continue;
+      }
+      const metadata = parseObject(thread.metadata) ?? {};
+      if (metadata.origin !== undefined) {
+        continue;
+      }
+      await sql`
+        UPDATE threads SET metadata = ${JSON.stringify({ ...metadata, origin: 'automation' })}
+        WHERE id = ${threadId}
+      `.execute(database);
+    }
+  },
+};
+
+function parseObject(raw: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export const ORG_THREADS_MIGRATIONS: readonly PostgresMigration[] = [
   THREADS_MIGRATION,
   THREAD_MESSAGE_MENTIONS_MIGRATION,
   THREAD_ISSUE_TITLES_MIGRATION,
+  THREAD_KINDS_MIGRATION,
+  THREAD_ORIGIN_MIGRATION,
 ];

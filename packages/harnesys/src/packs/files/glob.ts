@@ -1,9 +1,13 @@
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessAllows, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import {
+  fileAccessGate,
+  resolveFileTarget,
+  scanKeepFilter,
+} from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
-import { createSearchFilter } from '../../adapters/actions/path-blocklist.ts';
+import { createSearchFilter, type PathFilter } from '../../adapters/actions/path-blocklist.ts';
 import { canonicalizePath, resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
 import type { FileAction } from '../../ports/file-access.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
@@ -32,6 +36,7 @@ export function globTool(options: FilesOptions = {}): ToolDefinition {
       },
       required: ['pattern'],
     },
+    gate: fileAccessGate('read', (input) => (input as GlobInput).path ?? '.'),
     async execute(input, ctx) {
       const parsed = input as GlobInput;
       return {
@@ -41,6 +46,21 @@ export function globTool(options: FilesOptions = {}): ToolDefinition {
     },
   });
 }
+interface ScanRoots {
+  workdir: string;
+  root: string;
+}
+function scanRoots(
+  ctx: ToolContext,
+  options: FilesOptions,
+  action: FileAction,
+  searchPath: string | undefined,
+): ScanRoots {
+  return {
+    workdir: resolveWorkdirPath(ctx.cwd, '.', options.root),
+    root: resolveFileTarget(ctx, searchPath ?? '.', action, options),
+  };
+}
 export async function globMatches(
   ctx: ToolContext,
   pattern: string,
@@ -48,34 +68,32 @@ export async function globMatches(
   action: FileAction = 'read',
   searchPath?: string,
 ): Promise<string[]> {
+  const roots = scanRoots(ctx, options, action, searchPath);
+  return scanGlob(pattern, options, roots, scanKeepFilter(ctx, roots.workdir, roots.root, action));
+}
+export async function allowedGlobMatches(
+  ctx: ToolContext,
+  pattern: string,
+  options: FilesOptions,
+  action: FileAction,
+): Promise<string[]> {
+  const roots = scanRoots(ctx, options, action, undefined);
+  return scanGlob(pattern, options, roots, scanKeepFilter(ctx, roots.workdir, undefined, action));
+}
+async function scanGlob(
+  pattern: string,
+  options: FilesOptions,
+  roots: ScanRoots,
+  keep: PathFilter,
+): Promise<string[]> {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
-  const workdir = resolveWorkdirPath(ctx.cwd, '.', options.root);
-  const root = resolveFileTarget(ctx, searchPath ?? '.', action, options);
-  const scanDirs = existingDirs([root]);
-  const hidden = await createSearchFilter(workdir, blocklist);
-  const keep = keepFilter(ctx, workdir, action);
+  const scanDirs = existingDirs([roots.root]);
+  const hidden = await createSearchFilter(roots.workdir, blocklist);
   const matches: string[] = [];
   for (const dir of scanDirs) {
-    matches.push(...(await scanDir(dir, pattern, workdir, hidden, keep)));
+    matches.push(...(await scanDir(dir, pattern, roots.workdir, hidden, keep)));
   }
   return [...new Set(matches)].sort((a, b) => a.localeCompare(b));
-}
-function keepFilter(
-  ctx: ToolContext,
-  workdir: string,
-  action: FileAction,
-): (canonical: string) => boolean {
-  if (ctx.fileAccess) {
-    return (canonical) => fileAccessAllows(ctx, canonical, action);
-  }
-  return (canonical) => {
-    try {
-      resolveWorkdirPath(workdir, canonical);
-      return true;
-    } catch {
-      return false;
-    }
-  };
 }
 async function scanDir(
   dir: string,

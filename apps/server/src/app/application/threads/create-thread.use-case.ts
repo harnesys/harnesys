@@ -155,7 +155,7 @@ export class CreateThreadUseCase {
   private createdMembersOf(
     resolved: ResolvedCreate,
   ): Array<{ actor: ActorRecord; role: 'owner' | 'member' }> {
-    if (resolved.kind === 'issue' || resolved.kind === 'schedule' || resolved.kind === 'webhook') {
+    if (resolved.kind === 'issue') {
       return resolved.agentActor === null ? [] : [{ actor: resolved.agentActor, role: 'member' }];
     }
     const out: Array<{ actor: ActorRecord; role: 'owner' | 'member' }> = [];
@@ -198,7 +198,7 @@ export class CreateThreadUseCase {
     const members = memberActors.filter(
       (actor) => actor.id !== creator?.id && actor.id !== agentActor?.id,
     );
-    if (kind === 'issue' || kind === 'schedule' || kind === 'webhook') {
+    if (kind === 'issue') {
       if (agentActor === null) {
         throw new ThreadValidationException(`a ${kind} thread requires an agent`);
       }
@@ -206,7 +206,7 @@ export class CreateThreadUseCase {
         throw new ThreadValidationException(`a ${kind} thread has exactly one runtime agent`);
       }
     }
-    if (agentActor !== null && kind !== 'issue' && kind !== 'schedule' && kind !== 'webhook') {
+    if (agentActor !== null && kind !== 'issue') {
       members.push(agentActor);
     }
     return {
@@ -317,5 +317,6 @@ function threadMetadataOf(
     runMode: agent?.defaultModeId ?? undefined,
     ...(body.icon !== undefined ? { icon: body.icon } : {}),
     ...(body.color !== undefined ? { color: body.color } : {}),
+    ...(body.origin === 'automation' ? { origin: 'automation' } : {}),
   };
 }

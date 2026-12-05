@@ -8,9 +8,9 @@ import {
   DEFAULT_PATH_BLOCKLIST,
 } from '../../adapters/actions/constants.ts';
 import {
-  fileAccessAllows,
   fileAccessGate,
   resolveFileTarget,
+  scanKeepFilter,
 } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import {
@@ -42,7 +42,7 @@ interface GrepOutput {
 interface GrepScope {
   workdir: string;
   root: string;
-  keep: (canonical: string) => boolean;
+  keep: PathFilter;
 }
 export function grepTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
@@ -78,7 +78,11 @@ async function grep(
   if (!existsSync(root)) {
     throw new Error(`Path not found: ${parsed.path ?? '.'}`);
   }
-  const scope: GrepScope = { workdir, root, keep: keepFilter(ctx, workdir) };
+  const scope: GrepScope = {
+    workdir,
+    root,
+    keep: scanKeepFilter(ctx, workdir, root, 'read'),
+  };
   const rg = await resolveRipgrep(ctx.env);
   if (rg !== null) {
     try {
@@ -90,19 +94,6 @@ async function grep(
     }
   }
   return scanFallback(parsed, ctx, scope, blocklist);
-}
-function keepFilter(ctx: ToolContext, workdir: string): (canonical: string) => boolean {
-  if (ctx.fileAccess) {
-    return (canonical) => fileAccessAllows(ctx, canonical);
-  }
-  return (canonical) => {
-    try {
-      resolveWorkdirPath(workdir, canonical);
-      return true;
-    } catch {
-      return false;
-    }
-  };
 }
 function isSpawnMissingError(error: unknown): boolean {
   return (

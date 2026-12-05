@@ -18,9 +18,6 @@ export async function closeThread(threadId: string): Promise<string | null> {
   if (!thread) {
     return null;
   }
-  if (thread.kind === 'schedule') {
-    return threadId;
-  }
   await deleteThreadRecord(threadId);
   useSessionStore.getState().removeForThreads([threadId]);
   useThreadStore.getState().remove(threadId);

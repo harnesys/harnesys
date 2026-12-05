@@ -11,7 +11,7 @@ export function AllSectionToolbar() {
   const setFlatSort = useAllSection((state) => state.setFlatSort);
   return (
     <div
-      className="sticky top-0 z-10 flex flex-col gap-1.5 bg-sidebar px-1 pt-1 pb-1.5"
+      className="sticky top-0 z-10 flex flex-col gap-1.5 bg-sidebar px-1 pt-0.5 pb-1"
       data-testid="all-toolbar"
     >
       <Input

@@ -10,7 +10,7 @@ import type { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { RunToolControl, ToolDefinition } from '../ports/tools.ts';
 import { MUTATING_SIDE_EFFECTS } from '../ports/tools.ts';
-import { presentCallOutput } from './clip-tool-output.ts';
+import { presentCallResult } from './clip-tool-output.ts';
 import { evalExpr } from './expr-eval.ts';
 import { stateKeyOf } from './graph-helpers.ts';
 import type { HookEmitCtx } from './hooks/emit-hook.ts';
@@ -23,7 +23,7 @@ import {
   validCheckpointEntries,
 } from './tool-approve-checkpoint.ts';
 import type { CapabilityBoundaries } from './tool-availability.ts';
-import { buildToolMessage, type ToolMessage } from './tool-message.ts';
+import type { ToolMessage } from './tool-message.ts';
 import { runBatchWorkerPool } from './tool-pool.ts';
 export interface ToolCallResult {
   id: string;
@@ -33,6 +33,7 @@ export interface ToolCallResult {
   input?: unknown;
   skipped?: boolean;
   cancelled?: boolean;
+  approval?: string;
 }
 export interface ToolCallContext {
   state: Record<string, unknown>;
@@ -203,11 +204,7 @@ export async function executeToolCall(
         continue;
       }
       results[idx] = result;
-      toolMessages[idx] = buildToolMessage({
-        toolCallId: call.id,
-        name: call.name,
-        content: await presentCallOutput(ctx, call, result.result),
-      });
+      toolMessages[idx] = await presentCallResult(ctx, call, result);
     }
   }
   async function runOne(idx: number): Promise<void> {

@@ -80,7 +80,7 @@ export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): st
   lines.push(`- You are working inside \`${runtime.primaryDirectory}\` (${runtime.primaryKind}).`);
   if (runtime.thread) {
     lines.push(
-      `- Thread: ${runtime.thread.id} (${runtime.thread.kind}); personal threads (chat, schedule, webhook, issue) hold exactly one agent, group threads hold members.`,
+      `- Thread: ${runtime.thread.id} (${runtime.thread.kind}); personal threads (chat, issue) hold exactly one agent, group threads hold members.`,
     );
   }
   lines.push(

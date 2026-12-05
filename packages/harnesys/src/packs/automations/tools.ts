@@ -20,7 +20,7 @@ export interface AutomationToolsDeps {
 }
 
 const TARGET_AGENT_RULE =
-  'The target agent must already be a member of the target thread: personal threads (chat, schedule, webhook, issue) hold exactly one agent, so a trigger there can only run that agent. To run another agent, target a thread it owns (the WebUI automation form creates one with "New dedicated thread") or a group thread that includes it.';
+  'The target agent must already be a member of the target thread: personal threads (chat, issue) hold exactly one agent, so a trigger there can only run that agent. To run another agent, target a thread it owns (the WebUI automation form creates one with "New dedicated thread") or a group thread that includes it.';
 
 const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',
