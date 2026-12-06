@@ -1,4 +1,12 @@
-import { DownloadIcon, GlobeIcon, PauseIcon, PlayIcon, StarIcon, Trash2Icon } from 'lucide-react';
+import {
+  DownloadIcon,
+  GlobeIcon,
+  PauseIcon,
+  PlayIcon,
+  RefreshCwIcon,
+  StarIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Row, RowChip, RowField, RowSection } from '@/shared/ui/capability-rows';
@@ -31,18 +39,65 @@ function summaryText(spec: EngineSpec): string {
   return `${spec.license} · ~${spec.resources.ramMb}MB RAM · ${spec.resources.diskMb}MB disk`;
 }
 
+export function installedVersionOf(entry: HostEngineEntry, spec: EngineSpec): string | undefined {
+  return entry.installed ? (entry.version ?? spec.version) : undefined;
+}
+
+function updateAvailable(entry: HostEngineEntry, spec: EngineSpec): boolean {
+  const installedVersion = installedVersionOf(entry, spec);
+  return (
+    entry.installed &&
+    spec.install !== undefined &&
+    installedVersion !== undefined &&
+    installedVersion !== spec.version
+  );
+}
+
 function rowChips(entry: HostEngineEntry, spec: EngineSpec, isDefault: boolean): ReactNode {
   return (
     <>
       {isDefault && <RowChip tone="accent">org default</RowChip>}
       {entry.installed && (entry.managedVersions?.length ?? 0) === 0 && <RowChip>system</RowChip>}
       {!entry.installed && <RowChip tone="warn">not installed</RowChip>}
+      {updateAvailable(entry, spec) && <RowChip tone="info">update available</RowChip>}
       {entry.broken && <RowChip tone="danger">broken</RowChip>}
       {capabilityChips(spec).map((capability) => (
         <RowChip key={capability}>{capability}</RowChip>
       ))}
     </>
   );
+}
+
+interface InstallButtonCopy {
+  ariaLabel: string;
+  title: string;
+  icon: ReactNode;
+}
+
+function installButtonCopy(
+  entry: HostEngineEntry,
+  spec: EngineSpec,
+  hostId: string,
+): InstallButtonCopy {
+  if (!entry.installed) {
+    return {
+      ariaLabel: `Install ${spec.label} on ${hostId}`,
+      title: 'Install',
+      icon: <DownloadIcon />,
+    };
+  }
+  if (updateAvailable(entry, spec)) {
+    return {
+      ariaLabel: `Update ${spec.label} to v${spec.version} on ${hostId}`,
+      title: `Update to v${spec.version}`,
+      icon: <RefreshCwIcon />,
+    };
+  }
+  return {
+    ariaLabel: `Reinstall ${spec.label} on ${hostId}`,
+    title: 'Reinstall',
+    icon: <RefreshCwIcon />,
+  };
 }
 
 interface RowActionsArgs {
@@ -66,6 +121,7 @@ function rowActions({
   onToggleEnabled,
   onRemove,
 }: RowActionsArgs): ReactNode {
+  const install = installButtonCopy(entry, spec, hostId);
   return (
     <>
       <Button
@@ -80,17 +136,17 @@ function rowActions({
       >
         <StarIcon className={isDefault ? 'fill-amber-400 text-amber-400' : undefined} />
       </Button>
-      {!entry.installed && spec.install !== undefined && (
+      {spec.install !== undefined && (
         <Button
           variant="ghost"
           size="icon-xs"
           className="text-muted-foreground"
-          aria-label={`Install ${spec.label} on ${hostId}`}
-          title="Install"
+          aria-label={install.ariaLabel}
+          title={install.title}
           data-testid={`browser-install-${entry.engineId}-${hostId}`}
           onClick={onInstall}
         >
-          <DownloadIcon />
+          {install.icon}
         </Button>
       )}
       <Button
@@ -164,7 +220,7 @@ export function HostEngineRow({
   onToggleEnabled,
   onRemove,
 }: HostEngineRowProps) {
-  const installedVersion = entry.installed ? (entry.version ?? spec.version) : undefined;
+  const installedVersion = installedVersionOf(entry, spec);
   const versions = entry.versions ?? [];
   const managedCount = entry.managedVersions?.length ?? 0;
   const meta = versionMeta(installedVersion, versions);

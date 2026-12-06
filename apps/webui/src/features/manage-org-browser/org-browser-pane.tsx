@@ -16,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
 import { BrowserCliCard } from './browser-cli-card';
 import { EngineInstallDialog } from './engine-install-dialog';
-import { HostEngineRow } from './engine-row';
+import { HostEngineRow, installedVersionOf } from './engine-row';
 import {
   deleteOrgBrowserEngine,
   type EngineSpec,
@@ -46,7 +46,11 @@ export function OrgBrowserPane({ orgId }: { orgId: string }) {
   const defaultEngine = browserQuery.data?.defaultEngine ?? 'auto';
   const [hostTab, setHostTab] = useState('local');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
-  const [installSpec, setInstallSpec] = useState<{ hostId: string; spec: EngineSpec } | null>(null);
+  const [installSpec, setInstallSpec] = useState<{
+    hostId: string;
+    spec: EngineSpec;
+    installedVersion?: string;
+  } | null>(null);
 
   const activeHostId = hosts.some((host) => host.hostId === hostTab)
     ? hostTab
@@ -204,7 +208,13 @@ export function OrgBrowserPane({ orgId }: { orgId: string }) {
                         }
                         settings.mutate(entry.engineId);
                       }}
-                      onInstall={() => setInstallSpec({ hostId: host.hostId, spec })}
+                      onInstall={() =>
+                        setInstallSpec({
+                          hostId: host.hostId,
+                          spec,
+                          installedVersion: installedVersionOf(entry, spec),
+                        })
+                      }
                       onToggleEnabled={() =>
                         engineState.mutate({
                           engineId: entry.engineId,
@@ -229,6 +239,7 @@ export function OrgBrowserPane({ orgId }: { orgId: string }) {
           orgId={orgId}
           hostId={installSpec.hostId}
           spec={installSpec.spec}
+          installedVersion={installSpec.installedVersion}
           open
           onOpenChange={(open) => {
             if (!open) {

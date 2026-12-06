@@ -30,10 +30,18 @@ function integrityLabel(option: BrowserVersionOption): string {
   return option.sha256 === null ? 'publisher checksum unavailable' : 'checksum verified';
 }
 
+function submitLabel(isPending: boolean, isUpdate: boolean): string {
+  if (isPending) {
+    return 'Installing…';
+  }
+  return isUpdate ? 'Update' : 'Install';
+}
+
 interface EngineInstallDialogProps {
   orgId: string;
   hostId: string;
   spec: EngineSpec;
+  installedVersion?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onInstalled: (version: string) => void;
@@ -43,11 +51,13 @@ export function EngineInstallDialog({
   orgId,
   hostId,
   spec,
+  installedVersion,
   open,
   onOpenChange,
   onInstalled,
 }: EngineInstallDialogProps) {
   const queryClient = useQueryClient();
+  const isUpdate = installedVersion !== undefined;
   const versionsQuery = useQuery(orgEngineVersionsQuery(orgId, hostId, spec.id, open));
   const versions = versionsQuery.data?.versions ?? [];
   const initial = versions.find((option) => option.recommended) ?? versions[0];
@@ -74,12 +84,18 @@ export function EngineInstallDialog({
       ),
     onSuccess: (_result, version) => {
       refresh();
-      toast.add({ title: `${spec.label} installed`, description: `v${version} @ ${hostId}` });
+      toast.add({
+        title: `${spec.label} ${isUpdate ? 'updated' : 'installed'}`,
+        description: `v${version} @ ${hostId}`,
+      });
       onInstalled(version);
       onOpenChange(false);
     },
     onError: (error) => {
-      toast.add({ title: `Failed to install ${spec.label}`, description: errorMessage(error) });
+      toast.add({
+        title: `Failed to ${isUpdate ? 'update' : 'install'} ${spec.label}`,
+        description: errorMessage(error),
+      });
     },
   });
 
@@ -99,10 +115,11 @@ export function EngineInstallDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            Install {spec.label}
+            {isUpdate ? 'Update' : 'Install'} {spec.label}
             {spec.stealthBuild === true ? ' (stealth build)' : ''}
           </DialogTitle>
           <DialogDescription>
+            {isUpdate ? `Currently v${installedVersion}. ` : ''}
             {spec.license} · ~{spec.resources.ramMb}MB RAM · {spec.resources.diskMb}MB disk. The
             recommended version is pinned and checksum-verified in the catalog.
           </DialogDescription>
@@ -165,7 +182,7 @@ export function EngineInstallDialog({
             onClick={() => chosen !== undefined && install.mutate(chosen.version)}
             data-testid={`engine-install-confirm-${spec.id}`}
           >
-            {install.isPending ? 'Installing…' : 'Install'}
+            {submitLabel(install.isPending, isUpdate)}
           </Button>
         </DialogFooter>
       </DialogContent>

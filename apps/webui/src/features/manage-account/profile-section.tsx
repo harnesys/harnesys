@@ -94,6 +94,18 @@ function ProfileEditor({ me }: { me: CurrentUserView }) {
         className="border-t"
       >
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={uploading}
+            onClick={() => {
+              fileRef.current?.click();
+            }}
+            data-testid="account-avatar-upload"
+          >
+            {uploading ? 'Processing...' : 'Upload'}
+          </Button>
           <UserAvatar
             name={trimmedName || me.login}
             seed={me.userId}
@@ -112,18 +124,7 @@ function ProfileEditor({ me }: { me: CurrentUserView }) {
               event.target.value = '';
             }}
           />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={uploading}
-            onClick={() => {
-              fileRef.current?.click();
-            }}
-            data-testid="account-avatar-upload"
-          >
-            {uploading ? 'Processing...' : 'Upload'}
-          </Button>
+
           {avatar ? (
             <Button
               type="button"
