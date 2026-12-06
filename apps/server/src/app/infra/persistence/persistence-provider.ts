@@ -31,10 +31,6 @@ export interface MachineSession {
   readonly kysely: Kysely<MachineDB>;
 }
 
-export interface PersistenceFeatures {
-  readonly addonAutomations: boolean;
-}
-
 export abstract class IdentityPersistenceProvider {
   abstract openIdentity(): Promise<IdentitySession>;
 }
@@ -46,8 +42,4 @@ export abstract class MachinePersistenceProvider {
 export abstract class PersistenceProvider {
   abstract readonly dialect: StorageMode;
   abstract openOrg(orgId: string): Promise<OrgSession>;
-
-  get features(): PersistenceFeatures {
-    return { addonAutomations: this.dialect === 'sqlite' };
-  }
 }

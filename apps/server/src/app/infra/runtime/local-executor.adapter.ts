@@ -197,7 +197,6 @@ export class LocalExecutorAdapter
       recordLoginResult: this.recordLoginResult,
     });
     const engineSnapshotDeps = engineSnapshotDepsOf(this.browserHost);
-    const addonDomains = this.persistence.features.addonAutomations;
     const vaultLookup = (key: string) => this.secrets.get(orgId, key);
     const mcp = runtimeMcpManageOf({
       orgId,
@@ -254,9 +253,9 @@ export class LocalExecutorAdapter
       terminalSessions: this.terminalSessions,
       hostConnections: this.hostConnections,
       sshMaster: this.sshMaster,
-      ...(addonDomains ? { triggerInstances: this.triggerInstances } : {}),
+      triggerInstances: this.triggerInstances,
       triggerScripts: this.triggerScripts,
-      ...(addonDomains ? { automations: this.automations } : {}),
+      automations: this.automations,
       knowledge: {
         search: this.knowledgeSearch,
         store: this.knowledgeStore,

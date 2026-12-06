@@ -61,7 +61,6 @@ async function setup(): Promise<Harness> {
   };
   const provider = {
     dialect: 'sqlite',
-    features: { addonAutomations: true },
     openOrg: async () => session,
   } as PersistenceProvider;
   const transactions = transactionStoreOf(session);
