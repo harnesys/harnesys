@@ -28,6 +28,7 @@ import {
   type RunGroupWriteDeps,
   resolveEntries,
   type StoredOp,
+  stampRunStartLocators,
 } from './run-events-group-write.ts';
 import { type SequentialWriteDeps, writeSequentialOps } from './run-events-sequential-batch.ts';
 
@@ -230,7 +231,9 @@ async function writeAllocatingBatch(
       new Date().toISOString(),
     );
     assignSequences(ops, allocation.runs, allocation.threads);
-    await insertRunEventRows(trx, buildBatchRows(orgId, ops));
+    const rows = buildBatchRows(orgId, ops);
+    await insertRunEventRows(trx, rows);
+    await stampRunStartLocators(trx, orgId, rows);
   } catch (error) {
     if (
       !(error instanceof BatchAllocationMissingError) &&

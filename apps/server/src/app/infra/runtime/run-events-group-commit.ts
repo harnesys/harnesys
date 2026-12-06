@@ -7,9 +7,10 @@ import {
 } from '../../domain/persistence/transaction-context.ts';
 import type { RunEventCommitPolicy } from '../persistence/run-event-store.capabilities.ts';
 import { requireTransactionScope } from '../persistence/transaction/active-org-transaction.ts';
-import { type RunStoreSession, requireRunTransactionExecutor } from './run-append-context.ts';
+import type { PendingCheckpointStore } from './pending-checkpoint.store.ts';
+import type { RunStoreSession } from './run-append-context.ts';
 import type { RunEventObserver, RunEventPreparer } from './run-events-append.ts';
-import { RunEventBatchFallbackError, writeRunEventBatch } from './run-events-batch-write.ts';
+import { writeRunEventsTransaction } from './run-events-commit-transaction.ts';
 import { queuedAppendOf } from './run-events-group-preflight.ts';
 import type {
   OpOutcome,
@@ -18,7 +19,6 @@ import type {
   RunEventAppendRequest,
   StoredOp,
 } from './run-events-group-write.ts';
-import { writeSequentialBatch } from './run-events-sequential-batch.ts';
 
 const MAX_PENDING_OPS = 512;
 const MAX_PENDING_EVENTS = 8192;
@@ -31,6 +31,7 @@ interface RunEventGroupCommitDeps {
   orgId: string;
   session: RunStoreSession;
   transactions: OrgTransactionPort;
+  checkpoints: PendingCheckpointStore;
   cachedSeq: (runId: string) => number | undefined;
   bumpSeq: (runId: string, seq: number) => void;
   prepare?: RunEventPreparer;
@@ -263,37 +264,22 @@ export class RunEventGroupCommit {
     return keys;
   }
 
-  private async writeBatch(batch: QueuedAppend[]): Promise<Map<RunEventAppendOp, OpOutcome>> {
-    if (!this.policy.batchWrites) {
-      return exitTransactionScope(() =>
-        this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-          const trx = requireRunTransactionExecutor(this.deps.orgId);
-          return writeSequentialBatch(trx, batch, this.sequentialDeps());
-        }),
-      );
-    }
-    try {
-      return await exitTransactionScope(() =>
-        this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-          const trx = requireRunTransactionExecutor(this.deps.orgId);
-          return writeRunEventBatch(trx, this.deps.orgId, batch, {
-            cachedSeq: this.deps.cachedSeq,
-            bumpSeq: this.deps.bumpSeq,
-            ...this.writeDeps(),
-          });
-        }),
-      );
-    } catch (error) {
-      if (!(error instanceof RunEventBatchFallbackError)) {
-        throw error;
-      }
-      return exitTransactionScope(() =>
-        this.deps.transactions.runInTransaction(this.deps.orgId, () => {
-          const trx = requireRunTransactionExecutor(this.deps.orgId);
-          return writeSequentialBatch(trx, batch, this.sequentialDeps());
-        }),
-      );
-    }
+  private writeBatch(batch: QueuedAppend[]): Promise<Map<RunEventAppendOp, OpOutcome>> {
+    return writeRunEventsTransaction(
+      {
+        orgId: this.deps.orgId,
+        transactions: this.deps.transactions,
+        checkpoints: this.deps.checkpoints,
+        batchWrites: this.policy.batchWrites,
+        batch: {
+          cachedSeq: this.deps.cachedSeq,
+          bumpSeq: this.deps.bumpSeq,
+          ...this.writeDeps(),
+        },
+        sequential: this.sequentialDeps(),
+      },
+      batch,
+    );
   }
 
   private sequentialDeps() {

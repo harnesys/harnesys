@@ -82,12 +82,37 @@ function snapOf(state: Record<string, unknown>, sequence: number): Snapshot {
   };
 }
 
-async function run(
+function outputAgentOf(): AgentDefinition {
+  return {
+    ...agentOf(),
+    graph: {
+      nodes: {
+        start: { type: 'core:start' },
+        think: {
+          type: 'llm:generate',
+          prompt: 'main',
+          messages: '$state.messages',
+          tools: ['spy'],
+        },
+        act: { type: 'tool:call', calls: '$output.toolCalls', concurrency: 'parallel' },
+        end: { type: 'core:end' },
+      },
+      edges: [
+        { from: 'start', to: 'think' },
+        { from: 'think', to: 'act', when: '$output.finishReason = "tool-calls"' },
+        { from: 'think', to: 'end' },
+        { from: 'act', to: 'end' },
+      ],
+    },
+  };
+}
+
+async function runAgent(
+  agent: AgentDefinition,
   state: InMemoryRuntimeState,
   models: ModelsPort,
   tool: ToolDefinition,
 ): Promise<Event[]> {
-  const agent = agentOf();
   const events: Event[] = [];
   for await (const ev of startGraph({
     agent,
@@ -103,6 +128,14 @@ async function run(
     events.push(ev);
   }
   return events;
+}
+
+async function run(
+  state: InMemoryRuntimeState,
+  models: ModelsPort,
+  tool: ToolDefinition,
+): Promise<Event[]> {
+  return runAgent(agentOf(), state, models, tool);
 }
 
 describe('graph resume from checkpoint', () => {
@@ -141,5 +174,21 @@ describe('graph resume from checkpoint', () => {
     expect(toolCalls.count).toBe(1);
     expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
     expect(events.every((ev) => ev.sequence > 7)).toBe(true);
+  });
+
+  test('restores the model output for an act node with $output.toolCalls', async () => {
+    const toolCalls = { count: 0 };
+    const state = new InMemoryRuntimeState('session-1');
+    const snap = snapOf({ messages: [{ role: 'user', content: 'hi' }] }, 9);
+    snap.output = { toolCalls: [{ id: 'call1', name: 'spy', arguments: { q: 'x' } }] };
+    state.hydrate(snap);
+    const events = await runAgent(
+      outputAgentOf(),
+      state,
+      modelPort({ count: 0 }),
+      spyTool(toolCalls),
+    );
+    expect(toolCalls.count).toBe(1);
+    expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
   });
 });

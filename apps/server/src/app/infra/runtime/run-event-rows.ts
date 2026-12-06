@@ -5,7 +5,7 @@ import { rowToEvent } from './sqlite-thread-truncate.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
-export interface RunEventAgentRow {
+export interface RunEventRow {
   org_id: string;
   thread_id: string;
   thread_seq: number;
@@ -16,11 +16,9 @@ export interface RunEventAgentRow {
   metadata: string | null;
   client_event_id: string | null;
   conversational: number;
-  agent_id: string | null;
-  agent_name: string | null;
 }
 
-const RUN_EVENT_AGENT_COLUMNS = [
+const RUN_EVENT_COLUMNS = [
   'run_events.org_id',
   'run_events.thread_id',
   'run_events.thread_seq',
@@ -31,35 +29,23 @@ const RUN_EVENT_AGENT_COLUMNS = [
   'run_events.metadata',
   'run_events.client_event_id',
   'run_events.conversational',
-  'runs.agent_id',
-  'runs.agent_name',
 ] as const;
 
 export function runEventRowsQuery(executor: OrgExecutor) {
-  return executor
-    .selectFrom('run_events')
-    .leftJoin('runs', (join) =>
-      join
-        .onRef('runs.run_id', '=', 'run_events.run_id')
-        .onRef('runs.org_id', '=', 'run_events.org_id'),
-    )
-    .select(RUN_EVENT_AGENT_COLUMNS);
+  return executor.selectFrom('run_events').select(RUN_EVENT_COLUMNS);
 }
 
-export function runEventRowToSessionEvent(row: RunEventAgentRow): SessionEvent {
-  return rowToEvent(
-    {
-      threadSeq: row.thread_seq,
-      runId: row.run_id,
-      seq: row.seq,
-      type: row.type,
-      metadata: row.metadata,
-      conversational: row.conversational,
-    },
-    { id: row.agent_id, name: row.agent_name },
-  );
+export function runEventRowToSessionEvent(row: RunEventRow): SessionEvent {
+  return rowToEvent({
+    threadSeq: row.thread_seq,
+    runId: row.run_id,
+    seq: row.seq,
+    type: row.type,
+    metadata: row.metadata,
+    conversational: row.conversational,
+  });
 }
 
-export function rowsToSessionEvents(rows: readonly RunEventAgentRow[]): SessionEvent[] {
+export function rowsToSessionEvents(rows: readonly RunEventRow[]): SessionEvent[] {
   return rows.map(runEventRowToSessionEvent);
 }

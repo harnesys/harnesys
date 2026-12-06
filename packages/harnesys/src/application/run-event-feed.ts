@@ -46,23 +46,80 @@ export function createRunEventFeed(deps: RunEventFeedDeps): RunEventFeed {
     async *subscribe(runId, fromSeq) {
       const live = deps.bus.subscribe(runId);
       const it = live[Symbol.asyncIterator]();
+      const pending: Array<{ event: SessionEvent; beforeReplay: boolean }> = [];
+      let replayDone = false;
+      let closed = false;
+      const signal: { wake: (() => void) | null } = { wake: null };
+      const pump = (async () => {
+        try {
+          for (;;) {
+            const next = await it.next();
+            if (next.done) {
+              break;
+            }
+            pending.push({ event: next.value, beforeReplay: !replayDone });
+            signal.wake?.();
+            signal.wake = null;
+          }
+        } finally {
+          closed = true;
+          signal.wake?.();
+          signal.wake = null;
+        }
+      })();
+      const take = async (): Promise<SessionEvent | null> => {
+        while (pending.length === 0 && !closed) {
+          await new Promise<void>((resolve) => {
+            signal.wake = resolve;
+          });
+        }
+        return pending.shift()?.event ?? null;
+      };
       try {
         const missed = await deps.events.tail(runId, fromSeq);
+        replayDone = true;
         let lastSeq = fromSeq;
         for (const ev of missed) {
           lastSeq = Math.max(lastSeq, seqOf(ev));
           yield ev;
         }
-        let inflight: Promise<IteratorResult<SessionEvent>> | undefined;
+        let boundary = false;
+        while (pending.length > 0) {
+          const item = pending.shift();
+          if (item === undefined) {
+            break;
+          }
+          if (item.beforeReplay && item.event.seq === undefined) {
+            continue;
+          }
+          const seq = item.event.seq;
+          if (seq !== undefined) {
+            if (seq <= lastSeq) {
+              continue;
+            }
+            lastSeq = seq;
+          }
+          if (isBoundary(item.event)) {
+            boundary = true;
+          }
+          yield item.event;
+        }
+        if (boundary) {
+          const rec = await deps.lifecycle.get(runId);
+          if (rec && isClosedStatus(rec.status)) {
+            return;
+          }
+        }
+        let inflight: Promise<SessionEvent | null> | undefined;
         while (true) {
           if (inflight === undefined) {
-            inflight = it.next();
+            inflight = take();
           }
           const next = await Promise.race([
             inflight,
-            new Promise<null>((r) => setTimeout(() => r(null), idleMs)),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), idleMs)),
           ]);
-          if (!next) {
+          if (next === null) {
             const rec = await deps.lifecycle.get(runId);
             if (rec && isClosedStatus(rec.status)) {
               return;
@@ -70,30 +127,27 @@ export function createRunEventFeed(deps: RunEventFeedDeps): RunEventFeed {
             continue;
           }
           inflight = undefined;
-          if (next.done) {
-            return;
+          const seq = next.seq;
+          if (seq !== undefined && seq <= lastSeq) {
+            continue;
           }
-          const batch = Array.isArray(next.value) ? next.value : [next.value];
-          let boundary = false;
-          for (const ev of batch) {
-            if (seqOf(ev) <= lastSeq) {
-              continue;
-            }
-            lastSeq = seqOf(ev);
-            if (isBoundary(ev)) {
-              boundary = true;
-            }
-            yield ev;
+          if (seq !== undefined) {
+            lastSeq = seq;
           }
-          if (boundary) {
+          if (isBoundary(next)) {
             const rec = await deps.lifecycle.get(runId);
+            yield next;
             if (rec && isClosedStatus(rec.status)) {
               return;
             }
+            continue;
           }
+          yield next;
         }
       } finally {
-        it.return?.(undefined);
+        replayDone = true;
+        await it.return?.(undefined);
+        await pump.catch(() => {});
       }
     },
   };

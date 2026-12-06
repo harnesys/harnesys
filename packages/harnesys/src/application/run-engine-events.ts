@@ -105,6 +105,10 @@ function workspaceRefOf(raw: unknown): WorkspaceRef | undefined {
   const parsed = WorkspaceRefSchema.safeParse(raw);
   return parsed.success ? parsed.data : undefined;
 }
+export function engineSeqOf(event: Event): number | undefined {
+  const value = (event.metadata as Record<string, unknown> | undefined)?.engSeq;
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
 export function eventToSessionEvent(ev: Event): SessionEvent | null {
   const t = ev.type;
   if (t === 'user.message') {

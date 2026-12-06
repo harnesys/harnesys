@@ -9,7 +9,6 @@ import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { observeCancelledRun } from '../../domain/approval/cancelled-run-approvals.ts';
 import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
-import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapter.ts';
@@ -22,15 +21,13 @@ import { handleAgentMentions } from './group-mentions.ts';
 import { observeRunTerminal } from './observe-run-terminal.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { OrgEpisodicPort } from './packs/org-episodic.port.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts';
 import { cachedTargetOf, type TargetCache } from './prepare-org-target.ts';
 import { prepareUsageEvents } from './prepare-usage-events.ts';
 import { requestRunParkApprovals } from './request-approval-for-park.ts';
-import {
-  type RunEventAppendWithinTx,
-  type RunStoreSession,
-  runStoreSessionOf,
-} from './run-append-context.ts';
+import { appendAfterPark, deferAfterCommit } from './run-append-after-park.ts';
+import { type RunStoreSession, runStoreSessionOf } from './run-append-context.ts';
 import { prepareRunEventAuthors } from './run-event-authors.ts';
 import { type RunEventAppendListener, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
@@ -64,35 +61,13 @@ export type OrgRunStoreDeps = Pick<
 export interface OrgRunStores {
   runEvents: SqliteRunEventStore;
   runLifecycle: RunLifecycleStore;
+  checkpoints: PendingCheckpointStore;
   reconcileApprovals: () => Promise<void>;
   shouldReap: (record: RunRecord) => Promise<boolean>;
 }
 
 export interface OrgParkRuntimeDeps {
   targetCache: TargetCache;
-}
-
-export function deferAfterCommit(
-  transactions: OrgTransactionPort,
-  orgId: string,
-  work: () => void,
-): void {
-  transactions.afterCommit(orgId, () => queueMicrotask(work));
-}
-
-export function appendAfterPark(
-  transactions: OrgTransactionPort,
-  orgId: string,
-  append: RunEventAppendWithinTx,
-  dispatch: (runId: string, threadId: string, events: SessionEvent[]) => void,
-): RunEventAppendWithinTx {
-  return async (executor, runId, threadId, events, context) => {
-    const assigned = await append(executor, runId, threadId, events);
-    if (context?.park === true) {
-      deferAfterCommit(transactions, orgId, () => dispatch(runId, threadId, assigned));
-    }
-    return assigned;
-  };
 }
 
 export async function openRunStoreSession(
@@ -162,10 +137,12 @@ export function createOrgRunStores(
         .warn({ error, orgId: deps.orgId, runId }, 'park approval dispatch failed');
     });
   };
+  const checkpoints = new PendingCheckpointStore(deps.orgId);
   const runEvents = new SqliteRunEventStore({
     session,
     orgId: deps.orgId,
     transactions: deps.transactions,
+    checkpoints,
     prepare: async (tx, orgId, runId, threadId, events) => {
       const preparedUsage = await prepareUsageEvents(tx, orgId, runId, threadId, events);
       const preparedAuthors = await prepareRunEventAuthors(tx, orgId, runId, preparedUsage);
@@ -261,6 +238,7 @@ export function createOrgRunStores(
       session,
       orgId: deps.orgId,
       transactions: deps.transactions,
+      checkpoints,
       appendWithinTx: appendAfterPark(
         deps.transactions,
         deps.orgId,
@@ -274,6 +252,7 @@ export function createOrgRunStores(
   return {
     runEvents,
     runLifecycle,
+    checkpoints,
     reconcileApprovals: reconcile.reconcile,
     shouldReap: reconcile.shouldReap,
   };

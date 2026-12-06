@@ -118,16 +118,6 @@ export function threadActivity(
   return null;
 }
 
-export function highestActivity(activities: readonly (RowActivity | null)[]): RowActivity | null {
-  const priority: readonly RowActivity[] = ['running', 'error', 'waiting', 'queued'];
-  for (const activity of priority) {
-    if (activities.includes(activity)) {
-      return activity;
-    }
-  }
-  return null;
-}
-
 export interface FoldStats {
   total: number;
   active: number;

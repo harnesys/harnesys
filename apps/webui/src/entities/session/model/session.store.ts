@@ -196,6 +196,7 @@ export const useSessionStore = create<SessionStoreState & SessionStoreActions>((
       if (active) {
         active.controller.abort();
       }
+      clearLiveTail(threadId);
       set((state) => {
         const { [threadId]: _, ...rest } = state.activeRuns;
         return { activeRuns: rest };

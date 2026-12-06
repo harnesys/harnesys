@@ -193,6 +193,8 @@ describe('0043_structure migration', () => {
         { version: '0053_thread_issue_titles' },
         { version: '0054_thread_kinds' },
         { version: '0055_thread_origin' },
+        { version: '0056_run_thread_locators' },
+        { version: '0057_drop_delta_events' },
       ]);
     } finally {
       sqlite.close();

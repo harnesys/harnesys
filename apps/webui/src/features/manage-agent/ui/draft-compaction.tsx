@@ -1,15 +1,17 @@
 import type { PortRef, ProviderPublic } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import {
-  type CompactionSizingSource,
-  primaryModelRefOfGraph,
-  resolveCompactionBudget,
-} from 'harnesys/domain';
 import { useState } from 'react';
-import { type Agent, primaryModelIdOf } from '@/entities/agent';
+import {
+  type Agent,
+  agentContextWindow,
+  agentReplyReserve,
+  compactionMarks,
+  primaryModelIdOf,
+} from '@/entities/agent';
 import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { Pane } from '@/shared/ui/capability-rows';
+import { CompactionThresholdBar } from '@/shared/ui/compaction-threshold-bar';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import {
   Select,
@@ -26,7 +28,6 @@ import {
   compactionDraftFrom,
   toCompactionPortRef,
 } from '../model/agent-compaction';
-import type { ModelBounds } from '../model/generation-specs';
 import { type ModelOption, modelGroups, modelOptions } from '../model/model-groups';
 import { CompactionRuntimeControls } from './draft-compaction-runtime';
 import { NumberField } from './pane-number-field';
@@ -133,9 +134,7 @@ export function DraftCompaction({
             onCheckedChange={(value) => patch({ auto: Boolean(value) })}
           />
         </Field>
-        <p className="font-mono text-[11px] text-muted-foreground tabular-nums leading-snug">
-          {thresholdPreview(agent, providers, draft)}
-        </p>
+        <CompactionThresholdPreview agent={agent} providers={providers} draft={draft} />
         <div className="grid grid-cols-2 gap-2">
           <NumberField
             id="draft-compaction-threshold"
@@ -235,95 +234,49 @@ function summarySelectValue(draft: CompactionDraft, items: ModelOption[]): strin
   );
   return found?.value ?? SAME_AS_AGENT;
 }
-function modelBoundsOf(agent: Agent | null, providers: ProviderPublic[]): ModelBounds {
+function CompactionThresholdPreview({
+  agent,
+  providers,
+  draft,
+}: {
+  agent: Agent | null;
+  providers: ProviderPublic[];
+  draft: CompactionDraft;
+}) {
   const modelId = primaryModelIdOf(agent?.primaryModel, providers);
-  const model = modelId
-    ? providers.flatMap((provider) => provider.models).find((item) => item.id === modelId)
-    : undefined;
-  const contextWindow =
-    model?.contextWindow ??
-    model?.context_length ??
-    model?.top_provider?.context_length ??
-    model?.host?.context_length ??
-    model?.host?.top_provider?.context_length;
-  const maxOutputTokens =
-    model?.top_provider?.max_completion_tokens ?? model?.host?.top_provider?.max_completion_tokens;
-  return {
-    ...(positive(maxOutputTokens) ? { maxOutputTokens } : {}),
-    ...(positive(contextWindow) ? { contextWindow } : {}),
-  };
-}
-function positive(value: number | undefined): boolean {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0;
-}
-
-function effectiveContext(agent: Agent | null, providers: ProviderPublic[]): number | undefined {
-  const bounds = modelBoundsOf(agent, providers);
-  const rawOverride =
-    agent === null
-      ? undefined
-      : primaryModelRefOfGraph(agent.graph)?.generation?.contextWindowTokens;
-  const override = positive(rawOverride) ? rawOverride : undefined;
-  if (override && bounds.contextWindow) {
-    return Math.min(override, bounds.contextWindow);
-  }
-  return override ?? bounds.contextWindow;
-}
-
-function effectiveReserve(agent: Agent | null, providers: ProviderPublic[]): number {
-  const bounds = modelBoundsOf(agent, providers);
-  const context = effectiveContext(agent, providers);
-  const maxTokens =
-    agent === null ? undefined : primaryModelRefOfGraph(agent.graph)?.generation?.maxTokens;
-  const reserve = positive(maxTokens) ? maxTokens : (bounds.maxOutputTokens ?? 0);
+  const context = agentContextWindow(agent, modelId, providers);
   if (context === undefined) {
-    return reserve ?? 0;
+    return (
+      <p className="font-mono text-[11px] text-muted-foreground tabular-nums leading-snug">
+        context ? · model has no context window metadata
+      </p>
+    );
   }
-  return Math.min(reserve ?? 0, context);
-}
-function thresholdPreview(
-  agent: Agent | null,
-  providers: ProviderPublic[],
-  draft: CompactionDraft,
-): string {
-  const context = effectiveContext(agent, providers);
-  if (context === undefined) {
-    return 'context ? · model has no context window metadata';
-  }
-  const capRatio = parsePercent(draft.reserveCapPercent, 0.1);
-  const reserve = Math.min(effectiveReserve(agent, providers), Math.floor(context * capRatio));
-  const parts = [
-    `context ${formatNumber(context)}`,
-    `reserve ≤${formatNumber(reserve)}`,
-    `usable ${formatNumber(context - reserve)}`,
-  ];
-  if (draft.auto) {
-    const budget = resolveCompactionBudget(previewSizingSpec(draft), context, reserve);
-    parts.push(`auto fires at ~${formatNumber(budget.threshold)}`);
-    parts.push(`protect tail ~${formatNumber(budget.protectTokens)}`);
-  } else {
-    parts.push('manual only');
-  }
-  return parts.join(' · ');
-}
-function previewSizingSpec(draft: CompactionDraft): CompactionSizingSource {
-  const spec: CompactionSizingSource = {
-    thresholdRatio: parsePercent(draft.thresholdPercent, 0.8),
-    protectRecentRatio: parsePercent(draft.protectRecentPercent, 0.1),
-  };
-  const maxContextTokens = optionalTokenBudget(draft.maxContextTokens);
-  if (maxContextTokens !== undefined) {
-    spec.maxContextTokens = maxContextTokens;
-  }
-  const protectTokens = optionalTokenBudget(draft.protectTokens);
-  if (protectTokens !== undefined) {
-    spec.protectTokens = protectTokens;
-  }
-  return spec;
-}
-function optionalTokenBudget(value: string): number | undefined {
-  const next = Number(value.trim());
-  return Number.isFinite(next) && next >= 1 ? Math.floor(next) : undefined;
+  const reserve = agentReplyReserve(
+    agent,
+    modelId,
+    providers,
+    context,
+    parsePercent(draft.reserveCapPercent, 0.1),
+  );
+  const marks = compactionMarks(toCompactionPortRef(draft), context, reserve);
+  return (
+    <div className="rounded-lg border px-3 py-2">
+      <CompactionThresholdBar
+        window={context}
+        auto={marks?.auto}
+        threshold={marks?.threshold}
+        preNote={marks?.preNote}
+        protect={marks?.protect}
+        reserve={marks?.reserve}
+        exhausted={marks?.exhausted}
+        legend
+      />
+      <p className="mt-1 font-mono text-[10px] text-muted-foreground tabular-nums">
+        context {formatNumber(context)} · usable {formatNumber(Math.max(0, context - reserve))}
+      </p>
+    </div>
+  );
 }
 function parsePercent(value: string, fallback: number): number {
   const next = Number(value.trim());

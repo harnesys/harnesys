@@ -19,12 +19,20 @@ import {
   tailTextOf,
 } from './org-runtime-run-control.ts';
 
-function delta(text: string): SessionEvent {
-  return { type: 'text-delta', text };
+function answer(text: string): SessionEvent {
+  return {
+    type: 'model.usage',
+    usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+    text,
+  };
 }
 
 function reasoning(text: string): SessionEvent {
-  return { type: 'reasoning-delta', text };
+  return {
+    type: 'model.usage',
+    usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+    reasoning: text,
+  };
 }
 
 function toolEvent(name: string, phase: 'completed' | 'failed' | 'requested'): SessionEvent {
@@ -32,26 +40,26 @@ function toolEvent(name: string, phase: 'completed' | 'failed' | 'requested'): S
 }
 
 describe('tailTextOf', () => {
-  test('merges streamed text fragments into readable text', () => {
-    expect(tailTextOf(['f', 'oto', 'n', 'e', 't'].map(delta))).toBe('fotonet');
+  test('merges adjacent block text into readable text', () => {
+    expect(tailTextOf(['f', 'oto', 'n', 'e', 't'].map(answer))).toBe('fotonet');
   });
 
   test('keeps tool markers between text runs', () => {
     const tail = tailTextOf([
-      delta('check'),
-      delta('ing out'),
+      answer('check'),
+      answer('ing out'),
       toolEvent('shell', 'completed'),
-      delta('next step'),
+      answer('next step'),
     ]);
     expect(tail).toBe('checking out | shell:completed | next step');
   });
 
   test('tags reasoning runs', () => {
-    expect(tailTextOf([reasoning('hmm '), delta('ok')])).toBe('thinking: hmm | ok');
+    expect(tailTextOf([reasoning('hmm '), answer('ok')])).toBe('thinking: hmm | ok');
   });
 
   test('caps the tail length and keeps the newest text', () => {
-    const events: SessionEvent[] = Array.from({ length: 300 }, (_, i) => delta(`word${i} `));
+    const events: SessionEvent[] = Array.from({ length: 300 }, (_, i) => answer(`word${i} `));
     const tail = tailTextOf(events) ?? '';
     expect(tail.length).toBeLessThanOrEqual(600);
     expect(tail.endsWith('word299')).toBe(true);

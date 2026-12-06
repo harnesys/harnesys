@@ -19,8 +19,12 @@ function user(text: string): SessionEvent {
   return { type: 'user', text };
 }
 
-function delta(text: string): SessionEvent {
-  return { type: 'text-delta', text };
+function answer(text: string): SessionEvent {
+  return {
+    type: 'model.usage',
+    usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+    text,
+  };
 }
 
 function compaction(id: string, summary: string, runId?: string): SessionEvent {
@@ -80,8 +84,11 @@ function pick(events: SessionEvent[], index: number): SessionEvent {
 
 function texts(events: SessionEvent[]): string[] {
   return events.map((event) => {
-    if (event.type === 'user' || event.type === 'text-delta') {
+    if (event.type === 'user') {
       return event.text;
+    }
+    if (event.type === 'model.usage') {
+      return event.text ?? '';
     }
     if (event.type === 'compaction') {
       return event.summary ?? '';
@@ -93,9 +100,9 @@ function texts(events: SessionEvent[]): string[] {
 describe('thread-history-slice', () => {
   test("'none' keeps only the newest compaction anchor plus the active run", () => {
     const events = [
-      ...runEvents('run-a', [user('a'), delta('x')]),
+      ...runEvents('run-a', [user('a'), answer('x')]),
       compaction('c1', 'summary', 'run-b'),
-      ...runEvents('run-c', [user('c'), delta('y')]),
+      ...runEvents('run-c', [user('c'), answer('y')]),
     ];
     const sliced = sliceThreadHistory(events, { mode: 'none' });
     expect(sliced).toEqual([pick(events, 2)]);
@@ -108,9 +115,9 @@ describe('thread-history-slice', () => {
 
   test('active run is included whole even when outside the last-N window', () => {
     const events = [
-      ...runEvents('run-1', [user('one'), delta('d1'), delta('d2')]),
-      ...runEvents('run-2', [user('two'), delta('d3')]),
-      ...runEvents('run-3', [user('three'), delta('d4')]),
+      ...runEvents('run-1', [user('one'), answer('d1'), answer('d2')]),
+      ...runEvents('run-2', [user('two'), answer('d3')]),
+      ...runEvents('run-3', [user('three'), answer('d4')]),
     ];
     const sliced = sliceThreadHistory(events, {
       mode: 'last',
@@ -123,9 +130,9 @@ describe('thread-history-slice', () => {
   test('last N counts run boundaries and null-run user turns, never cutting inside a run', () => {
     const events = [
       user('alone'),
-      ...runEvents('run-1', [user('one'), delta('d1')]),
+      ...runEvents('run-1', [user('one'), answer('d1')]),
       user('alone-2'),
-      ...runEvents('run-2', [user('two'), delta('d2')]),
+      ...runEvents('run-2', [user('two'), answer('d2')]),
     ];
     expect(threadHistorySegments(events).length).toBe(4);
     const lastTwo = sliceThreadHistory(events, { mode: 'last', historyLast: 2 });
@@ -136,8 +143,8 @@ describe('thread-history-slice', () => {
 
   test('a kept worker run co-keeps its parent marker run', () => {
     const events = [
-      ...runEvents('run-p', [user('spawn'), spawned('spawn-1'), delta('parent work')]),
-      ...runEvents('spawn-1', [user('worker input'), delta('worker work')]),
+      ...runEvents('run-p', [user('spawn'), spawned('spawn-1'), answer('parent work')]),
+      ...runEvents('spawn-1', [user('worker input'), answer('worker work')]),
     ];
     const sliced = sliceThreadHistory(events, { mode: 'last', historyLast: 1 });
     expect(texts(sliced)).toEqual([
@@ -153,7 +160,7 @@ describe('thread-history-slice', () => {
     const events = [
       ...runEvents('run-p', [spawned('spawn-1')]),
       compaction('c1', 'fold', 'run-p'),
-      ...runEvents('spawn-1', [delta('worker work')]),
+      ...runEvents('spawn-1', [answer('worker work')]),
     ];
     const sliced = sliceThreadHistory(events, { mode: 'last', historyLast: 5 });
     expect(sliced).toEqual([pick(events, 0), pick(events, 1), pick(events, 2)]);
@@ -181,8 +188,8 @@ describe('thread-history-slice', () => {
 
   test('historyFromSeq starts history at that message, cutting inside a run', () => {
     const events = withThreadSeq([
-      ...runEvents('run-1', [user('one'), delta('d1')]),
-      ...runEvents('run-2', [user('two'), delta('d2'), user('three'), delta('d3')]),
+      ...runEvents('run-1', [user('one'), answer('d1')]),
+      ...runEvents('run-2', [user('two'), answer('d2'), user('three'), answer('d3')]),
     ]);
     const sliced = sliceThreadHistory(events, { mode: 'none', historyFromSeq: 5 });
     expect(texts(sliced)).toEqual(['three', 'd3']);
@@ -194,7 +201,7 @@ describe('thread-history-slice', () => {
       compaction('c1', 'first', 'run-1'),
       ...runEvents('run-2', [user('mid')]),
       compaction('c2', 'second', 'run-2'),
-      ...runEvents('run-3', [user('new'), delta('d')]),
+      ...runEvents('run-3', [user('new'), answer('d')]),
     ];
     const sliced = sliceThreadHistory(events, { mode: 'full' });
     expect(sliced).toEqual([pick(events, 3), pick(events, 4), pick(events, 5)]);
@@ -225,11 +232,11 @@ describe('thread-history-slice', () => {
 
   test('the active run is exempt from the anchor cut', () => {
     const events = [
-      ...runEvents('run-old', [user('old'), delta('x')]),
+      ...runEvents('run-old', [user('old'), answer('x')]),
       ...runEvents('run-live', [
         user('live'),
         compaction('c1', 'fold', 'run-live'),
-        delta('after'),
+        answer('after'),
       ]),
     ];
     const sliced = sliceThreadHistory(events, {

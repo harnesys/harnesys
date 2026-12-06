@@ -3,6 +3,7 @@ import { InMemoryRunEventStore } from '../../adapters/in-memory-run-event-store.
 import { InMemoryRunLifecycleStore } from '../../adapters/in-memory-run-lifecycle-store.ts';
 import { InMemoryRuntimeState } from '../../adapters/in-memory-runtime-state.ts';
 import type { AgentDefinition } from '../../domain/agent-definition.ts';
+import { isLiveOnlySessionEvent } from '../../domain/live-only-session-events.ts';
 import type { ModelsPort } from '../../ports/models.ts';
 import type { PendingSessionEvent } from '../../ports/run-event-store.ts';
 import type { SessionEvent } from '../../ports/session.ts';
@@ -208,10 +209,12 @@ function echoOf(controller: AbortController, cancelAt: { count?: number }): Tool
 function segmentEnv(
   lifecycle: InMemoryRunLifecycleStore,
   events: InMemoryRunEventStore,
+  liveEvents: SessionEvent[],
 ): SegmentEnv {
   return {
     lifecycle,
     events,
+    live: (batch) => liveEvents.push(...batch),
     liveFlushMs: 0,
     journalBatch: 64,
     isLeaseLost: () => false,
@@ -256,6 +259,7 @@ async function executeScenario(scenario: Scenario): Promise<{
 }> {
   const events = new InMemoryRunEventStore();
   const lifecycle = new InMemoryRunLifecycleStore(events);
+  const liveEvents: SessionEvent[] = [];
   const threadId = `thread-${scenario.name}`;
   const journal: SessionEvent[] = [];
   let messages: unknown[] = [];
@@ -319,7 +323,12 @@ async function executeScenario(scenario: Scenario): Promise<{
       signal: controller.signal,
       inputRecorded: spec.inputRecorded,
     };
-    await runSegment(segmentEnv(lifecycle, events), runId, claimed.leaseEpoch, graphOpts);
+    await runSegment(
+      segmentEnv(lifecycle, events, liveEvents),
+      runId,
+      claimed.leaseEpoch,
+      graphOpts,
+    );
     if (spec.resumeFromAsk) {
       const snap = await state.load();
       const interrupt = snap?.cursor.interrupt;
@@ -331,7 +340,7 @@ async function executeScenario(scenario: Scenario): Promise<{
         from: 'needs_input',
         to: 'running',
       });
-      await runSegment(segmentEnv(lifecycle, events), runId, bumped.leaseEpoch, {
+      await runSegment(segmentEnv(lifecycle, events, liveEvents), runId, bumped.leaseEpoch, {
         ...graphOpts,
         input: null,
         inputRecorded: true,
@@ -343,6 +352,8 @@ async function executeScenario(scenario: Scenario): Promise<{
     }
     journal.length = 0;
     journal.push(...(await events.listByThread(threadId)));
+    expect(journal.some((event) => isLiveOnlySessionEvent(event))).toBe(false);
+    expect(liveEvents.length).toBeGreaterThan(0);
     const snap = await state.load();
     messages = Array.isArray(snap?.state.messages) ? (snap?.state.messages as unknown[]) : [];
   }

@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, test } from 'bun:test';
-import type { Snapshot } from 'harnesys';
+import type { Event, Snapshot } from 'harnesys';
 import { CREATE_RUN_SNAPSHOTS_SQL } from '../org-sqlite/org-sql.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
@@ -8,6 +8,9 @@ import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { PendingCheckpointSink } from './pending-checkpoint.sink.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
+import { requireRunTransactionExecutor } from './run-append-context.ts';
 import { RuntimeStateStore, repairDanglingToolCalls } from './runtime-state.adapter.ts';
 
 const ORG_ID = 'org-1';
@@ -42,6 +45,19 @@ function snapOf(runId: string, status: string, sequence = 5): Snapshot {
   };
 }
 
+function eventOf(runId: string, type: string, engSeq: number): Event {
+  return {
+    eventId: `${runId}-${type}-${engSeq}`,
+    type,
+    timestamp: 1,
+    sessionId: 'thread-1',
+    runId,
+    agentId: 'agent-1',
+    sequence: engSeq,
+    metadata: { engSeq },
+  };
+}
+
 describe('RuntimeStateStore', () => {
   const sqlite = new Database(':memory:');
   sqlite.exec('PRAGMA foreign_keys = OFF');
@@ -59,8 +75,23 @@ describe('RuntimeStateStore', () => {
   );
   afterAll(() => sqlite.close());
 
-  function store(threadId: string, runId: string | null): RuntimeStateStore {
-    return new RuntimeStateStore(ORG_ID, threadId, runId, session, transactions);
+  function harnessOf() {
+    const checkpoints = new PendingCheckpointStore(ORG_ID);
+    const sink = new PendingCheckpointSink(checkpoints);
+    return {
+      checkpoints,
+      store: (threadId: string, runId: string | null) =>
+        new RuntimeStateStore(ORG_ID, threadId, runId, session, sink),
+    };
+  }
+
+  async function flush(
+    checkpoints: PendingCheckpointStore,
+    runIds: readonly string[],
+  ): Promise<void> {
+    await transactions.runInTransaction(ORG_ID, async () => {
+      await checkpoints.flush(requireRunTransactionExecutor(ORG_ID), runIds);
+    });
   }
 
   function insertSnapshot(values: {
@@ -86,42 +117,94 @@ describe('RuntimeStateStore', () => {
       );
   }
 
-  test('roundtrip: commit then load from a fresh instance with the same run binding', async () => {
+  function snapshotCount(runId: string): number {
+    const row = sqlite
+      .prepare('SELECT COUNT(*) AS count FROM run_snapshots WHERE run_id = ?')
+      .get(runId) as { count: number };
+    return row.count;
+  }
+
+  test('a boundary commit becomes durable only after the pending checkpoint flushes', async () => {
+    const { checkpoints, store } = harnessOf();
     const writer = store('thread-1', 'run-1');
-    const snapshot = snapOf('run-1', 'running');
-    await writer.commit(snapshot, [], { kind: 'recorded', sequence: snapshot.sequence });
+    const snapshot = snapOf('run-1', 'running', 6);
+    await writer.commit(snapshot, [eventOf('run-1', 'model.completed', 6)], {
+      kind: 'recorded',
+      sequence: 6,
+    });
+
+    expect(snapshotCount('run-1')).toBe(0);
+    expect(checkpoints.pendingOf('run-1')?.engSeq).toBe(6);
+
+    await flush(checkpoints, ['run-1']);
     const loaded = await store('thread-1', 'run-1').load();
     expect(loaded?.runId).toBe('run-1');
     expect(loaded?.status).toBe('running');
-    expect(loaded?.sequence).toBe(5);
+    expect(loaded?.sequence).toBe(6);
     expect(loaded?.cursor.nodes.act?.phase).toBe('executing');
-    expect(loaded?.state.messages).toEqual([{ role: 'user', content: 'hi' }]);
   });
 
-  test('load returns null for a different run binding', async () => {
-    expect(await store('thread-1', 'run-other').load()).toBeNull();
+  test('a non-boundary commit updates memory without any database write', async () => {
+    const { checkpoints, store } = harnessOf();
+    const writer = store('thread-1', 'run-chunk');
+    const snapshot = snapOf('run-chunk', 'running', 7);
+    await writer.commit(snapshot, [eventOf('run-chunk', 'model.chunk', 7)], {
+      kind: 'recorded',
+      sequence: 7,
+    });
+
+    expect(snapshotCount('run-chunk')).toBe(0);
+    expect(checkpoints.pendingOf('run-chunk')).toBeUndefined();
+    expect((await writer.load())?.sequence).toBe(7);
+    expect(await store('thread-1', 'run-chunk').load()).toBeNull();
+  });
+
+  test('a terminal commit neither upserts nor deletes the stored snapshot', async () => {
+    const { checkpoints, store } = harnessOf();
+    const writer = store('thread-1', 'run-terminal');
+    await writer.commit(snapOf('run-terminal', 'running', 6), [], {
+      kind: 'recorded',
+      sequence: 6,
+    });
+    expect(checkpoints.pendingOf('run-terminal')).toBeUndefined();
+    insertSnapshot({
+      runId: 'run-terminal',
+      sessionId: 'thread-1',
+      snapshot: snapOf('run-terminal', 'running', 6),
+      status: 'running',
+      runtimeVersion: '0.3.0',
+    });
+
+    await writer.commit(
+      snapOf('run-terminal', 'completed', 7),
+      [eventOf('run-terminal', 'run.completed', 7)],
+      {
+        kind: 'recorded',
+        sequence: 7,
+      },
+    );
+
+    expect(snapshotCount('run-terminal')).toBe(1);
+    expect(checkpoints.pendingOf('run-terminal')).toBeUndefined();
+  });
+
+  test('seed snapshots are memory-only', async () => {
+    const { checkpoints, store } = harnessOf();
+    const seeded = { ...snapOf('run-seed', 'idle'), runtimeVersion: 'seed' };
+    await store('thread-1', 'run-seed').commit(seeded, [], { kind: 'recorded', sequence: 0 });
+    expect(snapshotCount('run-seed')).toBe(0);
+    expect(checkpoints.pendingOf('run-seed')).toBeUndefined();
   });
 
   test('load ignores a stored seed snapshot and falls back to replay', async () => {
     insertSnapshot({
-      runId: 'run-seed',
+      runId: 'run-seed-stored',
       sessionId: 'thread-1',
-      snapshot: { ...snapOf('run-seed', 'idle'), runtimeVersion: 'seed' },
+      snapshot: { ...snapOf('run-seed-stored', 'idle'), runtimeVersion: 'seed' },
       status: 'idle',
       runtimeVersion: 'seed',
     });
-    expect(await store('thread-1', 'run-seed').load()).toBeNull();
-  });
-
-  test('terminal commit deletes the stored snapshot row', async () => {
-    const writer = store('thread-1', 'run-1');
-    const done = { ...snapOf('run-1', 'completed'), sequence: 6 };
-    await writer.commit(done, [], { kind: 'recorded', sequence: 6 });
-    const row = sqlite
-      .query("SELECT COUNT(*) AS c FROM run_snapshots WHERE run_id = 'run-1'")
-      .get() as { c: number };
-    expect(row.c).toBe(0);
-    expect(await store('thread-1', 'run-1').load()).toBeNull();
+    expect(await harnessOf().store('thread-1', 'run-seed-stored').load()).toBeNull();
   });
 
   test('load throws on incompatible runtimeVersion', async () => {
@@ -134,21 +217,20 @@ describe('RuntimeStateStore', () => {
       status: 'running',
       runtimeVersion: '0.0.1',
     });
-    expect(store('thread-1', 'run-old').load()).rejects.toThrow('not supported');
+    expect(harnessOf().store('thread-1', 'run-old').load()).rejects.toThrow('not supported');
   });
 
   test('thread-bound state stays memory-only', async () => {
+    const { checkpoints, store } = harnessOf();
     const thread = store('thread-2', null);
-    const snapshot = snapOf('run-9', 'running');
-    await thread.commit(snapshot, [], { kind: 'recorded', sequence: 1 });
-    const rows = sqlite
-      .query("SELECT COUNT(*) AS c FROM run_snapshots WHERE session_id = 'thread-2'")
-      .get() as { c: number };
-    expect(rows.c).toBe(0);
+    await thread.commit(snapOf('run-9', 'running'), [], { kind: 'recorded', sequence: 1 });
+    expect(snapshotCount('run-9')).toBe(0);
+    expect(checkpoints.pendingOf('run-9')).toBeUndefined();
     expect((await thread.load())?.runId).toBe('run-9');
   });
 
-  test('child state persists a parked snapshot across parent instances', async () => {
+  test('child state shares the parent checkpoint registry and persists a parked snapshot', async () => {
+    const { checkpoints, store } = harnessOf();
     const parent = store('thread-1', 'run-child-parent');
     const parked = snapOf('spawn-1', 'needs_input', 8);
     parked.cursor.interrupt = {
@@ -160,6 +242,9 @@ describe('RuntimeStateStore', () => {
       output: { toolCalls: [{ id: 'call_1', name: 'shell', args: { command: 'echo hi' } }] },
     };
     await parent.child('spawn-1').commit(parked, [], { kind: 'recorded', sequence: 8 });
+    expect(checkpoints.pendingOf('spawn-1')?.engSeq).toBe(8);
+
+    await flush(checkpoints, ['spawn-1']);
     const loaded = await store('thread-1', 'run-child-parent').child('spawn-1').load();
     expect(loaded?.runId).toBe('spawn-1');
     expect(loaded?.status).toBe('needs_input');
@@ -167,7 +252,7 @@ describe('RuntimeStateStore', () => {
   });
 
   test('load repairs a dangling tool call left by a crash', async () => {
-    const snapshot = snapOf('run-1', 'running');
+    const snapshot = snapOf('run-repair', 'running');
     snapshot.state = {
       messages: [
         { role: 'user', content: 'hi' },
@@ -183,13 +268,13 @@ describe('RuntimeStateStore', () => {
       ],
     };
     insertSnapshot({
-      runId: 'run-1',
+      runId: 'run-repair',
       sessionId: 'thread-1',
       snapshot,
       status: 'running',
       runtimeVersion: '0.3.0',
     });
-    const loaded = await store('thread-1', 'run-1').load();
+    const loaded = await harnessOf().store('thread-1', 'run-repair').load();
     const messages = loaded?.state.messages as Array<{
       role: string;
       toolCallId?: string;
@@ -229,7 +314,9 @@ describe('RuntimeStateStore', () => {
       status: 'needs_input',
       runtimeVersion: '0.3.0',
     });
-    expect((await store('thread-1', 'run-hitl').load())?.state.messages).toHaveLength(2);
+    expect((await harnessOf().store('thread-1', 'run-hitl').load())?.state.messages).toHaveLength(
+      2,
+    );
   });
 
   test('repair keeps answered calls and inserts only the missing ones', () => {

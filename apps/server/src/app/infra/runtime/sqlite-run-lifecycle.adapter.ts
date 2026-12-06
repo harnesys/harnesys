@@ -2,6 +2,7 @@ import {
   codedRunError,
   type PendingSessionEvent,
   RUN_NON_TERMINAL,
+  RUN_TERMINAL_STATUSES,
   type RunCreateInput,
   type RunEventAppendSink,
   type RunLifecycleStore,
@@ -15,11 +16,13 @@ import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
+import type { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import {
   type RunEventAppendWithinTx,
   type RunWriteSession,
   requireRunTransactionExecutor,
 } from './run-append-context.ts';
+import { writeTransitionCheckpoint } from './run-lifecycle-checkpoints.ts';
 import {
   hasClientEventId,
   mergeNullableValue,
@@ -29,6 +32,7 @@ import {
   assertTransitionAllowed,
   claimRunRow,
   createRunInTx,
+  maxRunThreadSeqOf,
   RUN_RECORD_COLUMNS,
   renewLeaseRow,
   rowToRecord,
@@ -43,6 +47,7 @@ export interface RunLifecycleStoreDeps {
   session: RunWriteSession;
   orgId: string;
   transactions: OrgTransactionPort;
+  checkpoints: PendingCheckpointStore;
   appendWithinTx: RunEventAppendWithinTx;
   onAppend?: RunEventAppendSink;
 }
@@ -216,6 +221,9 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
         await append(executor, runId, record.threadId, patch.events ?? [], {
           park: patch.to === 'needs_input',
         });
+        const endThreadSeq = RUN_TERMINAL_STATUSES.has(patch.to)
+          ? await maxRunThreadSeqOf(executor, this.deps.orgId, runId)
+          : null;
         const waitFireAt = mergeNullableValue(record.waitFireAt ?? null, patch.waitFireAt);
         const wakeKey = mergeNullableValue(record.wakeKey ?? null, patch.wakeKey);
         const row = await executor
@@ -230,6 +238,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
             lease_instance_id: null,
             lease_expires_at: null,
             lease_epoch: record.leaseEpoch + 1,
+            end_thread_seq: endThreadSeq,
             updated_at: new Date().toISOString(),
           })
           .where('org_id', '=', this.deps.orgId)
@@ -241,6 +250,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
           throw codedRunError('lease_stale', `run ${runId} epoch ${expectedEpoch} is stale`);
         }
         const updated = rowToRecord(row);
+        await writeTransitionCheckpoint(executor, runId, patch.to, this.deps);
         this.deps.transactions.afterCommit(this.deps.orgId, () =>
           this.emitAppended(updated.threadId, runId, captured),
         );

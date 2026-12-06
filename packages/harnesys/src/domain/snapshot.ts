@@ -63,6 +63,7 @@ export interface Snapshot {
   status: string;
   runtimeVersion: string;
   initialInput: unknown;
+  output?: unknown;
   state: Record<string, unknown>;
   cursor: Cursor;
 }

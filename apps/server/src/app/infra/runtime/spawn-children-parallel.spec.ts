@@ -22,6 +22,8 @@ import {
   transactionStoreOf,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
 import type { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { PendingCheckpointSink } from './pending-checkpoint.sink.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
@@ -88,6 +90,7 @@ interface Harness {
   transactions: OrgTransactionStore;
   lifecycle: SqliteRunLifecycleStore;
   events: SqliteRunEventStore;
+  checkpoints: PendingCheckpointStore;
 }
 
 function layoutOf(home: string): HostFsLayoutPort {
@@ -132,19 +135,22 @@ function setup(options: { hostChild?: boolean } = {}): Harness {
     .run();
   const session = sessionOfOrg(handle, ORG_ID);
   const transactions = transactionStoreOf(session);
+  const checkpoints = new PendingCheckpointStore(ORG_ID);
   const events = new SqliteRunEventStore({
     session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions,
+    checkpoints,
   });
   const lifecycle = new SqliteRunLifecycleStore({
     session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions,
+    checkpoints,
     appendWithinTx: (tx, runId, threadId, pending) =>
       events.appendWithinTx(tx, runId, threadId, pending),
   });
-  return { home, layout, handle, transactions, lifecycle, events };
+  return { home, layout, handle, transactions, lifecycle, events, checkpoints };
 }
 
 interface ExecuteOptions {
@@ -185,7 +191,7 @@ async function executeParent(
       THREAD_ID,
       PARENT_RUN,
       { kysely: harness.handle.kysely, kyselyReader: harness.handle.kyselyReader },
-      harness.transactions,
+      new PendingCheckpointSink(harness.checkpoints),
     ),
     agent: parentOf(spawns, options.agentId),
     paths: { cwd: tmpdir() },

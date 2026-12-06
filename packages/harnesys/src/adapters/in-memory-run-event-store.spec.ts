@@ -2,17 +2,25 @@ import { describe, expect, test } from 'bun:test';
 import type { SessionEvent } from '../ports/session.ts';
 import { InMemoryRunEventStore } from './in-memory-run-event-store.ts';
 
+function answer(text: string): SessionEvent {
+  return {
+    type: 'model.usage',
+    usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+    text,
+  } as SessionEvent;
+}
+
 describe('InMemoryRunEventStore.truncateThreadFrom', () => {
   test('removes cutoff user event and every later thread event', async () => {
     const store = new InMemoryRunEventStore();
     store.appendLocked('run-1', [
       { type: 'user', text: 'first' },
-      { type: 'text-delta', text: 'answer one' },
+      answer('answer one'),
       { type: 'run.completed', text: 'done' },
     ]);
     store.appendLocked('run-2', [
       { type: 'user', text: 'second' },
-      { type: 'text-delta', text: 'answer two' },
+      answer('answer two'),
       { type: 'run.failed', message: 'boom' },
     ]);
     const result = await store.truncateThreadFrom('', 4);
@@ -20,7 +28,7 @@ describe('InMemoryRunEventStore.truncateThreadFrom', () => {
     expect(result.removedEvents).toBe(3);
     expect(result.remainingUserCount).toBe(1);
     const tail = await store.tail('run-1', 0);
-    expect(tail.map((event) => event.type)).toEqual(['user', 'text-delta', 'run.completed']);
+    expect(tail.map((event) => event.type)).toEqual(['user', 'model.usage', 'run.completed']);
     expect(await store.tail('run-2', 0)).toHaveLength(0);
   });
 
@@ -38,7 +46,7 @@ describe('InMemoryRunEventStore append sink', () => {
       batches.push({ threadId, runId, events });
     });
     store.appendLocked('run-1', [{ type: 'user', text: 'first' }], 'thread-1');
-    store.appendLocked('run-1', [{ type: 'text-delta', text: 'second' }], 'thread-1');
+    store.appendLocked('run-1', [answer('second')], 'thread-1');
 
     expect(batches).toHaveLength(2);
     expect(batches[0]?.threadId).toBe('thread-1');

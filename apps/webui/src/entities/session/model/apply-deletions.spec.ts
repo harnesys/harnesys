@@ -7,6 +7,19 @@ function userEvent(threadSeq: number, clientEventId: string): SessionEvent {
   return { type: 'user', text: 'START', clientEventId, threadSeq };
 }
 
+function liveDelta(runId: string, text: string): SessionEvent {
+  return { type: 'reasoning-delta', text, id: `delta-${text}`, runId };
+}
+
+function usageEvent(threadSeq: number, runId: string): SessionEvent {
+  return {
+    type: 'model.usage',
+    usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+    runId,
+    threadSeq,
+  } as SessionEvent;
+}
+
 const WINDOW: ThreadHistoryWindow = {
   minThreadSeq: 4,
   maxThreadSeq: 9,
@@ -59,6 +72,40 @@ describe('dropDeletedEvents', () => {
     const next = dropDeletedEvents(state, 't1', [{ from: 7, to: 7 }]);
     expect(next.events.t1?.map((event) => event.threadSeq)).toEqual([4, 9]);
     expect(next.history.t1?.windowVersion).toBe(WINDOW.windowVersion + 1);
+  });
+
+  test('an open-ended truncation drops live-only events after the target', () => {
+    const state = stateWith([
+      userEvent(3, 'prev'),
+      userEvent(4, 'a'),
+      liveDelta('r-old', 'old answer'),
+      usageEvent(5, 'r-old'),
+    ]);
+    const next = dropDeletedEvents(state, 't1', [{ from: 4, to: 0 }]);
+    expect(next.events.t1?.map((event) => event.threadSeq)).toEqual([3]);
+    expect(next.events.t1?.some((event) => event.type === 'reasoning-delta')).toBe(false);
+  });
+
+  test('a closed deletion never drops trailing live-only events', () => {
+    const state = stateWith([
+      userEvent(3, 'prev'),
+      userEvent(4, 'a'),
+      liveDelta('r-old', 'next answer'),
+      usageEvent(5, 'r-old'),
+    ]);
+    const next = dropDeletedEvents(state, 't1', [{ from: 4, to: 5 }]);
+    expect(next.events.t1?.map((event) => event.threadSeq)).toEqual([3, undefined]);
+  });
+
+  test('a closed middle removal keeps live-only events of a later run', () => {
+    const state = stateWith([
+      userEvent(4, 'a'),
+      { type: 'error', code: 'failed', message: 'boom', threadSeq: 5 } as SessionEvent,
+      liveDelta('r-new', 'new answer'),
+      usageEvent(7, 'r-new'),
+    ]);
+    const next = dropDeletedEvents(state, 't1', [{ from: 5, to: 5 }]);
+    expect(next.events.t1?.map((event) => event.threadSeq)).toEqual([4, undefined, 7]);
   });
 
   test('a range entirely below the loaded window drops nothing', () => {

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionEvent } from 'harnesys';
+import { immediateCheckpointSinkOf } from '../../runtime/immediate-checkpoint.sink.ts';
 import { RuntimeStateStore } from '../../runtime/runtime-state.adapter.ts';
 import { directTransactions } from '../transaction/org-transaction.fixture.ts';
 import { type ChatRuntimeHarness, openChatRuntime } from './postgres-chat-runtime.fixture.ts';
@@ -224,7 +225,7 @@ describePostgres('Postgres chat runtime end to end', () => {
         kysely: (await provider.openOrg(harness.orgId)).kysely,
         kyselyReader: (await provider.openOrg(harness.orgId)).kyselyReader,
       },
-      directTransactions(),
+      immediateCheckpointSinkOf(harness.orgId, directTransactions()),
     );
     await state.commit(
       {

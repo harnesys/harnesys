@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { PendingSessionEvent, RunCreateInput, SessionEvent } from 'harnesys';
 import {
   CREATE_RUN_EVENTS_SQL,
+  CREATE_RUN_SNAPSHOTS_SQL,
   CREATE_RUNS_SQL,
   CREATE_THREADS_SQL,
 } from '../org-sqlite/org-sql.ts';
@@ -16,6 +17,7 @@ import {
   sessionProvider,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
@@ -38,6 +40,7 @@ interface Harness {
   transactions: OrgTransactionStore;
   lifecycle: SqliteRunLifecycleStore;
   events: SqliteRunEventStore;
+  checkpoints: PendingCheckpointStore;
   otherLifecycle: SqliteRunLifecycleStore;
   otherEvents: SqliteRunEventStore;
   probes: Probe[];
@@ -59,6 +62,7 @@ function harnessOf(): Harness {
   sqlite.exec(CREATE_THREADS_SQL);
   sqlite.exec(CREATE_RUNS_SQL);
   sqlite.exec(CREATE_RUN_EVENTS_SQL);
+  sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
   insertThread(sqlite, THREAD_ID, ORG_ID);
   insertThread(sqlite, OTHER_THREAD_ID, OTHER_ORG_ID);
   const kysely = createBunSqliteKysely<OrgDB>(sqlite);
@@ -80,23 +84,42 @@ function harnessOf(): Harness {
     new RecordingLogger(),
   );
   const probes: Probe[] = [];
+  const checkpoints = new PendingCheckpointStore(ORG_ID);
   const events = new SqliteRunEventStore({
     session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions,
+    checkpoints,
   });
-  const lifecycle = lifecycleOf(transactions, session, ORG_ID, events, probes);
+  const lifecycle = lifecycleOf({
+    transactions,
+    session,
+    orgId: ORG_ID,
+    events,
+    checkpoints,
+    probes,
+  });
+  const otherCheckpoints = new PendingCheckpointStore(OTHER_ORG_ID);
   const otherEvents = new SqliteRunEventStore({
     session: runStoreSessionOf(session),
     orgId: OTHER_ORG_ID,
     transactions,
+    checkpoints: otherCheckpoints,
   });
-  const otherLifecycle = lifecycleOf(transactions, session, OTHER_ORG_ID, otherEvents, probes);
+  const otherLifecycle = lifecycleOf({
+    transactions,
+    session,
+    orgId: OTHER_ORG_ID,
+    events: otherEvents,
+    checkpoints: otherCheckpoints,
+    probes,
+  });
   const harness: Harness = {
     sqlite,
     transactions,
     lifecycle,
     events,
+    checkpoints,
     otherLifecycle,
     otherEvents,
     probes,
@@ -105,25 +128,29 @@ function harnessOf(): Harness {
   return harness;
 }
 
-function lifecycleOf(
-  transactions: OrgTransactionStore,
-  session: SqliteOrgSession,
-  orgId: string,
-  events: SqliteRunEventStore,
-  probes: Probe[],
-): SqliteRunLifecycleStore {
+interface LifecycleDeps {
+  transactions: OrgTransactionStore;
+  session: SqliteOrgSession;
+  orgId: string;
+  events: SqliteRunEventStore;
+  checkpoints: PendingCheckpointStore;
+  probes: Probe[];
+}
+
+function lifecycleOf(deps: LifecycleDeps): SqliteRunLifecycleStore {
   return new SqliteRunLifecycleStore({
-    session: runStoreSessionOf(session),
-    orgId,
-    transactions,
+    session: runStoreSessionOf(deps.session),
+    orgId: deps.orgId,
+    transactions: deps.transactions,
+    checkpoints: deps.checkpoints,
     appendWithinTx: (executor, runId, threadId, pending) =>
-      events.appendWithinTx(executor, runId, threadId, pending),
+      deps.events.appendWithinTx(executor, runId, threadId, pending),
     onAppend: (threadId, runId, stored) => {
-      probes.push({
+      deps.probes.push({
         threadId,
         runId,
         events: stored,
-        inTransaction: session.sqlite.inTransaction,
+        inTransaction: deps.session.sqlite.inTransaction,
       });
     },
   });
@@ -147,6 +174,21 @@ function countOf(sqlite: Database, table: string, runId: string): number {
     .prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE run_id = ?`)
     .get(runId) as { count: number };
   return row.count;
+}
+
+function locatorRow(
+  sqlite: Database,
+  runId: string,
+): { startThreadSeq: number; endThreadSeq: number | null; rootRunId: string | null } | undefined {
+  return sqlite
+    .prepare(
+      `SELECT start_thread_seq AS startThreadSeq, end_thread_seq AS endThreadSeq,
+              root_run_id AS rootRunId
+       FROM runs WHERE run_id = ?`,
+    )
+    .get(runId) as
+    | { startThreadSeq: number; endThreadSeq: number | null; rootRunId: string | null }
+    | undefined;
 }
 
 function threadState(sqlite: Database, threadId: string): { seq: number; conversations: number } {
@@ -176,6 +218,12 @@ describe('Kysely run write path', () => {
     });
     expect(transitioned).toMatchObject({ status: 'running', lastSeq: 3, leaseEpoch: 1 });
 
+    expect(locatorRow(harness.sqlite, 'run-1')).toEqual({
+      startThreadSeq: 1,
+      endThreadSeq: null,
+      rootRunId: 'run-1',
+    });
+
     const stored = await harness.events.listByRun('run-1');
     expect(stored.map((event) => event.seq)).toEqual([1, 2, 3]);
     expect(stored.map((event) => event.threadSeq)).toEqual([1, 2, 3]);
@@ -197,6 +245,33 @@ describe('Kysely run write path', () => {
     expect(await harness.otherLifecycle.get('run-1')).toBeNull();
     expect(await harness.otherEvents.listByRun('run-1')).toEqual([]);
     expect(await harness.otherEvents.hasRun('run-1')).toBe(false);
+  });
+
+  test('writes create, journal start, terminal end, and spawned root locators', async () => {
+    const harness = harnessOf();
+    await harness.lifecycle.create(runOf('run-parent'));
+    await harness.lifecycle.transition('run-parent', 0, {
+      from: 'queued',
+      to: 'running',
+      events: [{ type: 'run.started', attempt: 1 }],
+    });
+    await harness.lifecycle.create({ ...runOf('run-child'), parentRunId: 'run-parent' }, [
+      { type: 'user', text: 'child' },
+    ]);
+    await harness.lifecycle.transition('run-parent', 1, {
+      from: 'running',
+      to: 'completed',
+      events: [{ type: 'run.completed' }],
+    });
+    expect(locatorRow(harness.sqlite, 'run-parent')).toEqual({
+      startThreadSeq: 1,
+      endThreadSeq: 3,
+      rootRunId: 'run-parent',
+    });
+    expect(locatorRow(harness.sqlite, 'run-child')).toMatchObject({
+      startThreadSeq: 2,
+      rootRunId: 'run-parent',
+    });
   });
 
   test('a rolled back create leaves no run, event, thread seq, or observer', async () => {

@@ -70,6 +70,9 @@ export function createOrgEventPublisher(deps: OrgEventPublisherDeps): OrgEventPu
     if (roots.length > 0) {
       deps.threadEvents?.emit(deps.orgId, { type: 'files-changed', threadId, roots });
     }
+    if (!events.some((event) => typeof event.seq === 'number')) {
+      return;
+    }
     threadWork = threadWork
       .then(async () => {
         const threadEvents = await observeThreadErrors(

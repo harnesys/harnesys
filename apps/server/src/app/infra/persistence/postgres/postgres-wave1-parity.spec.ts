@@ -46,6 +46,8 @@ const WAVE1_VERSIONS = [
   '0053_thread_issue_titles',
   '0054_thread_kinds',
   '0055_thread_origin',
+  '0056_run_thread_locators',
+  '0057_drop_delta_events',
 ] as const;
 
 const SQLITE_DDL = [

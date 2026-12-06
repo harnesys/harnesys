@@ -24,6 +24,9 @@ export const runsTable = sqliteTable(
     leaseExpiresAt: integer('lease_expires_at'),
     leaseEpoch: integer('lease_epoch').notNull().default(0),
     lastSeq: integer('last_seq').notNull().default(0),
+    startThreadSeq: integer('start_thread_seq').notNull().default(0),
+    endThreadSeq: integer('end_thread_seq'),
+    rootRunId: text('root_run_id'),
     startedByUserId: text('started_by_user_id'),
     via: text('via').notNull().default('direct'),
     onNodeId: text('on_node_id'),
@@ -38,6 +41,12 @@ export const runsTable = sqliteTable(
     waitFireIdx: index('runs_wait_fire_idx').on(table.orgId, table.status, table.waitFireAt),
     wakeKeyIdx: index('runs_wake_key_idx').on(table.orgId, table.status, table.wakeKey),
     threadIdx: index('runs_thread_idx').on(table.orgId, table.threadId),
+    threadStartSeqIdx: index('runs_thread_start_seq_idx').on(
+      table.orgId,
+      table.threadId,
+      table.startThreadSeq,
+    ),
+    rootRunIdx: index('runs_root_run_idx').on(table.orgId, table.rootRunId),
     parentIdx: index('runs_parent_idx').on(table.orgId, table.parentRunId, table.createdAt),
   }),
 );

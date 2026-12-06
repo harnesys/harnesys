@@ -48,4 +48,35 @@ describe('run terminal fold', () => {
     expect(runs[0]?.terminal).toBe('run.cancelled');
     expect(runs[0]?.error).toBeNull();
   });
+
+  test('late events of a closed run do not start a phantom run', () => {
+    const runs = splitRuns([
+      started('r1'),
+      { type: 'run.completed', runId: 'r1' } as SessionEvent,
+      { type: 'reasoning-delta', text: 'late thought', id: 'r-1', runId: 'r1' },
+      {
+        type: 'model.usage',
+        usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+        text: 'late answer',
+        runId: 'r1',
+      } as SessionEvent,
+    ]);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.terminal).toBe('run.completed');
+  });
+
+  test('a retried run reuses its run id without being blocked as a late event', () => {
+    const runs = splitRuns([
+      started('r1'),
+      { type: 'run.failed', runId: 'r1' } as SessionEvent,
+      { type: 'run.started', attempt: 1, runId: 'r1' },
+      { type: 'text-delta', text: 'second attempt', id: 'd-1', runId: 'r1' },
+      { type: 'run.completed', runId: 'r1' } as SessionEvent,
+    ]);
+    expect(runs).toHaveLength(2);
+    expect(runs[0]?.terminal).toBe('run.failed');
+    expect(runs[1]?.terminal).toBe('run.completed');
+    expect(runs[1]?.segments.some((segment) => segment.kind === 'text')).toBe(true);
+    expect(runs[0]?.key).not.toBe(runs[1]?.key);
+  });
 });

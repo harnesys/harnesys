@@ -22,11 +22,10 @@ export function parseFileDetail(
   }
   const pathStr =
     (input ? str(input, 'path') : undefined) ?? (obj ? str(obj, 'path') : undefined) ?? hint;
-  const numbered = parseNumberedLines(content);
   const totalLines = obj && typeof obj.totalLines === 'number' ? obj.totalLines : undefined;
   const truncated = obj && typeof obj.truncated === 'boolean' ? obj.truncated : undefined;
+  const numbered = parseNumberedLines(content);
   if (numbered) {
-    const rawClean = numbered.map((l) => l.text).join('\n');
     return {
       type: 'file',
       path: pathStr,
@@ -34,7 +33,7 @@ export function parseFileDetail(
       totalLines,
       truncated,
       lines: numbered,
-      rawContent: rawClean,
+      rawContent: numbered.map((line) => line.text).join('\n'),
     };
   }
   const lines = textToLines(content);

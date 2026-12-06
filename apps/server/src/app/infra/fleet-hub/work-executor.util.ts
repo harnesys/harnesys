@@ -144,8 +144,11 @@ export function startEventForwarder(input: {
     const fromSeq = cursor;
     const last = batch[batch.length - 1];
     cursor = typeof last?.seq === 'number' ? last.seq : cursor;
+    const persisted = batch.filter((event) => typeof event.seq === 'number');
     try {
-      input.persistEvents?.(batch);
+      if (persisted.length > 0) {
+        input.persistEvents?.(persisted);
+      }
       input.sendFrame(
         JSON.stringify({
           kind: 'RUN_EVENT',

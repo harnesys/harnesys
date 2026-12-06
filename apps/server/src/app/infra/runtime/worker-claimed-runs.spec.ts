@@ -14,6 +14,7 @@ import {
   sessionOfOrg,
   transactionStoreOf,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 
@@ -76,6 +77,7 @@ describe('worker claimed runs', () => {
       session,
       orgId: ORG_ID,
       transactions,
+      checkpoints: new PendingCheckpointStore(ORG_ID),
       appendWithinTx: (_tx, _runId, _threadId, _events): SessionEvent[] => [],
     });
     return { session, lifecycle, transactions };

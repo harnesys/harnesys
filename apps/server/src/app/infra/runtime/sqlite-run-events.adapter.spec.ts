@@ -14,6 +14,7 @@ import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 
@@ -66,6 +67,7 @@ function storeWithDbOf(): { store: SqliteRunEventStore; db: Database; orm: OrgSq
       session: runStoreSessionOf(session),
       orgId: 'org-1',
       transactions: transactionStoreOf(session),
+      checkpoints: new PendingCheckpointStore('org-1'),
     }),
     db: sqlite,
     orm,
@@ -128,7 +130,7 @@ describe('SqliteRunEventStore kysely reads', () => {
     { type: 'user', text: 'three' },
   ];
 
-  test('tail returns the events after fromSeq ordered by seq with joined agent fields', async () => {
+  test('tail returns the events after fromSeq ordered by seq with agent metadata', async () => {
     const { store } = storeWithDbOf();
     await store.appendForThread(THREAD_ID, RUN_ID, userEvents);
     const events = await store.tail(RUN_ID, 1);

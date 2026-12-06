@@ -12,6 +12,7 @@ import type { SqliteOrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.ts';
 import { transactionStoreOf } from '../persistence/sqlite/persistence-session.fixture.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
@@ -53,6 +54,7 @@ function storeOf(): SqliteRunEventStore {
     session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions: transactionStoreOf(session),
+    checkpoints: new PendingCheckpointStore(ORG_ID),
     prepare,
   });
 }

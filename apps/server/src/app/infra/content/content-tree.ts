@@ -32,6 +32,7 @@ export async function listTreeAt(
       root,
       out: entries,
       layers: await gitLayersForRoot(fs, root, relPath),
+      realDirs: [],
       includeIgnored: options?.includeIgnored === true,
       maxDepth: options?.depth,
     },
@@ -74,6 +75,7 @@ interface WalkContext {
   root: string;
   out: ContentEntry[];
   layers: GitIgnoreLayer[];
+  realDirs: string[];
   includeIgnored?: boolean;
   maxDepth?: number;
 }
@@ -84,11 +86,18 @@ async function walk(
   relDir: string,
   level: number,
 ): Promise<boolean> {
-  for (const entry of await ctx.fs.readdir(dir)) {
+  const real = await realDirOrNull(ctx.fs, dir);
+  if (real === null || ctx.realDirs.includes(real)) {
+    return false;
+  }
+  const entries = await ctx.fs.readdir(dir).catch(() => []);
+  for (const entry of entries) {
     if (ctx.out.length >= MAX_TREE_ENTRIES) {
       return true;
     }
-    if (await walkEntry(ctx, dir, entry.name, relDir, level)) {
+    if (
+      await walkEntry({ ...ctx, realDirs: [...ctx.realDirs, real] }, dir, entry.name, relDir, level)
+    ) {
       return true;
     }
   }
@@ -103,7 +112,7 @@ async function walkEntry(
   level: number,
 ): Promise<boolean> {
   const abs = join(dir, name);
-  const st = await ctx.fs.stat(abs);
+  const st = await ctx.fs.stat(abs).catch(() => null);
   return st !== null && (await walkStatEntry({ ...ctx, dir: abs, name }, st, relDir, level));
 }
 
@@ -167,6 +176,7 @@ async function walkStatEntry(
       root: ctx.root,
       out: ctx.out,
       layers: nested ? [...ctx.layers, nested] : ctx.layers,
+      realDirs: ctx.realDirs,
     },
     abs,
     path,
@@ -176,4 +186,12 @@ async function walkStatEntry(
 
 function mtimeIso(st: ContentFsStat): string {
   return new Date(st.mtimeMs).toISOString();
+}
+
+async function realDirOrNull(fs: ContentFs, dir: string): Promise<string | null> {
+  try {
+    return await fs.realpath(dir);
+  } catch {
+    return null;
+  }
 }

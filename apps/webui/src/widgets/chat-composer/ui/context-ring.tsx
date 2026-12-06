@@ -1,3 +1,4 @@
+import type { CompactionMarks } from '@/entities/agent';
 import { contextUsedRatio, type MessageUsage, type UsageRollup } from '@/entities/session';
 import { cn } from '@/shared/lib/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu';
@@ -10,6 +11,7 @@ interface ContextRingProps {
   thread: UsageRollup | null;
   subagents?: UsageRollup | null;
   stats?: ModelToolStats | null;
+  compaction?: CompactionMarks | null;
   window?: number;
   disabled?: boolean;
 }
@@ -19,6 +21,7 @@ export function ContextRing({
   thread,
   subagents,
   stats,
+  compaction,
   window = 0,
   disabled,
 }: ContextRingProps) {
@@ -98,6 +101,7 @@ export function ContextRing({
           thread={thread}
           subagents={subagents}
           stats={stats}
+          compaction={compaction}
           window={window}
         />
       </DropdownMenuContent>

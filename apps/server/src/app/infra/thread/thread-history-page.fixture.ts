@@ -1,4 +1,5 @@
 import type { ThreadInsert } from '../../domain/thread/thread.ts';
+import { applyRunThreadLocatorsMigration } from '../org-sqlite/org-migrations.run-locators.ts';
 import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { runEventsTable, threadLogDeletionsTable } from '../org-sqlite/schema/index.ts';
 import { ThreadHistoryPageAdapter } from './thread-history-page.adapter.ts';
@@ -30,6 +31,9 @@ export function createThreadHistoryHarness(home: string): ThreadHistoryHarness {
   const repo = createThreadRepoHarness(home);
   const adapter = new ThreadHistoryPageAdapter(repo.provider);
   const db = () => openOrgSqlite(repo.layout, ORG_1).db;
+  const refreshLocators = (): void => {
+    applyRunThreadLocatorsMigration(openOrgSqlite(repo.layout, ORG_1).sqlite);
+  };
   const insertEvent = (
     orgId: string,
     threadId: string,
@@ -70,11 +74,13 @@ export function createThreadHistoryHarness(home: string): ThreadHistoryHarness {
           ...(parentRunId ? { parentRunId } : {}),
         });
       }
+      refreshLocators();
     },
     seedRunEvents: (threadId, runId, events, orgId = ORG_1) => {
       for (const [threadSeq, type, metadata] of events) {
         insertEvent(orgId, threadId, threadSeq, type, { metadata, runId });
       }
+      refreshLocators();
     },
     seedLooseEvents: (threadId, events, orgId = ORG_1) => {
       for (const [threadSeq, type, metadata] of events) {
@@ -104,9 +110,12 @@ export function createThreadHistoryHarness(home: string): ThreadHistoryHarness {
            INSERT INTO run_events (
              org_id, thread_id, thread_seq, run_id, seq, type, timestamp, metadata, conversational
            )
-           SELECT ?, ?, x, ?, x, 'text-delta', ?, '{"text":"x"}', 0 FROM n`,
+           SELECT ?, ?, x, ?, x, 'model.usage', ?,
+             '{"usage":{"model":"m","promptTokens":1,"generatedTokens":1},"text":"x"}', 0
+           FROM n`,
         )
         .run(count, orgId, threadId, runId, EVENT_TIMESTAMP);
+      refreshLocators();
     },
     dispose: () => {
       repo.dispose();

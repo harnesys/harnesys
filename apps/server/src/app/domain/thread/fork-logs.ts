@@ -47,6 +47,25 @@ export function cutParentEvents(events: SessionEvent[], forkAt: string): Session
   return [];
 }
 
+function userSeedOf(event: Extract<SessionEvent, { type: 'user' }>): SeedMessage {
+  const message: SeedMessage = { role: 'user', content: event.text };
+  if (event.attachments) {
+    message.attachments = event.attachments;
+  }
+  if (event.origin) {
+    message.origin = event.origin;
+  }
+  stampMessageSource(message, sourceOfEvent(event));
+  return message;
+}
+
+function usageTextOf(event: SessionEvent): string | null {
+  if (event.type !== 'model.usage' || event.origin === 'memory') {
+    return null;
+  }
+  return typeof event.text === 'string' && event.text ? event.text : null;
+}
+
 export function seedMessagesFromEvents(events: SessionEvent[]): SeedMessage[] {
   const messages: SeedMessage[] = [];
   let run: { runId: string; text: string; src: MessageSource } | null = null;
@@ -61,27 +80,20 @@ export function seedMessagesFromEvents(events: SessionEvent[]): SeedMessage[] {
   for (const event of events) {
     if (event.type === 'user') {
       flushRun();
-      const message: SeedMessage = { role: 'user', content: event.text };
-      if (event.attachments) {
-        message.attachments = event.attachments;
-      }
-      if (event.origin) {
-        message.origin = event.origin;
-      }
-      stampMessageSource(message, sourceOfEvent(event));
-      messages.push(message);
+      messages.push(userSeedOf(event));
       continue;
     }
-    if (event.type !== 'text-delta') {
+    const text = usageTextOf(event);
+    if (text === null) {
       continue;
     }
     const runId = event.runId ?? '';
     if (!run || run.runId !== runId) {
       flushRun();
-      run = { runId, text: event.text, src: sourceOfEvent(event) };
+      run = { runId, text, src: sourceOfEvent(event) };
       continue;
     }
-    run.text += event.text;
+    run.text += text;
   }
   flushRun();
   return messages;

@@ -111,6 +111,23 @@ describe('run event feed subscribe', () => {
     bus.publish('t1', 'r1', [ev2]);
     expect((await it.next()).value).toEqual(ev2);
   });
+  test('delivers seq-less live events between replayed and newer sequenced events', async () => {
+    const bus = createRunEventBus();
+    const replayed = { ...retryEvent(1), seq: 3 } as SessionEvent;
+    const feed = createRunEventFeed({ ...makeDeps(() => null, [replayed]), bus });
+    const it = feed.subscribe('r1', 0)[Symbol.asyncIterator]();
+    expect((await it.next()).value).toEqual(replayed);
+    const live = { type: 'text-delta', text: 'partial', runId: 'r1' } as SessionEvent;
+    bus.publish('t1', 'r1', [live]);
+    expect((await it.next()).value).toEqual(live);
+    const next = { ...retryEvent(1), attempt: 4, seq: 4 } as SessionEvent;
+    bus.publish('t1', 'r1', [next]);
+    expect((await it.next()).value).toEqual(next);
+    bus.publish('t1', 'r1', [replayed]);
+    bus.publish('t1', 'r1', [live]);
+    expect((await it.next()).value).toBe(live);
+    await it.return?.(undefined);
+  });
   test('forwards threadId and runId to the publish listener', () => {
     const seen: Array<{ threadId: string; runId: string; count: number }> = [];
     const bus = createRunEventBus({

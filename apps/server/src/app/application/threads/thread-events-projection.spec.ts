@@ -72,18 +72,20 @@ describe('projectThreadEvents', () => {
     expect(trimmed.outputTruncated).toBe(true);
   });
 
-  test('drops duplicated payload from model usage events', () => {
+  test('keeps assistant text and reasoning and drops redundant payload from model usage events', () => {
     const usage = {
       type: 'model.usage',
       usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
-      text: 'duplicate',
+      text: 'final answer',
+      reasoning: 'thinking',
       toolCalls: [{ id: 'c1', name: 'shell' }],
       runId: 'run-1',
       seq: 1,
       threadSeq: 1,
     } as SessionEvent;
     const [event] = projectThreadEvents([usage]) as Array<Record<string, unknown>>;
-    expect(event?.text).toBeUndefined();
+    expect(event?.text).toBe('final answer');
+    expect(event?.reasoning).toBe('thinking');
     expect(event?.toolCalls).toBeUndefined();
     expect(event?.usage).toBeDefined();
   });

@@ -711,7 +711,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     entryPending = true;
   }
   const interruptSource = loaded?.cursor?.interrupt?.source;
-  let output: unknown = opts.startNodeId === undefined ? null : (opts.outputHint ?? null);
+  let output: unknown =
+    opts.startNodeId === undefined ? (loaded?.output ?? null) : (opts.outputHint ?? null);
   const hooks = resolveHookCtx(opts.hooks, {
     sessionId: opts.state.sessionId,
     runId,
@@ -750,6 +751,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     orderJson,
     input,
     state: st,
+    output,
     cur,
     steps,
     tokens,

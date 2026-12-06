@@ -20,6 +20,7 @@ export interface SnapCtx {
   orderJson: string;
   input: unknown;
   state: Record<string, unknown>;
+  output?: unknown;
   cur: string;
   steps: number;
   tokens: number;
@@ -41,6 +42,7 @@ export function mkSnap(ctx: SnapCtx, status: string): Snapshot {
     status,
     runtimeVersion: RUNTIME_VERSION,
     initialInput: ctx.input,
+    output: ctx.output,
     state: ctx.state,
     cursor: {
       nodes: {

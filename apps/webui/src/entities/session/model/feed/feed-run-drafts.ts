@@ -13,6 +13,7 @@ import type {
 
 export type ReasoningEvent = SessionEvent & { type: 'reasoning-delta' };
 export type TextDeltaEvent = SessionEvent & { type: 'text-delta' };
+export type UsageEvent = SessionEvent & { type: 'model.usage' };
 export type CompactionAnchorEvent = SessionEvent & { type: 'compaction' };
 export type CompactionProgressEvent = SessionEvent & { type: 'compaction.progress' };
 export type AskEvent = ToolAskEvent;
@@ -80,5 +81,29 @@ export interface RunDraft {
   segmentOrdinal: number;
   pairs: Map<string, PairDraft>;
   hasInFlight: boolean;
+  liveReasoningText: string;
+  liveReasoningTail: ChunkDraft | null;
+  lastUsageReasoningText: string | null;
   published: FeedRun | null;
+}
+
+export function pushSegment(run: RunDraft, data: FeedSegment): void {
+  data.key = `s${run.segmentOrdinal}`;
+  run.segmentOrdinal += 1;
+  run.segments.push({
+    kind: data.kind,
+    key: data.key,
+    data,
+    items: [],
+    reasoningBuffer: [],
+    toolsBuffer: [],
+    groupChunks: [],
+    askByCall: new Map(),
+    askItemByCall: new Map(),
+    chunkOrdinal: 0,
+    itemOrdinal: 0,
+    eventCount: 1,
+    dirty: true,
+    published: null,
+  });
 }

@@ -395,6 +395,10 @@ export {
   resolveHookBindings,
 } from './src/domain/hook-gate.ts';
 export type { JsonSchema } from './src/domain/json-schema.ts';
+export {
+  isLiveOnlySessionEvent,
+  LIVE_ONLY_SESSION_EVENT_TYPES,
+} from './src/domain/live-only-session-events.ts';
 export type {
   ManagerPulse,
   ManagerPulseAgent,
@@ -482,6 +486,12 @@ export type {
   ProcessJobStatus,
   ProcessJobTarget,
 } from './src/domain/process-job.ts';
+export {
+  isDurableBoundaryCommit,
+  isTerminalSnapshotStatus,
+  RUN_TERMINAL_STATUSES,
+  TERMINAL_SNAPSHOT_STATUSES,
+} from './src/domain/run-boundary.ts';
 export type {
   Command,
   RunCancelled,

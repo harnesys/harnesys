@@ -20,6 +20,7 @@ import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
+import { immediateCheckpointSinkOf } from './immediate-checkpoint.sink.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
 
@@ -283,7 +284,13 @@ export function buildStack(): Stack {
     events,
     lifecycle,
     stateFactory: (threadId, runId) =>
-      new RuntimeStateStore('org-1', threadId, runId, stateSession, stateTransactions),
+      new RuntimeStateStore(
+        'org-1',
+        threadId,
+        runId,
+        stateSession,
+        immediateCheckpointSinkOf('org-1', stateTransactions),
+      ),
   });
   const claimer = createRunClaimer({
     lifecycle,

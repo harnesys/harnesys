@@ -71,18 +71,7 @@ export function cacheMissTokens(input: CacheSplitInput): number {
 export function textOutputTokens(input: OutputSplitInput): number {
   return Math.max(0, input.generatedTokens - (input.reasoningTokens ?? 0));
 }
-export function formatTokenCount(value: number): string {
-  if (value >= 1000000) {
-    return `${(value / 1000000).toFixed(value % 1000000 === 0 ? 0 : 2)}M`;
-  }
-  if (value >= 10000) {
-    return `${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}K`;
-  }
-  if (value >= 1000) {
-    return `${(value / 1000).toFixed(2)}K`;
-  }
-  return String(value);
-}
+export { formatTokenCount } from '@/shared/lib/format-tokens';
 export function inferenceSpeedTps(generatedTokens: number, durationMs: number): number | null {
   if (generatedTokens <= 0 || durationMs <= 0) {
     return null;

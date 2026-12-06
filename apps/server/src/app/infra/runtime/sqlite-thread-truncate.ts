@@ -2,6 +2,7 @@ import { codedRunError, type SessionEvent, type TruncateThreadResult } from 'har
 import type { Kysely, Transaction } from 'kysely';
 import { bumpThreadConversationCount } from '../org-sqlite/thread-conversation-count.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { refreshThreadRunLocators } from './run-thread-locators.ts';
 
 type ThreadWriteExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -103,6 +104,7 @@ export async function truncateThreadEvents(
     tail.map((row) => row.run_id).filter((runId): runId is string => runId !== null),
   );
   const removedRunIds = await deleteEmptiedRuns(executor, orgId, tailRunIds);
+  await refreshThreadRunLocators(executor, orgId, threadId);
   await clearThreadLastErrorForRuns(executor, orgId, threadId, tailRunIds);
   const remainingUserCount = (
     await executor
@@ -148,6 +150,7 @@ export async function removeThreadEventRow(
   }
   const runIds = target.run_id === null ? new Set<string>() : new Set([target.run_id]);
   const deleted = (await deleteEmptiedRuns(executor, orgId, runIds)).length > 0;
+  await refreshThreadRunLocators(executor, orgId, threadId);
   if (target.type === 'run.failed' || target.type === 'error') {
     await clearThreadLastErrorForRuns(executor, orgId, threadId, runIds);
   }
@@ -197,6 +200,7 @@ export async function removeThreadEventRange(
     rows.map((row) => row.run_id).filter((runId): runId is string => runId !== null),
   );
   const removedRunIds = await deleteEmptiedRuns(executor, orgId, runIds);
+  await refreshThreadRunLocators(executor, orgId, threadId);
   await clearThreadLastErrorForRuns(executor, orgId, threadId, runIds);
   await executor
     .insertInto('thread_log_deletions')

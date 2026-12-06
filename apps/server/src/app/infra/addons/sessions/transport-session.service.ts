@@ -19,7 +19,7 @@ import {
   TransportAskRegistry,
 } from '../families/transport/transport-ask.registry.ts';
 import { TransportSessionAsk } from './transport-session.ask.ts';
-import { applyDelta } from './transport-session.draft.ts';
+import { type DraftAccumulator, emptyDraft } from './transport-session.draft.ts';
 import { bindingOf, TransportSessionDrafts } from './transport-session.drafts.ts';
 import {
   ERROR_SUFFIX,
@@ -30,6 +30,28 @@ import {
 } from './transport-session.terminal.ts';
 
 const USER_RELAY_TIMEOUT_MS = 30_000;
+
+function applyUsageEvent(draft: DraftAccumulator, event: SessionEvent): DraftAccumulator {
+  if (event.type !== 'model.usage' || event.origin === 'memory') {
+    return draft;
+  }
+  const text = event.text ?? '';
+  if (text === '') {
+    return draft;
+  }
+  let merged = text;
+  if (draft.text !== '') {
+    if (draft.text.endsWith(text)) {
+      merged = draft.text;
+    } else if (!text.startsWith(draft.text)) {
+      merged = draft.text + text;
+    }
+  }
+  return {
+    text: merged,
+    lastSeq: typeof event.seq === 'number' && event.seq > draft.lastSeq ? event.seq : draft.lastSeq,
+  };
+}
 
 @Injectable()
 export class TransportSessionService {
@@ -192,17 +214,14 @@ export class TransportSessionService {
     try {
       const store = await this.executor.events(orgId);
       const tail = await store.tail(runId, 0);
-      let text = '';
-      let lastSeq = 0;
+      let draft = emptyDraft();
       for (const event of tail) {
-        if (event.type === 'text-delta' && event.text !== '') {
-          text += event.text;
-        }
-        if (typeof event.seq === 'number' && event.seq > lastSeq) {
-          lastSeq = event.seq;
+        draft = applyUsageEvent(draft, event);
+        if (typeof event.seq === 'number' && event.seq > draft.lastSeq) {
+          draft.lastSeq = event.seq;
         }
       }
-      return text === '' ? null : { text, lastSeq };
+      return draft.text === '' ? null : draft;
     } catch (error) {
       this.logger.warn(
         { orgId, runId, error: error instanceof Error ? error.message : String(error) },
@@ -316,9 +335,7 @@ export class TransportSessionService {
     }
     let draft = { text: row.draft, lastSeq: row.lastSeq };
     for (const event of tail) {
-      if (event.type === 'text-delta') {
-        draft = applyDelta(draft, { text: event.text, seq: event.seq });
-      }
+      draft = applyUsageEvent(draft, event);
     }
     const session = await this.drafts.ensure(row.orgId, bindingOf(row), row.runId);
     session.row.draft = draft.text;

@@ -1,6 +1,6 @@
 import { type Kysely, sql, type Transaction } from 'kysely';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import type { RunEventAgentRow } from '../runtime/run-event-rows.ts';
+import type { RunEventRow } from '../runtime/run-event-rows.ts';
 import { runEventRowsQuery } from '../runtime/run-event-rows.ts';
 
 const SELF_SPAWN_TYPES = ['agent.spawned', 'agent.completed', 'agent.failed'];
@@ -20,22 +20,16 @@ export async function rootsBeforeOf(
   limit: number,
 ): Promise<HistoryRoot[]> {
   const result = await sql<HistoryRoot>`
-    WITH starts AS (
-      SELECT run_id, MIN(thread_seq) AS start_seq FROM run_events
-      WHERE org_id = ${orgId}
-        AND thread_id = ${threadId}
-        AND ${beforeThreadSeq === null ? sql`TRUE` : sql`thread_seq < ${beforeThreadSeq}`}
-      GROUP BY run_id
-    )
-    SELECT s.run_id AS run_id, s.start_seq AS start_seq
-    FROM starts s
-    JOIN runs r ON r.run_id = s.run_id
+    SELECT r.run_id AS run_id, r.start_thread_seq AS start_seq
+    FROM runs r
     WHERE r.org_id = ${orgId}
       AND r.thread_id = ${threadId}
+      AND r.start_thread_seq > 0
+      AND ${beforeThreadSeq === null ? sql`TRUE` : sql`r.start_thread_seq < ${beforeThreadSeq}`}
       AND (r.parent_run_id IS NULL
            OR NOT EXISTS (
              SELECT 1 FROM runs p WHERE p.run_id = r.parent_run_id AND p.org_id = ${orgId}))
-    ORDER BY s.start_seq DESC
+    ORDER BY r.start_thread_seq DESC
     LIMIT ${limit + 1}
   `.execute(executor);
   return result.rows;
@@ -48,13 +42,13 @@ export async function rootStartSeqOf(
   runId: string,
 ): Promise<number | null> {
   const row = await executor
-    .selectFrom('run_events')
-    .select(sql<number | null>`MIN(thread_seq)`.as('value'))
+    .selectFrom('runs')
+    .select('start_thread_seq')
     .where('org_id', '=', orgId)
     .where('thread_id', '=', threadId)
     .where('run_id', '=', runId)
     .executeTakeFirst();
-  return row?.value ?? null;
+  return row === undefined || row.start_thread_seq === 0 ? null : row.start_thread_seq;
 }
 
 export async function runIdAtOrAfterOf(
@@ -96,18 +90,31 @@ export async function rootRunIdOf(
   threadId: string,
   runId: string,
 ): Promise<string | undefined> {
-  const result = await sql<{ run_id: string }>`
-    WITH RECURSIVE chain(run_id, parent_run_id, depth) AS (
-      SELECT run_id, parent_run_id, 0 FROM runs
-      WHERE org_id = ${orgId} AND run_id = ${runId} AND thread_id = ${threadId}
-      UNION ALL
-      SELECT r.run_id, r.parent_run_id, c.depth + 1
-      FROM runs r JOIN chain c ON r.run_id = c.parent_run_id
-      WHERE r.org_id = ${orgId}
-    )
-    SELECT run_id FROM chain ORDER BY depth DESC LIMIT 1
-  `.execute(executor);
-  return result.rows[0]?.run_id;
+  const row = await executor
+    .selectFrom('runs')
+    .select('root_run_id')
+    .where('org_id', '=', orgId)
+    .where('thread_id', '=', threadId)
+    .where('run_id', '=', runId)
+    .executeTakeFirst();
+  return row?.root_run_id ?? undefined;
+}
+
+export async function rootSubtreeRunIdsOf(
+  executor: OrgExecutor,
+  orgId: string,
+  rootIds: readonly string[],
+): Promise<string[]> {
+  if (rootIds.length === 0) {
+    return [];
+  }
+  const rows = await executor
+    .selectFrom('runs')
+    .select('run_id')
+    .where('org_id', '=', orgId)
+    .where('root_run_id', 'in', [...rootIds])
+    .execute();
+  return rows.map((row) => row.run_id);
 }
 
 export async function subtreeRunIdsOf(
@@ -139,20 +146,15 @@ export async function hiddenRunsBeforeOf(
   minThreadSeq: number,
 ): Promise<number> {
   const result = await sql<{ value: number }>`
-    WITH starts AS (
-      SELECT run_id, MIN(thread_seq) AS start_seq FROM run_events
-      WHERE org_id = ${orgId} AND thread_id = ${threadId}
-      GROUP BY run_id
-    )
     SELECT COUNT(*) AS value
     FROM runs r
-    JOIN starts s ON s.run_id = r.run_id
     WHERE r.org_id = ${orgId}
       AND r.thread_id = ${threadId}
+      AND r.start_thread_seq > 0
       AND (r.parent_run_id IS NULL
            OR NOT EXISTS (
              SELECT 1 FROM runs p WHERE p.run_id = r.parent_run_id AND p.org_id = ${orgId}))
-      AND s.start_seq < ${minThreadSeq}
+      AND r.start_thread_seq < ${minThreadSeq}
   `.execute(executor);
   return result.rows[0]?.value ?? 0;
 }
@@ -164,20 +166,15 @@ export async function hasRootStartAfterOf(
   maxThreadSeq: number,
 ): Promise<boolean> {
   const result = await sql<{ hit: number }>`
-    WITH starts AS (
-      SELECT run_id, MIN(thread_seq) AS start_seq FROM run_events
-      WHERE org_id = ${orgId} AND thread_id = ${threadId}
-      GROUP BY run_id
-    )
     SELECT 1 AS hit
     FROM runs r
-    JOIN starts s ON s.run_id = r.run_id
     WHERE r.org_id = ${orgId}
       AND r.thread_id = ${threadId}
+      AND r.start_thread_seq > 0
       AND (r.parent_run_id IS NULL
            OR NOT EXISTS (
              SELECT 1 FROM runs p WHERE p.run_id = r.parent_run_id AND p.org_id = ${orgId}))
-      AND s.start_seq > ${maxThreadSeq}
+      AND r.start_thread_seq > ${maxThreadSeq}
     LIMIT 1
   `.execute(executor);
   return result.rows.length > 0;
@@ -221,7 +218,7 @@ export async function parentSelfSpawnRowsOf(
   threadId: string,
   parentRunId: string,
   spawnId: string,
-): Promise<RunEventAgentRow[]> {
+): Promise<RunEventRow[]> {
   const rows = await runEventRowsQuery(executor)
     .where('run_events.org_id', '=', orgId)
     .where('run_events.thread_id', '=', threadId)

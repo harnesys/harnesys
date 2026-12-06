@@ -114,7 +114,12 @@ function titleSource(events: SessionEvent[], forkAt: string): string {
     }
   }
   const fromRun = events
-    .filter((event) => event.runId === forkAt && event.type === 'text-delta')
+    .filter(
+      (event) =>
+        event.runId === forkAt &&
+        (event.type === 'text-delta' ||
+          (event.type === 'model.usage' && event.origin !== 'memory')),
+    )
     .map((event) => ('text' in event ? event.text : ''))
     .join('');
   return fromRun;

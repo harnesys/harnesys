@@ -16,6 +16,9 @@ export interface RunsTable {
   lease_expires_at: number | null;
   lease_epoch: Generated<number>;
   last_seq: Generated<number>;
+  start_thread_seq: Generated<number>;
+  end_thread_seq: number | null;
+  root_run_id: string | null;
   started_by_user_id: string | null;
   via: Generated<string>;
   on_node_id: string | null;

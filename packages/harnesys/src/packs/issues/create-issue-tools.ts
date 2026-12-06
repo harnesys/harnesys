@@ -260,7 +260,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_list', {
       group: 'issues',
       description:
-        'List issues; filters: board, status, assignee actor or kind, label, priority, type. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50.',
+        'List issues; filters: board, status, assignee actor or kind, label, priority, type. Unknown boardId, statusKey or assigneeActorId return an error instead of an empty list. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50.',
       input: {
         type: 'object',
         properties: {

@@ -1,6 +1,6 @@
 import type { ProviderPublic, RequestPlan, SessionEvent } from '@harnesys/studio-shared';
 import type { MessageUsage } from '@/entities/session';
-import { findModel } from './model-input';
+import { modelLimits } from '@/shared/lib/model-limits';
 
 export function generationUsages(events: SessionEvent[]): MessageUsage[] {
   const out: MessageUsage[] = [];
@@ -59,14 +59,8 @@ export function modelContextWindow(
   providers: ProviderPublic[],
   fallback?: number,
 ): number {
-  const record = findModel(modelId, providers);
-  const window =
-    record?.contextWindow ??
-    record?.host?.context_length ??
-    record?.host?.top_provider?.context_length ??
-    record?.context_length ??
-    record?.top_provider?.context_length;
-  if (window && window > 0) {
+  const window = modelLimits(modelId, providers).contextWindow;
+  if (window) {
     return window;
   }
   return fallback && fallback > 0 ? fallback : 0;

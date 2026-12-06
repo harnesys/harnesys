@@ -140,6 +140,14 @@ export abstract class LocalExecutorPort {
     runId: string,
     fromSeq?: number,
   ): Promise<AsyncIterable<SessionEvent>>;
+  publishLive(
+    _orgId: string,
+    _threadId: string,
+    _runId: string,
+    _events: SessionEvent[],
+  ): Promise<void> {
+    return Promise.resolve();
+  }
   abstract tickWaitTimers(orgId: string): Promise<number>;
   abstract wakeRuns(orgId: string, wakeKey: string, agentId?: string): Promise<number>;
   abstract countWaitingTimers(orgId: string): Promise<number>;

@@ -1,17 +1,11 @@
-interface ReplaceRegion {
-  start: number;
-  end: number;
+import { type ReplaceRegion, whitespaceRegions } from './edit-whitespace.ts';
+
+export interface EditMatch {
+  next: string;
+  count: number;
 }
 
-interface WhitespaceMap {
-  text: string;
-  offsets: Array<number | undefined>;
-}
-
-interface MappedLine {
-  chars: string[];
-  offsets: Array<number | undefined>;
-}
+const CRLF = '\r\n';
 
 export function countOccurrences(haystack: string, needle: string): number {
   if (needle.length === 0) {
@@ -34,159 +28,228 @@ export function toLf(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 }
 
-export function notFoundError(previous: string, oldString: string, path: string): string {
-  const closest = closestLine(previous, oldString);
-  let hint = 're-read the file: the text may have changed or differ from your memory';
-  if (closest !== null) {
-    hint += `; the closest existing line is ${closest.line}: ${closest.text}`;
-  }
-  return `old_string not found in ${path}; ${hint}`;
+export function normalizeForMatch(value: string): string {
+  return value
+    .replace(/[‘’‚‛]/g, "'")
+    .replace(/[“”„‟]/g, '"')
+    .replace(/[‐‑‒–—―−]/g, '-')
+    .replace(/[\u00A0\u2002-\u200A\u202F\u205F\u3000]/g, ' ');
 }
 
-export function applyWhitespaceTolerantEdit(
-  previous: string,
+export function matchEdit(
+  source: string,
   oldString: string,
   newString: string,
   replaceAll: boolean,
-): { next: string; count: number } | null {
-  const haystack = buildWhitespaceMap(previous);
-  const needle = buildWhitespaceMap(oldString).text;
-  if (needle.length === 0) {
+): EditMatch | null {
+  if (oldString.length === 0) {
     return null;
   }
-  const multiLine = needle.includes('\n');
-  const regions: ReplaceRegion[] = [];
-  let from = 0;
-  while (from <= haystack.text.length) {
-    const index = haystack.text.indexOf(needle, from);
-    if (index === -1) {
-      break;
-    }
-    regions.push(toOriginalRegion(previous, haystack, index, needle.length, multiLine));
-    from = index + needle.length;
+  const view = source.replaceAll(CRLF, '\n');
+  const removed = [...source.matchAll(/\r\n/g)].map((match, index) => (match.index ?? 0) - index);
+  const fileEnding = lineEnding(source, '\n');
+  const search = oldString.replaceAll(CRLF, '\n');
+  const replacement = newString.replaceAll(CRLF, '\n');
+  const exact = findOccurrences(view, search);
+  const unicode =
+    exact.length > 0 ? [] : findOccurrences(normalizeForMatch(view), normalizeForMatch(search));
+  const line = exact.length > 0 || unicode.length > 0 ? [] : findLineOccurrences(view, search);
+  let regions = exact;
+  if (regions.length === 0 && unicode.length > 0) {
+    regions = unicode;
+  }
+  if (regions.length === 0 && line.length > 0) {
+    regions = line;
+  }
+  if (regions.length === 0) {
+    regions = whitespaceRegions(view, search);
   }
   if (regions.length === 0) {
     return null;
   }
   if (regions.length > 1 && !replaceAll) {
     throw new Error(
-      `old_string (ignoring indentation) matched ${regions.length} times; set replace_all or add surrounding lines`,
+      `old_string matched ${regions.length} times; set replace_all or narrow context`,
     );
   }
-  let next = previous;
-  for (const region of regions.reverse()) {
-    next = next.slice(0, region.start) + newString + next.slice(region.end);
+  const selected = replaceAll ? regions : regions.slice(0, 1);
+  let next = source;
+  for (const region of [...selected].reverse()) {
+    const start = region.start + countBefore(removed, region.start);
+    const end = region.end + countBefore(removed, region.end);
+    const original = source.slice(start, end);
+    const text = withRegionEndings(original, replacement, lineEnding(original, fileEnding));
+    next = next.slice(0, start) + text + next.slice(end);
   }
   return { next, count: regions.length };
 }
 
-function closestLine(previous: string, oldString: string): { line: number; text: string } | null {
-  const needle = oldString.split('\n')[0]?.trim();
-  if (!needle) {
-    return null;
+function findOccurrences(content: string, search: string): ReplaceRegion[] {
+  if (search.length === 0) {
+    return [];
   }
-  const lines = previous.split('\n');
-  let best: { line: number; text: string } | null = null;
-  let bestScore = 0;
-  for (let i = 0; i < lines.length; i += 1) {
-    const score = bigramSimilarity(lines[i] ?? '', needle);
-    if (score > bestScore) {
-      bestScore = score;
-      best = { line: i + 1, text: lines[i]?.trimStart().slice(0, 120) ?? '' };
+  const result: ReplaceRegion[] = [];
+  let offset = 0;
+  while (offset <= content.length) {
+    const index = content.indexOf(search, offset);
+    if (index === -1) {
+      break;
     }
+    result.push({ start: index, end: index + search.length });
+    offset = index + search.length;
   }
-  return best;
+  return result;
 }
 
-function bigramSimilarity(haystackLine: string, needle: string): number {
-  const a = trimmedBigrams(haystackLine);
-  const b = trimmedBigrams(needle);
-  if (a.size === 0 || b.size === 0) {
-    return 0;
+function findLineOccurrences(content: string, search: string): ReplaceRegion[] {
+  const trailingNewline = search.endsWith('\n');
+  const expected = search.split('\n');
+  if (trailingNewline) {
+    expected.pop();
   }
-  let shared = 0;
-  for (const [text, count] of b) {
-    const seen = a.get(text) ?? 0;
-    shared += Math.min(seen, count);
-  }
-  return (2 * shared) / (a.size + b.size);
+  const lines = [...content.matchAll(/[^\n]*(?:\n|$)/g)]
+    .filter((match) => match[0] !== '')
+    .map((match) => {
+      const start = match.index ?? 0;
+      const newline = match[0].endsWith('\n');
+      const text = newline ? match[0].slice(0, -1) : match[0];
+      return {
+        start,
+        end: start + match[0].length,
+        text,
+        contentEnd: start + text.length - (text.endsWith('\r') ? 1 : 0),
+        newline,
+      };
+    });
+  const candidates = lines.flatMap((line, index) => {
+    const actual = lines.slice(index, index + expected.length);
+    if (actual.length !== expected.length) {
+      return [];
+    }
+    if (
+      !actual.every(
+        (item, lineIndex) =>
+          normalizeForMatch(item.text.trimEnd()) === normalizeForMatch(expected[lineIndex] ?? ''),
+      )
+    ) {
+      return [];
+    }
+    const last = actual.at(-1);
+    if (last === undefined) {
+      return [];
+    }
+    if (trailingNewline && !last.newline) {
+      return [];
+    }
+    return [{ start: line.start, end: trailingNewline ? last.end : last.contentEnd }];
+  });
+  return candidates.reduce<ReplaceRegion[]>((result, candidate) => {
+    if (result.some((match) => match.end > candidate.start && match.start < candidate.end)) {
+      return result;
+    }
+    result.push(candidate);
+    return result;
+  }, []);
 }
 
-function trimmedBigrams(line: string): Map<string, number> {
-  const normalized = line.trim();
-  const counts = new Map<string, number>();
-  for (let i = 0; i < normalized.length - 1; i += 1) {
-    const gram = normalized.slice(i, i + 2);
-    counts.set(gram, (counts.get(gram) ?? 0) + 1);
+function lineEnding(text: string, fallback: string): string {
+  const crlfCount = text.split(CRLF).length - 1;
+  const lfCount = text.split('\n').length - 1 - crlfCount;
+  if (crlfCount === lfCount) {
+    return fallback;
   }
-  return counts;
+  return crlfCount > lfCount ? CRLF : '\n';
 }
 
-function mapLine(line: string, lineStart: number, out: MappedLine): void {
-  let offset = lineStart;
-  let emitted = false;
-  let pendingSpace: number | undefined;
-  for (const ch of line) {
-    if (ch === ' ' || ch === '\t') {
-      if (emitted && pendingSpace === undefined) {
-        pendingSpace = offset;
+function withRegionEndings(region: string, replacement: string, fallback: string): string {
+  const before = region.split(/\r?\n/);
+  const endings = [...region.matchAll(/\r?\n/g)].map((match) => match[0]);
+  const after = replacement.split('\n');
+  const key = (line: string) => normalizeForMatch(line.trimEnd());
+  const source = alignLines(before.map(key), after.map(key));
+  return after
+    .map((line, index) => {
+      if (index === after.length - 1) {
+        return line;
       }
-    } else {
-      if (pendingSpace !== undefined) {
-        out.chars.push(' ');
-        out.offsets.push(pendingSpace);
-        pendingSpace = undefined;
-      }
-      out.chars.push(ch);
-      out.offsets.push(offset);
-      emitted = true;
-    }
-    offset += ch.length;
-  }
+      const from = source[index];
+      return `${line}${from === undefined ? fallback : (endings[from] ?? fallback)}`;
+    })
+    .join('');
 }
 
-function buildWhitespaceMap(text: string): WhitespaceMap {
-  const chars: string[] = [];
-  const offsets: Array<number | undefined> = [];
-  const lines = text.split('\n');
-  let lineStart = 0;
-  for (let i = 0; i < lines.length; i += 1) {
-    mapLine(lines[i] ?? '', lineStart, { chars, offsets });
-    if (i < lines.length - 1) {
-      chars.push('\n');
-      offsets.push(undefined);
-    }
-    lineStart += (lines[i]?.length ?? 0) + 1;
-  }
-  return { text: chars.join(''), offsets };
+function alignLines(before: string[], after: string[]): Array<number | undefined> {
+  const width = after.length + 1;
+  const table = buildAlignmentTable(before, after, width);
+  return collectAlignment(before, after, table, width);
 }
 
-function toOriginalRegion(
-  previous: string,
-  map: WhitespaceMap,
-  index: number,
-  length: number,
-  multiLine: boolean,
-): ReplaceRegion {
-  let first = index;
-  let firstOffset = map.offsets[first];
-  while (firstOffset === undefined) {
-    first += 1;
-    firstOffset = map.offsets[first];
+function buildAlignmentTable(before: string[], after: string[], width: number): Uint32Array {
+  const table = new Uint32Array((before.length + 1) * width);
+  for (let i = before.length - 1; i >= 0; i -= 1) {
+    for (let j = after.length - 1; j >= 0; j -= 1) {
+      table[i * width + j] =
+        before[i] === after[j]
+          ? (table[(i + 1) * width + j + 1] ?? 0) + 1
+          : Math.max(table[(i + 1) * width + j] ?? 0, table[i * width + j + 1] ?? 0);
+    }
   }
-  let last = index + length - 1;
-  let lastOffset = map.offsets[last];
-  while (lastOffset === undefined) {
-    last -= 1;
-    lastOffset = map.offsets[last];
-  }
-  const start = firstOffset;
-  const end = lastOffset + 1;
-  if (!multiLine) {
-    return { start, end };
-  }
-  return {
-    start: previous.lastIndexOf('\n', start - 1) + 1,
-    end: previous.indexOf('\n', end) === -1 ? previous.length : previous.indexOf('\n', end),
+  return table;
+}
+
+function collectAlignment(
+  before: string[],
+  after: string[],
+  table: Uint32Array,
+  width: number,
+): Array<number | undefined> {
+  const result: Array<number | undefined> = [];
+  const gap = { before: [] as number[], after: [] as number[] };
+  const flush = () => {
+    gap.after.forEach((j, k) => {
+      result[j] = gap.before[k];
+    });
+    gap.before = [];
+    gap.after = [];
   };
+  let i = 0;
+  let j = 0;
+  while (i < before.length && j < after.length) {
+    if (before[i] === after[j]) {
+      flush();
+      result[j] = i;
+      i += 1;
+      j += 1;
+    } else if ((table[(i + 1) * width + j] ?? 0) >= (table[i * width + j + 1] ?? 0)) {
+      gap.before.push(i);
+      i += 1;
+    } else {
+      gap.after.push(j);
+      j += 1;
+    }
+  }
+  while (i < before.length) {
+    gap.before.push(i);
+    i += 1;
+  }
+  while (j < after.length) {
+    gap.after.push(j);
+    j += 1;
+  }
+  flush();
+  return result;
+}
+
+function countBefore(positions: number[], offset: number): number {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((positions[middle] ?? 0) < offset) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
 }

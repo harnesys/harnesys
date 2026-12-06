@@ -1,5 +1,6 @@
 import { files, shell } from '../adapters/actions';
 import type { FilesOptions } from '../adapters/actions/files-options.ts';
+import { DEFAULT_READ_LIMIT, MAX_READ_LINES } from '../constants.ts';
 import type { CapabilityScope } from '../domain/pack.ts';
 import { definePack } from '../domain/pack.ts';
 import type { ProcessJobRecord, ProcessJobRegistry } from '../domain/process-job.ts';
@@ -71,8 +72,7 @@ export const filesCapability = definePack<FilesPackPorts, FilesPackSpec>({
     tools: [
       {
         name: 'read_file',
-        description:
-          'Read a text file with numbered lines. Omitting offset/limit returns the whole file when it fits, otherwise the first 400 lines. offset is the 1-based start line; limit is the max lines (capped at 2000). If truncated is true, more lines remain.',
+        description: `Read a text file with numbered lines (\`N: <text>\`); the prefix is for reference only, not part of the file content. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}). If truncated is true, more lines remain.`,
       },
       {
         name: 'file_read_image',
@@ -87,7 +87,7 @@ export const filesCapability = definePack<FilesPackPorts, FilesPackSpec>({
       {
         name: 'write_file',
         description:
-          'Write or create text files: one path/content pair or a files batch (per-entry overwrite).',
+          'Write or create text files: one path/content pair or a files batch (per-entry overwrite). content is written verbatim; strip read_file `N: ` prefixes before writing it back.',
       },
       {
         name: 'write_xlsx',
@@ -102,7 +102,7 @@ export const filesCapability = definePack<FilesPackPorts, FilesPackSpec>({
       {
         name: 'edit_file',
         description:
-          'Exact string replace in a file (unified diff) or an edits batch (per-file counts).',
+          'Exact string replace in a file (unified diff) or an edits batch (per-file counts). Strip read_file `N: ` prefixes before using text as old_string; matching tolerates Unicode quote/dash variants and line-ending differences.',
       },
       {
         name: 'delete_file',

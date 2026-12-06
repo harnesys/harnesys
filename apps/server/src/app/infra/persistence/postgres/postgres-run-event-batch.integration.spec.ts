@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { SessionEvent } from 'harnesys';
+import { PendingCheckpointStore } from '../../runtime/pending-checkpoint.store.ts';
 import { runStoreSessionOf } from '../../runtime/run-append-context.ts';
 import { SqliteRunEventStore } from '../../runtime/sqlite-run-events.adapter.ts';
 import {
@@ -166,6 +167,7 @@ describePostgres('Postgres run event batch writes', () => {
       session: runStoreSessionOf(session),
       orgId: org,
       transactions: gated,
+      checkpoints: new PendingCheckpointStore(org),
     });
     try {
       const started = gated.holdNext();
@@ -209,6 +211,7 @@ describePostgres('Postgres run event batch writes', () => {
       session: runStoreSessionOf(session),
       orgId: org,
       transactions: node.transactions,
+      checkpoints: new PendingCheckpointStore(org),
       observe: (_tx, runId, _threadId, events) => {
         if (events.some((item) => item.type === 'run.completed')) {
           node.transactions.afterCommit(org, async () => {

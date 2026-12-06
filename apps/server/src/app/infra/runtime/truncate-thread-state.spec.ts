@@ -1,7 +1,39 @@
 import { expect, test } from 'bun:test';
-import type { PendingSessionEvent, SessionHandle } from 'harnesys';
+import type { PendingSessionEvent, SessionEvent, SessionHandle } from 'harnesys';
 import { InMemoryRunEventStore, InMemoryRunLifecycleStore } from 'harnesys';
-import { type ThreadHistoryDeps, undoThreadCompaction } from './truncate-thread-state.ts';
+import {
+  cancelActiveForTruncate,
+  type ThreadHistoryDeps,
+  undoThreadCompaction,
+} from './truncate-thread-state.ts';
+
+class RecordingSession implements SessionHandle {
+  constructor(private readonly cancelled: string[]) {}
+
+  send(): Promise<{ runId: string }> {
+    return Promise.resolve({ runId: 'run-1' });
+  }
+
+  async respond(): Promise<void> {}
+
+  async reject(): Promise<void> {}
+
+  async cancel(runId: string): Promise<void> {
+    this.cancelled.push(runId);
+  }
+
+  subscribe(): AsyncIterable<SessionEvent> {
+    return (async function* () {})();
+  }
+
+  runOf(): Promise<null> {
+    return Promise.resolve(null);
+  }
+
+  activeRun(): Promise<null> {
+    return Promise.resolve(null);
+  }
+}
 
 function depsWith(events: InMemoryRunEventStore): ThreadHistoryDeps {
   return {
@@ -9,8 +41,33 @@ function depsWith(events: InMemoryRunEventStore): ThreadHistoryDeps {
     sessions: new Map(),
     lifecycle: new InMemoryRunLifecycleStore(events),
     sessionFor: (): Promise<SessionHandle> => Promise.reject(new Error('not used')),
+    abortRun: () => {},
   };
 }
+
+test('truncating aborts the engine run before cancelling it', async () => {
+  const events = new InMemoryRunEventStore();
+  const lifecycle = new InMemoryRunLifecycleStore(events);
+  await lifecycle.create({
+    runId: 'run-1',
+    threadId: 'thread-1',
+    agentId: 'agent-1',
+    agentName: 'Agent',
+  });
+  const aborted: string[] = [];
+  const cancelled: string[] = [];
+  await cancelActiveForTruncate(
+    {
+      ...depsWith(events),
+      lifecycle,
+      abortRun: (runId) => aborted.push(runId),
+      sessionFor: async () => new RecordingSession(cancelled),
+    },
+    'thread-1',
+  );
+  expect(aborted).toEqual(['run-1']);
+  expect(cancelled).toEqual(['run-1']);
+});
 
 test('undo removes the compaction progress marker, its deltas and the anchor together', async () => {
   const events = new InMemoryRunEventStore();

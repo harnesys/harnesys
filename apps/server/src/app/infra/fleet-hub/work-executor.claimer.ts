@@ -94,6 +94,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     lifecycle: input.lifecycle,
     events: input.events,
     instanceId: input.instanceId,
+    live: (threadId, runId, events) => input.feed.publish(threadId, runId, events),
     models: input.modelsPort,
     toolRegistry: plugin !== undefined ? plugin.makeRegistry() : createToolRegistry([]),
     ...(skills !== undefined ? { skills } : {}),

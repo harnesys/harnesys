@@ -17,6 +17,7 @@ import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapte
 import type { OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { OrgEpisodicPort } from '../runtime/packs/org-episodic.port.ts';
+import { PendingCheckpointStore } from '../runtime/pending-checkpoint.store.ts';
 import { immediateEventsOf } from './immediate-run-events.ts';
 import { OrgMemorySettingsStore } from './org-memory-settings.store.ts';
 
@@ -62,7 +63,7 @@ export async function reflectUseCaseOf(
   return new ReflectThreadUseCase({
     memory,
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
-    events: immediateEventsOf(orgId, session, deps.transactions),
+    events: immediateEventsOf(orgId, session, deps.transactions, new PendingCheckpointStore(orgId)),
     logger: CONSOLE_LOGGER,
     ...(quota ? { quota } : {}),
     episodic: new OrgEpisodicPort(deps.persistence),
@@ -93,7 +94,7 @@ export async function consolidateUseCaseOf(
   return new ConsolidateThreadUseCase({
     memory,
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
-    events: immediateEventsOf(orgId, session, deps.transactions),
+    events: immediateEventsOf(orgId, session, deps.transactions, new PendingCheckpointStore(orgId)),
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
     ...(wiring.quota ? { quota: wiring.quota } : {}),

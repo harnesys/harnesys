@@ -295,6 +295,17 @@ function applyWorkerEvent(
     if (!draft.info.preview) {
       draft.info.preview = truncate(draft.reasoningText);
     }
+  } else if (ev.type === 'model.usage') {
+    if (
+      ev.origin !== 'memory' &&
+      typeof ev.text === 'string' &&
+      ev.text !== '' &&
+      (draft.deltaText === '' || ev.text.startsWith(draft.deltaText))
+    ) {
+      draft.deltaText = ev.text;
+      draft.deltaId = undefined;
+      draft.info.preview = truncate(ev.text);
+    }
   } else if (ev.type === 'done') {
     draft.info.status = draft.info.status === 'failed' ? 'failed' : 'done';
     if (typeof ev.text === 'string' && ev.text) {

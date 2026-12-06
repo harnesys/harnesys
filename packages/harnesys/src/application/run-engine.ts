@@ -6,6 +6,7 @@ import {
   RUN_STOP_CANCEL_REASON,
 } from '../constants.ts';
 import { codedRunError } from '../domain/errors.ts';
+import { isLiveOnlySessionEvent } from '../domain/live-only-session-events.ts';
 import type { Event } from '../domain/snapshot.ts';
 import { CONSOLE_LOGGER } from '../ports/logger.ts';
 import type { RunLifecycleStatus } from '../ports/run-lifecycle-store.ts';
@@ -17,7 +18,12 @@ import type {
   ChildAbortRegistry,
 } from './graph-spawn.ts';
 import { emitHook, type HookEmitCtx } from './hooks/emit-hook.ts';
-import { eventToSessionEvent, runFailedEvent, runStartedEvent } from './run-engine-events.ts';
+import {
+  engineSeqOf,
+  eventToSessionEvent,
+  runFailedEvent,
+  runStartedEvent,
+} from './run-engine-events.ts';
 import { prepareExecuteGraphOpts } from './run-engine-prepare.ts';
 import type { SegmentCtx, SegmentEnv } from './run-engine-segment.ts';
 import {
@@ -48,11 +54,14 @@ const CHILD_TERMINAL_STATUS: Record<string, RunLifecycleStatus> = {
   [EVENT_TYPES.CANCELLED]: 'cancelled',
 };
 interface ChildRunJournal {
+  spawnId: string;
   tail: Promise<void>;
   epoch: number;
   running: boolean;
   closed: boolean;
   ready: Promise<void>;
+  live: SessionEvent[];
+  liveAt: number;
 }
 function createChildAbortRegistry(): ChildAbortRegistry {
   const bySpawnId = new Map<string, AbortController>();
@@ -187,10 +196,16 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
   const backgroundSpawns = createBackgroundSpawnRegistry();
   const runLogger = deps.logger ?? CONSOLE_LOGGER;
   const hookCache = new Map<string, HookEmitCtx>();
-  function envWith(leaseLost: () => boolean, delivery: DeliverySettings): SegmentEnv {
+  function envWith(
+    threadId: string,
+    runId: string,
+    leaseLost: () => boolean,
+    delivery: DeliverySettings,
+  ): SegmentEnv {
     return {
       lifecycle: deps.lifecycle,
       events: deps.events,
+      live: (events) => deps.live?.(threadId, runId, events),
       liveFlushMs: delivery.liveFlushMs,
       journalBatch: delivery.journalBatch,
       isLeaseLost: leaseLost,
@@ -243,7 +258,12 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     active.add(run);
     byRun.set(runId, run);
     const signal = run.abort.signal;
-    const env = envWith(() => run.leaseLost, deps.delivery?.() ?? DEFAULT_DELIVERY_SETTINGS);
+    const env = envWith(
+      record.threadId,
+      runId,
+      () => run.leaseLost,
+      deps.delivery?.() ?? DEFAULT_DELIVERY_SETTINGS,
+    );
     run.renewTimer = setInterval(() => {
       void deps.lifecycle
         .renewLease(runId, deps.instanceId, leaseTtl)
@@ -263,6 +283,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
         runId,
         epoch,
         pending: [admit(env, runId, runStartedEvent(record.attempt))],
+        live: [],
       };
       if (!(await flushJournal(env, ctx))) {
         return;
@@ -284,11 +305,14 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
           return existing;
         }
         const born: ChildRunJournal = {
+          spawnId,
           tail: Promise.resolve(),
           epoch: 0,
           running: false,
           closed: false,
           ready: Promise.resolve(),
+          live: [],
+          liveAt: Date.now(),
         };
         childRuns.set(spawnId, born);
         born.ready = deps.lifecycle
@@ -317,6 +341,14 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
         agentName?: string,
         runtimeOnly?: boolean,
       ): Promise<void> => startChildRun(spawnId, agentId, agentName, runtimeOnly).ready;
+      const flushChildLive = (journal: ChildRunJournal): void => {
+        if (journal.live.length === 0) {
+          return;
+        }
+        const batch = journal.live.splice(0, journal.live.length);
+        deps.live?.(record.threadId, journal.spawnId, batch);
+        journal.liveAt = Date.now();
+      };
       const childJournal = (spawnId: string, ev: Event): void => {
         const existing = childRuns.get(spawnId);
         let entry: ChildRunJournal;
@@ -335,7 +367,23 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
             if (mapped === null) {
               return undefined;
             }
-            const withRun = { ...mapped, runId: spawnId } as SessionEvent;
+            if (isLiveOnlySessionEvent(mapped)) {
+              journal.live.push({ ...mapped, runId: spawnId } as SessionEvent);
+              if (
+                Date.now() - journal.liveAt >=
+                (deps.delivery?.() ?? DEFAULT_DELIVERY_SETTINGS).liveFlushMs
+              ) {
+                flushChildLive(journal);
+              }
+              return undefined;
+            }
+            flushChildLive(journal);
+            const engSeq = engineSeqOf(ev);
+            const withRun = {
+              ...mapped,
+              runId: spawnId,
+              ...(engSeq === undefined ? {} : { engSeq }),
+            } as SessionEvent;
             const seq = deps.events.next(spawnId);
             const full = { ...withRun, seq } as SessionEvent;
             return Promise.resolve(deps.events.appendForThread(record.threadId, spawnId, [full]));

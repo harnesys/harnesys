@@ -1,6 +1,11 @@
 import type { Logger } from '@harnesys/brix';
 import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
-import { RUN_NON_TERMINAL, type RunLifecycleStore, type RunRecord } from 'harnesys';
+import {
+  RUN_NON_TERMINAL,
+  RUN_TERMINAL_STATUSES,
+  type RunLifecycleStore,
+  type RunRecord,
+} from 'harnesys';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
@@ -29,7 +34,6 @@ export interface RecoverOrphanedRunsDeps {
 
 const ORPHAN_STATUSES = ['running'] as const;
 const LIVE_PARENT_STATUS = 'running';
-const TERMINAL_STATUSES: readonly string[] = ['completed', 'failed', 'cancelled', 'dead_lettered'];
 const RECOVERY_LIMIT = 500;
 const RESUME_EVENT = {
   type: 'run.resumed',
@@ -99,7 +103,7 @@ function orphanedChildReason(parent: RunRecord | null): string {
   if (parent === null) {
     return 'parent run is missing';
   }
-  return TERMINAL_STATUSES.includes(parent.status)
+  return RUN_TERMINAL_STATUSES.has(parent.status)
     ? 'parent run is terminal'
     : `parent run is ${parent.status}`;
 }
@@ -158,7 +162,7 @@ async function sweepTerminalSnapshots(orgId: string): Promise<void> {
             .selectFrom('runs')
             .select('run_id')
             .where('org_id', '=', orgId)
-            .where('status', 'in', ['completed', 'failed', 'cancelled']),
+            .where('status', 'in', [...RUN_TERMINAL_STATUSES]),
         )
         .execute();
     },

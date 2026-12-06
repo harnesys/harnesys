@@ -103,7 +103,9 @@ export class OrgIssuePort implements IssueTrackerPort {
   async list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
     const res = await this.deps.listIssues.execute({
       orgId: scope.orgId,
-      ...(filter?.boardId ? { boardId: filter.boardId } : {}),
+      ...(filter?.boardId !== undefined ? { boardId: filter.boardId } : {}),
+      ...(filter?.statusKey !== undefined ? { statusKey: filter.statusKey } : {}),
+      ...(filter?.assigneeActorId !== undefined ? { assigneeActorId: filter.assigneeActorId } : {}),
     });
     return filterIssueList(res.items.map(toToolIssue), filter);
   }

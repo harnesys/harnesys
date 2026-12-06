@@ -38,25 +38,35 @@ export function createRunEventBus(options?: RunEventBusOptions): RunEventBus {
       subscribers.set(runId, live);
       const self: BusSubscriber = { queue: [], wake: null };
       live.add(self);
-      return {
-        async *[Symbol.asyncIterator]() {
-          try {
-            let index = 0;
-            while (true) {
-              for (; index < self.queue.length; index += 1) {
-                yield self.queue[index] as SessionEvent;
-              }
-              await new Promise<void>((resolve) => {
-                if (index < self.queue.length) {
-                  resolve();
-                } else {
-                  self.wake = resolve;
-                }
-              });
+      let index = 0;
+      let finished = false;
+      const iterator: AsyncIterator<SessionEvent> = {
+        next: async () => {
+          for (;;) {
+            const event = self.queue[index];
+            if (event !== undefined) {
+              index += 1;
+              return { value: event, done: false };
             }
-          } finally {
-            live.delete(self);
+            if (finished) {
+              return { value: undefined, done: true };
+            }
+            await new Promise<void>((resolve) => {
+              self.wake = resolve;
+            });
           }
+        },
+        return: async () => {
+          finished = true;
+          live.delete(self);
+          self.wake?.();
+          self.wake = null;
+          return { value: undefined, done: true };
+        },
+      };
+      return {
+        [Symbol.asyncIterator]() {
+          return iterator;
         },
       };
     },

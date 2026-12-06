@@ -1,3 +1,4 @@
+import type { CompactionMarks } from '@/entities/agent';
 import {
   cacheMissTokens,
   formatDuration,
@@ -11,6 +12,7 @@ import {
   type UsageRollup,
 } from '@/entities/session';
 import { useDeskStore } from '@/features/desk';
+import { CompactionThresholdBar } from '@/shared/ui/compaction-threshold-bar';
 import type { ModelToolStats } from '../model/model-context';
 import { CacheEfficiency } from './cache-efficiency';
 import { ContextBreakdown } from './context-breakdown';
@@ -21,6 +23,7 @@ interface UsageCardProps {
   thread: UsageRollup | null;
   subagents?: UsageRollup | null;
   stats?: ModelToolStats | null;
+  compaction?: CompactionMarks | null;
   window?: number;
 }
 export function UsageCard({
@@ -29,6 +32,7 @@ export function UsageCard({
   thread,
   subagents,
   stats,
+  compaction,
   window: windowProp = 0,
 }: UsageCardProps) {
   const window = last?.contextTokens || windowProp;
@@ -57,12 +61,18 @@ export function UsageCard({
             scope="last request"
           />
         </div>
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
-          <div
-            className="h-full bg-live"
-            style={{ width: `${window > 0 ? Math.max(percent, 2) : 0}%` }}
-          />
-        </div>
+        <CompactionThresholdBar
+          window={window}
+          used={used}
+          auto={compaction?.auto}
+          threshold={compaction?.threshold}
+          preNote={compaction?.preNote}
+          protect={compaction?.protect}
+          reserve={compaction?.reserve}
+          exhausted={compaction?.exhausted}
+          legend={Boolean(compaction && window > 0)}
+          className="mt-2 h-1"
+        />
         <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted-foreground">
           <span
             title={

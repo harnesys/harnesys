@@ -17,6 +17,7 @@ import {
   deferred,
 } from '../persistence/transaction/org-transaction.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
@@ -30,12 +31,22 @@ interface AppendedEvent {
   inTransaction: boolean;
 }
 
+interface RunRowProbe {
+  status: string;
+  leaseEpoch: number;
+  lastSeq: number;
+  startThreadSeq: number;
+  endThreadSeq: number | null;
+  rootRunId: string | null;
+}
+
 interface Harness {
   layout: HostFsLayoutPort;
   handle: OrgSqliteHandle;
   store: OrgTransactionStore;
   events: SqliteRunEventStore;
   lifecycle: SqliteRunLifecycleStore;
+  checkpoints: PendingCheckpointStore;
   appended: AppendedEvent[];
 }
 
@@ -71,16 +82,19 @@ function harnessOf(options?: HarnessOptions): Harness {
     .run();
   const session = sessionOfOrg(handle, ORG_ID);
   const store = transactionStoreOf(session);
+  const checkpoints = new PendingCheckpointStore(ORG_ID);
   const events = new SqliteRunEventStore({
     session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions: store,
+    checkpoints,
   });
   const appended: AppendedEvent[] = [];
   const lifecycle = new SqliteRunLifecycleStore({
     session: runStoreSessionOf(session),
     orgId: ORG_ID,
     transactions: store,
+    checkpoints,
     appendWithinTx: (tx, runId, threadId, pending) => {
       if (options?.failAppend === true) {
         throw new Error('append failed');
@@ -91,7 +105,15 @@ function harnessOf(options?: HarnessOptions): Harness {
       appended.push({ events: stored, inTransaction: handle.sqlite.inTransaction });
     },
   });
-  const harness: Harness = { layout, handle, store, events, lifecycle, appended };
+  const harness: Harness = {
+    layout,
+    handle,
+    store,
+    events,
+    lifecycle,
+    checkpoints,
+    appended,
+  };
   openHarness = harness;
   return harness;
 }
@@ -216,6 +238,11 @@ describe('SqliteRunLifecycleStore unit of work', () => {
     expect(harness.appended).toHaveLength(1);
     expect(harness.appended[0]?.inTransaction).toBe(false);
     expect(eventCount(harness.handle)).toBe(1);
+    expect(runRow(harness.handle)).toMatchObject({
+      startThreadSeq: 1,
+      endThreadSeq: null,
+      rootRunId: 'run-1',
+    });
   });
 
   test('claim resolves the ambient transaction, sees the row inside and commits', async () => {
@@ -309,16 +336,16 @@ function eventCount(handle: OrgSqliteHandle): number {
 }
 
 function countOf(handle: OrgSqliteHandle, sql: string): number {
-  const row = handle.sqlite.query(sql).get() as { count: number };
-  return row.count;
+  return (handle.sqlite.query(sql).get() as { count: number }).count;
 }
 
-function runRow(
-  handle: OrgSqliteHandle,
-): { status: string; leaseEpoch: number; lastSeq: number } | undefined {
+function runRow(handle: OrgSqliteHandle): RunRowProbe | undefined {
   return handle.sqlite
     .query(
-      'SELECT status, lease_epoch AS leaseEpoch, last_seq AS lastSeq FROM runs WHERE run_id = ?',
+      `SELECT status, lease_epoch AS leaseEpoch, last_seq AS lastSeq,
+              start_thread_seq AS startThreadSeq, end_thread_seq AS endThreadSeq,
+              root_run_id AS rootRunId
+       FROM runs WHERE run_id = ?`,
     )
-    .get('run-1') as { status: string; leaseEpoch: number; lastSeq: number } | undefined;
+    .get('run-1') as RunRowProbe | undefined;
 }

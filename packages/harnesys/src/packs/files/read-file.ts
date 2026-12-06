@@ -20,8 +20,7 @@ export function readFileTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('read_file', {
     group: 'files',
-    description:
-      'Read a text file with numbered lines. Omitting offset/limit returns the whole file when it fits, otherwise the first 2000 lines. offset is the 1-based start line; limit is the max lines (capped at 2000). If truncated is true, more lines remain. Pass a path relative to the run root or absolute.',
+    description: `Read a text file with numbered lines. Each line is prefixed as \`N: <text>\`; the prefix is for reference only, not part of the file content, so strip it before passing text to edit_file or write_file. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}). If truncated is true, more lines remain. Pass a path relative to the run root or absolute.`,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {
@@ -101,14 +100,12 @@ async function* iterateLines(file: Bun.BunFile): AsyncGenerator<string> {
   const reader = file.stream().getReader();
   const decoder = new TextDecoder('utf-8', { fatal: false });
   let pending = '';
-  let saw = false;
   try {
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) {
         break;
       }
-      saw = true;
       pending += decoder.decode(chunk.value, { stream: true });
       const parts = pending.split('\n');
       pending = parts.pop() ?? '';
@@ -117,11 +114,9 @@ async function* iterateLines(file: Bun.BunFile): AsyncGenerator<string> {
       }
     }
     pending += decoder.decode();
-    if (!saw) {
-      yield '';
-      return;
+    if (pending.length > 0) {
+      yield pending;
     }
-    yield pending;
   } finally {
     reader.releaseLock();
   }

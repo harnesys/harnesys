@@ -2,6 +2,7 @@ import type { ThreadLogDeletion } from '@harnesys/contracts';
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { stableEventKey } from './event-keys';
 import { feedUpdate } from './feed/feed-engine';
+import { clearLiveTail } from './live-tail';
 import type { SessionStoreState } from './session-types';
 
 export interface ThreadSeqBounds {
@@ -39,6 +40,33 @@ function inRange(threadSeq: number | undefined, deletion: ThreadLogDeletion): bo
     return false;
   }
   return threadSeq >= deletion.from && (deletion.to === 0 || threadSeq <= deletion.to);
+}
+
+function tailCutIndex(
+  events: readonly SessionEvent[],
+  deletions: readonly ThreadLogDeletion[],
+): number | undefined {
+  let cut: number | undefined;
+  for (const deletion of deletions) {
+    if (deletion.to !== 0) {
+      continue;
+    }
+    const first = events.findIndex(
+      (event) => event.threadSeq !== undefined && event.threadSeq >= deletion.from,
+    );
+    let index = first;
+    if (index === -1) {
+      let lastKept = -1;
+      for (const [position, event] of events.entries()) {
+        if (event.threadSeq !== undefined && event.threadSeq < deletion.from) {
+          lastKept = position;
+        }
+      }
+      index = lastKept + 1;
+    }
+    cut = cut === undefined ? index : Math.min(cut, index);
+  }
+  return cut;
 }
 
 function pruneSeenAt(
@@ -91,8 +119,12 @@ export function dropDeletedEvents(
   }
   const dropped: SessionEvent[] = [];
   const kept: SessionEvent[] = [];
-  for (const event of current) {
-    if (deletions.some((deletion) => inRange(event.threadSeq, deletion))) {
+  const cut = tailCutIndex(current, deletions);
+  for (const [index, event] of current.entries()) {
+    if (
+      (cut !== undefined && index >= cut) ||
+      deletions.some((deletion) => inRange(event.threadSeq, deletion))
+    ) {
       dropped.push(event);
       continue;
     }
@@ -100,6 +132,9 @@ export function dropDeletedEvents(
   }
   if (dropped.length === 0) {
     return state;
+  }
+  if (cut !== undefined) {
+    clearLiveTail(threadId);
   }
   const window = state.history[threadId];
   return {

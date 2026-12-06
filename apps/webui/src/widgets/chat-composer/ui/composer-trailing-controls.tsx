@@ -1,6 +1,7 @@
 import type { ProviderPublic } from '@harnesys/studio-shared';
 import { ArrowUpIcon, SquareIcon, TriangleAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { CompactionMarks } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import type { PendingHitl } from '@/features/send-message';
 import { cancelRun } from '@/shared/api';
@@ -12,6 +13,7 @@ import { UnverifiedModelCard } from './unverified-model-card';
 
 export interface ComposerTrailingControlsProps {
   usage: ComposerUsage;
+  compaction: CompactionMarks | null;
   contextWindow: number;
   agentReady: boolean;
   modelId: string | null;
@@ -29,6 +31,7 @@ export interface ComposerTrailingControlsProps {
 
 export function ComposerTrailingControls({
   usage,
+  compaction,
   contextWindow,
   agentReady,
   modelId,
@@ -51,6 +54,7 @@ export function ComposerTrailingControls({
         thread={usage.thread}
         subagents={usage.subagents}
         stats={usage.stats}
+        compaction={compaction}
         window={contextWindow}
         disabled={!agentReady}
       />

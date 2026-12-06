@@ -1,7 +1,6 @@
-import { Injectable, Logger, type ModuleDestroyHook } from '@harnesys/brix';
+import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import type { CancelRunResponse, RetryRunResponse, RunAcceptedResponse } from '@harnesys/contracts';
 import type {
-  McpServerInfo,
   RunEventStore,
   RunLifecycleStore,
   SessionEvent,
@@ -40,6 +39,7 @@ import { KnowledgeStorePort } from '../../domain/knowledge/knowledge-store.port.
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgMcpPort } from '../../domain/mcp/org-mcp.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
@@ -63,7 +63,6 @@ import {
   type CompactThreadResult,
   type EnqueueLocalThreadMessageInput,
   type EnqueueLocalThreadMessageResult,
-  LocalExecutorPort,
   type SendLocalRunInput,
   type ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
@@ -75,8 +74,8 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
+import { LocalExecutorRuntimeTail } from './local-executor-runtime-tail.ts';
 import { sendInputOf } from './local-executor-send.ts';
-import { streamRunEvents } from './local-executor-stream.ts';
 import { ModelCatalog } from './model-catalog.ts';
 import { runtimeMcpManageOf } from './org-mcp-runtime-manage.ts';
 import { openOrgRuntime } from './org-runtime.ts';
@@ -85,24 +84,26 @@ import {
   drainRuntimes,
   type OrgRuntimeCache,
   registerRuntimeTeardown,
-  releaseRuntime,
   runtimeUseOf,
-  snapshotRuntime,
   storeRuntime,
 } from './org-runtime-cache.ts';
 import { orgAdminToolsDeps } from './packs/org-admin-tools.holder.ts';
 import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { packToolsDeps } from './packs/pack-tools-deps.ts';
-import { countWaitingTimersOf } from './waiting-timers.count.ts';
+import { recoverOrphanedRunsOnBoot } from './recover-orphaned-runs-on-boot.ts';
 
 @Injectable()
-export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDestroyHook {
-  private readonly runtimes: OrgRuntimeCache = new Map();
+export class LocalExecutorAdapter
+  extends LocalExecutorRuntimeTail
+  implements ModuleInitHook, ModuleDestroyHook
+{
+  protected readonly runtimes: OrgRuntimeCache = new Map();
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
+    private readonly orgs: OrgMachineStore,
     private readonly transactions: OrgTransactionPort,
-    private readonly persistence: PersistenceProvider,
+    protected readonly persistence: PersistenceProvider,
     private readonly threads: ThreadRepositoryPort,
     private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
@@ -164,8 +165,16 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
     super();
     registerRuntimeTeardown(this.layout, this.runtimes);
   }
+  onModuleInit = (): void => {
+    void recoverOrphanedRunsOnBoot({
+      orgs: this.orgs,
+      threads: this.threads,
+      ensureRuntime: (orgId) => this.ensure(orgId),
+      logger: this.log,
+    });
+  };
   onModuleDestroy = (): Promise<void> => drainRuntimes(this.runtimes);
-  private async ensure(orgId: string): Promise<OrgRuntime> {
+  protected async ensure(orgId: string): Promise<OrgRuntime> {
     for (;;) {
       const revision = this.packRegistry.revision();
       const use = runtimeUseOf(this.runtimes, orgId, revision);
@@ -333,17 +342,4 @@ export class LocalExecutorAdapter extends LocalExecutorPort implements ModuleDes
 
   wakeRuns = async (orgId: string, wakeKey: string, agentId?: string): Promise<number> =>
     (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);
-  countWaitingTimers = async (orgId: string): Promise<number> =>
-    countWaitingTimersOf(this.persistence, orgId);
-  async stream(
-    orgId: string,
-    runId: string,
-    fromSeq?: number,
-  ): Promise<AsyncIterable<SessionEvent>> {
-    return streamRunEvents((id) => this.ensure(id), orgId, runId, fromSeq);
-  }
-  listMcpServers = async (orgId: string): Promise<McpServerInfo[]> =>
-    (await snapshotRuntime(this.runtimes, orgId))?.listMcpServers() ??
-    (await this.ensure(orgId)).listMcpServers();
-  invalidateRuntime = (orgId: string): Promise<void> => releaseRuntime(this.runtimes, orgId);
 }

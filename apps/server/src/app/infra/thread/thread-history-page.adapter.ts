@@ -16,7 +16,7 @@ import {
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { type RunEventAgentRow, rowsToSessionEvents } from '../runtime/run-event-rows.ts';
+import { type RunEventRow, rowsToSessionEvents } from '../runtime/run-event-rows.ts';
 import {
   boundaryLooseSeqsOf,
   eventRowsAfterOf,
@@ -38,6 +38,7 @@ import {
   parentSelfSpawnRowsOf,
   rootRunIdOf,
   rootStartSeqOf,
+  rootSubtreeRunIdsOf,
   rootsBeforeOf,
   runIdAtOrAfterOf,
   straddlesRangeOf,
@@ -112,7 +113,7 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
       (min, root) => Math.min(min, root.start_seq),
       Number.POSITIVE_INFINITY,
     );
-    const runIds = await subtreeRunIdsOf(
+    const runIds = await rootSubtreeRunIdsOf(
       executor,
       orgId,
       pageRoots.map((root) => root.run_id),
@@ -199,7 +200,7 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
     if (rootStart === null) {
       return emptySliceOf(executor, orgId, threadId);
     }
-    const runIds = await subtreeRunIdsOf(executor, orgId, [rootRunId]);
+    const runIds = await rootSubtreeRunIdsOf(executor, orgId, [rootRunId]);
     const boundary = await boundaryLooseSeqsOf(executor, orgId, threadId, rootStart);
     const rows = await pageRowsOf(executor, orgId, threadId, runIds, boundary);
     const { minThreadSeq, maxThreadSeq } = minMaxThreadSeqOf(rows);
@@ -238,8 +239,8 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
   }
 }
 
-function mergeRowsByThreadSeq(groups: readonly RunEventAgentRow[][]): RunEventAgentRow[] {
-  const bySeq = new Map<number, RunEventAgentRow>();
+function mergeRowsByThreadSeq(groups: readonly RunEventRow[][]): RunEventRow[] {
+  const bySeq = new Map<number, RunEventRow>();
   for (const group of groups) {
     for (const row of group) {
       bySeq.set(row.thread_seq, row);

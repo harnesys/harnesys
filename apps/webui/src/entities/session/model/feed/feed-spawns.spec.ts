@@ -77,6 +77,48 @@ describe('spawn fold ownership', () => {
   });
 });
 
+describe('spawn preview from usage blocks', () => {
+  test('history-only usage block sets the preview', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+    spawnProcessOwned(
+      fold,
+      {
+        type: 'model.usage',
+        usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+        text: 'child answer',
+        runId: 'spawn-1',
+      } as SessionEvent,
+      'spawn-1',
+      undefined,
+    );
+    expect(spawnSnapshot(fold)[0]?.preview).toBe('child answer');
+  });
+
+  test('a live delta prefix is extended without duplicating text', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+    spawnProcessOwned(
+      fold,
+      { type: 'text-delta', text: 'child ', id: 'slot-1', runId: 'spawn-1' } as SessionEvent,
+      'spawn-1',
+      undefined,
+    );
+    spawnProcessOwned(
+      fold,
+      {
+        type: 'model.usage',
+        usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
+        text: 'child answer',
+        runId: 'spawn-1',
+      } as SessionEvent,
+      'spawn-1',
+      undefined,
+    );
+    expect(spawnSnapshot(fold)[0]?.preview).toBe('child answer');
+  });
+});
+
 describe('spawn settle from background report', () => {
   test('settles a running spawn to failed on a failed report', () => {
     const fold = createSpawnFold();

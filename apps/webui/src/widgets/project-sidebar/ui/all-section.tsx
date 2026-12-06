@@ -31,7 +31,7 @@ import {
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { createIssueThreadFilter } from '../model/issue-thread-filter';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
-import { foldStats, highestActivity, type RowActivity, threadActivity } from '../model/row-status';
+import { foldStats, type RowActivity, threadActivity } from '../model/row-status';
 import { useOpenThread } from '../model/thread-actions';
 import { isThreadActive } from '../model/thread-order';
 import { AgentFoldCard } from './agent-fold-card';
@@ -256,7 +256,6 @@ function AllKindSection({
             agent.departmentId ? (departmentById.get(agent.departmentId)?.name ?? null) : null
           }
           stats={foldStats(agentGroup.threads.map(activityOf))}
-          activity={highestActivity(agentGroup.threads.map(activityOf))}
           unread={agentGroup.threads.some((thread) => thread.unread && thread.mutedAt == null)}
           expanded={expandedAgents.includes(key)}
           onToggle={() => onToggleAgent(key)}

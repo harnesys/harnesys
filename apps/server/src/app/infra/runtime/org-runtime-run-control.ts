@@ -73,20 +73,23 @@ interface TailStep {
   text: string;
 }
 
-function tailStepOf(event: SessionEvent): TailStep | null {
-  if (event.type === 'text-delta') {
-    return { kind: 'text', text: typeof event.text === 'string' ? event.text : '' };
-  }
-  if (event.type === 'reasoning-delta') {
-    return { kind: 'reasoning', text: typeof event.text === 'string' ? event.text : '' };
+function tailStepsOf(event: SessionEvent): TailStep[] {
+  if (event.type === 'model.usage') {
+    if (event.origin === 'memory') {
+      return [];
+    }
+    return [
+      ...(event.reasoning ? [{ kind: 'reasoning' as const, text: event.reasoning }] : []),
+      ...(event.text ? [{ kind: 'text' as const, text: event.text }] : []),
+    ];
   }
   if (event.type === 'tool' && typeof event.name === 'string') {
-    return { kind: 'marker', text: `${event.name}:${String(event.phase ?? '')}` };
+    return [{ kind: 'marker', text: `${event.name}:${String(event.phase ?? '')}` }];
   }
   if (event.type === 'done' || event.type === 'run.failed') {
-    return { kind: 'marker', text: `[${event.type}]` };
+    return [{ kind: 'marker', text: `[${event.type}]` }];
   }
-  return null;
+  return [];
 }
 
 function mergeTailSteps(steps: TailStep[]): TailStep[] {
@@ -112,12 +115,7 @@ function tailPartText(step: TailStep): string {
 }
 
 function tailPartsOf(events: SessionEvent[]): string[] {
-  const steps = mergeTailSteps(
-    events
-      .slice(-TAIL_EVENTS)
-      .map(tailStepOf)
-      .filter((step): step is TailStep => step !== null),
-  );
+  const steps = mergeTailSteps(events.slice(-TAIL_EVENTS).flatMap(tailStepsOf));
   const parts: string[] = [];
   for (const step of steps) {
     const text = tailPartText(step);

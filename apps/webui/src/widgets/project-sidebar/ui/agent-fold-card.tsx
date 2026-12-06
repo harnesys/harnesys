@@ -1,19 +1,13 @@
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { AgentRecordAvatar } from '@/entities/agent';
-import {
-  type FoldStats,
-  FoldStatsMeta,
-  type RowActivity,
-  RowActivityTrailing,
-} from '../model/row-status';
+import { type FoldStats, FoldStatsMeta } from '../model/row-status';
 import { ThreadCardRow } from './thread-card-row';
 
 export function AgentFoldCard({
   agent,
   unitName,
   stats,
-  activity,
   unread,
   expanded,
   onToggle,
@@ -22,7 +16,6 @@ export function AgentFoldCard({
   agent: Agent;
   unitName: string | null;
   stats: FoldStats;
-  activity: RowActivity | null;
   unread: boolean;
   expanded: boolean;
   onToggle: () => void;
@@ -46,7 +39,6 @@ export function AgentFoldCard({
         }
         title={agent.name}
         meta={<FoldStatsMeta stats={stats} />}
-        metaRight={<RowActivityTrailing activity={activity} />}
         tags={
           unitName ? (
             <span className="shrink-0 rounded-full px-1.5 text-[10px] text-muted-foreground leading-4">

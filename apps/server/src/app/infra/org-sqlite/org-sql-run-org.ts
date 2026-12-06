@@ -45,6 +45,19 @@ export const RUN_ORG_INDEXES: readonly OrgIndexDdl[] = [
   },
 ];
 
+export const RUN_LOCATOR_ORG_INDEXES: readonly OrgIndexDdl[] = [
+  {
+    table: 'runs',
+    name: 'runs_thread_start_seq_idx',
+    sql: 'CREATE INDEX IF NOT EXISTS runs_thread_start_seq_idx ON runs(org_id, thread_id, start_thread_seq)',
+  },
+  {
+    table: 'runs',
+    name: 'runs_root_run_idx',
+    sql: 'CREATE INDEX IF NOT EXISTS runs_root_run_idx ON runs(org_id, root_run_id)',
+  },
+];
+
 export const EVENT_CLAIM_ORG_INDEXES: readonly OrgIndexDdl[] = [
   {
     table: 'event_claims',
@@ -75,6 +88,9 @@ CREATE TABLE IF NOT EXISTS runs (
   lease_expires_at INTEGER,
   lease_epoch INTEGER NOT NULL DEFAULT 0,
   last_seq INTEGER NOT NULL DEFAULT 0,
+  start_thread_seq INTEGER NOT NULL DEFAULT 0,
+  end_thread_seq INTEGER,
+  root_run_id TEXT,
   started_by_user_id TEXT,
   via TEXT NOT NULL DEFAULT 'direct',
   on_node_id TEXT,

@@ -1,12 +1,9 @@
 import type { CommitMeta, Event, Snapshot } from 'harnesys';
 import { codedRunError, InMemoryRuntimeState, RUNTIME_VERSION } from 'harnesys';
 import type { Kysely } from 'kysely';
-import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-
-const TERMINAL_STATUS = new Set<string>(['completed', 'failed', 'cancelled']);
+import type { CheckpointSink } from './checkpoint-sink.ts';
 
 interface SnapshotMessage {
   role: string;
@@ -76,7 +73,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
     sessionId: string,
     private readonly runId: string | null,
     private readonly session: RuntimeStateSession,
-    private readonly transactions: OrgTransactionPort,
+    private readonly sink: CheckpointSink,
   ) {
     super(sessionId);
   }
@@ -132,38 +129,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
     if (snapshot.runtimeVersion === 'seed') {
       return;
     }
-    await this.transactions.runInTransaction(this.orgId, async () => {
-      if (TERMINAL_STATUS.has(snapshot.status)) {
-        await writeExecutorFor(this.orgId)
-          .deleteFrom('run_snapshots')
-          .where('org_id', '=', this.orgId)
-          .where('run_id', '=', snapshot.runId)
-          .execute();
-        return;
-      }
-      const values = {
-        org_id: this.orgId,
-        run_id: snapshot.runId,
-        session_id: this.sessionId,
-        snapshot: JSON.stringify(snapshot),
-        status: snapshot.status,
-        runtime_version: snapshot.runtimeVersion,
-        updated_at: Date.now(),
-      };
-      await writeExecutorFor(this.orgId)
-        .insertInto('run_snapshots')
-        .values(values)
-        .onConflict((conflict) =>
-          conflict.columns(['org_id', 'run_id']).doUpdateSet({
-            session_id: values.session_id,
-            snapshot: values.snapshot,
-            status: values.status,
-            runtime_version: values.runtime_version,
-            updated_at: values.updated_at,
-          }),
-        )
-        .execute();
-    });
+    await this.sink.commit(this.sessionId, snapshot, events);
   }
 
   override child(spawnId: string): RuntimeStateStore {
@@ -176,7 +142,7 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
       `${this.sessionId}:${spawnId}`,
       spawnId,
       this.session,
-      this.transactions,
+      this.sink,
     );
     this.childStates.set(spawnId, child);
     return child;

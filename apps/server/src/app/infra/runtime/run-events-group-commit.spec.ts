@@ -8,7 +8,9 @@ import {
   memoryEvent,
   OTHER_RUN_ID,
   RUN_ID,
+  registerCheckpoint,
   seqEvent,
+  snapshotCount,
   stepEvent,
   THREAD_ID,
   userEvent,
@@ -131,5 +133,40 @@ describe('RunEventGroupCommit', () => {
     });
     expect(eventRows(sqlite)).toEqual([{ seq: 3, type: 'user', text: 'one' }]);
     expect(lastSeqOf(sqlite, RUN_ID)).toBe(3);
+  });
+
+  test('flushes a pending checkpoint in the journal transaction', async () => {
+    const { store, checkpoints, sqlite } = harnessOf();
+    registerCheckpoint(checkpoints, RUN_ID, THREAD_ID, 1);
+    await store.appendForThread(THREAD_ID, RUN_ID, [stepEvent(1)]);
+    expect(snapshotCount(sqlite, RUN_ID)).toBe(1);
+    expect(checkpoints.pendingOf(RUN_ID)).toBeUndefined();
+  });
+
+  test('keeps the checkpoint pending when the batch has no matching boundary event', async () => {
+    const { store, checkpoints, sqlite } = harnessOf();
+    registerCheckpoint(checkpoints, RUN_ID, THREAD_ID, 1);
+    await store.appendForThread(THREAD_ID, RUN_ID, [stepEvent(2)]);
+    expect(snapshotCount(sqlite, RUN_ID)).toBe(0);
+    expect(checkpoints.pendingOf(RUN_ID)?.engSeq).toBe(1);
+  });
+
+  test('a failed journal transaction restores the pending checkpoint and rolls back the journal', async () => {
+    const { store, checkpoints, sqlite } = harnessOf();
+    sqlite.exec('DROP TABLE run_snapshots');
+    registerCheckpoint(checkpoints, RUN_ID, THREAD_ID, 1);
+    await expect(store.appendForThread(THREAD_ID, RUN_ID, [stepEvent(1)])).rejects.toThrow();
+    expect(eventCount(sqlite)).toBe(0);
+    expect(checkpoints.pendingOf(RUN_ID)?.engSeq).toBe(1);
+  });
+
+  test('a lease-stale journal batch drops the pending checkpoint', async () => {
+    const { store, checkpoints, sqlite } = harnessOf();
+    registerCheckpoint(checkpoints, RUN_ID, THREAD_ID, 1);
+    await expect(store.append(RUN_ID, 7, [stepEvent(1)])).rejects.toMatchObject({
+      code: 'lease_stale',
+    });
+    expect(checkpoints.pendingOf(RUN_ID)).toBeUndefined();
+    expect(snapshotCount(sqlite, RUN_ID)).toBe(0);
   });
 });

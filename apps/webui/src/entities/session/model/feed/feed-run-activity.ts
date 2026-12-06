@@ -33,6 +33,8 @@ export function activityProcess(run: RunDraft, ev: SessionEvent): void {
     activity.chunkOrdinal += 1;
     chunk.reasoning?.push(ev as ReasoningEvent);
     chunk.dirty = true;
+    run.liveReasoningText += ev.text;
+    run.liveReasoningTail = chunk;
     return;
   }
   if (ev.type === 'reasoning-start' || ev.type === 'reasoning-end') {

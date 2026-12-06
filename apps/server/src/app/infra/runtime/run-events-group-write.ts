@@ -14,6 +14,7 @@ import {
 } from './run-events-append.ts';
 import { stampFinalAnswer } from './run-events-final-answer.ts';
 import { type PlannedEntry, type PlannedEvent, planEvents } from './run-events-group-plan.ts';
+import { setRunStartThreadSeq } from './sqlite-run-records.ts';
 
 const RUN_EVENT_INSERT_CHUNK = 100;
 
@@ -134,6 +135,7 @@ export async function writeRunOp(input: RunOpWrite): Promise<RunOpResult> {
   }
   const built = await buildRows(executor, orgId, op.runId, planned.plan, meta);
   await insertRows(executor, built);
+  await stampRunStartLocators(executor, orgId, built);
   await bumpThreads(executor, orgId, built);
   const stored: StoredOp = { stored: resolveEntries(planned.entries, built), threadId };
   await observeOp(executor, op.runId, stored, deps.observe);
@@ -273,6 +275,23 @@ async function insertRows(executor: RunWriteExecutor, built: BuiltRunEvent[]): P
   for (let index = 0; index < built.length; index += RUN_EVENT_INSERT_CHUNK) {
     const chunk = built.slice(index, index + RUN_EVENT_INSERT_CHUNK).map((item) => item.row);
     await executor.insertInto('run_events').values(chunk).execute();
+  }
+}
+
+export async function stampRunStartLocators(
+  executor: RunWriteExecutor,
+  orgId: string,
+  built: readonly BuiltRunEvent[],
+): Promise<void> {
+  const starts = new Map<string, number>();
+  for (const item of built) {
+    const current = starts.get(item.row.run_id);
+    if (current === undefined || item.row.thread_seq < current) {
+      starts.set(item.row.run_id, item.row.thread_seq);
+    }
+  }
+  for (const [runId, startThreadSeq] of starts) {
+    await setRunStartThreadSeq(executor, orgId, runId, startThreadSeq);
   }
 }
 

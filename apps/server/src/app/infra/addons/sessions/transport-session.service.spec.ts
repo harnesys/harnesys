@@ -184,13 +184,11 @@ describe('transport session service', () => {
     expect((await repo.find(ORG, THREAD, RUN, ADDON))?.draft).toBe('abc');
   });
 
-  test('rebuilds the final draft from the run event store on close', async () => {
+  test('rebuilds the final draft from model.usage blocks on close', async () => {
     const store = new FakeStore([
-      { type: 'text-delta', text: 'a', seq: 1, runId: RUN },
-      { type: 'text-delta', text: 'b', seq: 2, runId: RUN },
+      { type: 'model.usage', text: 'ab', seq: 2, runId: RUN },
       { type: 'tool', seq: 3, runId: RUN },
-      { type: 'text-delta', text: 'c', seq: 4, runId: RUN },
-      { type: 'text-delta', text: 'd', seq: 5, runId: RUN },
+      { type: 'model.usage', text: 'cd', seq: 5, runId: RUN },
     ]);
     const { events, repo } = harness(store);
     events.emit(ORG, frame('a', 1));
@@ -204,9 +202,10 @@ describe('transport session service', () => {
   });
 
   test('appends the stopped suffix to the rebuilt draft on cancellation', async () => {
-    const store = new FakeStore([{ type: 'text-delta', text: 'ab', seq: 1, runId: RUN }]);
+    const store = new FakeStore([{ type: 'model.usage', text: 'ab', seq: 2, runId: RUN }]);
     const { events, repo } = harness(store);
-    events.emit(ORG, frame('ab', 1));
+    events.emit(ORG, frame('a', 1));
+    events.emit(ORG, frame('b', 2));
     await new Promise((resolve) => setTimeout(resolve, 30));
     events.emit(ORG, { type: 'finished', threadId: THREAD, runId: RUN, status: 'cancelled' });
     await new Promise((resolve) => setTimeout(resolve, 30));

@@ -2,7 +2,7 @@ import { DEFAULT_MODE_ID } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { Agent } from '@/entities/agent';
-import { primaryModelIdOf, useAgentStore } from '@/entities/agent';
+import { agentCompactionMarks, primaryModelIdOf, useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
@@ -87,6 +87,7 @@ export function ChatComposer({
   const contextWindow = modelContextWindow(modelId, providers);
   const modelIncomplete = isModelIncomplete(agent, contextWindow);
   const usage = composerUsage(events, contextWindow);
+  const compaction = agentCompactionMarks(agent, modelId, providers, contextWindow);
   const inputModalities = modelInputModalities(modelId, providers);
   const allowed = allowedAttachKinds(inputModalities);
   const pendingNames = pendingFileNames(pendingTokens);
@@ -179,6 +180,7 @@ export function ChatComposer({
             </div>
             <ComposerTrailingControls
               usage={usage}
+              compaction={compaction}
               contextWindow={contextWindow}
               agentReady={Boolean(agent && thread)}
               modelId={modelId}

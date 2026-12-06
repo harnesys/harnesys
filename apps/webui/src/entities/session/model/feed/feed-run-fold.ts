@@ -7,15 +7,12 @@ import type {
   RunDraft,
   SegmentDraft,
   TextDeltaEvent,
+  UsageEvent,
 } from './feed-run-drafts';
+import { pushSegment } from './feed-run-drafts';
 import { publishRun, runSnapshot } from './feed-run-publish';
-import type {
-  CompactionSegmentMeta,
-  FeedRun,
-  FeedRunTerminal,
-  FeedSegment,
-  MemoryEvent,
-} from './feed-types';
+import { appendUsageReasoning, appendUsageText } from './feed-run-usage';
+import type { CompactionSegmentMeta, FeedRun, FeedRunTerminal, MemoryEvent } from './feed-types';
 import { isRunningCompactionSegment, RUN_TERMINAL_EVENT_TYPES } from './feed-types';
 import { shouldShowPlacementInFeed } from './placement-visibility';
 
@@ -25,6 +22,7 @@ export interface PlacementCursor {
 
 export interface RunFold {
   closed: FeedRun[];
+  closedRunIds: Set<string>;
   current: RunDraft | undefined;
   dirty: boolean;
   published: FeedRun[];
@@ -38,6 +36,7 @@ export function createPlacementCursor(): PlacementCursor {
 export function createRunFold(placementCursor: PlacementCursor = createPlacementCursor()): RunFold {
   return {
     closed: [],
+    closedRunIds: new Set(),
     current: undefined,
     dirty: false,
     published: [],
@@ -46,6 +45,12 @@ export function createRunFold(placementCursor: PlacementCursor = createPlacement
 }
 
 export function runProcess(fold: RunFold, ev: SessionEvent, index: number): void {
+  if (ev.runId !== undefined && fold.closedRunIds.has(ev.runId)) {
+    if (ev.type !== 'run.started') {
+      return;
+    }
+    fold.closedRunIds.delete(ev.runId);
+  }
   if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
     const open = fold.current;
     if (open?.runId && ev.runId && ev.runId !== open.runId) {
@@ -92,6 +97,12 @@ function segmentProcess(fold: RunFold, run: RunDraft, ev: SessionEvent): boolean
   if (ev.type === 'text-delta') {
     appendText(run, ev as TextDeltaEvent);
     return true;
+  }
+  if (ev.type === 'model.usage') {
+    appendUsageReasoning(run, ev as UsageEvent);
+    if (appendUsageText(run, ev as UsageEvent)) {
+      return true;
+    }
   }
   if (ev.type === 'compaction') {
     appendCompaction(run, ev as CompactionAnchorEvent);
@@ -143,7 +154,7 @@ function appendText(run: RunDraft, delta: TextDeltaEvent): void {
     last.data = { ...last.data, text: last.data.text + delta.text };
     return;
   }
-  pushSegment(run, { key: '', kind: 'text', id: delta.id, text: delta.text });
+  pushSegment(run, { key: '', kind: 'text', id: delta.id, text: delta.text, live: true });
 }
 
 function appendCompaction(run: RunDraft, ev: CompactionAnchorEvent): void {
@@ -278,6 +289,9 @@ function createRun(index: number): RunDraft {
     segmentOrdinal: 0,
     pairs: new Map(),
     hasInFlight: false,
+    liveReasoningText: '',
+    liveReasoningTail: null,
+    lastUsageReasoningText: null,
     published: null,
   };
 }
@@ -302,27 +316,9 @@ function closeRun(fold: RunFold, error: string | null, terminal: FeedRunTerminal
   run.error = error;
   run.terminal = terminal;
   fold.closed.push(publishRun(run));
+  if (run.runId !== undefined) {
+    fold.closedRunIds.add(run.runId);
+  }
   fold.current = undefined;
   fold.dirty = true;
-}
-
-export function pushSegment(run: RunDraft, data: FeedSegment): void {
-  data.key = `s${run.segmentOrdinal}`;
-  run.segmentOrdinal += 1;
-  run.segments.push({
-    kind: data.kind,
-    key: data.key,
-    data,
-    items: [],
-    reasoningBuffer: [],
-    toolsBuffer: [],
-    groupChunks: [],
-    askByCall: new Map(),
-    askItemByCall: new Map(),
-    chunkOrdinal: 0,
-    itemOrdinal: 0,
-    eventCount: 1,
-    dirty: true,
-    published: null,
-  });
 }

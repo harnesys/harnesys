@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { afterEach, expect, test } from 'bun:test';
 import type { SessionEvent } from 'harnesys';
 import type { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
-import { deferAfterCommit } from './org-run-stores.ts';
+import { deferAfterCommit } from './run-append-after-park.ts';
 import {
   closeHarnesses,
   harnessOf,

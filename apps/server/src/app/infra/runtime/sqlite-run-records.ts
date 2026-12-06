@@ -129,6 +129,35 @@ export async function selectRunRecord(
     .executeTakeFirst();
 }
 
+export async function setRunStartThreadSeq(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+  startThreadSeq: number,
+): Promise<void> {
+  await executor
+    .updateTable('runs')
+    .set({ start_thread_seq: startThreadSeq })
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .where('start_thread_seq', '=', 0)
+    .execute();
+}
+
+export async function maxRunThreadSeqOf(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+): Promise<number | null> {
+  const row = await executor
+    .selectFrom('run_events')
+    .select(sql<number | null>`MAX(thread_seq)`.as('value'))
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .executeTakeFirst();
+  return row?.value ?? null;
+}
+
 export async function claimRunRow(
   executor: RunWriteExecutor,
   orgId: string,
@@ -221,12 +250,34 @@ function attributionValues(attribution: RunAttribution | undefined) {
   };
 }
 
+async function parentRootRunIdOf(
+  executor: RunWriteExecutor,
+  orgId: string,
+  parentRunId: string,
+  fallbackRunId: string,
+): Promise<string> {
+  const parent = await executor
+    .selectFrom('runs')
+    .select('root_run_id')
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', parentRunId)
+    .executeTakeFirst();
+  if (parent === undefined) {
+    return fallbackRunId;
+  }
+  return parent.root_run_id ?? parentRunId;
+}
+
 async function insertQueuedRun(
   executor: RunWriteExecutor,
   orgId: string,
   run: RunCreateInput,
 ): Promise<void> {
   const now = new Date().toISOString();
+  const rootRunId =
+    run.parentRunId === undefined
+      ? run.runId
+      : await parentRootRunIdOf(executor, orgId, run.parentRunId, run.runId);
   try {
     await executor
       .insertInto('runs')
@@ -238,6 +289,7 @@ async function insertQueuedRun(
         agent_name: run.agentName,
         status: 'queued',
         parent_run_id: run.parentRunId ?? null,
+        root_run_id: rootRunId,
         attempt: 1,
         lease_epoch: 0,
         last_seq: 0,

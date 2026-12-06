@@ -12,6 +12,10 @@ import {
   prepareAssignmentsMigration,
 } from './org-migrations.assignments.ts';
 import {
+  applyDropDeltaEventsMigration,
+  DROP_DELTA_EVENTS_MIGRATION_VERSION,
+} from './org-migrations.drop-deltas.ts';
+import {
   applyEscalationSeedStateMigration,
   ESCALATION_SEED_STATE_MIGRATION_VERSION,
 } from './org-migrations.escalation-seed.ts';
@@ -31,6 +35,10 @@ import {
   applyRuleTargetsMigration,
   RULE_TARGETS_MIGRATION_VERSION,
 } from './org-migrations.rules.ts';
+import {
+  applyRunThreadLocatorsMigration,
+  RUN_THREAD_LOCATORS_MIGRATION_VERSION,
+} from './org-migrations.run-locators.ts';
 import {
   applyStructureMigration,
   prepareStructureMigration,
@@ -163,6 +171,18 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: THREAD_ORIGIN_MIGRATION_VERSION,
     run: (sqlite) => {
       applyThreadOriginMigration(sqlite);
+    },
+  },
+  {
+    version: RUN_THREAD_LOCATORS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyRunThreadLocatorsMigration(sqlite);
+    },
+  },
+  {
+    version: DROP_DELTA_EVENTS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyDropDeltaEventsMigration(sqlite);
     },
   },
 ];

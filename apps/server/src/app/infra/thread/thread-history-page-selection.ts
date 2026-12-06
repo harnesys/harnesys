@@ -1,6 +1,6 @@
 import type { SessionEvent } from 'harnesys';
 import type { ThreadHistorySlice } from '../../domain/thread/thread-history-page.port.ts';
-import type { RunEventAgentRow } from '../runtime/run-event-rows.ts';
+import type { RunEventRow } from '../runtime/run-event-rows.ts';
 
 export interface TrimmedEvents {
   events: SessionEvent[];
@@ -12,7 +12,7 @@ interface SizedEvent {
   size: number;
 }
 
-export function minMaxThreadSeqOf(rows: readonly RunEventAgentRow[]): {
+export function minMaxThreadSeqOf(rows: readonly RunEventRow[]): {
   minThreadSeq: number;
   maxThreadSeq: number;
 } {

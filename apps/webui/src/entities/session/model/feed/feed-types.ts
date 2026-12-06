@@ -191,6 +191,7 @@ export type FeedSegment =
       kind: 'text';
       id: string | undefined;
       text: string;
+      live?: boolean;
     }
   | CompactionSegment
   | {

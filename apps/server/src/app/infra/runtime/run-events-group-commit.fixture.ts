@@ -1,9 +1,10 @@
 import { Database } from 'bun:sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
-import type { SessionEvent } from 'harnesys';
+import type { SessionEvent, Snapshot } from 'harnesys';
 import { ImmediateRunEventStore } from '../memory/immediate-run-events.ts';
 import {
   CREATE_RUN_EVENTS_SQL,
+  CREATE_RUN_SNAPSHOTS_SQL,
   CREATE_RUNS_SQL,
   CREATE_THREADS_SQL,
 } from '../org-sqlite/org-sql.ts';
@@ -16,6 +17,7 @@ import {
   sessionProvider,
 } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
+import { PendingCheckpointStore, pendingCheckpointOf } from './pending-checkpoint.store.ts';
 import { runStoreSessionOf } from './run-append-context.ts';
 import { type RunEventStoreOptions, SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 
@@ -31,6 +33,7 @@ export interface Harness {
   store: SqliteRunEventStore;
   immediate: ImmediateRunEventStore;
   transactions: OrgTransactionStore;
+  checkpoints: PendingCheckpointStore;
   sqlite: Database;
 }
 
@@ -53,6 +56,7 @@ export function harnessOf(options?: RunEventStoreOptions): Harness {
   sqlite.exec(CREATE_THREADS_SQL);
   sqlite.exec(CREATE_RUNS_SQL);
   sqlite.exec(CREATE_RUN_EVENTS_SQL);
+  sqlite.exec(CREATE_RUN_SNAPSHOTS_SQL);
   insertThread(sqlite, THREAD_ID);
   insertThread(sqlite, OTHER_THREAD_ID);
   insertRun(sqlite, RUN_ID, THREAD_ID);
@@ -75,11 +79,19 @@ export function harnessOf(options?: RunEventStoreOptions): Harness {
     ),
     new RecordingLogger(),
   );
-  const deps = { session: runStoreSessionOf(session), orgId: ORG_ID, transactions, ...options };
+  const checkpoints = new PendingCheckpointStore(ORG_ID);
+  const deps = {
+    session: runStoreSessionOf(session),
+    orgId: ORG_ID,
+    transactions,
+    checkpoints,
+    ...options,
+  };
   const harness: Harness = {
     store: new SqliteRunEventStore(deps),
     immediate: new ImmediateRunEventStore(deps),
     transactions,
+    checkpoints,
     sqlite,
   };
   openHarnesses.push(harness);
@@ -152,6 +164,37 @@ export function memoryEvent(): SessionEvent {
 
 export function stepEvent(engSeq: number, seq?: number): SessionEvent {
   return { type: 'user', text: 'step', engSeq, ...(seq === undefined ? {} : { seq }) };
+}
+
+export function snapshotOf(runId: string, sessionId: string, engSeq: number): Snapshot {
+  return {
+    sessionId,
+    runId,
+    definitionHash: 'h',
+    planHash: 'p',
+    sequence: engSeq,
+    status: 'running',
+    runtimeVersion: '0.3.0',
+    initialInput: null,
+    state: { messages: [] },
+    cursor: { nodes: {} },
+  };
+}
+
+export function snapshotCount(sqlite: Database, runId: string): number {
+  const row = sqlite
+    .prepare('SELECT COUNT(*) AS count FROM run_snapshots WHERE run_id = ?')
+    .get(runId) as { count: number };
+  return row.count;
+}
+
+export function registerCheckpoint(
+  checkpoints: PendingCheckpointStore,
+  runId: string,
+  sessionId: string,
+  engSeq: number,
+): void {
+  checkpoints.register(pendingCheckpointOf(sessionId, snapshotOf(runId, sessionId, engSeq), []));
 }
 
 export function eventRows(sqlite: Database): EventRow[] {

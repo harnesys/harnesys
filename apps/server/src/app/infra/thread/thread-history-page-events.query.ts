@@ -2,7 +2,7 @@ import { THREAD_HISTORY_RANGE_MAX_EVENTS } from '@harnesys/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import { waitingForProfileIdFromEvents } from '../../application/threads/thread-waiting-profile.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import type { RunEventAgentRow } from '../runtime/run-event-rows.ts';
+import type { RunEventRow } from '../runtime/run-event-rows.ts';
 import { rowsToSessionEvents, runEventRowsQuery } from '../runtime/run-event-rows.ts';
 
 const WAITING_SCAN_LIMIT = 50;
@@ -168,7 +168,7 @@ export async function eventRowsAfterOf(
   threadId: string,
   afterThreadSeq: number,
   limit: number,
-): Promise<RunEventAgentRow[]> {
+): Promise<RunEventRow[]> {
   return runEventRowsQuery(executor)
     .where('run_events.org_id', '=', orgId)
     .where('run_events.thread_id', '=', threadId)
@@ -184,7 +184,7 @@ export async function eventRowsInRangeOf(
   threadId: string,
   fromThreadSeq: number,
   toThreadSeq: number,
-): Promise<RunEventAgentRow[]> {
+): Promise<RunEventRow[]> {
   return runEventRowsQuery(executor)
     .where('run_events.org_id', '=', orgId)
     .where('run_events.thread_id', '=', threadId)
@@ -199,7 +199,7 @@ export async function toolEventRowsOf(
   executor: OrgExecutor,
   orgId: string,
   threadId: string,
-): Promise<RunEventAgentRow[]> {
+): Promise<RunEventRow[]> {
   return runEventRowsQuery(executor)
     .where('run_events.org_id', '=', orgId)
     .where('run_events.thread_id', '=', threadId)
@@ -214,7 +214,7 @@ export async function pageRowsOf(
   threadId: string,
   runIds: readonly string[],
   userSeqs: readonly number[],
-): Promise<RunEventAgentRow[]> {
+): Promise<RunEventRow[]> {
   if (runIds.length === 0 && userSeqs.length === 0) {
     return [];
   }

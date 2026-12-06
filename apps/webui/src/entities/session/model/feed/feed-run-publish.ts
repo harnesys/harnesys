@@ -72,15 +72,24 @@ function withStaleCompactionsInterrupted(runs: FeedRun[]): FeedRun[] {
 
 export { publishRun };
 
+function runKey(run: RunDraft): string {
+  const first = run.events[0];
+  if (first?.type === 'user' && first.clientEventId) {
+    return first.clientEventId;
+  }
+  const base = run.runId ?? run.id ?? `run-t${run.firstThreadSeq ?? run.firstIndex}`;
+  for (const event of run.events) {
+    if (event.type === 'run.started') {
+      return `${base}:a${event.attempt}`;
+    }
+  }
+  return base;
+}
+
 function publishRun(run: RunDraft): FeedRun {
   const prev = run.published;
   const segments = run.segments.map((segment) => publishSegment(segment));
-  const first = run.events[0];
-  const key =
-    (first?.type === 'user' && first.clientEventId ? first.clientEventId : undefined) ??
-    run.runId ??
-    run.id ??
-    `run-t${run.firstThreadSeq ?? run.firstIndex}`;
+  const key = runKey(run);
   const eventsSame = prev !== null && prev.events.length === run.events.length;
   if (
     prev !== null &&

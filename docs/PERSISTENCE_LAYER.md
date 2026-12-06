@@ -2863,3 +2863,33 @@ claim Postgres coverage.
   (orphan only when no active member remains), default policies are seed-once via
   `escalation_seed_state`, and legacy issue/board routes carry `DeskReadGuard`/`DeskWriteGuard`.
   Remaining gaps are Postgres execution and the Wave 2 items listed in the release note.
+
+### 11.33 Run thread locators (`0056_run_thread_locators`)
+
+`runs.start_thread_seq`, `runs.end_thread_seq` and `runs.root_run_id` are a rebuildable index over
+`run_events`, not a second source of truth. `start_thread_seq` is the minimum `thread_seq` of the
+run's journal rows (0 when it has none, filtered out by history readers); `end_thread_seq` is the
+maximum `thread_seq` only for terminal runs (`completed`, `failed`, `cancelled`, `dead_lettered`)
+and NULL otherwise; `root_run_id` is the recursive parent root over `runs.parent_run_id`, with a
+run that has no parent, a missing parent, or a cycle rooting itself. The journal writer stamps the
+start once from the first rows it inserts, `insertQueuedRun` writes the parent's root at spawn, and
+the terminal `transition` stamps the end inside its transaction. To rebuild the locators on either
+engine, run the `0056_run_thread_locators` migration body with the ledger row removed (SQLite:
+`applyRunThreadLocatorsMigration`; Postgres: the statements in `ORG_RUN_THREAD_LOCATORS_MIGRATION`);
+the SQLite body tolerates fresh databases where `CREATE_RUNS_SQL` already declares the columns.
+
+### 11.34 Journal blocks and the live-only delta channel (`0057_drop_delta_events`)
+
+`run_events` holds block-level events only. `text-delta` and `reasoning-delta` are live-only:
+`runSegment()` sends them to `SegmentEnv.live`, which `RunEngineDeps.live` forwards to
+`RunEventFeed.publish` (the in-memory bus behind SSE), and they never take a journal `seq`, never
+enter the pending batch, and never reach `run_events`. The rule has one owner,
+`isLiveOnlySessionEvent`. Final block text lives in `model.usage.text`, so history, fork seeds,
+background-agent tails, and spawn previews rebuild assistant text from that block instead of from
+deltas. Events without `seq` bypass the feed's replay dedupe and never move its cursor; DB replay
+never returns them, so a client that reconnects mid-block sees that block's text only when its
+`model.usage` row arrives. The `0057_drop_delta_events` migration removes historical
+delta rows on both engines in one ledger-recorded pass. Partial text of a block that crashed before
+its `model.usage` row is lost by design and is regenerated when the block re-executes.
+`runs.last_seq` stays sparse, and `conversation_count` is unaffected because only `user` and
+`run.completed` rows are conversational.

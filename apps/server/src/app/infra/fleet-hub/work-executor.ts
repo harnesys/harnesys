@@ -11,6 +11,7 @@ import {
 } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
+import { immediateCheckpointSinkOf } from '../runtime/immediate-checkpoint.sink.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPacks } from '../runtime/packs/wire-org-packs.ts';
@@ -177,7 +178,7 @@ async function runPlaced(
     envelope.threadId,
     envelope.runId,
     { kysely: orgSession.kysely, kyselyReader: orgSession.kyselyReader },
-    deps.transactions,
+    immediateCheckpointSinkOf(orgId, deps.transactions),
   );
   const { claimer, engine, runtime } = await createPlacedRunStack({
     deps,

@@ -11,6 +11,7 @@ import {
   type SessionHandle,
   type SkillRegistry,
 } from 'harnesys';
+import { immediateCheckpointSinkOf } from '../runtime/immediate-checkpoint.sink.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import type { OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { wireOrgPlugins } from '../runtime/org-plugin-wiring.ts';
@@ -138,7 +139,7 @@ async function runResumed(
     envelope.threadId,
     runId,
     { kysely: orgSession.kysely, kyselyReader: orgSession.kyselyReader },
-    deps.transactions,
+    immediateCheckpointSinkOf(orgId, deps.transactions),
   );
   if (!(await isResumableSnapshot(state, resume, input))) {
     return;

@@ -224,6 +224,18 @@ function applyToolEvent(
   }
 }
 
+function applyUsagePreview(owner: SpawnDraft, ev: SessionEvent & { type: 'model.usage' }): void {
+  if (ev.origin === 'memory' || typeof ev.text !== 'string' || ev.text === '') {
+    return;
+  }
+  if (owner.deltaText !== '' && !ev.text.startsWith(owner.deltaText)) {
+    return;
+  }
+  owner.deltaText = ev.text;
+  owner.deltaId = undefined;
+  owner.info.preview = ev.text;
+}
+
 export function spawnProcessOwned(
   fold: SpawnFold,
   ev: SessionEvent,
@@ -256,6 +268,7 @@ export function spawnProcessOwned(
   } else if (ev.type === 'tool') {
     applyToolEvent(owner, ev);
   } else if (ev.type === 'model.usage') {
+    applyUsagePreview(owner, ev);
     owner.info.tokens += ev.usage.promptTokens + ev.usage.generatedTokens;
   }
   owner.dirty = true;

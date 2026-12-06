@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@harnesys/brix';
-import type { SessionEvent } from 'harnesys';
+import type { RunEventStore, SessionEvent } from 'harnesys';
 import { approvalRequestForPark, observedParks } from '../../domain/approval/park-observer.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
@@ -71,15 +71,11 @@ export class IngestRunEventUseCase {
       return { accepted: 0, lastSeq: 0 };
     }
     const lastSeq = fresh.lastSeq;
-    const incoming = normalizeEvents(input.events, input.runId).filter(
-      (event) => (event.seq ?? 0) > Math.max(lastSeq, input.fromSeq),
-    );
+    const floor = Math.max(lastSeq, input.fromSeq);
+    const incoming = normalizeEvents(input.events, input.runId);
     if (incoming.length === 0) {
       return { accepted: 0, lastSeq };
     }
-    const stored = await Promise.resolve(
-      events.appendForThread(fresh.threadId, input.runId, incoming),
-    );
     await this.claims.renew({
       orgId: input.orgId,
       runId: input.runId,
@@ -87,6 +83,7 @@ export class IngestRunEventUseCase {
       leaseEpoch: input.leaseEpoch,
       leaseUntil: new Date(Date.now() + WORK_CLAIM_LEASE_SEC * 1000).toISOString(),
     });
+    const stored = await this.writeIncoming(input, fresh.threadId, events, floor, incoming);
     await this.requestApprovalsForParks(
       input.orgId,
       fresh.threadId,
@@ -119,6 +116,51 @@ export class IngestRunEventUseCase {
     }
     const latest = await events.latestSeq(input.runId);
     return { accepted: stored.length, lastSeq: latest };
+  }
+
+  private async writeIncoming(
+    input: IngestRunEventInput,
+    threadId: string,
+    events: RunEventStore,
+    floor: number,
+    incoming: SessionEvent[],
+  ): Promise<SessionEvent[]> {
+    const stored: SessionEvent[] = [];
+    const persisted: SessionEvent[] = [];
+    let liveBatch: SessionEvent[] = [];
+    const flushLive = async (): Promise<void> => {
+      if (liveBatch.length === 0) {
+        return;
+      }
+      await this.executor.publishLive(input.orgId, threadId, input.runId, liveBatch);
+      liveBatch = [];
+    };
+    const flushPersisted = async (): Promise<void> => {
+      if (persisted.length === 0) {
+        return;
+      }
+      const written = await Promise.resolve(
+        events.appendForThread(threadId, input.runId, persisted),
+      );
+      stored.push(...written);
+      persisted.length = 0;
+    };
+    for (const event of incoming) {
+      const seq = typeof event.seq === 'number' ? event.seq : undefined;
+      if (seq === undefined) {
+        await flushPersisted();
+        liveBatch.push(event);
+        continue;
+      }
+      if (seq <= floor) {
+        continue;
+      }
+      await flushLive();
+      persisted.push(event);
+    }
+    await flushLive();
+    await flushPersisted();
+    return stored;
   }
 
   private async requestApprovalsForParks(

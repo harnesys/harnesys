@@ -87,8 +87,6 @@ function trimToolOutput(event: ToolEvent): ToolEvent {
 
 function stripUsageDetail(event: ModelUsageEvent): ModelUsageEvent {
   const stripped = { ...event };
-  delete stripped.text;
-  delete stripped.reasoning;
   delete stripped.toolCalls;
   return stripped;
 }

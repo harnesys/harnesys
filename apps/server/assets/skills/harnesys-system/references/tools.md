@@ -38,13 +38,13 @@ Gates: `fs.read` for reads, `fs.write` for writes.
 
 | Tool | Does |
 |---|---|
-| `read_file` | Read a text file with numbered lines; offset/limit, 2000-line cap, `truncated` flag. |
+| `read_file` | Read a text file with numbered lines (`N: <text>`; strip the prefix for `edit_file`); `offset`/`limit` paging, `truncated` flag. |
 | `file_read_image` | Read png/jpeg/webp and show it to the model next turn; oversized files are downscaled. |
 | `extract_file_text` | Extract text from PDF (text layer), DOCX, XLSX/XLS (sheets as Markdown) and CSV. |
 | `write_file` | Write or create a text file, or a `files` batch; replaces an existing file unless `overwrite: false` (per entry or call-wide). |
 | `write_xlsx` | Create a multi-sheet Excel workbook with bold headers and column widths. |
 | `write_docx` | Create a Word document from blocks: headings, paragraphs, bullets, tables, page breaks. |
-| `edit_file` | Exact string replace; unified diff for a single edit, counts for an `edits` batch. |
+| `edit_file` | Exact string replace in file text (strip read_file `N: ` prefixes); unified diff for a single edit, counts for an `edits` batch; tolerates Unicode quote/dash variants and line-ending differences. |
 | `delete_file` | Delete a file by path, a `paths` batch, or files by glob pattern (`pattern` defaults to dry-run, `dry_run: false` executes; directories need `recursive: true`). |
 | `move_file` | Move or rename a file or a `moves` batch; creates the target parent directory, refuses an existing target unless `overwrite: true`. |
 | `list_dir` | List directory entries under the workdir. |

@@ -5,12 +5,8 @@ import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import {
-  applyWhitespaceTolerantEdit,
-  countOccurrences,
-  notFoundError,
-  toLf,
-} from './edit-match.ts';
+import { notFoundError } from './edit-hint.ts';
+import { countOccurrences, matchEdit, toLf } from './edit-match.ts';
 import { withPathLock } from './path-lock.ts';
 
 interface EditEntry {
@@ -45,6 +41,8 @@ export function editFileTool(options: FilesOptions = {}): ToolDefinition {
     group: 'files',
     description:
       'Replace text in files granted Write access: one path/old_string/new_string or an edits batch. ' +
+      'old_string must match the raw file text; read_file prefixes lines with `N: ` for reference, so strip those prefixes before copying read text into old_string or new_string. ' +
+      'Matching is exact first, then tolerates Unicode quote/dash/space variants and trailing whitespace; line endings are preserved per matched region. old_string must not be empty and must differ from new_string; pass strings differing only in \\r to change line endings explicitly. ' +
       'Single edits return a unified diff; batches report per-file replacement counts.',
     operations: ['fs.write'],
     sideEffect: 'write',
@@ -141,6 +139,12 @@ async function editOne(
   options: FilesOptions,
   blocklist: readonly string[],
 ): Promise<EditFileResult> {
+  if (entry.old_string === entry.new_string) {
+    throw new Error('No changes to apply: old_string and new_string are identical.');
+  }
+  if (entry.old_string === '') {
+    throw new Error('old_string must not be empty. Use write_file to create or overwrite a file.');
+  }
   const absolute = resolveFileTarget(ctx, entry.path, 'edit', options);
   const blocking = firstBlockingPattern(absolute, blocklist);
   if (blocking) {
@@ -154,38 +158,47 @@ async function applyEdit(absolute: string, parsed: EditEntry): Promise<EditFileR
     throw new Error(`File not found: ${parsed.path}`);
   }
   const raw = await file.text();
-  const usesCrlf = raw.includes('\r\n');
-  const previous = usesCrlf ? raw.replace(/\r\n/g, '\n') : raw;
-  const oldString = toLf(parsed.old_string);
-  const newString = toLf(parsed.new_string);
-  const exactCount = countOccurrences(previous, oldString);
+  const view = toLf(raw);
+  const endingsOnly =
+    parsed.old_string.replaceAll('\r', '') === parsed.new_string.replaceAll('\r', '');
   let next: string;
   let replacements: number;
-  if (exactCount > 0) {
+  if (endingsOnly) {
+    const exactCount = countOccurrences(raw, parsed.old_string);
+    if (exactCount === 0) {
+      throw new Error(
+        notFoundError(view, toLf(parsed.old_string), toLf(parsed.new_string), parsed.path),
+      );
+    }
     if (exactCount > 1 && !parsed.replace_all) {
       throw new Error(`old_string matched ${exactCount} times; set replace_all or narrow context`);
     }
     next = parsed.replace_all
-      ? previous.split(oldString).join(newString)
-      : previous.replace(oldString, newString);
+      ? raw.split(parsed.old_string).join(parsed.new_string)
+      : raw.replace(parsed.old_string, parsed.new_string);
     replacements = parsed.replace_all ? exactCount : 1;
   } else {
-    const fallback = applyWhitespaceTolerantEdit(
-      previous,
-      oldString,
-      newString,
+    const matched = matchEdit(
+      raw,
+      parsed.old_string,
+      parsed.new_string,
       Boolean(parsed.replace_all),
     );
-    if (fallback === null) {
-      throw new Error(notFoundError(previous, oldString, parsed.path));
+    if (matched === null) {
+      throw new Error(
+        notFoundError(view, toLf(parsed.old_string), toLf(parsed.new_string), parsed.path),
+      );
     }
-    next = fallback.next;
-    replacements = fallback.count;
+    next = matched.next;
+    replacements = matched.count;
   }
-  await Bun.write(absolute, usesCrlf ? next.replace(/\n/g, '\r\n') : next);
+  if (next === raw) {
+    throw new Error(`No changes to apply: the edit leaves ${parsed.path} unchanged.`);
+  }
+  await Bun.write(absolute, next);
   return {
     path: parsed.path,
     replacements,
-    diff: createTwoFilesPatch(parsed.path, parsed.path, previous, next, '', ''),
+    diff: createTwoFilesPatch(parsed.path, parsed.path, toLf(raw), toLf(next), '', ''),
   };
 }

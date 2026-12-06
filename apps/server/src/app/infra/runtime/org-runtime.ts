@@ -41,6 +41,7 @@ import { cancelThreadRun, retryThreadRun, sendThreadMessage } from './org-runtim
 import { createRuntimeSessionFor } from './org-runtime-session-for.ts';
 import { createOrgWaitTicker } from './org-runtime-wait.ts';
 import { orgPackInputs, wireOrgPacks } from './packs/wire-org-packs.ts';
+import { PendingCheckpointSink } from './pending-checkpoint.sink.ts';
 import { scopeOf, type TargetCache } from './prepare-org-target.ts';
 import { recoverIssueExecutionsIfPresent } from './recover-issue-executions.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
@@ -71,7 +72,8 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const stores = createOrgRunStores(deps, session, { targetCache }, (threadId, runId, events) =>
     eventBus.publish(threadId, runId, events),
   );
-  const { runEvents, runLifecycle, reconcileApprovals, shouldReap } = stores;
+  const { runEvents, runLifecycle, checkpoints, reconcileApprovals, shouldReap } = stores;
+  const checkpointSink = new PendingCheckpointSink(checkpoints);
   const resumedRuns = await recoverOrphanedRuns({
     session,
     orgId: deps.orgId,
@@ -131,6 +133,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
       const delivery = deps.orgSettings.get(deps.orgId).delivery;
       return { liveFlushMs: delivery.liveFlushMs, journalBatch: delivery.journalBatch };
     },
+    live: (threadId, runId, events) => feed.publish(threadId, runId, events),
     models: modelsPort,
     toolRegistry: plugin.makeRegistry(),
     skills: plugin.skills,
@@ -187,7 +190,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
         threadId,
         runId,
         { kysely: session.kysely, kyselyReader: session.kyselyReader },
-        deps.transactions,
+        checkpointSink,
       ),
   });
   let sessionFor!: (threadId: string, agentId: string) => Promise<SessionHandle>;
@@ -237,6 +240,13 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   });
 
   sessionFor = createRuntimeSessionFor(deps, runtime, branchSeed, targetCache, threadSessions);
+  const historyDeps = () => ({
+    lifecycle: runLifecycle,
+    events: runEvents,
+    sessions: threadSessions,
+    sessionFor,
+    abortRun: (runId: string) => engine.abort(runId),
+  });
 
   resumeSweep =
     deps.approvals && deps.claims && deps.commands
@@ -284,11 +294,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
         guardSignal,
         onRun,
       ),
-    undo: (threadId) =>
-      undoThreadCompaction(
-        { lifecycle: runLifecycle, events: runEvents, sessions: threadSessions, sessionFor },
-        threadId,
-      ),
+    undo: (threadId) => undoThreadCompaction(historyDeps(), threadId),
   });
   const closer = createOrgRuntimeCloser({
     runtime,
@@ -318,11 +324,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     retry: (runId) => retryThreadRun(runControl, runId),
     stream: (runId, fromSeq = 0) => feed.subscribe(runId, fromSeq),
     async truncateThread(threadId, threadSeq) {
-      return truncateThreadHistory(
-        { lifecycle: runLifecycle, events: runEvents, sessions: threadSessions, sessionFor },
-        threadId,
-        threadSeq,
-      );
+      return truncateThreadHistory(historyDeps(), threadId, threadSeq);
     },
     async removeThreadEvent(threadId, threadSeq) {
       return removeThreadHistoryEvent(

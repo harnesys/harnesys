@@ -3,6 +3,7 @@ import type { AppConfig } from '../../../../config.schema.ts';
 import { AppConfigSchema } from '../../../../config.schema.ts';
 import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { EventClaimAdapter } from '../../org-sqlite/event-claim.adapter.ts';
+import { PendingCheckpointStore } from '../../runtime/pending-checkpoint.store.ts';
 import { runStoreSessionOf } from '../../runtime/run-append-context.ts';
 import { SqliteRunEventStore } from '../../runtime/sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from '../../runtime/sqlite-run-lifecycle.adapter.ts';
@@ -79,15 +80,18 @@ export class PostgresRuntimeNode {
       })
       .onConflict((conflict) => conflict.columns(['org_id', 'id']).doNothing())
       .execute();
+    const checkpoints = new PendingCheckpointStore(orgId);
     const events = new SqliteRunEventStore({
       session: runStoreSessionOf(session),
       orgId,
       transactions: this.transactions,
+      checkpoints,
     });
     const lifecycle = new SqliteRunLifecycleStore({
       session,
       orgId,
       transactions: this.transactions,
+      checkpoints,
       appendWithinTx: (executor, runId, threadId, pending) =>
         events.appendWithinTx(executor, runId, threadId, pending),
     });

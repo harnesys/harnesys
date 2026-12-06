@@ -12,8 +12,10 @@ import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixtu
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createApprovalReconcile } from './approval-reconcile.ts';
-import { appendAfterPark, openRunStoreSession } from './org-run-stores.ts';
+import { openRunStoreSession } from './org-run-stores.ts';
+import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { requestRunParkApprovals } from './request-approval-for-park.ts';
+import { appendAfterPark } from './run-append-after-park.ts';
 import { SqliteRunEventStore } from './sqlite-run-events.adapter.ts';
 import { SqliteRunLifecycleStore } from './sqlite-run-lifecycle.adapter.ts';
 
@@ -44,7 +46,6 @@ describe('createApprovalReconcile', () => {
       return { approval, created: result.created };
     },
   };
-
   function reconcileFor(orgId: string) {
     return createApprovalReconcile({
       provider,
@@ -58,7 +59,6 @@ describe('createApprovalReconcile', () => {
   afterAll(() => {
     rmSync(home, { recursive: true, force: true });
   });
-
   async function seedRun(
     orgId: string,
     runId: string,
@@ -296,7 +296,8 @@ describe('createApprovalReconcile', () => {
     const threadId = crypto.randomUUID();
     await seedRun(orgId, runId, threadId, 'queued');
     const session = await openRunStoreSession(provider, orgId);
-    const runEvents = new SqliteRunEventStore({ session, orgId, transactions });
+    const checkpoints = new PendingCheckpointStore(orgId);
+    const runEvents = new SqliteRunEventStore({ session, orgId, transactions, checkpoints });
     let resolveDispatched = (): void => {};
     const dispatched = new Promise<void>((resolve) => {
       resolveDispatched = resolve;
@@ -305,6 +306,7 @@ describe('createApprovalReconcile', () => {
       session,
       orgId,
       transactions,
+      checkpoints,
       appendWithinTx: appendAfterPark(
         transactions,
         orgId,

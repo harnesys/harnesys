@@ -50,7 +50,11 @@ describe('ThreadHistoryPageAdapter', () => {
     await h.seedThread('thread-loose');
     h.seedLooseEvents('thread-loose', [
       [1, 'user', { text: 'one' }],
-      [2, 'text-delta', { text: 'two' }],
+      [
+        2,
+        'model.usage',
+        { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'two' },
+      ],
       [3, 'user', { text: 'three' }],
     ]);
     const slice = await h.adapter.listPage(ORG_1, 'thread-loose', {});
@@ -72,7 +76,11 @@ describe('ThreadHistoryPageAdapter', () => {
     h.seedLooseEvents('thread-page', [[1, 'user', { text: 'loose' }]]);
     h.seedRunEvents('thread-page', 'run-a', [
       [2, 'user', { text: 'a1' }],
-      [3, 'text-delta', { text: 'a2' }],
+      [
+        3,
+        'model.usage',
+        { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'a2' },
+      ],
     ]);
     h.seedRunEvents('thread-page', 'run-a1', [[4, 'user', { text: 'child' }]]);
     h.seedRunEvents('thread-page', 'run-b', [[5, 'user', { text: 'b' }]]);
@@ -98,9 +106,13 @@ describe('ThreadHistoryPageAdapter', () => {
   test('listPage paginates roots, reports hidden runs, and keeps the first user seq', async () => {
     await h.seedThread('thread-runs');
     h.seedRunTree('thread-runs', [['run-1'], ['run-2'], ['run-3']]);
-    h.seedRunEvents('thread-runs', 'run-1', [[1, 'text-delta', { text: 'a' }]]);
+    h.seedRunEvents('thread-runs', 'run-1', [
+      [1, 'model.usage', { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'a' }],
+    ]);
     h.seedRunEvents('thread-runs', 'run-2', [[2, 'user', { text: 'b' }]]);
-    h.seedRunEvents('thread-runs', 'run-3', [[3, 'text-delta', { text: 'c' }]]);
+    h.seedRunEvents('thread-runs', 'run-3', [
+      [3, 'model.usage', { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'c' }],
+    ]);
 
     const slice = await h.adapter.listPage(ORG_1, 'thread-runs', { limitRuns: 2 });
     expect(seqsOf(slice.events)).toEqual([2, 3]);
@@ -138,11 +150,31 @@ describe('ThreadHistoryPageAdapter', () => {
     await h.seedThread('thread-sync');
     h.seedRunTree('thread-sync', [['run-sync']]);
     h.seedRunEvents('thread-sync', 'run-sync', [
-      [1, 'text-delta', { text: 'e1' }],
-      [2, 'text-delta', { text: 'e2' }],
-      [3, 'text-delta', { text: 'e3' }],
-      [4, 'text-delta', { text: 'e4' }],
-      [5, 'text-delta', { text: 'e5' }],
+      [
+        1,
+        'model.usage',
+        { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'e1' },
+      ],
+      [
+        2,
+        'model.usage',
+        { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'e2' },
+      ],
+      [
+        3,
+        'model.usage',
+        { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'e3' },
+      ],
+      [
+        4,
+        'model.usage',
+        { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'e4' },
+      ],
+      [
+        5,
+        'model.usage',
+        { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'e5' },
+      ],
     ]);
     h.seedDeletion('thread-sync', 10, 10);
     h.seedDeletion('thread-sync', 2, 3);
@@ -162,8 +194,8 @@ describe('ThreadHistoryPageAdapter', () => {
     h.seedLooseEvents('thread-range', [[1, 'user', { text: 'loose' }]]);
     h.seedRunEvents('thread-range', 'run-range', [
       [2, 'user', { text: 'a' }],
-      [3, 'text-delta', { text: 'b' }],
-      [4, 'text-delta', { text: 'c' }],
+      [3, 'model.usage', { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'b' }],
+      [4, 'model.usage', { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'c' }],
     ]);
     h.seedRunEvents('thread-range', 'run-tail', [[5, 'user', { text: 'tail' }]]);
 
@@ -205,7 +237,7 @@ describe('ThreadHistoryPageAdapter', () => {
     h.seedLooseEvents('thread-around', [[1, 'user', { text: 'loose' }]]);
     h.seedRunEvents('thread-around', 'run-a', [
       [2, 'user', { text: 'a' }],
-      [3, 'text-delta', { text: 'b' }],
+      [3, 'model.usage', { usage: { model: 'm', promptTokens: 1, generatedTokens: 1 }, text: 'b' }],
     ]);
     h.seedRunEvents('thread-around', 'run-a1', [[4, 'user', { text: 'child' }]]);
     h.seedRunEvents('thread-around', 'run-b', [[6, 'user', { text: 'newer' }]]);

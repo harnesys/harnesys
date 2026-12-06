@@ -17,6 +17,7 @@ import type { RunEventStore } from '../ports/run-event-store.ts';
 import type { RunLifecycleStore } from '../ports/run-lifecycle-store.ts';
 import type { RuntimePromptInfo } from '../ports/runtime-prompt.ts';
 import type { RuntimeState } from '../ports/runtime-state.ts';
+import type { SessionEvent } from '../ports/session.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { RunToolControl, ToolDefinition } from '../ports/tools.ts';
 import type { CapabilitySet, CapabilityUniverse } from './capability-set.ts';
@@ -41,6 +42,7 @@ export interface RunEngineDeps {
   leaseTtlMs?: number;
   renewMs?: number;
   delivery?: () => DeliverySettings;
+  live?: (threadId: string, runId: string, events: SessionEvent[]) => void;
   models: ProviderConfig[] | ModelsPort;
   toolRegistry: Map<string, ToolDefinition>;
   toolMessages: 'barrier' | 'ordered';

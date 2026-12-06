@@ -11,6 +11,7 @@ import { createBunSqliteKysely } from '../persistence/sqlite/bun-sqlite-dialect.
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
+import { immediateCheckpointSinkOf } from './immediate-checkpoint.sink.ts';
 import { MemoryThreads } from './prepare-org-target.fakes.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
 import type { ThreadSessionRef } from './wait-ticker.ts';
@@ -201,7 +202,13 @@ function seedHarness(events: SessionEvent[], sessions: Map<string, ThreadSession
     events: new StubEvents(events),
     lifecycle: new StubLifecycle(),
     stateFactory: (threadId, runId) =>
-      new RuntimeStateStore(ORG_ID, threadId, runId, session, transactions),
+      new RuntimeStateStore(
+        ORG_ID,
+        threadId,
+        runId,
+        session,
+        immediateCheckpointSinkOf(ORG_ID, transactions),
+      ),
   });
 }
 
@@ -221,7 +228,13 @@ describe('branch-state-seed', () => {
   });
 
   test('run seed hydrates the persisted run snapshot instead of replaying the journal', async () => {
-    const writer = new RuntimeStateStore(ORG_ID, THREAD_ID, 'run-2', session, transactions);
+    const writer = new RuntimeStateStore(
+      ORG_ID,
+      THREAD_ID,
+      'run-2',
+      session,
+      immediateCheckpointSinkOf(ORG_ID, transactions),
+    );
     await writer.commit(persistedSnapshot('run-2'), [], {
       kind: 'recorded',
       sequence: persistedSnapshot('run-2').sequence,

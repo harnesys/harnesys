@@ -9,6 +9,7 @@ import type { Kysely, Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
+import type { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import type { RunStoreSession, RunWriteExecutor } from './run-append-context.ts';
 import {
   rowsToSessionEvents,
@@ -38,6 +39,7 @@ export interface RunEventStoreDeps extends RunEventStoreOptions {
   session: RunStoreSession;
   orgId: string;
   transactions: OrgTransactionPort;
+  checkpoints: PendingCheckpointStore;
 }
 
 export class SqliteRunEventStore implements RunEventStore {
@@ -49,6 +51,7 @@ export class SqliteRunEventStore implements RunEventStore {
       orgId: deps.orgId,
       session: deps.session,
       transactions: deps.transactions,
+      checkpoints: deps.checkpoints,
       cachedSeq: (runId) => this.seqByRun.get(runId),
       bumpSeq: (runId, seq) => this.bump(runId, seq),
       ...(deps.prepare === undefined ? {} : { prepare: deps.prepare }),

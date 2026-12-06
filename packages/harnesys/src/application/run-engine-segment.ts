@@ -1,6 +1,7 @@
 import { RUN_NON_TERMINAL, RUN_STOP_CANCEL_REASON } from '../constants.ts';
 import { AskUserInterrupt } from '../domain/errors.ts';
-import type { Event, Snapshot } from '../domain/snapshot.ts';
+import { isLiveOnlySessionEvent } from '../domain/live-only-session-events.ts';
+import type { Snapshot } from '../domain/snapshot.ts';
 import type { Logger } from '../ports/logger.ts';
 import type { PendingSessionEvent, RunEventStore } from '../ports/run-event-store.ts';
 import type { RunLifecycleStore, RunTransitionPatch } from '../ports/run-lifecycle-store.ts';
@@ -11,6 +12,7 @@ import { startGraph } from './graph.ts';
 import type { MessageSourceKind } from './message-source.ts';
 import { finalProviderMessage, isProviderError } from './provider-error.ts';
 import {
+  engineSeqOf,
   eventToSessionEvent,
   runCancelledEvent,
   runCompletedEvent,
@@ -19,6 +21,7 @@ import {
 export interface SegmentEnv {
   lifecycle: RunLifecycleStore;
   events: RunEventStore;
+  live: (events: SessionEvent[]) => void;
   liveFlushMs: number;
   journalBatch: number;
   isLeaseLost: () => boolean;
@@ -29,6 +32,7 @@ export interface SegmentCtx {
   runId: string;
   epoch: number;
   pending: SessionEvent[];
+  live: SessionEvent[];
 }
 interface SegmentTail {
   doneText?: string;
@@ -181,15 +185,19 @@ export function resolveAnchorCursor(
   anchor.coveredUntilSeq = entry.admittedSeq;
 }
 
-function engineSeqOf(event: Event): number | undefined {
-  const value = (event.metadata as Record<string, unknown> | undefined)?.engSeq;
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
 function withEngSeq(event: SessionEvent, engSeq: number | undefined): SessionEvent {
   return engSeq === undefined ? event : ({ ...event, engSeq } as SessionEvent);
 }
+export function flushLive(env: SegmentEnv, ctx: SegmentCtx): void {
+  if (ctx.live.length === 0) {
+    return;
+  }
+  const batch = ctx.live.splice(0, ctx.live.length);
+  env.live(batch);
+}
+
 export async function flushJournal(env: SegmentEnv, ctx: SegmentCtx): Promise<boolean> {
+  flushLive(env, ctx);
   if (ctx.pending.length === 0) {
     return true;
   }
@@ -450,10 +458,11 @@ export async function runSegment(
   epoch: number,
   graphOpts: GraphOpts,
 ): Promise<void> {
-  const ctx: SegmentCtx = { runId, epoch, pending: [] };
+  const ctx: SegmentCtx = { runId, epoch, pending: [], live: [] };
   const tail: SegmentTail = {};
   const ledger = restoreBoundaryLedger(await env.events.listByRun(runId));
   let lastFlushAt = Date.now();
+  let lastLiveFlushAt = lastFlushAt;
   let ask: {
     event: PendingSessionEvent;
     askId: string;
@@ -483,6 +492,15 @@ export async function runSegment(
       }
       const engSeq = engineSeqOf(event);
       const prepared = withEngSeq(mapped, engSeq);
+      if (isLiveOnlySessionEvent(prepared)) {
+        ctx.live.push({ ...prepared, runId } as SessionEvent);
+        if (Date.now() - lastLiveFlushAt >= env.liveFlushMs) {
+          flushLive(env, ctx);
+          lastLiveFlushAt = Date.now();
+        }
+        continue;
+      }
+      flushLive(env, ctx);
       if (prepared.type === 'compaction') {
         // The append hook resolves this anchor's thread cursor from the
         // already-persisted stream, so everything before it must be committed.

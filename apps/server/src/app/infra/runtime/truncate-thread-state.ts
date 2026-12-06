@@ -15,6 +15,7 @@ export interface ThreadHistoryDeps {
   lifecycle: RunLifecycleStore;
   events: RunEventStore;
   sessionFor: (threadId: string, agentId: string) => Promise<SessionHandle>;
+  abortRun: (runId: string) => void;
 }
 
 export async function truncateThreadHistory(
@@ -80,13 +81,14 @@ export async function removeThreadHistoryEvent(
 }
 
 export async function cancelActiveForTruncate(
-  deps: Pick<ThreadHistoryDeps, 'lifecycle' | 'sessionFor'>,
+  deps: Pick<ThreadHistoryDeps, 'lifecycle' | 'sessionFor' | 'abortRun'>,
   threadId: string,
 ): Promise<void> {
   const active = await deps.lifecycle.activeByThread(threadId);
   if (!active?.agentId) {
     return;
   }
+  deps.abortRun(active.runId);
   try {
     const handle = await deps.sessionFor(threadId, active.agentId);
     await handle.cancel(active.runId);

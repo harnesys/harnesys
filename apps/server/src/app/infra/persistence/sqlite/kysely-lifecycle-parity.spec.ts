@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { RUN_NON_TERMINAL, type RunRecord } from 'harnesys';
 import type { RunRow } from '../../org-sqlite/schema/index.ts';
 import * as schema from '../../org-sqlite/schema/index.ts';
+import { PendingCheckpointStore } from '../../runtime/pending-checkpoint.store.ts';
 import { runStoreSessionOf } from '../../runtime/run-append-context.ts';
 import { SqliteRunEventStore } from '../../runtime/sqlite-run-events.adapter.ts';
 import {
@@ -132,11 +133,13 @@ describe('run lifecycle parity', () => {
       session: runStoreSessionOf(sessionOfOrg(fixture.handle, ORG_ID)),
       orgId: ORG_ID,
       transactions: transactionStoreOf(sessionOfOrg(fixture.handle, ORG_ID)),
+      checkpoints: new PendingCheckpointStore(ORG_ID),
     });
     const eventsB = new SqliteRunEventStore({
       session: runStoreSessionOf(sessionOfOrg(fixture.handle, OTHER_ORG_ID)),
       orgId: OTHER_ORG_ID,
       transactions: transactionStoreOf(sessionOfOrg(fixture.handle, OTHER_ORG_ID)),
+      checkpoints: new PendingCheckpointStore(OTHER_ORG_ID),
     });
     try {
       await eventsA.appendForThread('thread-a', 'run-a', [{ type: 'user', text: 'a' }]);
