@@ -14,6 +14,7 @@ import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.p
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { projectThreadEvents } from './thread-events-projection.ts';
+import { trimThreadHistoryEvents } from './thread-history-event-trim.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface GetThreadHistoryRequest {
@@ -93,7 +94,7 @@ export class GetThreadHistoryUseCase {
     return {
       kind,
       summary,
-      events: projectThreadEvents(slice.events),
+      events: this.outboundEvents(slice.events),
       minThreadSeq: slice.minThreadSeq,
       maxThreadSeq: slice.maxThreadSeq,
       hasMoreBefore: slice.hasMoreBefore,
@@ -113,7 +114,7 @@ export class GetThreadHistoryUseCase {
     return {
       kind: 'tail',
       summary,
-      events: projectThreadEvents(slice.events),
+      events: this.outboundEvents(slice.events),
       minThreadSeq: slice.minThreadSeq,
       maxThreadSeq: slice.maxThreadSeq,
       hasMoreBefore: slice.hasMoreBefore,
@@ -137,7 +138,7 @@ export class GetThreadHistoryUseCase {
     return {
       kind: 'range',
       summary,
-      events: projectThreadEvents(rows),
+      events: this.outboundEvents(rows),
       minThreadSeq: bounds.minThreadSeq,
       maxThreadSeq: bounds.maxThreadSeq,
       hasMoreBefore: false,
@@ -145,6 +146,10 @@ export class GetThreadHistoryUseCase {
       hiddenRunsBefore: null,
       firstUserThreadSeq: range.firstUserThreadSeq,
     };
+  }
+
+  private outboundEvents(events: unknown[]): unknown[] {
+    return trimThreadHistoryEvents(projectThreadEvents(events));
   }
 
   private summaryOf(
