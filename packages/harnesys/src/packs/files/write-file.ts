@@ -33,7 +33,7 @@ export function writeFileTool(options: FilesOptions = {}): ToolDefinition {
     description:
       'Write or create text files inside a source granted Write access: one path/content pair or a files batch. ' +
       'content is written verbatim; read_file output is numbered with `N: ` prefixes, so strip those before writing it back. ' +
-      'Existing files are replaced unless overwrite is false.',
+      'Existing files are replaced unless overwrite is false. In a files batch, failed entries are reported per entry while the rest are written.',
     operations: ['fs.write'],
     sideEffect: 'write',
     input: {

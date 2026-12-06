@@ -29,11 +29,15 @@ export function isWithin(workdir: string, resolved: string): boolean {
   return resolved.startsWith(prefix);
 }
 
+function absoluteOf(cwd: string, target: string): string {
+  const workdir = realpathOrResolve(path.resolve(cwd));
+  return path.isAbsolute(target) ? path.resolve(target) : path.resolve(workdir, target);
+}
+
 export function resolveWorkdirPath(cwd: string, target: string, root?: string): string {
   const workdir = realpathOrResolve(path.resolve(cwd));
   const jail = root ? realpathOrResolve(path.resolve(root)) : workdir;
-  const absolute = path.isAbsolute(target) ? path.resolve(target) : path.resolve(workdir, target);
-  const canonical = canonicalPath(absolute);
+  const canonical = canonicalPath(absoluteOf(cwd, target));
   if (!isWithin(jail, canonical) || !isWithin(workdir, canonical)) {
     throw new Error(`Path escapes workdir: ${target}`);
   }
@@ -46,9 +50,38 @@ export function resolveAllowedPath(
   allowedRoots: string[],
   root?: string,
 ): string {
+  return checkAllowedCanonical(
+    cwd,
+    canonicalPath(absoluteOf(cwd, target)),
+    target,
+    allowedRoots,
+    root,
+  );
+}
+
+export function resolveAllowedPathNoFollow(
+  cwd: string,
+  target: string,
+  allowedRoots: string[],
+  root?: string,
+): string {
+  return checkAllowedCanonical(
+    cwd,
+    canonicalizePathNoFollow(cwd, target),
+    target,
+    allowedRoots,
+    root,
+  );
+}
+
+function checkAllowedCanonical(
+  cwd: string,
+  canonical: string,
+  target: string,
+  allowedRoots: string[],
+  root?: string,
+): string {
   const workdir = realpathOrResolve(path.resolve(cwd));
-  const absolute = path.isAbsolute(target) ? path.resolve(target) : path.resolve(workdir, target);
-  const canonical = canonicalPath(absolute);
   if (isWithin(workdir, canonical)) {
     const jail = root ? realpathOrResolve(path.resolve(root)) : workdir;
     if (!isWithin(jail, canonical)) {
@@ -67,9 +100,12 @@ export function resolveAllowedPath(
 }
 
 export function canonicalizePath(cwd: string, target: string): string {
-  const workdir = realpathOrResolve(path.resolve(cwd));
-  const absolute = path.isAbsolute(target) ? path.resolve(target) : path.resolve(workdir, target);
-  return canonicalPath(absolute);
+  return canonicalPath(absoluteOf(cwd, target));
+}
+
+export function canonicalizePathNoFollow(cwd: string, target: string): string {
+  const absolute = absoluteOf(cwd, target);
+  return path.resolve(canonicalPath(path.dirname(absolute)), path.basename(absolute));
 }
 
 export function displayPath(absolute: string, runRoot: string | undefined): string {

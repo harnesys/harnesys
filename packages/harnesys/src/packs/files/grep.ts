@@ -1,11 +1,13 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { clipTextLine } from '../../adapters/actions/clip-line.ts';
 import {
   BINARY_PROBE_BYTES,
   DEFAULT_GREP_MAX_CHARS,
   DEFAULT_GREP_MAX_RESULTS,
   DEFAULT_GREP_TIMEOUT_MS,
   DEFAULT_PATH_BLOCKLIST,
+  MAX_GREP_LINE_CHARS,
 } from '../../adapters/actions/constants.ts';
 import {
   fileAccessGate,
@@ -19,7 +21,7 @@ import {
   type PathFilter,
 } from '../../adapters/actions/path-blocklist.ts';
 import { canonicalizePath, resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
-import { clipGrepLine, resolveRipgrep, runRipgrep } from '../../adapters/actions/ripgrep.ts';
+import { resolveRipgrep, runRipgrep } from '../../adapters/actions/ripgrep.ts';
 import { PROJECT_META_DIR } from '../../constants.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
@@ -38,6 +40,7 @@ interface GrepOutput {
   pattern: string;
   matches: GrepHit[];
   truncated: boolean;
+  errors?: string[];
 }
 interface GrepScope {
   workdir: string;
@@ -49,7 +52,7 @@ export function grepTool(options: FilesOptions = {}): ToolDefinition {
   return tool('grep', {
     group: 'files',
     description:
-      'Search file contents with a regular expression. Respects .gitignore and the path blocklist; hidden files are included. Returns up to maxResults matches as {file, line, text}; lines longer than 2000 chars are clipped. truncated: true means more matches exist — narrow the search with path or glob.',
+      'Search file contents with a regular expression. Respects .gitignore and the path blocklist; hidden files are included. Returns up to maxResults matches as {file, line, text}; lines longer than 2000 chars are clipped with a "… (line clipped)" marker; files that cannot be read (e.g. permission denied) are skipped and reported in errors. truncated: true means more matches exist or a matched line was clipped — narrow the search with path or glob.',
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {
@@ -111,7 +114,6 @@ async function runRipgrepEngine(
   const args = [
     '--json',
     '--no-config',
-    '--no-messages',
     '--hidden',
     ...(parsed.glob === undefined || parsed.glob.length === 0 ? [] : [`--glob=${parsed.glob}`]),
     `--glob=!${PROJECT_META_DIR}/**`,
@@ -142,10 +144,12 @@ async function runRipgrepEngine(
     }
     return [toHit(row, scope.workdir)];
   });
+  const linesClipped = run.rows.some((row) => row.clipped === true);
   return {
     pattern: parsed.pattern,
     matches,
-    truncated: run.truncated || matches.length < run.rows.length,
+    truncated: run.truncated || linesClipped || matches.length < run.rows.length,
+    ...(run.failedReason === undefined ? {} : { errors: [run.failedReason] }),
   };
 }
 function toHit(
@@ -182,6 +186,7 @@ async function scanFallback(
   const hits: GrepHit[] = [];
   const budget = { chars: 0 };
   let truncated = false;
+  let clipped = false;
   for await (const match of new Bun.Glob(parsed.glob ?? '**/*').scan({
     cwd: scope.root,
     onlyFiles: true,
@@ -191,7 +196,7 @@ async function scanFallback(
     if (!scope.keep(canonicalizePath(scope.workdir, absolute))) {
       continue;
     }
-    const stopped = await scanFile({
+    const outcome = await scanFile({
       absolute,
       workdir: scope.workdir,
       regex,
@@ -201,12 +206,15 @@ async function scanFallback(
       signal: ctx.signal,
       hidden,
     });
-    if (stopped) {
+    if (outcome.clipped) {
+      clipped = true;
+    }
+    if (outcome.stopped) {
       truncated = true;
       break;
     }
   }
-  return { pattern: parsed.pattern, matches: hits, truncated };
+  return { pattern: parsed.pattern, matches: hits, truncated: truncated || clipped };
 }
 interface ScanFileArgs {
   absolute: string;
@@ -220,22 +228,27 @@ interface ScanFileArgs {
   signal: AbortSignal | undefined;
   hidden: PathFilter;
 }
-async function scanFile(args: ScanFileArgs): Promise<boolean> {
+interface ScanFileOutcome {
+  stopped: boolean;
+  clipped: boolean;
+}
+
+async function scanFile(args: ScanFileArgs): Promise<ScanFileOutcome> {
   const { absolute, workdir, signal, hidden } = args;
   if (signal?.aborted) {
     throw new Error('grep aborted');
   }
   if (isProjectMetaPath(workdir, absolute) || hidden(absolute)) {
-    return false;
+    return { stopped: false, clipped: false };
   }
   if (await isBinaryFile(absolute)) {
-    return false;
+    return { stopped: false, clipped: false };
   }
   const text = await Bun.file(absolute)
     .text()
     .catch(() => undefined);
   if (text === undefined) {
-    return false;
+    return { stopped: false, clipped: false };
   }
   return collectHits({
     text,
@@ -255,25 +268,29 @@ function collectHits(args: {
   budget: {
     chars: number;
   };
-}): boolean {
+}): ScanFileOutcome {
   const { text, file, regex, hits, limit, budget } = args;
   const lines = text.split('\n');
+  let clipped = false;
   for (let i = 0; i < lines.length; i += 1) {
     if (hits.length >= limit || budget.chars >= DEFAULT_GREP_MAX_CHARS) {
-      return true;
+      return { stopped: true, clipped };
     }
     const line = lines[i] ?? '';
     if (line.includes('\0')) {
       continue;
     }
     if (regex.test(line)) {
-      const clipped = clipGrepLine(line);
-      hits.push({ file, line: i + 1, text: clipped });
-      budget.chars += clipped.length + file.length + 16;
+      const shown = clipTextLine(line, MAX_GREP_LINE_CHARS);
+      if (shown.clipped) {
+        clipped = true;
+      }
+      hits.push({ file, line: i + 1, text: shown.text });
+      budget.chars += shown.text.length + file.length + 16;
     }
     regex.lastIndex = 0;
   }
-  return false;
+  return { stopped: false, clipped };
 }
 async function isBinaryFile(absolute: string): Promise<boolean> {
   const probe = new Uint8Array(

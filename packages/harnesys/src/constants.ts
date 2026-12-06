@@ -12,6 +12,7 @@ export const MAX_GREP_LINE_CHARS = 2000;
 export const BINARY_PROBE_BYTES = 8192;
 export const DEFAULT_READ_LIMIT = 2000;
 export const MAX_READ_LINES = 2000;
+export const MAX_READ_LINE_CHARS = 2000;
 export const DEFAULT_HTTP_TIMEOUT_MS = 30000;
 export const MAX_HTTP_TIMEOUT_MS = 600000;
 export const DEFAULT_PATH_BLOCKLIST = [

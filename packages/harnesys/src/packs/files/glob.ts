@@ -21,7 +21,7 @@ export function globTool(options: FilesOptions = {}): ToolDefinition {
   return tool('glob', {
     group: 'files',
     description:
-      'Find files by glob pattern. Scans the workdir, or a single directory under `path` (relative to the workdir, or an absolute path inside an attached source root that file access allows). Matches are returned relative to the workdir.',
+      'Find files by glob pattern. Scans the workdir, or a single directory under `path` (relative to the workdir, or an absolute path inside an attached source root that file access allows). Matches are returned relative to the workdir. Symlinks are not matched; use list_dir to see them.',
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {

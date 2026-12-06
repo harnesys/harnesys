@@ -1,19 +1,29 @@
-import { ChevronRightIcon, GitBranchIcon } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronRightIcon, GitBranchIcon, Undo2Icon, XIcon } from 'lucide-react';
+import { type MouseEvent, useState } from 'react';
 import { useIdeStore } from '@/features/ide';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
 import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import { FolderTypeIcon } from '@/shared/ui/icons';
 import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
-import { type GitProjectChanges, useGitChanges } from '../model/use-git-changes';
+import { type GitFileRow, type GitProjectChanges, useGitChanges } from '../model/use-git-changes';
+import { type GitRevertTarget, useGitRevert } from '../model/use-git-revert';
 import { gitFileStatusLabel } from './git-file-decorations';
 import { GitSectionMenu } from './git-menu';
 import { SidebarEmpty } from './sidebar-empty';
 
+const ROW_KEY_SEPARATOR = '\u0000';
+
+function rowKey(projectId: string, path: string): string {
+  return `${projectId}${ROW_KEY_SEPARATOR}${path}`;
+}
+
 export function GitSection() {
   const changes = useGitChanges();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const { revert, isPending: revertPending } = useGitRevert();
   if (changes.length === 0) {
     return (
       <SidebarEmpty
@@ -36,8 +46,75 @@ export function GitSection() {
       return next;
     });
   };
+  const selectRow = (projectId: string, path: string, event: MouseEvent) => {
+    const key = rowKey(projectId, path);
+    setSelected((prev) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey) {
+        const next = new Set(prev);
+        if (next.has(key)) {
+          next.delete(key);
+        } else {
+          next.add(key);
+        }
+        return next;
+      }
+      return prev.size === 1 && prev.has(key) ? prev : new Set([key]);
+    });
+  };
+  const selectedTargets: GitRevertTarget[] = [];
+  for (const entry of changes) {
+    const files = entry.files.filter((file) => selected.has(rowKey(entry.project.id, file.path)));
+    if (files.length > 0) {
+      selectedTargets.push({ projectId: entry.project.id, files });
+    }
+  }
+  const selectedCount = selectedTargets.reduce((total, target) => total + target.files.length, 0);
+  const revertTargets = async (targets: GitRevertTarget[]) => {
+    const reverted = await revert(targets);
+    if (!reverted) {
+      return;
+    }
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const target of targets) {
+        for (const file of target.files) {
+          next.delete(rowKey(target.projectId, file.path));
+        }
+      }
+      return next;
+    });
+  };
   return (
     <div className="flex w-max min-w-full flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
+      {selectedCount > 0 ? (
+        <div className="flex items-center gap-1 rounded-md px-1 py-0.5">
+          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+            {selectedCount} selected
+          </span>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="ml-auto text-[11px] text-muted-foreground"
+            onClick={() => setSelected(new Set())}
+          >
+            <XIcon className="size-3" />
+            Clear
+          </Button>
+          <Button
+            variant="destructive"
+            size="xs"
+            className="text-[11px]"
+            disabled={revertPending}
+            data-testid="git-revert-selected"
+            onClick={() => {
+              void revertTargets(selectedTargets);
+            }}
+          >
+            <Undo2Icon className="size-3" />
+            Revert selected
+          </Button>
+        </div>
+      ) : null}
       {showFolders
         ? changes.map((entry) => {
             const open = expanded.has(entry.project.id);
@@ -48,23 +125,57 @@ export function GitSection() {
                   open={open}
                   onToggle={() => toggleExpanded(entry.project.id)}
                 />
-                {open ? <GitProjectFiles entry={entry} depth={1} /> : null}
+                {open ? (
+                  <GitProjectFiles
+                    entry={entry}
+                    depth={1}
+                    isSelected={(path) => selected.has(rowKey(entry.project.id, path))}
+                    onSelectRow={(path, event) => selectRow(entry.project.id, path, event)}
+                    onRevertFiles={(files) => {
+                      void revertTargets([{ projectId: entry.project.id, files }]);
+                    }}
+                  />
+                ) : null}
               </div>
             );
           })
         : changes.map((entry) => (
             <div key={entry.project.id} data-testid={`git-project-${entry.project.id}`}>
-              <GitProjectFiles entry={entry} depth={0} />
+              <GitProjectFiles
+                entry={entry}
+                depth={0}
+                isSelected={(path) => selected.has(rowKey(entry.project.id, path))}
+                onSelectRow={(path, event) => selectRow(entry.project.id, path, event)}
+                onRevertFiles={(files) => {
+                  void revertTargets([{ projectId: entry.project.id, files }]);
+                }}
+              />
             </div>
           ))}
     </div>
   );
 }
 
-function GitProjectFiles({ entry, depth }: { entry: GitProjectChanges; depth: number }) {
+function GitProjectFiles({
+  entry,
+  depth,
+  isSelected,
+  onSelectRow,
+  onRevertFiles,
+}: {
+  entry: GitProjectChanges;
+  depth: number;
+  isSelected: (path: string) => boolean;
+  onSelectRow: (path: string, event: MouseEvent) => void;
+  onRevertFiles: (files: GitFileRow[]) => void;
+}) {
   const { files } = entry;
   const { openDiff } = useStudioNavigation();
   const gitColors = useGitStatusColors((state) => state.colors);
+  const openDiffTab = (path: string) => {
+    useIdeStore.getState().openDiff(entry.project.id, path);
+    openDiff(entry.project.id, path);
+  };
   return (
     <>
       {entry.truncated ? (
@@ -77,10 +188,22 @@ function GitProjectFiles({ entry, depth }: { entry: GitProjectChanges; depth: nu
           key={`${entry.project.id}:${file.path}`}
           title={file.path}
           depth={depth}
-          onClick={() => {
-            useIdeStore.getState().openDiff(entry.project.id, file.path);
-            openDiff(entry.project.id, file.path);
-          }}
+          selected={isSelected(file.path)}
+          onClick={(event) => onSelectRow(file.path, event)}
+          onDoubleClick={() => openDiffTab(file.path)}
+          actions={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground hover:text-destructive"
+              title={`Revert ${file.path}`}
+              aria-label={`Revert ${file.path}`}
+              data-testid={`git-revert-${file.path}`}
+              onClick={() => onRevertFiles([file])}
+            >
+              <Undo2Icon />
+            </Button>
+          }
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="flex size-4 shrink-0 items-center justify-center" />

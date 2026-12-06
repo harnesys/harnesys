@@ -8,6 +8,7 @@ import { tool } from '../../ports/tools.ts';
 import { notFoundError } from './edit-hint.ts';
 import { countOccurrences, matchEdit, toLf } from './edit-match.ts';
 import { withPathLock } from './path-lock.ts';
+import { bomPreservingUtf8Decoder } from './utf8-decoder.ts';
 
 interface EditEntry {
   path: string;
@@ -42,8 +43,9 @@ export function editFileTool(options: FilesOptions = {}): ToolDefinition {
     description:
       'Replace text in files granted Write access: one path/old_string/new_string or an edits batch. ' +
       'old_string must match the raw file text; read_file prefixes lines with `N: ` for reference, so strip those prefixes before copying read text into old_string or new_string. ' +
-      'Matching is exact first, then tolerates Unicode quote/dash/space variants and trailing whitespace; line endings are preserved per matched region. old_string must not be empty and must differ from new_string; pass strings differing only in \\r to change line endings explicitly. ' +
-      'Single edits return a unified diff; batches report per-file replacement counts.',
+      'Matching is exact first, then tolerates Unicode quote/dash/space variants and trailing whitespace; line endings are preserved per matched region; a leading UTF-8 BOM is preserved. ' +
+      'old_string must not be empty and must differ from new_string; pass strings differing only in \\r to change line endings explicitly. ' +
+      'Single edits return a unified diff capped at the first changed lines; batches report per-file replacement counts.',
     operations: ['fs.write'],
     sideEffect: 'write',
     input: {
@@ -152,12 +154,14 @@ async function editOne(
   }
   return withPathLock(absolute, () => applyEdit(absolute, entry));
 }
+const MAX_DIFF_LINES = 50;
+
 async function applyEdit(absolute: string, parsed: EditEntry): Promise<EditFileResult> {
   const file = Bun.file(absolute);
   if (!(await file.exists())) {
     throw new Error(`File not found: ${parsed.path}`);
   }
-  const raw = await file.text();
+  const raw = bomPreservingUtf8Decoder().decode(new Uint8Array(await file.arrayBuffer()));
   const view = toLf(raw);
   const endingsOnly =
     parsed.old_string.replaceAll('\r', '') === parsed.new_string.replaceAll('\r', '');
@@ -199,6 +203,18 @@ async function applyEdit(absolute: string, parsed: EditEntry): Promise<EditFileR
   return {
     path: parsed.path,
     replacements,
-    diff: createTwoFilesPatch(parsed.path, parsed.path, toLf(raw), toLf(next), '', ''),
+    diff: capDiff(
+      createTwoFilesPatch(parsed.path, parsed.path, toLf(raw), toLf(next), '', ''),
+      replacements,
+    ),
   };
+}
+
+function capDiff(diff: string, replacements: number): string {
+  const lines = diff.split('\n');
+  if (lines.length <= MAX_DIFF_LINES) {
+    return diff;
+  }
+  const omitted = lines.length - MAX_DIFF_LINES;
+  return `${lines.slice(0, MAX_DIFF_LINES).join('\n')}\n... ${omitted} more diff lines omitted (${replacements} replacements applied); re-read the file to verify`;
 }

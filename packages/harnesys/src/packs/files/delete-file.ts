@@ -1,11 +1,12 @@
 import { lstat, rm } from 'node:fs/promises';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGateAll, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { fileAccessGateAll, resolveFileTargetNoFollow } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import { resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { type EntryKind, entryKind } from './entry-kind.ts';
 import { allowedGlobMatches } from './glob.ts';
 import { withPathLock } from './path-lock.ts';
 
@@ -23,7 +24,7 @@ interface DeleteFailure {
 }
 
 interface DeleteOutcome {
-  kind: 'file' | 'dir';
+  kind: EntryKind;
   dryRun: boolean;
 }
 
@@ -33,7 +34,8 @@ export function deleteFileTool(options: FilesOptions = {}): ToolDefinition {
     group: 'files',
     description:
       'Delete files inside a source granted Write access: one path, a paths batch, or a glob pattern. ' +
-      'Pattern deletes are dry-run unless dry_run is false; matches without write access are skipped; directories need recursive: true.',
+      'Pattern deletes are dry-run unless dry_run is false; matches without write access are skipped; directories need recursive: true. ' +
+      'Deleting a symlink removes the link itself and never its target.',
     operations: ['fs.write'],
     sideEffect: 'destructive',
     input: {
@@ -46,7 +48,9 @@ export function deleteFileTool(options: FilesOptions = {}): ToolDefinition {
         dry_run: { type: 'boolean' },
       },
     },
-    gate: fileAccessGateAll('edit', [(input) => deleteTargets(input as DeleteFileInput)]),
+    gate: fileAccessGateAll('edit', [(input) => deleteTargets(input as DeleteFileInput)], {
+      noFollow: true,
+    }),
     async execute(input, ctx) {
       const parsed = input as DeleteFileInput;
       return runDelete(parsed, ctx, options, blocklist);
@@ -129,7 +133,7 @@ async function deletePattern(
   let deleted = 0;
   for (const match of matches) {
     try {
-      const absolute = resolveFileTarget(ctx, match, 'edit', options);
+      const absolute = resolveFileTargetNoFollow(ctx, match, 'edit', options);
       assertNotBlocked(absolute, match, blocklist);
       await withPathLock(absolute, () => rm(absolute));
       deleted += 1;
@@ -147,18 +151,18 @@ async function deleteOneTarget(
   options: FilesOptions,
   blocklist: readonly string[],
 ): Promise<DeleteOutcome> {
-  const absolute = resolveFileTarget(ctx, target, 'edit', options);
+  const absolute = resolveFileTargetNoFollow(ctx, target, 'edit', options);
   assertNotWorkdirRoot(ctx, absolute, target);
   assertNotBlocked(absolute, target, blocklist);
   return withPathLock(absolute, async () => {
     const info = await lstat(absolute).catch(() => {
       throw new Error(`Path not found: ${target}`);
     });
-    const kind = info.isDirectory() ? 'dir' : 'file';
+    const kind = entryKind(info);
     if (parsed.dry_run === true) {
       return { kind, dryRun: true };
     }
-    if (info.isDirectory() && parsed.recursive !== true) {
+    if (kind === 'dir' && parsed.recursive !== true) {
       throw new Error(`Is a directory: ${target}; pass recursive: true to delete it with contents`);
     }
     await rm(absolute, { recursive: parsed.recursive === true });

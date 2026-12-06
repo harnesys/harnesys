@@ -3,15 +3,18 @@ import {
   DEFAULT_GREP_TIMEOUT_MS,
   MAX_GREP_LINE_CHARS,
 } from '../../constants.ts';
+import { clipTextLine } from './clip-line.ts';
 export interface RipgrepRow {
   file: string;
   line: number;
   text: string;
+  clipped?: boolean;
 }
 export interface RipgrepRun {
   rows: RipgrepRow[];
   truncated: boolean;
   timedOut: boolean;
+  failedReason?: string;
 }
 interface RipgrepOptions {
   cwd: string;
@@ -56,6 +59,14 @@ export async function runRipgrep(args: string[], opts: RipgrepOptions): Promise<
   }
   if (!state.stopped && exitCode !== 0 && exitCode !== 1) {
     const reason = stderrText.trim().slice(0, 500) || 'no stderr';
+    if (exitCode === 2 && rows.length > 0) {
+      return {
+        rows,
+        truncated: truncated || state.timedOut,
+        timedOut: state.timedOut,
+        failedReason: reason,
+      };
+    }
     throw new Error(`ripgrep exited with ${exitCode}: ${reason}`);
   }
   return { rows, truncated: truncated || state.timedOut, timedOut: state.timedOut };
@@ -240,16 +251,6 @@ async function* iterateJsonLines(stream: ReadableStream<Uint8Array>): AsyncGener
     reader.cancel().catch(() => undefined);
   }
 }
-export function clipGrepLine(text: string, maxChars: number = MAX_GREP_LINE_CHARS): string {
-  const clean = text.replace(/[\r\n]+$/, '');
-  if (clean.length <= maxChars) {
-    return clean;
-  }
-  const clipped = clean.slice(0, maxChars);
-  const last = clipped.charCodeAt(clipped.length - 1);
-  const safe = last >= 0xd800 && last <= 0xdbff ? clipped.slice(0, -1) : clipped;
-  return `${safe}...`;
-}
 interface RipgrepJsonRecord {
   type?: string;
   data?: {
@@ -279,10 +280,12 @@ function matchRow(record: RipgrepJsonRecord): RipgrepRow | undefined {
   if (record.type !== 'match' || pathText === undefined || lineText === undefined) {
     return undefined;
   }
+  const shown = clipTextLine(lineText, MAX_GREP_LINE_CHARS);
   return {
     file: pathText,
     line: record.data?.line_number ?? 0,
-    text: clipGrepLine(lineText),
+    text: shown.text,
+    ...(shown.clipped ? { clipped: true } : {}),
   };
 }
 async function readCappedStream(

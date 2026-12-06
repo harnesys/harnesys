@@ -147,6 +147,36 @@ describe('edit_file matching fallbacks', () => {
   });
 });
 
+describe('edit_file byte fidelity', () => {
+  test('preserves a leading UTF-8 BOM through the edit', async () => {
+    const file = join(root, 'bom.txt');
+    writeFileSync(file, new Uint8Array([0xef, 0xbb, 0xbf, ...Buffer.from('BOM starts here\n')]));
+    const def = editFileTool();
+    await def.execute(
+      { path: file, old_string: 'BOM starts here', new_string: 'BOM EDITED here' },
+      ctx(),
+    );
+    const bytes = readFileSync(file);
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(bytes.slice(3).toString('utf8')).toBe('BOM EDITED here\n');
+  });
+
+  test('caps the diff for a large replace_all', async () => {
+    const file = join(root, 'many.md');
+    writeFileSync(file, `${'needle\n'.repeat(200)}`);
+    const def = editFileTool();
+    const result = (await def.execute(
+      { path: file, old_string: 'needle', new_string: 'NEEDLE', replace_all: true },
+      ctx(),
+    )) as { replacements: number; diff: string };
+    expect(result.replacements).toBe(200);
+    const lines = result.diff.split('\n');
+    expect(lines.length).toBeLessThanOrEqual(51);
+    expect(result.diff).toContain('more diff lines omitted');
+    expect(readFileSync(file, 'utf8')).toBe(`${'NEEDLE\n'.repeat(200)}`);
+  });
+});
+
 describe('edit_file concurrency', () => {
   test('parallel batch of 3 edits to one file applies all replacements', async () => {
     const file = join(root, 'batch.md');

@@ -10,16 +10,18 @@ import { createSearchFilter, type PathFilter } from '../../adapters/actions/path
 import { resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { type EntryKind, entryKind } from './entry-kind.ts';
 export interface ListDirEntry {
   name: string;
-  type: 'file' | 'dir';
-  size: number;
+  type: EntryKind;
+  size: number | null;
 }
 export function listDirTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('list_dir', {
     group: 'files',
-    description: 'List directory entries under the workdir.',
+    description:
+      'List directory entries under the workdir: files with their size, directories (size null), and symlinks (type symlink, never followed or recursed into).',
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {
@@ -81,28 +83,22 @@ async function collect(args: CollectArgs): Promise<void> {
       return;
     }
     const childAbs = path.join(absolute, name);
-    if (await shouldSkipEntry(childAbs, hidden)) {
+    if (hidden(childAbs)) {
       continue;
     }
     const childRel = relative.length === 0 ? name : `${relative}/${name}`;
-    const info = await stat(childAbs);
-    if (info.isDirectory()) {
-      out.push({ name: childRel, type: 'dir', size: 0 });
-      if (depth < maxDepth) {
-        await collect({
-          absolute: childAbs,
-          relative: childRel,
-          depth: depth + 1,
-          maxDepth,
-          out,
-          hidden,
-        });
-      }
-    } else {
-      out.push({ name: childRel, type: 'file', size: info.size });
+    const info = await lstat(childAbs);
+    const type = entryKind(info);
+    out.push({ name: childRel, type, size: type === 'dir' ? null : info.size });
+    if (type === 'dir' && depth < maxDepth) {
+      await collect({
+        absolute: childAbs,
+        relative: childRel,
+        depth: depth + 1,
+        maxDepth,
+        out,
+        hidden,
+      });
     }
   }
-}
-async function shouldSkipEntry(absolute: string, hidden: PathFilter): Promise<boolean> {
-  return hidden(absolute) || (await lstat(absolute)).isSymbolicLink();
 }

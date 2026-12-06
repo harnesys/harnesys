@@ -92,19 +92,27 @@ describe('move_file', () => {
     expect(readFileSync(join(root, 'taken.txt'), 'utf8')).toBe('x\n');
   });
 
-  test('moves batch gate denies if any pair path is denied', async () => {
+  test('moves batch gate allows mixed access; execute fails the denied pair only', async () => {
+    writeFileSync(join(root, 'mg1.txt'), '1\n');
+    writeFileSync(join(root, 'mg2.txt'), '2\n');
     const denyVault: FileAccessPolicy = ({ path }) =>
       path.includes('vault') ? { decision: 'deny', reason: 'test rule' } : { decision: 'allow' };
     const def = moveFileTool();
-    const gate = await def.gate?.(
-      {
-        moves: [
-          { from: 'a.txt', to: 'b.txt' },
-          { from: 'c.txt', to: 'vault/c.txt' },
-        ],
-      },
-      { cwd: root, paths: {}, fileAccess: denyVault },
-    );
-    expect(gate?.decision).toBe('deny');
+    const input = {
+      moves: [
+        { from: 'mg1.txt', to: 'moved/mg1.txt' },
+        { from: 'mg2.txt', to: 'vault/mg2.txt' },
+      ],
+    };
+    const gate = await def.gate?.(input, { cwd: root, paths: {}, fileAccess: denyVault });
+    expect(gate?.decision).toBe('allow');
+    const result = (await def.execute(input, ctx(denyVault))) as {
+      moved: number;
+      failed: Array<{ from: string; error: string }>;
+    };
+    expect(result.moved).toBe(1);
+    expect(result.failed.map((f) => f.from)).toEqual(['mg2.txt']);
+    expect(readFileSync(join(root, 'moved/mg1.txt'), 'utf8')).toBe('1\n');
+    expect(existsSync(join(root, 'mg2.txt'))).toBe(true);
   });
 });

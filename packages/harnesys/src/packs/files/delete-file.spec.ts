@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FileAccessPolicy } from '../../ports/file-access.ts';
@@ -112,6 +120,52 @@ describe('delete_file path mode', () => {
     await expect(def.execute({ path: 'x.txt', pattern: '*.x' }, ctx())).rejects.toThrow(
       'Provide exactly one of path, paths, or pattern',
     );
+  });
+});
+
+describe('delete_file symlinks', () => {
+  test('deletes the link itself and keeps the target', async () => {
+    const target = join(root, 'sym-target.txt');
+    writeFileSync(target, 'keep\n');
+    symlinkSync(target, join(root, 'sym-link.txt'));
+    const def = deleteFileTool();
+    await expect(def.execute({ path: 'sym-link.txt' }, ctx())).resolves.toMatchObject({
+      kind: 'symlink',
+      deleted: 1,
+    });
+    expect(existsSync(join(root, 'sym-link.txt'))).toBe(false);
+    expect(readFileSync(target, 'utf8')).toBe('keep\n');
+  });
+
+  test('deletes a dangling symlink', async () => {
+    symlinkSync(join(root, 'sym-missing.txt'), join(root, 'sym-dangling.txt'));
+    const def = deleteFileTool();
+    await expect(def.execute({ path: 'sym-dangling.txt' }, ctx())).resolves.toMatchObject({
+      kind: 'symlink',
+      deleted: 1,
+    });
+    expect(existsSync(join(root, 'sym-dangling.txt'))).toBe(false);
+  });
+
+  test('gate checks the link path, not the target', async () => {
+    const target = join(root, 'gate-target.txt');
+    writeFileSync(target, 'keep\n');
+    symlinkSync(target, join(root, 'gate-link.txt'));
+    const denyTarget: FileAccessPolicy = ({ path }) =>
+      path.endsWith('gate-target.txt')
+        ? { decision: 'deny', reason: 'test rule' }
+        : { decision: 'allow' };
+    const def = deleteFileTool();
+    const gate = await def.gate?.(
+      { path: 'gate-link.txt' },
+      { cwd: root, paths: {}, fileAccess: denyTarget },
+    );
+    expect(gate?.decision).toBe('allow');
+    await expect(def.execute({ path: 'gate-link.txt' }, ctx(denyTarget))).resolves.toMatchObject({
+      deleted: 1,
+    });
+    expect(existsSync(join(root, 'gate-link.txt'))).toBe(false);
+    expect(readFileSync(target, 'utf8')).toBe('keep\n');
   });
 });
 

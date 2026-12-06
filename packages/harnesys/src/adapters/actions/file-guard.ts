@@ -4,8 +4,10 @@ import type { FilesOptions } from './files-options.ts';
 import type { PathFilter } from './path-blocklist.ts';
 import {
   canonicalizePath,
+  canonicalizePathNoFollow,
   isWithin,
   resolveAllowedPath,
+  resolveAllowedPathNoFollow,
   resolveWorkdirPath,
 } from './path-resolve.ts';
 
@@ -16,10 +18,16 @@ export function fileAccessGate(
   return fileAccessGateAll(action, [pathOf]);
 }
 
+interface GateOptions {
+  noFollow?: boolean;
+}
+
 export function fileAccessGateAll(
   action: FileAction,
   pathsOf: Array<(input: unknown) => string | string[] | undefined>,
+  options: GateOptions = {},
 ): ToolGate {
+  const canonicalize = options.noFollow ? canonicalizePathNoFollow : canonicalizePath;
   return (input, ctx) => {
     if (!ctx.fileAccess || ctx.cwd.length === 0) {
       return undefined;
@@ -28,11 +36,27 @@ export function fileAccessGateAll(
     for (const pathOf of pathsOf) {
       const targets = pathOf(input);
       for (const target of typeof targets === 'string' ? [targets] : (targets ?? [])) {
-        decisions.push(ctx.fileAccess({ path: canonicalizePath(ctx.cwd, target), action }));
+        decisions.push(ctx.fileAccess({ path: canonicalize(ctx.cwd, target), action }));
       }
     }
-    return strictestGate(decisions);
+    return foldBatchDecisions(decisions);
   };
+}
+
+function foldBatchDecisions(decisions: ToolCallGate[]): ToolCallGate | undefined {
+  if (decisions.length === 0) {
+    return undefined;
+  }
+  for (const decision of decisions) {
+    if (decision.decision === 'ask') {
+      return decision;
+    }
+  }
+  const denied = decisions.filter((decision) => decision.decision === 'deny');
+  if (denied.length === decisions.length) {
+    return denied[0];
+  }
+  return { decision: 'allow' };
 }
 
 export function combineGates(gates: readonly ToolGate[]): ToolGate {
@@ -81,6 +105,23 @@ export function resolveFileTarget(
     return ensureFileAccess(ctx, target, action);
   }
   return resolveAllowedPath(ctx.cwd, target, ctx.paths.allow, options.root);
+}
+
+export function resolveFileTargetNoFollow(
+  ctx: ToolContext,
+  target: string,
+  action: FileAction,
+  options: FilesOptions,
+): string {
+  if (ctx.fileAccess) {
+    const canonical = canonicalizePathNoFollow(ctx.cwd, target);
+    const gate = ctx.fileAccess({ path: canonical, action });
+    if (gate.decision === 'deny') {
+      throw new Error(`File access denied: ${target} (${gate.reason})`);
+    }
+    return canonical;
+  }
+  return resolveAllowedPathNoFollow(ctx.cwd, target, ctx.paths.allow, options.root);
 }
 
 export function fileAccessAllows(
