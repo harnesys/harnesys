@@ -160,115 +160,147 @@ html[data-scale="extra"] {
 }
 
 html[data-accent="red"] {
-  --live: #e5484d;
-  --ring: #e5484d;
-  --sidebar-ring: #e5484d;
-  --chart-1: #e5484d;
-  --chart-5: #ff6369;
+  --live: color-mix(in oklab, #ef4444 78%, black);
+  --ring: color-mix(in oklab, #ef4444 78%, black);
+  --sidebar-ring: color-mix(in oklab, #ef4444 78%, black);
+  --chart-1: color-mix(in oklab, #ef4444 78%, black);
+  --chart-5: color-mix(in oklab, #ef4444 90%, white);
 }
 
 html.dark[data-accent="red"] {
-  --live: #ff6369;
-  --ring: #ff6369;
-  --sidebar-ring: #ff6369;
-  --chart-1: #ff6369;
-  --chart-5: #e5484d;
+  --live: #ef4444;
+  --ring: #ef4444;
+  --sidebar-ring: #ef4444;
+  --chart-1: #ef4444;
+  --chart-5: color-mix(in oklab, #ef4444 70%, white);
 }
 
 html[data-accent="orange"] {
-  --live: #c4622d;
-  --ring: #c4622d;
-  --sidebar-ring: #c4622d;
-  --chart-1: #c4622d;
-  --chart-5: #d4783a;
+  --live: color-mix(in oklab, #f97316 78%, black);
+  --ring: color-mix(in oklab, #f97316 78%, black);
+  --sidebar-ring: color-mix(in oklab, #f97316 78%, black);
+  --chart-1: color-mix(in oklab, #f97316 78%, black);
+  --chart-5: color-mix(in oklab, #f97316 90%, white);
 }
 
 html.dark[data-accent="orange"] {
-  --live: #d4783a;
-  --ring: #d4783a;
-  --sidebar-ring: #d4783a;
-  --chart-1: #d4783a;
-  --chart-5: #c4622d;
+  --live: #f97316;
+  --ring: #f97316;
+  --sidebar-ring: #f97316;
+  --chart-1: #f97316;
+  --chart-5: color-mix(in oklab, #f97316 70%, white);
 }
 
 html[data-accent="yellow"] {
-  --live: #b38600;
-  --ring: #b38600;
-  --sidebar-ring: #b38600;
-  --chart-1: #b38600;
-  --chart-5: #e2b00b;
+  --live: color-mix(in oklab, #eab308 78%, black);
+  --ring: color-mix(in oklab, #eab308 78%, black);
+  --sidebar-ring: color-mix(in oklab, #eab308 78%, black);
+  --chart-1: color-mix(in oklab, #eab308 78%, black);
+  --chart-5: color-mix(in oklab, #eab308 90%, white);
 }
 
 html.dark[data-accent="yellow"] {
-  --live: #e8c03a;
-  --ring: #e8c03a;
-  --sidebar-ring: #e8c03a;
-  --chart-1: #e8c03a;
-  --chart-5: #b38600;
+  --live: #eab308;
+  --ring: #eab308;
+  --sidebar-ring: #eab308;
+  --chart-1: #eab308;
+  --chart-5: color-mix(in oklab, #eab308 70%, white);
 }
 
 html[data-accent="green"] {
-  --live: #2f9e6a;
-  --ring: #2f9e6a;
-  --sidebar-ring: #2f9e6a;
-  --chart-1: #2f9e6a;
-  --chart-5: #3ecf8e;
+  --live: color-mix(in oklab, #22c55e 78%, black);
+  --ring: color-mix(in oklab, #22c55e 78%, black);
+  --sidebar-ring: color-mix(in oklab, #22c55e 78%, black);
+  --chart-1: color-mix(in oklab, #22c55e 78%, black);
+  --chart-5: color-mix(in oklab, #22c55e 90%, white);
 }
 
 html.dark[data-accent="green"] {
-  --live: #3ecf8e;
-  --ring: #3ecf8e;
-  --sidebar-ring: #3ecf8e;
-  --chart-1: #3ecf8e;
-  --chart-5: #2f9e6a;
+  --live: #22c55e;
+  --ring: #22c55e;
+  --sidebar-ring: #22c55e;
+  --chart-1: #22c55e;
+  --chart-5: color-mix(in oklab, #22c55e 70%, white);
 }
 
-html[data-accent="iris"] {
-  --live: #5b5bd6;
-  --ring: #5b5bd6;
-  --sidebar-ring: #5b5bd6;
-  --chart-1: #5b5bd6;
-  --chart-5: #8b87ff;
+html[data-accent="blue"] {
+  --live: color-mix(in oklab, #3b82f6 78%, black);
+  --ring: color-mix(in oklab, #3b82f6 78%, black);
+  --sidebar-ring: color-mix(in oklab, #3b82f6 78%, black);
+  --chart-1: color-mix(in oklab, #3b82f6 78%, black);
+  --chart-5: color-mix(in oklab, #3b82f6 90%, white);
 }
 
-html.dark[data-accent="iris"] {
-  --live: #8b87ff;
-  --ring: #8b87ff;
-  --sidebar-ring: #8b87ff;
-  --chart-1: #8b87ff;
-  --chart-5: #5b5bd6;
+html.dark[data-accent="blue"] {
+  --live: #3b82f6;
+  --ring: #3b82f6;
+  --sidebar-ring: #3b82f6;
+  --chart-1: #3b82f6;
+  --chart-5: color-mix(in oklab, #3b82f6 70%, white);
 }
 
-html[data-accent="indigo"] {
-  --live: #3e63dd;
-  --ring: #3e63dd;
-  --sidebar-ring: #3e63dd;
-  --chart-1: #3e63dd;
-  --chart-5: #6e8dff;
+html[data-accent="purple"] {
+  --live: color-mix(in oklab, #a855f7 78%, black);
+  --ring: color-mix(in oklab, #a855f7 78%, black);
+  --sidebar-ring: color-mix(in oklab, #a855f7 78%, black);
+  --chart-1: color-mix(in oklab, #a855f7 78%, black);
+  --chart-5: color-mix(in oklab, #a855f7 90%, white);
 }
 
-html.dark[data-accent="indigo"] {
-  --live: #6e8dff;
-  --ring: #6e8dff;
-  --sidebar-ring: #6e8dff;
-  --chart-1: #6e8dff;
-  --chart-5: #3e63dd;
+html.dark[data-accent="purple"] {
+  --live: #a855f7;
+  --ring: #a855f7;
+  --sidebar-ring: #a855f7;
+  --chart-1: #a855f7;
+  --chart-5: color-mix(in oklab, #a855f7 70%, white);
 }
 
-html[data-accent="violet"] {
-  --live: #7c3aed;
-  --ring: #7c3aed;
-  --sidebar-ring: #7c3aed;
-  --chart-1: #7c3aed;
-  --chart-5: #a78bfa;
+html[data-accent="magenta"] {
+  --live: color-mix(in oklab, #d946ef 78%, black);
+  --ring: color-mix(in oklab, #d946ef 78%, black);
+  --sidebar-ring: color-mix(in oklab, #d946ef 78%, black);
+  --chart-1: color-mix(in oklab, #d946ef 78%, black);
+  --chart-5: color-mix(in oklab, #d946ef 90%, white);
 }
 
-html.dark[data-accent="violet"] {
-  --live: #a78bfa;
-  --ring: #a78bfa;
-  --sidebar-ring: #a78bfa;
-  --chart-1: #a78bfa;
-  --chart-5: #7c3aed;
+html.dark[data-accent="magenta"] {
+  --live: #d946ef;
+  --ring: #d946ef;
+  --sidebar-ring: #d946ef;
+  --chart-1: #d946ef;
+  --chart-5: color-mix(in oklab, #d946ef 70%, white);
+}
+
+html[data-accent="cyan"] {
+  --live: color-mix(in oklab, #06b6d4 78%, black);
+  --ring: color-mix(in oklab, #06b6d4 78%, black);
+  --sidebar-ring: color-mix(in oklab, #06b6d4 78%, black);
+  --chart-1: color-mix(in oklab, #06b6d4 78%, black);
+  --chart-5: color-mix(in oklab, #06b6d4 90%, white);
+}
+
+html.dark[data-accent="cyan"] {
+  --live: #06b6d4;
+  --ring: #06b6d4;
+  --sidebar-ring: #06b6d4;
+  --chart-1: #06b6d4;
+  --chart-5: color-mix(in oklab, #06b6d4 70%, white);
+}
+
+html[data-accent="pink"] {
+  --live: color-mix(in oklab, #ec4899 78%, black);
+  --ring: color-mix(in oklab, #ec4899 78%, black);
+  --sidebar-ring: color-mix(in oklab, #ec4899 78%, black);
+  --chart-1: color-mix(in oklab, #ec4899 78%, black);
+  --chart-5: color-mix(in oklab, #ec4899 90%, white);
+}
+
+html.dark[data-accent="pink"] {
+  --live: #ec4899;
+  --ring: #ec4899;
+  --sidebar-ring: #ec4899;
+  --chart-1: #ec4899;
+  --chart-5: color-mix(in oklab, #ec4899 70%, white);
 }
 
 html[data-chat-font="small"] {

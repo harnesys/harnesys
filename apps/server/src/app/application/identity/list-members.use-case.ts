@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
-import type { EntityColorName } from '@harnesys/contracts';
+import type { EntityColorOrHex } from '@harnesys/contracts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
@@ -9,7 +9,7 @@ export interface MemberView {
   userId: string;
   login: string;
   name: string;
-  color: EntityColorName | null;
+  color: EntityColorOrHex | null;
   capabilities: string[];
   updatedAt: string;
 }

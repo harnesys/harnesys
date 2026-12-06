@@ -1,3 +1,5 @@
+import { type EntityColorOrHex, EntityColorOrHexSchema } from '@harnesys/contracts';
+
 export const APPEARANCE_STORAGE_KEY = 'harnesys.appearance';
 
 export const UI_SCALES = ['small', 'middle', 'large', 'extra'] as const;
@@ -10,25 +12,8 @@ export const UI_SCALE_LABELS: Record<UiScale, string> = {
   extra: 'Extra',
 };
 
-export const UI_ACCENTS = ['red', 'orange', 'yellow', 'green', 'iris', 'indigo', 'violet'] as const;
-export type UiAccent = (typeof UI_ACCENTS)[number];
+export type UiAccent = EntityColorOrHex;
 export const DEFAULT_UI_ACCENT: UiAccent = 'orange';
-export const UI_ACCENT_SWATCHES: Record<
-  UiAccent,
-  {
-    label: string;
-    swatch: string;
-    onSwatch: string;
-  }
-> = {
-  red: { label: 'Red', swatch: '#e5484d', onSwatch: '#fff' },
-  orange: { label: 'Orange', swatch: '#c4622d', onSwatch: '#fff' },
-  yellow: { label: 'Yellow', swatch: '#e2b00b', onSwatch: '#1a1d22' },
-  green: { label: 'Green', swatch: '#2f9e6a', onSwatch: '#fff' },
-  iris: { label: 'Iris', swatch: '#5b5bd6', onSwatch: '#fff' },
-  indigo: { label: 'Indigo', swatch: '#3e63dd', onSwatch: '#fff' },
-  violet: { label: 'Violet', swatch: '#7c3aed', onSwatch: '#fff' },
-};
 
 export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiTheme = (typeof UI_THEMES)[number];
@@ -65,7 +50,7 @@ export function isUiScale(value: string | null | undefined): value is UiScale {
 }
 
 export function isUiAccent(value: string | null | undefined): value is UiAccent {
-  return value !== null && value !== undefined && (UI_ACCENTS as readonly string[]).includes(value);
+  return EntityColorOrHexSchema.safeParse(value).success;
 }
 
 export function isUiTheme(value: string | null | undefined): value is UiTheme {

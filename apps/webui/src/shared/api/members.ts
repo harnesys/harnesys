@@ -1,4 +1,4 @@
-import type { EntityColorName } from '@harnesys/contracts';
+import type { EntityColorOrHex } from '@harnesys/contracts';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { apiJson } from './client';
@@ -8,7 +8,7 @@ export interface MemberView {
   userId: string;
   login: string;
   name: string;
-  color: EntityColorName | null;
+  color: EntityColorOrHex | null;
   capabilities: string[];
   updatedAt: string;
 }
@@ -118,11 +118,11 @@ export function membersQuery(orgId: string) {
   });
 }
 
-export function useMyColor(): EntityColorName | null {
+export function useMyColor(): EntityColorOrHex | null {
   return useQuery(currentUserQuery()).data?.color ?? null;
 }
 
-export function useUserColor(userId: string | null | undefined): EntityColorName | null {
+export function useUserColor(userId: string | null | undefined): EntityColorOrHex | null {
   const me = useQuery(currentUserQuery());
   const orgId = getActiveOrgId();
   const members = useQuery({ ...membersQuery(orgId ?? ''), enabled: Boolean(orgId && userId) });

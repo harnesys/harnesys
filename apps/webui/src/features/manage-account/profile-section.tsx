@@ -1,4 +1,4 @@
-import type { EntityColorName } from '@harnesys/contracts';
+import type { EntityColorOrHex } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
@@ -7,7 +7,7 @@ import {
   currentUserQueryKey,
   updateProfile,
 } from '@/shared/api/sessions';
-import { isEntityColorName } from '@/shared/lib/entity-colors';
+import { isUserColor } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
 import { RowHeader } from '@/shared/ui/capability-rows';
 import { ColorPicker } from '@/shared/ui/color-picker';
@@ -43,7 +43,7 @@ function ProfileEditor({ me }: { me: CurrentUserView }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(me.name);
   const [avatar, setAvatar] = useState<string | null>(me.avatar);
-  const [color, setColor] = useState<EntityColorName | null>(me.color);
+  const [color, setColor] = useState<EntityColorOrHex | null>(me.color);
   const [uploading, setUploading] = useState(false);
 
   const trimmedName = name.trim();
@@ -148,9 +148,10 @@ function ProfileEditor({ me }: { me: CurrentUserView }) {
           size="lg"
           value={color}
           onChange={(next) => {
-            setColor(next && isEntityColorName(next) ? next : null);
+            setColor(next && isUserColor(next) ? next : null);
           }}
           allowDefault
+          allowCustom
           testIdPrefix="account-color"
         />
       </SettingsField>

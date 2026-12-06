@@ -46,3 +46,11 @@ export const ENTITY_COLOR_HEX: Record<EntityColorName, string> = {
   cyan: '#06b6d4',
   pink: '#ec4899',
 };
+
+export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+export const HexColorSchema = z.string().regex(HEX_COLOR_PATTERN, 'expected #rrggbb');
+
+export const EntityColorOrHexSchema = EntityColorSchema.or(HexColorSchema);
+
+export type EntityColorOrHex = z.infer<typeof EntityColorOrHexSchema>;

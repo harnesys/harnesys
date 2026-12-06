@@ -33,7 +33,7 @@ export function AppearancePane() {
         title="Appearance"
         description="Theme, sidebar layout, accent, and text size for the whole app on this machine."
       />
-      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-6 md:grid-cols-2">
         <SettingsSection
           label="Theme"
           description="Follow the system or pick one."

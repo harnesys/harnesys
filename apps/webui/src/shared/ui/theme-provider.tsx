@@ -18,6 +18,7 @@ import {
   type UiSidebarLayout,
   type UiTheme,
 } from '@/shared/lib/appearance';
+import { isEntityColorName } from '@/shared/lib/entity-colors';
 
 type ResolvedTheme = 'dark' | 'light';
 
@@ -72,6 +73,24 @@ function isEditableTarget(target: EventTarget | null) {
 
 function persist(next: AppearanceSettings) {
   saveAppearance(next);
+}
+
+const ACCENT_VARS = ['--live', '--ring', '--sidebar-ring', '--chart-1', '--chart-5'] as const;
+
+function applyAccent(root: HTMLElement, accent: UiAccent) {
+  for (const name of ACCENT_VARS) {
+    root.style.removeProperty(name);
+  }
+  if (isEntityColorName(accent)) {
+    root.dataset.accent = accent;
+    return;
+  }
+  root.dataset.accent = 'custom';
+  root.style.setProperty('--live', accent);
+  root.style.setProperty('--ring', accent);
+  root.style.setProperty('--sidebar-ring', accent);
+  root.style.setProperty('--chart-1', accent);
+  root.style.setProperty('--chart-5', `color-mix(in oklab, ${accent} 70%, white)`);
 }
 
 export function ThemeProvider({
@@ -131,7 +150,7 @@ export function ThemeProvider({
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.scale = settings.scale;
-    root.dataset.accent = settings.accent;
+    applyAccent(root, settings.accent);
   }, [settings.scale, settings.accent]);
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { type EntityColorName, EntityColorSchema } from '@harnesys/contracts';
+import { type EntityColorOrHex, EntityColorOrHexSchema } from '@harnesys/contracts';
 import {
   type InsertUserInput,
   type LoginAttemptRow,
@@ -181,7 +181,7 @@ function mapUser(row: UsersTable): UserRecord {
   };
 }
 
-function userColorOf(value: string | null): EntityColorName | null {
-  const parsed = EntityColorSchema.nullable().safeParse(value);
+function userColorOf(value: string | null): EntityColorOrHex | null {
+  const parsed = EntityColorOrHexSchema.nullable().safeParse(value);
   return parsed.success ? parsed.data : null;
 }

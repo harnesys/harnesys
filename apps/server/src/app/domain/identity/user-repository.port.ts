@@ -1,11 +1,11 @@
-import type { EntityColorName } from '@harnesys/contracts';
+import type { EntityColorOrHex } from '@harnesys/contracts';
 
 export interface UserRecord {
   id: string;
   login: string;
   name: string;
   avatar: string | null;
-  color: EntityColorName | null;
+  color: EntityColorOrHex | null;
   passwordHash: string;
   createdAt: string;
   updatedAt: string;
@@ -30,7 +30,7 @@ export interface UpdateUserProfileInput {
   id: string;
   name: string;
   avatar: string | null;
-  color: EntityColorName | null;
+  color: EntityColorOrHex | null;
   updatedAt: string;
 }
 

@@ -4,7 +4,11 @@ import {
   UnauthorizedException,
   ValidationException,
 } from '@harnesys/brix';
-import { ENTITY_COLOR_NAMES, type EntityColorName, EntityColorSchema } from '@harnesys/contracts';
+import {
+  ENTITY_COLOR_NAMES,
+  type EntityColorOrHex,
+  EntityColorOrHexSchema,
+} from '@harnesys/contracts';
 import { IdentityAudit } from '../../domain/identity/identity-audit.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import {
@@ -21,7 +25,7 @@ export interface UpdateProfileInput {
   principal: Principal;
   name: string;
   avatar: string | null;
-  color: EntityColorName | null;
+  color: EntityColorOrHex | null;
   now?: string;
 }
 
@@ -47,8 +51,10 @@ export class UpdateProfileUseCase {
     ) {
       throw new ValidationException('avatar must be a base64 data URL png, jpeg or webp image');
     }
-    if (input.color !== null && !EntityColorSchema.safeParse(input.color).success) {
-      throw new ValidationException(`color must be one of ${ENTITY_COLOR_NAMES.join(', ')}`);
+    if (input.color !== null && !EntityColorOrHexSchema.safeParse(input.color).success) {
+      throw new ValidationException(
+        `color must be one of ${ENTITY_COLOR_NAMES.join(', ')} or a #rrggbb hex`,
+      );
     }
     const user = await this.users.findById(input.principal.userId);
     if (!user) {

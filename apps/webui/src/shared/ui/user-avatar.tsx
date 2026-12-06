@@ -1,4 +1,4 @@
-import { entityColorTintClass } from '@/shared/lib/entity-colors';
+import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 
 const USER_TINTS = [
@@ -85,6 +85,7 @@ export function UserAvatar({
         avatarTintClass({ name, seed, color, src }),
         className,
       )}
+      style={entityColorTintStyle(color ?? null)}
     >
       {src ? <img src={src} alt={name} className="size-full object-cover" /> : initialsOfUser(name)}
     </span>

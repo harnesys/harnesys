@@ -6,6 +6,7 @@ import {
   BoardTemplateKeySchema,
   RuleTraceSchema,
 } from './boards.ts';
+import { HexColorSchema } from './entity-colors.ts';
 import { IssueDispatchStateSchema } from './issue-assignment.ts';
 import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
 
@@ -271,7 +272,7 @@ export const AddIssueSourceAttachmentBodySchema = z.object({
 });
 export type AddIssueSourceAttachmentBody = z.infer<typeof AddIssueSourceAttachmentBodySchema>;
 
-export const LabelColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'expected #rrggbb');
+export const LabelColorSchema = HexColorSchema;
 
 export const CreateIssueLabelBodySchema = z.object({
   title: z.string().trim().min(1),
