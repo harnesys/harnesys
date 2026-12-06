@@ -70,4 +70,19 @@ const ORG_ACTORS_MIGRATION: PostgresMigration = {
   ],
 };
 
-export const ORG_ACTOR_MIGRATIONS: readonly PostgresMigration[] = [ORG_ACTORS_MIGRATION];
+// 0042 declared actors_org_kind_ref_unique as a plain index; every actor upsert
+// targets ON CONFLICT (org_id, kind, ref_id), which Postgres rejects without a
+// unique index (42P10). Databases migrated before this version carry the wrong one.
+const ACTORS_KIND_REF_UNIQUE_MIGRATION: PostgresMigration = {
+  version: '0058_actors_org_kind_ref_unique',
+  statements: [
+    `DROP INDEX IF EXISTS actors_org_kind_ref_unique`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS actors_org_kind_ref_unique
+  ON actors(org_id, kind, ref_id)`,
+  ],
+};
+
+export const ORG_ACTOR_MIGRATIONS: readonly PostgresMigration[] = [
+  ORG_ACTORS_MIGRATION,
+  ACTORS_KIND_REF_UNIQUE_MIGRATION,
+];

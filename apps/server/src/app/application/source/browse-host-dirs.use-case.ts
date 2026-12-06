@@ -3,9 +3,10 @@ import { Injectable } from '@harnesys/brix';
 import type { ProxyRequest } from '@harnesys/contracts';
 import { HostOfflineException } from '../../domain/content/content.error.ts';
 import { HostBrowsePort } from '../../domain/content/host-browse.port.ts';
-import type {
-  HostDirectoryEntry,
-  HostDirectoryListing,
+import {
+  type HostDirectoryEntry,
+  type HostDirectoryListing,
+  requireHostDirOrg,
 } from '../../domain/content/host-directory.ts';
 import { WORKER_CONTENT_PATH } from '../../domain/content/worker-content.protocol.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
@@ -16,7 +17,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
 
 export interface BrowseHostDirsInput {
-  orgId: string;
+  orgId?: string;
   hostId?: string;
   connectionId?: string;
   path?: string;
@@ -35,14 +36,14 @@ export class BrowseHostDirsUseCase {
 
   async execute(input: BrowseHostDirsInput): Promise<HostDirectoryListing> {
     if (input.connectionId) {
-      return this.browseSsh(input.orgId, input.connectionId, input.path);
+      return this.browseSsh(requireHostDirOrg(input.orgId), input.connectionId, input.path);
     }
     const localHostId = this.machineConfig.get().id;
     const hostId = input.hostId?.trim() || localHostId;
     if (hostId === localHostId) {
       return this.hostBrowse.listHostDirectories(input.path);
     }
-    return this.browseRemote(input.orgId, hostId, input.path);
+    return this.browseRemote(requireHostDirOrg(input.orgId), hostId, input.path);
   }
 
   private async browseSsh(

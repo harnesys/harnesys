@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import type { ProxyRequest } from '@harnesys/contracts';
 import { HostOfflineException } from '../../domain/content/content.error.ts';
+import { requireHostDirOrg } from '../../domain/content/host-directory.ts';
 import { WORKER_CONTENT_PATH } from '../../domain/content/worker-content.protocol.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
@@ -13,7 +14,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
 
 export interface CreateHostDirInput {
-  orgId: string;
+  orgId?: string;
   hostId?: string;
   connectionId?: string;
   path: string;
@@ -39,14 +40,14 @@ export class CreateHostDirUseCase {
       throw new SourcePathInvalidException('path is required');
     }
     if (input.connectionId) {
-      return this.createRemoteDir(input.orgId, input.connectionId, path);
+      return this.createRemoteDir(requireHostDirOrg(input.orgId), input.connectionId, path);
     }
     const localHostId = this.machineConfig.get().id;
     const hostId = input.hostId?.trim() || localHostId;
     if (hostId === localHostId) {
       return createLocalDirectory(path);
     }
-    return this.createRemote(input.orgId, hostId, path);
+    return this.createRemote(requireHostDirOrg(input.orgId), hostId, path);
   }
 
   private async createRemoteDir(

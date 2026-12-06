@@ -11,7 +11,12 @@ import {
   useSectionDnd,
   useSectionSignals,
 } from '@/widgets/project-sidebar';
-import { isRailSectionId, loadRailSection, saveRailSection } from '../model/rail-selection';
+import {
+  isRailSectionId,
+  loadRailSection,
+  resolveActiveRailSection,
+  saveRailSection,
+} from '../model/rail-selection';
 import { useRailParts } from '../model/use-rail-parts';
 import { RailFooter } from './rail-footer';
 import { RailNavButton } from './rail-nav';
@@ -45,7 +50,7 @@ export function ProjectRail({
       visible.push(id);
     }
   }
-  const activeId = visible.find((id) => id === selected) ?? visible[0] ?? null;
+  const activeId = resolveActiveRailSection(visible, selected);
   const select = (id: SidebarSectionId) => {
     setSelected(id);
     saveRailSection(id);

@@ -41,6 +41,7 @@ import { FleetNodesController } from './rest/fleet-nodes.controller.ts';
 import { HealthController } from './rest/health.controller.ts';
 import { HostBrowseController } from './rest/host-browse.controller.ts';
 import { HostDoctorController } from './rest/host-doctor.controller.ts';
+import { HostFsController } from './rest/host-fs.controller.ts';
 import { HostJobsController } from './rest/host-jobs.controller.ts';
 import { HostSkillsController } from './rest/host-skills.controller.ts';
 import { HostsController } from './rest/hosts.controller.ts';
@@ -132,6 +133,7 @@ export const API_CONTROLLERS = [
   DiscoveryController,
   HostBrowseController,
   HostDoctorController,
+  HostFsController,
   HostJobsController,
   HostsController,
   SourcesController,

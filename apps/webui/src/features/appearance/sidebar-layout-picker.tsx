@@ -20,7 +20,7 @@ const LAYOUT_DESCRIPTIONS: Record<UiSidebarLayout, string> = {
 export function SidebarLayoutPicker() {
   const { sidebarLayout, setSidebarLayout } = useTheme();
   return (
-    <div className="grid max-w-md grid-cols-2 gap-2" data-testid="sidebar-layout-select">
+    <div className="grid flex-1 auto-rows-fr grid-cols-2 gap-2" data-testid="sidebar-layout-select">
       {UI_SIDEBAR_LAYOUTS.map((layout) => {
         const selected = sidebarLayout === layout;
         const Icon = LAYOUT_ICONS[layout];

@@ -5,8 +5,21 @@ import {
   type SidebarSectionId,
 } from '@/widgets/project-sidebar';
 
+export const DEFAULT_RAIL_SECTION: SidebarSectionId = 'threads';
+
 export function isRailSectionId(value: string | null | undefined): value is SidebarSectionId {
   return value !== null && value !== undefined && Object.hasOwn(SECTION_META, value);
+}
+
+export function resolveActiveRailSection(
+  visible: SidebarSectionId[],
+  selected: SidebarSectionId | null,
+): SidebarSectionId | null {
+  const saved = selected === null ? undefined : visible.find((id) => id === selected);
+  if (saved) {
+    return saved;
+  }
+  return visible.find((id) => id === DEFAULT_RAIL_SECTION) ?? visible[0] ?? null;
 }
 
 export function loadRailSection(): SidebarSectionId | null {

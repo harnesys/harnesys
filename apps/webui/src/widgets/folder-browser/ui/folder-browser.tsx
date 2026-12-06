@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, PlusIcon } from 'lucide-react';
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { browseDirs, createDir } from '@/shared/api/host-fs';
+import { browseDirs, browseHostDirs, createDir, createHostDir } from '@/shared/api/host-fs';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { FileTypeIcon, FolderTypeIcon } from '@/shared/ui/icons';
@@ -14,6 +14,8 @@ export interface FolderBrowserHandle {
 
 export interface FolderBrowserProps {
   orgId?: string;
+  /** Browse this machine's folders without an organization (onboarding). */
+  hostOnly?: boolean;
   hostId?: string;
   connectionId?: string;
   invalid?: boolean;
@@ -37,6 +39,7 @@ export interface FolderBrowserProps {
 
 export function FolderBrowser({
   orgId,
+  hostOnly = false,
   hostId,
   connectionId,
   invalid,
@@ -52,7 +55,8 @@ export function FolderBrowser({
   onChange,
   ref,
 }: FolderBrowserProps) {
-  const resolvedOrgId = orgId ?? getActiveOrgId();
+  const resolvedOrgId = hostOnly ? undefined : (orgId ?? getActiveOrgId());
+  const scope = hostOnly ? 'host' : (resolvedOrgId ?? '');
   const queryClient = useQueryClient();
   const [dirPath, setDirPath] = useState<string | null>(initialPath ?? null);
   const [pathInput, setPathInput] = useState('');
@@ -73,14 +77,16 @@ export function FolderBrowser({
   );
 
   const listingQuery = useQuery({
-    queryKey: ['host-dirs', resolvedOrgId ?? '', hostId ?? null, connectionId ?? null, dirPath],
+    queryKey: ['host-dirs', scope, hostId ?? null, connectionId ?? null, dirPath],
     queryFn: () =>
-      browseDirs(resolvedOrgId ?? '', {
-        ...(dirPath ? { path: dirPath } : {}),
-        ...(hostId ? { hostId } : {}),
-        ...(connectionId ? { connectionId } : {}),
-      }),
-    enabled: Boolean(resolvedOrgId),
+      hostOnly
+        ? browseHostDirs(dirPath ?? undefined)
+        : browseDirs(resolvedOrgId ?? '', {
+            ...(dirPath ? { path: dirPath } : {}),
+            ...(hostId ? { hostId } : {}),
+            ...(connectionId ? { connectionId } : {}),
+          }),
+    enabled: hostOnly || Boolean(resolvedOrgId),
   });
   const listing = listingQuery.data;
   const root = rootPath === undefined ? null : trimTrailingSlashes(rootPath);
@@ -112,11 +118,13 @@ export function FolderBrowser({
 
   const createMutation = useMutation({
     mutationFn: (path: string) =>
-      createDir(resolvedOrgId ?? '', {
-        path,
-        ...(hostId ? { hostId } : {}),
-        ...(connectionId ? { connectionId } : {}),
-      }),
+      hostOnly
+        ? createHostDir(path)
+        : createDir(resolvedOrgId ?? '', {
+            path,
+            ...(hostId ? { hostId } : {}),
+            ...(connectionId ? { connectionId } : {}),
+          }),
     onSuccess: () => {
       setCreating(false);
       setNewName('');
@@ -168,7 +176,7 @@ export function FolderBrowser({
     createMutation.mutate(`${base}/${name}`);
   };
 
-  if (!resolvedOrgId) {
+  if (!hostOnly && !resolvedOrgId) {
     return (
       <p className={cn('text-muted-foreground text-sm', className)}>
         No active organization to browse folders on.

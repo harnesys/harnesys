@@ -142,7 +142,7 @@ function SwatchGrid({
   return (
     <div
       ref={setElement}
-      className="grid gap-1"
+      className="grid w-full gap-1"
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
       data-testid={`${testIdPrefix}-picker`}
     >

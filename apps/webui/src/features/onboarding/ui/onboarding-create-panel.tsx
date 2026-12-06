@@ -109,7 +109,7 @@ export function OnboardingCreatePanel({
           </div>
           {browsing ? (
             <FolderBrowserDialog
-              orgId="local"
+              hostOnly
               onResolve={(folder) => {
                 setBrowsing(false);
                 if (folder) {

@@ -2,14 +2,12 @@ import { CheckIcon, LaptopIcon, type LucideIcon, MoonIcon, SunIcon } from 'lucid
 import {
   isUiAccent,
   isUiScale,
-  UI_ACCENT_SWATCHES,
-  UI_ACCENTS,
   UI_SCALE_LABELS,
   UI_SCALES,
   type UiTheme,
 } from '@/shared/lib/appearance';
 import { cn } from '@/shared/lib/utils';
-import { ColorPicker, type ColorPickerItem } from '@/shared/ui/color-picker';
+import { ColorPicker } from '@/shared/ui/color-picker';
 import { SettingsField, SettingsOptionGrid, SettingsSection } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -26,12 +24,6 @@ const THEME_CHOICES: {
   { value: 'system', label: 'System', icon: LaptopIcon },
 ];
 
-const ACCENT_SWATCH_ITEMS: ColorPickerItem[] = UI_ACCENTS.map((id) => ({
-  value: id,
-  label: UI_ACCENT_SWATCHES[id].label,
-  color: UI_ACCENT_SWATCHES[id].swatch,
-}));
-
 export function AppearancePane() {
   const { theme, setTheme, scale, setScale, accent, setAccent } = useTheme();
 
@@ -41,48 +33,52 @@ export function AppearancePane() {
         title="Appearance"
         description="Theme, sidebar layout, accent, and text size for the whole app on this machine."
       />
-      <SettingsSection
-        label="Theme"
-        description="Follow the system or pick one."
-        testId="theme-select"
-      >
-        <SettingsOptionGrid columns={3} className="max-w-md">
-          {THEME_CHOICES.map(({ value, label, icon: Icon }) => {
-            const selected = theme === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={selected}
-                data-testid={`theme-${value}`}
-                onClick={() => setTheme(value)}
-                className={cn(
-                  'flex flex-col gap-1.5 rounded-lg border bg-transparent p-1.5 text-left outline-none transition-colors',
-                  'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                  selected ? 'border-live' : 'border-border hover:border-foreground/25',
-                )}
-              >
-                <span className="relative block h-16 w-full overflow-hidden rounded-md border border-border">
-                  <ThemePreview choice={value} />
-                </span>
-                <span className="flex w-full items-center gap-1.5 px-0.5 text-sm">
-                  <Icon className="size-3.5 text-muted-foreground" />
-                  {label}
-                  {selected ? <CheckIcon className="ml-auto size-3.5 text-live" /> : null}
-                </span>
-              </button>
-            );
-          })}
-        </SettingsOptionGrid>
-      </SettingsSection>
+      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+        <SettingsSection
+          label="Theme"
+          description="Follow the system or pick one."
+          testId="theme-select"
+          className="flex-1"
+        >
+          <SettingsOptionGrid columns={3} className="flex-1 auto-rows-fr">
+            {THEME_CHOICES.map(({ value, label, icon: Icon }) => {
+              const selected = theme === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={selected}
+                  data-testid={`theme-${value}`}
+                  onClick={() => setTheme(value)}
+                  className={cn(
+                    'flex flex-col gap-1.5 rounded-lg border bg-transparent p-1.5 text-left outline-none transition-colors',
+                    'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                    selected ? 'border-live' : 'border-border hover:border-foreground/25',
+                  )}
+                >
+                  <span className="relative block min-h-16 w-full flex-1 overflow-hidden rounded-md border border-border">
+                    <ThemePreview choice={value} />
+                  </span>
+                  <span className="flex w-full items-center gap-1.5 px-0.5 text-sm">
+                    <Icon className="size-3.5 text-muted-foreground" />
+                    {label}
+                    {selected ? <CheckIcon className="ml-auto size-3.5 text-live" /> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </SettingsOptionGrid>
+        </SettingsSection>
 
-      <SettingsSection
-        label="Sidebar"
-        description="How navigation is arranged while you work."
-        testId="sidebar-layout-select"
-      >
-        <SidebarLayoutPicker />
-      </SettingsSection>
+        <SettingsSection
+          label="Sidebar"
+          description="How navigation is arranged while you work."
+          testId="sidebar-layout-select"
+          className="flex-1"
+        >
+          <SidebarLayoutPicker />
+        </SettingsSection>
+      </div>
 
       <SettingsSection
         label="Interface"
@@ -95,11 +91,12 @@ export function AppearancePane() {
           testId="accent-select"
         >
           <ColorPicker
+            size="lg"
             value={accent}
             testIdPrefix="accent"
-            items={ACCENT_SWATCH_ITEMS}
+            allowCustom
             onChange={(next) => {
-              if (isUiAccent(next)) {
+              if (next !== null && isUiAccent(next)) {
                 setAccent(next);
               }
             }}

@@ -44,3 +44,17 @@ export function createDir(orgId: string, input: CreateDirInput): Promise<HostDir
     body: JSON.stringify(input),
   });
 }
+
+export function browseHostDirs(path?: string): Promise<HostDirectoryListing> {
+  return apiJson('/api/host/browse-dirs', {
+    method: 'POST',
+    body: JSON.stringify(path === undefined ? {} : { path }),
+  });
+}
+
+export function createHostDir(path: string): Promise<HostDirCreated> {
+  return apiJson('/api/host/create-dir', {
+    method: 'POST',
+    body: JSON.stringify({ path }),
+  });
+}

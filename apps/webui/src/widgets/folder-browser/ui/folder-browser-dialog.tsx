@@ -6,6 +6,8 @@ import { FolderBrowser, type FolderBrowserHandle } from './folder-browser';
 
 export interface FolderBrowserDialogProps {
   orgId?: string;
+  /** Browse this machine's folders without an organization (onboarding). */
+  hostOnly?: boolean;
   hostId?: string;
   nodeLabel?: string;
   /** Directory the browser opens at. */
@@ -19,6 +21,7 @@ export interface FolderBrowserDialogProps {
 
 export function FolderBrowserDialog({
   orgId,
+  hostOnly = false,
   hostId,
   nodeLabel,
   initialPath,
@@ -51,6 +54,7 @@ export function FolderBrowserDialog({
         <FolderBrowser
           ref={browserRef}
           orgId={orgId}
+          hostOnly={hostOnly}
           hostId={hostId}
           className="min-h-0 flex-1"
           listClassName="min-h-0 flex-1"
