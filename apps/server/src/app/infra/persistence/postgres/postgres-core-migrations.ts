@@ -781,6 +781,7 @@ const ORG_AGENTS_DEPARTMENTS_MIGRATION: PostgresMigration = {
   PRIMARY KEY (org_id, id)
 )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS departments_org_id_name_unique ON departments(org_id, name)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS departments_id_unique ON departments(id)`,
     `ALTER TABLE thread_agents
   ADD CONSTRAINT thread_agents_agent_fk
   FOREIGN KEY (org_id, agent_id) REFERENCES agents(org_id, id) ON DELETE CASCADE NOT VALID`,

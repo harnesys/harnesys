@@ -30,11 +30,11 @@ const STRUCTURE_MIGRATION: PostgresMigration = {
     `CREATE INDEX IF NOT EXISTS department_members_actor_idx
   ON department_members(org_id, actor_id)`,
     `ALTER TABLE agents ADD COLUMN IF NOT EXISTS owner_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `CREATE INDEX IF NOT EXISTS agents_owner_actor_idx
   ON agents(org_id, owner_actor_id)`,
     `ALTER TABLE issue_boards ADD COLUMN IF NOT EXISTS department_id text
-  REFERENCES departments(org_id, id) ON DELETE SET NULL`,
+  REFERENCES departments(id) ON DELETE SET NULL`,
     `CREATE INDEX IF NOT EXISTS issue_boards_department_idx
   ON issue_boards(org_id, department_id)`,
     `INSERT INTO actors

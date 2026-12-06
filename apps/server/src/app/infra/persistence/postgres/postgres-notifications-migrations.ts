@@ -4,7 +4,7 @@ const NOTIFICATIONS_MIGRATION: PostgresMigration = {
   version: '0044_notifications',
   statements: [
     `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS recipient_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE CASCADE`,
+  REFERENCES actors(id) ON DELETE CASCADE`,
     `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'system'`,
     `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS source_kind text`,
     `ALTER TABLE notifications ADD COLUMN IF NOT EXISTS source_id text`,
@@ -17,13 +17,13 @@ const NOTIFICATIONS_MIGRATION: PostgresMigration = {
     `CREATE UNIQUE INDEX IF NOT EXISTS notifications_dedupe
   ON notifications(org_id, recipient_actor_id, dedupe_key) WHERE dedupe_key IS NOT NULL`,
     `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS target_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `ALTER TABLE approvals ADD COLUMN IF NOT EXISTS decided_by_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `CREATE INDEX IF NOT EXISTS approvals_target_idx
   ON approvals(org_id, target_actor_id, status)`,
     `ALTER TABLE issue_comments ADD COLUMN IF NOT EXISTS author_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `CREATE INDEX IF NOT EXISTS issue_comments_author_idx
   ON issue_comments(org_id, author_actor_id)`,
     `UPDATE issue_comments c

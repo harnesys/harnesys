@@ -27,12 +27,12 @@ const ASSIGNMENTS_MIGRATION: PostgresMigration = {
     FOREIGN KEY (org_id, by_actor_id) REFERENCES actors(org_id, id) ON DELETE SET NULL
 )`,
     `ALTER TABLE issues ADD COLUMN IF NOT EXISTS assignee_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `ALTER TABLE issues ADD COLUMN IF NOT EXISTS assigned_by_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `ALTER TABLE issues ADD COLUMN IF NOT EXISTS assigned_at text`,
     `ALTER TABLE issues ADD COLUMN IF NOT EXISTS created_by_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `UPDATE issues i
   SET assignee_actor_id = a.id,
       assigned_at = i.updated_at
@@ -65,7 +65,7 @@ WHERE i.assignee_agent_id IS NOT NULL
     `CREATE INDEX IF NOT EXISTS issue_assignments_to_actor_idx
   ON issue_assignments(org_id, to_actor_id, created_at)`,
     `ALTER TABLE board_rules ADD COLUMN IF NOT EXISTS created_by_actor_id text
-  REFERENCES actors(org_id, id) ON DELETE SET NULL`,
+  REFERENCES actors(id) ON DELETE SET NULL`,
     `UPDATE board_rules r
   SET created_by_actor_id = a.id
   FROM actors a

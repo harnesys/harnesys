@@ -58,7 +58,9 @@ const ORG_ACTORS_MIGRATION: PostgresMigration = {
   updated_at text NOT NULL,
   PRIMARY KEY (org_id, id)
 )`,
-    `CREATE UNIQUE INDEX IF NOT EXISTS actors_org_kind_ref_unique
+    `CREATE UNIQUE INDEX IF NOT EXISTS actors_id_unique
+  ON actors(id)`,
+    `CREATE INDEX IF NOT EXISTS actors_org_kind_ref_unique
   ON actors(org_id, kind, ref_id)`,
     `CREATE INDEX IF NOT EXISTS actors_org_kind_status_idx
   ON actors(org_id, kind, status)`,
