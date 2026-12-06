@@ -163,6 +163,7 @@ Query: none
 | `items[].connection.detail` | string |
 | `items[].meta` | object |
 | `items[].availableAt` | string \| null |
+| `items[].archivedAt` | string \| null |
 | `items[].updatedAt` | string |
 
 ## dashboards — Dashboards
