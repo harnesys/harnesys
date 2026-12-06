@@ -1,4 +1,4 @@
-import { CogIcon } from 'lucide-react';
+import { ArchiveRestoreIcon, CogIcon } from 'lucide-react';
 import { automationInk, automationStatusLabel, type ClientAutomation } from '@/entities/automation';
 import { automationKindLabel } from '@/integrations/registry';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
@@ -13,6 +13,7 @@ export function AutomationRow({
   selected,
   onSelect,
   onSettings,
+  onRestore,
 }: {
   automation: ClientAutomation;
   icon: string;
@@ -20,15 +21,19 @@ export function AutomationRow({
   selected: boolean;
   onSelect: () => void;
   onSettings: () => void;
+  onRestore?: () => void;
 }) {
+  const archived = automation.archivedAt != null;
   return (
     <div
       className={cn(
         'group/auto relative flex items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
         selected && 'bg-sidebar-accent/70 text-sidebar-accent-foreground',
+        archived && 'opacity-60 focus-within:opacity-100 hover:opacity-100',
       )}
       data-testid={`automation-${automation.id}`}
       data-selected={selected ? 'true' : 'false'}
+      data-archived={archived ? 'true' : 'false'}
     >
       <button
         type="button"
@@ -60,25 +65,42 @@ export function AutomationRow({
               ) : null}
             </span>
             <span className={cn('shrink-0 font-mono text-[8px]', automationInk(automation.status))}>
-              {automationStatusLabel(automation.status)}
+              {archived ? 'Archived' : automationStatusLabel(automation.status)}
             </span>
           </span>
         </span>
       </button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="absolute top-1 right-1 opacity-0 group-hover/auto:opacity-100"
-        title="Configure automation"
-        data-testid={`automation-config-${automation.id}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          onSettings();
-        }}
-      >
-        <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">Configure automation</span>
-      </Button>
+      {archived ? (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="absolute top-1 right-1 opacity-0 group-hover/auto:opacity-100"
+          title="Restore automation"
+          data-testid={`automation-restore-${automation.id}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRestore?.();
+          }}
+        >
+          <ArchiveRestoreIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+          <span className="sr-only">Restore automation</span>
+        </Button>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="absolute top-1 right-1 opacity-0 group-hover/auto:opacity-100"
+          title="Configure automation"
+          data-testid={`automation-config-${automation.id}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSettings();
+          }}
+        >
+          <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+          <span className="sr-only">Configure automation</span>
+        </Button>
+      )}
     </div>
   );
 }

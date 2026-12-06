@@ -25,6 +25,14 @@ interface EnabledInput {
   enabled: boolean;
 }
 
+interface ListInput {
+  archived?: boolean;
+}
+
+interface ArchiveInput {
+  instanceId: string;
+}
+
 interface DeleteInput {
   instanceId: string;
   confirm?: boolean;
@@ -56,12 +64,25 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_list', {
       group: 'automations',
       description:
-        'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, instructions, config and target (thread, agent, workspace, scripts). Each item carries delivery: where a fire goes; delivery.warning marks a target that is not this thread and this agent, or a wake thread that was deleted (the automation fires nothing).',
-      input: { type: 'object' },
-      execute: () =>
+        'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, once, archivedAt, instructions, config and target (thread, agent, workspace, scripts). Live instances by default; archived=true lists the archive instead. Each item carries delivery: where a fire goes; delivery.warning marks a target that is not this thread and this agent, or a wake thread that was deleted (the automation fires nothing).',
+      input: {
+        type: 'object',
+        properties: {
+          archived: {
+            type: 'boolean',
+            description: 'List archived instances instead of live ones',
+          },
+        },
+        additionalProperties: false,
+      },
+      execute: (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const items = await deps.automations.list(scope.orgId);
+          const items = await deps.automations.list(scope.orgId, {
+            ...((raw as ListInput).archived === undefined
+              ? {}
+              : { archived: (raw as ListInput).archived === true }),
+          });
           return { items: items.map((item) => ({ ...item, delivery: deliveryOf(item, scope) })) };
         }),
     }),
@@ -106,6 +127,11 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           config: { type: 'object' },
           instructions: { type: 'string' },
           enabled: { type: 'boolean' },
+          once: {
+            type: 'boolean',
+            description:
+              'One-shot: after the next accepted fire the instance archives itself; set false to keep it recurring',
+          },
           targetKind: {
             type: 'string',
             enum: [...AUTOMATION_UPDATE_TARGET_KINDS],
@@ -173,10 +199,45 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           return { ok: true, instanceId: input.instanceId, enabled: input.enabled };
         }),
     }),
+    tool('automation_archive', {
+      group: 'automations',
+      description:
+        'Archive a trigger instance instead of deleting it: it stops firing, disappears from the live list and keeps its config, target, scripts and fire journal. Reversible with automation_unarchive; delete later with automation_delete (manually or from a scheduled automation). One-shot instances archive themselves after the first accepted fire.',
+      input: {
+        type: 'object',
+        properties: { instanceId: { type: 'string', minLength: 1 } },
+        required: ['instanceId'],
+        additionalProperties: false,
+      },
+      execute: (raw) =>
+        runGuard(async () => {
+          const input = raw as ArchiveInput;
+          await deps.automations.archive(deps.resolveScope().orgId, input.instanceId);
+          return { ok: true, instanceId: input.instanceId, archived: true };
+        }),
+    }),
+    tool('automation_unarchive', {
+      group: 'automations',
+      description:
+        'Restore an archived trigger instance. It returns to the enabled/paused state it had before archiving; a one-shot instance stays one-shot (set once=false with automation_update to make it recurring).',
+      input: {
+        type: 'object',
+        properties: { instanceId: { type: 'string', minLength: 1 } },
+        required: ['instanceId'],
+        additionalProperties: false,
+      },
+      execute: (raw) =>
+        runGuard(async () => {
+          const input = raw as ArchiveInput;
+          await deps.automations.restore(deps.resolveScope().orgId, input.instanceId);
+          const instance = await deps.automations.get(deps.resolveScope().orgId, input.instanceId);
+          return { ok: true, instance, archived: false };
+        }),
+    }),
     tool('automation_delete', {
       group: 'automations',
       description:
-        'Delete a trigger instance permanently. Requires confirm=true. Prefer automation_set_enabled for a reversible pause.',
+        'Delete a trigger instance permanently. Requires confirm=true. Archive first with automation_archive when you want an auditable, reversible stop; deletion also works on archived instances.',
       input: {
         type: 'object',
         properties: {

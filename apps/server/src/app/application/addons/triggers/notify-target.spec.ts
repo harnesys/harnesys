@@ -20,6 +20,7 @@ import { notifyTargetOf } from './fire-target.ts';
 import { FireTriggerUseCase } from './fire-trigger.use-case.ts';
 import { AGENT_ID, build, ORG, TARGET, THREAD_ID } from './manage-instance.fakes.ts';
 import { FireWindowTracker } from './trigger-limits.ts';
+import { fakeTriggerOnce } from './trigger-once.fakes.ts';
 import { TriggerTargetUnionSchema } from './trigger-target.schema.ts';
 
 const THREAD_INSTANCE = { threadId: 'th1', agentId: 'ag1' };
@@ -43,6 +44,9 @@ function instanceWithTarget(targetJson: string): TriggerInstanceRow {
     instructions: '',
     targetJson,
     enabled: true,
+    once: false,
+    archivedAt: null,
+    archivedFromEnabled: true,
     createdByUserId: null,
     createdAt: 't0',
     updatedAt: 't0',
@@ -67,6 +71,7 @@ function buildFire(
     new FakeLocalExecutor(),
     notify,
     resolver,
+    fakeTriggerOnce(triggers),
     new NullLogger(),
   );
   return { useCase, triggers };

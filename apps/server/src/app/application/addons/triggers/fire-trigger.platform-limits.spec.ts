@@ -15,6 +15,7 @@ import {
 import { buildTriggerScripts } from '../trigger-script.fakes.ts';
 import { FireTriggerUseCase } from './fire-trigger.use-case.ts';
 import { FireWindowTracker } from './trigger-limits.ts';
+import { fakeTriggerOnce } from './trigger-once.fakes.ts';
 
 class JournalingTriggers extends InMemoryTriggers {
   readonly reasons = new Map<string, string>();
@@ -40,6 +41,9 @@ describe('FireTriggerUseCase platform subscription limits', () => {
       instructions: '',
       targetJson: JSON.stringify({ threadId: 'th1', agentId: 'ag1' }),
       enabled: true,
+      once: false,
+      archivedAt: null,
+      archivedFromEnabled: true,
       createdByUserId: null,
       createdAt: 't0',
       updatedAt: 't0',
@@ -57,6 +61,7 @@ describe('FireTriggerUseCase platform subscription limits', () => {
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
       notificationTargetHarness().resolver,
+      fakeTriggerOnce(triggers),
       new NullLogger(),
     );
     const platformFire = (runKey: string) =>
@@ -90,6 +95,9 @@ describe('FireTriggerUseCase platform subscription limits', () => {
         scripts: { acknowledged: true, agent: 'never', pre: { script: { command: 'do' } } },
       }),
       enabled: true,
+      once: false,
+      archivedAt: null,
+      archivedFromEnabled: true,
       createdByUserId: null,
       createdAt: 't0',
       updatedAt: 't0',
@@ -106,6 +114,7 @@ describe('FireTriggerUseCase platform subscription limits', () => {
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
       notificationTargetHarness().resolver,
+      fakeTriggerOnce(triggers),
       new NullLogger(),
     );
     const scriptFire = (runKey: string) =>

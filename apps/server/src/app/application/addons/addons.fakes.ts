@@ -22,6 +22,7 @@ import type {
 } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import {
+  type TriggerInstanceListFilter,
   type TriggerInstancePatch,
   TriggerInstanceRepositoryPort,
   type TriggerInstanceRow,
@@ -183,9 +184,16 @@ export class InMemoryTriggers extends TriggerInstanceRepositoryPort {
   rows = new Map<string, TriggerInstanceRow>();
   fires = new Map<string, number>();
   ttlMs = 7 * 24 * 60 * 60 * 1000;
-  async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
+  async list(
+    orgId: string,
+    addonId?: string,
+    filter?: TriggerInstanceListFilter,
+  ): Promise<TriggerInstanceRow[]> {
     return [...this.rows.values()].filter(
-      (row) => row.orgId === orgId && (addonId === undefined || row.addonId === addonId),
+      (row) =>
+        row.orgId === orgId &&
+        (addonId === undefined || row.addonId === addonId) &&
+        (filter?.archived === true ? row.archivedAt !== null : row.archivedAt === null),
     );
   }
   async find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
@@ -203,6 +211,28 @@ export class InMemoryTriggers extends TriggerInstanceRepositoryPort {
   }
   async remove(orgId: string, instanceId: string): Promise<void> {
     this.rows.delete(`${orgId}/${instanceId}`);
+  }
+  override async claimOnce(
+    orgId: string,
+    instanceId: string,
+    archivedAt: string,
+  ): Promise<boolean> {
+    const key = `${orgId}/${instanceId}`;
+    const row = this.rows.get(key);
+    if (row === undefined) {
+      return false;
+    }
+    if (!row.once || row.archivedAt !== null) {
+      return false;
+    }
+    this.rows.set(key, {
+      ...row,
+      enabled: false,
+      archivedAt,
+      archivedFromEnabled: row.enabled,
+      updatedAt: archivedAt,
+    });
+    return true;
   }
   async removeAddon(orgId: string, addonId: string): Promise<void> {
     for (const [key, row] of [...this.rows]) {

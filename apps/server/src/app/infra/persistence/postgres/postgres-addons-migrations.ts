@@ -187,9 +187,21 @@ const ORG_ADDON_TRIGGER_CLIENT_KEY_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_ADDON_TRIGGER_ONCE_ARCHIVE_MIGRATION: PostgresMigration = {
+  version: '0060_addon_trigger_once_archive',
+  statements: [
+    `ALTER TABLE addon_trigger_instances ADD COLUMN IF NOT EXISTS once boolean NOT NULL DEFAULT false`,
+    `ALTER TABLE addon_trigger_instances ADD COLUMN IF NOT EXISTS archived_at text`,
+    `ALTER TABLE addon_trigger_instances ADD COLUMN IF NOT EXISTS archived_from_enabled boolean NOT NULL DEFAULT true`,
+    `CREATE INDEX IF NOT EXISTS addon_trigger_instances_archived
+  ON addon_trigger_instances (org_id, archived_at)`,
+  ],
+};
+
 export const ORG_ADDONS_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_ADDONS_ORG_MIGRATION,
   ORG_ADDON_TRIGGERS_MIGRATION,
   ORG_ADDON_TRANSPORT_MIGRATION,
   ORG_ADDON_TRIGGER_CLIENT_KEY_MIGRATION,
+  ORG_ADDON_TRIGGER_ONCE_ARCHIVE_MIGRATION,
 ];

@@ -27,6 +27,7 @@ import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-sc
 import { fireScriptsOf, fireTargetOf, notifyTargetOf } from './fire-target.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
 import { FireWindowTracker, type TriggerLimits } from './trigger-limits.ts';
+import { TriggerOnceService } from './trigger-once.service.ts';
 
 export interface FireTriggerInput {
   orgId: string;
@@ -61,6 +62,7 @@ export class FireTriggerUseCase {
     private readonly executor: LocalExecutorPort,
     private readonly notify: NotificationDispatchPort,
     private readonly notificationTargets: NotificationTargetResolver,
+    private readonly once: TriggerOnceService,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-fire-trigger');
@@ -79,6 +81,9 @@ export class FireTriggerUseCase {
       );
     }
     const resolved = { ...input, instanceId: instance.id };
+    if (instance.archivedAt !== null) {
+      return this.refused(resolved, 'archived');
+    }
     if (!instance.enabled) {
       return this.refused(resolved, 'disabled');
     }
@@ -94,6 +99,9 @@ export class FireTriggerUseCase {
     const limits = this.limitsOf(resolved.orgId, instance);
     if (!this.tracker.allow(resolved.instanceId, limits, now)) {
       return await this.suppressed(resolved, 'limits');
+    }
+    if (instance.once && !(await this.once.claim(instance))) {
+      return await this.suppressed(resolved, 'already-fired');
     }
     if (notifyTarget !== null) {
       const outcome = await deliverNotify(this.notify, {

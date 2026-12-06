@@ -1,17 +1,13 @@
 import { Injectable } from '@harnesys/brix';
 import type { EventCatalogEntry, TriggerFireLogEntry } from '@harnesys/contracts';
 import { TriggerScriptTestRequestSchema } from '@harnesys/contracts';
-import {
-  type JsonObject,
-  schemaValueIssues,
-  type TriggerDescriptor,
-  TriggerDescriptorSchema,
-} from '@harnesys/sdk';
+import { type JsonObject, schemaValueIssues } from '@harnesys/sdk';
 import {
   AutomationAdminPort,
   type AutomationCreateInput,
   type AutomationFiresInput,
   type AutomationInstance,
+  type AutomationListOptions,
   type AutomationOrgContext,
   type AutomationScriptTestInput,
   type AutomationTriggerKind,
@@ -25,7 +21,6 @@ import { AddonException } from '../../../domain/addons/errors.ts';
 import {
   PLATFORM_SUBSCRIPTION_DESCRIPTOR,
   PLATFORM_TRIGGER_OWNER,
-  platformSubscriptionDescriptor,
 } from '../../../domain/addons/platform-trigger.ts';
 import { AddonCallPort } from '../../../domain/addons/ports/addon-call.port.ts';
 import { AddonPackageCatalogPort } from '../../../domain/addons/ports/addon-package-catalog.port.ts';
@@ -43,7 +38,24 @@ import {
 } from '../../../domain/addons/trigger-config.ts';
 import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
-import { actionsOf, kindOf, parseObject, textOf, toInstance } from './automation-admin.mapper.ts';
+import { actionsOf, kindOf, parseObject, toInstance } from './automation-admin.mapper.ts';
+import {
+  addonTitleOf,
+  assertConnection,
+  descriptorsOf,
+  findDescriptor,
+  requireDescriptor,
+} from './automation-descriptor-catalog.ts';
+
+function assertLive(row: TriggerInstanceRow): void {
+  if (row.archivedAt !== null) {
+    throw new AddonException(
+      'invalid_params',
+      409,
+      `automation is archived: ${row.id}; restore it first (automation_unarchive)`,
+    );
+  }
+}
 
 @Injectable()
 export class AutomationAdminAdapter extends AutomationAdminPort {
@@ -72,16 +84,18 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
       if (!row.enabled) {
         continue;
       }
-      const addonTitle = this.addonTitleOf(row.addonId, row.version);
-      for (const descriptor of this.descriptorsOf(row.addonId, row.version)) {
+      const addonTitle = addonTitleOf(this.catalog, row.addonId, row.version);
+      for (const descriptor of descriptorsOf(this.catalog, row.addonId, row.version)) {
         kinds.push(kindOf(row.addonId, addonTitle, descriptor));
       }
     }
     return kinds;
   }
 
-  async list(orgId: string): Promise<AutomationInstance[]> {
-    const rows = await this.triggers.list(orgId);
+  async list(orgId: string, options?: AutomationListOptions): Promise<AutomationInstance[]> {
+    const rows = await this.triggers.list(orgId, undefined, {
+      ...(options?.archived === undefined ? {} : { archived: options.archived }),
+    });
     return await Promise.all(rows.map((row) => this.decorate(row)));
   }
 
@@ -100,8 +114,13 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     }
     const addonId = input.addonId ?? PLATFORM_TRIGGER_OWNER;
     const kind = input.kind ?? PLATFORM_SUBSCRIPTION_DESCRIPTOR.kind;
-    const descriptor = await this.requireDescriptor(orgId, addonId, kind);
-    await this.assertConnection(orgId, addonId, descriptor);
+    const descriptor = await requireDescriptor(
+      { orgAddons: this.orgAddons, catalog: this.catalog },
+      orgId,
+      addonId,
+      kind,
+    );
+    await assertConnection({ bindings: this.bindings }, orgId, addonId, descriptor);
     const target = normalizeTargetScripts(input.target);
     assertScriptsAllowed(descriptor, target);
     const config = mergeTriggerConfig(descriptor, {}, input.config ?? {});
@@ -114,6 +133,7 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
       ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
       target,
       enabled: input.enabled ?? true,
+      once: input.once ?? false,
       ...(input.originThreadId === undefined ? {} : { originThreadId: input.originThreadId }),
       ...(input.clientKey === undefined ? {} : { clientKey: input.clientKey }),
       actor: { kind: 'system', id: 'automations-pack' },
@@ -125,8 +145,14 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
 
   async update(orgId: string, input: AutomationUpdateInput): Promise<AutomationInstance> {
     const current = await this.require(orgId, input.instanceId);
-    const descriptor = await this.requireDescriptor(orgId, current.addonId, current.triggerId);
-    await this.assertConnection(orgId, current.addonId, descriptor);
+    assertLive(current);
+    const descriptor = await requireDescriptor(
+      { orgAddons: this.orgAddons, catalog: this.catalog },
+      orgId,
+      current.addonId,
+      current.triggerId,
+    );
+    await assertConnection({ bindings: this.bindings }, orgId, current.addonId, descriptor);
     const patch: TriggerInstancePatch = {};
     if (input.label !== undefined) {
       patch.label = input.label;
@@ -144,6 +170,9 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     }
     if (input.enabled !== undefined) {
       patch.enabled = input.enabled;
+    }
+    if (input.once !== undefined) {
+      patch.once = input.once;
     }
     if (input.target !== undefined) {
       const target = normalizeTargetScripts(
@@ -172,6 +201,16 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     await this.manage.delete({ orgId, instanceId });
   }
 
+  async archive(orgId: string, instanceId: string): Promise<void> {
+    await this.require(orgId, instanceId);
+    await this.manage.archive({ orgId, instanceId });
+  }
+
+  async restore(orgId: string, instanceId: string): Promise<void> {
+    await this.require(orgId, instanceId);
+    await this.manage.restore({ orgId, instanceId });
+  }
+
   async action(
     orgId: string,
     instanceId: string,
@@ -179,7 +218,13 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     input?: Record<string, unknown>,
   ): Promise<unknown> {
     const row = await this.require(orgId, instanceId);
-    const descriptor = await this.requireDescriptor(orgId, row.addonId, row.triggerId);
+    assertLive(row);
+    const descriptor = await requireDescriptor(
+      { orgAddons: this.orgAddons, catalog: this.catalog },
+      orgId,
+      row.addonId,
+      row.triggerId,
+    );
     const action = descriptor.actions?.find((entry) => entry.id === actionId);
     if (action === undefined) {
       throw new AddonException(
@@ -248,102 +293,24 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     return row;
   }
 
-  private async requireDescriptor(
-    orgId: string,
-    addonId: string,
-    kind: string,
-  ): Promise<TriggerDescriptor> {
-    if (addonId === PLATFORM_TRIGGER_OWNER) {
-      return platformSubscriptionDescriptor(kind);
-    }
-    const installed = await this.orgAddons.find(orgId, addonId);
-    if (installed === null || !installed.enabled) {
-      throw new AddonException('not_found', 404, `Addon is not enabled: ${addonId}`);
-    }
-    const descriptor = await this.findDescriptor(orgId, addonId, kind);
-    if (descriptor === null) {
-      throw new AddonException(
-        'not_found',
-        404,
-        `Trigger kind is not declared: ${addonId}/${kind}`,
-      );
-    }
-    return descriptor;
-  }
-
-  private async findDescriptor(
-    orgId: string,
-    addonId: string,
-    kind: string,
-  ): Promise<TriggerDescriptor | null> {
-    if (addonId === PLATFORM_TRIGGER_OWNER) {
-      return kind === PLATFORM_SUBSCRIPTION_DESCRIPTOR.kind
-        ? PLATFORM_SUBSCRIPTION_DESCRIPTOR
-        : null;
-    }
-    const installed = await this.orgAddons.find(orgId, addonId);
-    if (installed === null) {
-      return null;
-    }
-    return (
-      this.descriptorsOf(addonId, installed.version).find((entry) => entry.kind === kind) ?? null
-    );
-  }
-
   private async decorate(row: TriggerInstanceRow): Promise<AutomationInstance> {
     const instance = toInstance(row);
     const health = await this.manage.targetHealth(row.orgId, row);
     const withTarget =
-      health.missing && health.threadId !== null
+      health.missing && health.threadId !== null && row.archivedAt === null
         ? {
             ...instance,
             targetMissing: true,
             targetWarning: missingTargetWarning(row.enabled, health.threadId),
           }
         : instance;
-    const descriptor = await this.findDescriptor(row.orgId, row.addonId, row.triggerId);
+    const descriptor = await findDescriptor(
+      { orgAddons: this.orgAddons, catalog: this.catalog },
+      row.orgId,
+      row.addonId,
+      row.triggerId,
+    );
     const actions = descriptor === null ? [] : actionsOf(descriptor);
     return actions.length === 0 ? withTarget : { ...withTarget, actions };
-  }
-
-  private async assertConnection(
-    orgId: string,
-    addonId: string,
-    descriptor: TriggerDescriptor,
-  ): Promise<void> {
-    if (descriptor.connection === undefined) {
-      return;
-    }
-    const accounts = await this.bindings.accountsFor(orgId, addonId, descriptor.connection);
-    if (accounts.length === 0) {
-      throw new AddonException(
-        'invalid_params',
-        422,
-        `trigger ${descriptor.kind} requires connection ${descriptor.connection}; connect the account first`,
-      );
-    }
-  }
-
-  private descriptorsOf(addonId: string, version: string): TriggerDescriptor[] {
-    const pkg = this.catalog.find(addonId, version);
-    if (!pkg) {
-      return [];
-    }
-    const descriptors: TriggerDescriptor[] = [];
-    for (const contribution of pkg.manifest.contributions) {
-      if (contribution.family !== 'trigger') {
-        continue;
-      }
-      const parsed = TriggerDescriptorSchema.safeParse(contribution.descriptor);
-      if (parsed.success) {
-        descriptors.push(parsed.data);
-      }
-    }
-    return descriptors;
-  }
-
-  private addonTitleOf(addonId: string, version: string): string {
-    const pkg = this.catalog.find(addonId, version);
-    return pkg ? textOf(pkg.manifest.title, addonId) : addonId;
   }
 }

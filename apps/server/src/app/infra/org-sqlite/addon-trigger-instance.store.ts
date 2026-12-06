@@ -3,6 +3,7 @@ import type { Selectable } from 'kysely';
 import type {
   TriggerFireCompletion,
   TriggerFireListFilter,
+  TriggerInstanceListFilter,
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -15,11 +16,19 @@ type TriggerInstancesRecord = Selectable<AddonTriggerInstancesTable>;
 export class AddonTriggerInstanceStore {
   constructor(private readonly db: OrgExecutor) {}
 
-  async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
+  async list(
+    orgId: string,
+    addonId?: string,
+    filter?: TriggerInstanceListFilter,
+  ): Promise<TriggerInstanceRow[]> {
     let query = this.db
       .selectFrom('addon_trigger_instances')
       .selectAll()
       .where('org_id', '=', orgId);
+    query =
+      filter?.archived === true
+        ? query.where('archived_at', 'is not', null)
+        : query.where('archived_at', 'is', null);
     if (addonId !== undefined) {
       query = query.where('addon_id', '=', addonId);
     }
@@ -64,6 +73,9 @@ export class AddonTriggerInstanceStore {
         instructions: effective.instructions,
         target_json: effective.targetJson,
         enabled: effective.enabled ? 1 : 0,
+        once: effective.once ? 1 : 0,
+        archived_at: effective.archivedAt,
+        archived_from_enabled: effective.archivedFromEnabled ? 1 : 0,
         client_key: effective.clientKey ?? null,
         created_by_user_id: effective.createdByUserId,
         created_at: effective.createdAt,
@@ -74,35 +86,30 @@ export class AddonTriggerInstanceStore {
   }
 
   async update(orgId: string, instanceId: string, patch: TriggerInstancePatch): Promise<void> {
-    const update: {
-      label?: string;
-      config_json?: string;
-      instructions?: string;
-      target_json?: string;
-      enabled?: number;
-      updated_at: string;
-    } = { updated_at: new Date().toISOString() };
-    if (patch.label !== undefined) {
-      update.label = patch.label;
-    }
-    if (patch.configJson !== undefined) {
-      update.config_json = patch.configJson;
-    }
-    if (patch.instructions !== undefined) {
-      update.instructions = patch.instructions;
-    }
-    if (patch.targetJson !== undefined) {
-      update.target_json = patch.targetJson;
-    }
-    if (patch.enabled !== undefined) {
-      update.enabled = patch.enabled ? 1 : 0;
-    }
+    const update = patchOf(patch);
     await this.db
       .updateTable('addon_trigger_instances')
       .set(update)
       .where('org_id', '=', orgId)
       .where('id', '=', triggerInstanceKey(orgId, instanceId))
       .execute();
+  }
+
+  async claimOnce(orgId: string, instanceId: string, archivedAt: string): Promise<boolean> {
+    const result = await this.db
+      .updateTable('addon_trigger_instances')
+      .set({
+        enabled: 0,
+        archived_at: archivedAt,
+        archived_from_enabled: 1,
+        updated_at: archivedAt,
+      })
+      .where('org_id', '=', orgId)
+      .where('id', '=', triggerInstanceKey(orgId, instanceId))
+      .where('once', '=', 1)
+      .where('archived_at', 'is', null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
   }
 
   async remove(orgId: string, instanceId: string): Promise<void> {
@@ -212,9 +219,61 @@ function toRow(record: TriggerInstancesRecord): TriggerInstanceRow {
     instructions: record.instructions,
     targetJson: record.target_json,
     enabled: record.enabled === 1,
+    once: record.once === 1,
+    archivedAt: record.archived_at,
+    archivedFromEnabled: record.archived_from_enabled === 1,
     ...(record.client_key === null ? {} : { clientKey: record.client_key }),
     createdByUserId: record.created_by_user_id ?? null,
     createdAt: record.created_at,
     updatedAt: record.updated_at,
   };
+}
+
+function patchOf(patch: TriggerInstancePatch): {
+  label?: string;
+  config_json?: string;
+  instructions?: string;
+  target_json?: string;
+  enabled?: number;
+  once?: number;
+  archived_at?: string | null;
+  archived_from_enabled?: number;
+  updated_at: string;
+} {
+  const update: {
+    label?: string;
+    config_json?: string;
+    instructions?: string;
+    target_json?: string;
+    enabled?: number;
+    once?: number;
+    archived_at?: string | null;
+    archived_from_enabled?: number;
+    updated_at: string;
+  } = { updated_at: new Date().toISOString() };
+  if (patch.label !== undefined) {
+    update.label = patch.label;
+  }
+  if (patch.configJson !== undefined) {
+    update.config_json = patch.configJson;
+  }
+  if (patch.instructions !== undefined) {
+    update.instructions = patch.instructions;
+  }
+  if (patch.targetJson !== undefined) {
+    update.target_json = patch.targetJson;
+  }
+  if (patch.enabled !== undefined) {
+    update.enabled = patch.enabled ? 1 : 0;
+  }
+  if (patch.once !== undefined) {
+    update.once = patch.once ? 1 : 0;
+  }
+  if (patch.archivedAt !== undefined) {
+    update.archived_at = patch.archivedAt;
+  }
+  if (patch.archivedFromEnabled !== undefined) {
+    update.archived_from_enabled = patch.archivedFromEnabled ? 1 : 0;
+  }
+  return update;
 }

@@ -46,6 +46,8 @@ export function toInstance(row: TriggerInstanceRow): AutomationInstance {
     kind: row.triggerId,
     label: row.label,
     enabled: row.enabled,
+    once: row.once,
+    archivedAt: row.archivedAt,
     instructions: row.instructions,
     config: parseObject(row.configJson) ?? {},
     target,

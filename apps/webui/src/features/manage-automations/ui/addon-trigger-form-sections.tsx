@@ -11,6 +11,7 @@ import { FieldsRenderer } from '@/shared/descriptor-forms';
 import { resolveL10n } from '@/shared/lib/l10n';
 import { Badge } from '@/shared/ui/badge';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
+import { Switch } from '@/shared/ui/switch';
 import type { AddonTriggerDraft } from '../model/addon-trigger';
 import {
   SubscriptionNotifyTargetFields,
@@ -139,6 +140,7 @@ export function TriggerSettingsSection({
   validation,
   addon,
   onConfig,
+  onOnce,
 }: {
   descriptor: AddonTriggerDescriptor;
   fields: FieldSpec[];
@@ -146,12 +148,23 @@ export function TriggerSettingsSection({
   validation: Record<string, string>;
   addon: AddonFormContext;
   onConfig: (key: string, value: FieldValue) => void;
+  onOnce: (value: boolean) => void;
 }) {
   return (
     <div className="flex flex-col gap-3 border-border/40 border-t pt-3">
       <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
         {resolveL10n(descriptor.title, 'en')} settings
       </p>
+      <div className="flex items-center gap-2 text-sm">
+        <Switch
+          checked={draft.once}
+          onCheckedChange={onOnce}
+          data-testid="addon-trigger-once"
+          aria-label="Fire once"
+        />
+        <span>Fire once</span>
+        <span className="text-muted-foreground text-xs">archive after the first accepted fire</span>
+      </div>
       <FieldsRenderer
         fields={fields}
         values={draft.config}

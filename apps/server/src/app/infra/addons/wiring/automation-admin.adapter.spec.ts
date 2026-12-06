@@ -25,6 +25,7 @@ import {
 } from '../../../application/addons/triggers/manage-instance.fakes.ts';
 import { ManageTriggerInstanceUseCase } from '../../../application/addons/triggers/manage-instance.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../../application/addons/triggers/test-trigger-script.use-case.ts';
+import { TriggerInstanceLifecycleService } from '../../../application/addons/triggers/trigger-instance-lifecycle.service.ts';
 import { TriggerRuntimeSync } from '../../../application/addons/triggers/trigger-runtime-sync.ts';
 import { notificationTargetHarness } from '../../../application/notifications/notification-target.fixture.ts';
 import { FakeThreads } from '../../../application/threads/thread.fakes.ts';
@@ -183,6 +184,8 @@ function buildHarness() {
   addAgentMember(threadMembers, actors, ORG, THREAD_ID, AGENT_ID);
 
   const scriptRuns = new FakeScriptRuns();
+  const automationEvents = new FakeAutomationEvents();
+  const runtime = new TriggerRuntimeSync(calls, new NullLogger());
   const manage = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
@@ -192,13 +195,13 @@ function buildHarness() {
     threads,
     threadMembers,
     actors,
-    new FakeAutomationEvents(),
+    automationEvents,
     new FakeTriggerWorkspace(),
-    scriptRuns,
     new FakeChannelCatalog(),
     notificationTargetHarness().resolver,
     fakeCreateThread(),
-    new TriggerRuntimeSync(calls, new NullLogger()),
+    runtime,
+    new TriggerInstanceLifecycleService(repo, runtime, scriptRuns, automationEvents),
   );
   const automations = new AutomationAdminAdapter(
     orgAddons,

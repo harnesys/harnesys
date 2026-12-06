@@ -14,6 +14,7 @@ import {
 import { buildTriggerScripts } from '../trigger-script.fakes.ts';
 import { FireTriggerUseCase } from './fire-trigger.use-case.ts';
 import { FireWindowTracker } from './trigger-limits.ts';
+import { fakeTriggerOnce } from './trigger-once.fakes.ts';
 
 class JournalingTriggers extends InMemoryTriggers {
   readonly completions: TriggerFireCompletion[] = [];
@@ -35,6 +36,9 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     instructions: '',
     targetJson: JSON.stringify(target ?? { threadId: 'th1', agentId: 'ag1' }),
     enabled: true,
+    once: false,
+    archivedAt: null,
+    archivedFromEnabled: true,
     createdByUserId: null,
     createdAt: 't0',
     updatedAt: 't0',
@@ -61,6 +65,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     new FakeLocalExecutor(),
     new FakeNotificationDispatch(),
     notificationTargetHarness().resolver,
+    fakeTriggerOnce(triggers),
     new NullLogger(),
   );
   return { useCase, triggers, dispatch, scripts };

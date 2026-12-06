@@ -10,6 +10,7 @@ import {
 export interface SubscriptionActions {
   remove: (instanceId: string) => Promise<void>;
   setEnabled: (instanceId: string, enabled: boolean) => Promise<void>;
+  invalidate: () => Promise<void>;
 }
 
 /**
@@ -35,5 +36,5 @@ export function useSubscriptionActions(orgId: string): SubscriptionActions {
     await setOrgAddonTriggerEnabled(orgId, PLATFORM_TRIGGER_OWNER, instanceId, enabled);
     await invalidate();
   };
-  return { remove, setEnabled };
+  return { remove, setEnabled, invalidate };
 }

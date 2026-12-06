@@ -24,6 +24,7 @@ export interface AutomationCreateToolInput extends TargetFields {
   enabled?: boolean;
   targetKind: AutomationTargetKind;
   clientKey?: string;
+  once?: boolean;
   channel?: string;
   recipient?: Record<string, string>;
 }
@@ -35,6 +36,7 @@ export interface AutomationUpdateToolInput extends TargetFields {
   instructions?: string;
   enabled?: boolean;
   targetKind?: AutomationUpdateTargetKind;
+  once?: boolean;
   channel?: string;
   recipient?: Record<string, string>;
 }
@@ -140,6 +142,7 @@ export function createPayloadOf(
     config: input.config,
     instructions: input.instructions,
     enabled: input.enabled,
+    once: input.once,
     target:
       input.targetKind === 'notify'
         ? notifyTargetOf(input)
@@ -187,6 +190,7 @@ export function updateRequestOf(
     ...(input.config === undefined ? {} : { config: input.config }),
     ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
     ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+    ...(input.once === undefined ? {} : { once: input.once }),
     ...updateTargetPayloadOf(input, scope),
   };
 }

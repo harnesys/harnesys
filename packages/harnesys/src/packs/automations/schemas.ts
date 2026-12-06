@@ -109,6 +109,11 @@ export const CREATE_INPUT_SCHEMA: JsonSchema = {
     workspace: WORKSPACE_SCHEMA,
     scripts: SCRIPTS_SCHEMA,
     enabled: { type: 'boolean' },
+    once: {
+      type: 'boolean',
+      description:
+        'One-shot: after the first accepted fire the instance archives itself (enabled=false, archivedAt set) instead of firing again; suppressed fires (dedup, limits, disabled) do not consume it. Restore it with automation_unarchive and set once=false to make it recurring.',
+    },
     clientKey: {
       type: 'string',
       minLength: 1,

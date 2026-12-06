@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { triggerDescriptorsFromDetail } from '@/features/manage-addons/lib/view-sections';
 import { CronComposer } from '@/features/manage-automations/ui/cron-composer';
-import { orgAddonDetailQuery, orgAddonTriggersQuery } from '@/shared/api/addons';
+import { orgAddonTriggersQuery } from '@/shared/api/addon-triggers';
+import { orgAddonDetailQuery } from '@/shared/api/addons';
 import { type FormWidgetProps, registerFormWidget } from '@/shared/descriptor-forms';
 import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { RowListSkeleton, SettingsErrorBanner } from '@/shared/ui/settings-kit';
@@ -36,8 +37,11 @@ export function AddonTriggerConfigDialog({
   data,
   onResolve,
 }: DialogComponentProps<AddonTriggerDialogResult, AddonTriggerDialogData>) {
+  const archived = data?.automation?.archivedAt != null;
   const detail = useQuery(orgAddonDetailQuery(data?.orgId ?? '', data?.addonId ?? ''));
-  const instances = useQuery(orgAddonTriggersQuery(data?.orgId ?? '', data?.addonId ?? ''));
+  const instances = useQuery(
+    orgAddonTriggersQuery(data?.orgId ?? '', data?.addonId ?? '', archived),
+  );
   const agents = data?.agents ?? [];
   if (!data) {
     return null;

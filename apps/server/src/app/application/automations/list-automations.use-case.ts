@@ -4,6 +4,7 @@ import { AutomationCatalogPort } from '../../domain/automations/automation-catal
 
 export interface ListAutomationsRequest {
   orgId: string;
+  archived?: boolean;
 }
 
 @Injectable()
@@ -11,6 +12,10 @@ export class ListAutomationsUseCase {
   constructor(private readonly automations: AutomationCatalogPort) {}
 
   async execute(request: ListAutomationsRequest): Promise<ListAutomationsResponse> {
-    return { items: await this.automations.items(request.orgId) };
+    return {
+      items: await this.automations.items(request.orgId, {
+        ...(request.archived === undefined ? {} : { archived: request.archived }),
+      }),
+    };
   }
 }

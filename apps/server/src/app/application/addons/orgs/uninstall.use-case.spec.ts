@@ -65,6 +65,9 @@ function build() {
     instructions: '',
     targetJson: '{}',
     enabled: true,
+    once: false,
+    archivedAt: null,
+    archivedFromEnabled: true,
     createdAt: 't0',
     updatedAt: 't0',
   });

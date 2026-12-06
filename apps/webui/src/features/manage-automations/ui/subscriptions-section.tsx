@@ -4,7 +4,12 @@ import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
 import { useThreadStore } from '@/entities/thread';
-import { SUBSCRIPTION_TRIGGER_ID, subscriptionsQuery } from '@/shared/api/subscriptions';
+import { archiveOrgAddonTrigger, restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
+import {
+  archivedSubscriptionsQuery,
+  SUBSCRIPTION_TRIGGER_ID,
+  subscriptionsQuery,
+} from '@/shared/api/subscriptions';
 import { useOrgId } from '@/shared/config/location';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -50,10 +55,16 @@ export function SubscriptionsSection() {
   const instances = useQuery(subscriptionsQuery(orgId));
   const actions = useSubscriptionActions(orgId);
   const [error, setError] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const archivedResult = useQuery({
+    ...archivedSubscriptionsQuery(orgId),
+    enabled: showArchived,
+  });
   const threadTitles = new Map(
     useThreadStore((state) => state.items).map((thread) => [thread.id, thread.title]),
   );
   const rows = (instances.data?.items ?? []).filter(isSubscription);
+  const archived = (archivedResult.data?.items ?? []).filter(isSubscription);
   const openEditor = (instance: TriggerInstanceView | null) => {
     void openAddonTriggerConfigDialog({
       orgId,
@@ -75,6 +86,24 @@ export function SubscriptionsSection() {
     setError(null);
     try {
       await actions.remove(instance.instanceId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const archive = async (instance: TriggerInstanceView) => {
+    setError(null);
+    try {
+      await archiveOrgAddonTrigger(orgId, PLATFORM_TRIGGER_OWNER, instance.instanceId);
+      await actions.invalidate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const restore = async (instance: TriggerInstanceView) => {
+    setError(null);
+    try {
+      await restoreOrgAddonTrigger(orgId, PLATFORM_TRIGGER_OWNER, instance.instanceId);
+      await actions.invalidate();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -155,15 +184,55 @@ export function SubscriptionsSection() {
               type="button"
               variant="ghost"
               size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => void remove(instance)}
-              data-testid={`subscription-delete-${instance.instanceId}`}
+              onClick={() => void archive(instance)}
+              data-testid={`subscription-archive-${instance.instanceId}`}
             >
-              Delete
+              Archive
             </Button>
           </div>
         );
       })}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="self-start text-muted-foreground"
+        onClick={() => setShowArchived((current) => !current)}
+        data-testid="subscriptions-toggle-archived"
+      >
+        {showArchived ? 'Hide archived' : 'Show archived'}
+      </Button>
+      {showArchived
+        ? archived.map((instance) => (
+            <div
+              key={instance.instanceId}
+              className="flex min-w-0 items-center gap-2 rounded-md border border-dashed px-3 py-2 opacity-80"
+              data-testid={`subscription-archived-${instance.instanceId}`}
+            >
+              <span className="min-w-0 flex-1 truncate text-sm">{instance.label}</span>
+              <Badge variant="outline">Archived</Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void restore(instance)}
+                data-testid={`subscription-restore-${instance.instanceId}`}
+              >
+                Restore
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => void remove(instance)}
+                data-testid={`subscription-delete-${instance.instanceId}`}
+              >
+                Delete
+              </Button>
+            </div>
+          ))
+        : null}
     </SettingsSection>
   );
 }

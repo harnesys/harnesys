@@ -3,7 +3,8 @@ import {
   type TriggerInstanceView,
   type WorkspaceRef,
 } from '@harnesys/contracts';
-import { addonBase, orgAddonTriggersQuery } from './addons';
+import { orgAddonTriggersQuery } from './addon-triggers';
+import { addonBase } from './addons';
 import { apiJson } from './client';
 
 export const SUBSCRIPTION_TRIGGER_ID = 'subscription';
@@ -45,6 +46,11 @@ function subscriptionTriggersBase(orgId: string) {
 /** Subscription instances are platform trigger instances on the sentinel owner. */
 export function subscriptionsQuery(orgId: string) {
   return orgAddonTriggersQuery(orgId, PLATFORM_TRIGGER_OWNER);
+}
+
+/** Archived subscription instances (soft-deleted, restorable). */
+export function archivedSubscriptionsQuery(orgId: string) {
+  return orgAddonTriggersQuery(orgId, PLATFORM_TRIGGER_OWNER, true);
 }
 
 export function createSubscriptionTrigger(

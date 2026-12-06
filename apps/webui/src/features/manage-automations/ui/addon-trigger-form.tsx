@@ -14,6 +14,7 @@ import { SUBSCRIPTION_TRIGGER_ID } from '@/shared/api/subscriptions';
 import { studioPath } from '@/shared/config/routes';
 import { buildValidator } from '@/shared/descriptor-forms';
 import { FieldGroup } from '@/shared/ui/field';
+import { SettingsWarnBanner } from '@/shared/ui/settings-kit';
 import type { AddonTriggerDialogResult, AddonTriggerDraft } from '../model/addon-trigger';
 import { useAddonTriggerActions } from '../model/addon-trigger';
 import { subscriptionNotifyReadiness } from '../model/subscription';
@@ -91,6 +92,7 @@ export function AddonTriggerForm({
     notifyReady: notifyReadiness.ready,
   });
   const actions = useAddonTriggerActions(orgId, addonId, automation);
+  const archived = instance?.archivedAt != null || automation?.archivedAt != null;
   const update = <K extends keyof AddonTriggerDraft>(key: K, value: AddonTriggerDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
   };
@@ -142,11 +144,34 @@ export function AddonTriggerForm({
       setError(err instanceof Error ? err.message : String(err));
     }
   };
+  const archive = async () => {
+    setError(null);
+    try {
+      await actions.archive();
+      onResolve?.({ deleted: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const restore = async () => {
+    setError(null);
+    try {
+      await actions.restore();
+      onResolve?.({ deleted: false });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
   const modeItems = agentModeItems(agents, draft.agentId);
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <FieldGroup>
+          {archived ? (
+            <SettingsWarnBanner title="Automation archived" testId="addon-trigger-archived">
+              Restore it to edit or fire it again.
+            </SettingsWarnBanner>
+          ) : null}
           <TriggerHeader
             orgId={orgId}
             detail={detail}
@@ -204,6 +229,7 @@ export function AddonTriggerForm({
                 agents: agents.map((agent) => ({ id: agent.id, name: agent.name })),
               }}
               onConfig={setConfig}
+              onOnce={(value) => update('once', value)}
             />
           ) : null}
           {standard.instructions?.disabled || notify ? null : (
@@ -236,9 +262,12 @@ export function AddonTriggerForm({
         automation={automation}
         installed={detail.installed}
         active={draft.enabled}
+        archived={archived}
         canSave={canSave}
         onRemove={() => void remove()}
         onToggle={() => void toggleStatus()}
+        onArchive={() => void archive()}
+        onRestore={() => void restore()}
         onCancel={() => onResolve?.()}
         onSave={() => void save()}
       />

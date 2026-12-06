@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS addon_trigger_instances (
   instructions      TEXT NOT NULL DEFAULT '',
   target_json       TEXT NOT NULL DEFAULT '{}',
   enabled           INTEGER NOT NULL DEFAULT 1,
+  once              INTEGER NOT NULL DEFAULT 0,
+  archived_at       TEXT,
+  archived_from_enabled INTEGER NOT NULL DEFAULT 1,
   client_key        TEXT,
   created_by_user_id TEXT,
   created_at        TEXT NOT NULL,
@@ -208,6 +211,17 @@ export function migrateTriggerInstructionsColumn(
   }
   if (!present.has('client_key')) {
     exec(`ALTER TABLE addon_trigger_instances ADD COLUMN client_key TEXT`);
+  }
+  if (!present.has('once')) {
+    exec(`ALTER TABLE addon_trigger_instances ADD COLUMN once INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!present.has('archived_at')) {
+    exec(`ALTER TABLE addon_trigger_instances ADD COLUMN archived_at TEXT`);
+  }
+  if (!present.has('archived_from_enabled')) {
+    exec(
+      `ALTER TABLE addon_trigger_instances ADD COLUMN archived_from_enabled INTEGER NOT NULL DEFAULT 1`,
+    );
   }
 }
 

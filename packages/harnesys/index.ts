@@ -675,6 +675,7 @@ export {
   type AutomationCreateInput,
   type AutomationFiresInput,
   type AutomationInstance,
+  type AutomationListOptions,
   type AutomationOrgContext,
   type AutomationScriptTestInput,
   type AutomationTriggerKind,

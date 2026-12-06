@@ -20,9 +20,11 @@ export function automationsBase(orgId: string): string {
   return `/api/orgs/${encodeURIComponent(orgId)}/automations`;
 }
 
-export function listAutomations(orgId?: string): Promise<AutomationItem[]> {
+export function listAutomations(orgId?: string, archived = false): Promise<AutomationItem[]> {
   const resolved = requireOrgId(orgId);
-  return apiJson<ListAutomationsResponse>(automationsBase(resolved)).then((res) => res.items);
+  return apiJson<ListAutomationsResponse>(
+    `${automationsBase(resolved)}${archived ? '?archived=1' : ''}`,
+  ).then((res) => res.items);
 }
 
 export function listAutomationKinds(orgId?: string): Promise<AutomationKind[]> {
@@ -34,6 +36,18 @@ export function listAutomationKinds(orgId?: string): Promise<AutomationKind[]> {
 
 export function automationKindsQueryKey(orgId: string) {
   return ['automations', orgId, 'kinds'] as const;
+}
+
+export function archivedAutomationsQueryKey(orgId: string) {
+  return ['automations', orgId, 'archived'] as const;
+}
+
+export function archivedAutomationsQuery(orgId: string) {
+  return queryOptions({
+    queryKey: archivedAutomationsQueryKey(orgId),
+    queryFn: () => listAutomations(orgId, true),
+    enabled: Boolean(orgId),
+  });
 }
 
 export function automationKindsQuery(orgId: string) {

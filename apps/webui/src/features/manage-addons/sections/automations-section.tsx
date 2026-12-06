@@ -6,9 +6,13 @@ import { useAgentStore } from '@/entities/agent';
 import type { ClientAutomation } from '@/entities/automation';
 import { openAddonTriggerConfigDialog } from '@/features/manage-automations/ui/addon-trigger-config-dialog';
 import {
+  archiveOrgAddonTrigger,
+  orgAddonTriggersQuery,
+  restoreOrgAddonTrigger,
+} from '@/shared/api/addon-triggers';
+import {
   deleteOrgAddonTrigger,
   orgAddonDetailQueryKey,
-  orgAddonTriggersQuery,
   setOrgAddonTriggerEnabled,
 } from '@/shared/api/addons';
 import { resolveL10n } from '@/shared/lib/l10n';
@@ -51,6 +55,12 @@ function TriggerList({ orgId, addonId }: { orgId: string; addonId: string }) {
   const queryClient = useQueryClient();
   const result = useQuery(orgAddonTriggersQuery(orgId, addonId));
   const instances = result.data?.items ?? [];
+  const [showArchived, setShowArchived] = useState(false);
+  const archivedResult = useQuery({
+    ...orgAddonTriggersQuery(orgId, addonId, true),
+    enabled: showArchived,
+  });
+  const archived = archivedResult.data?.items ?? [];
   const [error, setError] = useState<string | null>(null);
   const invalidate = () =>
     queryClient.invalidateQueries({
@@ -72,6 +82,26 @@ function TriggerList({ orgId, addonId }: { orgId: string; addonId: string }) {
     setError(null);
     try {
       await deleteOrgAddonTrigger(orgId, addonId, instance.instanceId);
+      await invalidate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const archive = async (instance: TriggerInstanceView) => {
+    setError(null);
+    try {
+      await archiveOrgAddonTrigger(orgId, addonId, instance.instanceId);
+      await invalidate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const restore = async (instance: TriggerInstanceView) => {
+    setError(null);
+    try {
+      await restoreOrgAddonTrigger(orgId, addonId, instance.instanceId);
       await invalidate();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -127,15 +157,55 @@ function TriggerList({ orgId, addonId }: { orgId: string; addonId: string }) {
               type="button"
               variant="ghost"
               size="sm"
-              className="text-destructive hover:text-destructive"
-              onClick={() => void remove(instance)}
-              data-testid={`addon-trigger-delete-${instance.instanceId}`}
+              onClick={() => void archive(instance)}
+              data-testid={`addon-trigger-archive-${instance.instanceId}`}
             >
-              Delete
+              Archive
             </Button>
           </div>
         ))
       )}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="self-start text-muted-foreground"
+        onClick={() => setShowArchived((current) => !current)}
+        data-testid="addon-triggers-toggle-archived"
+      >
+        {showArchived ? 'Hide archived' : 'Show archived'}
+      </Button>
+      {showArchived
+        ? archived.map((instance) => (
+            <div
+              key={instance.instanceId}
+              className="flex min-w-0 items-center gap-2 rounded-md border border-dashed px-3 py-2 opacity-80"
+              data-testid={`addon-trigger-archived-${instance.instanceId}`}
+            >
+              <span className="min-w-0 flex-1 truncate text-sm">{instance.label}</span>
+              <Badge variant="outline">Archived</Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void restore(instance)}
+                data-testid={`addon-trigger-restore-${instance.instanceId}`}
+              >
+                Restore
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => void remove(instance)}
+                data-testid={`addon-trigger-delete-${instance.instanceId}`}
+              >
+                Delete
+              </Button>
+            </div>
+          ))
+        : null}
     </div>
   );
 }
@@ -212,7 +282,7 @@ function automationFromInstance(
     source: 'addon',
     label: instance.label,
     description: '',
-    status: instance.status,
+    status: instance.status === 'active' ? 'active' : 'paused',
     threadId: typeof target.threadId === 'string' ? target.threadId : null,
     targetAgentId: typeof target.agentId === 'string' ? target.agentId : null,
     targetKind: target.kind === 'notify' ? 'notify' : 'thread',
@@ -220,6 +290,7 @@ function automationFromInstance(
     connection: { required: false, connected: true },
     meta: {},
     availableAt: null,
+    archivedAt: instance.archivedAt,
     updatedAt: instance.updatedAt,
   };
 }

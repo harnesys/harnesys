@@ -43,6 +43,7 @@ export interface ClientAutomation {
   connection: AutomationConnection;
   meta: Record<string, string>;
   availableAt: string | null;
+  archivedAt: string | null;
   updatedAt: string;
 }
 export function toClientAutomation(item: AutomationItem): ClientAutomation {
@@ -62,6 +63,7 @@ export function toClientAutomation(item: AutomationItem): ClientAutomation {
     connection: item.connection,
     meta: item.meta,
     availableAt: item.availableAt,
+    archivedAt: item.archivedAt ?? null,
     updatedAt: item.updatedAt,
   };
 }

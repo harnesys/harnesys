@@ -11,6 +11,7 @@ import {
 } from '@harnesys/brix';
 import type {
   TriggerFireListResponse,
+  TriggerInstanceStatus,
   TriggerInstanceView,
   TriggerScriptRunList,
 } from '@harnesys/contracts';
@@ -47,6 +48,7 @@ const UpsertBodySchema = z.object({
   instructions: z.string().default(''),
   target: TriggerTargetUnionSchema.optional(),
   enabled: z.boolean().default(true),
+  once: z.boolean().default(false),
 });
 const PatchBodySchema = z.object({
   label: z.string().min(1).optional(),
@@ -54,9 +56,13 @@ const PatchBodySchema = z.object({
   instructions: z.string().optional(),
   target: TriggerTargetUnionSchema.optional(),
   enabled: z.boolean().optional(),
+  once: z.boolean().optional(),
 });
 const TriggerPageQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).default(20),
+});
+const TriggerListQuerySchema = z.object({
+  archived: z.enum(['1', 'true']).optional(),
 });
 
 @UseGuards(OrgAccessGuard)
@@ -74,8 +80,11 @@ export class AddonsOrgTriggersController {
   async list(
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
+    @Query(TriggerListQuerySchema) query: z.infer<typeof TriggerListQuerySchema>,
   ): Promise<{ items: TriggerInstanceView[] }> {
-    const rows = await this.instances.list(orgId, addonId);
+    const rows = await this.instances.list(orgId, addonId, {
+      ...(query.archived === undefined ? {} : { archived: true }),
+    });
     return { items: await Promise.all(rows.map((row) => this.viewOf(row))) };
   }
 
@@ -96,6 +105,7 @@ export class AddonsOrgTriggersController {
       instructions: body.instructions,
       ...(body.target === undefined ? {} : { target: body.target }),
       enabled: body.enabled,
+      once: body.once,
       actor: { kind: 'user', id: principalUserId(principal) ?? 'admin' },
       actorUserId: principalUserId(principal),
     });
@@ -129,6 +139,9 @@ export class AddonsOrgTriggersController {
     if (body.enabled !== undefined) {
       patch.enabled = body.enabled;
     }
+    if (body.once !== undefined) {
+      patch.once = body.once;
+    }
     await this.manage.patch(orgId, tid, patch);
     const row = await this.instances.find(orgId, tid);
     if (!row) {
@@ -141,6 +154,18 @@ export class AddonsOrgTriggersController {
   @Delete(':tid')
   async delete(@Param('orgId') orgId: string, @Param('tid') tid: string): Promise<void> {
     await this.manage.delete({ orgId, instanceId: tid });
+  }
+
+  @UseGuards(AddonOrgAdminGuard)
+  @Post(':tid/archive')
+  async archive(@Param('orgId') orgId: string, @Param('tid') tid: string): Promise<void> {
+    await this.manage.archive({ orgId, instanceId: tid });
+  }
+
+  @UseGuards(AddonOrgAdminGuard)
+  @Post(':tid/restore')
+  async restore(@Param('orgId') orgId: string, @Param('tid') tid: string): Promise<void> {
+    await this.manage.restore({ orgId, instanceId: tid });
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -219,7 +244,7 @@ export class AddonsOrgTriggersController {
   private async viewOf(row: TriggerInstanceRow): Promise<TriggerInstanceView> {
     const health = await triggerTargetHealth(this.threads, row.orgId, row);
     const warnings =
-      health.missing && health.threadId !== null
+      row.archivedAt === null && health.missing && health.threadId !== null
         ? [missingTargetWarning(row.enabled, health.threadId)]
         : [];
     return {
@@ -230,11 +255,20 @@ export class AddonsOrgTriggersController {
       config: this.jsonOf(row.configJson),
       instructions: row.instructions,
       target: this.parseOf(row.targetJson),
-      status: row.enabled ? 'active' : 'paused',
+      status: this.statusOf(row),
+      once: row.once,
+      archivedAt: row.archivedAt,
       warnings,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
+  }
+
+  private statusOf(row: TriggerInstanceRow): TriggerInstanceStatus {
+    if (row.archivedAt !== null) {
+      return 'archived';
+    }
+    return row.enabled ? 'active' : 'paused';
   }
 
   private jsonOf(json: string): Record<string, unknown> {

@@ -9,6 +9,7 @@ import {
 import { buildTriggerScripts } from '../../../../application/addons/trigger-script.fakes.ts';
 import { FireTriggerUseCase } from '../../../../application/addons/triggers/fire-trigger.use-case.ts';
 import { FireWindowTracker } from '../../../../application/addons/triggers/trigger-limits.ts';
+import { fakeTriggerOnce } from '../../../../application/addons/triggers/trigger-once.fakes.ts';
 import { notificationTargetHarness } from '../../../../application/notifications/notification-target.fixture.ts';
 import { FakeLogger, OWNER } from '../testing/fakes.ts';
 import { FakeTriggerInstanceRepository } from '../testing/repo-fakes.ts';
@@ -29,6 +30,7 @@ describe('trigger fire service', () => {
         new FakeLocalExecutor(),
         new FakeNotificationDispatch(),
         notificationTargetHarness().resolver,
+        fakeTriggerOnce(instances),
         new FakeLogger(),
       ),
       new FakeLogger(),
@@ -48,6 +50,9 @@ describe('trigger fire service', () => {
       instructions: '',
       targetJson: JSON.stringify({ threadId: 't-1', agentId: 'a-1' }),
       enabled: true,
+      once: false,
+      archivedAt: null,
+      archivedFromEnabled: true,
       createdByUserId: null,
       createdAt: '',
       updatedAt: '',

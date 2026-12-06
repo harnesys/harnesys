@@ -10,6 +10,7 @@ export interface CreateTriggerInstanceInput {
   instructions?: string;
   target?: unknown;
   enabled?: boolean;
+  once?: boolean;
   originThreadId?: string;
   clientKey?: string;
   actor: { kind: 'user' | 'system' | 'host'; id: string };

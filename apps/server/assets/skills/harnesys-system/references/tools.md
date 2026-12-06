@@ -139,14 +139,16 @@ Trigger management and event subscriptions. No permission gate. Manages trigger 
 | Tool | Does |
 |---|---|
 | `automation_kind_list` | List installed trigger kinds with `configFields`, `connection`, `limits` and `actions`, plus `org { timezone }` for cron kinds; optional `addonId` filter. |
-| `automation_list` | List instances with addonId, kind, label, enabled, config and target. |
+| `automation_list` | List live instances with addonId, kind, label, enabled, once, archivedAt, config and target; `archived: true` lists the archive instead. |
 | `automation_get` | Read one instance including the full target and pre/post scripts, plus `readback` for verification. |
-| `automation_create` | Create an instance for any kind; omit `addonId`/`kind` to create a platform event subscription instead (`config { events, filters? }`). `targetKind` picks the destination: `current` (this chat and you), `new` (a dedicated thread for `agentId`), `existing` (`threadId` whose members include `agentId`), `notify` (`channel`+`recipient`). `clientKey` makes it retry-safe; the result carries `delivery`, `readback` and `createdThread`. |
+| `automation_create` | Create an instance for any kind; omit `addonId`/`kind` to create a platform event subscription instead (`config { events, filters? }`). `targetKind` picks the destination: `current` (this chat and you), `new` (a dedicated thread for `agentId`), `existing` (`threadId` whose members include `agentId`), `notify` (`channel`+`recipient`). `once: true` archives the instance after its first accepted fire. `clientKey` makes it retry-safe; the result carries `delivery`, `readback` and `createdThread`. |
 | `automation_create_many` | Create 1-20 instances in one call; each item uses the `automation_create` input and fails independently. |
 | `automation_update` | Patch label/config/instructions/enabled or target fields; `scripts` alone updates only scripts. `targetKind` replaces the whole target (`new` creates a dedicated thread, `notify` takes `channel`+`recipient`). |
 | `automation_action` | Invoke a kind-declared action (`status`, `test`, `deliveries`, `rotate_secret`, ...) with input validated against the action `inputSchema`. |
 | `automation_set_enabled` | Pause or resume an instance. |
-| `automation_delete` | Delete an instance permanently; requires `confirm=true`. |
+| `automation_archive` | Stop and archive an instance: hidden from the live list, config/target/scripts/fire journal kept. Reversible. |
+| `automation_unarchive` | Restore an archived instance to its previous enabled/paused state. |
+| `automation_delete` | Delete an instance permanently (also works on archived rows); requires `confirm=true`. |
 | `automation_events` | The event catalog for subscriptions: entries `{ name, source }`; with `name`, the entry's `payload` JSON Schema (filters are dot-paths into it). |
 | `automation_fires` | The per-fire journal (7 days), newest first; filter by `instanceId`, `outcome` and `since`. |
 | `automation_script_runs` | Recent pre/post script runs with status, exit code, gate verdict and output tails. |

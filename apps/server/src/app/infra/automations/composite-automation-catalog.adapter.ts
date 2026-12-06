@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { AutomationItem, AutomationKind } from '@harnesys/contracts';
+import type { AutomationCatalogItemsOptions } from '../../domain/automations/automation-catalog.port.ts';
 import { AutomationCatalogPort } from '../../domain/automations/automation-catalog.port.ts';
 import { AutomationCatalogContributors } from './automation-catalog-contributors.ts';
 
@@ -9,11 +10,14 @@ export class CompositeAutomationCatalogAdapter extends AutomationCatalogPort {
     super();
   }
 
-  override async items(orgId: string): Promise<AutomationItem[]> {
+  override async items(
+    orgId: string,
+    options?: AutomationCatalogItemsOptions,
+  ): Promise<AutomationItem[]> {
     const seen = new Set<string>();
     const items: AutomationItem[] = [];
     for (const contributor of this.contributors.contributors) {
-      for (const item of await contributor.items(orgId)) {
+      for (const item of await contributor.items(orgId, options)) {
         if (seen.has(item.id)) {
           continue;
         }

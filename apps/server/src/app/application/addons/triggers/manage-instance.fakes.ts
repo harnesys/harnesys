@@ -24,6 +24,7 @@ import {
 } from '../addons.fakes.ts';
 import { buildTriggerScripts } from '../trigger-script.fakes.ts';
 import { ManageTriggerInstanceUseCase } from './manage-instance.use-case.ts';
+import { TriggerInstanceLifecycleService } from './trigger-instance-lifecycle.service.ts';
 import { TriggerRuntimeSync } from './trigger-runtime-sync.ts';
 
 export const ACTOR = { kind: 'user' as const, id: 'admin' };
@@ -153,6 +154,8 @@ export function build(
   const channelCatalog = new FakeChannelCatalog();
   const targets = notificationTargetHarness();
   const createThread = fakeCreateThread();
+  const runtime = new TriggerRuntimeSync(calls, new NullLogger());
+  const scriptRuns = buildTriggerScripts(triggers).runs;
   const useCase = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
@@ -164,11 +167,11 @@ export function build(
     actors,
     automationEvents,
     new FakeTriggerWorkspace(),
-    buildTriggerScripts(triggers).runs,
     channelCatalog,
     targets.resolver,
     createThread,
-    new TriggerRuntimeSync(calls, new NullLogger()),
+    runtime,
+    new TriggerInstanceLifecycleService(triggers, runtime, scriptRuns, automationEvents),
   );
   return {
     useCase,

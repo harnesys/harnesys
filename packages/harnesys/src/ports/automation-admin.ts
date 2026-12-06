@@ -31,6 +31,8 @@ export interface AutomationInstance {
   kind: string;
   label: string;
   enabled: boolean;
+  once: boolean;
+  archivedAt: string | null;
   instructions: string;
   config: Record<string, unknown>;
   target: Record<string, unknown> | null;
@@ -57,6 +59,7 @@ export interface AutomationCreateInput {
   originThreadId?: string;
   clientKey?: string;
   enabled?: boolean;
+  once?: boolean;
 }
 
 export interface AutomationUpdateInput {
@@ -68,6 +71,12 @@ export interface AutomationUpdateInput {
   replaceTarget?: boolean;
   originThreadId?: string;
   enabled?: boolean;
+  once?: boolean;
+}
+
+export interface AutomationListOptions {
+  /** Undefined lists live instances; true lists archived instances only. */
+  archived?: boolean;
 }
 
 export interface AutomationOrgContext {
@@ -89,7 +98,7 @@ export interface AutomationFiresInput {
 export abstract class AutomationAdminPort {
   abstract listKinds(orgId: string): Promise<AutomationTriggerKind[]>;
 
-  abstract list(orgId: string): Promise<AutomationInstance[]>;
+  abstract list(orgId: string, options?: AutomationListOptions): Promise<AutomationInstance[]>;
 
   abstract get(orgId: string, instanceId: string): Promise<AutomationInstance | null>;
 
@@ -100,6 +109,10 @@ export abstract class AutomationAdminPort {
   abstract orgContext(orgId: string): Promise<AutomationOrgContext>;
 
   abstract setEnabled(orgId: string, instanceId: string, enabled: boolean): Promise<void>;
+
+  abstract archive(orgId: string, instanceId: string): Promise<void>;
+
+  abstract restore(orgId: string, instanceId: string): Promise<void>;
 
   abstract remove(orgId: string, instanceId: string): Promise<void>;
 

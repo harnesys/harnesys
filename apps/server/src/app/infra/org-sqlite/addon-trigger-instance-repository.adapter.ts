@@ -3,6 +3,7 @@ import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import type {
   TriggerFireCompletion,
   TriggerFireListFilter,
+  TriggerInstanceListFilter,
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -23,9 +24,17 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
     super();
   }
 
-  override async list(orgId: string, addonId?: string): Promise<TriggerInstanceRow[]> {
+  override async list(
+    orgId: string,
+    addonId?: string,
+    filter?: TriggerInstanceListFilter,
+  ): Promise<TriggerInstanceRow[]> {
     const session = await this.provider.openOrg(orgId);
-    return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).list(orgId, addonId);
+    return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).list(
+      orgId,
+      addonId,
+      filter,
+    );
   }
 
   override async find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
@@ -94,6 +103,25 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
         );
       },
       'trigger instance update',
+    );
+  }
+
+  override async claimOnce(
+    orgId: string,
+    instanceId: string,
+    archivedAt: string,
+  ): Promise<boolean> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await new AddonTriggerInstanceStore(writeExecutorFor(orgId)).claimOnce(
+          orgId,
+          instanceId,
+          archivedAt,
+        );
+      },
+      'trigger instance claim once',
     );
   }
 

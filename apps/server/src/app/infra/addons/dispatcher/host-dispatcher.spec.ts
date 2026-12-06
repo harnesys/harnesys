@@ -20,9 +20,9 @@ describe('HostDispatcher pipeline', () => {
         }),
       ]),
     );
-    await expect(
-      dispatcher.dispatch(target(), 'test.deep.echo', { value: 2 }),
-    ).resolves.toEqual({ value: 2 });
+    await expect(dispatcher.dispatch(target(), 'test.deep.echo', { value: 2 })).resolves.toEqual({
+      value: 2,
+    });
   });
 
   test('stale generation is dropped', async () => {

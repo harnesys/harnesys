@@ -40,6 +40,7 @@ export const AutomationItemSchema = z.object({
   connection: AutomationConnectionSchema,
   meta: z.record(z.string(), z.string()).default({}),
   availableAt: z.string().nullable().default(null),
+  archivedAt: z.string().nullable().default(null),
   updatedAt: z.string().min(1),
 });
 export type AutomationItem = z.infer<typeof AutomationItemSchema>;

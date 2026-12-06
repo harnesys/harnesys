@@ -132,6 +132,24 @@ updated instance is resynced with its add-on, so a scheduler picks up the new ta
 `automation_fires` filters the journal by `instanceId`, `outcome` and `since` (ISO
 timestamp) — use it to debug one failure instead of reading the whole 7-day log.
 
+## One-shot and archive
+
+Set `once: true` on any trigger (add-on kind or subscription) when the task is a
+single occurrence: after the first accepted fire the instance archives itself —
+`enabled: false`, `archivedAt` set, the add-on side stopped — and it never fires
+again. Suppressed fires (dedup, limits, disabled, archived) do not consume it.
+`automation_unarchive` restores the row to the enabled/paused state it had before
+archiving; `once` stays true, so set `once: false` with `automation_update` to make
+it recurring again.
+
+`automation_archive` is the reversible alternative to `automation_delete`: it stops
+the instance, hides it from the live list and keeps config, target, scripts and the
+fire journal for audit. `automation_list { archived: true }` shows the archive.
+`automation_delete` still exists for the permanent step (manually, or from a
+scheduled automation that calls it); it requires `confirm: true` and also works on
+archived rows. Archived instances reject update/enable/action with
+`automation is archived` until restored.
+
 Another thread, another agent, or both is allowed — delegation and shared group
 threads use it. The consequence stays visible: only the target agent is woken, so a
 fire on another thread or for another agent never appears in your conversation.

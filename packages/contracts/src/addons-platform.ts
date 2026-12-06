@@ -226,7 +226,7 @@ export const OrgAddonListResponseSchema = z.object({
 });
 export type OrgAddonListResponse = z.infer<typeof OrgAddonListResponseSchema>;
 
-export const TriggerInstanceStatusSchema = z.enum(['active', 'paused']);
+export const TriggerInstanceStatusSchema = z.enum(['active', 'paused', 'archived']);
 export type TriggerInstanceStatus = z.infer<typeof TriggerInstanceStatusSchema>;
 
 export const TriggerInstanceViewSchema = z.object({
@@ -238,7 +238,8 @@ export const TriggerInstanceViewSchema = z.object({
   instructions: z.string().default(''),
   target: z.unknown().optional(),
   status: TriggerInstanceStatusSchema,
-  /** Target problems that make the instance fire nothing, e.g. a deleted wake thread. */
+  once: z.boolean().default(false),
+  archivedAt: z.string().nullable().default(null),
   warnings: z.array(z.string()).default([]),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
@@ -252,6 +253,7 @@ export const TriggerInstanceUpsertBodySchema = z.object({
   instructions: z.string().default(''),
   target: z.unknown().optional(),
   enabled: z.boolean().default(true),
+  once: z.boolean().default(false),
 });
 export type TriggerInstanceUpsertBody = z.infer<typeof TriggerInstanceUpsertBodySchema>;
 

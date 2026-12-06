@@ -131,15 +131,6 @@ export type AddonTriggerUpsertBody = Omit<TriggerInstanceUpsertBody, 'target'> &
   target: AddonTriggerThreadTargetBody | AddonTriggerNotifyTargetBody;
 };
 
-export function orgAddonTriggersQuery(orgId: string, addonId: string) {
-  return queryOptions({
-    queryKey: [...orgAddonDetailQueryKey(orgId, addonId), 'triggers'] as const,
-    queryFn: () =>
-      apiJson<{ items: TriggerInstanceView[] }>(`${addonBase(orgId, addonId)}/triggers`),
-    enabled: Boolean(orgId) && Boolean(addonId),
-  });
-}
-
 export function createOrgAddonTrigger(
   orgId: string,
   addonId: string,

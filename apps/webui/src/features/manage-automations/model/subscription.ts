@@ -273,6 +273,7 @@ export function subscriptionAutomationOf(
     connection: { required: false, connected: true },
     meta: {},
     availableAt: null,
+    archivedAt: instance.archivedAt,
     updatedAt: instance.updatedAt,
   };
 }

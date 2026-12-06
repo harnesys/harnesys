@@ -12,7 +12,6 @@ import type {
   TriggerInstanceRow,
 } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
-import { TriggerScriptRunRepositoryPort } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { mergeTriggerConfig } from '../../../domain/addons/trigger-config.ts';
 import { AutomationEventsPort } from '../../../domain/automations/automation-events.port.ts';
 import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
@@ -31,12 +30,14 @@ import {
 } from './target-validation.ts';
 import { descriptorFor, parseTriggerConfigJson } from './trigger-descriptor.ts';
 import { emitInstanceChanged } from './trigger-instance-events.ts';
+import { assertLiveTriggerInstance } from './trigger-instance-guards.ts';
 import type {
   CreateTriggerInstanceInput,
   TriggerInstanceActionInput,
   TriggerInstanceCreateResult,
 } from './trigger-instance-input.ts';
 import { configOf, parseTarget } from './trigger-instance-json.ts';
+import { TriggerInstanceLifecycleService } from './trigger-instance-lifecycle.service.ts';
 import { TriggerRuntimeSync } from './trigger-runtime-sync.ts';
 import type { TriggerTargetUnion } from './trigger-target.schema.ts';
 import { type TriggerTargetHealth, triggerTargetHealth } from './trigger-target-health.ts';
@@ -54,11 +55,11 @@ export class ManageTriggerInstanceUseCase {
     private readonly actors: ActorDirectoryPort,
     private readonly automationEvents: AutomationEventsPort,
     private readonly triggerWorkspace: TriggerWorkspacePort,
-    private readonly scriptRuns: TriggerScriptRunRepositoryPort,
     private readonly channelCatalog: NotificationChannelCatalogPort,
     private readonly notificationTargets: NotificationTargetResolver,
     private readonly createThread: ThreadCreationService,
     private readonly runtime: TriggerRuntimeSync,
+    private readonly lifecycle: TriggerInstanceLifecycleService,
   ) {}
 
   async create(input: CreateTriggerInstanceInput): Promise<TriggerInstanceCreateResult> {
@@ -85,6 +86,9 @@ export class ManageTriggerInstanceUseCase {
       instructions: input.instructions ?? '',
       targetJson: JSON.stringify(target),
       enabled: input.enabled ?? true,
+      once: input.once ?? false,
+      archivedAt: null,
+      archivedFromEnabled: true,
       ...(input.clientKey === undefined ? {} : { clientKey: input.clientKey }),
       createdByUserId: input.actorUserId ?? null,
       createdAt: now,
@@ -140,6 +144,7 @@ export class ManageTriggerInstanceUseCase {
 
   async enable(input: TriggerInstanceActionInput): Promise<void> {
     const instance = await this.require(input.orgId, input.instanceId);
+    assertLiveTriggerInstance(instance);
     await this.assertTarget(input.orgId, parseTarget(instance.targetJson));
     await this.triggers.update(input.orgId, instance.id, { enabled: true });
     try {
@@ -169,30 +174,11 @@ export class ManageTriggerInstanceUseCase {
   }
 
   async disable(input: TriggerInstanceActionInput): Promise<void> {
-    const instance = await this.require(input.orgId, input.instanceId);
-    await this.runtime.stop(instance.id, input.orgId, instance.addonId, 'paused');
-    await this.triggers.update(input.orgId, instance.id, { enabled: false });
-    emitInstanceChanged(
-      this.automationEvents,
-      input.orgId,
-      instance.addonId,
-      instance.triggerId,
-      'changed',
-    );
+    await this.lifecycle.disable(input.orgId, input.instanceId);
   }
 
   async delete(input: TriggerInstanceActionInput): Promise<void> {
-    const instance = await this.require(input.orgId, input.instanceId);
-    await this.runtime.stop(instance.id, input.orgId, instance.addonId, 'removed');
-    await this.triggers.remove(input.orgId, instance.id);
-    await this.scriptRuns.removePendingForInstance(input.orgId, instance.id);
-    emitInstanceChanged(
-      this.automationEvents,
-      input.orgId,
-      instance.addonId,
-      instance.triggerId,
-      'removed',
-    );
+    await this.lifecycle.delete(input.orgId, input.instanceId);
   }
 
   async patch(
@@ -202,6 +188,7 @@ export class ManageTriggerInstanceUseCase {
     originThreadId?: string,
   ): Promise<void> {
     const current = await this.require(orgId, instanceId);
+    assertLiveTriggerInstance(current);
     const effective: TriggerInstancePatch =
       patch.configJson === undefined
         ? patch
@@ -290,6 +277,14 @@ export class ManageTriggerInstanceUseCase {
       parseTarget(effective.targetJson ?? current.targetJson),
       current.id,
     );
+  }
+
+  async archive(input: TriggerInstanceActionInput): Promise<void> {
+    await this.lifecycle.archive(input.orgId, input.instanceId);
+  }
+
+  async restore(input: TriggerInstanceActionInput): Promise<void> {
+    await this.lifecycle.restore(input.orgId, input.instanceId);
   }
 
   private async require(orgId: string, instanceId: string): Promise<TriggerInstanceRow> {

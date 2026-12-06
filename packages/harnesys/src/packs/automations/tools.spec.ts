@@ -29,6 +29,8 @@ class FakeAutomations extends AutomationAdminPort {
   readonly created: AutomationCreateInput[] = [];
   readonly updated: AutomationUpdateInput[] = [];
   readonly removed: string[] = [];
+  readonly archived: string[] = [];
+  readonly restored: string[] = [];
   readonly firesInputs: AutomationFiresInput[] = [];
   readonly eventsCalls: string[] = [];
   readonly actions: Array<{ instanceId: string; action: string; input?: Record<string, unknown> }> =
@@ -69,6 +71,14 @@ class FakeAutomations extends AutomationAdminPort {
   }
 
   override async setEnabled(): Promise<void> {}
+
+  override async archive(_orgId: string, instanceId: string): Promise<void> {
+    this.archived.push(instanceId);
+  }
+
+  override async restore(_orgId: string, instanceId: string): Promise<void> {
+    this.restored.push(instanceId);
+  }
 
   override async remove(_orgId: string, instanceId: string): Promise<void> {
     this.removed.push(instanceId);
@@ -133,6 +143,8 @@ function instanceOf(input: AutomationCreateInput): AutomationInstance {
     kind: input.kind ?? 'subscription',
     label: input.label,
     enabled: input.enabled ?? true,
+    once: input.once ?? false,
+    archivedAt: null,
     instructions: input.instructions ?? '',
     config: input.config ?? {},
     target: input.target,

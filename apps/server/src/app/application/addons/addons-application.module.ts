@@ -38,7 +38,9 @@ import { ListTriggerScriptRunsUseCase } from './triggers/list-trigger-script-run
 import { ManageTriggerInstanceUseCase } from './triggers/manage-instance.use-case.ts';
 import { RunTriggerScriptsUseCase } from './triggers/run-trigger-scripts.use-case.ts';
 import { TestTriggerScriptUseCase } from './triggers/test-trigger-script.use-case.ts';
+import { TriggerInstanceLifecycleService } from './triggers/trigger-instance-lifecycle.service.ts';
 import { FireWindowTracker } from './triggers/trigger-limits.ts';
+import { TriggerOnceService } from './triggers/trigger-once.service.ts';
 import { TriggerPostScriptsService } from './triggers/trigger-post-scripts.service.ts';
 import { TriggerRuntimeSync } from './triggers/trigger-runtime-sync.ts';
 
@@ -81,6 +83,8 @@ const services = [
   AddonCallService,
   AddonCloudMaterializer,
   TriggerRuntimeSync,
+  TriggerInstanceLifecycleService,
+  TriggerOnceService,
 ];
 
 @Module({

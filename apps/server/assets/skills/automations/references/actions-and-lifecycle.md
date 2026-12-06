@@ -3,11 +3,20 @@
 ## Instances
 
 - **Create** — `automation_create`; `automation_kind_list` first. Defaults:
-  `enabled: true`, calling thread and agent.
+  `enabled: true`, `once: false`, calling thread and agent.
 - **Pause/resume** — `automation_set_enabled`. Paused keeps config, target and
   scripts, clears the next run and fires nothing; resume re-arms from now.
-- **Delete** — `automation_delete` with `confirm: true`. Removes the core instance,
-  stops the add-on side, and drops pending post scripts.
+- **One-shot** — `once: true` archives the instance after its first accepted fire
+  (dedup/limit suppressions do not count). It stops firing and leaves the live list;
+  `automation_unarchive` restores it, still one-shot until `once` is cleared.
+- **Archive/restore** — `automation_archive` stops the instance and keeps its row,
+  config, target, scripts and fire journal out of the live list;
+  `automation_unarchive` returns it to the enabled/paused state it had before.
+  Archived rows reject update/enable/action until restored.
+- **Delete** — `automation_delete` with `confirm: true`. Permanent: removes the core
+  instance, stops the add-on side and drops pending post scripts. Works on archived
+  rows; use it manually or from a scheduled automation. It is the only step that
+  discards the audit row.
 - **Update** — `automation_update` merges config over the stored one and merges
   target fields, so `scripts` alone changes only scripts.
 

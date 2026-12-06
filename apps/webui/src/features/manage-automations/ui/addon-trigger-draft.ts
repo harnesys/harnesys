@@ -93,6 +93,7 @@ export function initialDraft(input: {
     channel: input.target.channel ?? 'inbox',
     recipient: input.target.recipient ?? {},
     enabled: input.instance?.status !== 'paused',
+    once: input.instance?.once ?? false,
     config: initialFieldValues(
       input.descriptor.configFields ?? [],
       (input.instance?.config ?? {}) as Record<string, FieldValue>,
@@ -146,6 +147,7 @@ export function threadBodyOf(
         : {}),
     },
     enabled: draft.enabled,
+    once: draft.once,
   };
 }
 
@@ -161,6 +163,7 @@ export function notifyBodyOf(triggerId: string, draft: AddonTriggerDraft): Addon
       recipient: notifyRecipientOf(draft.recipient),
     },
     enabled: draft.enabled,
+    once: draft.once,
   };
 }
 

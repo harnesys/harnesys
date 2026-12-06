@@ -7,12 +7,14 @@ import type {
   AddonTriggerNotifyTargetBody,
   AddonTriggerThreadTargetBody,
 } from '@/shared/api/addon-trigger-targets';
+import { archiveOrgAddonTrigger, restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
 import {
   createOrgAddonTrigger,
   deleteOrgAddonTrigger,
   orgAddonDetailQueryKey,
   patchOrgAddonTrigger,
 } from '@/shared/api/addons';
+import { archivedAutomationsQueryKey } from '@/shared/api/automations';
 
 export interface AddonTriggerDialogData {
   orgId: string;
@@ -38,6 +40,7 @@ export interface AddonTriggerDraft {
   channel: string;
   recipient: Record<string, FieldValue>;
   enabled: boolean;
+  once: boolean;
   config: Record<string, FieldValue>;
 }
 
@@ -48,6 +51,7 @@ export interface AddonTriggerBody {
   instructions: string;
   target: AddonTriggerThreadTargetBody | AddonTriggerNotifyTargetBody;
   enabled: boolean;
+  once: boolean;
 }
 
 export function useAddonTriggerActions(
@@ -57,6 +61,8 @@ export function useAddonTriggerActions(
 ): {
   save: (body: AddonTriggerBody) => Promise<void>;
   remove: () => Promise<boolean>;
+  archive: () => Promise<void>;
+  restore: () => Promise<void>;
   invalidate: () => Promise<void>;
 } {
   const queryClient = useQueryClient();
@@ -64,6 +70,7 @@ export function useAddonTriggerActions(
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: orgAddonDetailQueryKey(orgId, addonId) }),
       queryClient.invalidateQueries({ queryKey: deskAutomationsQueryKey(orgId) }),
+      queryClient.invalidateQueries({ queryKey: archivedAutomationsQueryKey(orgId) }),
     ]);
   };
   const save = async (body: AddonTriggerBody) => {
@@ -82,5 +89,19 @@ export function useAddonTriggerActions(
     await invalidate();
     return true;
   };
-  return { save, remove, invalidate };
+  const archive = async (): Promise<void> => {
+    if (!automation) {
+      return;
+    }
+    await archiveOrgAddonTrigger(orgId, addonId, automation.id);
+    await invalidate();
+  };
+  const restore = async (): Promise<void> => {
+    if (!automation) {
+      return;
+    }
+    await restoreOrgAddonTrigger(orgId, addonId, automation.id);
+    await invalidate();
+  };
+  return { save, remove, archive, restore, invalidate };
 }

@@ -193,6 +193,9 @@ describe('AddonTriggerInstanceStore', () => {
       instructions: '',
       targetJson: '{}',
       enabled: true,
+      once: false,
+      archivedAt: null,
+      archivedFromEnabled: true,
       createdByUserId: null,
       createdAt: '2026-11-10T00:00:00.000Z',
       updatedAt: '2026-11-10T00:00:00.000Z',
@@ -210,6 +213,35 @@ describe('AddonTriggerInstanceStore', () => {
     await store.create(created);
     await store.removeAddon('org-1', 'a');
     expect((await store.list('org-1')).length).toBe(0);
+  });
+
+  test('claimOnce archives a one-shot row once and filters it from the live list', async () => {
+    const { db } = openDb();
+    const store = new AddonTriggerInstanceStore(db);
+    await store.create({
+      id: 'inst-once',
+      orgId: 'org-1',
+      addonId: 'a',
+      triggerId: 'trg',
+      label: 'Once',
+      configJson: '{}',
+      instructions: '',
+      targetJson: '{}',
+      enabled: true,
+      once: true,
+      archivedAt: null,
+      archivedFromEnabled: true,
+      createdByUserId: null,
+      createdAt: '2026-11-10T00:00:00.000Z',
+      updatedAt: '2026-11-10T00:00:00.000Z',
+    });
+    expect(await store.claimOnce('org-1', 'inst-once', '2026-11-11T00:00:00.000Z')).toBe(true);
+    expect(await store.claimOnce('org-1', 'inst-once', '2026-11-12T00:00:00.000Z')).toBe(false);
+    expect(await store.list('org-1')).toHaveLength(0);
+    const archived = await store.list('org-1', undefined, { archived: true });
+    expect(archived).toHaveLength(1);
+    expect(archived[0]?.enabled).toBe(false);
+    expect(archived[0]?.archivedAt).toBe('2026-11-11T00:00:00.000Z');
   });
 
   test('script runs accept the canonical key and the bare id', async () => {

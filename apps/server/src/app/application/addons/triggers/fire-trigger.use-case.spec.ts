@@ -15,6 +15,7 @@ import {
 import { buildTriggerScripts } from '../trigger-script.fakes.ts';
 import { FireTriggerUseCase } from './fire-trigger.use-case.ts';
 import { FireWindowTracker } from './trigger-limits.ts';
+import { fakeTriggerOnce } from './trigger-once.fakes.ts';
 
 function instanceRow(id: string, triggerId = 'feed') {
   return {
@@ -27,6 +28,9 @@ function instanceRow(id: string, triggerId = 'feed') {
     instructions: '',
     targetJson: JSON.stringify({ threadId: 'th1', agentId: 'ag1' }),
     enabled: true,
+    once: false,
+    archivedAt: null,
+    archivedFromEnabled: true,
     createdByUserId: null,
     createdAt: 't0',
     updatedAt: 't0',
@@ -63,6 +67,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     executor,
     new FakeNotificationDispatch(),
     notificationTargetHarness().resolver,
+    fakeTriggerOnce(triggers),
     new NullLogger(),
   );
   return { useCase, triggers, dispatch, tracker, scripts, executor };
@@ -92,6 +97,17 @@ describe('FireTriggerUseCase', () => {
     const second = await fire(useCase, 'k1');
     expect(second.outcome).toBe('suppressed');
     expect(dispatch.calls).toHaveLength(1);
+  });
+
+  test('one-shot archives after the first accepted fire and refuses the next', async () => {
+    const { useCase, triggers, dispatch } = build();
+    await triggers.update('org1', 'inst1', { once: true });
+    expect((await fire(useCase, 'k1')).outcome).toBe('fired');
+    expect((await fire(useCase, 'k2')).outcome).toBe('suppressed');
+    expect(dispatch.calls).toHaveLength(1);
+    const stored = await triggers.find('org1', 'inst1');
+    expect(stored?.archivedAt).not.toBeNull();
+    expect(stored?.enabled).toBe(false);
   });
 
   test('suppresses foreign addon instance', async () => {
@@ -163,6 +179,7 @@ describe('FireTriggerUseCase', () => {
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
       notificationTargetHarness().resolver,
+      fakeTriggerOnce(triggers),
       new NullLogger(),
     );
     expect((await fire(useCase, 'k1')).outcome).toBe('suppressed');
