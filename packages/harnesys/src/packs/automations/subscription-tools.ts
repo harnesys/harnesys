@@ -16,7 +16,18 @@ interface EventsInput {
 interface FiresInput {
   instanceId?: string;
   limit?: number;
+  outcome?: string;
+  since?: string;
 }
+
+const FIRE_OUTCOMES = [
+  'fired',
+  'queued',
+  'notified',
+  'script-only',
+  'suppressed',
+  'failed',
+] as const;
 
 export function createSubscriptionTools(deps: SubscriptionToolsDeps): ToolDefinition[] {
   return [
@@ -48,27 +59,58 @@ export function createSubscriptionTools(deps: SubscriptionToolsDeps): ToolDefini
     tool('automation_fires', {
       group: 'automations',
       description:
-        'Fire journal of trigger instances (kept for 7 days): newest-first entries { instanceId, runKey, outcome, reason, runId, firedAt }. Outcomes: fired (an agent run started), queued (the thread was busy, the wake is queued), script-only (scripts ran, no agent), suppressed (blocked before the run; reason says why: limits, no_target, a pre-script verdict), failed (dispatch error). Pass instanceId to see one instance, limit defaults to 20.',
+        'Fire journal of trigger instances (kept for 7 days): newest-first entries { instanceId, runKey, outcome, reason, runId, firedAt }. Outcomes: fired (an agent run started), queued (the thread was busy, the wake is queued), notified (delivered to a notification channel), script-only (scripts ran, no agent), suppressed (blocked before the run; reason says why: limits, no_target, a pre-script verdict), failed (dispatch error). Pass instanceId to see one instance, limit defaults to 20; outcome and since (ISO timestamp) narrow the journal when debugging one failure.',
       input: {
         type: 'object',
         properties: {
           instanceId: { type: 'string', minLength: 1 },
           limit: { type: 'integer', minimum: 1, maximum: 100 },
+          outcome: {
+            type: 'string',
+            enum: [...FIRE_OUTCOMES],
+            description: 'Only fires with this outcome',
+          },
+          since: {
+            type: 'string',
+            minLength: 1,
+            description:
+              'Only fires at or after this ISO-8601 timestamp (the journal keeps 7 days)',
+          },
         },
         additionalProperties: false,
       },
       execute: (raw) =>
         runGuard(async () => {
-          const input = raw as FiresInput;
+          const query = firesQueryOf(raw as FiresInput);
+          if ('error' in query) {
+            return query;
+          }
           return {
-            items: await deps.automations.fires(deps.resolveScope().orgId, {
-              ...(input.instanceId === undefined ? {} : { instanceId: input.instanceId }),
-              limit: input.limit ?? 20,
-            }),
+            items: await deps.automations.fires(deps.resolveScope().orgId, query),
           };
         }),
     }),
   ];
+}
+
+interface FiresQuery {
+  instanceId?: string;
+  limit: number;
+  outcome?: string;
+  sinceMs?: number;
+}
+
+function firesQueryOf(input: FiresInput): FiresQuery | { error: string } {
+  const sinceMs = input.since === undefined ? undefined : Date.parse(input.since);
+  if (sinceMs !== undefined && Number.isNaN(sinceMs)) {
+    return { error: 'since must be an ISO-8601 timestamp, e.g. 2026-12-07T00:00:00Z' };
+  }
+  return {
+    limit: input.limit ?? 20,
+    ...(input.instanceId === undefined ? {} : { instanceId: input.instanceId }),
+    ...(input.outcome === undefined ? {} : { outcome: input.outcome }),
+    ...(sinceMs === undefined ? {} : { sinceMs }),
+  };
 }
 
 function withoutPayload(entry: EventCatalogEntry): EventCatalogEntry {

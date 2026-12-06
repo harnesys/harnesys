@@ -40,6 +40,7 @@ import { RunTriggerScriptsUseCase } from './triggers/run-trigger-scripts.use-cas
 import { TestTriggerScriptUseCase } from './triggers/test-trigger-script.use-case.ts';
 import { FireWindowTracker } from './triggers/trigger-limits.ts';
 import { TriggerPostScriptsService } from './triggers/trigger-post-scripts.service.ts';
+import { TriggerRuntimeSync } from './triggers/trigger-runtime-sync.ts';
 
 const useCases = [
   PlanInstallUseCase,
@@ -79,6 +80,7 @@ const services = [
   ThreadRunDispatchService,
   AddonCallService,
   AddonCloudMaterializer,
+  TriggerRuntimeSync,
 ];
 
 @Module({

@@ -2,6 +2,7 @@ import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import type {
   TriggerFireCompletion,
+  TriggerFireListFilter,
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -36,6 +37,16 @@ export class AddonTriggerInstanceStore {
     return record === undefined ? null : toRow(record);
   }
 
+  async findByClientKey(orgId: string, clientKey: string): Promise<TriggerInstanceRow | null> {
+    const record = await this.db
+      .selectFrom('addon_trigger_instances')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('client_key', '=', clientKey)
+      .executeTakeFirst();
+    return record === undefined ? null : toRow(record);
+  }
+
   async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
     const effective: TriggerInstanceRow = {
       ...row,
@@ -53,6 +64,7 @@ export class AddonTriggerInstanceStore {
         instructions: effective.instructions,
         target_json: effective.targetJson,
         enabled: effective.enabled ? 1 : 0,
+        client_key: effective.clientKey ?? null,
         created_by_user_id: effective.createdByUserId,
         created_at: effective.createdAt,
         updated_at: effective.updatedAt,
@@ -154,13 +166,24 @@ export class AddonTriggerInstanceStore {
       .execute();
   }
 
-  async listFires(orgId: string, instanceId?: string, limit = 20): Promise<TriggerFireLogEntry[]> {
+  async listFires(
+    orgId: string,
+    instanceId?: string,
+    limit = 20,
+    filter?: TriggerFireListFilter,
+  ): Promise<TriggerFireLogEntry[]> {
     let query = this.db
       .selectFrom('addon_trigger_fires')
       .select(['instance_id', 'run_key', 'fired_at', 'outcome', 'reason', 'run_id'])
       .where('org_id', '=', orgId);
     if (instanceId !== undefined) {
       query = query.where('instance_id', '=', triggerInstanceKey(orgId, instanceId));
+    }
+    if (filter?.outcome !== undefined) {
+      query = query.where('outcome', '=', filter.outcome);
+    }
+    if (filter?.sinceMs !== undefined) {
+      query = query.where('fired_at', '>=', filter.sinceMs);
     }
     const records = await query
       .orderBy('fired_at', 'desc')
@@ -189,6 +212,7 @@ function toRow(record: TriggerInstancesRecord): TriggerInstanceRow {
     instructions: record.instructions,
     targetJson: record.target_json,
     enabled: record.enabled === 1,
+    ...(record.client_key === null ? {} : { clientKey: record.client_key }),
     createdByUserId: record.created_by_user_id ?? null,
     createdAt: record.created_at,
     updatedAt: record.updated_at,

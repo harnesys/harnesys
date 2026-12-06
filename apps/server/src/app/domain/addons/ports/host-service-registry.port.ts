@@ -3,7 +3,7 @@ import type { HostMethodSpec, HostServiceModule, HostServiceViolation } from '..
 export abstract class HostServiceRegistryPort {
   abstract register(module: HostServiceModule): void;
 
-  abstract lookup(namespace: string, method: string): HostMethodSpec | undefined;
+  abstract lookup(method: string): HostMethodSpec | undefined;
 
   abstract modules(): readonly HostServiceModule[];
 

@@ -189,6 +189,7 @@ export function threadsRegistration(ctx: WireOrgPackContext) {
         ...(persistence ? { episodic: new OrgEpisodicPort(persistence) } : {}),
         ...(ctx.deps.manager ? { tail: ctx.deps.manager.tail } : {}),
         ...(ctx.deps.executor ? { executor: ctx.deps.executor } : {}),
+        ...(ctx.deps.threadMembership ? { membership: ctx.deps.threadMembership } : {}),
       }),
     },
     resolveScope: ctx.liveScope,

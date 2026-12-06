@@ -5,6 +5,7 @@ import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
 import { toThreadRecord } from '../../../domain/thread/thread.ts';
 import { notificationTargetHarness } from '../../notifications/notification-target.fixture.ts';
 import { FakeThreads } from '../../threads/thread.fakes.ts';
+import { ThreadCreationService } from '../../threads/thread-creation.service.ts';
 import {
   addAgentMember,
   MemoryActorStore,
@@ -23,6 +24,7 @@ import {
 } from '../addons.fakes.ts';
 import { buildTriggerScripts } from '../trigger-script.fakes.ts';
 import { ManageTriggerInstanceUseCase } from './manage-instance.use-case.ts';
+import { TriggerRuntimeSync } from './trigger-runtime-sync.ts';
 
 export const ACTOR = { kind: 'user' as const, id: 'admin' };
 export const ORG = 'org1';
@@ -30,6 +32,7 @@ export const THREAD_ID = '11111111-1111-4111-8111-111111111111';
 export const AGENT_ID = '22222222-2222-4222-8222-222222222222';
 export const STRANGER_AGENT_ID = '33333333-3333-4333-8333-333333333333';
 export const OTHER_THREAD_ID = '44444444-4444-4444-8444-444444444444';
+export const NEW_THREAD_ID = '55555555-5555-4555-8555-555555555555';
 export const TARGET = { threadId: THREAD_ID, agentId: AGENT_ID, modeId: 'plan' };
 
 export class FakeAutomationEvents extends AutomationEventsPort {
@@ -69,6 +72,21 @@ export class RejectingCalls extends NoopCalls {
       throw new Error('invalid_params: invalid cron: "nonsense"');
     }
   }
+}
+
+export type FakeCreateThread = ThreadCreationService & {
+  requests: Array<Record<string, unknown>>;
+};
+
+export function fakeCreateThread(threadId = NEW_THREAD_ID): FakeCreateThread {
+  const requests: Array<Record<string, unknown>> = [];
+  return Object.assign(Object.create(ThreadCreationService.prototype), {
+    requests,
+    execute: async (request: Record<string, unknown>) => {
+      requests.push(request);
+      return { id: threadId };
+    },
+  });
 }
 
 export function build(
@@ -134,12 +152,12 @@ export function build(
   const automationEvents = new FakeAutomationEvents();
   const channelCatalog = new FakeChannelCatalog();
   const targets = notificationTargetHarness();
+  const createThread = fakeCreateThread();
   const useCase = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
     eventCatalog,
     triggers,
-    calls,
     new FakeAudit(),
     threads,
     threadMembers,
@@ -149,7 +167,8 @@ export function build(
     buildTriggerScripts(triggers).runs,
     channelCatalog,
     targets.resolver,
-    new NullLogger(),
+    createThread,
+    new TriggerRuntimeSync(calls, new NullLogger()),
   );
   return {
     useCase,
@@ -162,5 +181,6 @@ export function build(
     automationEvents,
     channelCatalog,
     targets,
+    createThread,
   };
 }

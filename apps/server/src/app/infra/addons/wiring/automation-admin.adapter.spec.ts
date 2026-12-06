@@ -21,9 +21,11 @@ import { ListTriggerScriptRunsUseCase } from '../../../application/addons/trigge
 import {
   FakeAutomationEvents,
   FakeEventCatalog,
+  fakeCreateThread,
 } from '../../../application/addons/triggers/manage-instance.fakes.ts';
 import { ManageTriggerInstanceUseCase } from '../../../application/addons/triggers/manage-instance.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../../application/addons/triggers/test-trigger-script.use-case.ts';
+import { TriggerRuntimeSync } from '../../../application/addons/triggers/trigger-runtime-sync.ts';
 import { notificationTargetHarness } from '../../../application/notifications/notification-target.fixture.ts';
 import { FakeThreads } from '../../../application/threads/thread.fakes.ts';
 import {
@@ -45,6 +47,7 @@ import type { OrgDB } from '../../persistence/schema/org-db.ts';
 import { createBunSqliteKysely } from '../../persistence/sqlite/bun-sqlite-dialect.ts';
 import { RecordingLogger } from '../../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgTransactionStore } from '../../persistence/transaction/org-transaction.store.ts';
+import { FakeOrgSettings } from '../../runtime/packs/org-manager.port.fakes.ts';
 import { addonRow, NoopBindings } from './automation-admin.adapter.fakes.ts';
 import { AutomationAdminAdapter } from './automation-admin.adapter.ts';
 
@@ -185,7 +188,6 @@ function buildHarness() {
     catalog,
     new FakeEventCatalog(),
     repo,
-    calls,
     new FakeAudit(),
     threads,
     threadMembers,
@@ -195,7 +197,8 @@ function buildHarness() {
     scriptRuns,
     new FakeChannelCatalog(),
     notificationTargetHarness().resolver,
-    new NullLogger(),
+    fakeCreateThread(),
+    new TriggerRuntimeSync(calls, new NullLogger()),
   );
   const automations = new AutomationAdminAdapter(
     orgAddons,
@@ -212,6 +215,7 @@ function buildHarness() {
     ),
     calls,
     new FakeEventCatalog(),
+    new FakeOrgSettings(),
   );
   const scope: CapabilityScope = {
     orgId: ORG,
@@ -253,6 +257,7 @@ describe('automation trigger instance ids', () => {
       addonId: WEBHOOK_ADDON,
       kind: WEBHOOK_KIND,
       label: 'Hook',
+      targetKind: 'current',
       config: {},
     })) as { instance: { instanceId: string } };
     const webhookId = webhook.instance.instanceId;
@@ -302,6 +307,7 @@ describe('automation trigger instance ids', () => {
       addonId: CRON_ADDON,
       kind: CRON_KIND,
       label: 'Cron',
+      targetKind: 'current',
       config: { cron: '*/5 * * * *' },
     })) as { instance: { instanceId: string } };
     const cronId = cron.instance.instanceId;

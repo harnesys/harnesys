@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS addon_trigger_instances (
   instructions      TEXT NOT NULL DEFAULT '',
   target_json       TEXT NOT NULL DEFAULT '{}',
   enabled           INTEGER NOT NULL DEFAULT 1,
+  client_key        TEXT,
   created_by_user_id TEXT,
   created_at        TEXT NOT NULL,
   updated_at        TEXT NOT NULL,
@@ -205,6 +206,9 @@ export function migrateTriggerInstructionsColumn(
   if (!present.has('created_by_user_id')) {
     exec(`ALTER TABLE addon_trigger_instances ADD COLUMN created_by_user_id TEXT`);
   }
+  if (!present.has('client_key')) {
+    exec(`ALTER TABLE addon_trigger_instances ADD COLUMN client_key TEXT`);
+  }
 }
 
 export function migrateTriggerFireJournalColumns(
@@ -298,4 +302,6 @@ export function ensureAddonsPlatformSchema(
     migrateTriggerFireJournalColumns(exec, all);
     migrateAddonTriggerOrgIdentity(exec, all);
   }
+  exec(`CREATE UNIQUE INDEX IF NOT EXISTS addon_trigger_instances_client_key
+    ON addon_trigger_instances (org_id, client_key) WHERE client_key IS NOT NULL`);
 }

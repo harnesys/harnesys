@@ -59,6 +59,19 @@ export function deliveryOf(
   };
 }
 
+export interface AutomationReadback {
+  fires: { tool: 'automation_fires'; instanceId: string };
+  thread?: { tool: 'threads_tail'; threadId: string };
+}
+
+export function readbackOf(instance: AutomationInstance): AutomationReadback {
+  const threadId = idOf(instance.target, 'threadId');
+  return {
+    fires: { tool: 'automation_fires', instanceId: instance.instanceId },
+    ...(threadId === null ? {} : { thread: { tool: 'threads_tail', threadId } }),
+  };
+}
+
 function deliveryWarning(
   threadId: string | null,
   agentId: string | null,
@@ -68,10 +81,10 @@ function deliveryWarning(
 ): string {
   const destination = `thread ${threadId ?? 'none'}`;
   if (!runsThisAgent && !runsInThisThread) {
-    return `Fires run agent ${agentId ?? 'none'} in ${destination}, not you in this chat (thread ${scope.threadId}); this conversation sees nothing. Only the target agent is woken there — read automation_fires or threads_tail ${threadId ?? ''} for outcomes. To wake yourself here, omit threadId/agentId.`;
+    return `Fires run agent ${agentId ?? 'none'} in ${destination}, not you in this chat (thread ${scope.threadId}); this conversation sees nothing. Only the target agent is woken there — read automation_fires or threads_tail ${threadId ?? ''} for outcomes. To wake yourself here, use targetKind "current".`;
   }
   if (!runsThisAgent) {
-    return `Fires run agent ${agentId ?? 'none'}, not you, so this chat sees nothing. Only the target agent is woken on each fire — read automation_fires for outcomes. To run yourself here, omit agentId or pass ${scope.agentId}.`;
+    return `Fires run agent ${agentId ?? 'none'}, not you, so this chat sees nothing. Only the target agent is woken on each fire — read automation_fires for outcomes. To run yourself here, use targetKind "current".`;
   }
-  return `Fires run you but land in ${destination}, not this chat (thread ${scope.threadId}); this conversation sees nothing. Read automation_fires or threads_tail ${threadId ?? ''} for outcomes. To land fires here, omit threadId.`;
+  return `Fires run you but land in ${destination}, not this chat (thread ${scope.threadId}); this conversation sees nothing. Read automation_fires or threads_tail ${threadId ?? ''} for outcomes. To land fires here, use targetKind "current".`;
 }

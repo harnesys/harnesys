@@ -62,6 +62,7 @@ const ORG_ADDON_TRIGGERS_MIGRATION: PostgresMigration = {
   instructions text NOT NULL DEFAULT '',
   target_json text NOT NULL DEFAULT '{}',
   enabled integer NOT NULL DEFAULT 1,
+  client_key text,
   created_by_user_id text,
   created_at text NOT NULL,
   updated_at text NOT NULL,
@@ -177,8 +178,18 @@ const ORG_ADDON_TRANSPORT_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_ADDON_TRIGGER_CLIENT_KEY_MIGRATION: PostgresMigration = {
+  version: '0059_addon_trigger_client_key',
+  statements: [
+    `ALTER TABLE addon_trigger_instances ADD COLUMN IF NOT EXISTS client_key text`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS addon_trigger_instances_client_key
+  ON addon_trigger_instances (org_id, client_key) WHERE client_key IS NOT NULL`,
+  ],
+};
+
 export const ORG_ADDONS_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_ADDONS_ORG_MIGRATION,
   ORG_ADDON_TRIGGERS_MIGRATION,
   ORG_ADDON_TRANSPORT_MIGRATION,
+  ORG_ADDON_TRIGGER_CLIENT_KEY_MIGRATION,
 ];

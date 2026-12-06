@@ -12,6 +12,7 @@ import {
   type AutomationCreateInput,
   type AutomationFiresInput,
   type AutomationInstance,
+  type AutomationOrgContext,
   type AutomationScriptTestInput,
   type AutomationTriggerKind,
   type AutomationUpdateInput,
@@ -41,6 +42,7 @@ import {
   normalizeTargetScripts,
 } from '../../../domain/addons/trigger-config.ts';
 import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
+import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import { actionsOf, kindOf, parseObject, textOf, toInstance } from './automation-admin.mapper.ts';
 
 @Injectable()
@@ -55,8 +57,13 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
     private readonly scriptTest: TestTriggerScriptUseCase,
     private readonly calls: AddonCallPort,
     private readonly eventCatalog: EventCatalogPort,
+    private readonly orgSettings: OrgSettingsPort,
   ) {
     super();
+  }
+
+  async orgContext(orgId: string): Promise<AutomationOrgContext> {
+    return { timezone: this.orgSettings.get(orgId).timezone };
   }
 
   async listKinds(orgId: string): Promise<AutomationTriggerKind[]> {
@@ -107,10 +114,13 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
       ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
       target,
       enabled: input.enabled ?? true,
+      ...(input.originThreadId === undefined ? {} : { originThreadId: input.originThreadId }),
+      ...(input.clientKey === undefined ? {} : { clientKey: input.clientKey }),
       actor: { kind: 'system', id: 'automations-pack' },
       actorUserId: null,
     });
-    return await this.decorate(created);
+    const instance = await this.decorate(created);
+    return created.deduplicated === true ? { ...instance, deduplicated: true } : instance;
   }
 
   async update(orgId: string, input: AutomationUpdateInput): Promise<AutomationInstance> {
@@ -136,14 +146,15 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
       patch.enabled = input.enabled;
     }
     if (input.target !== undefined) {
-      const target = normalizeTargetScripts({
-        ...(parseObject(current.targetJson) ?? {}),
-        ...input.target,
-      });
+      const target = normalizeTargetScripts(
+        input.replaceTarget === true
+          ? { ...input.target }
+          : { ...(parseObject(current.targetJson) ?? {}), ...input.target },
+      );
       assertScriptsAllowed(descriptor, target);
       patch.targetJson = JSON.stringify(target);
     }
-    await this.manage.patch(orgId, input.instanceId, patch);
+    await this.manage.patch(orgId, input.instanceId, patch, input.originThreadId);
     return await this.decorate(await this.require(orgId, input.instanceId));
   }
 
@@ -208,7 +219,10 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
   }
 
   override async fires(orgId: string, input: AutomationFiresInput): Promise<TriggerFireLogEntry[]> {
-    return await this.triggers.listFires(orgId, input.instanceId, input.limit ?? 20);
+    return await this.triggers.listFires(orgId, input.instanceId, input.limit ?? 20, {
+      ...(input.outcome === undefined ? {} : { outcome: input.outcome }),
+      ...(input.sinceMs === undefined ? {} : { sinceMs: input.sinceMs }),
+    });
   }
 
   override async events(orgId: string): Promise<EventCatalogEntry[]> {

@@ -33,6 +33,7 @@ import { toAgentDefinition } from '../agent-definition.mapper.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import { assignRegistryValidated, buildConfigPatch } from './org-agent-patch.ts';
 import { resolveToolsPacks } from './org-agent-tools-packs.ts';
+import { listAgentModes } from './org-agents-modes.ts';
 import { ownerFieldsOf } from './org-agents-owner.ts';
 import { packInventoryOf } from './pack-inventory.ts';
 
@@ -87,6 +88,10 @@ export class OrgAgentsCatalogPort implements AgentsCatalogPort {
     }));
     const plugin = await this.enabledPluginAgents(scope);
     return [...base, ...plugin.map(toPluginSummary)];
+  }
+
+  async listModes(scope: CapabilityScope) {
+    return await listAgentModes(this.deps.modes, scope.orgId);
   }
 
   async get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null> {

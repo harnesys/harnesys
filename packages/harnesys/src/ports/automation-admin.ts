@@ -40,6 +40,8 @@ export interface AutomationInstance {
   targetMissing?: boolean;
   /** Human-readable explanation for targetMissing, ready to relay to the agent. */
   targetWarning?: string;
+  /** The create collapsed onto an existing instance with the same clientKey. */
+  deduplicated?: boolean;
   actions?: AutomationActionDescriptor[];
   createdAt: string;
   updatedAt: string;
@@ -52,6 +54,8 @@ export interface AutomationCreateInput {
   config?: Record<string, unknown>;
   instructions?: string;
   target: Record<string, unknown>;
+  originThreadId?: string;
+  clientKey?: string;
   enabled?: boolean;
 }
 
@@ -61,7 +65,13 @@ export interface AutomationUpdateInput {
   config?: Record<string, unknown>;
   instructions?: string;
   target?: Record<string, unknown>;
+  replaceTarget?: boolean;
+  originThreadId?: string;
   enabled?: boolean;
+}
+
+export interface AutomationOrgContext {
+  timezone: string;
 }
 
 export interface AutomationScriptTestInput {
@@ -72,6 +82,8 @@ export interface AutomationScriptTestInput {
 export interface AutomationFiresInput {
   instanceId?: string;
   limit?: number;
+  outcome?: string;
+  sinceMs?: number;
 }
 
 export abstract class AutomationAdminPort {
@@ -84,6 +96,8 @@ export abstract class AutomationAdminPort {
   abstract create(orgId: string, input: AutomationCreateInput): Promise<AutomationInstance>;
 
   abstract update(orgId: string, input: AutomationUpdateInput): Promise<AutomationInstance>;
+
+  abstract orgContext(orgId: string): Promise<AutomationOrgContext>;
 
   abstract setEnabled(orgId: string, instanceId: string, enabled: boolean): Promise<void>;
 

@@ -119,6 +119,7 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 |---|---|
 | `tools_catalog` | The live tool catalog for this deployment: default `{ tools: [names] }`, or `{ tools: [{ name, description, sideEffect?, operations? }] }` with `detail: true`; `query` filters by name/description substring. |
 | `agents_list` | List every agent in the project, including delegates of other agents, with id, name, role, `tools` (the agent's tool allowlist), skills, mcpServers, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions unless a filter isolates one agent or `verbose: true`. |
+| `modes_list` | Org agent mode presets `{ id, name, description }`; pass an id as `modeId` on an automation target. |
 | `agents_create` | Create a standalone top-level agent. `tools` is required (exact names from `tools_catalog`, prefer 2-5). Omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. `model` seeds missing graph nodes; when omitted, the project default model does. |
 | `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no delegation tools). `tools` is required; core is not auto-added. |
 | `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and their settle reports enter the thread as steering messages that wake a new run — never wait or poll for one; per-call `budget`, `permissions`, optional `workspace`, `sourceIds`, `sourceLevels`. |
@@ -137,16 +138,17 @@ Trigger management and event subscriptions. No permission gate. Manages trigger 
 
 | Tool | Does |
 |---|---|
-| `automation_kind_list` | List installed trigger kinds with `configFields`, `connection`, `limits` and `actions`; optional `addonId` filter. |
+| `automation_kind_list` | List installed trigger kinds with `configFields`, `connection`, `limits` and `actions`, plus `org { timezone }` for cron kinds; optional `addonId` filter. |
 | `automation_list` | List instances with addonId, kind, label, enabled, config and target. |
-| `automation_get` | Read one instance including the full target and pre/post scripts. |
-| `automation_create` | Create an instance for any kind; omit `addonId`/`kind` to create a platform event subscription instead (`config { events, filters? }`, target = thread or notify). |
-| `automation_update` | Patch label/config/instructions/enabled or target fields; `scripts` alone updates only scripts. |
+| `automation_get` | Read one instance including the full target and pre/post scripts, plus `readback` for verification. |
+| `automation_create` | Create an instance for any kind; omit `addonId`/`kind` to create a platform event subscription instead (`config { events, filters? }`). `targetKind` picks the destination: `current` (this chat and you), `new` (a dedicated thread for `agentId`), `existing` (`threadId` whose members include `agentId`), `notify` (`channel`+`recipient`). `clientKey` makes it retry-safe; the result carries `delivery`, `readback` and `createdThread`. |
+| `automation_create_many` | Create 1-20 instances in one call; each item uses the `automation_create` input and fails independently. |
+| `automation_update` | Patch label/config/instructions/enabled or target fields; `scripts` alone updates only scripts. `targetKind` replaces the whole target (`new` creates a dedicated thread, `notify` takes `channel`+`recipient`). |
 | `automation_action` | Invoke a kind-declared action (`status`, `test`, `deliveries`, `rotate_secret`, ...) with input validated against the action `inputSchema`. |
 | `automation_set_enabled` | Pause or resume an instance. |
 | `automation_delete` | Delete an instance permanently; requires `confirm=true`. |
 | `automation_events` | The event catalog for subscriptions: entries `{ name, source }`; with `name`, the entry's `payload` JSON Schema (filters are dot-paths into it). |
-| `automation_fires` | The per-fire journal (7 days), newest first. |
+| `automation_fires` | The per-fire journal (7 days), newest first; filter by `instanceId`, `outcome` and `since`. |
 | `automation_script_runs` | Recent pre/post script runs with status, exit code, gate verdict and output tails. |
 | `automation_script_test` | Run a pre script and gate in the workspace without firing. |
 
@@ -187,6 +189,8 @@ Thread discovery, transcripts and wakes. Gate: `read` on the history/list/read p
 | `threads_tail` | Last run-journal events of this or another thread (`threadId` optional, default: this chat; `limit` 1..100, default 20). |
 | `threads_wake` | Enqueue a message for a thread's agent (`threadId`, `text` 1..8000, optional `dedupKey` 1..128). `dedupKey` is permanent per thread. Group threads are rejected. |
 | `threads_inbox` | List the thread's undelivered inbox items (FIFO; `threadId` optional, default: this chat; `limit` 1..100, default 20). |
+| `threads_member_add` | Add an agent to a group thread you are a member of (people stay owner-managed; personal threads hold one agent). |
+| `threads_member_remove` | Remove an agent from a group thread you are a member of; the last agent cannot be removed. |
 
 The wake goes through the same queue trigger fires use: a message never interrupts a tool call or model step in progress. `references/runtime.md` covers the delivery states.
 

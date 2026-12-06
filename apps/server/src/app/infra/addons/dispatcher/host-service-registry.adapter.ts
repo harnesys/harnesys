@@ -26,8 +26,8 @@ export class InMemoryHostServiceRegistry extends HostServiceRegistryPort {
     this.registered.push(module);
   }
 
-  override lookup(namespace: string, method: string): HostMethodSpec | undefined {
-    return this.methods.get(`${namespace}.${method}`);
+  override lookup(method: string): HostMethodSpec | undefined {
+    return this.methods.get(method);
   }
 
   override modules(): readonly HostServiceModule[] {

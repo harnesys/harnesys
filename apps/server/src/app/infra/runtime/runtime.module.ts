@@ -3,6 +3,7 @@ import { SignalStorePort, SignalWakePort } from 'harnesys';
 import { AddonsApplicationModule } from '../../application/addons/addons-application.module.ts';
 import { ApprovalUseCaseModule } from '../../application/approvals/approval.use-case.module.ts';
 import { BrowserLoginUseCaseModule } from '../../application/browser-login/browser-login.use-case.module.ts';
+import { ThreadUseCaseModule } from '../../application/threads/thread.use-case.module.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { RunLifecycleReaderPort } from '../../domain/thread/run-lifecycle-reader.port.ts';
@@ -56,6 +57,7 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
     DepartmentModule,
     HookRunModule,
     ModePresetsModule,
+    ThreadUseCaseModule,
     SourceModule,
     ProviderModule,
     SecretModule,

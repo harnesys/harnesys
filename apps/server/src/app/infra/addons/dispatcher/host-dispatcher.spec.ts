@@ -11,6 +11,20 @@ describe('HostDispatcher pipeline', () => {
     });
   });
 
+  test('multi-segment method resolves by full name', async () => {
+    const { dispatcher } = buildDispatcher(
+      buildSpecModule([
+        methodSpec({
+          name: 'test.deep.echo',
+          handle: async (_ctx, params) => ({ value: params.value }),
+        }),
+      ]),
+    );
+    await expect(
+      dispatcher.dispatch(target(), 'test.deep.echo', { value: 2 }),
+    ).resolves.toEqual({ value: 2 });
+  });
+
   test('stale generation is dropped', async () => {
     const { dispatcher } = buildDispatcher(
       buildSpecModule([

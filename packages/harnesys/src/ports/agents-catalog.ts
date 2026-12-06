@@ -101,6 +101,11 @@ export interface PackInventoryGroup {
   toolCount?: number;
   allowed?: string[];
 }
+export interface AgentCatalogMode {
+  id: string;
+  name: string;
+  description: string;
+}
 export interface AgentsCatalogPort {
   list(
     scope: CapabilityScope,
@@ -111,6 +116,7 @@ export interface AgentsCatalogPort {
   ): Promise<AgentCatalogSummary[]>;
   get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null>;
   listDefinitions?(scope: CapabilityScope): Promise<AgentCatalogDefinition[]>;
+  listModes?(scope: CapabilityScope): Promise<AgentCatalogMode[] | null>;
   create(scope: CapabilityScope, input: AgentCatalogCreateInput): Promise<AgentCatalogCreated>;
   patch?(scope: CapabilityScope, id: string, patch: AgentCatalogPatch): Promise<void>;
   packInventory?(scope?: CapabilityScope): Promise<PackInventoryGroup[]>;

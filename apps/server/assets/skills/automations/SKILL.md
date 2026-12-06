@@ -17,16 +17,19 @@ References load with `load_skill` `{ "name": "automations", "file":
 1. `automation_kind_list` — read the installed kinds. Each item carries
    `addonId`, `kind`, `configFields`, `connection`, `limits` and `actions`.
    Never guess config keys: build `config` from `configFields`.
-2. Check the target thread. A fire lands in that thread, so pick a thread whose
-   agent should do the work: the agent must already be a member of it
-   (personal threads hold exactly one agent, see Target). Several trigger
-   instances may share one thread as long as they all carry the same `workspace`
-   (or none); their fires serialize through the thread queue, a fire on a busy
-   thread is queued and delivered later. Defaults are the calling thread and
-   agent; pass `threadId`/`agentId` to target another — the result's
-   `delivery.warning` then flags that this chat sees nothing (see Target).
-3. `automation_create` with `addonId`, `kind`, `label`, `config`, optional
+2. Check the target. A fire lands in a thread, so pick one whose agent
+   should do the work. `targetKind` makes the choice explicit (see Target):
+   `current` for this chat and you, `new` to let the host create a dedicated
+   thread for another agent, `existing` for a thread you already know. Several
+   trigger instances may share one thread as long as they all carry the same
+   `workspace` (or none); their fires serialize through the thread queue, a
+   fire on a busy thread is queued and delivered later.
+3. `automation_create` with `targetKind`, `addonId`, `kind`, `label`, `config`, optional
    `instructions`, `workspace` and `scripts`.
+   For several triggers use `automation_create_many` (1-20 items, each created
+   independently). Pass a `clientKey` per item when the call may be retried: the
+   host returns the stored instance (`deduplicated: true`) instead of a duplicate,
+   including the dedicated thread it already created.
 4. `automation_get` — confirm what the host stored (config defaults are filled in).
 5. `automation_script_test` — run the pre-script and its gate without firing.
 6. Fire for real with `automation_action` (`test` on webhook-like kinds) or wait
@@ -61,9 +64,9 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
    equality, a value list, or a glob). Invalid filters JSON disables the instance's
    matching entirely (the server log carries the reason); valid filters that simply do
    not match only suppress that one event.
-3. Pick the target: a thread (default — the wake carries the event name, payload JSON
-   and flattened payload fields), or a notification — pass `channel` + `recipient`
-   instead of `threadId`/`agentId` (they are mutually exclusive): `inbox` is always
+3. Pick the target: `targetKind` `current`/`new`/`existing` for a thread (the wake
+   carries the event name, payload JSON and flattened payload fields), or `notify`
+   with `channel` + `recipient` (no agent run): `inbox` is always
    available (org inbox + bell), `telegram` needs `harnesys.telegram-bot` connected
    (`{ chatId }`), `email` needs `harnesys.google-gmail` connected (`{ to }`), `webhook`
    uses `harnesys.notify-webhook` (`{ url }`, unsigned v1: the unguessable URL is the
@@ -113,14 +116,21 @@ for the platform `subscription` config (`events`/`filters`).
 
 ## Target
 
-`threadId` + `agentId` are the run destination; `modeId` optionally pins an agent
-mode. The agent must already be a member of the target thread. Personal threads
-(`chat`, `issue`) hold exactly one agent, so a trigger there
-can only run that agent; to run another agent, point the trigger at a thread that
-agent owns (the WebUI automation form's **New dedicated thread** creates one) or
-at a group thread that includes it (the owner manages group members in thread
-settings). Thread kinds and membership: `harnesys-system` skill, "Threads and
-agents".
+`targetKind` decides where fires wake an agent, and `threadId` + `agentId` fill it in:
+
+- `current` — this chat and you; omit `threadId`/`agentId`.
+- `new` — the host creates a dedicated chat thread titled with the label and wakes `agentId` there (defaults to you). This is the agent-side twin of the WebUI form's **New dedicated thread**, so no owner click is needed.
+- `existing` — wakes the `threadId` you pass; `agentId` (defaults to you) must already be a member of that thread. In a group thread you are a member of, `threads_member_add` adds the agent first.
+- `notify` — `channel` + `recipient`, a notification with no agent run.
+
+Personal threads (`chat`, `issue`) hold exactly one agent, so a trigger there can only run that agent; a group thread must include the agent (`threads_member_add` when you are a member; the owner still manages people). `modeId` optionally pins an agent mode preset (`modes_list`). The create result carries `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? }`, `readback { fires: { tool, instanceId }, thread?: { tool, threadId } }` and, for `targetKind: "new"`, `createdThread { threadId, agentId, title }` — read them back so you can state exactly what you created and for whom. Thread kinds and membership: `harnesys-system` skill, "Threads and agents".
+
+`automation_update` takes the same `targetKind` to replace the target wholesale
+(`new` creates a fresh dedicated thread; `notify` switches to `channel` + `recipient`
+and drops the agent run; without `targetKind` it patches the fields you send). The
+updated instance is resynced with its add-on, so a scheduler picks up the new target.
+`automation_fires` filters the journal by `instanceId`, `outcome` and `since` (ISO
+timestamp) — use it to debug one failure instead of reading the whole 7-day log.
 
 Another thread, another agent, or both is allowed — delegation and shared group
 threads use it. The consequence stays visible: only the target agent is woken, so a
@@ -130,8 +140,9 @@ return `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? 
 `warning` appears whenever the fire does not run you in this chat, names the
 destination, and says where to read the outcome. Before reporting that nothing
 arrived, read `automation_fires` (outcome, reason, runId) and `threads_tail` on the
-target thread. When you mean to wake yourself, omit `threadId`/`agentId` — they
-default to this thread and you. Pick a foreign target only when the work belongs
+target thread. To wake yourself here, use `targetKind: "current"`; `new` creates a
+dedicated thread for another agent (defaults to you), `existing` wakes a thread you
+name. Pick a foreign target only when the work belongs
 there (delegation, a shared group thread) and say why in the label or
 `instructions`; never copy an id from `threads_list` without checking whose it is.
 

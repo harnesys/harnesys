@@ -11,6 +11,7 @@ import { isMultiAgentThreadKind } from '../../../domain/thread/thread.ts';
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
+import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
 import {
   NOTIFICATION_TARGET_SUMMARY,
   NotificationTargetResolver,
@@ -111,7 +112,7 @@ async function assertThreadTarget(
     throw new AddonException(
       'invalid_params',
       422,
-      `target.threadId not found: thread ${target.threadId} no longer exists; retarget the automation to an existing thread (automation_update threadId) or delete it`,
+      `target.threadId not found: thread ${target.threadId} no longer exists; retarget the automation to an existing thread (automation_update threadId) or switch it to notify (targetKind "notify"), or delete it`,
     );
   }
   if (target.workspace !== undefined && (thread.kind === 'issue' || thread.kind === 'group')) {
@@ -164,7 +165,7 @@ function notMemberMessage(
     return (
       `target.agentId is not a thread member: ${kind} thread ${threadId} is personal and holds exactly one agent (${current}). ` +
       `A trigger there can only run that agent; point it at a thread owned by agent ${agentId} ` +
-      '(owner action: WebUI Automations → New dedicated thread) or at a group thread that includes the agent'
+      '(automation_create with targetKind "new" and that agentId creates the dedicated thread) or at a group thread that includes the agent'
     );
   }
   const memberIds = members.map((member) => member.agentId).join(', ') || 'none';
@@ -172,6 +173,22 @@ function notMemberMessage(
     `target.agentId is not a thread member: agent ${agentId} is not a member of group thread ${threadId} ` +
     `(members: ${memberIds}); add the agent there in Thread settings → Members (owner action)`
   );
+}
+
+export async function applyTargetWorkspace(
+  workspace: TriggerWorkspacePort,
+  orgId: string,
+  target: TriggerTarget,
+): Promise<void> {
+  if (target.workspace === undefined) {
+    return;
+  }
+  try {
+    await workspace.apply({ orgId, threadId: target.threadId, workspace: target.workspace });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new AddonException('invalid_params', 422, `target.workspace rejected: ${message}`);
+  }
 }
 
 export function workspaceOf(targetJson: string): unknown {

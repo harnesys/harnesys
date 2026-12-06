@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { CreateTriggerInstanceInput } from '../../../application/addons/triggers/manage-instance.use-case.ts';
 import { ManageTriggerInstanceUseCase } from '../../../application/addons/triggers/manage-instance.use-case.ts';
+import type { CreateTriggerInstanceInput } from '../../../application/addons/triggers/trigger-instance-input.ts';
 import type { OrgAddonRow } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
 import type { TriggerInstancePatch } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';

@@ -20,14 +20,22 @@ import {
   type ThreadWakeInput,
   type ThreadWakeResult,
 } from 'harnesys';
+import { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
+import { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
 import { loadThreadRosters } from '../../../application/threads/thread-roster.helpers.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
+import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf, personMembersOf } from '../../../domain/thread/thread-roster.ts';
+
+export interface ThreadMembershipDeps {
+  add: AddThreadAgentUseCase;
+  remove: RemoveThreadAgentUseCase;
+}
 
 export interface OrgThreadsPortDeps {
   threads: ThreadRepositoryPort;
@@ -38,6 +46,7 @@ export interface OrgThreadsPortDeps {
   episodic?: EpisodicPort;
   tail?: ManagerTailPort;
   executor?: LocalExecutorPort;
+  membership?: ThreadMembershipDeps;
 }
 
 const TAIL_LIMIT_MAX = 100;
@@ -47,10 +56,80 @@ export class OrgThreadsPort implements ThreadsPort {
   constructor(private readonly deps: OrgThreadsPortDeps) {}
 
   async list(scope: CapabilityScope): Promise<ThreadSummary[]> {
-    const rows = await this.deps.threads.listByOrg(scope.orgId);
+    return await this.summariesOf(scope.orgId, await this.deps.threads.listByOrg(scope.orgId));
+  }
+
+  async addAgent(
+    scope: CapabilityScope,
+    threadId: string,
+    agentId: string,
+  ): Promise<ThreadSummary> {
+    const membership = this.membershipOf();
+    await this.assertGroupMember(scope, threadId);
+    await membership.add.execute({ orgId: scope.orgId, threadId, body: { agentId } });
+    return await this.requireSummary(scope.orgId, threadId);
+  }
+
+  async removeAgent(
+    scope: CapabilityScope,
+    threadId: string,
+    agentId: string,
+  ): Promise<ThreadSummary> {
+    const membership = this.membershipOf();
+    await this.assertGroupMember(scope, threadId);
+    await membership.remove.execute({ orgId: scope.orgId, threadId, agentId });
+    return await this.requireSummary(scope.orgId, threadId);
+  }
+
+  private membershipOf(): ThreadMembershipDeps {
+    if (this.deps.membership === undefined) {
+      throw new Error('thread membership is not wired on this host');
+    }
+    return this.deps.membership;
+  }
+
+  private async assertGroupMember(scope: CapabilityScope, threadId: string): Promise<void> {
+    const thread = await this.deps.threads.findById(scope.orgId, threadId);
+    if (thread === undefined) {
+      throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
+    }
+    if (thread.kind !== 'group') {
+      throw new Error(
+        `thread ${threadId} is a ${thread.kind} thread: agents are managed only in group threads; personal threads hold exactly one agent`,
+      );
+    }
+    const actor =
+      scope.agentId === undefined
+        ? null
+        : await this.deps.actors.findByRef(scope.orgId, 'agent', scope.agentId);
+    if (actor === null) {
+      throw new Error('the calling agent has no actor in this org');
+    }
+    const member = await this.deps.threadMembers.find(scope.orgId, threadId, actor.id);
+    if (member === undefined) {
+      throw new Error(`only a member of group thread ${threadId} can change its agents`);
+    }
+  }
+
+  private async requireSummary(orgId: string, threadId: string): Promise<ThreadSummary> {
+    const thread = await this.deps.threads.findById(orgId, threadId);
+    if (thread === undefined) {
+      throw new Error(`thread not found: ${threadId}`);
+    }
+    const [summary] = await this.summariesOf(orgId, [thread]);
+    if (summary === undefined) {
+      throw new Error(`thread not found: ${threadId}`);
+    }
+    return summary;
+  }
+
+  private async summariesOf(
+    orgId: string,
+    rows: readonly ThreadRecord[],
+  ): Promise<ThreadSummary[]> {
     const rosters = await loadThreadRosters(
       { members: this.deps.threadMembers, actors: this.deps.actors },
-      scope.orgId,
+      orgId,
       rows.map((row) => row.id),
     );
     return rows.map((row) => {

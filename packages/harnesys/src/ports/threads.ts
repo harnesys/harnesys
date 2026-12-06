@@ -93,4 +93,6 @@ export interface ThreadsPort {
     input: ThreadWakeInput,
   ): Promise<ThreadWakeResult>;
   queue?(scope: CapabilityScope, query: ThreadQueueQuery): Promise<ThreadQueueItem[]>;
+  addAgent?(scope: CapabilityScope, threadId: string, agentId: string): Promise<ThreadSummary>;
+  removeAgent?(scope: CapabilityScope, threadId: string, agentId: string): Promise<ThreadSummary>;
 }

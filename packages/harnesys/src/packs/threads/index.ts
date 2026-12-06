@@ -10,7 +10,7 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
   name: 'threads',
   version: '1.0.0',
   description:
-    'Thread tools: threads_list / threads_history / threads_search / threads_tail / threads_wake / threads_inbox',
+    'Thread tools: threads_list / threads_history / threads_search / threads_tail / threads_wake / threads_inbox / threads_member_add / threads_member_remove',
   icon: 'threads',
   meta: {
     tools: [
@@ -43,6 +43,16 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
         name: 'threads_inbox',
         description:
           'List the undelivered inbox items of a thread (FIFO): text, origin, targetRunId (items with one steer that run). Omit threadId for this chat; limit 1..100, default 20.',
+      },
+      {
+        name: 'threads_member_add',
+        description:
+          'Add an agent to a group thread you are a member of. People membership stays owner-managed; personal threads hold one agent.',
+      },
+      {
+        name: 'threads_member_remove',
+        description:
+          'Remove an agent from a group thread you are a member of; the last agent cannot be removed.',
       },
     ],
     skills: [],

@@ -2,6 +2,7 @@ import { definePack } from '../../domain/pack.ts';
 import type { AgentsCatalogPort } from '../../ports/agents-catalog.ts';
 import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
 import { createAgentsHandoffTool } from './create-agents-handoff-tool.ts';
+import { createAgentsModesTool } from './create-agents-modes-tool.ts';
 import { createAgentsTools } from './create-agents-tools.ts';
 import { createAgentsRunControlTools } from './run-control-tools.ts';
 import { SPAWN_TOOL_DESCRIPTION } from './spawn-agents-tool.ts';
@@ -55,6 +56,11 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
         description: SPAWN_TOOL_DESCRIPTION,
       },
       {
+        name: 'modes_list',
+        description:
+          'List the org agent mode presets ({ id, name, description }); pass an id as modeId on an automation target to pin the mode every fire runs with.',
+      },
+      {
         name: 'agents_status',
         description:
           'Board of background subagents: no spawnId = cheap dashboard (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output.',
@@ -96,6 +102,7 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
       };
       return [
         ...createAgentsTools(params),
+        createAgentsModesTool(params),
         createAgentsHandoffTool(params),
         ...createAgentLifecycleTools(params),
         ...createAgentsRunControlTools(),

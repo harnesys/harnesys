@@ -40,6 +40,11 @@ async function runGuard<T>(fn: () => Promise<T>): Promise<
   }
 }
 
+interface ThreadMemberInput {
+  threadId?: string;
+  agentId: string;
+}
+
 export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition[] {
   return [
     tool('threads_list', {
@@ -214,6 +219,72 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
             ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
             limit: input.limit ?? INBOX_DEFAULT_LIMIT,
           });
+        }),
+    }),
+    tool('threads_member_add', {
+      group: 'thread',
+      operations: ['write'],
+      sideEffect: 'write',
+      description:
+        'Add an agent to a group thread you are a member of. People membership stays owner-managed; personal chat/issue threads hold exactly one agent, so there use automation_create with targetKind "new" instead. Returns { thread: { id, title, kind, agentId, agentName, members }, added: agentId }.',
+      input: {
+        type: 'object',
+        properties: {
+          threadId: {
+            type: 'string',
+            description: 'Group thread id from threads_list (default: this chat).',
+          },
+          agentId: { type: 'string', description: 'Agent id from agents_list.' },
+        },
+        required: ['agentId'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          if (deps.threads.addAgent === undefined) {
+            throw new Error(
+              'threads_member_add is unavailable: thread membership is not wired on this host',
+            );
+          }
+          const input = raw as ThreadMemberInput;
+          const scope = deps.resolveScope();
+          const threadId = input.threadId ?? scope.threadId;
+          return {
+            thread: await deps.threads.addAgent(scope, threadId, input.agentId),
+            added: input.agentId,
+          };
+        }),
+    }),
+    tool('threads_member_remove', {
+      group: 'thread',
+      operations: ['write'],
+      sideEffect: 'write',
+      description:
+        'Remove an agent from a group thread you are a member of. The last agent cannot be removed (delete the thread instead); the thread auto-reply agent falls back to a remaining member. Returns { thread: { id, title, kind, agentId, agentName, members }, removed: agentId }.',
+      input: {
+        type: 'object',
+        properties: {
+          threadId: {
+            type: 'string',
+            description: 'Group thread id from threads_list (default: this chat).',
+          },
+          agentId: { type: 'string', description: 'Agent id from agents_list.' },
+        },
+        required: ['agentId'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          if (deps.threads.removeAgent === undefined) {
+            throw new Error(
+              'threads_member_remove is unavailable: thread membership is not wired on this host',
+            );
+          }
+          const input = raw as ThreadMemberInput;
+          const scope = deps.resolveScope();
+          const threadId = input.threadId ?? scope.threadId;
+          return {
+            thread: await deps.threads.removeAgent(scope, threadId, input.agentId),
+            removed: input.agentId,
+          };
         }),
     }),
   ];

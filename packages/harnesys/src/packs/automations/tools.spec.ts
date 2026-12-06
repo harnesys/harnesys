@@ -45,6 +45,10 @@ class FakeAutomations extends AutomationAdminPort {
     return [];
   }
 
+  override async orgContext(): Promise<{ timezone: string }> {
+    return { timezone: 'UTC' };
+  }
+
   override async get(): Promise<AutomationInstance | null> {
     return null;
   }
@@ -168,6 +172,7 @@ describe('automations pack tools', () => {
         addonId: 'acme.one',
         kind: 'one.feed',
         label: 'Feed',
+        targetKind: 'current',
         config: { query: 'x' },
         scripts: { pre: { script: { command: 'check.sh' } } },
       },
@@ -187,6 +192,7 @@ describe('automations pack tools', () => {
     await create?.execute(
       {
         label: 'Issues watch',
+        targetKind: 'current',
         config: { events: 'platform:issues:*', filters: '{"issue.status": "closed"}' },
       },
       ctx,

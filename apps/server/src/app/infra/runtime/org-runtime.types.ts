@@ -20,6 +20,8 @@ import type {
   UrlEntry,
 } from 'harnesys';
 import type { ApprovalRequester } from '../../application/approvals/approval-request.service.ts';
+import type { AddThreadAgentUseCase } from '../../application/threads/add-thread-agent.use-case.ts';
+import type { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
 import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -189,6 +191,10 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   triggerInstances?: TriggerInstanceRepositoryPort;
   triggerScripts: { deliverDeferredPost(orgId: string, itemId: string, runId: string): void };
   automations?: AutomationAdminPort;
+  threadMembership?: {
+    add: AddThreadAgentUseCase;
+    remove: RemoveThreadAgentUseCase;
+  };
   executor?: LocalExecutorPort;
   knowledge?: OrgKnowledgeDeps;
   issues?: OrgIssueDeps;

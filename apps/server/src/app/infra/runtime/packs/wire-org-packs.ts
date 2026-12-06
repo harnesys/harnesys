@@ -15,6 +15,8 @@ import type {
 import { createProcessJobRegistry } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
+import type { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
+import type { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
@@ -84,6 +86,10 @@ export interface WireOrgPacksDeps {
   deskEvents?: DeskEventsPort;
   triggerInstances?: TriggerInstanceRepositoryPort;
   automations?: AutomationAdminPort;
+  threadMembership?: {
+    add: AddThreadAgentUseCase;
+    remove: RemoveThreadAgentUseCase;
+  };
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
   directory?: DirectoryPort;
@@ -215,14 +221,21 @@ function sshHostInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
   };
 }
 
+function triggerInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
+  return {
+    ...(deps.triggerInstances ? { triggerInstances: deps.triggerInstances } : {}),
+    ...(deps.automations ? { automations: deps.automations } : {}),
+    ...(deps.threadMembership ? { threadMembership: deps.threadMembership } : {}),
+  };
+}
+
 function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
   return {
     ...(deps.modelQuotaFactory === undefined ? {} : { modelQuotaFactory: deps.modelQuotaFactory }),
     ...(deps.permissionRules !== undefined ? { permissionRules: deps.permissionRules } : {}),
     ...(deps.terminalSessions !== undefined ? { terminalSessions: deps.terminalSessions } : {}),
     ...sshHostInputs(deps),
-    ...(deps.triggerInstances ? { triggerInstances: deps.triggerInstances } : {}),
-    ...(deps.automations ? { automations: deps.automations } : {}),
+    ...triggerInputs(deps),
     ...(deps.deskEvents ? { deskEvents: deps.deskEvents } : {}),
     ...(deps.secrets ? { secrets: deps.secrets } : {}),
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),

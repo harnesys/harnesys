@@ -11,6 +11,8 @@ import { AutomationAdminPort, InboxToolPort } from 'harnesys';
 import { RunTriggerScriptsUseCase } from '../../application/addons/triggers/run-trigger-scripts.use-case.ts';
 import { ApprovalRequestService } from '../../application/approvals/approval-request.service.ts';
 import { RecordBrowserLoginResultUseCase } from '../../application/browser-login/record-browser-login-result.use-case.ts';
+import { AddThreadAgentUseCase } from '../../application/threads/add-thread-agent.use-case.ts';
+import { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -150,6 +152,8 @@ export class LocalExecutorAdapter
     private readonly commands: NodeCommandQueuePort,
     private readonly log: Logger,
     private readonly triggerScripts: RunTriggerScriptsUseCase,
+    private readonly addThreadAgent: AddThreadAgentUseCase,
+    private readonly removeThreadAgent: RemoveThreadAgentUseCase,
     private readonly hostConnections: HostConnectionRepositoryPort,
     private readonly sshMaster: SshMasterPort,
     private readonly browserHost?: BrowserHostPort,
@@ -256,6 +260,7 @@ export class LocalExecutorAdapter
       triggerInstances: this.triggerInstances,
       triggerScripts: this.triggerScripts,
       automations: this.automations,
+      threadMembership: { add: this.addThreadAgent, remove: this.removeThreadAgent },
       knowledge: {
         search: this.knowledgeSearch,
         store: this.knowledgeStore,

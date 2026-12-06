@@ -66,8 +66,7 @@ export class HostDispatcher {
   }
 
   private lookupSpec(method: string): HostMethodSpec {
-    const [namespace, name = ''] = method.split('.');
-    const spec = this.registry.lookup(namespace ?? '', name);
+    const spec = this.registry.lookup(method);
     if (!spec) {
       throw new AddonError('unsupported', { detail: `unknown method: ${method}` });
     }

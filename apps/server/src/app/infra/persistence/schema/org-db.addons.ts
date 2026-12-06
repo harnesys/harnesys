@@ -47,6 +47,7 @@ export interface AddonTriggerInstancesTable {
   instructions: string;
   target_json: string;
   enabled: number;
+  client_key: string | null;
   created_by_user_id: string | null;
   created_at: string;
   updated_at: string;

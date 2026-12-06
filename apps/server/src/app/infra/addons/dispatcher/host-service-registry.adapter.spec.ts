@@ -18,13 +18,17 @@ describe('InMemoryHostServiceRegistry', () => {
     ).toThrow(/duplicate/);
   });
 
-  test('lookup resolves by namespace and method name', () => {
+  test('lookup resolves by full method name', () => {
     const registry = registryFactory();
     registry.register(
-      buildSpecModule([methodSpec({ name: 'test.echo', handle: async () => ({ value: 1 }) })]),
+      buildSpecModule([
+        methodSpec({ name: 'test.echo', handle: async () => ({ value: 1 }) }),
+        methodSpec({ name: 'test.deep.echo', handle: async () => ({ value: 1 }) }),
+      ]),
     );
-    expect(registry.lookup('test', 'echo')).toBeDefined();
-    expect(registry.lookup('other', 'echo')).toBeUndefined();
+    expect(registry.lookup('test.echo')).toBeDefined();
+    expect(registry.lookup('test.deep.echo')).toBeDefined();
+    expect(registry.lookup('other.echo')).toBeUndefined();
     expect(registry.modules()).toHaveLength(1);
   });
 

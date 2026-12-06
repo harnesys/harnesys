@@ -101,6 +101,8 @@ describe('threads pack tools', () => {
       'threads_tail',
       'threads_wake',
       'threads_inbox',
+      'threads_member_add',
+      'threads_member_remove',
     ]);
   });
 

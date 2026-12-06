@@ -2,6 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import type { TriggerFireLogEntry } from '@harnesys/contracts';
 import type {
   TriggerFireCompletion,
+  TriggerFireListFilter,
   TriggerInstancePatch,
   TriggerInstanceRow,
 } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -30,6 +31,40 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
   override async find(orgId: string, instanceId: string): Promise<TriggerInstanceRow | null> {
     const session = await this.provider.openOrg(orgId);
     return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).find(orgId, instanceId);
+  }
+
+  override async findByClientKey(
+    orgId: string,
+    clientKey: string,
+  ): Promise<TriggerInstanceRow | null> {
+    const session = await this.provider.openOrg(orgId);
+    return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).findByClientKey(
+      orgId,
+      clientKey,
+    );
+  }
+
+  override async createOrFind(
+    row: TriggerInstanceRow,
+  ): Promise<{ row: TriggerInstanceRow; created: boolean }> {
+    if (row.clientKey !== undefined) {
+      const existing = await this.findByClientKey(row.orgId, row.clientKey);
+      if (existing !== null) {
+        return { row: existing, created: false };
+      }
+    }
+    try {
+      return { row: await this.create(row), created: true };
+    } catch (error) {
+      if (row.clientKey === undefined) {
+        throw error;
+      }
+      const raced = await this.findByClientKey(row.orgId, row.clientKey);
+      if (raced !== null) {
+        return { row: raced, created: false };
+      }
+      throw error;
+    }
   }
 
   override async create(row: TriggerInstanceRow): Promise<TriggerInstanceRow> {
@@ -120,12 +155,14 @@ export class AddonTriggerInstanceRepositoryAdapter extends TriggerInstanceReposi
     orgId: string,
     instanceId?: string,
     limit?: number,
+    filter?: TriggerFireListFilter,
   ): Promise<TriggerFireLogEntry[]> {
     const session = await this.provider.openOrg(orgId);
     return new AddonTriggerInstanceStore(readExecutorFor(orgId, session)).listFires(
       orgId,
       instanceId,
       limit,
+      filter,
     );
   }
 
