@@ -14,7 +14,8 @@ export interface RefreshThreadOptions {
 }
 
 export function refreshThread(threadId: string, options?: RefreshThreadOptions): Promise<boolean> {
-  if (!options?.force && useSessionStore.getState().activeRuns[threadId]) {
+  const session = useSessionStore.getState();
+  if (!options?.force && session.history[threadId] !== undefined && session.activeRuns[threadId]) {
     return Promise.resolve(false);
   }
   const running = inflight.get(threadId);

@@ -23,7 +23,11 @@ export {
   deskGitSummaryQuery,
   deskTerminalsKey,
 } from './model/desk-queries';
-export { useDeskReady } from './model/desk-store-sync';
+export {
+  type DeskSliceName,
+  THREAD_DESK_SLICES,
+  useDeskReady,
+} from './model/desk-store-sync';
 export { loadEarlier } from './model/load-earlier';
 export { scheduleMarkThreadRead } from './model/mark-thread-read';
 export { resetOrgState } from './model/org-reset';

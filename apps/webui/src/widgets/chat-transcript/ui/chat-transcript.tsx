@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import {
+  THREAD_DESK_SLICES,
   useAgentThreads,
   useDeskReady,
   useDeskStore,
@@ -19,7 +20,7 @@ const MOUNTED_KEY_SEPARATOR = '\u0000';
 
 export function ChatTranscript() {
   const projectId = studioFocusProjectId(useStudioLocation().focus);
-  const deskReady = useDeskReady(projectId);
+  const deskReady = useDeskReady(projectId, THREAD_DESK_SLICES);
   const isHydrating = Boolean(projectId) && !deskReady;
   const agent = useSelectedAgent();
   const thread = useSelectedThread();

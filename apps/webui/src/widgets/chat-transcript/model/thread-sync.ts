@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useSessionStore } from '@/entities/session';
-import { refreshThread, useDeskReady } from '@/features/desk';
+import { refreshThread, THREAD_DESK_SLICES, useDeskReady } from '@/features/desk';
 import { AROUND_THREAD_SEQ_PARAM, parseAroundThreadSeq } from '@/shared/config/routes';
 
 export function useSyncedThread(threadId: string | null, orgId: string): boolean {
   const loaded = useSessionStore((state) =>
     threadId ? state.history[threadId] !== undefined : false,
   );
-  const hydrated = useDeskReady(orgId);
+  const hydrated = useDeskReady(orgId, THREAD_DESK_SLICES);
   const [searchParams] = useSearchParams();
   const aroundThreadSeq = parseAroundThreadSeq(searchParams.get(AROUND_THREAD_SEQ_PARAM));
   const [fetched, setFetched] = useState(false);

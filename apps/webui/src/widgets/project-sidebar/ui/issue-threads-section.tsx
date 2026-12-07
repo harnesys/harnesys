@@ -147,6 +147,7 @@ export function IssueThreadsSection({
         selected={activeThreadId === thread.id}
         onSelectDone={onSelectDone}
         departments={departmentsOf(thread)}
+        statusMode="inline"
       />
     ));
   }

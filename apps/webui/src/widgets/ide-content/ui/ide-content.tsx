@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientThread, useThreadStore } from '@/entities/thread';
-import { useDeskReady } from '@/features/desk';
+import { THREAD_DESK_SLICES, useDeskReady } from '@/features/desk';
 import { type IdeTab, useIdeStore } from '@/features/ide';
 import { BoardSurface } from '@/features/manage-issues';
 import { type FileRef, fileRefKey, fileRefKind, isTextFileRef } from '@/features/open-file';
@@ -172,7 +172,7 @@ function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) 
 export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: string }) {
   const orgId = useOrgId() ?? projectId;
   const hydrateScope = tab.kind === 'thread' || tab.kind === 'spawn' ? projectId : null;
-  const isHydrating = !useDeskReady(hydrateScope);
+  const isHydrating = !useDeskReady(hydrateScope, THREAD_DESK_SLICES);
   if (tab.kind === 'thread' && tab.threadId) {
     return <ThreadTabContent tab={tab} threadId={tab.threadId} isHydrating={isHydrating} />;
   }

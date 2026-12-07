@@ -26,6 +26,23 @@ import {
   deskThreadsQuery,
 } from './desk-queries';
 
+function settled(result: { isSuccess: boolean; isError: boolean } | undefined): boolean {
+  return result !== undefined && (result.isSuccess || result.isError);
+}
+
+export type DeskSliceName = 'agents' | 'threads' | 'boards' | 'labels' | 'issues' | 'departments';
+
+const ALL_DESK_SLICES: readonly DeskSliceName[] = [
+  'agents',
+  'threads',
+  'boards',
+  'labels',
+  'issues',
+  'departments',
+];
+
+export const THREAD_DESK_SLICES: readonly DeskSliceName[] = ['agents', 'threads'];
+
 function useDeskSlices(scopeId: string) {
   return useQueries({
     queries: [
@@ -36,21 +53,36 @@ function useDeskSlices(scopeId: string) {
       deskIssuesQuery(scopeId),
       deskDepartmentsQuery(scopeId),
     ],
-    combine: (results) => ({
-      ready: results.every((result) => result.isSuccess || result.isError),
-      agents: results[0]?.data,
-      threads: results[1]?.data,
-      boards: results[2]?.data,
-      labels: results[3]?.data,
-      issues: results[4]?.data,
-      departments: results[5]?.data,
-    }),
+    combine: (results) => {
+      const [agents, threads, boards, labels, issues, departments] = results;
+      const settledBySlice: Record<DeskSliceName, boolean> = {
+        agents: settled(agents),
+        threads: settled(threads),
+        boards: settled(boards),
+        labels: settled(labels),
+        issues: settled(issues),
+        departments: settled(departments),
+      };
+      return {
+        ready: Object.values(settledBySlice).every(Boolean),
+        settledBySlice,
+        agents: agents?.data,
+        threads: threads?.data,
+        boards: boards?.data,
+        labels: labels?.data,
+        issues: issues?.data,
+        departments: departments?.data,
+      };
+    },
   });
 }
 
-export function useDeskReady(scopeId: string | null): boolean {
-  const { ready } = useDeskSlices(scopeId ?? '');
-  return scopeId === null ? true : ready;
+export function useDeskReady(
+  scopeId: string | null,
+  slices: readonly DeskSliceName[] = ALL_DESK_SLICES,
+): boolean {
+  const { settledBySlice } = useDeskSlices(scopeId ?? '');
+  return scopeId === null || slices.every((slice) => settledBySlice[slice]);
 }
 
 export function useDeskOrgExtrasSync(orgId: string | null): void {
