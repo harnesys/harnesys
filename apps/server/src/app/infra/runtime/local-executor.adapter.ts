@@ -281,8 +281,9 @@ export class LocalExecutorAdapter
     return pending;
   }
   lifecycle = async (orgId: string): Promise<RunLifecycleStore> =>
-    (await this.ensure(orgId)).lifecycle;
-  events = async (orgId: string): Promise<RunEventStore> => (await this.ensure(orgId)).events;
+    (await this.currentRuntime(orgId)).lifecycle;
+  events = async (orgId: string): Promise<RunEventStore> =>
+    (await this.currentRuntime(orgId)).events;
   async sessionFor(orgId: string, threadId: string, agentId: string): Promise<SessionHandle> {
     return (await this.ensure(orgId)).sessionFor(threadId, agentId);
   }
@@ -313,7 +314,7 @@ export class LocalExecutorAdapter
   override listThreadQueue = (orgId: string, threadId: string, limit?: number) =>
     this.ensure(orgId).then((runtime) => runtime.listThreadQueue(threadId, limit));
   async cancel(orgId: string, runId: string): Promise<CancelRunResponse> {
-    const rt = await this.ensure(orgId);
+    const rt = await this.currentRuntime(orgId);
     const rec = await rt.lifecycle.get(runId);
     if (!rec) {
       throw new RunNotFoundException(runId);
@@ -323,7 +324,7 @@ export class LocalExecutorAdapter
   }
 
   async retry(orgId: string, runId: string): Promise<RetryRunResponse> {
-    const rt = await this.ensure(orgId);
+    const rt = await this.currentRuntime(orgId);
     const rec = await rt.lifecycle.get(runId);
     if (!rec) {
       throw new RunNotFoundException(runId);

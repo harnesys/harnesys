@@ -8,12 +8,19 @@ import {
   waitingTimersOf,
 } from './local-executor-live.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
-import { type OrgRuntimeCache, releaseRuntime } from './org-runtime-cache.ts';
+import { type OrgRuntimeCache, releaseRuntime, snapshotRuntime } from './org-runtime-cache.ts';
 
 export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
   protected abstract readonly runtimes: OrgRuntimeCache;
   protected abstract readonly persistence: PersistenceProvider;
   protected abstract ensure(orgId: string): Promise<OrgRuntime>;
+
+  // A draining runtime still owns its in-flight runs. Control and read paths
+  // must reach it instead of waiting for the drain, or cancel deadlocks behind
+  // the very run it targets.
+  protected async currentRuntime(orgId: string): Promise<OrgRuntime> {
+    return (await snapshotRuntime(this.runtimes, orgId)) ?? this.ensure(orgId);
+  }
 
   override publishLive = (
     orgId: string,
@@ -27,7 +34,7 @@ export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
     runId: string,
     fromSeq?: number,
   ): Promise<AsyncIterable<SessionEvent>> =>
-    streamLocalRun((id) => this.ensure(id), orgId, runId, fromSeq);
+    streamLocalRun((id) => this.currentRuntime(id), orgId, runId, fromSeq);
 
   override countWaitingTimers = (orgId: string): Promise<number> =>
     waitingTimersOf(this.persistence, orgId);
