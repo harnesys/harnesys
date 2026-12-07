@@ -10,10 +10,10 @@ import { useProjects } from '@/entities/project';
 import { sourceFilesTreeQueryKey } from '@/shared/api/files';
 import {
   getGitStatus,
-  gitFileStatusQueryKey,
   gitStatusQueryKey,
   initGit,
   invalidateGitOrgSummary,
+  refreshGitFileStatus,
 } from '@/shared/api/git';
 import { projectQueryKey } from '@/shared/api/projects';
 import { Button } from '@/shared/ui/button';
@@ -89,8 +89,7 @@ export function GitSectionActions() {
 
 export function invalidateGitRepoQueries(qc: QueryClient, projectId: string): void {
   void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
-  void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
-  void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
+  refreshGitFileStatus(qc, projectId);
   void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
   void qc.invalidateQueries({ queryKey: projectQueryKey });
   invalidateGitOrgSummary(qc);

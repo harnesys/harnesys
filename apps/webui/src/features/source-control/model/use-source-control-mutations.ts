@@ -8,11 +8,11 @@ import {
   discardGit,
   fetchGit,
   generateCommitMessage,
-  gitFileStatusQueryKey,
   gitStatusQueryKey,
   invalidateGitOrgSummary,
   pullGit,
   pushGit,
+  refreshGitFileStatus,
   revertGit,
   stageGit,
   unstageGit,
@@ -23,10 +23,9 @@ export function useSourceControlMutations(projectId: string) {
   const qc = useQueryClient();
   const invalidateAll = () => {
     void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
-    void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
+    refreshGitFileStatus(qc, projectId);
     void qc.invalidateQueries({ queryKey: ['sources', projectId, 'git', 'diff'] });
     void qc.invalidateQueries({ queryKey: ['sources', projectId, 'git', 'log'] });
-    void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
     void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
     invalidateGitOrgSummary(qc);
   };

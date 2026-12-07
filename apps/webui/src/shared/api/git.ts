@@ -278,6 +278,16 @@ export function invalidateGitOrgSummary(qc: QueryClient): void {
     void qc.invalidateQueries({ queryKey: gitOrgSummaryQueryKey(orgId) });
   }
 }
+export function refreshGitFileStatus(qc: QueryClient, projectId: string): void {
+  void qc
+    .fetchQuery({
+      queryKey: gitFileStatusQueryKey(projectId),
+      queryFn: () => getGitFileStatus(projectId),
+      staleTime: 0,
+    })
+    .catch(() => undefined);
+  void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
+}
 export const gitDiffQueryKey = (projectId: string, filePath: string) =>
   ['sources', projectId, 'git', 'diff', filePath] as const;
 export const gitLogQueryKey = (projectId: string, limit = 50) =>

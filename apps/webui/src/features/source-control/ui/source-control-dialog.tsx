@@ -10,6 +10,7 @@ import {
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
+import { useCommitDraftStore } from '../model/commit-draft.store';
 import {
   buildDiscardRequest,
   type DiscardRequest,
@@ -32,7 +33,8 @@ export function SourceControlDialog({
 }: DialogComponentProps<undefined, SourceControlDialogData>) {
   const projectId = data?.projectId ?? '';
   const [tab, setTab] = useState<SourceControlTab>('changes');
-  const [message, setMessage] = useState(data?.message ?? '');
+  const message = useCommitDraftStore((state) => state.messages[projectId] ?? data?.message ?? '');
+  const setMessage = useCommitDraftStore((state) => state.setMessage);
   const [amend, setAmend] = useState(false);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [selectedPath, setSelectedPath] = useState<string | null>(data?.focusPath ?? null);
@@ -174,10 +176,10 @@ export function SourceControlDialog({
               />
               <SourceControlComposer
                 message={message}
-                onMessageChange={setMessage}
+                onMessageChange={(value) => setMessage(projectId, value)}
                 onGenerate={() =>
                   mutations.generateMutation.mutate([...checkedPaths], {
-                    onSuccess: (result) => setMessage(result.message),
+                    onSuccess: (result) => setMessage(projectId, result.message),
                   })
                 }
                 generatePending={mutations.generateMutation.isPending}

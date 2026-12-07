@@ -7,12 +7,12 @@ import { selfNodeCached } from '@/shared/api/fleet';
 import {
   checkoutGitBranch,
   createGitBranch,
-  gitFileStatusQueryKey,
   gitStatusQueryKey,
   invalidateGitOrgSummary,
   mergeGitBranch,
   pullGit,
   pushGit,
+  refreshGitFileStatus,
   stageGit,
 } from '@/shared/api/git';
 import { deleteGitBranch } from '@/shared/api/sources';
@@ -24,8 +24,7 @@ export function useGitActions(projectId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
       invalidateGitOrgSummary(qc);
-      void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
-      void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
+      refreshGitFileStatus(qc, projectId);
       void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
     },
     onError: (err: unknown) => {
@@ -38,8 +37,7 @@ export function useGitActions(projectId: string) {
     onSuccess: (_data, branch) => {
       void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
       invalidateGitOrgSummary(qc);
-      void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
-      void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
+      refreshGitFileStatus(qc, projectId);
       void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
       toast.add({ title: `Merged '${branch}'` });
     },
@@ -60,8 +58,7 @@ export function useGitActions(projectId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
       invalidateGitOrgSummary(qc);
-      void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
-      void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
+      refreshGitFileStatus(qc, projectId);
       void qc.invalidateQueries({ queryKey: ['git-branches'] });
       toast.add({ title: 'Branch deleted' });
     },
@@ -76,7 +73,7 @@ export function useGitActions(projectId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
       invalidateGitOrgSummary(qc);
-      void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
+      refreshGitFileStatus(qc, projectId);
     },
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : 'Create branch failed';
@@ -100,8 +97,7 @@ export function useGitActions(projectId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
       invalidateGitOrgSummary(qc);
-      void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
-      void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
+      refreshGitFileStatus(qc, projectId);
       void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
       toast.add({ title: 'Updated' });
     },
@@ -115,8 +111,7 @@ export function useGitActions(projectId: string) {
     onSuccess: (_data, paths) => {
       void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
       invalidateGitOrgSummary(qc);
-      void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
-      void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
+      refreshGitFileStatus(qc, projectId);
       void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
       const title = paths.length === 0 ? 'Staged all' : `Staged ${paths.length}`;
       toast.add({ title });
