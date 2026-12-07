@@ -17,10 +17,14 @@ export async function openAgentSettings(
   actor: ActorPublic,
   queryClient: QueryClient,
 ): Promise<void> {
-  let agent = useAgentStore.getState().items.find((item) => item.id === actor.id) ?? null;
-  if (!agent) {
+  const agentId = actor.agentId;
+  let agent =
+    agentId === null
+      ? null
+      : (useAgentStore.getState().items.find((item) => item.id === agentId) ?? null);
+  if (agentId !== null && !agent) {
     const refreshed = await refreshOrgAgents(orgId);
-    agent = refreshed.find((item) => item.id === actor.id) ?? null;
+    agent = refreshed.find((item) => item.id === agentId) ?? null;
   }
   if (!agent) {
     toast.add({ title: 'Agent unavailable', description: actor.displayName });

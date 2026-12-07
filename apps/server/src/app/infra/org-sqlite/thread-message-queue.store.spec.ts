@@ -242,6 +242,18 @@ describe('thread message queue', () => {
     expect(items).toHaveLength(0);
   });
 
+  test('a queue row without a client event id keeps one identity across steering and wake', async () => {
+    const h = setup();
+    const itemId = await enqueue(h, 'same message');
+    const channel = createSteeringChannel(h.provider, 'org-1');
+    const steered = await channel.steer('thread-1');
+    const wake = await h.drain('thread-1');
+
+    expect(wake.status).toBe('delivered');
+    expect(steered[0]?.clientEventId).toBe(`queue:${itemId}`);
+    expect(h.sends[0]?.clientEventId).toBe(`queue:${itemId}`);
+  });
+
   test('steer with empty queue returns [] and marks nothing', async () => {
     const h = setup();
     const channel = createSteeringChannel(h.provider, 'org-1');

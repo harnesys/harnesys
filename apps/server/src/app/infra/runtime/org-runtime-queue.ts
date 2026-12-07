@@ -12,6 +12,7 @@ import type {
   ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
+import { queuedMessageClientEventId } from '../../domain/thread/thread-message-queue-identity.ts';
 import {
   clearThreadMessageDelivered,
   enqueueThreadMessage,
@@ -173,7 +174,7 @@ async function deliverQueuedThreadMessage(
       text: item.text,
       ...(item.attachments ? { attachments: item.attachments } : {}),
       ...(item.origin ? { origin: item.origin } : {}),
-      ...(item.clientEventId ? { clientEventId: item.clientEventId } : {}),
+      clientEventId: queuedMessageClientEventId(item),
       ...(item.mode ? { mode: item.mode } : {}),
       ...(item.quote ? { quote: item.quote } : {}),
       ...(item.mentionedActorIds.length > 0 ? { mentionedActorIds: item.mentionedActorIds } : {}),
@@ -237,7 +238,7 @@ function steerMessageOf(item: QueuedThreadMessage): SteerMessage {
     ...(item.quote ? { quote: item.quote } : {}),
     ...(item.mentionedActorIds.length > 0 ? { mentionedActorIds: item.mentionedActorIds } : {}),
     ...(item.origin ? { origin: item.origin } : {}),
-    ...(item.clientEventId ? { clientEventId: item.clientEventId } : {}),
+    clientEventId: queuedMessageClientEventId(item),
   };
 }
 
