@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 import { Badge } from '@/shared/ui/badge';
+import { AllFlatSortMenu } from './all-flat-sort-menu';
 import { AllSection, AllSectionActions } from './all-section';
 import { AllConfigureMenu } from './all-sections-menu';
 import { AutomationsSection, AutomationsSectionActions } from './automations-section';
@@ -52,6 +53,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         actions: (
           <>
             <AllSectionActions />
+            <AllFlatSortMenu />
             <AllConfigureMenu />
           </>
         ),
