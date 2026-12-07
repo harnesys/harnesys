@@ -6,7 +6,7 @@ import type { Thread } from '@/entities/thread';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
-import { SIDEBAR_SELECTED_ROW, SidebarSelectedBar } from '@/shared/ui/sidebar-row';
+import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { useOpenThread } from '../model/thread-actions';
@@ -101,13 +101,12 @@ function InboxRow({
     <div
       className={cn(
         'group/inbox relative flex items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
-        selected && `${SIDEBAR_SELECTED_ROW} text-sidebar-accent-foreground`,
+        selected && SIDEBAR_SELECTED_ROW,
         'group-data-[collapsible=icon]:justify-center',
       )}
       data-testid={`inbox-thread-${thread.id}`}
       data-selected={selected ? 'true' : 'false'}
     >
-      {selected ? <SidebarSelectedBar /> : null}
       <Tooltip>
         <TooltipTrigger
           render={

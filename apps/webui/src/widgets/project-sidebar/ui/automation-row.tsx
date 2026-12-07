@@ -6,7 +6,7 @@ import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
-import { SIDEBAR_SELECTED_ROW, SidebarSelectedBar } from '@/shared/ui/sidebar-row';
+import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 export function AutomationRow({
   automation,
   icon,
@@ -29,14 +29,13 @@ export function AutomationRow({
     <div
       className={cn(
         'group/auto relative flex items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
-        selected && `${SIDEBAR_SELECTED_ROW} text-sidebar-accent-foreground`,
+        selected && SIDEBAR_SELECTED_ROW,
         archived && 'opacity-60 focus-within:opacity-100 hover:opacity-100',
       )}
       data-testid={`automation-${automation.id}`}
       data-selected={selected ? 'true' : 'false'}
       data-archived={archived ? 'true' : 'false'}
     >
-      {selected ? <SidebarSelectedBar /> : null}
       <button
         type="button"
         className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"

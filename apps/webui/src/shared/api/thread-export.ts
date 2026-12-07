@@ -66,7 +66,9 @@ export async function streamBlobWithProgress(
 }
 
 export function totalBytesFromResponse(response: Response): number | null {
-  const raw = Number(response.headers.get('Content-Length'));
+  const declared =
+    response.headers.get('Content-Length') ?? response.headers.get('X-Upstream-Content-Length');
+  const raw = Number(declared);
   return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
 }
 

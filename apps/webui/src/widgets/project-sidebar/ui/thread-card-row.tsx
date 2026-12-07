@@ -1,7 +1,7 @@
 import { GitBranchIcon, PinIcon } from 'lucide-react';
 import type { DragEvent, ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
-import { SIDEBAR_SELECTED_ROW, SidebarSelectedBar } from '@/shared/ui/sidebar-row';
+import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 import { UnreadDot } from './unread-dot';
 
 export interface ThreadCardRowProps {
@@ -52,7 +52,6 @@ export function ThreadCardRow({
         selected && SIDEBAR_SELECTED_ROW,
       )}
     >
-      {selected ? <SidebarSelectedBar /> : null}
       {leading}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1">

@@ -7,16 +7,7 @@ export const SIDEBAR_ROW_HEIGHT = 28;
 export const SIDEBAR_FILE_ROW_HEIGHT = 26;
 export const SIDEBAR_ROW_INDENT = 16;
 
-export const SIDEBAR_SELECTED_ROW = 'bg-sidebar-accent/70';
-
-export function SidebarSelectedBar() {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-sidebar-foreground/60"
-    />
-  );
-}
+export const SIDEBAR_SELECTED_ROW = 'bg-sidebar-accent text-sidebar-accent-foreground';
 
 interface SidebarRowProps extends Omit<ComponentProps<'button'>, 'className' | 'children'> {
   leading?: ReactNode;
@@ -51,15 +42,12 @@ export function SidebarRow({
     <div
       className={cn(
         'group/row relative flex rounded-md pl-1 transition-colors',
-        selected
-          ? `${SIDEBAR_SELECTED_ROW} text-sidebar-accent-foreground`
-          : 'hover:bg-sidebar-accent/70',
+        selected ? SIDEBAR_SELECTED_ROW : 'hover:bg-sidebar-accent/70',
         className,
       )}
       data-testid={testId}
       data-selected={selected ? 'true' : 'false'}
     >
-      {selected ? <SidebarSelectedBar /> : null}
       <button
         type="button"
         className={cn(

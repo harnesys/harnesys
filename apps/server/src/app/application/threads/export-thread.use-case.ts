@@ -91,13 +91,35 @@ async function packToTempFile(bundle: ThreadExportBundle): Promise<string> {
   const workDir = mkdtempSync(join(tmpdir(), 'harnesys-thread-export-'));
   const filePath = join(workDir, bundle.fileName);
   try {
-    await Bun.write(filePath, bundle.stream);
+    await writeStream(filePath, bundle.stream);
   } catch (error) {
     rmSync(workDir, { recursive: true, force: true });
     throw error;
   }
   scheduleCleanup(workDir);
   return filePath;
+}
+
+async function writeStream(path: string, stream: ReadableStream<Uint8Array>): Promise<void> {
+  const sink = Bun.file(path).writer();
+  const reader = stream.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value) {
+        sink.write(value);
+        await sink.flush();
+      }
+    }
+  } catch (error) {
+    await reader.cancel(error);
+    await sink.end();
+    throw error;
+  }
+  await sink.end();
 }
 
 function acceptAll(): boolean {
