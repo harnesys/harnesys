@@ -13,7 +13,6 @@ import {
 } from '@/shared/api/automations';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
-import { Input } from '@/shared/ui/input';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
 import {
   AutomationsSectionCreateButton,
@@ -21,6 +20,7 @@ import {
 } from './automation-create-picker-dialog';
 import { AutomationRow } from './automation-row';
 import { AutomationsFilterMenu } from './automations-filter-menu';
+import { SectionSearch } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function AutomationsSectionActions({
@@ -100,16 +100,12 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
 
   return (
     <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:items-center">
-      <div className="sticky top-0 z-10 bg-sidebar px-1 pt-0.5 pb-1">
-        <Input
-          className="min-w-0 flex-1 px-2 text-xs"
-          placeholder="Search"
-          aria-label="Search automations"
-          data-testid="automations-search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </div>
+      <SectionSearch
+        value={query}
+        onValueChange={setQuery}
+        label="Search automations"
+        testId="automations-search"
+      />
       {error ? (
         <p className="px-2 pb-1 text-[11px] text-destructive" data-testid="automations-error">
           {error}

@@ -14,15 +14,18 @@ import { selfNodeCached } from '@/shared/api/fleet';
 import type { BridgedProject } from '@/shared/api/projects';
 import { useOrgId } from '@/shared/config/location';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
 import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
 import { useExplorerExpandStore } from '../model/explorer-expand.store';
 import { useFileSelectionStore } from '../model/file-selection.store';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { useHiddenSourceIds, useSourceVisibilityStore } from '../model/source-visibility.store';
 import { useOrgGitSummaries } from '../model/use-git-changes';
 import { AddRemoteDialog } from './project-root-add-remote-dialog';
 import { ProjectRootMenu, ProjectRootMenuItems } from './project-root-menu';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 import { SourceBranches } from './source-branches';
 import { SourceRootIcon } from './source-root-icon';
@@ -204,7 +207,12 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
   const selectionScope = useFileSelectionStore((s) => s.scopeWorktreeId);
   const selectionActive = useFileSelectionStore((s) => s.filesActive);
   const selectedPathCount = useFileSelectionStore((s) => s.selectedPaths.length);
+  const query = useSectionSearchStore((state) => state.queries.projects);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
   const visibleIds = projectIds.filter((id) => !hidden.includes(id));
+  const searchedIds = visibleIds.filter((id) =>
+    matchesSectionSearch(query, projects.find((project) => project.id === id)?.name),
+  );
   useEffect(() => {
     pruneRoots(visibleIds);
   }, [visibleIds, pruneRoots]);
@@ -249,7 +257,19 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
   }
   return (
     <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:items-center">
-      {visibleIds.map((id) => {
+      <SectionSearch
+        value={query}
+        onValueChange={(value) => setQuery('projects', value)}
+        label="Search sources"
+        testId="projects-search"
+      />
+      {isSearchableQuery(query) && searchedIds.length === 0 ? (
+        <SectionSearchEmpty
+          onClear={() => setQuery('projects', '')}
+          testId="projects-search-empty"
+        />
+      ) : null}
+      {searchedIds.map((id) => {
         const project = projects.find((item) => item.id === id);
         if (!project) {
           return null;

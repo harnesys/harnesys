@@ -14,12 +14,16 @@ import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   const listQuery = useQuery(dashboardsListQuery(orgId));
+  const query = useSectionSearchStore((state) => state.queries.dashboards);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
 
   const startCreation = (): void => {
     if (!orgId) {
@@ -67,9 +71,22 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
       />
     );
   }
+  const visible = listQuery.data.filter((dashboard) => matchesSectionSearch(query, dashboard.name));
   return (
     <div className="flex flex-col gap-0.5">
-      {listQuery.data.map((dashboard) => (
+      <SectionSearch
+        value={query}
+        onValueChange={(value) => setQuery('dashboards', value)}
+        label="Search dashboards"
+        testId="dashboards-search"
+      />
+      {visible.length === 0 ? (
+        <SectionSearchEmpty
+          onClear={() => setQuery('dashboards', '')}
+          testId="dashboards-search-empty"
+        />
+      ) : null}
+      {visible.map((dashboard) => (
         <DashboardRow
           key={dashboard.id}
           dashboardId={dashboard.id}

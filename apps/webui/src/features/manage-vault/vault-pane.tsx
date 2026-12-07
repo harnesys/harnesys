@@ -223,8 +223,8 @@ export function VaultPane({ orgId }: { orgId: string }) {
           count={searching ? visibleSecrets.length : secrets.length}
           description={
             <>
-              Referenced as <code className="font-mono text-live">secret:NAME</code> from
-              providers and integrations.
+              Referenced as <code className="font-mono text-live">secret:NAME</code> from providers
+              and integrations.
             </>
           }
           testId="vault-section-secrets"
@@ -246,8 +246,8 @@ export function VaultPane({ orgId }: { orgId: string }) {
           count={searching ? visibleVariables.length : variables.length}
           description={
             <>
-              Non-secret values, referenced as{' '}
-              <code className="font-mono text-live">var:NAME</code>.
+              Non-secret values, referenced as <code className="font-mono text-live">var:NAME</code>
+              .
             </>
           }
           testId="vault-section-variables"

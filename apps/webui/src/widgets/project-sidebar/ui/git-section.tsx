@@ -3,14 +3,17 @@ import { type MouseEvent, useState } from 'react';
 import { useIdeStore } from '@/features/ide';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { FolderTypeIcon } from '@/shared/ui/icons';
 import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { type GitFileRow, type GitProjectChanges, useGitChanges } from '../model/use-git-changes';
 import { type GitRevertTarget, useGitRevert } from '../model/use-git-revert';
 import { gitFileStatusLabel } from './git-file-decorations';
 import { GitSectionMenu } from './git-menu';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 
 const ROW_KEY_SEPARATOR = '\u0000';
@@ -24,6 +27,8 @@ export function GitSection() {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const { revert, isPending: revertPending } = useGitRevert();
+  const query = useSectionSearchStore((state) => state.queries.git);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
   if (changes.length === 0) {
     return (
       <SidebarEmpty
@@ -34,7 +39,16 @@ export function GitSection() {
       />
     );
   }
-  const showFolders = changes.length > 1;
+  const visibleChanges = changes
+    .map((entry) => ({
+      entry,
+      files: entry.files.filter((file) =>
+        matchesSectionSearch(query, entry.project.name, file.path),
+      ),
+    }))
+    .filter(({ files }) => files.length > 0)
+    .map(({ entry, files }) => ({ ...entry, files }));
+  const showFolders = visibleChanges.length > 1;
   const toggleExpanded = (projectId: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -62,7 +76,7 @@ export function GitSection() {
     });
   };
   const selectedTargets: GitRevertTarget[] = [];
-  for (const entry of changes) {
+  for (const entry of visibleChanges) {
     const files = entry.files.filter((file) => selected.has(rowKey(entry.project.id, file.path)));
     if (files.length > 0) {
       selectedTargets.push({ projectId: entry.project.id, files });
@@ -86,6 +100,15 @@ export function GitSection() {
   };
   return (
     <div className="flex w-max min-w-full flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
+      <SectionSearch
+        value={query}
+        onValueChange={(value) => setQuery('git', value)}
+        label="Search git changes"
+        testId="git-search"
+      />
+      {isSearchableQuery(query) && visibleChanges.length === 0 ? (
+        <SectionSearchEmpty onClear={() => setQuery('git', '')} testId="git-search-empty" />
+      ) : null}
       {selectedCount > 0 ? (
         <div className="flex items-center gap-1 rounded-md px-1 py-0.5">
           <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
@@ -116,7 +139,7 @@ export function GitSection() {
         </div>
       ) : null}
       {showFolders
-        ? changes.map((entry) => {
+        ? visibleChanges.map((entry) => {
             const open = expanded.has(entry.project.id);
             return (
               <div key={entry.project.id} data-testid={`git-project-${entry.project.id}`}>
@@ -139,7 +162,7 @@ export function GitSection() {
               </div>
             );
           })
-        : changes.map((entry) => (
+        : visibleChanges.map((entry) => (
             <div key={entry.project.id} data-testid={`git-project-${entry.project.id}`}>
               <GitProjectFiles
                 entry={entry}

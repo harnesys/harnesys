@@ -8,13 +8,16 @@ import { useSessionStore } from '@/entities/session';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { issueThreadsView } from '../model/issue-threads-view';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive } from '../model/thread-order';
 import { type ConversationDepartment, ConversationRow } from './conversations-row';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
+import { SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 
 interface IssueThreadsSectionProps {
@@ -57,13 +60,24 @@ export function IssueThreadsSection({
   const toggleShowFinished = useIssueThreadsFilter((state) => state.toggleShowFinished);
   const toggleExpanded = useIssueThreadsFilter((state) => state.toggleExpanded);
   const reset = useIssueThreadsFilter((state) => state.reset);
+  const query = useSectionSearchStore((state) => state.queries.issues);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
   if (boards.length === 0) {
     return null;
   }
+  const issueById = new Map(issues.map((issue) => [issue.id, issue]));
+  const matchingThreads = threads.filter((thread) =>
+    matchesSectionSearch(
+      query,
+      thread.title,
+      thread.issueId ? issueById.get(thread.issueId)?.title : undefined,
+    ),
+  );
+  const searchActive = isSearchableQuery(query);
   const isActive = (thread: Thread): boolean =>
     isThreadActive(thread, runningIds) || waitingIds.has(thread.id);
   const view = issueThreadsView({
-    threads,
+    threads: matchingThreads,
     issues,
     boards,
     state: { boardScope, hiddenStatuses, onlyActive, showArchived },
@@ -80,7 +94,15 @@ export function IssueThreadsSection({
       .filter((department): department is Department => department !== undefined)
       .map((department) => ({ id: department.id, name: department.name }));
   let listContent: ReactNode;
-  if (total === 0) {
+  if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
+    listContent = (
+      <SectionSearchEmpty
+        variant="inline"
+        onClear={() => setQuery('issues', '')}
+        testId="issue-threads-search-empty"
+      />
+    );
+  } else if (total === 0) {
     listContent = (
       <SidebarEmpty
         variant="inline"

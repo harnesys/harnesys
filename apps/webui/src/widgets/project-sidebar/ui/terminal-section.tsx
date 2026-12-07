@@ -18,6 +18,7 @@ import {
 } from '@/shared/api/terminals';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import {
@@ -31,6 +32,8 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 import { TerminalRow } from './terminal-row';
 
@@ -162,6 +165,8 @@ export function TerminalSection({
     projectId: session.projectId || routeOrgId || '',
     session,
   }));
+  const query = useSectionSearchStore((state) => state.queries.terminal);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
   const remove = useMutation({
     mutationFn: ({
       projectId,
@@ -246,9 +251,24 @@ export function TerminalSection({
       />
     );
   }
+  const visibleRows = rows.filter(({ session }) =>
+    matchesSectionSearch(query, session.title, session.name),
+  );
   return (
     <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
-      {rows.map(({ projectId, session }) => (
+      <SectionSearch
+        value={query}
+        onValueChange={(value) => setQuery('terminal', value)}
+        label="Search terminals"
+        testId="terminals-search"
+      />
+      {isSearchableQuery(query) && visibleRows.length === 0 ? (
+        <SectionSearchEmpty
+          onClear={() => setQuery('terminal', '')}
+          testId="terminals-search-empty"
+        />
+      ) : null}
+      {visibleRows.map(({ projectId, session }) => (
         <TerminalRow
           key={session.id}
           session={session}

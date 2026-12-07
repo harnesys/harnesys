@@ -19,10 +19,13 @@ import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { IssueThreadsSection } from './issue-threads-section';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function IssuesSection({
@@ -44,10 +47,19 @@ export function IssuesSection({
   );
   const { openBoard, openDesk } = useStudioNavigation();
   const startCreation = useStartBoardCreation();
+  const query = useSectionSearchStore((state) => state.queries.issues);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
   const sorted = [...boards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const visibleBoards = sorted.filter((board) => matchesSectionSearch(query, board.name));
   return (
     <div className="flex flex-col gap-0.5">
-      {sorted.map((board) => (
+      <SectionSearch
+        value={query}
+        onValueChange={(value) => setQuery('issues', value)}
+        label="Search issues"
+        testId="issues-search"
+      />
+      {visibleBoards.map((board) => (
         <IssueBoardRow
           key={board.id}
           boardId={board.id}
@@ -73,6 +85,13 @@ export function IssuesSection({
         />
       ))}
       {sorted.length === 0 ? <BoardsEmptyState loading={loading} onCreate={startCreation} /> : null}
+      {isSearchableQuery(query) && sorted.length > 0 && visibleBoards.length === 0 ? (
+        <SectionSearchEmpty
+          variant="inline"
+          onClear={() => setQuery('issues', '')}
+          testId="issues-boards-search-empty"
+        />
+      ) : null}
       <IssueThreadsSection
         boards={sorted}
         activeBoardId={activeBoardId}

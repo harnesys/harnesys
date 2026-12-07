@@ -1,4 +1,5 @@
 import { InboxIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
@@ -6,7 +7,9 @@ import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { useOpenThread } from '../model/thread-actions';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 import { ThreadKindIcon } from './thread-kind-icon';
 export function InboxSection({
@@ -20,6 +23,8 @@ export function InboxSection({
 }) {
   const agents = useAgentStore((state) => state.items);
   const openThread = useOpenThread();
+  const query = useSectionSearchStore((state) => state.queries.inbox);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
   const seen = new Set<string>();
   const sorted = [...threads]
     .filter((thread) => {
@@ -30,8 +35,18 @@ export function InboxSection({
       return true;
     })
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const agentName = (thread: Thread): string => {
+    const agent: Agent | undefined = thread.agentId
+      ? agents.find((item) => item.id === thread.agentId)
+      : undefined;
+    return agent?.name ?? thread.title;
+  };
+  const visible = sorted.filter((thread) =>
+    matchesSectionSearch(query, thread.title, agentName(thread)),
+  );
+  let content: ReactNode;
   if (sorted.length === 0) {
-    return (
+    content = (
       <SidebarEmpty
         title="All caught up"
         hint="Threads waiting for your reply land here."
@@ -39,27 +54,33 @@ export function InboxSection({
         testId="inbox-empty"
       />
     );
+  } else if (visible.length === 0) {
+    content = (
+      <SectionSearchEmpty onClear={() => setQuery('inbox', '')} testId="inbox-search-empty" />
+    );
+  } else {
+    content = visible.map((thread) => (
+      <InboxRow
+        key={thread.id}
+        thread={thread}
+        agentName={agentName(thread)}
+        selected={activeThreadId === thread.id}
+        onSelect={() => {
+          openThread(thread);
+          onSelectDone();
+        }}
+      />
+    ));
   }
-  const agentName = (thread: Thread): string => {
-    const agent: Agent | undefined = thread.agentId
-      ? agents.find((item) => item.id === thread.agentId)
-      : undefined;
-    return agent?.name ?? thread.title;
-  };
   return (
     <div className="flex flex-col gap-0.5 pb-1">
-      {sorted.map((thread) => (
-        <InboxRow
-          key={thread.id}
-          thread={thread}
-          agentName={agentName(thread)}
-          selected={activeThreadId === thread.id}
-          onSelect={() => {
-            openThread(thread);
-            onSelectDone();
-          }}
-        />
-      ))}
+      <SectionSearch
+        value={query}
+        onValueChange={(value) => setQuery('inbox', value)}
+        label="Search inbox"
+        testId="inbox-search"
+      />
+      {content}
     </div>
   );
 }
