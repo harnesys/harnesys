@@ -1,9 +1,6 @@
-import { ChevronRightIcon } from 'lucide-react';
-import { Link } from 'react-router';
-import { cn } from '@/shared/lib/utils';
-import { buttonVariants } from '@/shared/ui/button';
+import { useNavigate } from 'react-router';
 import { RowChip } from '@/shared/ui/capability-rows';
-import { EntityCard } from '@/shared/ui/entity-card';
+import { EntityCard, EntityCardAction } from '@/shared/ui/entity-card';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { Switch } from '@/shared/ui/switch';
 import { AddonMark } from './addon-mark';
@@ -19,6 +16,8 @@ interface AddonTileProps {
 }
 
 export function AddonTile({ card, pending, path, onEnable, onDisable }: AddonTileProps) {
+  const navigate = useNavigate();
+  const open = () => void navigate(path);
   const latest = card.versions[0];
   const org = card.org;
   const enabled = org?.enabled === true;
@@ -26,11 +25,7 @@ export function AddonTile({ card, pending, path, onEnable, onDisable }: AddonTil
     <EntityCard
       testId={`manage-addon-${card.id}`}
       icon={<AddonMark size="sm" icon={org?.icon} color={org?.color} />}
-      title={
-        <Link to={path} data-testid={`addon-open-${card.id}`} className="hover:underline">
-          {card.title}
-        </Link>
-      }
+      title={card.title}
       subtitle={card.id}
       status={
         org && enabled ? (
@@ -58,6 +53,7 @@ export function AddonTile({ card, pending, path, onEnable, onDisable }: AddonTil
           ) : null}
         </>
       }
+      onOpen={open}
       footerStart={
         org ? (
           <span className="inline-flex items-center gap-2">
@@ -76,17 +72,9 @@ export function AddonTile({ card, pending, path, onEnable, onDisable }: AddonTil
         )
       }
       action={
-        <Link
-          to={path}
-          className={cn(
-            buttonVariants({ variant: 'ghost', size: 'sm' }),
-            'shrink-0 text-muted-foreground',
-          )}
-          data-testid={`addon-details-${card.id}`}
-        >
-          Details
-          <ChevronRightIcon data-icon="inline-end" />
-        </Link>
+        <span data-testid={`addon-details-${card.id}`}>
+          <EntityCardAction onClick={open}>Details</EntityCardAction>
+        </span>
       }
     />
   );

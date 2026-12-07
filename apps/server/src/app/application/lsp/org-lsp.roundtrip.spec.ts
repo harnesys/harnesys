@@ -2,11 +2,14 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ToolchainDiscovery, ToolchainNodeVersion } from '@harnesys/contracts';
+import type { ToolchainDiscovery, ToolchainRuntimeVersion } from '@harnesys/contracts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
-import type { ToolchainResolution } from '../../domain/toolchain/toolchain.port.ts';
+import type {
+  ToolchainResolution,
+  ToolchainRuntimeUpdate,
+} from '../../domain/toolchain/toolchain.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { DeleteOrgLspServerUseCase } from './delete-org-lsp-server.use-case.ts';
 import { GetOrgLspUseCase } from './get-org-lsp.use-case.ts';
@@ -44,14 +47,28 @@ class MissingToolchain extends ToolchainPort {
 
   override invalidate(_orgId: string): void {}
 
-  override installNodeVersion(_orgId: string, _version: string): Promise<ToolchainNodeVersion> {
+  override installRuntime(): Promise<ToolchainRuntimeVersion> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
+  override reinstallRuntime(): Promise<ToolchainRuntimeVersion> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
+  override updateRuntime(): Promise<ToolchainRuntimeUpdate> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
+  override removeRuntime(): Promise<void> {
     return Promise.reject(new Error('not used in this spec'));
   }
 
   override discover(_orgId: string, _commands: readonly string[]): Promise<ToolchainDiscovery> {
     return Promise.resolve({
       shells: [],
-      nodeVersions: [],
+      runtimes: [],
+      activeRuntimes: { node: null, python: null, rust: null, go: null },
+      installers: { node: 'bundled', python: null, rust: null, go: 'bundled' },
       effectiveDirs: [],
       commands: [],
       mode: 'auto',

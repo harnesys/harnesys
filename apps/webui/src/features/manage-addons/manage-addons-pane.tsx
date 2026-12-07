@@ -29,7 +29,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
-import { EntityCardGrid } from '@/shared/ui/entity-card';
+import { EntityAddCard, EntityCardGrid } from '@/shared/ui/entity-card';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import {
   SettingsFilterCount,
@@ -53,12 +53,6 @@ interface AddonEmptyState {
   title: string;
   description: string;
 }
-
-const INSTALLED_EMPTY: AddonEmptyState = {
-  testId: 'manage-addons-installed-empty',
-  title: 'No add-ons enabled yet',
-  description: 'Enable an add-on from the Marketplace tab.',
-};
 
 const MARKETPLACE_EMPTY: AddonEmptyState = {
   testId: 'manage-addons-marketplace-empty',
@@ -208,25 +202,51 @@ export function ManageAddonsPane({ orgId }: { orgId: string }) {
     />
   );
 
-  const renderGrid = (items: AddonCardModel[]) => (
+  const renderGrid = (items: AddonCardModel[], addPlaceholder = false) => (
     <div data-testid="manage-addons-list">
-      <EntityCardGrid className="lg:grid-cols-3">{items.map(renderTile)}</EntityCardGrid>
+      <EntityCardGrid className="lg:grid-cols-3">
+        {items.map(renderTile)}
+        {addPlaceholder ? (
+          <EntityAddCard
+            title="Add add-on"
+            description="Browse the marketplace"
+            onClick={() => setTab('marketplace')}
+            testId="addon-add"
+          />
+        ) : null}
+      </EntityCardGrid>
     </div>
   );
 
-  const renderTab = (items: AddonCardModel[], empty: AddonEmptyState) => {
+  const renderInstalled = () => {
     if (isPending) {
       return <RowListSkeleton rows={3} testId="manage-addons-skeleton" />;
     }
-    if (items.length > 0) {
-      return renderGrid(items);
+    if (installedCards.length === 0 && query !== '') {
+      return (
+        <SettingsEmpty
+          title="No matches"
+          description="Nothing matches this search."
+          testId="manage-addons-installed-empty"
+        />
+      );
+    }
+    return renderGrid(installedCards, true);
+  };
+
+  const renderMarketplace = () => {
+    if (isPending) {
+      return <RowListSkeleton rows={3} testId="manage-addons-skeleton" />;
+    }
+    if (marketplaceCards.length > 0) {
+      return renderGrid(marketplaceCards);
     }
     const searching = query !== '';
     return (
       <SettingsEmpty
-        title={searching ? 'No matches' : empty.title}
-        description={searching ? 'Nothing matches this search.' : empty.description}
-        testId={empty.testId}
+        title={searching ? 'No matches' : MARKETPLACE_EMPTY.title}
+        description={searching ? 'Nothing matches this search.' : MARKETPLACE_EMPTY.description}
+        testId={MARKETPLACE_EMPTY.testId}
       />
     );
   };
@@ -311,13 +331,9 @@ export function ManageAddonsPane({ orgId }: { orgId: string }) {
         </Tabs>
       </SettingsToolbar>
       {tab === 'installed' ? (
-        <div data-testid="manage-addons-installed">
-          {renderTab(installedCards, INSTALLED_EMPTY)}
-        </div>
+        <div data-testid="manage-addons-installed">{renderInstalled()}</div>
       ) : (
-        <div data-testid="manage-addons-marketplace">
-          {renderTab(marketplaceCards, MARKETPLACE_EMPTY)}
-        </div>
+        <div data-testid="manage-addons-marketplace">{renderMarketplace()}</div>
       )}
       <ConsentDialog
         key={consent ? `${consent.addonId}:${consent.version}` : 'consent-none'}

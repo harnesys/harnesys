@@ -1,21 +1,33 @@
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { Injectable, type ModuleInitHook } from '@harnesys/brix';
-import type { ToolchainDiscovery, ToolchainMode, ToolchainNodeVersion } from '@harnesys/contracts';
+import type {
+  ToolchainDiscovery,
+  ToolchainLanguage,
+  ToolchainMode,
+  ToolchainRuntimeVersion,
+  ToolchainSettings,
+} from '@harnesys/contracts';
+import { TOOLCHAIN_RUNTIME_SETTING_KEY } from '@harnesys/contracts';
 import { defaultShell } from 'harnesys';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
-import { ToolchainPort, type ToolchainResolution } from '../../domain/toolchain/toolchain.port.ts';
+import { ToolchainRuntimeNotFoundException } from '../../domain/toolchain/toolchain.error.ts';
+import {
+  ToolchainPort,
+  type ToolchainResolution,
+  type ToolchainRuntimeUpdate,
+} from '../../domain/toolchain/toolchain.port.ts';
 import { isExecutable, loginShellPath, splitPathEnv } from './effective-path.ts';
-import { downloadNodeVersion } from './node-installer.ts';
+import { pickRuntime } from './runtime-discovery.ts';
+import { RUNTIME_PROVIDERS, runtimeProviderFor } from './runtime-providers.ts';
+import type { ScannedRuntime } from './runtime-types.ts';
 import {
   assembleDirs,
   commandStatus,
   detectedShells,
   globalBinDirs,
   overrideDirs,
-  pickNodeBin,
   resolveShellPath,
-  scanNodeVersions,
 } from './toolchain-discovery.ts';
 
 @Injectable()
@@ -74,9 +86,23 @@ export class ToolchainAdapter extends ToolchainPort implements ModuleInitHook {
     const settings = this.orgSettings.get(orgId).toolchain;
     const resolution = this.resolve(orgId);
     const names = [...new Set([...commands, ...Object.keys(settings.commandOverrides)])];
+    const home = homedir();
+    const scanned = this.scanAll(home);
     return {
       shells: detectedShells(),
-      nodeVersions: scanNodeVersions(homedir()),
+      runtimes: scanned.map(toRuntime),
+      activeRuntimes: {
+        node: this.activeRuntime('node', settings, scanned, home)?.id ?? null,
+        python: this.activeRuntime('python', settings, scanned, home)?.id ?? null,
+        rust: this.activeRuntime('rust', settings, scanned, home)?.id ?? null,
+        go: this.activeRuntime('go', settings, scanned, home)?.id ?? null,
+      },
+      installers: {
+        node: runtimeProviderFor('node').installer(this.context(orgId)) ?? 'bundled',
+        python: runtimeProviderFor('python').installer(this.context(orgId)),
+        rust: runtimeProviderFor('rust').installer(this.context(orgId)),
+        go: runtimeProviderFor('go').installer(this.context(orgId)) ?? 'bundled',
+      },
       effectiveDirs: resolution.dirs,
       commands: names.map((command) =>
         commandStatus(command, settings.commandOverrides, resolution.dirs),
@@ -85,10 +111,85 @@ export class ToolchainAdapter extends ToolchainPort implements ModuleInitHook {
     };
   }
 
-  override async installNodeVersion(orgId: string, version: string): Promise<ToolchainNodeVersion> {
-    const entry = await downloadNodeVersion({ version, home: homedir() });
+  override async installRuntime(
+    orgId: string,
+    language: ToolchainLanguage,
+    version: string,
+  ): Promise<ToolchainRuntimeVersion> {
+    const entry = await runtimeProviderFor(language).install(this.context(orgId), version.trim());
     this.invalidate(orgId);
+    return toRuntime(entry);
+  }
+
+  override async reinstallRuntime(
+    orgId: string,
+    language: ToolchainLanguage,
+    runtimeId: string,
+  ): Promise<ToolchainRuntimeVersion> {
+    const entry = await runtimeProviderFor(language).reinstall(
+      this.context(orgId),
+      this.findEntry(language, runtimeId),
+    );
+    this.invalidate(orgId);
+    return toRuntime(entry);
+  }
+
+  override async updateRuntime(
+    orgId: string,
+    language: ToolchainLanguage,
+    runtimeId: string,
+  ): Promise<ToolchainRuntimeUpdate> {
+    const result = await runtimeProviderFor(language).update(
+      this.context(orgId),
+      this.findEntry(language, runtimeId),
+    );
+    this.invalidate(orgId);
+    return { runtime: toRuntime(result.runtime), changed: result.changed };
+  }
+
+  override async removeRuntime(
+    orgId: string,
+    language: ToolchainLanguage,
+    runtimeId: string,
+  ): Promise<void> {
+    await runtimeProviderFor(language).remove(
+      this.context(orgId),
+      this.findEntry(language, runtimeId),
+    );
+    this.invalidate(orgId);
+  }
+
+  private scanAll(home: string): ScannedRuntime[] {
+    return RUNTIME_PROVIDERS.flatMap((provider) => provider.scan(home));
+  }
+
+  private activeRuntime(
+    language: ToolchainLanguage,
+    settings: ToolchainSettings,
+    scanned: readonly ScannedRuntime[],
+    home: string,
+  ): ScannedRuntime | undefined {
+    const entries = scanned.filter((entry) => entry.language === language);
+    const setting = runtimeSetting(settings, language);
+    const provider = runtimeProviderFor(language);
+    if (setting === 'auto' && provider.active !== undefined) {
+      return provider.active(home, entries);
+    }
+    return pickRuntime(entries, setting);
+  }
+
+  private findEntry(language: ToolchainLanguage, runtimeId: string): ScannedRuntime {
+    const entry = runtimeProviderFor(language)
+      .scan(homedir())
+      .find((candidate) => candidate.id === runtimeId);
+    if (entry === undefined) {
+      throw new ToolchainRuntimeNotFoundException(runtimeId);
+    }
     return entry;
+  }
+
+  private context(orgId: string): { home: string; pathEnv: string } {
+    return { home: homedir(), pathEnv: this.resolve(orgId).pathEnv };
   }
 
   private shellCandidates(): string[] {
@@ -123,21 +224,29 @@ export class ToolchainAdapter extends ToolchainPort implements ModuleInitHook {
   private compute(orgId: string): ToolchainResolution {
     const settings = this.orgSettings.get(orgId).toolchain;
     const home = homedir();
-    const nodeBin = pickNodeBin(scanNodeVersions(home), settings.node);
-    const overrides = settings.commandOverrides;
+    const scanned = this.scanAll(home);
+    const pinnedDirs = RUNTIME_PROVIDERS.flatMap((provider) => {
+      if (
+        runtimeSetting(settings, provider.language) === 'auto' &&
+        provider.prependOnAuto === false
+      ) {
+        return [];
+      }
+      const active = this.activeRuntime(provider.language, settings, scanned, home);
+      return active === undefined ? [] : [active.binDir];
+    });
     const dirs = assembleDirs({
       probed: this.probedDirs(settings, home, orgId),
-      managedDirs: globalBinDirs(home, nodeBin),
+      pinnedDirs,
+      managedDirs: globalBinDirs(home),
       extraDirs: settings.extraPathDirs,
-      overrideDirs: overrideDirs(overrides),
+      overrideDirs: overrideDirs(settings.commandOverrides),
       home,
     });
-    const shell = this.resolvedShell(settings, home);
     return {
       pathEnv: dirs.join(delimiter),
       dirs,
-      ...(nodeBin !== undefined ? { nodeBin } : {}),
-      shell,
+      shell: this.resolvedShell(settings, home),
     };
   }
 
@@ -168,4 +277,19 @@ export class ToolchainAdapter extends ToolchainPort implements ModuleInitHook {
     void this.probeShell(shellPath, orgId);
     return splitPathEnv(process.env.PATH);
   }
+}
+
+function runtimeSetting(settings: ToolchainSettings, language: ToolchainLanguage): string {
+  return settings[TOOLCHAIN_RUNTIME_SETTING_KEY[language]];
+}
+
+function toRuntime(entry: ScannedRuntime): ToolchainRuntimeVersion {
+  return {
+    id: entry.id,
+    language: entry.language,
+    manager: entry.manager,
+    version: entry.version,
+    binDir: entry.binDir,
+    actions: entry.actions,
+  };
 }

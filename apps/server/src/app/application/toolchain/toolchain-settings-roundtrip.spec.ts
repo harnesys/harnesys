@@ -2,14 +2,17 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { OrgSettings, ToolchainDiscovery, ToolchainNodeVersion } from '@harnesys/contracts';
+import type { OrgSettings, ToolchainDiscovery, ToolchainRuntimeVersion } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
-import type { ToolchainResolution } from '../../domain/toolchain/toolchain.port.ts';
+import type {
+  ToolchainResolution,
+  ToolchainRuntimeUpdate,
+} from '../../domain/toolchain/toolchain.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { GetOrgLspUseCase } from '../lsp/get-org-lsp.use-case.ts';
 import { PutOrgLspUseCase } from '../lsp/put-org-lsp.use-case.ts';
@@ -74,7 +77,7 @@ class StubbedToolchain extends ToolchainPort {
 
   override resolve(_orgId: string): ToolchainResolution {
     const dirs = [...this.extraDirs(), this.managedDir];
-    return { pathEnv: dirs.join(':'), dirs, nodeBin: undefined };
+    return { pathEnv: dirs.join(':'), dirs };
   }
 
   override hasBinary(orgId: string, command: string): boolean {
@@ -87,17 +90,28 @@ class StubbedToolchain extends ToolchainPort {
 
   override invalidate(_orgId: string): void {}
 
-  override async installNodeVersion(
-    _orgId: string,
-    _version: string,
-  ): Promise<ToolchainNodeVersion> {
-    throw new Error('not used in this spec');
+  override installRuntime(): Promise<ToolchainRuntimeVersion> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
+  override reinstallRuntime(): Promise<ToolchainRuntimeVersion> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
+  override updateRuntime(): Promise<ToolchainRuntimeUpdate> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
+  override removeRuntime(): Promise<void> {
+    return Promise.reject(new Error('not used in this spec'));
   }
 
   override async discover(orgId: string, commands: readonly string[]): Promise<ToolchainDiscovery> {
     return {
       shells: [],
-      nodeVersions: [],
+      runtimes: [],
+      activeRuntimes: { node: null, python: null, rust: null, go: null },
+      installers: { node: 'bundled', python: null, rust: null, go: 'bundled' },
       effectiveDirs: this.resolve(orgId).dirs,
       commands: commands.map((command) => ({
         command,
@@ -173,6 +187,9 @@ describe('toolchain settings roundtrip', () => {
           mode: 'custom',
           shell: 'auto',
           node: 'auto',
+          python: 'auto',
+          rust: 'auto',
+          go: 'auto',
           extraPathDirs: [stubDir],
           commandOverrides: {},
         },

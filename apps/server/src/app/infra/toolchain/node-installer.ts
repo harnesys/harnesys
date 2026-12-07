@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { ToolchainNodeVersion } from '@harnesys/contracts';
+import { basename, dirname, join } from 'node:path';
+import type { ToolchainRuntimeAction } from '@harnesys/contracts';
+import type { ScannedRuntime } from './runtime-types.ts';
 
 interface NodeDistIndexEntry {
   version: string;
@@ -10,16 +11,20 @@ interface NodeDistIndexEntry {
 const DIST_INDEX_TIMEOUT_MS = 30_000;
 const DOWNLOAD_TIMEOUT_MS = 600_000;
 const NVM_VERSIONS_DIR = '.nvm/versions/node';
+const NODE_RUNTIME_ACTIONS: ToolchainRuntimeAction[] = ['update', 'reinstall', 'remove'];
 
 export interface NodeInstallRequest {
   version: string;
   home: string;
+  force?: boolean;
 }
 
-export async function downloadNodeVersion(
-  request: NodeInstallRequest,
-): Promise<ToolchainNodeVersion> {
+export async function downloadNodeVersion(request: NodeInstallRequest): Promise<ScannedRuntime> {
   const version = await resolveNodeVersion(request.version);
+  const target = join(request.home, NVM_VERSIONS_DIR, version);
+  if (!request.force && existsSync(join(target, 'bin', 'node'))) {
+    return nodeRuntimeEntry(version, target);
+  }
   const os = nodeOsName();
   const arch = nodeArchName();
   const musl = os === 'linux' && isMusl(arch);
@@ -27,11 +32,8 @@ export async function downloadNodeVersion(
   const baseUrl = musl
     ? 'https://unofficial-builds.nodejs.org/download/release'
     : 'https://nodejs.org/download/release';
-  const target = join(request.home, NVM_VERSIONS_DIR, version);
-  if (existsSync(join(target, 'bin', 'node'))) {
-    return toVersionEntry(version, target);
-  }
-  const archivePath = join(tmpdir(), `harnesys-${fileName}`);
+  const archivePath = join(tmpdir(), `harnesys-${fileName}-${crypto.randomUUID()}`);
+  const workDir = join(dirname(target), `.${basename(target)}.tmp-${crypto.randomUUID()}`);
   try {
     const response = await fetch(`${baseUrl}/${version}/${fileName}`, {
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
@@ -42,20 +44,22 @@ export async function downloadNodeVersion(
           (musl ? ' — this release may have no musl build' : ''),
       );
     }
-    await Bun.write(archivePath, response.body);
-    mkdirSync(target, { recursive: true });
-    await extractArchive(archivePath, target);
-    await assertNodeRuns(target);
-    return toVersionEntry(version, target);
-  } catch (error) {
+    await Bun.write(archivePath, await response.arrayBuffer());
+    mkdirSync(workDir, { recursive: true });
+    await extractArchive(archivePath, workDir);
+    await assertNodeRuns(workDir);
     rmSync(target, { recursive: true, force: true });
+    renameSync(workDir, target);
+    return nodeRuntimeEntry(version, target);
+  } catch (error) {
+    rmSync(workDir, { recursive: true, force: true });
     throw error;
   } finally {
     rmSync(archivePath, { force: true });
   }
 }
 
-async function resolveNodeVersion(input: string): Promise<string> {
+export async function resolveNodeVersion(input: string): Promise<string> {
   const response = await fetch('https://nodejs.org/dist/index.json', {
     signal: AbortSignal.timeout(DIST_INDEX_TIMEOUT_MS),
   });
@@ -73,6 +77,18 @@ async function resolveNodeVersion(input: string): Promise<string> {
     return latestMatching.version;
   }
   throw new Error(`node version "${input}" not found in the release index`);
+}
+
+function nodeRuntimeEntry(version: string, target: string): ScannedRuntime {
+  return {
+    id: `nvm-${version}`,
+    language: 'node',
+    manager: 'nvm',
+    version,
+    binDir: join(target, 'bin'),
+    rootDir: target,
+    actions: NODE_RUNTIME_ACTIONS,
+  };
 }
 
 async function extractArchive(archivePath: string, target: string): Promise<void> {
@@ -123,8 +139,4 @@ function nodeArchName(): 'x64' | 'arm64' {
 function isMusl(arch: 'x64' | 'arm64'): boolean {
   const loader = arch === 'x64' ? 'ld-musl-x86_64.so.1' : 'ld-musl-aarch64.so.1';
   return existsSync(join('/lib', loader));
-}
-
-function toVersionEntry(version: string, target: string): ToolchainNodeVersion {
-  return { id: `nvm-${version}`, version, manager: 'nvm', binDir: join(target, 'bin') };
 }

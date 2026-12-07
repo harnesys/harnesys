@@ -187,7 +187,7 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
       {
         id: 'toolchain',
         label: 'Toolchain',
-        description: 'PATH resolution for binaries on this host: shell, node version, extra dirs.',
+        description: 'Language runtimes, versions, and PATH resolution for this host.',
         icon: BoxesIcon,
       },
       {

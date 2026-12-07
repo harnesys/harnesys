@@ -1,12 +1,10 @@
 import type { ProviderCatalogEntry } from '@harnesys/contracts';
-import { AppWindowIcon, ChevronRightIcon, UsersIcon } from 'lucide-react';
-import { Link } from 'react-router';
+import { AppWindowIcon, UsersIcon } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
 import { relativeTimeText } from '@/shared/lib/relative-time';
-import { cn } from '@/shared/lib/utils';
-import { buttonVariants } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
-import { EntityCard } from '@/shared/ui/entity-card';
+import { EntityCard, EntityCardAction } from '@/shared/ui/entity-card';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { ProviderMark } from './provider-mark.tsx';
 import { isConnected, type ProviderCounts, type ProviderView } from './provider-views.ts';
@@ -43,8 +41,10 @@ function ConnectionStatus({ connected }: { connected: boolean }) {
 }
 
 export function ProviderCard({ orgId, view }: { orgId: string; view: ProviderView }) {
+  const navigate = useNavigate();
   const { provider, counts } = view;
   const path = studioPath.app(orgId, provider.id);
+  const open = () => void navigate(path);
   return (
     <EntityCard
       testId={`apps-tile-${provider.id}`}
@@ -56,11 +56,7 @@ export function ProviderCard({ orgId, view }: { orgId: string; view: ProviderVie
           size="md"
         />
       }
-      title={
-        <Link to={path} className="hover:underline" data-testid={`apps-open-${provider.id}`}>
-          {provider.label}
-        </Link>
-      }
+      title={provider.label}
       subtitle={kindSummary(provider)}
       status={<ConnectionStatus connected={isConnected(counts)} />}
       description={provider.description}
@@ -81,19 +77,12 @@ export function ProviderCard({ orgId, view }: { orgId: string; view: ProviderVie
           ))}
         </>
       }
+      onOpen={open}
       footerStart={connectionSummary(counts)}
       action={
-        <Link
-          to={path}
-          className={cn(
-            buttonVariants({ variant: 'ghost', size: 'sm' }),
-            'shrink-0 text-muted-foreground',
-          )}
-          data-testid={`apps-details-${provider.id}`}
-        >
-          Manage
-          <ChevronRightIcon data-icon="inline-end" />
-        </Link>
+        <span data-testid={`apps-details-${provider.id}`}>
+          <EntityCardAction onClick={open}>Manage</EntityCardAction>
+        </span>
       }
     />
   );

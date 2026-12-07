@@ -2,13 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  assembleDirs,
-  commandStatus,
-  pickNodeBin,
-  resolveShellPath,
-  scanNodeVersions,
-} from './toolchain-discovery.ts';
+import { nodeRuntimeProvider } from './node-runtimes.ts';
+import { pickRuntime } from './runtime-discovery.ts';
+import { assembleDirs, commandStatus, resolveShellPath } from './toolchain-discovery.ts';
 
 const dirs: string[] = [];
 
@@ -31,13 +27,13 @@ function stubNodeBin(root: string, version: string): string {
   return binDir;
 }
 
-describe('scanNodeVersions', () => {
+describe('nodeRuntimeProvider.scan', () => {
   test('lists nvm versions with manager and bin dir', () => {
     const home = fakeHome();
     const bin = stubNodeBin(join(home, '.nvm/versions/node'), 'v22.11.0');
     stubNodeBin(join(home, '.nvm/versions/node'), 'v24.13.0');
 
-    const versions = scanNodeVersions(home);
+    const versions = nodeRuntimeProvider.scan(home);
 
     expect(versions).toHaveLength(2);
     expect(versions.map((entry) => entry.manager)).toEqual(['nvm', 'nvm']);
@@ -51,7 +47,7 @@ describe('scanNodeVersions', () => {
     stubNodeBin(join(home, '.local/share/mise/installs/node'), '21.0.0');
     stubNodeBin(join(home, '.asdf/installs/node'), '18.19.0');
 
-    const versions = scanNodeVersions(home);
+    const versions = nodeRuntimeProvider.scan(home);
 
     expect(versions.map((entry) => entry.manager).sort()).toEqual(['asdf', 'fnm', 'mise', 'volta']);
   });
@@ -60,13 +56,15 @@ describe('scanNodeVersions', () => {
     const home = fakeHome();
     stubNodeBin(join(home, '.nvm/versions/node'), 'v22.11.0');
     stubNodeBin(join(home, '.nvm/versions/node'), 'v24.13.0');
-    const versions = scanNodeVersions(home);
+    const versions = nodeRuntimeProvider.scan(home);
 
-    expect(pickNodeBin(versions, 'auto')).toBe(join(home, '.nvm/versions/node/v24.13.0/bin'));
-    expect(pickNodeBin(versions, 'nvm-v22.11.0')).toBe(
+    expect(pickRuntime(versions, 'auto')?.binDir).toBe(
+      join(home, '.nvm/versions/node/v24.13.0/bin'),
+    );
+    expect(pickRuntime(versions, 'nvm-v22.11.0')?.binDir).toBe(
       join(home, '.nvm/versions/node/v22.11.0/bin'),
     );
-    expect(pickNodeBin(versions, 'nvm-v99.0.0')).toBeUndefined();
+    expect(pickRuntime(versions, 'nvm-v99.0.0')).toBeUndefined();
   });
 
   test('fnm installation/bin layout is read', () => {
@@ -77,7 +75,7 @@ describe('scanNodeVersions', () => {
       mode: 0o755,
     });
 
-    const versions = scanNodeVersions(home);
+    const versions = nodeRuntimeProvider.scan(home);
 
     expect(versions).toHaveLength(1);
     expect(versions[0]?.manager).toBe('fnm');
@@ -89,7 +87,8 @@ describe('assembleDirs', () => {
   test('override dirs first, node bin, probed path, then managed and extra dirs', () => {
     const dirs = assembleDirs({
       probed: ['/usr/bin', '/bin'],
-      managedDirs: ['/managed/bin', '/opt/homebrew/bin'],
+      pinnedDirs: ['/managed/bin'],
+      managedDirs: ['/opt/homebrew/bin'],
       extraDirs: ['/extra'],
       overrideDirs: ['/override/bin'],
       home: '/home/test',
@@ -108,6 +107,7 @@ describe('assembleDirs', () => {
   test('custom mode without probe keeps managed and extra dirs only', () => {
     const dirs = assembleDirs({
       probed: [],
+      pinnedDirs: [],
       managedDirs: ['/managed/bin'],
       extraDirs: ['~/extra'],
       overrideDirs: [],
@@ -120,6 +120,7 @@ describe('assembleDirs', () => {
   test('dedupes and tilde-expands', () => {
     const dirs = assembleDirs({
       probed: ['/bin', '~/work'],
+      pinnedDirs: [],
       managedDirs: ['/bin'],
       extraDirs: ['~/work', '/tail'],
       overrideDirs: [],

@@ -1,52 +1,53 @@
-import type { ToolchainMode, ToolchainSettings } from '@harnesys/contracts';
+import type { ToolchainLanguage, ToolchainSettings } from '@harnesys/contracts';
+import { TOOLCHAIN_LANGUAGES, TOOLCHAIN_RUNTIME_SETTING_KEY } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
+import { RefreshCwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { installOrgLspBinary, orgLspQueryKey } from '@/shared/api/org-lsp';
 import { orgSettingsQuery, orgSettingsQueryKey, patchOrgSettings } from '@/shared/api/org-skills';
 import {
-  installOrgNodeVersion,
   orgToolchainQuery,
   orgToolchainQueryKey,
   refreshOrgToolchain,
 } from '@/shared/api/org-toolchain';
 import { Button } from '@/shared/ui/button';
-import { RowList } from '@/shared/ui/capability-rows';
-import { Input } from '@/shared/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/shared/ui/select';
 import {
   RowListSkeleton,
   SettingsErrorBanner,
-  SettingsField,
-  SettingsSave,
   SettingsSection,
+  SettingsWarnBanner,
 } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import { OrgRuntimePanel } from './org-runtime-panel';
 import { OrgToolchainCommands } from './org-toolchain-commands';
+import { OrgToolchainShellSection } from './org-toolchain-shell-section';
+import { RUNTIME_LANGUAGE_COPY } from './runtime-labels';
 
 const DEFAULT_TOOLCHAIN: ToolchainSettings = {
   mode: 'auto',
   shell: 'auto',
   node: 'auto',
+  python: 'auto',
+  rust: 'auto',
+  go: 'auto',
   extraPathDirs: [],
   commandOverrides: {},
 };
 
-const MODE_LABEL: Record<ToolchainMode, string> = {
-  auto: 'Auto',
-  custom: 'Custom',
-};
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
+}
+
+function isLanguage(value: string): value is ToolchainLanguage {
+  return TOOLCHAIN_LANGUAGES.some((language) => language === value);
+}
+
+interface SaveRequest {
+  next: ToolchainSettings;
+  notice?: string;
+  description?: string;
 }
 
 export function OrgToolchainPane({ orgId }: { orgId: string }) {
@@ -54,8 +55,7 @@ export function OrgToolchainPane({ orgId }: { orgId: string }) {
   const discovery = useQuery(orgToolchainQuery(orgId));
   const settingsQuery = useQuery(orgSettingsQuery(orgId));
   const [draft, setDraft] = useState<ToolchainSettings | null>(null);
-  const [extraDir, setExtraDir] = useState('');
-  const [nodeVersion, setNodeVersion] = useState('');
+  const [tab, setTab] = useState<ToolchainLanguage>('node');
 
   const saved = settingsQuery.data?.toolchain ?? DEFAULT_TOOLCHAIN;
   const current = draft ?? saved;
@@ -71,12 +71,15 @@ export function OrgToolchainPane({ orgId }: { orgId: string }) {
   }
 
   const save = useMutation({
-    mutationFn: () => patchOrgSettings(orgId, { toolchain: current }),
-    onSuccess: (next) => {
+    mutationFn: (request: SaveRequest) => patchOrgSettings(orgId, { toolchain: request.next }),
+    onSuccess: (next, request) => {
       setDraft(next.toolchain);
       queryClient.setQueryData(orgSettingsQueryKey(orgId), next);
       invalidateResults();
-      toast.add({ title: 'Toolchain settings saved' });
+      toast.add({
+        title: request.notice ?? 'Toolchain settings saved',
+        ...(request.description === undefined ? {} : { description: request.description }),
+      });
     },
     onError: (error) => {
       toast.add({ title: 'Save failed', description: errorMessage(error) });
@@ -106,37 +109,43 @@ export function OrgToolchainPane({ orgId }: { orgId: string }) {
     },
   });
 
-  const installNode = useMutation({
-    mutationFn: () => installOrgNodeVersion(orgId, nodeVersion.trim()),
-    onSuccess: (next) => {
-      queryClient.setQueryData(orgToolchainQueryKey(orgId), next);
-      setNodeVersion('');
-      toast.add({ title: 'Node version installed' });
-    },
-    onError: (error) => {
-      toast.add({ title: 'Node install failed', description: errorMessage(error) });
-    },
-  });
+  function pinRuntime(
+    language: ToolchainLanguage,
+    runtimeId: string | null,
+    notice?: string,
+  ): void {
+    const next = {
+      ...current,
+      [TOOLCHAIN_RUNTIME_SETTING_KEY[language]]: runtimeId ?? 'auto',
+    };
+    setDraft(next);
+    const copy = RUNTIME_LANGUAGE_COPY[language];
+    const runtime = discovery.data?.runtimes.find((entry) => entry.id === runtimeId);
+    save.mutate({
+      next,
+      notice:
+        notice ??
+        (runtimeId === null
+          ? `${copy.title} now follows the latest installed version`
+          : `${copy.title} ${runtime?.version ?? runtimeId} pinned`),
+      description:
+        'Applies to new terminals and language servers. Existing terminals keep their environment.',
+    });
+  }
 
-  const shells = discovery.data?.shells ?? [];
-  const nodeVersions = discovery.data?.nodeVersions ?? [];
+  const pinnedMissing = TOOLCHAIN_LANGUAGES.flatMap((language) => {
+    const pinned = current[TOOLCHAIN_RUNTIME_SETTING_KEY[language]];
+    if (discovery.data === undefined || pinned === 'auto') {
+      return [];
+    }
+    return discovery.data.activeRuntimes[language] === null ? [{ language, pinned }] : [];
+  });
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="org-toolchain-pane">
       <SettingsPageHead
         title="Toolchain"
-        description="PATH resolution for binaries on this host: shell, Node version, and extra directories."
-      />
-      {discovery.isError && (
-        <SettingsErrorBanner
-          message={discovery.error instanceof Error ? discovery.error.message : 'Discovery failed'}
-          onRetry={() => reprobe.mutate()}
-        />
-      )}
-
-      <SettingsSection
-        label="Resolution"
-        description="How binaries are resolved for agents and language servers on this host."
+        description="Language runtimes and PATH resolution for terminals and language servers on this host."
         actions={
           <Button
             type="button"
@@ -151,186 +160,86 @@ export function OrgToolchainPane({ orgId }: { orgId: string }) {
             Refresh
           </Button>
         }
-      >
-        <SettingsField
-          label="Mode"
-          description={
-            current.mode === 'custom'
-              ? 'Only discovered global bin directories and the extras below are on PATH — no login-shell probe.'
-              : 'Probe the login shell for PATH, then add discovered global bin directories.'
-          }
-          htmlFor="toolchain-mode"
-        >
-          <Select
-            value={current.mode}
-            onValueChange={(value) => patchDraft({ mode: (value ?? 'auto') as ToolchainMode })}
-          >
-            <SelectTrigger
-              id="toolchain-mode"
-              className="w-full"
-              size="sm"
-              data-testid="toolchain-mode"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="auto">{MODE_LABEL.auto}</SelectItem>
-                <SelectItem value="custom">{MODE_LABEL.custom}</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </SettingsField>
+      />
 
-        <SettingsField
-          label="Shell"
-          description="Login shell used to probe PATH and to start interactive terminals."
-          htmlFor="toolchain-shell"
-        >
-          <Select
-            value={current.shell}
-            onValueChange={(value) => patchDraft({ shell: value ?? 'auto' })}
-          >
-            <SelectTrigger
-              id="toolchain-shell"
-              className="w-full"
-              size="sm"
-              data-testid="toolchain-shell"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="auto">Auto</SelectItem>
-                {shells.map((shell) => (
-                  <SelectItem key={shell.path} value={shell.path}>
-                    {shell.kind} — {shell.path}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </SettingsField>
+      {discovery.isError && (
+        <SettingsErrorBanner
+          message={discovery.error instanceof Error ? discovery.error.message : 'Discovery failed'}
+          onRetry={() => reprobe.mutate()}
+        />
+      )}
 
-        <SettingsField
-          label="Node version"
-          description="Pinned node bin directory goes first on PATH; its npm receives global installs."
-          htmlFor="toolchain-node"
+      {pinnedMissing.map(({ language, pinned }) => (
+        <SettingsWarnBanner
+          key={language}
+          title={`${RUNTIME_LANGUAGE_COPY[language].title} ${pinned} is not installed`}
+          testId={`toolchain-pinned-missing-${language}`}
         >
-          <Select
-            value={current.node}
-            onValueChange={(value) => patchDraft({ node: value ?? 'auto' })}
-          >
-            <SelectTrigger
-              id="toolchain-node"
-              className="w-full"
-              size="sm"
-              data-testid="toolchain-node"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="auto">Auto — latest discovered</SelectItem>
-                {nodeVersions.map((version) => (
-                  <SelectItem key={version.id} value={version.id}>
-                    {version.manager} {version.version}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </SettingsField>
-
-        <SettingsField
-          label="Install Node version"
-          description="Downloads into the nvm layout (~/.nvm/versions/node) and appears in the picker. Uses official builds on macOS/Linux and musl builds in Alpine containers. Accepts 22, 22.14 or a full version."
-          htmlFor="toolchain-node-install"
-        >
-          <div className="flex items-center gap-2">
-            <Input
-              id="toolchain-node-install"
-              aria-label="Node version to install"
-              placeholder="e.g. 22"
-              className="h-7 w-40 font-mono text-xs"
-              value={nodeVersion}
-              onChange={(event) => setNodeVersion(event.target.value)}
-              data-testid="toolchain-node-install-input"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={nodeVersion.trim().length === 0 || installNode.isPending}
-              onClick={() => installNode.mutate()}
-              data-testid="toolchain-node-install"
-            >
-              {installNode.isPending ? 'Installing...' : 'Install'}
-            </Button>
-          </div>
-        </SettingsField>
-      </SettingsSection>
+          Pick another version or use Auto. Until then the login shell decides which binary wins on
+          PATH.
+        </SettingsWarnBanner>
+      ))}
 
       <SettingsSection
-        label="Extra PATH directories"
-        description="Added after the resolved PATH, tilde expansion allowed."
+        label="Languages"
+        description="Pin the runtime version used by terminals and language servers on this host. Changes apply to new terminals; running terminals keep their environment."
+        testId="toolchain-languages"
       >
-        <div className="flex flex-col gap-2 pt-1">
-          <RowList testId="toolchain-extra-dirs">
-            {current.extraPathDirs.map((dir) => (
-              <div
-                key={dir}
-                className="flex items-center justify-between rounded-md border px-3 py-1.5"
-                data-testid="toolchain-extra-dir"
-              >
-                <span className="truncate font-mono text-xs">{dir}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove ${dir}`}
-                  onClick={() =>
-                    patchDraft({
-                      extraPathDirs: current.extraPathDirs.filter((item) => item !== dir),
-                    })
-                  }
-                >
-                  <Trash2Icon />
-                </Button>
-              </div>
-            ))}
-          </RowList>
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label="Extra PATH directory"
-              placeholder="~/bin or /absolute/dir"
-              className="h-7 max-w-sm font-mono text-xs"
-              value={extraDir}
-              onChange={(event) => setExtraDir(event.target.value)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={extraDir.trim().length === 0}
-              onClick={() => {
-                patchDraft({ extraPathDirs: [...current.extraPathDirs, extraDir.trim()] });
-                setExtraDir('');
-              }}
-            >
-              <PlusIcon />
-              Add
-            </Button>
-          </div>
-        </div>
-        <SettingsSave
-          dirty={dirty}
-          pending={save.isPending}
-          onSave={() => save.mutate()}
-          onDiscard={() => setDraft(saved)}
-          testId="toolchain-save"
-        />
+        <Tabs
+          value={tab}
+          onValueChange={(value) => {
+            if (isLanguage(value)) {
+              setTab(value);
+            }
+          }}
+        >
+          <TabsList className="w-full">
+            {TOOLCHAIN_LANGUAGES.map((language) => {
+              const count = discovery.data?.runtimes.filter(
+                (runtime) => runtime.language === language,
+              ).length;
+              return (
+                <TabsTrigger key={language} value={language}>
+                  {RUNTIME_LANGUAGE_COPY[language].title}
+                  {count === undefined ? null : (
+                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                      {count}
+                    </span>
+                  )}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+          {TOOLCHAIN_LANGUAGES.map((language) => (
+            <TabsContent key={language} value={language}>
+              {discovery.data === undefined ? (
+                <RowListSkeleton rows={3} testId="toolchain-runtimes-loading" />
+              ) : (
+                <OrgRuntimePanel
+                  orgId={orgId}
+                  language={language}
+                  discovery={discovery.data}
+                  settings={current}
+                  pinPending={save.isPending}
+                  onPin={(runtimeId, notice) => pinRuntime(language, runtimeId, notice)}
+                />
+              )}
+            </TabsContent>
+          ))}
+        </Tabs>
       </SettingsSection>
+
+      <OrgToolchainShellSection
+        mode={current.mode}
+        shell={current.shell}
+        shells={discovery.data?.shells ?? []}
+        extraPathDirs={current.extraPathDirs}
+        dirty={dirty}
+        pending={save.isPending}
+        onPatch={patchDraft}
+        onSave={() => save.mutate({ next: current })}
+        onDiscard={() => setDraft(saved)}
+      />
 
       {discovery.isPending && !discovery.data ? (
         <SettingsSection label="Dependencies" description="Resolved through the effective PATH.">

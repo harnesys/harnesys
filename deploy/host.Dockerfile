@@ -27,6 +27,19 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# uv installs and manages Python runtimes for the toolchain page
+# (`uv python install`). Copy the pinned binary from the official image; this
+# stage is Debian/glibc, matching the image uv ships.
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /bin/
+
+# rustup without a default toolchain: the toolchain page installs Rust
+# toolchains on demand into /data/.rustup. Proxies land in /usr/local/bin so
+# they survive the /data volume mount; the build-time RUSTUP_HOME is throwaway.
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    CARGO_HOME=/usr/local RUSTUP_HOME=/tmp/rustup sh -s -- \
+      -y --no-modify-path --default-toolchain none --profile minimal \
+    && rm -rf /tmp/rustup
+
 # Workspace layout must be complete BEFORE bun install: bun snapshots each
 # workspace into node_modules/.bun at install time, so sources copied after
 # install are invisible to resolution (add-ons fail with "Could not resolve

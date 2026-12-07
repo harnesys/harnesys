@@ -1,14 +1,11 @@
-import type { ActorRef } from '@harnesys/contracts';
-import { GripVerticalIcon, MinusIcon, NetworkIcon, PlusIcon, RotateCcwIcon } from 'lucide-react';
+import { GripVerticalIcon, MinusIcon, PlusIcon, RotateCcwIcon } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { ActorAvatar } from '@/entities/actor';
 import type { Department } from '@/entities/department';
-import { departmentKindLabel, departmentMemberCount } from '@/entities/department';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { SettingsEmpty } from '@/shared/ui/settings-kit';
 import { SettingsSearch } from '@/shared/ui/settings-page';
 import { childrenByParent, descendantIds } from '../model/structure';
+import { UnitNode } from './unit-node';
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 1.3;
@@ -271,128 +268,5 @@ function ChartBranch({
         </div>
       ) : null}
     </div>
-  );
-}
-
-function UnitNode({
-  department,
-  departments,
-  childCount,
-  selected,
-  canManage,
-  dragged,
-  dropBlocked,
-  dimmed,
-  onSelect,
-  onMove,
-  onDragStart,
-  onDragEnd,
-}: {
-  department: Department;
-  departments: readonly Department[];
-  childCount: number;
-  selected: boolean;
-  canManage: boolean;
-  dragged: boolean;
-  dropBlocked: boolean;
-  dimmed: boolean;
-  onSelect: (departmentId: string) => void;
-  onMove: (departmentId: string, parentId: string | null) => void;
-  onDragStart: (departmentId: string) => void;
-  onDragEnd: () => void;
-}) {
-  const [dropTarget, setDropTarget] = useState(false);
-  const lead: ActorRef | null = department.lead;
-  return (
-    <button
-      type="button"
-      draggable={canManage}
-      data-testid={`structure-unit-${department.id}`}
-      className={cn(
-        'flex w-60 flex-col gap-2.5 rounded-xl border bg-card p-3 text-left shadow-xs transition-all hover:border-foreground/25 hover:shadow-sm',
-        selected && 'border-primary ring-2 ring-primary/20',
-        dropTarget && 'border-primary bg-primary/5 ring-2 ring-primary/20',
-        dragged && 'opacity-50',
-        dimmed && 'opacity-35',
-      )}
-      onClick={() => onSelect(department.id)}
-      onDragStart={(event) => {
-        if (!canManage) {
-          event.preventDefault();
-          return;
-        }
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', department.id);
-        onDragStart(department.id);
-      }}
-      onDragEnd={onDragEnd}
-      onDragOver={(event) => {
-        if (!canManage || dragged || dropBlocked) {
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        event.dataTransfer.dropEffect = 'move';
-        setDropTarget(true);
-      }}
-      onDragLeave={() => setDropTarget(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setDropTarget(false);
-        if (dropBlocked || dragged) {
-          onDragEnd();
-          return;
-        }
-        const sourceId = event.dataTransfer.getData('text/plain');
-        const source = departments.find((item) => item.id === sourceId);
-        if (source && source.id !== department.id) {
-          onMove(source.id, department.id);
-        }
-        onDragEnd();
-      }}
-    >
-      <div className="flex min-w-0 items-start gap-2.5">
-        {lead ? (
-          <ActorAvatar actor={lead} size="md" />
-        ) : (
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-status-warn/30 bg-status-warn/10 text-status-warn">
-            <NetworkIcon className="size-3.5" />
-          </span>
-        )}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate font-medium text-sm">{department.name}</span>
-          <span className="text-[11px] text-muted-foreground uppercase tracking-wide">
-            {departmentKindLabel(department.kind)}
-          </span>
-        </div>
-      </div>
-      <div
-        className={cn(
-          'flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs',
-          lead ? 'bg-muted/40 text-muted-foreground' : 'bg-status-warn/10 text-status-warn',
-        )}
-      >
-        {lead ? (
-          <>
-            <span className="shrink-0">Lead</span>
-            <span className="truncate font-medium text-foreground">{lead.displayName}</span>
-          </>
-        ) : (
-          <span>No lead assigned</span>
-        )}
-      </div>
-      <div className="flex min-w-0 items-center gap-3 text-[11px] text-muted-foreground">
-        <span>
-          {departmentMemberCount(department)} member
-          {departmentMemberCount(department) === 1 ? '' : 's'}
-        </span>
-        {childCount > 0 ? (
-          <span>
-            {childCount} unit{childCount === 1 ? '' : 's'}
-          </span>
-        ) : null}
-      </div>
-    </button>
   );
 }

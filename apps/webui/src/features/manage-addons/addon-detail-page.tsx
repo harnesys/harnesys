@@ -13,7 +13,7 @@ import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { AddonLogPanel } from './addon-log-panel';
 import { AddonMark } from './addon-mark';
-import { AddonControls } from './detail-actions';
+import { AddonControls, AddonStateHint } from './detail-actions';
 import { KnowledgeSourcesSection } from './knowledge-sources-section';
 import {
   ADDON_TRUST_LABEL,
@@ -84,12 +84,20 @@ export function AddonDetailPane({ orgId, addonId }: { orgId: string; addonId: st
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="addon-detail-page">
-      <SettingsPageHead
-        title={value.title}
-        description={value.description}
-        actions={<AddonControls orgId={orgId} detail={value} onRemoved={goBack} />}
-      />
-      <AddonMeta detail={value} trust={trust} />
+      <div className="flex flex-col gap-4" data-testid="addon-detail-hero">
+        <div className="flex min-w-0 items-start gap-4">
+          <AddonMark size="lg" icon={value.icon} color={value.color} />
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <SettingsPageHead
+              title={value.title}
+              description={value.description}
+              actions={<AddonControls orgId={orgId} detail={value} onRemoved={goBack} />}
+            />
+            <AddonIdentity detail={value} trust={trust} />
+          </div>
+        </div>
+        <AddonFacts detail={value} />
+      </div>
       {banners.length > 0 ? (
         <div className="flex flex-col gap-3">
           {banners.map((banner) => (
@@ -141,11 +149,10 @@ function MetaItem({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function AddonMeta({ detail, trust }: { detail: OrgAddonDetail; trust: AddonTrust | null }) {
+function AddonIdentity({ detail, trust }: { detail: OrgAddonDetail; trust: AddonTrust | null }) {
   return (
-    <div className="flex flex-col gap-3" data-testid="addon-detail-hero">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <AddonMark size="sm" icon={detail.icon} color={detail.color} />
         <span className="truncate font-mono text-[11px] text-muted-foreground">
           {detail.addonId}
         </span>
@@ -155,6 +162,7 @@ function AddonMeta({ detail, trust }: { detail: OrgAddonDetail; trust: AddonTrus
         {trust ? <Badge variant="outline">{ADDON_TRUST_LABEL[trust]}</Badge> : null}
         {detail.enabled ? <HealthValue health={detail.health} /> : null}
       </div>
+      <AddonStateHint detail={detail} />
       {detail.lastError ? (
         <p
           className="wrap-anywhere rounded-md bg-destructive/5 px-3 py-2 font-mono text-[11px] text-destructive"
@@ -163,42 +171,47 @@ function AddonMeta({ detail, trust }: { detail: OrgAddonDetail; trust: AddonTrus
           {detail.lastError}
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-x-10 gap-y-3 border-t pt-4">
+    </div>
+  );
+}
+
+function AddonFacts({ detail }: { detail: OrgAddonDetail }) {
+  return (
+    <div className="flex flex-wrap gap-x-10 gap-y-3 border-t pt-4">
+      <MetaItem
+        label="Version"
+        value={
+          <span className="flex items-center gap-2">
+            <span className="font-mono">{detail.version}</span>
+            {detail.updateAvailable ? (
+              <RowChip tone="warn">update {detail.updateAvailable}</RowChip>
+            ) : null}
+          </span>
+        }
+      />
+      <MetaItem
+        label="Runtime profile"
+        value={runtimeProfileLabel(detail.manifest.runtimeProfile)}
+      />
+      <MetaItem label="Activation" value={activationLabel(detail.manifest.activation)} />
+      {detail.manifest.license ? (
+        <MetaItem label="License" value={detail.manifest.license} />
+      ) : null}
+      {detail.manifest.homepage ? (
         <MetaItem
-          label="Version"
+          label="Homepage"
           value={
-            <span className="flex items-center gap-2">
-              <span className="font-mono">{detail.version}</span>
-              {detail.updateAvailable ? (
-                <RowChip tone="warn">update {detail.updateAvailable}</RowChip>
-              ) : null}
-            </span>
+            <a
+              className="inline-block max-w-64 truncate align-bottom text-primary underline-offset-4 hover:underline"
+              href={detail.manifest.homepage}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {detail.manifest.homepage}
+            </a>
           }
         />
-        <MetaItem
-          label="Runtime profile"
-          value={runtimeProfileLabel(detail.manifest.runtimeProfile)}
-        />
-        <MetaItem label="Activation" value={activationLabel(detail.manifest.activation)} />
-        {detail.manifest.license ? (
-          <MetaItem label="License" value={detail.manifest.license} />
-        ) : null}
-        {detail.manifest.homepage ? (
-          <MetaItem
-            label="Homepage"
-            value={
-              <a
-                className="inline-block max-w-64 truncate align-bottom text-primary underline-offset-4 hover:underline"
-                href={detail.manifest.homepage}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {detail.manifest.homepage}
-              </a>
-            }
-          />
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
 }

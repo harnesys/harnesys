@@ -157,117 +157,106 @@ export function AddonControls({
   };
 
   return (
-    <div
-      className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t pt-4"
-      data-testid="addon-controls"
-    >
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="font-medium text-sm">
-          {detail.enabled ? 'Stop add-on' : 'Start add-on'}
-        </span>
-        <span className="text-muted-foreground text-xs leading-4">{stateHint(detail)}</span>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {updateVersion ? (
-          <Button
-            type="button"
-            size="sm"
-            variant={needsApproval ? 'default' : 'outline'}
-            disabled={pending}
-            onClick={update}
-            data-testid="addon-update"
-          >
-            Update to {updateVersion}
-          </Button>
-        ) : null}
-        <Switch
-          checked={detail.enabled}
-          disabled={pending || !canStart}
-          onCheckedChange={(next) => {
-            if (next === true) {
-              setDialog('enable');
-              return;
+    <div className="flex shrink-0 items-center gap-2" data-testid="addon-controls">
+      {updateVersion ? (
+        <Button
+          type="button"
+          size="sm"
+          variant={needsApproval ? 'default' : 'outline'}
+          disabled={pending}
+          onClick={update}
+          data-testid="addon-update"
+        >
+          Update to {updateVersion}
+        </Button>
+      ) : null}
+      <Switch
+        checked={detail.enabled}
+        disabled={pending || !canStart}
+        onCheckedChange={(next) => {
+          if (next === true) {
+            setDialog('enable');
+            return;
+          }
+          void run(() => disableOrgAddon(orgId, detail.addonId));
+        }}
+        aria-label={detail.enabled ? `Stop ${detail.title}` : `Start ${detail.title}`}
+        data-testid="addon-toggle"
+      />
+      {hasMenuItems ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                disabled={pending}
+                aria-label="Add-on actions"
+                data-testid="addon-menu"
+              >
+                <EllipsisIcon />
+              </Button>
             }
-            void run(() => disableOrgAddon(orgId, detail.addonId));
-          }}
-          aria-label={detail.enabled ? `Stop ${detail.title}` : `Start ${detail.title}`}
-          data-testid="addon-toggle"
-        />
-        {hasMenuItems ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  disabled={pending}
-                  aria-label="Add-on actions"
-                  data-testid="addon-menu"
-                >
-                  <EllipsisIcon />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="min-w-52">
-              {detail.enabled ? (
-                <DropdownMenuItem
-                  onClick={() => void run(() => restartOrgAddon(orgId, detail.addonId))}
-                  data-testid="addon-restart"
-                >
-                  <RefreshCwIcon />
-                  Restart
-                </DropdownMenuItem>
-              ) : null}
-              {detail.enabled && detail.health === 'quarantined' ? (
-                <DropdownMenuItem
-                  onClick={() => void run(() => resetOrgAddonQuarantine(orgId, detail.addonId))}
-                  data-testid="addon-quarantine-reset"
-                >
-                  <TriangleAlertIcon />
-                  Reset quarantine
-                </DropdownMenuItem>
-              ) : null}
-              {candidates.length > 0 ? (
-                <>
-                  <DropdownMenuSeparator />
-                  {candidates.map((version) => (
-                    <DropdownMenuItem
-                      key={version}
-                      onClick={() => rollback(version)}
-                      data-testid={`addon-rollback-${version}`}
-                    >
-                      <Undo2Icon />
-                      Roll back to {version}
-                    </DropdownMenuItem>
-                  ))}
-                </>
-              ) : null}
-              {detail.installed ? (
-                <>
-                  <DropdownMenuSeparator />
+          />
+          <DropdownMenuContent align="end" className="min-w-52">
+            {detail.enabled ? (
+              <DropdownMenuItem
+                onClick={() => void run(() => restartOrgAddon(orgId, detail.addonId))}
+                data-testid="addon-restart"
+              >
+                <RefreshCwIcon />
+                Restart
+              </DropdownMenuItem>
+            ) : null}
+            {detail.enabled && detail.health === 'quarantined' ? (
+              <DropdownMenuItem
+                onClick={() => void run(() => resetOrgAddonQuarantine(orgId, detail.addonId))}
+                data-testid="addon-quarantine-reset"
+              >
+                <TriangleAlertIcon />
+                Reset quarantine
+              </DropdownMenuItem>
+            ) : null}
+            {candidates.length > 0 ? (
+              <>
+                <DropdownMenuSeparator />
+                {candidates.map((version) => (
                   <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => void remove('keep')}
-                    data-testid="addon-remove-keep"
+                    key={version}
+                    onClick={() => rollback(version)}
+                    data-testid={`addon-rollback-${version}`}
                   >
-                    <Trash2Icon />
-                    Remove, keep data
+                    <Undo2Icon />
+                    Roll back to {version}
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => void remove('purge')}
-                    data-testid="addon-remove-purge"
-                  >
-                    <Trash2Icon />
-                    Remove, erase data
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
-      </div>
+                ))}
+              </>
+            ) : null}
+            {detail.installed ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => void remove('keep')}
+                  data-testid="addon-remove-keep"
+                >
+                  <Trash2Icon />
+                  Remove, keep data
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => void remove('purge')}
+                  data-testid="addon-remove-purge"
+                >
+                  <Trash2Icon />
+                  Remove, erase data
+                </DropdownMenuItem>
+              </>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       <ConsentDialog
         key={`enable-${detail.addonId}:${detail.version}`}
         open={dialog === 'enable'}
@@ -293,4 +282,8 @@ export function AddonControls({
       />
     </div>
   );
+}
+
+export function AddonStateHint({ detail }: { detail: OrgAddonDetail }) {
+  return <p className="text-muted-foreground text-xs leading-4">{stateHint(detail)}</p>;
 }
