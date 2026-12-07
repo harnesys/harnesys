@@ -22,7 +22,9 @@ import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { SIDEBAR_SELECTED_ROW, SidebarSelectedBar } from '@/shared/ui/sidebar-row';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { IssueThreadsSection } from './issue-threads-section';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
@@ -161,12 +163,13 @@ function IssueBoardRow({
     <div
       className={cn(
         'group/board relative flex items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
-        selected && 'bg-sidebar-accent/70 text-sidebar-accent-foreground',
+        selected && `${SIDEBAR_SELECTED_ROW} text-sidebar-accent-foreground`,
       )}
       data-testid={`issue-board-${boardId}`}
       data-selected={selected ? 'true' : 'false'}
       data-active-issue={active ? 'true' : 'false'}
     >
+      {selected ? <SidebarSelectedBar /> : null}
       <button
         type="button"
         className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"
@@ -187,11 +190,14 @@ function IssueBoardRow({
           <BoardIcon className="size-4" />
           {active ? (
             <span
-              title="Issues running"
-              className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-orange-500 ring-2 ring-sidebar"
+              className="absolute -top-0.5 -right-0.5 flex"
               data-testid={`issue-board-active-${boardId}`}
             >
-              <span className="sr-only">Issues running</span>
+              <StatusDot
+                tone="live"
+                label="Issue threads running"
+                className="size-2 ring-2 ring-sidebar"
+              />
             </span>
           ) : null}
         </span>

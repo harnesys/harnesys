@@ -41,6 +41,7 @@ import { AllSectionToolbar } from './all-section-toolbar';
 import { ConversationRow } from './conversations-row';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { SidebarEmpty } from './sidebar-empty';
+import { UnreadDot } from './unread-dot';
 
 interface AllSectionProps {
   activeThreadId: string | null;
@@ -233,6 +234,7 @@ function AllKindSection({
   activityOf: (thread: Thread) => RowActivity | null;
 }) {
   const Icon = ALL_KIND_ICONS[group.kind];
+  const hasUnread = group.threads.some((thread) => thread.unread && thread.mutedAt == null);
   let content: ReactNode;
   if (collapsed) {
     content = null;
@@ -285,7 +287,8 @@ function AllKindSection({
           <span className="min-w-0 truncate font-semibold text-[11px]">
             {ALL_KIND_LABELS[group.kind]}
           </span>
-          <span className="font-mono text-[10px] text-muted-foreground/50">
+          {hasUnread && collapsed ? <UnreadDot /> : null}
+          <span className="font-mono text-[10px] text-muted-foreground/70">
             {group.threads.length}
           </span>
         </button>

@@ -1,12 +1,14 @@
 import { GitBranchIcon, PinIcon } from 'lucide-react';
 import type { DragEvent, ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
+import { SIDEBAR_SELECTED_ROW, SidebarSelectedBar } from '@/shared/ui/sidebar-row';
+import { UnreadDot } from './unread-dot';
 
 export interface ThreadCardRowProps {
   leading: ReactNode;
   title: string;
   meta: ReactNode;
-  strong?: boolean;
+  unread?: boolean;
   pinned?: boolean;
   branched?: boolean;
   tags?: ReactNode;
@@ -24,7 +26,7 @@ export function ThreadCardRow({
   leading,
   title,
   meta,
-  strong = false,
+  unread = false,
   pinned = false,
   branched = false,
   tags = null,
@@ -47,9 +49,10 @@ export function ThreadCardRow({
       onClick={onClick}
       className={cn(
         'group/thread-card relative flex w-full min-w-0 items-start gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent/70',
-        selected && 'bg-sidebar-accent/70',
+        selected && SIDEBAR_SELECTED_ROW,
       )}
     >
+      {selected ? <SidebarSelectedBar /> : null}
       {leading}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1">
@@ -62,11 +65,12 @@ export function ThreadCardRow({
           <span
             className={cn(
               'min-w-0 truncate text-sm leading-4',
-              strong ? 'font-medium text-sidebar-foreground' : 'text-sidebar-foreground/80',
+              unread ? 'font-medium text-sidebar-foreground' : 'text-sidebar-foreground/80',
             )}
           >
             {title}
           </span>
+          {unread ? <UnreadDot /> : null}
           {tags}
         </span>
         <span className="mt-0.5 flex items-baseline justify-between gap-2">

@@ -140,7 +140,7 @@ function inboxCountBadge(errors: number, waiting: number): ReactNode {
       <Badge
         key="waiting"
         variant="secondary"
-        className="h-4 bg-[var(--color-live)]/15 px-1.5 font-normal text-[10px] text-[var(--color-live)] tabular-nums leading-none"
+        className="h-4 bg-status-warn/15 px-1.5 font-normal text-[10px] text-status-warn tabular-nums leading-none"
       >
         {waiting}
       </Badge>,

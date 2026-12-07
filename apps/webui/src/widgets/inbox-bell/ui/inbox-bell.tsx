@@ -27,7 +27,12 @@ export function InboxBell({ className }: { className?: string }) {
       <BellIcon />
       {count > 0 ? (
         <span
-          className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-destructive px-0.5 font-medium text-[9px] text-white"
+          className={cn(
+            'absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 font-medium text-[9px]',
+            erroredThreads.length > 0
+              ? 'bg-destructive text-white'
+              : 'bg-sidebar-foreground text-sidebar',
+          )}
           data-testid="inbox-bell-count"
         >
           {count > 9 ? '9+' : count}

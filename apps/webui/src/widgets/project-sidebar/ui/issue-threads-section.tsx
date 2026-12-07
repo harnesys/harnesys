@@ -19,6 +19,7 @@ import { type ConversationDepartment, ConversationRow } from './conversations-ro
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
+import { UnreadDot } from './unread-dot';
 
 interface IssueThreadsSectionProps {
   boards: readonly IssueBoardRecord[];
@@ -87,6 +88,7 @@ export function IssueThreadsSection({
     isActive,
   });
   const { boardId, total, visible, finishedShown, hiddenFinished } = view;
+  const hasUnread = visible.some((thread) => thread.unread && thread.mutedAt == null);
   const departmentById = new Map(departments.map((department) => [department.id, department]));
   const departmentsOf = (thread: Thread): ConversationDepartment[] =>
     threadDepartments(thread, actorDepartments)
@@ -165,6 +167,7 @@ export function IssueThreadsSection({
             )}
           />
           <span className="truncate font-semibold text-[11px]">Issue threads</span>
+          {hasUnread && !expanded ? <UnreadDot /> : null}
           {visible.length > 0 ? (
             <span className="font-mono text-[10px] text-muted-foreground/70">{visible.length}</span>
           ) : null}

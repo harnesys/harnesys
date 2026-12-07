@@ -91,20 +91,10 @@ export function ConversationRow({
     <ThreadCardRow
       testId={`conversation-${thread.id}`}
       selected={selected}
-      strong={unread || selected}
+      unread={unread}
       leading={
-        <span className="relative inline-flex shrink-0">
-          <span className={cn('inline-flex', dimmedAvatar && 'opacity-60')}>
-            <ConversationLeading thread={thread} member={member} title={title} />
-          </span>
-          {unread ? (
-            <span
-              title="Unread messages"
-              className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-live ring-2 ring-sidebar"
-            >
-              <span className="sr-only">Unread messages</span>
-            </span>
-          ) : null}
+        <span className={cn('inline-flex shrink-0', dimmedAvatar && 'opacity-60')}>
+          <ConversationLeading thread={thread} member={member} title={title} />
         </span>
       }
       title={title}

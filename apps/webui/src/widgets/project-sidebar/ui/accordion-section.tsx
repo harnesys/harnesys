@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { ScrollArea } from '@/shared/ui/scroll-area';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { useAccordionStore } from '../model/accordion.store';
 import type { SectionSignal } from '../model/section-signals';
 import { SectionSignalBadge } from './section-signal';
@@ -41,7 +42,8 @@ export function AccordionSection({
   const signalBadge = signal ? <SectionSignalBadge signal={signal} /> : null;
   const indicator = badge ?? signalBadge;
   const hasIndicator = Boolean(indicator);
-  const hasTrailing = hasIndicator || Boolean(actions);
+  const hasLive = Boolean(signal?.live);
+  const hasTrailing = hasIndicator || hasLive || Boolean(actions);
   return (
     <div className="group/section contents">
       <div
@@ -71,12 +73,13 @@ export function AccordionSection({
         {hasTrailing ? (
           <span
             className={cn(
-              'relative ml-auto flex h-7 shrink-0 items-center justify-end',
+              'relative ml-auto flex h-7 shrink-0 items-center justify-end gap-1',
               actions &&
                 hasIndicator &&
                 'group-hover/head:[&>[data-section-indicator]]:opacity-0 has-data-open:[&>[data-section-indicator]]:opacity-0',
             )}
           >
+            {signal?.live ? <StatusDot tone="live" label="Working now" /> : null}
             {indicator ? <span data-section-indicator="">{indicator}</span> : null}
             {actions ? (
               <span

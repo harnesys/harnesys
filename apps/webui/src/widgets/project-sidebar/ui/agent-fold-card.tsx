@@ -25,19 +25,10 @@ export function AgentFoldCard({
     <div>
       <ThreadCardRow
         leading={
-          <span className="relative inline-flex shrink-0">
-            <AgentRecordAvatar agent={agent} className="size-7 shrink-0 rounded-lg text-[11px]" />
-            {unread ? (
-              <span
-                title="Unread messages"
-                className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-live ring-2 ring-sidebar"
-              >
-                <span className="sr-only">Unread messages</span>
-              </span>
-            ) : null}
-          </span>
+          <AgentRecordAvatar agent={agent} className="size-7 shrink-0 rounded-lg text-[11px]" />
         }
         title={agent.name}
+        unread={unread && !expanded}
         meta={<FoldStatsMeta stats={stats} />}
         tags={
           unitName ? (

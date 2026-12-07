@@ -4,6 +4,7 @@ import type { TerminalSessionRecord } from '@/shared/api/terminals';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { Button } from '@/shared/ui/button';
 import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
+import { StatusDot } from '@/shared/ui/status-dot';
 
 function TerminalTitleInput({
   initialValue,
@@ -80,13 +81,7 @@ export function TerminalRow({
       testId={`terminal-${session.id}`}
       selected={selected}
       leading={<SquareTerminalIcon className="text-muted-foreground" />}
-      trailing={
-        session.exited ? null : (
-          <span className="relative inline-flex size-1.5 shrink-0 animate-pulse rounded-full bg-live">
-            <span className="sr-only">active</span>
-          </span>
-        )
-      }
+      trailing={session.exited ? null : <StatusDot tone="live" label="Running" />}
       actions={
         <>
           <Button

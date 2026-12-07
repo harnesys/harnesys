@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useProjects } from '@/entities/project';
 import { useSessionStore } from '@/entities/session';
-import { type Thread, useThreadStore } from '@/entities/thread';
+import { type Thread, useThreadStore, viewerMutedIn } from '@/entities/thread';
 import {
   useAutomationsInProjects,
   useErroredThreads,
@@ -49,7 +49,7 @@ export function useSectionSignals(): SectionSignals {
 
   const attentionIds = new Set<string>();
   for (const thread of threads) {
-    if (thread.unread) {
+    if (thread.unread && !viewerMutedIn(thread)) {
       attentionIds.add(thread.id);
     }
   }

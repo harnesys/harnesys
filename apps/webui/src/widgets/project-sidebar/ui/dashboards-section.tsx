@@ -13,6 +13,7 @@ import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { SIDEBAR_SELECTED_ROW, SidebarSelectedBar } from '@/shared/ui/sidebar-row';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
@@ -160,11 +161,12 @@ function DashboardRow({
     <div
       className={cn(
         'group/dashboard relative flex items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
-        selected && 'bg-sidebar-accent/70 text-sidebar-accent-foreground',
+        selected && `${SIDEBAR_SELECTED_ROW} text-sidebar-accent-foreground`,
       )}
       data-testid={`dashboard-${dashboardId}`}
       data-selected={selected ? 'true' : 'false'}
     >
+      {selected ? <SidebarSelectedBar /> : null}
       <button
         type="button"
         className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"
