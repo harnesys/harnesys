@@ -153,10 +153,10 @@ export function IssueThreadsSection({
   }
   return (
     <div className="mt-1 flex flex-col gap-0.5" data-testid="issue-threads-section">
-      <div className="flex items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60">
+      <div className="flex items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left"
           aria-expanded={expanded}
           data-testid="issue-threads-toggle"
           onClick={toggleExpanded}
