@@ -11,6 +11,8 @@ import {
   type ApprovalRecord,
   type ApprovalRequestInput,
   type ApprovalResumeCursor,
+  isRunScopedApprovalKind,
+  RUN_SCOPED_APPROVAL_KINDS,
 } from '../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -67,14 +69,17 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
           .where('id', '=', existing.id)
           .execute();
       }
-      await executor
-        .updateTable('approvals')
-        .set({ status: 'superseded' })
-        .where('org_id', '=', orgId)
-        .where('run_id', '=', input.runId)
-        .where('status', '=', 'pending')
-        .where('interrupt_id', '<>', input.interruptId)
-        .execute();
+      if (isRunScopedApprovalKind(input.kind)) {
+        await executor
+          .updateTable('approvals')
+          .set({ status: 'superseded' })
+          .where('org_id', '=', orgId)
+          .where('run_id', '=', input.runId)
+          .where('status', '=', 'pending')
+          .where('interrupt_id', '<>', input.interruptId)
+          .where('kind', 'in', [...RUN_SCOPED_APPROVAL_KINDS])
+          .execute();
+      }
       const id = randomUUID();
       await executor
         .insertInto('approvals')
@@ -205,6 +210,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
         .where('org_id', '=', orgId)
         .where('run_id', '=', runId)
         .where('status', '=', 'pending')
+        .where('kind', 'in', [...RUN_SCOPED_APPROVAL_KINDS])
         .returningAll()
         .execute();
       return rows.map(rowToRecord);

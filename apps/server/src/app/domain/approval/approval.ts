@@ -12,6 +12,18 @@ import type { AgentChangeDiff, CapabilityDelta } from 'harnesys';
 export const APPROVAL_LIST_DEFAULT_LIMIT = 50;
 export const APPROVAL_LIST_MAX_LIMIT = 500;
 
+export const RUN_SCOPED_APPROVAL_KINDS: ReadonlySet<ApprovalKind> = new Set([
+  'tool',
+  'spend',
+  'memory',
+  'question',
+  'file_access',
+]);
+
+export function isRunScopedApprovalKind(kind: ApprovalKind): boolean {
+  return RUN_SCOPED_APPROVAL_KINDS.has(kind);
+}
+
 export interface ActingActor {
   kind: ActorKind;
   refId: string;

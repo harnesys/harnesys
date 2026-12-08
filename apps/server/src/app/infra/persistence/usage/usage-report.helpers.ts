@@ -35,7 +35,7 @@ export function keyExpressionOf(
   }
   if (session.dialect === 'postgres') {
     const timezone = normalizeTimeZone(range.timezone);
-    const local = sql`(usage.ts::timestamptz AT TIME ZONE ${timezone})`;
+    const local = sql`(usage.ts::timestamptz AT TIME ZONE ${sql.lit(timezone)})`;
     return sql<string>`to_char(${local}, ${sql.lit(postgresFormatOf(groupBy))})`;
   }
   const segments = offsetSegments(range);
