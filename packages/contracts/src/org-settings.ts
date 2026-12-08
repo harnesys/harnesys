@@ -104,27 +104,26 @@ export type OnboardingSettings = z.infer<typeof OnboardingSettingsSchema>;
 
 export const DEFAULT_ONBOARDING_SETTINGS: OnboardingSettings = OnboardingSettingsSchema.parse({});
 
-export const OrgSettingsSchema = z.object({
+export const BrowserSettingsSchema = z.object({
+  defaultEngine: BrowserDefaultEngineSchema.default('auto'),
+});
+export type BrowserSettings = z.infer<typeof BrowserSettingsSchema>;
+
+export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = BrowserSettingsSchema.parse({});
+
+export const GeneralSettingsSchema = z.object({
   /** Model id used only to seed graph nodes when creating agents; never read at runtime. */
   defaultModelId: z.string().default(''),
   skillsSourceAutoLoad: z.boolean().default(true),
   timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }).default('UTC'),
-  browser: z
-    .object({
-      defaultEngine: BrowserDefaultEngineSchema.default('auto'),
-    })
-    .default({ defaultEngine: 'auto' }),
+});
+export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
+
+export const OrgSettingsSchema = z.object({
+  ...GeneralSettingsSchema.shape,
+  browser: BrowserSettingsSchema.default(DEFAULT_BROWSER_SETTINGS),
   webSearch: WebSearchSettingsSchema.default(DEFAULT_WEB_SEARCH_SETTINGS),
-  toolchain: ToolchainSettingsSchema.default({
-    mode: 'auto',
-    shell: 'auto',
-    node: 'auto',
-    python: 'auto',
-    rust: 'auto',
-    go: 'auto',
-    extraPathDirs: [],
-    commandOverrides: {},
-  }),
+  toolchain: ToolchainSettingsSchema.default(ToolchainSettingsSchema.parse({})),
   delivery: DeliverySettingsSchema.default(DELIVERY_DEFAULTS),
   vcs: VcsSettingsSchema.default(DEFAULT_VCS_SETTINGS),
   onboarding: OnboardingSettingsSchema.default(DEFAULT_ONBOARDING_SETTINGS),
@@ -133,3 +132,51 @@ export type OrgSettings = z.infer<typeof OrgSettingsSchema>;
 
 export const OrgSettingsPatchSchema = OrgSettingsSchema.partial();
 export type OrgSettingsPatch = z.infer<typeof OrgSettingsPatchSchema>;
+
+export interface OrgSettingsCategories {
+  general: GeneralSettings;
+  browser: BrowserSettings;
+  webSearch: WebSearchSettings;
+  toolchain: ToolchainSettings;
+  delivery: DeliverySettings;
+  vcs: VcsSettings;
+  onboarding: OnboardingSettings;
+}
+
+export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
+  return {
+    general: {
+      defaultModelId: settings.defaultModelId,
+      skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
+      timezone: settings.timezone,
+    },
+    browser: settings.browser,
+    webSearch: settings.webSearch,
+    toolchain: settings.toolchain,
+    delivery: settings.delivery,
+    vcs: settings.vcs,
+    onboarding: settings.onboarding,
+  };
+}
+
+export function mergeOrgSettings(categories: OrgSettingsCategories): OrgSettings {
+  return OrgSettingsSchema.parse({
+    ...categories.general,
+    browser: categories.browser,
+    webSearch: categories.webSearch,
+    toolchain: categories.toolchain,
+    delivery: categories.delivery,
+    vcs: categories.vcs,
+    onboarding: categories.onboarding,
+  });
+}
+
+export const OrgSettingsCategoriesSchema = z.object({
+  general: GeneralSettingsSchema,
+  browser: BrowserSettingsSchema,
+  webSearch: WebSearchSettingsSchema,
+  toolchain: ToolchainSettingsSchema,
+  delivery: DeliverySettingsSchema,
+  vcs: VcsSettingsSchema,
+  onboarding: OnboardingSettingsSchema,
+});
