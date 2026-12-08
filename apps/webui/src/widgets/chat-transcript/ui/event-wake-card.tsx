@@ -109,7 +109,7 @@ function EventContent({ view, threadId }: { view: ThreadEventView; threadId?: st
   const rawPayload = view.kind === 'trigger' && view.fields.length > 0 && isJsonLikeBody(view.body);
   return (
     <div className="flex flex-col gap-2">
-      {view.title ? <EventTitle kind={view.kind} title={view.title} /> : null}
+      {view.title ? <EventTitle title={view.title} /> : null}
       <EventFacts view={view} />
       {view.body ? <EventBody view={view} threadId={threadId} raw={rawPayload} /> : null}
       {view.notes.map((note, index) => (
@@ -138,17 +138,8 @@ function EventBody({
   );
 }
 
-function EventTitle({ kind, title }: { kind: ThreadEventKind; title: string }) {
-  return (
-    <p
-      className={cn(
-        'break-words font-medium text-sm leading-snug',
-        kind === 'trigger' && 'font-mono text-[13px]',
-      )}
-    >
-      {title}
-    </p>
-  );
+function EventTitle({ title }: { title: string }) {
+  return <p className="break-words font-medium text-sm leading-snug">{title}</p>;
 }
 
 function EventNote({
