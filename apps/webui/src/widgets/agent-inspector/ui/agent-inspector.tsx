@@ -1,3 +1,10 @@
+import {
+  ArrowLeftRightIcon,
+  BrainIcon,
+  FolderIcon,
+  type LucideIcon,
+  ScanSearchIcon,
+} from 'lucide-react';
 import { useSessionStore } from '@/entities/session';
 import {
   type InspectorTab,
@@ -9,17 +16,18 @@ import {
 } from '@/features/desk';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import { FilesPane } from './files-pane';
 import { InspectorPane } from './inspector-pane';
 import { InspectorSummary } from './inspector-summary';
 import { MemoryPane } from './memory-pane';
 import { RawRequestsPane } from './raw-requests-pane';
 
-const TABS: ReadonlyArray<{ value: InspectorTab; label: string }> = [
-  { value: 'inspector', label: 'Inspector' },
-  { value: 'files', label: 'Files' },
-  { value: 'memory', label: 'Memory' },
-  { value: 'requests', label: 'Requests' },
+const TABS: ReadonlyArray<{ value: InspectorTab; label: string; icon: LucideIcon }> = [
+  { value: 'inspector', label: 'Inspector', icon: ScanSearchIcon },
+  { value: 'files', label: 'Files', icon: FolderIcon },
+  { value: 'memory', label: 'Memory', icon: BrainIcon },
+  { value: 'requests', label: 'Requests', icon: ArrowLeftRightIcon },
 ];
 
 export function AgentInspector({ width }: { width: number }) {
@@ -41,7 +49,7 @@ export function AgentInspector({ width }: { width: number }) {
       data-testid="agent-inspector"
     >
       <header className="shrink-0">
-        <div className="px-2.5 pt-3 pb-3">
+        <div className="px-2.5 pt-3 pb-4">
           <InspectorSummary
             agent={agent}
             thread={thread}
@@ -63,14 +71,21 @@ export function AgentInspector({ width }: { width: number }) {
           >
             <TabsList aria-label="Inspector tabs" className="h-7 w-full">
               {TABS.map((tab) => (
-                <TabsTrigger
-                  key={tab.value}
-                  value={tab.value}
-                  className="min-w-0 flex-1 px-1 text-[11px]"
-                  data-testid={`inspector-tab-${tab.value}`}
-                >
-                  {tab.label}
-                </TabsTrigger>
+                <Tooltip key={tab.value}>
+                  <TooltipTrigger
+                    render={
+                      <TabsTrigger
+                        value={tab.value}
+                        aria-label={tab.label}
+                        className="min-w-0 flex-1 px-1"
+                        data-testid={`inspector-tab-${tab.value}`}
+                      />
+                    }
+                  >
+                    <tab.icon className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{tab.label}</TooltipContent>
+                </Tooltip>
               ))}
             </TabsList>
           </Tabs>
