@@ -16,6 +16,8 @@ import { cn } from '@/shared/lib/utils';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/shared/ui/hover-card';
 
 const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ID_LABEL = /(?:^|\.)id$|Id$/;
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 const HIDDEN_FIELD_LABELS: Partial<Record<ThreadEventKind, readonly string[]>> = {
   trigger: ['orgId', 'at'],
 };
@@ -65,12 +67,46 @@ export function EventFacts({ view }: { view: ThreadEventView }) {
   if (fields.length === 0) {
     return null;
   }
+  const primary = fields.filter((field) => !isTechnicalField(field));
+  const details = fields.filter(isTechnicalField);
+  return (
+    <div className="flex flex-col gap-1">
+      {primary.length > 0 ? <FactGrid fields={primary} /> : null}
+      {details.length > 0 ? <FactDetails fields={details} /> : null}
+    </div>
+  );
+}
+
+function FactGrid({ fields }: { fields: ThreadEventField[] }) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
       {fields.map((field) => (
         <FactRow key={`${field.label}:${field.value}`} field={field} />
       ))}
     </dl>
+  );
+}
+
+function FactDetails({ fields }: { fields: ThreadEventField[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {open ? <FactGrid fields={fields} /> : null}
+      <button
+        type="button"
+        className="inline-flex w-fit items-center gap-1 text-[10px] text-muted-foreground uppercase transition-colors hover:text-foreground"
+        onClick={() => {
+          setOpen((value) => !value);
+        }}
+      >
+        Details · {fields.length}
+        {open ? (
+          <ChevronUpIcon className="size-3 shrink-0" />
+        ) : (
+          <ChevronDownIcon className="size-3 shrink-0" />
+        )}
+      </button>
+    </>
   );
 }
 
@@ -128,6 +164,17 @@ function factRank(field: ThreadEventField): number {
     return 0;
   }
   return UUID_VALUE.test(field.value.trim()) ? 2 : 1;
+}
+
+function isTechnicalField(field: ThreadEventField): boolean {
+  const value = field.value.trim();
+  if (ID_LABEL.test(field.label)) {
+    return true;
+  }
+  if (UUID_VALUE.test(value)) {
+    return true;
+  }
+  return (field.label === 'at' || field.label.endsWith('At')) && ISO_TIMESTAMP.test(value);
 }
 
 function FactRow({ field }: { field: ThreadEventField }) {
