@@ -45,6 +45,7 @@ export interface Agent {
   sharedSourceIds: string[];
   sourceLevels: Record<string, AgentSourceLevel>;
   color: string | null;
+  avatar: string | null;
   hooks: AgentHook[];
   enabledPlugins: Record<string, boolean>;
   defaultModeId: string | null;
@@ -79,6 +80,7 @@ export interface AgentDraft {
   sharedSourceIds?: string[];
   sourceLevels?: Record<string, AgentSourceLevel>;
   color?: string | null;
+  avatar?: string | null;
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   defaultModeId?: string | null;

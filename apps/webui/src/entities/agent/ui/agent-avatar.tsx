@@ -15,24 +15,36 @@ export type AgentAvatarSize = keyof typeof AVATAR_SIZES;
 interface AgentAvatarProps {
   initials: string;
   color: string | null;
+  src?: string | null;
   title?: string;
   size?: AgentAvatarSize;
   className?: string;
 }
 
-export function AgentAvatar({ initials, color, title, size = 'sm', className }: AgentAvatarProps) {
+export function AgentAvatar({
+  initials,
+  color,
+  src,
+  title,
+  size = 'sm',
+  className,
+}: AgentAvatarProps) {
   return (
     <span
       title={title}
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-full font-medium',
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium',
         AVATAR_SIZES[size],
         agentColorTintClass(color),
         className,
       )}
       style={entityColorTintStyle(color)}
     >
-      {initials.slice(0, 2)}
+      {src ? (
+        <img src={src} alt={title ?? initials} className="size-full object-cover" />
+      ) : (
+        initials.slice(0, 2)
+      )}
     </span>
   );
 }
@@ -52,6 +64,7 @@ export function AgentRecordAvatar({
     <AgentAvatar
       initials={agent.initials}
       color={agent.color}
+      src={agent.avatar}
       title={title}
       size={size}
       className={className}

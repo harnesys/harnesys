@@ -1,8 +1,11 @@
+import { useRef, useState } from 'react';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { useShallow } from 'zustand/react/shallow';
 import { ActorPicker, actorPickerGroups } from '@/entities/actor';
-import type { Agent } from '@/entities/agent';
+import { type Agent, AgentAvatar, initialsFromName } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
+import { avatarDataUrlFromFile } from '@/shared/lib/avatar-image';
+import { Button } from '@/shared/ui/button';
 import { ColorPicker } from '@/shared/ui/color-picker';
 import {
   Field,
@@ -15,6 +18,7 @@ import {
 import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
 import { Textarea } from '@/shared/ui/textarea';
+import { toast } from '@/shared/ui/toast';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { AgentBudgetFields } from './agent-budget-fields';
 import { AgentOwnershipSummary } from './agent-ownership-summary';
@@ -113,23 +117,43 @@ export function AgentIdentityPane({
         Saving moves this agent&apos;s primary unit membership. Secondary memberships are managed in
         Settings → Organization → Structure.
       </p>
-      <Controller
-        control={form.control}
-        name="color"
-        render={({ field }) => (
-          <Field className="shrink-0">
-            <FieldLabel>Color</FieldLabel>
-            <ColorPicker
-              size="lg"
-              value={field.value ?? null}
-              onChange={field.onChange}
-              allowDefault
-              allowCustom
-              testIdPrefix="agent-color"
-            />
-          </Field>
-        )}
-      />
+      <div className="grid shrink-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3">
+        <Controller
+          control={form.control}
+          name="avatar"
+          render={({ field }) => (
+            <Field>
+              <FieldLabel>Avatar</FieldLabel>
+              <AgentAvatarField
+                name={form.watch('name')}
+                color={form.watch('color') ?? null}
+                value={field.value ?? null}
+                onChange={field.onChange}
+              />
+              <p className="text-[11px] text-muted-foreground leading-snug">
+                Square images work best. Used instead of the color initials.
+              </p>
+            </Field>
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="color"
+          render={({ field }) => (
+            <Field>
+              <FieldLabel>Color</FieldLabel>
+              <ColorPicker
+                size="lg"
+                value={field.value ?? null}
+                onChange={field.onChange}
+                allowDefault
+                allowCustom
+                testIdPrefix="agent-color"
+              />
+            </Field>
+          )}
+        />
+      </div>
       <Controller
         control={form.control}
         name="instructions"
@@ -159,6 +183,84 @@ export function AgentIdentityPane({
     </FieldGroup>
   );
 }
+
+function AgentAvatarField({
+  name,
+  color,
+  value,
+  onChange,
+}: {
+  name: string;
+  color: string | null;
+  value: string | null;
+  onChange: (value: string | null) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const pick = (file: File | undefined) => {
+    if (!file) {
+      return;
+    }
+    setUploading(true);
+    avatarDataUrlFromFile(file)
+      .then(onChange)
+      .catch((error: Error) => {
+        toast.add({ title: 'Avatar upload failed', description: error.message });
+      })
+      .finally(() => {
+        setUploading(false);
+      });
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <AgentAvatar
+        initials={initialsFromName(name)}
+        color={color}
+        src={value}
+        size="lg"
+        title={name}
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={uploading}
+        onClick={() => {
+          fileRef.current?.click();
+        }}
+        data-testid="agent-avatar-upload"
+      >
+        {uploading ? 'Processing...' : 'Upload'}
+      </Button>
+      {value ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={uploading}
+          onClick={() => {
+            onChange(null);
+          }}
+          data-testid="agent-avatar-remove"
+        >
+          Remove
+        </Button>
+      ) : null}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        data-testid="agent-avatar-input"
+        onChange={(event) => {
+          pick(event.target.files?.[0]);
+          event.target.value = '';
+        }}
+      />
+    </div>
+  );
+}
+
 export function AgentLimitsPane({ form }: { form: AgentFieldsForm }) {
   return (
     <FieldGroup className="gap-3">

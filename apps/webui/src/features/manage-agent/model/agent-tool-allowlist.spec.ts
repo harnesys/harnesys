@@ -73,6 +73,7 @@ function agentFixture(tools: string[] | undefined): Agent {
     sharedSourceIds: [],
     sourceLevels: {},
     color: null,
+    avatar: null,
     hooks: [],
     enabledPlugins: {},
     defaultModeId: null,

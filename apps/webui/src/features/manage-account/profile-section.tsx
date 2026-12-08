@@ -7,6 +7,7 @@ import {
   currentUserQueryKey,
   updateProfile,
 } from '@/shared/api/sessions';
+import { avatarDataUrlFromFile } from '@/shared/lib/avatar-image';
 import { isUserColor } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
 import { RowHeader } from '@/shared/ui/capability-rows';
@@ -15,7 +16,6 @@ import { Input } from '@/shared/ui/input';
 import { RowListSkeleton, SettingsField, SettingsSave } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
 import { UserAvatar } from '@/shared/ui/user-avatar';
-import { avatarDataUrlFromFile } from './avatar-image';
 
 const PROFILE_HEADER = {
   label: 'Profile',

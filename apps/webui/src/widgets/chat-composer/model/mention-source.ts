@@ -71,7 +71,7 @@ export function threadMentionOptions(
       handle: actor.handle ?? mentionHandle(actor.displayName),
       initials: agent?.initials ?? initialsOf(actor.displayName),
       color: actor.color ?? agent?.color ?? null,
-      avatar: actor.avatar,
+      avatar: agent?.avatar ?? actor.avatar,
     };
   });
 }

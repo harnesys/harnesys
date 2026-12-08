@@ -35,6 +35,9 @@ export function mergeAgentConfigFromDraft(
   if (draft.color !== undefined) {
     config.color = draft.color ?? undefined;
   }
+  if (draft.avatar !== undefined) {
+    config.avatar = draft.avatar ?? undefined;
+  }
   if (draft.modes !== undefined) {
     config.modesJson = draft.modes;
   }

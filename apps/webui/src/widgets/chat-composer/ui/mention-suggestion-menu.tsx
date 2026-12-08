@@ -201,7 +201,13 @@ export const MentionSuggestionMenu = forwardRef<
 function MentionAvatar({ option }: { option: MentionOption }) {
   if (option.kind === 'agent') {
     return (
-      <AgentAvatar initials={option.initials} color={option.color} title={option.label} size="sm" />
+      <AgentAvatar
+        initials={option.initials}
+        color={option.color}
+        src={option.avatar}
+        title={option.label}
+        size="sm"
+      />
     );
   }
   return (

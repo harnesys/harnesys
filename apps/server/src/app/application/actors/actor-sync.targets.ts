@@ -10,7 +10,7 @@ export function agentActorInput(orgId: string, agent: AgentRecord): ActorSyncInp
     refId: agent.id,
     displayName: agent.name,
     handle: handleOf(agent.name),
-    avatar: null,
+    avatar: typeof agent.config.avatar === 'string' ? agent.config.avatar : null,
     color: typeof agent.config.color === 'string' ? agent.config.color : null,
     status: agent.status === 'archived' ? 'inactive' : 'active',
     listed: agent.parentId === null,

@@ -78,6 +78,7 @@ export const agentFieldsSchema = z.object({
     .nullable()
     .optional(),
   color: z.string().nullable().optional(),
+  avatar: z.string().nullable().optional(),
   memoryPolicy: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 export type AgentFieldsInput = z.input<typeof agentFieldsSchema>;
@@ -135,6 +136,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     modes: [],
     permissions: null,
     color: null,
+    avatar: null,
     memoryPolicy: null,
   };
 }
@@ -155,6 +157,7 @@ export function agentFieldsFrom(agent: {
   modes?: AgentMode[];
   permissions?: PermissionMap | null;
   color?: string | null;
+  avatar?: string | null;
   memoryPolicy?: Record<string, unknown> | null;
 }): AgentFieldsInput {
   return {
@@ -171,6 +174,7 @@ export function agentFieldsFrom(agent: {
     modes: (agent.modes ?? []).map(modeToFields),
     permissions: agent.permissions ?? null,
     color: agent.color ?? null,
+    avatar: agent.avatar ?? null,
     memoryPolicy: agent.memoryPolicy ?? null,
     temperature: '',
     topP: '',
@@ -224,6 +228,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   modes: AgentMode[];
   permissions: PermissionMap | null;
   color: string | null;
+  avatar: string | null;
   memoryPolicy: Record<string, unknown> | null;
 } {
   const generation = compactGeneration(generationSettingsOf(values));
@@ -274,6 +279,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     departmentId: values.departmentId,
     permissions: values.permissions ?? null,
     color: values.color ?? null,
+    avatar: values.avatar ?? null,
     memoryPolicy: values.memoryPolicy ?? null,
   };
 }

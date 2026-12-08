@@ -78,6 +78,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     sharedSourceIds: draft.sharedSourceIds ?? [],
     sourceLevels: draft.sourceLevels ?? {},
     color: draft.color ?? null,
+    avatar: draft.avatar ?? null,
     hooks: draft.hooks ?? [],
     enabledPlugins: draft.enabledPlugins ?? {},
     defaultModeId: draft.defaultModeId ?? null,

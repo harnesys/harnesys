@@ -46,6 +46,7 @@ export interface AgentRecord {
   capabilities?: Record<string, PackAssignment | null>;
   permissions?: PermissionMap | null;
   color?: string | null;
+  avatar?: string | null;
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   defaultModeId?: string | null;
