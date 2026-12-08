@@ -39,15 +39,16 @@ export function writeFileTool(options: FilesOptions = {}): ToolDefinition {
     input: {
       type: 'object',
       properties: {
-        path: { type: 'string' },
+        path: { type: 'string', minLength: 1 },
         content: { type: 'string' },
         overwrite: { type: 'boolean' },
         files: {
           type: 'array',
+          minItems: 1,
           items: {
             type: 'object',
             properties: {
-              path: { type: 'string' },
+              path: { type: 'string', minLength: 1 },
               content: { type: 'string' },
               overwrite: { type: 'boolean' },
             },
@@ -55,6 +56,8 @@ export function writeFileTool(options: FilesOptions = {}): ToolDefinition {
           },
         },
       },
+      oneOf: [{ required: ['path', 'content'] }, { required: ['files'] }],
+      additionalProperties: false,
     },
     gate: fileAccessGateAll('edit', [(input) => writeTargets(input as WriteFileInput)]),
     async execute(input, ctx) {
