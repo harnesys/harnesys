@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS actors (
   color        TEXT,
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive','departed')),
   listed       INTEGER NOT NULL DEFAULT 1,
+  last_seen_at TEXT,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   UNIQUE (org_id, kind, ref_id)

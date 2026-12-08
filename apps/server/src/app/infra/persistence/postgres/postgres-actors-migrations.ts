@@ -54,6 +54,7 @@ const ORG_ACTORS_MIGRATION: PostgresMigration = {
   color text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'departed')),
   listed integer NOT NULL DEFAULT 1,
+  last_seen_at text,
   created_at text NOT NULL,
   updated_at text NOT NULL,
   PRIMARY KEY (org_id, id)
@@ -82,7 +83,13 @@ const ACTORS_KIND_REF_UNIQUE_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ACTOR_LAST_SEEN_MIGRATION: PostgresMigration = {
+  version: '0059_actor_last_seen',
+  statements: ['ALTER TABLE actors ADD COLUMN IF NOT EXISTS last_seen_at text'],
+};
+
 export const ORG_ACTOR_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_ACTORS_MIGRATION,
   ACTORS_KIND_REF_UNIQUE_MIGRATION,
+  ACTOR_LAST_SEEN_MIGRATION,
 ];

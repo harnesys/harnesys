@@ -28,6 +28,7 @@ import { ModePresetsModule } from '../mode-presets/mode-presets.module.ts';
 import { SignalStoreAdapter } from '../org-sqlite/signal-store.adapter.ts';
 import { PlanModule } from '../plan/plan.module.ts';
 import { PluginsModule } from '../plugins/plugins.module.ts';
+import { PresenceModule } from '../presence/presence.module.ts';
 import { WorkspaceContainerModule } from '../process-runtime/workspace-container.module.ts';
 import { ProviderModule } from '../provider/provider.module.ts';
 import { SecretModule } from '../secret/secret.module.ts';
@@ -77,6 +78,7 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
     BrowserModule,
     BrowserLoginUseCaseModule,
     OrgAdminToolsModule,
+    PresenceModule,
   ],
   providers: [
     OrgDirectoryPort,

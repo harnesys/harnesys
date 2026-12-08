@@ -1,4 +1,4 @@
-import type { ActorPublic, ActorRef, ActorUnitRef } from '@harnesys/contracts';
+import type { ActorPresence, ActorPublic, ActorRef, ActorUnitRef } from '@harnesys/contracts';
 import { MessageCircleIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/shared/ui/button';
@@ -13,11 +13,15 @@ import {
   DetailSheetHeader,
 } from '@/shared/ui/detail-sheet';
 import { Sheet } from '@/shared/ui/sheet';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { actorMessageDisabledReason, actorPrimaryUnit, actorUnitRoleLabel } from '../model/actor';
+import { actorPresenceText } from '../model/actor-presence';
+import { useActorLastSeen, useActorPresence } from '../model/actor-presence.store';
 import { ActorAvatar } from './actor-avatar';
 import { ActorKindBadge, ActorStatusLine } from './actor-badges';
 
 export function ActorCardSheet({
+  orgId,
   actor,
   actors,
   open,
@@ -26,6 +30,7 @@ export function ActorCardSheet({
   extra,
   footer,
 }: {
+  orgId: string;
   actor: ActorPublic | null;
   actors: readonly ActorPublic[];
   open: boolean;
@@ -46,6 +51,7 @@ export function ActorCardSheet({
       <DetailSheetContent testId="actor-card-sheet">
         {actor ? (
           <ActorCard
+            orgId={orgId}
             actor={actor}
             actors={actors}
             onMessage={onMessage}
@@ -59,12 +65,14 @@ export function ActorCardSheet({
 }
 
 function ActorCard({
+  orgId,
   actor,
   actors,
   onMessage,
   extra,
   footer,
 }: {
+  orgId: string;
   actor: ActorPublic;
   actors: readonly ActorPublic[];
   onMessage?: (actor: ActorPublic) => void;
@@ -73,6 +81,8 @@ function ActorCard({
 }) {
   const messageDisabledReason = actorMessageDisabledReason(actor);
   const primary = actorPrimaryUnit(actor);
+  const presence = useActorPresence(orgId, actor, actor.presence);
+  const lastSeenAt = useActorLastSeen(orgId, actor, actor.lastSeenAt);
   const ownedAgents =
     actor.kind === 'user'
       ? actors.filter((item) => item.kind === 'agent' && item.owner?.id === actor.id)
@@ -101,6 +111,16 @@ function ActorCard({
         }
       />
       <DetailSheetBody>
+        {actor.kind === 'user' && actor.status === 'active' ? (
+          <DetailSection title="Presence">
+            <p className="flex items-center gap-1.5 text-sm">
+              <StatusDot tone={presenceTone(presence)} label={presenceLabel(presence)} />
+              <span className="text-muted-foreground">
+                {actorPresenceText(presence, lastSeenAt)}
+              </span>
+            </p>
+          </DetailSection>
+        ) : null}
         {extra ? <DetailSection title="Access">{extra}</DetailSection> : null}
         <UnitsSection units={actor.units} primary={primary} />
         {actor.kind === 'agent' ? <OwnerSection owner={actor.owner} /> : null}
@@ -129,6 +149,32 @@ function ActorCard({
       </DetailSheetFooter>
     </>
   );
+}
+
+function presenceTone(presence: ActorPresence): 'live' | 'off' | 'idle' | 'wait' {
+  if (presence === 'online') {
+    return 'live';
+  }
+  if (presence === 'away') {
+    return 'wait';
+  }
+  if (presence === 'offline') {
+    return 'off';
+  }
+  return 'idle';
+}
+
+function presenceLabel(presence: ActorPresence): string {
+  if (presence === 'online') {
+    return 'Online now';
+  }
+  if (presence === 'away') {
+    return 'Away';
+  }
+  if (presence === 'offline') {
+    return 'Offline';
+  }
+  return 'Presence unavailable';
 }
 
 function UnitsSection({

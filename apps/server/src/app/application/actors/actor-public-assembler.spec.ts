@@ -24,6 +24,7 @@ function actor(
     color: null,
     status,
     listed: true,
+    lastSeenAt: null,
     createdAt: NOW,
     updatedAt: NOW,
   };
@@ -58,7 +59,10 @@ describe('ActorPublicAssembler', () => {
     const assignments = {
       countOpenAssignments: async () => [{ actorId: agent.id, count: 2 }],
     } as never;
-    const assembler = new ActorPublicAssembler(actors, assignments);
+    const presence = {
+      snapshot: () => ({ available: true, onlineActorIds: new Set<string>() }),
+    };
+    const assembler = new ActorPublicAssembler(actors, assignments, presence as never);
 
     const [assembledAgent, assembledUser, assembledDeparted] = await assembler.assembleMany(ORG, [
       agent,

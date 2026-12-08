@@ -48,6 +48,7 @@ const WAVE1_VERSIONS = [
   '0055_thread_origin',
   '0056_run_thread_locators',
   '0057_drop_delta_events',
+  '0059_actor_last_seen',
 ] as const;
 
 const SQLITE_DDL = [
@@ -88,6 +89,7 @@ const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'color',
     'status',
     'listed',
+    'last_seen_at',
     'created_at',
     'updated_at',
   ],

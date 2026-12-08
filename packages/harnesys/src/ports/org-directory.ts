@@ -1,4 +1,10 @@
-import type { ActorKind, ActorStatus, ActorUnitRole, DepartmentKind } from '@harnesys/contracts';
+import type {
+  ActorKind,
+  ActorPresence,
+  ActorStatus,
+  ActorUnitRole,
+  DepartmentKind,
+} from '@harnesys/contracts';
 import type { CapabilityScope } from '../domain/pack.ts';
 
 export interface DirectoryActorRef {
@@ -7,6 +13,8 @@ export interface DirectoryActorRef {
   displayName: string;
   handle: string | null;
   status: ActorStatus;
+  presence: ActorPresence;
+  lastSeenAt: string | null;
   agentId: string | null;
 }
 

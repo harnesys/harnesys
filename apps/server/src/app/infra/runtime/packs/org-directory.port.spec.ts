@@ -36,6 +36,7 @@ function actor(
     color: null,
     status: 'active',
     listed,
+    lastSeenAt: null,
     createdAt: NOW,
     updatedAt: NOW,
   };
@@ -69,12 +70,21 @@ function harness(assignments?: IssueAssignmentPort) {
     calls.owners += 1;
     return listAgentOwners(orgId, agentIds);
   };
+  const presence = {
+    snapshot: () => ({ available: true, onlineActorIds: new Set<string>() }),
+  };
   return {
     actors,
     departments,
     memberships,
     calls,
-    directory: new OrgDirectoryPort(actors, departments, memberships, assignments),
+    directory: new OrgDirectoryPort(
+      actors,
+      departments,
+      memberships,
+      presence as never,
+      assignments,
+    ),
   };
 }
 

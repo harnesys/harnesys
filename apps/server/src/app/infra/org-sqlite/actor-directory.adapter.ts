@@ -193,6 +193,7 @@ export class ActorDirectoryAdapter extends ActorDirectoryPort {
             color: input.color,
             status: input.status,
             listed: input.listed ? 1 : 0,
+            last_seen_at: null,
             created_at: now,
             updated_at: now,
           })
@@ -254,6 +255,23 @@ export class ActorDirectoryAdapter extends ActorDirectoryPort {
       'actor update',
     );
   }
+
+  async markSeen(orgId: string, actorId: string, seenAt: string): Promise<void> {
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('actors')
+          .set({ last_seen_at: seenAt })
+          .where('org_id', '=', orgId)
+          .where('id', '=', actorId)
+          .where((eb) => eb.or([eb('last_seen_at', 'is', null), eb('last_seen_at', '<', seenAt)]))
+          .execute();
+      },
+      'actor mark seen',
+    );
+  }
 }
 
 export function toActorRecord(row: Selectable<ActorsTable>): ActorRecord {
@@ -268,6 +286,7 @@ export function toActorRecord(row: Selectable<ActorsTable>): ActorRecord {
     color: row.color,
     status: ActorStatusSchema.parse(row.status),
     listed: row.listed !== 0,
+    lastSeenAt: row.last_seen_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

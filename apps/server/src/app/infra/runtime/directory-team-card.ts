@@ -1,5 +1,6 @@
 import type {
   CapabilityScope,
+  DirectoryActorRef,
   DirectoryPort,
   DirectoryTeamCard,
   DirectoryTeamUnit,
@@ -99,7 +100,7 @@ function independentLine(card: DirectoryTeamCard): string {
   if (owner.status === 'inactive') {
     return `You are ${card.actor.displayName}, an independent agent; owner ${owner.displayName} is inactive; ask an org owner to assign work.`;
   }
-  return `You are ${card.actor.displayName}, an independent agent; owner: ${owner.displayName} (${kindLabel(owner.kind)}).`;
+  return `You are ${card.actor.displayName}, an independent agent; owner: ${owner.displayName} (${kindLabel(owner.kind)}${presenceSuffix(owner)}).`;
 }
 
 function unitOwnerLine(card: DirectoryTeamCard): string {
@@ -115,7 +116,7 @@ function unitOwnerLine(card: DirectoryTeamCard): string {
   if (owner.status === 'inactive') {
     return `Owner: ${owner.displayName} is inactive; ask an org owner to assign work.`;
   }
-  return `Owner: ${owner.displayName} (${kindLabel(owner.kind)}).`;
+  return `Owner: ${owner.displayName} (${kindLabel(owner.kind)}${presenceSuffix(owner)}).`;
 }
 
 function teammateLine(card: DirectoryTeamCard): string {
@@ -125,7 +126,7 @@ function teammateLine(card: DirectoryTeamCard): string {
   const listed = card.teammates
     .map(
       ({ actor, role }) =>
-        `${actor.displayName} (${kindLabel(actor.kind)}${role === 'member' ? '' : `, ${role}`})`,
+        `${actor.displayName} (${kindLabel(actor.kind)}${role === 'member' ? '' : `, ${role}`}${presenceSuffix(actor)})`,
     )
     .join(', ');
   return `Teammates: ${listed}.`;
@@ -145,7 +146,14 @@ function unitLeadSuffix(unit: DirectoryTeamUnit): string {
   if (unit.lead.status === 'inactive') {
     return ` (lead: ${unit.lead.displayName}, ${kindLabel(unit.lead.kind)}, inactive; ask an org owner to set a new lead)`;
   }
-  return ` (lead: ${unit.lead.displayName}, ${kindLabel(unit.lead.kind)})`;
+  return ` (lead: ${unit.lead.displayName}, ${kindLabel(unit.lead.kind)}${presenceSuffix(unit.lead)})`;
+}
+
+function presenceSuffix(actor: DirectoryActorRef): string {
+  if (actor.kind !== 'user' || actor.presence === null) {
+    return '';
+  }
+  return `, ${actor.presence}`;
 }
 
 function kindLabel(kind: 'user' | 'agent'): string {

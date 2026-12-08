@@ -3,6 +3,10 @@ import type { UserActorSeed } from '../identity-sqlite/identity-user-actor-seed.
 import { insertUserActorSeeds } from './org-actor-seed.ts';
 import { orgMigrationApplied, runOrgMigration } from './org-migration-runner.ts';
 import {
+  ACTOR_LAST_SEEN_MIGRATION_VERSION,
+  applyActorLastSeenMigration,
+} from './org-migrations.actor-last-seen.ts';
+import {
   AGENT_OWNERSHIP_MIGRATION_VERSION,
   applyAgentOwnershipMigration,
 } from './org-migrations.agent-ownership.ts';
@@ -183,6 +187,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: DROP_DELTA_EVENTS_MIGRATION_VERSION,
     run: (sqlite) => {
       applyDropDeltaEventsMigration(sqlite);
+    },
+  },
+  {
+    version: ACTOR_LAST_SEEN_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyActorLastSeenMigration(sqlite);
     },
   },
 ];

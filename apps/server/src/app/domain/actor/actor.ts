@@ -1,6 +1,12 @@
 import type { ActorKind, ActorRef, ActorStatus, ActorUnitRole } from '@harnesys/contracts';
 
-export type { ActorKind, ActorPublic, ActorRef, ActorStatus } from '@harnesys/contracts';
+export type {
+  ActorKind,
+  ActorPresence,
+  ActorPublic,
+  ActorRef,
+  ActorStatus,
+} from '@harnesys/contracts';
 
 export interface ActorRecord {
   id: string;
@@ -13,6 +19,7 @@ export interface ActorRecord {
   color: string | null;
   status: ActorStatus;
   listed: boolean;
+  lastSeenAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

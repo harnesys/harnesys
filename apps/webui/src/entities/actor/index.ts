@@ -4,6 +4,12 @@ export {
   actorStatusLabel,
   actorUnitRoleLabel,
 } from './model/actor';
+export { actorPresenceText } from './model/actor-presence';
+export {
+  useActorLastSeen,
+  useActorPresence,
+  useActorPresenceStore,
+} from './model/actor-presence.store';
 export { ActorAvatar } from './ui/actor-avatar';
 export { ActorKindBadge, ActorStatusBadge, ActorStatusLine } from './ui/actor-badges';
 export { ActorCardSheet } from './ui/actor-card-sheet';

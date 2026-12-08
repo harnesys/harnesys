@@ -8,6 +8,7 @@ import { KEEP_ALIVE_FRAME, serializeFrame } from '../../domain/events-watch/even
 import type { EventsWatchSubscription } from '../../domain/events-watch/events-watch-hub.port.ts';
 import { EventsWatchHubPort } from '../../domain/events-watch/events-watch-hub.port.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
+import { PresencePort } from '../../domain/presence/presence.port.ts';
 import { SourceWatchGatePort } from '../../domain/source/source-watch-gate.port.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
@@ -23,6 +24,7 @@ export class EventsWatchController {
     private readonly sourceWatchGate: SourceWatchGatePort,
     private readonly actors: ActorDirectory,
     private readonly actorDirectory: ActorDirectoryPort,
+    private readonly presence: PresencePort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('events-watch');
@@ -36,8 +38,10 @@ export class EventsWatchController {
   ): Promise<Response> {
     const actorId = await this.resolveActorId(orgId, principal.userId);
     const fromSeq = parseCursor(ctx);
+    const connectionId = crypto.randomUUID();
     const hub = this.hub;
     const sourceWatchGate = this.sourceWatchGate;
+    const presence = this.presence;
     let keepAlive: ReturnType<typeof setInterval> | undefined;
     let subscription: EventsWatchSubscription | undefined;
     let releaseSourceWatches: (() => void) | undefined;
@@ -52,6 +56,9 @@ export class EventsWatchController {
       }
       subscription?.close();
       releaseSourceWatches?.();
+      if (actorId !== null) {
+        presence.disconnect(connectionId);
+      }
     };
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -78,6 +85,9 @@ export class EventsWatchController {
           }
         };
         subscription = hub.subscribe(orgId, actorId, fromSeq, flush);
+        if (actorId !== null) {
+          presence.connect({ orgId, actorId, connectionId });
+        }
         releaseSourceWatches = sourceWatchGate.acquire(orgId);
         flush();
         if (closed) {

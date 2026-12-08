@@ -20,4 +20,5 @@ export abstract class ActorDirectoryPort {
   abstract listAgentOwners(orgId: string, agentIds: readonly string[]): Promise<AgentOwnerLink[]>;
   abstract create(input: ActorSyncInput): Promise<ActorRecord>;
   abstract update(orgId: string, actorId: string, patch: ActorPatch): Promise<ActorRecord | null>;
+  abstract markSeen(orgId: string, actorId: string, seenAt: string): Promise<void>;
 }

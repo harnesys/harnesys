@@ -33,6 +33,7 @@ export type ActorUnitRef = z.infer<typeof ActorUnitRefSchema>;
 
 export const ActorPublicSchema = ActorRefSchema.extend({
   presence: ActorPresenceSchema,
+  lastSeenAt: z.string().nullable(),
   assignable: z.boolean(),
   units: z.array(ActorUnitRefSchema),
   openAssignments: z.number().int().nonnegative().nullable(),

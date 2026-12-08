@@ -37,7 +37,7 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
     tool('org_directory', {
       group: 'directory',
       description:
-        'Read the organization directory: people, agents and units. Max 100 actors, 200 units; narrow with query or departmentId when truncated is true. Actor rows: units (role, primary flag), status, owner (agents only), ownerActorId (configured owner id even if the owner record is missing), agentId (agents), openAssignments (live open issue count; 0 = none, null = counting unavailable). ownerHealth and warnings cover missing or broken agent owners org-wide, not just this page.',
+        'Read the organization directory: people, agents and units. Max 100 actors, 200 units; narrow with query or departmentId when truncated is true. Actor rows: units (role, primary flag), status, presence (online/offline for active people; null for agents, inactive/departed people, or when this runtime cannot observe live presence), lastSeenAt (ISO of the last online/offline transition for people; null if never seen), owner (agents only), ownerActorId (configured owner id even if the owner record is missing), agentId (agents), openAssignments (live open issue count; 0 = none, null = counting unavailable). ownerHealth and warnings cover missing or broken agent owners org-wide, not just this page.',
       operations: ['read'],
       sideEffect: 'read',
       input: {
@@ -73,7 +73,7 @@ export function createDirectoryTools(deps: CreateDirectoryToolsParams): ToolDefi
     tool('org_unit_get', {
       group: 'directory',
       description:
-        'Read one unit by departmentId (from org_directory): unit details, its lead, members with role and primary flag, and the parent chain (immediate parent first, up to the root). Helper agents created by other agents (delegates) are excluded from members; a missing lead or a departed lead returns an actionable warning. An unknown departmentId returns an actionable error.',
+        'Read one unit by departmentId (from org_directory): unit details, its lead, members with role, primary flag, presence and lastSeenAt, and the parent chain (immediate parent first, up to the root). Helper agents created by other agents (delegates) are excluded from members; a missing lead or a departed lead returns an actionable warning. An unknown departmentId returns an actionable error.',
       operations: ['read'],
       sideEffect: 'read',
       input: {

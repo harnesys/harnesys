@@ -11,6 +11,14 @@ export const SSE_KEEP_ALIVE_MS = 4_000;
 
 export const SSE_STALL_TIMEOUT_MS = SSE_KEEP_ALIVE_MS * 3;
 
+export const PRESENCE_WATCH_TOPIC = 'presence';
+
+export interface EventsWatchPresenceFrame {
+  orgId: OrgId;
+  onlineActorIds: string[];
+  at: string;
+}
+
 export interface EventsWatchTerminalFrame {
   orgId: OrgId;
   event: TerminalWatchEvent;

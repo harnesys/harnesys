@@ -12,6 +12,7 @@ import type {
   DepartmentMemberRecord,
   DepartmentRecord,
 } from '../../../domain/department/department.ts';
+import { type PresenceSnapshot, resolveActorPresence } from '../../../domain/presence/presence.ts';
 
 export const ACTOR_LIMIT = 100;
 export const UNIT_LIMIT = 200;
@@ -27,6 +28,7 @@ export interface DirectoryIndex {
   membersByDepartment: Map<string, DepartmentMemberRecord[]>;
   membershipsByActor: Map<string, DepartmentMemberRecord[]>;
   actors: Map<string, ActorRecord>;
+  presence: PresenceSnapshot;
 }
 
 export function actorRowOf(
@@ -53,11 +55,11 @@ export function actorRowOf(
       Number(right.isPrimary) - Number(left.isPrimary) || left.name.localeCompare(right.name),
   );
   return {
-    ...toDirectoryActorRef(actor),
+    ...toDirectoryActorRef(index, actor),
     units,
     owner:
       actor.kind === 'agent' && link?.owner !== null && link?.owner !== undefined
-        ? toDirectoryActorRef(link.owner)
+        ? toDirectoryActorRef(index, link.owner)
         : null,
     ownerActorId: actor.kind === 'agent' ? (link?.ownerActorId ?? null) : null,
     openAssignments,
@@ -87,7 +89,7 @@ export function unitRowOf(index: DirectoryIndex, unit: DepartmentRecord): Direct
         ? null
         : (() => {
             const actor = index.actors.get(lead.actorId);
-            return actor === undefined ? null : toDirectoryActorRef(actor);
+            return actor === undefined ? null : toDirectoryActorRef(index, actor);
           })(),
     memberCount: members.length,
   };
@@ -100,7 +102,7 @@ export function teamUnitOf(index: DirectoryIndex, unit: DepartmentRecord): Direc
   return {
     id: unit.id,
     name: unit.name,
-    lead: leadActor === undefined ? null : toDirectoryActorRef(leadActor),
+    lead: leadActor === undefined ? null : toDirectoryActorRef(index, leadActor),
   };
 }
 
@@ -134,7 +136,7 @@ export function teammatesOf(
     )
     .slice(0, TEAMMATE_LIMIT)
     .map(({ actor, member }) => ({
-      actor: toDirectoryActorRef(actor),
+      actor: toDirectoryActorRef(index, actor),
       role: member.role,
     }));
 }
@@ -224,9 +226,11 @@ export function leadWarning(unit: DepartmentRecord, lead: ActorRecord | null): s
   return null;
 }
 
-export function toDirectoryActorRef(actor: ActorRecord): DirectoryActorRef {
+export function toDirectoryActorRef(index: DirectoryIndex, actor: ActorRecord): DirectoryActorRef {
   return {
     ...toActorRef(actor),
+    presence: resolveActorPresence(actor, index.presence),
+    lastSeenAt: actor.kind === 'user' ? (actor.lastSeenAt ?? null) : null,
     agentId: actor.kind === 'agent' ? actor.refId : null,
   };
 }

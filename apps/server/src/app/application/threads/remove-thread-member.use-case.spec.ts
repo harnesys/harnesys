@@ -91,6 +91,7 @@ class FakeActors extends ActorDirectoryPort {
       color: null,
       status: 'active' as ActorStatus,
       listed: true,
+      lastSeenAt: null,
       createdAt: joinedAt,
       updatedAt: joinedAt,
     });
@@ -122,6 +123,7 @@ class FakeActors extends ActorDirectoryPort {
   async update(): Promise<ActorRecord | null> {
     return null;
   }
+  async markSeen(): Promise<void> {}
 }
 
 class FakeThreads extends ThreadRepositoryPort {

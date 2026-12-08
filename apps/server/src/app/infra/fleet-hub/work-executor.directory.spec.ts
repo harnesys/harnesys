@@ -42,6 +42,8 @@ function actorRef(id: string, displayName: string) {
     displayName,
     handle: null,
     status: 'active' as const,
+    presence: null,
+    lastSeenAt: null,
     agentId: null,
   };
 }
@@ -68,6 +70,8 @@ function card(): DirectoryTeamCard {
       displayName: 'Reviewer',
       handle: null,
       status: 'active',
+      presence: null,
+      lastSeenAt: null,
       agentId: 'agent-reviewer',
     },
     unit: { id: 'u-platform', name: 'Platform', lead: actorRef('actor-anna', 'Anna Petrova') },

@@ -77,6 +77,7 @@ export function actor(overrides: Partial<ActorRecord> = {}): ActorRecord {
     color: null,
     status: 'active',
     listed: true,
+    lastSeenAt: null,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,

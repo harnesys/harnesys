@@ -27,6 +27,14 @@ export const NO_OWNER = 'none';
 export const ALL_UNITS = 'all';
 export const NO_UNIT = 'none';
 
+export const INITIAL_PEOPLE_FILTERS: PeopleFilters = {
+  kind: 'all',
+  unit: ALL_UNITS,
+  status: 'all',
+  owner: ALL_OWNERS,
+  query: '',
+};
+
 export function unitFilterValue(unitId: string): string {
   return `unit:${unitId}`;
 }

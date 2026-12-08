@@ -95,6 +95,7 @@ export class MemoryActorStore extends ActorDirectoryPort {
       color: input.color,
       status: input.status,
       listed: input.listed,
+      lastSeenAt: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -111,6 +112,18 @@ export class MemoryActorStore extends ActorDirectoryPort {
       }
     }
     return null;
+  }
+
+  async markSeen(orgId: string, actorId: string, seenAt: string): Promise<void> {
+    for (const [key, actor] of this.rows) {
+      if (
+        actor.orgId === orgId &&
+        actor.id === actorId &&
+        (actor.lastSeenAt == null || actor.lastSeenAt < seenAt)
+      ) {
+        this.rows.set(key, { ...actor, lastSeenAt: seenAt });
+      }
+    }
   }
 }
 

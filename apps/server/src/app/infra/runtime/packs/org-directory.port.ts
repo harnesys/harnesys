@@ -18,6 +18,7 @@ import type { DepartmentRecord } from '../../../domain/department/department.ts'
 import { DepartmentMembershipPort } from '../../../domain/department/department-membership.port.ts';
 import { DepartmentRegistryPort } from '../../../domain/department/department-registry.port.ts';
 import { IssueAssignmentPort } from '../../../domain/issue/issue-assignment.port.ts';
+import { PresencePort } from '../../../domain/presence/presence.port.ts';
 import {
   ACTOR_LIMIT,
   actorRowOf,
@@ -47,6 +48,7 @@ export class OrgDirectoryPort implements DirectoryPort {
     private readonly actors: ActorDirectoryPort,
     private readonly departments: DepartmentRegistryPort,
     private readonly memberships: DepartmentMembershipPort,
+    private readonly presence: PresencePort,
     private readonly assignments?: IssueAssignmentPort,
   ) {}
 
@@ -114,7 +116,7 @@ export class OrgDirectoryPort implements DirectoryPort {
       )
       .map(
         ({ actor, member }): DirectoryUnitMember => ({
-          actor: toDirectoryActorRef(actor),
+          actor: toDirectoryActorRef(index, actor),
           role: member.role,
           isPrimary: member.isPrimary,
         }),
@@ -128,7 +130,7 @@ export class OrgDirectoryPort implements DirectoryPort {
         description: unit.description,
         parentId: unit.parentId,
       },
-      lead: leadActor === null ? null : toDirectoryActorRef(leadActor),
+      lead: leadActor === null ? null : toDirectoryActorRef(index, leadActor),
       members,
       parentChain: parentChainOf(index, unit),
       ...(warning === null ? {} : { warning }),
@@ -151,9 +153,9 @@ export class OrgDirectoryPort implements DirectoryPort {
     const owner =
       ownerLink === undefined || ownerLink.owner === null
         ? null
-        : toDirectoryActorRef(ownerLink.owner);
+        : toDirectoryActorRef(index, ownerLink.owner);
     return {
-      actor: toDirectoryActorRef(actor),
+      actor: toDirectoryActorRef(index, actor),
       unit: unit === undefined ? null : teamUnitOf(index, unit),
       teammates: unit === undefined ? [] : teammatesOf(index, unit, actor.id),
       parent:
@@ -184,6 +186,7 @@ export class OrgDirectoryPort implements DirectoryPort {
       membersByDepartment: groupBy(memberships, (member) => member.departmentId),
       membershipsByActor: groupBy(memberships, (member) => member.actorId),
       actors: new Map(actors.map((actor) => [actor.id, actor] as const)),
+      presence: this.presence.snapshot(orgId),
     };
   }
 

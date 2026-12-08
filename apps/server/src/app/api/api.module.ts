@@ -76,6 +76,7 @@ import { TextModule } from '../infra/model-execution/text.module.ts';
 import { ModelQuotaModule } from '../infra/model-quota/model-quota.module.ts';
 import { NotificationsInfraModule } from '../infra/notifications/notifications.module.ts';
 import { PersistenceModule } from '../infra/persistence/persistence.module.ts';
+import { PresenceModule } from '../infra/presence/presence.module.ts';
 import { PresetsModule } from '../infra/presets/presets.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
 import { AgentDeletionToolsModule } from '../infra/runtime/packs/agent-deletion-tools.module.ts';
@@ -175,6 +176,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     AddonWiringModule,
     NotificationsInfraModule,
     NotificationsUseCaseModule,
+    PresenceModule,
   ],
   controllers: API_CONTROLLERS,
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],

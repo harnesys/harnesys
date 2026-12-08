@@ -1,11 +1,14 @@
-import type { ActorPublic } from '@harnesys/contracts';
+import type { ActorPresence, ActorPublic } from '@harnesys/contracts';
 import { LockIcon, MoreHorizontalIcon } from 'lucide-react';
 import {
   ActorAvatar,
   ActorKindBadge,
   ActorStatusLine,
+  actorPresenceText,
   actorPrimaryUnit,
   actorUnitRoleLabel,
+  useActorLastSeen,
+  useActorPresence,
 } from '@/entities/actor';
 import type { MemberView } from '@/shared/api/members';
 import { cn } from '@/shared/lib/utils';
@@ -18,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { type MemberRole, membershipRole } from '../model/member-access';
 import { RoleBadge } from './role-badge';
 
@@ -28,6 +32,7 @@ export function PeopleTableHead() {
         <th className="px-4 py-2.5">Member</th>
         <th className="hidden px-3 py-2 md:table-cell">Unit &amp; role</th>
         <th className="hidden px-3 py-2 lg:table-cell">Access</th>
+        <th className="hidden w-40 px-3 py-2 md:table-cell">Last seen</th>
         <th className="w-28 px-3 py-2">Status</th>
         <th className="hidden w-24 px-3 py-2 text-right xl:table-cell">Open work</th>
         <th className="w-10 px-2 py-2">
@@ -39,24 +44,28 @@ export function PeopleTableHead() {
 }
 
 export function PersonRow({
+  orgId,
   actor,
   member,
   accessReadable,
   currentUserId,
   canManage,
   canConfigureAgent,
+  now,
   onOpen,
   onManageAccess,
   onResetPassword,
   onRemove,
   onConfigureAgent,
 }: {
+  orgId: string;
   actor: ActorPublic;
   member: MemberView | null;
   accessReadable: boolean;
   currentUserId: string | null;
   canManage: boolean;
   canConfigureAgent: boolean;
+  now: number;
   onOpen: () => void;
   onManageAccess: () => void;
   onResetPassword: () => void;
@@ -66,6 +75,8 @@ export function PersonRow({
   const primary = actorPrimaryUnit(actor);
   const isSelf = member !== null && member.userId === currentUserId;
   const role = member ? membershipRole(member.capabilities) : null;
+  const presence = useActorPresence(orgId, actor, actor.presence);
+  const lastSeenAt = useActorLastSeen(orgId, actor, actor.lastSeenAt);
   return (
     <tr
       className={cn(
@@ -90,6 +101,9 @@ export function PersonRow({
               <span className="truncate font-medium text-sm">{actor.displayName}</span>
               <ActorKindBadge kind={actor.kind} />
               {isSelf ? <RowChip tone="accent">you</RowChip> : null}
+              {actor.kind === 'user' && presence === 'online' ? (
+                <StatusDot tone="live" label="Online now" />
+              ) : null}
             </span>
             {actor.handle ? (
               <span className="truncate font-mono text-[11px] text-muted-foreground">
@@ -127,6 +141,16 @@ export function PersonRow({
           </span>
         )}
       </td>
+      <td className="hidden whitespace-nowrap px-3 py-2.5 md:table-cell">
+        <span
+          className={cn(
+            'text-xs',
+            presence === 'online' ? 'text-foreground' : 'text-muted-foreground',
+          )}
+        >
+          {lastSeenLabel(actor, presence, lastSeenAt, now)}
+        </span>
+      </td>
       <td className="px-3 py-2.5">
         <ActorStatusLine status={actor.status} />
       </td>
@@ -153,6 +177,21 @@ export function PersonRow({
       </td>
     </tr>
   );
+}
+
+function lastSeenLabel(
+  actor: ActorPublic,
+  presence: ActorPresence,
+  lastSeenAt: string | null,
+  now: number,
+): string {
+  if (actor.kind === 'agent') {
+    return '—';
+  }
+  if (actor.status !== 'active' && lastSeenAt === null) {
+    return '—';
+  }
+  return actorPresenceText(presence, lastSeenAt, now);
 }
 
 function accessLabel(actor: ActorPublic, readable: boolean): string {

@@ -26,6 +26,7 @@ function actor(id: string, kind: 'user' | 'agent', displayName: string, refId = 
     color: null,
     status: 'active',
     listed: true,
+    lastSeenAt: null,
     createdAt: now,
     updatedAt: now,
   };

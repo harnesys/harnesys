@@ -18,12 +18,14 @@ import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui
 import { SettingsFilterCount, SettingsSearch, SettingsToolbar } from '@/shared/ui/settings-page';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import { useNow } from '@/widgets/chat-transcript/model/use-now';
 import { openAgentSettings } from '../model/agent-settings';
 import {
   ALL_OWNERS,
   ALL_UNITS,
   directoryActors,
   filterPeople,
+  INITIAL_PEOPLE_FILTERS,
   MY_AGENTS,
   NO_OWNER,
   NO_UNIT,
@@ -57,14 +59,6 @@ const STATUS_FILTERS: readonly { value: PeopleStatusFilter; label: string }[] = 
   { value: 'departed', label: 'Departed' },
 ];
 
-const initialFilters: PeopleFilters = {
-  kind: 'all',
-  unit: ALL_UNITS,
-  status: 'all',
-  owner: ALL_OWNERS,
-  query: '',
-};
-
 export function PeopleDirectory({
   orgId,
   actors,
@@ -95,7 +89,8 @@ export function PeopleDirectory({
   const queryClient = useQueryClient();
   const me = useQuery(myActorQuery(orgId));
   const messageActor = useMessageActor();
-  const [filters, setFilters] = useState<PeopleFilters>(initialFilters);
+  const now = useNow(30_000);
+  const [filters, setFilters] = useState<PeopleFilters>(INITIAL_PEOPLE_FILTERS);
   const [openActorId, setOpenActorId] = useState<string | null>(null);
   const [accessMember, setAccessMember] = useState<MemberView | null>(null);
   const visible = filterPeople(actors, filters, me.data?.id ?? null);
@@ -336,7 +331,7 @@ export function PeopleDirectory({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setFilters(initialFilters)}
+              onClick={() => setFilters(INITIAL_PEOPLE_FILTERS)}
             >
               Clear filters
             </Button>
@@ -347,7 +342,7 @@ export function PeopleDirectory({
       {visible.length > 0 ? (
         <div className="overflow-hidden rounded-xl border bg-card" data-testid="people-table">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[42rem] text-sm">
+            <table className="w-full min-w-[48rem] text-sm">
               <PeopleTableHead />
               <tbody>
                 {visible.map((actor) => {
@@ -355,12 +350,14 @@ export function PeopleDirectory({
                   return (
                     <PersonRow
                       key={actor.id}
+                      orgId={orgId}
                       actor={actor}
                       member={member}
                       accessReadable={accessReadable}
                       currentUserId={currentUserId ?? null}
                       canManage={canManage && !membersLoading}
                       canConfigureAgent={canManageAgents}
+                      now={now}
                       onOpen={() => setOpenActorId(actor.id)}
                       onConfigureAgent={() => {
                         void openAgentSettings(orgId, actor, queryClient);
@@ -395,6 +392,7 @@ export function PeopleDirectory({
       ) : null}
 
       <ActorCardSheet
+        orgId={orgId}
         actor={openActor}
         actors={actors}
         open={openActor !== null}

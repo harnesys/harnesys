@@ -9,6 +9,7 @@ export interface ActorsTable {
   color: string | null;
   status: string;
   listed: number;
+  last_seen_at: string | null;
   created_at: string;
   updated_at: string;
 }

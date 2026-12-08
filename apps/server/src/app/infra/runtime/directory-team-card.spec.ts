@@ -27,6 +27,8 @@ function ref(
     displayName,
     handle: null,
     status,
+    presence: null,
+    lastSeenAt: null,
     agentId: kind === 'agent' ? id : null,
   } as const;
 }

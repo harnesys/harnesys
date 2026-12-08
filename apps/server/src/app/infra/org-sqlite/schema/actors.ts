@@ -13,6 +13,7 @@ export const actorsTable = sqliteTable(
     color: text('color'),
     status: text('status').notNull().default('active'),
     listed: integer('listed', { mode: 'boolean' }).notNull().default(true),
+    lastSeenAt: text('last_seen_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

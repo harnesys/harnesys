@@ -10,12 +10,12 @@ const RELATIVE_UNITS: Array<{ unit: Intl.RelativeTimeFormatUnit; ms: number }> =
 const DAY_MS = 86_400_000;
 
 /** Short human timestamp: minutes/hours/days ago, plain date beyond a month. */
-export function relativeTimeText(value: string | number): string {
+export function relativeTimeText(value: string | number, now = Date.now()): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return String(value);
   }
-  const difference = date.getTime() - Date.now();
+  const difference = date.getTime() - now;
   const magnitude = Math.abs(difference);
   if (magnitude >= 30 * DAY_MS) {
     return date.toLocaleDateString(LOCALE);

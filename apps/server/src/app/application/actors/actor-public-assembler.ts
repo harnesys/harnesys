@@ -4,12 +4,15 @@ import type { ActorRecord } from '../../domain/actor/actor.ts';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { IssueAssignmentPort } from '../../domain/issue/issue-assignment.port.ts';
+import { PresencePort } from '../../domain/presence/presence.port.ts';
+import { resolveActorPresence } from '../../domain/presence/presence.ts';
 
 @Injectable()
 export class ActorPublicAssembler {
   constructor(
     private readonly actors: ActorDirectoryPort,
     private readonly assignments: IssueAssignmentPort,
+    private readonly presence: PresencePort,
   ) {}
 
   async assembleOne(orgId: string, actor: ActorRecord): Promise<ActorPublic> {
@@ -26,6 +29,7 @@ export class ActorPublicAssembler {
     }
     const agentRefIds = rows.flatMap((actor) => (actor.kind === 'agent' ? [actor.refId] : []));
     const actorIds = rows.map((actor) => actor.id);
+    const presence = this.presence.snapshot(orgId);
     const [unitRows, ownerRows, assignmentCounts] = await Promise.all([
       this.actors.listUnitsByActorIds(orgId, actorIds),
       agentRefIds.length === 0
@@ -59,7 +63,8 @@ export class ActorPublicAssembler {
     }
     return rows.map((actor) => ({
       ...toActorRef(actor),
-      presence: null,
+      presence: resolveActorPresence(actor, presence),
+      lastSeenAt: actor.lastSeenAt ?? null,
       assignable: actor.status === 'active',
       units: unitsByActor.get(actor.id) ?? [],
       openAssignments: openAssignments.get(actor.id) ?? 0,
