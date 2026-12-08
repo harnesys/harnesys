@@ -52,7 +52,7 @@ export function InspectorSummary({
   return (
     <div className="flex flex-col gap-1.5" data-testid="inspector-summary">
       <div className="flex gap-2.5 px-1.5">
-        <AgentRecordAvatar agent={agent} className="size-7 text-[10px]" />
+        <AgentRecordAvatar agent={agent} className="size-7 rounded-lg text-[10px]" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <p className="truncate font-medium text-[13px] leading-tight">{agent.name}</p>
