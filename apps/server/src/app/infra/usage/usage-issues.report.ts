@@ -2,8 +2,9 @@ import type { Kysely, RawBuilder, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { UsageIssuesReport } from '../../domain/usage/usage-port.ts';
 import { tokenBreakdownOf } from '../../domain/usage/usage-port.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import type { PersistenceDialect } from '../persistence/usage/usage-report.helpers.ts';
+import { agentListExpressionOf } from '../persistence/usage/usage-report.helpers.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -41,7 +42,7 @@ interface IssueUsageTotalsRow {
 export interface IssuesReportQuery {
   executor: OrgExecutor;
   orgId: string;
-  dialect: PersistenceDialect;
+  session: OrgSession;
   from: string;
   to: string;
   limit: number;
@@ -53,7 +54,7 @@ export interface IssuesReportQuery {
 export async function selectIssuesReport({
   executor,
   orgId,
-  dialect,
+  session,
   from,
   to,
   limit,
@@ -61,10 +62,7 @@ export async function selectIssuesReport({
   agents,
   models,
 }: IssuesReportQuery): Promise<UsageIssuesReport> {
-  const agentsExpression =
-    dialect === 'postgres'
-      ? sql`string_agg(DISTINCT usage.agent_id, ',')`
-      : sql`group_concat(DISTINCT usage.agent_id)`;
+  const agentsExpression = agentListExpressionOf(session);
   const filters = issueFilters(agents, models);
   const rows = await sql<IssueUsageRow>`
     SELECT

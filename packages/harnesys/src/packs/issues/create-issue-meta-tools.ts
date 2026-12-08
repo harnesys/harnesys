@@ -6,7 +6,7 @@ import type {
   IssueTrackerPort,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { BATCH_CALL_HINT, runBatch } from './batch.ts';
+import { runBatch } from './batch.ts';
 import { createIssueRuleTools } from './create-issue-rule-tools.ts';
 import { runGuard } from './run-guard.ts';
 export interface CreateIssueMetaToolsParams {
@@ -62,7 +62,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     }),
     tool('label_create', {
       group: 'issues',
-      description: `Create issue labels (unique title, optional color) for dispatch rules: one title or a labels batch. A batch applies one by one and reports { created, labels, failed }. ${BATCH_CALL_HINT}`,
+      description: `Create issue labels (unique title, optional color) for dispatch rules: one title or a labels batch. A batch applies one by one and reports { created, labels, failed }.`,
       input: {
         type: 'object',
         properties: {
@@ -165,7 +165,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     }),
     tool('label_delete', {
       group: 'issues',
-      description: `Delete dispatch labels. Each is removed from all issues and column rules. This is irreversible: pass confirm=true. One labelId or a labelIds batch; a batch reports { deleted, failed }. ${BATCH_CALL_HINT}`,
+      description: `Delete dispatch labels. Each is removed from all issues and column rules. This is irreversible: pass confirm=true. One labelId or a labelIds batch; a batch reports { deleted, failed }.`,
       input: {
         type: 'object',
         properties: {

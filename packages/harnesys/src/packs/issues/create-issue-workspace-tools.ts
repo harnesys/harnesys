@@ -7,7 +7,7 @@ import type {
   IssueUpdateInput,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { BATCH_CALL_HINT, runBatch } from './batch.ts';
+import { runBatch } from './batch.ts';
 import { DEPENDENCY_TYPES, ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
 export interface CreateIssueWorkspaceToolsParams {
@@ -235,7 +235,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
   return [
     tool('issue_create', {
       group: 'issues',
-      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. With a branch, its worktree is used if it exists, else a checkout on that branch, else the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch ({ created, issues, failed }); compact returns short summaries. ${BATCH_CALL_HINT}`,
+      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. With a branch, its worktree is used if it exists, else a checkout on that branch, else the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch ({ created, issues, failed }); compact returns short summaries.`,
       input: {
         type: 'object',
         properties: {
@@ -275,7 +275,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
     }),
     tool('issue_update', {
       group: 'issues',
-      description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, dueDate, boardId, location (sourceId/branch), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }. ${BATCH_CALL_HINT}`,
+      description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, dueDate, boardId, location (sourceId/branch), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }.`,
       input: {
         type: 'object',
         properties: {

@@ -9,7 +9,7 @@ import type {
   IssueType,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { BATCH_CALL_HINT, runBatch } from './batch.ts';
+import { runBatch } from './batch.ts';
 import { createIssueAssignTools } from './create-issue-assign-tools.ts';
 import { createIssueEscalationTools } from './create-issue-escalation-tools.ts';
 import { runGuard } from './run-guard.ts';
@@ -104,7 +104,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     ...createIssueEscalationTools(deps),
     tool('issue_move', {
       group: 'issues',
-      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assigneeActorId per entry (canonical; people and agents) or the deprecated assigneeAgentId agent alias; omit to keep the assignee. An agent fires in a started column, a person never starts a run. With open blocks dependencies the move succeeds but fires no agent: fireSuppressed names the open blockers. ruleTrace: ruleId = rule that assigned this move (null when an explicit assignee decided it); matchedRuleIds = rules whose trigger and conditions matched; skippedRules = disabled, dead-ref (points at a missing label, agent or status), assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied), unresolved-target, departed-target, unsupported-target (cannot take the assignment or notification). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each success's full result (ruleTrace, fireSuppressed), suppressed lists entries that fired no agent. preview (single issueId/to only) runs the same status/rule/guard/worktree preflight without writing: returns the board rule preview with targetStatusKey, finalStatusKey, resolved assignee/labels/notifications and dispatch fire|waiting|blocked|none; no move or comment is written. ${BATCH_CALL_HINT}`,
+      description: `Move issues to another column by status key (transitions are free within the board): one issueId/to or a moves batch. Optional assigneeActorId per entry (canonical; people and agents) or the deprecated assigneeAgentId agent alias; omit to keep the assignee. An agent fires in a started column, a person never starts a run. With open blocks dependencies the move succeeds but fires no agent: fireSuppressed names the open blockers. ruleTrace: ruleId = rule that assigned this move (null when an explicit assignee decided it); matchedRuleIds = rules whose trigger and conditions matched; skippedRules = disabled, dead-ref (points at a missing label, agent or status), assignment-taken (a rule earlier by position already decided the assignee; its other actions still applied), unresolved-target, departed-target, unsupported-target (cannot take the assignment or notification). A rule missing from ruleTrace did not match the trigger or conditions. A batch applies entries one by one and reports { moved, failed, suppressed, moves }: moves carries each success's full result (ruleTrace, fireSuppressed), suppressed lists entries that fired no agent. preview (single issueId/to only) runs the same status/rule/guard/worktree preflight without writing: returns the board rule preview with targetStatusKey, finalStatusKey, resolved assignee/labels/notifications and dispatch fire|waiting|blocked|none; no move or comment is written.`,
       input: {
         type: 'object',
         properties: {
@@ -156,7 +156,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_nudge', {
       group: 'issues',
-      description: `Re-fire the assigned agent on an issue in a started status (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Returns { issue, outcome, retryAt, message }: fired = fresh run started; thread-busy = the issue thread already runs a turn, auto-retries at retryAt (do not nudge again); waiting = an execution is already active, nothing new assigned or dispatched; failed = nothing started, read message. A guard-blocked card returns failed with the guard reason; use issue_redispatch only to force through a retryable block. A batch applies one by one and reports { fired, deferred, failed, results, errors }: thread-busy and waiting count as deferred, never as fired; errors lists calls that threw. ${BATCH_CALL_HINT}`,
+      description: `Re-fire the assigned agent on an issue in a started status (falls back to the column rule agent): one issueId or an issueIds batch. Use after editing description/title so the agent sees fresh content. Returns { issue, outcome, retryAt, message }: fired = fresh run started; thread-busy = the issue thread already runs a turn, auto-retries at retryAt (do not nudge again); waiting = an execution is already active, nothing new assigned or dispatched; failed = nothing started, read message. A guard-blocked card returns failed with the guard reason; use issue_redispatch only to force through a retryable block. A batch applies one by one and reports { fired, deferred, failed, results, errors }: thread-busy and waiting count as deferred, never as fired; errors lists calls that threw.`,
       input: {
         type: 'object',
         properties: {
@@ -207,7 +207,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_archive', {
       group: 'issues',
-      description: `Hide issues from the active board without deleting them: one issueId or an issueIds batch. Archived issues leave issue_list by default but stay readable via issue_get or issue_list includeArchived=true; archived=false restores. Archiving is silent (no confirmation dialog); use it to keep boards clean after finished work, delete only when the record is truly unwanted. A batch applies one by one and reports { updated, failed }. ${BATCH_CALL_HINT}`,
+      description: `Hide issues from the active board without deleting them: one issueId or an issueIds batch. Archived issues leave issue_list by default but stay readable via issue_get or issue_list includeArchived=true; archived=false restores. Archiving is silent (no confirmation dialog); use it to keep boards clean after finished work, delete only when the record is truly unwanted. A batch applies one by one and reports { updated, failed }.`,
       input: {
         type: 'object',
         properties: {
@@ -290,7 +290,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     }),
     tool('issue_comment', {
       group: 'issues',
-      description: `Add comments to issues on behalf of this agent: one issueId/body or a comments batch. A batch applies one by one and reports { commented, failed }. ${BATCH_CALL_HINT}`,
+      description: `Add comments to issues on behalf of this agent: one issueId/body or a comments batch. A batch applies one by one and reports { commented, failed }.`,
       input: {
         type: 'object',
         properties: {

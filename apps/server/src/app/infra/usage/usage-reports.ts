@@ -9,7 +9,7 @@ import type {
 } from '../../domain/usage/usage-port.ts';
 import { byMemberOf } from '../../domain/usage/usage-port.ts';
 import type { OrgExecutor } from '../org-sqlite/org-executor.ts';
-import type { PersistenceDialect } from '../persistence/usage/usage-report.helpers.ts';
+import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { keyExpressionOf } from '../persistence/usage/usage-report.helpers.ts';
 import {
   selectMemberAggregate,
@@ -23,7 +23,7 @@ export interface UsageReportDeps {
   orgId: string;
   request: UsageReportRequest;
   executor: OrgExecutor;
-  dialect: PersistenceDialect;
+  session: OrgSession;
   users: UserRepository;
   memberships: MembershipRepository;
 }
@@ -35,7 +35,7 @@ export async function buildUsageReport(deps: UsageReportDeps): Promise<UsageRepo
   const timezone = deps.request.timezone ?? 'UTC';
   const agents = deps.request.agents;
   const models = deps.request.models;
-  const keyExpr = keyExpressionOf(groupBy, deps.dialect, { from, to, timezone });
+  const keyExpr = keyExpressionOf(groupBy, deps.session, { from, to, timezone });
   const rows = await selectUsageReportRows({
     orgId: deps.orgId,
     executor: deps.executor,

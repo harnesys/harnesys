@@ -6,6 +6,7 @@ import {
   zoneOffsetMinutes,
 } from '../../../domain/usage/daily-budget.ts';
 import type { UsageGroupBy, UsagePricingSource } from '../../../domain/usage/usage-port.ts';
+import type { OrgSession } from '../persistence-provider.ts';
 
 export interface ReportRange {
   from: string;
@@ -18,11 +19,9 @@ interface OffsetSegment {
   offsetMinutes: number;
 }
 
-export type PersistenceDialect = 'sqlite' | 'postgres';
-
 export function keyExpressionOf(
   groupBy: UsageGroupBy,
-  dialect: PersistenceDialect,
+  session: OrgSession,
   range: ReportRange,
 ): RawBuilder<string | null> {
   if (groupBy === 'agent') {
@@ -34,7 +33,7 @@ export function keyExpressionOf(
   if (groupBy === 'thread') {
     return sql<string | null>`usage.thread_id`;
   }
-  if (dialect === 'postgres') {
+  if (session.dialect === 'postgres') {
     const timezone = normalizeTimeZone(range.timezone);
     const local = sql`(usage.ts::timestamptz AT TIME ZONE ${timezone})`;
     return sql<string>`to_char(${local}, ${sql.lit(postgresFormatOf(groupBy))})`;
@@ -50,6 +49,12 @@ export function keyExpressionOf(
     expression = sql`case when usage.ts < ${boundary} then ${formatted[index]} else ${expression} end`;
   }
   return expression;
+}
+
+export function agentListExpressionOf(session: OrgSession): RawBuilder<unknown> {
+  return session.dialect === 'postgres'
+    ? sql`string_agg(DISTINCT usage.agent_id, ',')`
+    : sql`group_concat(DISTINCT usage.agent_id)`;
 }
 
 function offsetSegments(range: ReportRange): OffsetSegment[] {

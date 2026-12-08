@@ -4,7 +4,7 @@ import type { Expr } from '../domain/expr.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { bindCapabilitySetTools, capabilityNoteProviders } from './agent-identity.ts';
 import type { CapabilitySet } from './capability-set.ts';
-import { resolveCapabilitySet } from './capability-set.ts';
+import { projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
 import { compileOrThrow, type Plan } from './compile.ts';
 import { evalExpr } from './expr-eval.ts';
 import type { GraphOpts } from './graph.ts';
@@ -113,12 +113,7 @@ export function prepareHandoff(
   if (capabilitySet.fatal.length > 0) {
     parent.logger?.warn(`[capabilities] handoff ${agentId}: ${capabilitySet.fatal.join('; ')}`);
   }
-  const toolRegistry: Map<string, ToolDefinition> = new Map(
-    [...capabilitySet.registry].map(([name, entry]) => [
-      name,
-      { ...entry.def, exposure: entry.exposure },
-    ]),
-  );
+  const toolRegistry = projectToolRegistry(capabilitySet.registry);
   if (parent.universe === undefined && !toolRegistry.has(LOAD_TOOLS_NAME)) {
     toolRegistry.set(LOAD_TOOLS_NAME, createLoadToolsTool(toolRegistry));
   }

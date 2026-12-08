@@ -21,7 +21,7 @@ After the prompt, the host appends short XML-tagged notes before each model call
 |---|---|
 | `budget` | Steps/tokens/time left, the policy (`ask` = the run pauses and can be extended; `error` = hard cap) and what to do (finish, wrap up, last step). |
 | `loop` | Identical-call streak warning; one more identical call can stop the run. |
-| `tools` | Deferred tool catalog with every tool name (descriptions while they fit); load schemas via `load_tools`, or call it with no names to list every deferred tool. |
+| `tools` | Deferred tool catalog with every tool name, state and source (descriptions while they fit); load schemas via `load_tools`, or call it with no names to list every deferred tool. |
 | `core-tools` | When to use `map`, `wait`, `ask_user` (from the core tools). |
 | `agent-tools` | Delegation etiquette (from the agents tools). |
 | `issue-workflow` | Board etiquette and the `issue-ops` pointer (from the issues tools). |
@@ -38,7 +38,7 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 ## Tools: direct, deferred, and `load_tools`
 
 - **Direct** tools appear in your Tools section and are callable immediately.
-- **Deferred** tools are hidden from the section; the `tools` note lists every deferred name (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. Call `load_tools` with no names to list every deferred tool; unknown names return the nearest matches, while names withheld for this run (a host/fleet or permission decision, or a deferred tool that needs loading) return under `unavailable`.
+- **Deferred** tools are hidden from the section; the `tools` note lists every deferred tool with its state and source (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. `load_tools(["group:<name>"])` loads every tool of a group, for example `group:org-admin`. Call `load_tools` with no names to list every deferred tool with its state and source; unknown names and groups return the nearest matches, while names withheld for this run (a host/fleet or permission decision, or a deferred tool that needs loading) return under `unavailable`.
 - Exposure is `direct` unless a source override, mode preset, or tool default says otherwise. MCP server tools are deferred by default, so MCP needs `load_tools` first.
 - A mode preset preloads a subset of tools: every tool outside the preloaded set becomes deferred for that mode. `mode.exposure` overrides individual tools.
 - `load_tools` is injected by the host when deferred tools exist; `load_skill` is injected for skills. Neither is part of an agent's `tools` grant.

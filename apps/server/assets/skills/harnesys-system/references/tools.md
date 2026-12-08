@@ -14,7 +14,7 @@ The tools below are the built-in surface, grouped by what grants them (the same 
 ## Exposure: direct, deferred, `load_tools`
 
 - Every tool defaults to `direct`: it appears in the agent's Tools section immediately.
-- `deferred` tools are hidden from the Tools section; a tail note lists every deferred name (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. Call `load_tools` with no names to list every deferred tool; unknown names return the nearest matches.
+- `deferred` tools are hidden from the Tools section; the `tools` note lists every deferred tool with its state and source (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. `load_tools(["group:<name>"])` loads every tool of a group, for example `group:org-admin`. Call `load_tools` with no names to list every deferred tool with its state and source; unknown names and groups return the nearest matches.
 - MCP server tools are created deferred by default (`packages/harnesys/src/application/mcp/create-mcp-tool.ts`), so an agent using MCP must call `load_tools` first. When the agent has a `tools` allowlist, its MCP tool names must be listed there too.
 - A mode preset can preload a subset (everything outside it becomes deferred for that mode) and override single tools' exposure.
 - `load_tools` is injected by the host only when the run has deferred tools; `load_skill` is injected for skill access. Neither appears in the tool tables below.
@@ -117,7 +117,7 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 
 | Tool | Does |
 |---|---|
-| `tools_catalog` | The live tool catalog for this deployment: default `{ tools: [names] }`, or `{ tools: [{ name, description, sideEffect?, operations? }] }` with `detail: true`; `query` filters by name/description substring. |
+| `tools_catalog` | The live tool catalog for this deployment: default `{ tools: [names] }`, or `{ tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] }` with `detail: true`; `query` filters by name/description substring. |
 | `agents_list` | List every agent in the project, including delegates of other agents, with id, name, role, `tools` (the agent's tool allowlist), skills, mcpServers, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions unless a filter isolates one agent or `verbose: true`. |
 | `modes_list` | Org agent mode presets `{ id, name, description }`; pass an id as `modeId` on an automation target. |
 | `agents_create` | Create a standalone top-level agent. `tools` is required (exact names from `tools_catalog`, prefer 2-5). Omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. `model` seeds missing graph nodes; when omitted, the project default model does. |

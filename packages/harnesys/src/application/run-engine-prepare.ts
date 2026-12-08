@@ -10,6 +10,7 @@ import {
   resolveAgentIdentity,
 } from './agent-identity.ts';
 import type { CapabilitySet } from './capability-set.ts';
+import { projectToolRegistry } from './capability-set.ts';
 import { compileOrThrow } from './compile.ts';
 import type { GraphOpts } from './graph.ts';
 import { abandonForeignSnapshot, decisionTextOf } from './graph-snap.ts';
@@ -133,10 +134,7 @@ export async function prepareExecuteGraphOpts(
   let packOutputs: PackRunMap;
   let capabilitySet: CapabilitySet;
   if (opts.capabilitySet !== undefined) {
-    runRegistry = new Map();
-    for (const [name, entry] of opts.capabilitySet.registry) {
-      runRegistry.set(name, { ...entry.def, exposure: entry.exposure });
-    }
+    runRegistry = projectToolRegistry(opts.capabilitySet.registry);
     packOutputs = opts.capabilitySet.packOutputs;
     capabilitySet = opts.capabilitySet;
   } else {

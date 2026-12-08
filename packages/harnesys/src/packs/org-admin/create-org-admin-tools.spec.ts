@@ -101,8 +101,9 @@ describe('org-admin pack', () => {
     expect(orgAdminCapability.meta.tools).toHaveLength(tools.length);
   });
 
-  test('declares root-level trust and destructive confirmation on tools', () => {
-    const tools = createTools(fakeAdmin({}));
+  test('declares root-level trust and destructive confirmation on tools', async () => {
+    const admin = fakeAdmin({});
+    const tools = createTools(admin);
     const destructive = tools.filter((entry) => entry.sideEffect === 'destructive');
     expect(destructive.map((entry) => entry.name).sort()).toEqual([
       'org_escalation_policy_delete',
@@ -113,8 +114,13 @@ describe('org-admin pack', () => {
     expect(memberRemove?.sideEffect).toBe('write');
     expect(memberRemove?.description).toContain('no confirm is required');
     for (const entry of tools) {
-      expect(entry.description).toContain('Root-level trust');
+      expect(entry.description).toContain('Root-level config.');
     }
+    const built = orgAdminCapability.create({ ports: { admin }, spec: {}, scope: SCOPE });
+    const notes = typeof built.notes === 'function' ? [built.notes] : (built.notes ?? []);
+    const emitted = (await Promise.all(notes.map((provider) => provider({} as never)))).flat();
+    expect(emitted.some((note) => note.tag === 'org-admin')).toBe(true);
+    expect(emitted.find((note) => note.tag === 'org-admin')?.text).toContain('Root-level trust');
     for (const name of ['org_unit_delete', 'org_member_remove', 'org_escalation_policy_delete']) {
       const tool = tools.find((entry) => entry.name === name);
       expect(tool?.input.required).toContain('confirm');

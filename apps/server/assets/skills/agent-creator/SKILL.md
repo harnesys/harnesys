@@ -67,7 +67,7 @@ Gotchas that bite most often:
 
 ### Composing the toolset (applies to `agents_create` team members and `agents_create_subagent` delegates alike)
 
-1. Before creating, call `tools_catalog` — the default result is compact: `{ tools: [names] }`. Pass `detail: true` for `{ name, description, sideEffect?, operations? }` rows, and `query` to keep tools whose name or description contains a substring.
+1. Before creating, call `tools_catalog` — the default result is compact: `{ tools: [names] }`. Pass `detail: true` for `{ name, description, sideEffect?, operations?, exposure?, source?, state? }` rows, and `query` to keep tools whose name or description contains a substring.
 2. Build `tools` from that catalog. Read-only analyst: `tools: ["read_file", "list_dir", "grep", "glob"]`. A tool the role should never call: leave it out — the allowlist is exact, nothing else narrows it.
 3. After a child settles, `agents_status` returns `toolUse: { total, used[], unused[] }` — the child's real tool footprint. If `unused` dominates (roughly more than half of `total`), recreate the agent with those tools trimmed; unused tools are paid tokens on every step and wrong-call bait.
 4. `agent_change_set` replaces `tools` under the same exact-name rules: the allowlist cannot be cleared, unknown names fail with the nearest matches, and the target gains what each accepted name needs. `[]` is an explicit empty allowlist, not a return to full tool access. It requires self-administration enabled in the target agent settings; `agents_update` rejects `tools` with a pointer.

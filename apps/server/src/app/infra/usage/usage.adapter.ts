@@ -51,7 +51,7 @@ export class UsageAdapter implements UsagePort {
       orgId,
       request,
       executor: this.readerOf(orgId, session),
-      dialect: session.dialect,
+      session,
       users: this.users,
       memberships: this.memberships,
     });
@@ -150,7 +150,7 @@ export class UsageAdapter implements UsagePort {
     return await selectIssuesReport({
       executor: this.readerOf(orgId, session),
       orgId,
-      dialect: session.dialect,
+      session,
       from,
       to,
       limit,

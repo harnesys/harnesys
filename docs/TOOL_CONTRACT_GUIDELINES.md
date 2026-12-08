@@ -47,10 +47,11 @@ When a tool, skill or pack cannot be offered, the surface must name the cause in
   tool is the parent's to run.
 - `permission-denied`: the permission policy denies the operation for this run. Do not retry or work
   around it; the owner or user changes the policy.
-- `deferred`: reachable after `load_tools` with the exact name.
+- `deferred`: reachable after `load_tools` with the exact name or a `group:<name>` alias.
 
-`tools_catalog` returns `{ tools: [names] }` (or `{ tools: [{ name, description, sideEffect?, operations? }] }`
-with `detail:true`); `load_tools` returns withheld names under `unavailable` as a flat name list. Agents must
+`tools_catalog` returns `{ tools: [names] }` (or `{ tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] }`
+with `detail:true`); `load_tools` accepts `group:<name>` aliases, returns withheld names under `unavailable`
+as a flat name list, and its no-name listing carries `state` and `source` per deferred tool. Agents must
 not report these states as bugs, retry the identical call, or substitute another tool; the owner-side causes
 are surfaced in the server log and the owner read model instead. The same distinction applies to
 `load_skill`. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool

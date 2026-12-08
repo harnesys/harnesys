@@ -1,5 +1,5 @@
 import { MAX_BATCH } from '../../constants.ts';
-import type { ToolDefinition } from '../../ports/tools.ts';
+import type { ToolDefinition, ToolState } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { resolveToolAlias } from '../tool-aliases.ts';
 import type { CapabilityBoundaries, ToolAvailability } from '../tool-availability.ts';
@@ -14,7 +14,11 @@ export interface LoadToolsOpts {
 interface DeferredToolListing {
   name: string;
   description: string;
+  state: ToolState;
+  source?: string;
 }
+
+const GROUP_PREFIX = 'group:';
 
 const WITHHELD_AVAILABILITIES: readonly ToolAvailability[] = [
   'owner-disabled',
@@ -30,7 +34,28 @@ const UNAVAILABLE_HINT =
 function deferredToolsOf(registry: Map<string, ToolDefinition>): DeferredToolListing[] {
   return [...registry.values()]
     .filter((def) => def.exposure === 'deferred')
-    .map((def) => ({ name: def.name, description: def.description }));
+    .map((def) => ({
+      name: def.name,
+      description: def.description,
+      state: 'granted-deferred',
+      ...(def.source !== undefined ? { source: def.source } : {}),
+    }));
+}
+
+function groupsOf(registry: Map<string, ToolDefinition>): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  for (const def of registry.values()) {
+    if (def.group === undefined) {
+      continue;
+    }
+    const members = groups.get(def.group);
+    if (members === undefined) {
+      groups.set(def.group, [def.name]);
+    } else {
+      members.push(def.name);
+    }
+  }
+  return groups;
 }
 
 export function createLoadToolsTool(
@@ -41,7 +66,7 @@ export function createLoadToolsTool(
   const boundaries = opts.boundaries;
   return tool('load_tools', {
     description:
-      'Load tool schemas by exact name. Deferred tools are not callable until loaded: pass their names to load_tools, then call them normally. Call load_tools with no names to list every deferred tool for this run; unknown names return the nearest registered matches, while names withheld for this run come back in unavailable.',
+      'Load tool schemas by exact name or group alias. Deferred tools are not callable until loaded: pass their names to load_tools, then call them normally. Pass group:<name> (for example group:org-admin) to load every tool in that group. Call load_tools with no names to list every deferred tool for this run with its state and source; unknown names and groups return the nearest registered matches, while names withheld for this run come back in unavailable.',
     sideEffect: 'read',
     revealsTools: true,
     input: {
@@ -52,7 +77,7 @@ export function createLoadToolsTool(
           items: { type: 'string' },
           maxItems: MAX_BATCH,
           description:
-            'Exact tool names to load. Omit or pass an empty array to list every deferred tool.',
+            'Exact tool names or group:<name> aliases to load. Omit or pass an empty array to list every deferred tool.',
         },
       },
     },
@@ -74,30 +99,58 @@ export function createLoadToolsTool(
         description: string;
         input: unknown;
       }[] = [];
-      for (const name of requested) {
-        const alias = resolveToolAlias(name);
-        let def = registry.get(name) ?? registry.get(alias);
+      const groups = groupsOf(registry);
+      const seen = new Set<string>();
+      const load = (def: ToolDefinition): void => {
+        if (seen.has(def.name)) {
+          return;
+        }
+        seen.add(def.name);
+        loaded.push(def.name);
+        tools.push({ name: def.name, description: def.description, input: def.input });
+      };
+      for (const request of requested) {
+        if (request.startsWith(GROUP_PREFIX)) {
+          const group = request.slice(GROUP_PREFIX.length);
+          const members = groups.get(group);
+          if (members === undefined) {
+            unknown.push(request);
+            const nearest = nearestToolNames(group, groups.keys());
+            if (nearest.length > 0) {
+              suggestions[request] = nearest.map((name) => `${GROUP_PREFIX}${name}`);
+            }
+            continue;
+          }
+          for (const name of members) {
+            const def = registry.get(name);
+            if (def !== undefined) {
+              load(def);
+            }
+          }
+          continue;
+        }
+        const alias = resolveToolAlias(request);
+        let def = registry.get(request) ?? registry.get(alias);
         if (def === undefined && discover !== undefined) {
-          def = discover(name) ?? discover(alias);
+          def = discover(request) ?? discover(alias);
           if (def !== undefined) {
             registry.set(def.name, def);
           }
         }
         if (!def) {
-          const availability = toolAvailabilityOf(boundaries, name);
+          const availability = toolAvailabilityOf(boundaries, request);
           if (availability !== undefined && WITHHELD_AVAILABILITIES.includes(availability)) {
-            unavailable.push(name);
+            unavailable.push(request);
             continue;
           }
-          unknown.push(name);
-          const nearest = nearestToolNames(name, registry.keys());
+          unknown.push(request);
+          const nearest = nearestToolNames(request, registry.keys());
           if (nearest.length > 0) {
-            suggestions[name] = nearest;
+            suggestions[request] = nearest;
           }
           continue;
         }
-        loaded.push(def.name);
-        tools.push({ name: def.name, description: def.description, input: def.input });
+        load(def);
       }
       return {
         loaded,

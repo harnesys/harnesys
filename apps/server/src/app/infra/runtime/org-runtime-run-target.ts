@@ -8,6 +8,7 @@ import {
   createThreadsHistoryTool,
   type InMemoryRuntimeState,
   type PackRegistration,
+  projectToolRegistry,
   type RunEventStore,
   type RunLifecycleStore,
   type RunRegistry,
@@ -104,15 +105,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       mode: prepared.mode,
       permissions: prepared.permissions,
       makeLoadSkill: () => plugin.makeLoadSkill(skills),
-      makeLoadTools: (registry: RunRegistry) =>
-        createLoadToolsTool(
-          new Map(
-            [...registry].map(([name, entry]) => [
-              name,
-              { ...entry.def, exposure: entry.exposure } as ToolDefinition,
-            ]),
-          ),
-        ),
+      makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
       discoverTool: makeDiscoverTool(ctx),
     };
     const capabilitySet = runInHostToolScope(prepared.scope, () =>

@@ -4,7 +4,7 @@ import type { PermissionMap } from '../../ports/permissions.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { bindCapabilitySetTools, capabilityNoteProviders } from '../agent-identity.ts';
 import type { CapabilitySet } from '../capability-set.ts';
-import { resolveCapabilitySet, sandboxUniverse } from '../capability-set.ts';
+import { projectToolRegistry, resolveCapabilitySet, sandboxUniverse } from '../capability-set.ts';
 import { compileOrThrow } from '../compile.ts';
 import type { GraphOpts } from '../graph.ts';
 import {
@@ -140,12 +140,7 @@ function childRegistry(
       `[capabilities] hook delegate ${childDef.id}: ${capabilitySet.fatal.join('; ')}`,
     );
   }
-  const registry = new Map(
-    [...capabilitySet.registry].map(([name, entry]) => [
-      name,
-      { ...entry.def, exposure: entry.exposure },
-    ]),
-  );
+  const registry = projectToolRegistry(capabilitySet.registry);
   bindCapabilitySetTools(childDef, capabilitySet, registry, parent.skills);
   return { registry, packOutputs: capabilitySet.packOutputs, capabilitySet };
 }

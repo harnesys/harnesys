@@ -5,6 +5,7 @@ import { createOrgEscalationTools } from './create-org-escalation-tools.ts';
 import { createOrgMemberTools } from './create-org-member-tools.ts';
 import { createOrgTeamTools } from './create-org-team-tools.ts';
 import { createOrgUnitTools } from './create-org-unit-tools.ts';
+import { ROOT_TRUST_NOTE } from './shared.ts';
 
 export interface OrgAdminCapabilityPorts {
   admin: OrgAdminPort;
@@ -61,5 +62,6 @@ export const orgAdminCapability = definePack<OrgAdminCapabilityPorts, Record<str
       ...createOrgEscalationTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
       ...createOrgTeamTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
     ],
+    notes: () => [{ tag: 'org-admin', text: ROOT_TRUST_NOTE }],
   }),
 });

@@ -11,14 +11,13 @@ import type { CreateRuntimeOptions, RuntimeHandle } from '../ports/create-runtim
 import { CONSOLE_LOGGER } from '../ports/logger.ts';
 import type { CursorMcpJson, McpRegistry } from '../ports/mcp.ts';
 import type { PathsConfig } from '../ports/paths.ts';
-import type { ToolDefinition } from '../ports/tools.ts';
 import {
   bindCapabilitySetTools,
   capabilityNoteProviders,
   makeLoadSkillServiceTools,
 } from './agent-identity.ts';
 import type { CapabilityUniverse, RunRegistry } from './capability-set.ts';
-import { resolveCapabilitySet } from './capability-set.ts';
+import { projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
 import { check } from './check.ts';
 import { compile, compileOrThrow } from './compile.ts';
 import { startGraph } from './graph.ts';
@@ -40,11 +39,6 @@ function isMcpRegistry(value: unknown): boolean {
     'loadJson' in value &&
     'tools' in value &&
     'closeAll' in value
-  );
-}
-function flatRegistry(registry: RunRegistry): Map<string, ToolDefinition> {
-  return new Map(
-    [...registry].map(([name, entry]) => [name, { ...entry.def, exposure: entry.exposure }]),
   );
 }
 function assembleRunHooks(
@@ -117,7 +111,7 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
       baseRegistry: toolRegistry,
       roster: options.agents.list?.(def) ?? [],
       fsSkills: options.skills,
-      makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(flatRegistry(registry)),
+      makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
     };
     const fsSkills = options.skills;
     universe.makeLoadSkill = (packOutputs) => makeLoadSkillServiceTools(def, fsSkills, packOutputs);
@@ -129,7 +123,7 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
     if (capabilitySet.fatal.length > 0) {
       logger.warn(`[capabilities] ${capabilitySet.fatal.join('; ')}`);
     }
-    const registry = flatRegistry(capabilitySet.registry);
+    const registry = projectToolRegistry(capabilitySet.registry);
     bindCapabilitySetTools(def, capabilitySet, registry, options.skills);
     return {
       universe,

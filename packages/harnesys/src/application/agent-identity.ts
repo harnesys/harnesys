@@ -6,6 +6,7 @@ import type { SkillRegistry } from '../ports/skills.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { createCapabilityNoteProvider } from './capability-digest.ts';
 import type { ExplainEntry } from './capability-explain.ts';
+import { projectToolRegistry } from './capability-explain.ts';
 import type { CapabilitySet, CapabilityUniverse, RunRegistry } from './capability-set.ts';
 import { resolveCapabilitySet } from './capability-set.ts';
 import type { LlmNoteProvider } from './llm-notes.ts';
@@ -81,7 +82,7 @@ export function resolveAgentIdentity(
     baseRegistry: ctx.baseRegistry,
     roster: [],
     fsSkills: ctx.fsSkills,
-    makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(flatRegistry(registry)),
+    makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
     ...(ctx.permissions !== undefined ? { permissions: ctx.permissions } : {}),
   };
   const fsSkills = ctx.fsSkills;
@@ -90,7 +91,7 @@ export function resolveAgentIdentity(
   if (set.fatal.length > 0) {
     ctx.logger?.warn(`[capabilities] ${set.fatal.join('; ')}`);
   }
-  const toolRegistry = flatRegistry(set.registry);
+  const toolRegistry = projectToolRegistry(set.registry);
   bindCapabilitySetTools(def, set, toolRegistry, fsSkills);
   return {
     toolRegistry,
@@ -98,9 +99,4 @@ export function resolveAgentIdentity(
     explain: set.explain,
     capabilitySet: set,
   };
-}
-function flatRegistry(registry: RunRegistry): Map<string, ToolDefinition> {
-  return new Map(
-    [...registry].map(([name, entry]) => [name, { ...entry.def, exposure: entry.exposure }]),
-  );
 }

@@ -3,7 +3,9 @@ import type { OrgAdminPort } from '../../ports/org-admin.ts';
 
 export const ORG_ADMIN_GROUP = 'org-admin';
 
-export const ROOT_TRUST =
+export const ROOT_TRUST = 'Root-level config.';
+
+export const ROOT_TRUST_NOTE =
   'Root-level trust: runs on the tool grant, not a person capability; departed or inactive acting agents (resolved from the run) are rejected. Grant these tools only to the master/configuration agent.';
 
 export interface CreateOrgAdminToolsParams {
