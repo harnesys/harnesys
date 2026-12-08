@@ -1,7 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { UsageRunsReport } from '../../../domain/usage/usage-port.ts';
-import type { OrgSession } from '../persistence-provider.ts';
+import { tokenBreakdownOf } from '../../../domain/usage/usage-port.ts';
 import type { OrgDB } from '../schema/org-db.ts';
 import { pricingSourceOf } from './usage-report.helpers.ts';
 
@@ -10,40 +10,56 @@ type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 export interface RunsReportQuery {
   executor: OrgExecutor;
   orgId: string;
-  session: OrgSession;
   from: string;
   to: string;
   limit: number;
+  offset: number;
+  agents?: string[];
+  models?: string[];
 }
 
 export async function selectRunsReport({
   executor,
   orgId,
-  session,
   from,
   to,
   limit,
+  offset,
+  agents,
+  models,
 }: RunsReportQuery): Promise<UsageRunsReport> {
-  const agentId =
-    session.dialect === 'postgres'
-      ? sql<string | null>`min(usage.agent_id)`.as('agent_id')
-      : sql<string | null>`usage.agent_id`.as('agent_id');
-  const modelId =
-    session.dialect === 'postgres'
-      ? sql<string | null>`min(usage.model_id)`.as('model_id')
-      : sql<string | null>`usage.model_id`.as('model_id');
-  const pricingSource =
-    session.dialect === 'postgres'
-      ? sql<string>`min(usage.pricing_source)`.as('pricing_source')
-      : sql<string>`usage.pricing_source`.as('pricing_source');
-  const rows = await executor
+  const joined = executor
     .selectFrom('usage')
+    .leftJoin('runs', (join) =>
+      join.onRef('runs.run_id', '=', 'usage.run_id').on('runs.org_id', '=', orgId),
+    )
+    .where('usage.org_id', '=', orgId)
+    .where('usage.ts', '>=', from)
+    .where('usage.ts', '<=', to);
+  const filtered = (() => {
+    let next = joined;
+    if (agents && agents.length > 0) {
+      next = next.where('usage.agent_id', 'in', agents);
+    }
+    if (models && models.length > 0) {
+      next = next.where('usage.model', 'in', models);
+    }
+    return next;
+  })();
+  const rows = await filtered
     .select([
       sql<string>`usage.run_id`.as('run_id'),
       sql<string>`usage.model`.as('model'),
-      agentId,
-      modelId,
-      pricingSource,
+      sql<string | null>`max(coalesce(usage.thread_id, runs.thread_id))`.as('thread_id'),
+      sql<string | null>`max(usage.agent_id)`.as('agent_id'),
+      sql<string | null>`max(usage.model_id)`.as('model_id'),
+      sql<string>`case when min(usage.request_kind) = max(usage.request_kind) then min(usage.request_kind) else 'mixed' end`.as(
+        'request_kind',
+      ),
+      sql<number | string | null>`sum(coalesce(usage.duration_ms, 0))`.as('duration_ms'),
+      sql<string>`case when min(usage.pricing_source) = max(usage.pricing_source) then min(usage.pricing_source) else 'mixed' end`.as(
+        'pricing_source',
+      ),
       sql<number | string | null>`sum(usage.input_tokens)`.as('input_tokens_total'),
       sql<number | string | null>`sum(usage.output_tokens)`.as('output_tokens_total'),
       sql<number | string | null>`sum(coalesce(usage.cache_read_tokens, 0))`.as(
@@ -52,47 +68,88 @@ export async function selectRunsReport({
       sql<number | string | null>`sum(coalesce(usage.cache_write_tokens, 0))`.as(
         'cache_write_tokens_total',
       ),
+      sql<number | string | null>`sum(coalesce(usage.reasoning_tokens, 0))`.as(
+        'reasoning_tokens_total',
+      ),
       sql<number | string | null>`sum(usage.cost_usd)`.as('cost_usd_total'),
+      sql<number | string | null>`count(*)`.as('calls'),
       sql<string>`max(usage.ts)`.as('last_ts'),
     ])
-    .where('org_id', '=', orgId)
-    .where('ts', '>=', from)
-    .where('ts', '<=', to)
-    .groupBy(['run_id', 'model'])
+    .groupBy(['usage.run_id', 'usage.model'])
     .orderBy(sql`sum(usage.cost_usd) desc`)
     .limit(limit)
+    .offset(offset)
     .execute();
-  const totals = await executor
+  const totalsBase = executor
     .selectFrom('usage')
+    .where('usage.org_id', '=', orgId)
+    .where('usage.ts', '>=', from)
+    .where('usage.ts', '<=', to);
+  const totalsFiltered = (() => {
+    let next = totalsBase;
+    if (agents && agents.length > 0) {
+      next = next.where('usage.agent_id', 'in', agents);
+    }
+    if (models && models.length > 0) {
+      next = next.where('usage.model', 'in', models);
+    }
+    return next;
+  })();
+  const totals = await totalsFiltered
     .select([
       sql<number | string | null>`sum(usage.input_tokens)`.as('input_tokens_total'),
       sql<number | string | null>`sum(usage.output_tokens)`.as('output_tokens_total'),
+      sql<number | string | null>`sum(coalesce(usage.cache_read_tokens, 0))`.as(
+        'cache_read_tokens_total',
+      ),
+      sql<number | string | null>`sum(coalesce(usage.cache_write_tokens, 0))`.as(
+        'cache_write_tokens_total',
+      ),
+      sql<number | string | null>`sum(coalesce(usage.reasoning_tokens, 0))`.as(
+        'reasoning_tokens_total',
+      ),
       sql<number | string | null>`sum(usage.cost_usd)`.as('cost_usd_total'),
+      sql<number | string | null>`count(*)`.as('calls_total'),
       sql<number | string | null>`count(distinct usage.run_id)`.as('runs_total'),
+      sql<number | string | null>`count(distinct usage.run_id || '|~|' || usage.model)`.as(
+        'rows_total',
+      ),
     ])
-    .where('org_id', '=', orgId)
-    .where('ts', '>=', from)
-    .where('ts', '<=', to)
     .executeTakeFirst();
+  const totalsBreakdown = tokenBreakdownOf({
+    inputTokens: Number(totals?.input_tokens_total ?? 0),
+    outputTokens: Number(totals?.output_tokens_total ?? 0),
+    cacheReadTokens: Number(totals?.cache_read_tokens_total ?? 0),
+    cacheWriteTokens: Number(totals?.cache_write_tokens_total ?? 0),
+    reasoningTokens: Number(totals?.reasoning_tokens_total ?? 0),
+  });
   return {
     rows: rows.map((row) => ({
       runId: row.run_id,
+      threadId: row.thread_id,
       agentId: row.agent_id,
       model: row.model,
       modelId: row.model_id,
-      inputTokens: Number(row.input_tokens_total ?? 0),
-      outputTokens: Number(row.output_tokens_total ?? 0),
-      cacheReadTokens: Number(row.cache_read_tokens_total ?? 0),
-      cacheWriteTokens: Number(row.cache_write_tokens_total ?? 0),
+      requestKind: row.request_kind,
+      durationMs: Number(row.duration_ms ?? 0),
+      ...tokenBreakdownOf({
+        inputTokens: Number(row.input_tokens_total ?? 0),
+        outputTokens: Number(row.output_tokens_total ?? 0),
+        cacheReadTokens: Number(row.cache_read_tokens_total ?? 0),
+        cacheWriteTokens: Number(row.cache_write_tokens_total ?? 0),
+        reasoningTokens: Number(row.reasoning_tokens_total ?? 0),
+      }),
       costUsd: Number(row.cost_usd_total ?? 0),
       pricingSource: pricingSourceOf(row.pricing_source),
+      calls: Number(row.calls ?? 0),
       ts: row.last_ts,
     })),
     totals: {
-      inputTokens: Number(totals?.input_tokens_total ?? 0),
-      outputTokens: Number(totals?.output_tokens_total ?? 0),
+      ...totalsBreakdown,
       costUsd: Number(totals?.cost_usd_total ?? 0),
+      calls: Number(totals?.calls_total ?? 0),
       runs: Number(totals?.runs_total ?? 0),
     },
+    rowsTotal: Number(totals?.rows_total ?? 0),
   };
 }

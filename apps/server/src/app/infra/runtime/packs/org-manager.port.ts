@@ -143,14 +143,10 @@ export class OrgManagerPort extends ManagerObservationPort {
       zeroPriced: row.zeroPriced,
       runs: row.runs,
     }));
-    let totalRuns = 0;
-    for (const row of rows) {
-      totalRuns += row.runs;
-    }
     return {
       rows,
       totalCostUsd: report.totals.costUsd,
-      totalRuns,
+      totalRuns: report.totals.runs,
     };
   }
 }

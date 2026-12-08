@@ -1,15 +1,28 @@
-export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent';
+export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent' | 'model' | 'thread';
 
 export interface UsageGroupRow {
   key: string | null;
+  label: string | null;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
   reasoningTokens: number;
+  uncachedInputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
   costUsd: number;
   unpriced: number;
+  zeroPriced: number;
+  calls: number;
   runs: number;
+}
+
+export interface UsagePricingCoverage {
+  providerCalls: number;
+  manualCalls: number;
+  catalogCalls: number;
+  noneCalls: number;
 }
 
 export interface UsageTotals {
@@ -18,7 +31,14 @@ export interface UsageTotals {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   reasoningTokens: number;
+  uncachedInputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
   costUsd: number;
+  calls: number;
+  runs: number;
+  unpricedCalls: number;
+  zeroPricedCalls: number;
 }
 
 export interface UsageMemberRow {
@@ -29,46 +49,77 @@ export interface UsageMemberRow {
   cacheReadTokens: number;
   cacheWriteTokens: number;
   reasoningTokens: number;
+  uncachedInputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
   costUsd: number;
+  calls: number;
   runs: number;
+}
+
+export interface UsageRange {
+  from: string;
+  to: string;
+  timezone: string;
+  groupBy: UsageGroupBy;
 }
 
 export interface UsageReport {
   rows: UsageGroupRow[];
   totals: UsageTotals;
   byMember: UsageMemberRow[];
+  byModel: UsageGroupRow[];
+  pricing: UsagePricingCoverage;
+  range: UsageRange;
 }
 
-export type UsagePricingSource = 'catalog' | 'manual' | 'provider' | 'none';
+export type UsagePricingSource = 'provider' | 'manual' | 'catalog' | 'none' | 'mixed';
 
 export interface UsageRunRow {
   runId: string;
+  threadId: string | null;
   agentId: string | null;
   model: string;
   modelId: string | null;
+  requestKind: string | null;
+  durationMs: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  reasoningTokens: number;
+  uncachedInputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
   costUsd: number;
   pricingSource: UsagePricingSource;
+  calls: number;
   ts: string;
 }
 
 export interface UsageRunsTotals {
   inputTokens: number;
   outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  reasoningTokens: number;
+  uncachedInputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
   costUsd: number;
+  calls: number;
   runs: number;
 }
 
 export interface UsageRunsReport {
   rows: UsageRunRow[];
   totals: UsageRunsTotals;
+  rowsTotal: number;
 }
 
 export interface UsageIssueRow {
   issueId: string;
+  boardId: string | null;
   title: string;
   statusKey: string;
   agents: string[];
@@ -76,7 +127,14 @@ export interface UsageIssueRow {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  reasoningTokens: number;
+  uncachedInputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
   costUsd: number;
+  unpriced: number;
+  zeroPriced: number;
+  calls: number;
   runs: number;
   lastTs: string;
 }
@@ -84,6 +142,7 @@ export interface UsageIssueRow {
 export interface UsageIssuesReport {
   rows: UsageIssueRow[];
   totals: UsageRunsTotals;
+  rowsTotal: number;
 }
 
 export interface PriceOverride {
@@ -94,4 +153,20 @@ export interface PriceOverride {
 
 export interface PriceOverridesResponse {
   overrides: PriceOverride[];
+}
+
+export interface UsageRepriceModel {
+  modelId: string;
+  calls: number;
+  costUsd: number;
+  pricingSource: UsagePricingSource;
+}
+
+export interface UsageRepriceResult {
+  dryRun: boolean;
+  scanned: number;
+  updated: number;
+  skipped: number;
+  totalCostUsd: number;
+  byModel: UsageRepriceModel[];
 }

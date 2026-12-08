@@ -1,38 +1,90 @@
 import type { RawBuilder } from 'kysely';
 import { sql } from 'kysely';
-import { offsetModifierOf, zoneOffsetMinutes } from '../../../domain/usage/daily-budget.ts';
-import type { UsagePricingSource } from '../../../domain/usage/usage-port.ts';
-import type { OrgSession } from '../persistence-provider.ts';
+import {
+  normalizeTimeZone,
+  offsetModifierOf,
+  zoneOffsetMinutes,
+} from '../../../domain/usage/daily-budget.ts';
+import type { UsageGroupBy, UsagePricingSource } from '../../../domain/usage/usage-port.ts';
 
-export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent';
-
-export interface ReportRangeOffset {
-  modifier: string;
-  minutes: number;
+export interface ReportRange {
+  from: string;
+  to: string;
+  timezone: string;
 }
 
-export function reportRangeOffset(timezone: string | undefined, from: string): ReportRangeOffset {
-  const parsed = new Date(from);
-  const instant = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-  const minutes = zoneOffsetMinutes(timezone ?? 'UTC', instant);
-  return { modifier: offsetModifierOf(minutes), minutes };
+interface OffsetSegment {
+  startIso: string;
+  offsetMinutes: number;
 }
+
+export type PersistenceDialect = 'sqlite' | 'postgres';
 
 export function keyExpressionOf(
   groupBy: UsageGroupBy,
-  session: OrgSession,
-  offset: ReportRangeOffset,
+  dialect: PersistenceDialect,
+  range: ReportRange,
 ): RawBuilder<string | null> {
   if (groupBy === 'agent') {
     return sql<string | null>`usage.agent_id`;
   }
-  if (session.dialect === 'postgres') {
-    const shifted = sql`(usage.ts::timestamptz AT TIME ZONE 'UTC') + make_interval(mins => ${sql.lit(offset.minutes)})`;
-    const format = postgresFormatOf(groupBy);
-    return sql<string>`to_char(${shifted}, ${sql.lit(format)})`;
+  if (groupBy === 'model') {
+    return sql<string | null>`usage.model`;
   }
-  const format = sqliteFormatOf(groupBy);
-  return sql<string>`strftime(${sql.lit(format)}, usage.ts, ${sql.lit(offset.modifier)})`;
+  if (groupBy === 'thread') {
+    return sql<string | null>`usage.thread_id`;
+  }
+  if (dialect === 'postgres') {
+    const timezone = normalizeTimeZone(range.timezone);
+    const local = sql`(usage.ts::timestamptz AT TIME ZONE ${timezone})`;
+    return sql<string>`to_char(${local}, ${sql.lit(postgresFormatOf(groupBy))})`;
+  }
+  const segments = offsetSegments(range);
+  const formatted = segments.map(
+    (segment) =>
+      sql`strftime(${sql.lit(sqliteFormatOf(groupBy))}, usage.ts, ${sql.lit(offsetModifierOf(segment.offsetMinutes))})`,
+  );
+  let expression = formatted[formatted.length - 1] as RawBuilder<string>;
+  for (let index = segments.length - 2; index >= 0; index -= 1) {
+    const boundary = segments[index + 1]?.startIso ?? range.to;
+    expression = sql`case when usage.ts < ${boundary} then ${formatted[index]} else ${expression} end`;
+  }
+  return expression;
+}
+
+function offsetSegments(range: ReportRange): OffsetSegment[] {
+  const timezone = normalizeTimeZone(range.timezone);
+  const fromMs = Date.parse(range.from);
+  const toMs = Date.parse(range.to);
+  if (Number.isNaN(fromMs) || Number.isNaN(toMs) || toMs <= fromMs) {
+    return [{ startIso: range.from, offsetMinutes: zoneOffsetMinutes(timezone, new Date()) }];
+  }
+  const segments: OffsetSegment[] = [
+    { startIso: range.from, offsetMinutes: zoneOffsetMinutes(timezone, new Date(fromMs)) },
+  ];
+  let cursor = fromMs;
+  let current = segments[0]?.offsetMinutes ?? 0;
+  const stepMs = 6 * 60 * 60 * 1000;
+  while (cursor < toMs) {
+    const next = Math.min(cursor + stepMs, toMs);
+    const nextOffset = zoneOffsetMinutes(timezone, new Date(next));
+    if (nextOffset !== current) {
+      let low = cursor;
+      let high = next;
+      while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (zoneOffsetMinutes(timezone, new Date(middle)) === current) {
+          low = middle;
+        } else {
+          high = middle;
+        }
+      }
+      segments.push({ startIso: new Date(high).toISOString(), offsetMinutes: nextOffset });
+      current = nextOffset;
+    }
+    cursor = next;
+  }
+  return segments;
 }
 
 function sqliteFormatOf(groupBy: UsageGroupBy): string {
@@ -45,7 +97,7 @@ function sqliteFormatOf(groupBy: UsageGroupBy): string {
   return '%Y-%m-%d';
 }
 
-function postgresFormatOf(groupBy: UsageGroupBy): string {
+function postgresFormatOf(groupBy: Exclude<UsageGroupBy, 'agent' | 'model' | 'thread'>): string {
   if (groupBy === 'hour') {
     return 'YYYY-MM-DD HH24:00';
   }
@@ -56,7 +108,7 @@ function postgresFormatOf(groupBy: UsageGroupBy): string {
 }
 
 export function pricingSourceOf(value: string): UsagePricingSource {
-  if (value === 'provider' || value === 'manual' || value === 'catalog') {
+  if (value === 'provider' || value === 'manual' || value === 'catalog' || value === 'mixed') {
     return value;
   }
   return 'none';

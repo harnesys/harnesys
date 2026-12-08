@@ -551,23 +551,29 @@ Token and cost report grouped by day or agent, with per-member totals.
 
 Invalidated by: nothing
 Query:
-- `groupBy` — string (optional)
+- `groupBy` — "day" | "hour" | "minute" | "agent" | "model" | "thread" (optional)
 - `from` — string (optional)
 - `to` — string (optional)
 - `agents` — string (optional)
+- `models` — string (optional)
 
 | Response path | Type |
 |---|---|
 | `rows` | array of object |
 | `rows[].key` | string \| null |
+| `rows[].label` | string \| null |
 | `rows[].inputTokens` | number |
 | `rows[].outputTokens` | number |
 | `rows[].cacheReadTokens` | number |
 | `rows[].cacheWriteTokens` | number |
 | `rows[].reasoningTokens` | number |
+| `rows[].uncachedInputTokens` | number |
+| `rows[].cachedInputTokens` | number |
+| `rows[].totalTokens` | number |
 | `rows[].costUsd` | number |
 | `rows[].unpriced` | number |
 | `rows[].zeroPriced` | number |
+| `rows[].calls` | number |
 | `rows[].runs` | number |
 | `totals` | object |
 | `totals.inputTokens` | number |
@@ -575,7 +581,14 @@ Query:
 | `totals.cacheReadTokens` | number |
 | `totals.cacheWriteTokens` | number |
 | `totals.reasoningTokens` | number |
+| `totals.uncachedInputTokens` | number |
+| `totals.cachedInputTokens` | number |
+| `totals.totalTokens` | number |
 | `totals.costUsd` | number |
+| `totals.calls` | number |
+| `totals.runs` | number |
+| `totals.unpricedCalls` | number |
+| `totals.zeroPricedCalls` | number |
 | `byMember` | array of object |
 | `byMember[].userId` | string \| null |
 | `byMember[].name` | string \| null |
@@ -584,8 +597,38 @@ Query:
 | `byMember[].cacheReadTokens` | number |
 | `byMember[].cacheWriteTokens` | number |
 | `byMember[].reasoningTokens` | number |
+| `byMember[].uncachedInputTokens` | number |
+| `byMember[].cachedInputTokens` | number |
+| `byMember[].totalTokens` | number |
 | `byMember[].costUsd` | number |
+| `byMember[].calls` | number |
 | `byMember[].runs` | number |
+| `byModel` | array of object |
+| `byModel[].key` | string \| null |
+| `byModel[].label` | string \| null |
+| `byModel[].inputTokens` | number |
+| `byModel[].outputTokens` | number |
+| `byModel[].cacheReadTokens` | number |
+| `byModel[].cacheWriteTokens` | number |
+| `byModel[].reasoningTokens` | number |
+| `byModel[].uncachedInputTokens` | number |
+| `byModel[].cachedInputTokens` | number |
+| `byModel[].totalTokens` | number |
+| `byModel[].costUsd` | number |
+| `byModel[].unpriced` | number |
+| `byModel[].zeroPriced` | number |
+| `byModel[].calls` | number |
+| `byModel[].runs` | number |
+| `pricing` | object |
+| `pricing.providerCalls` | number |
+| `pricing.manualCalls` | number |
+| `pricing.catalogCalls` | number |
+| `pricing.noneCalls` | number |
+| `range` | object |
+| `range.from` | string |
+| `range.to` | string |
+| `range.timezone` | string |
+| `range.groupBy` | "day" \| "hour" \| "minute" \| "agent" \| "model" \| "thread" |
 
 ## usage-runs — Usage runs
 
@@ -598,23 +641,42 @@ Query:
 - `from` — string (optional)
 - `to` — string (optional)
 - `limit` — integer (optional)
+- `offset` — integer (optional)
+- `agents` — string (optional)
+- `models` — string (optional)
 
 | Response path | Type |
 |---|---|
 | `rows` | array of object |
 | `rows[].runId` | string |
+| `rows[].threadId` | string \| null |
 | `rows[].agentId` | string \| null |
 | `rows[].model` | string |
 | `rows[].modelId` | string \| null |
+| `rows[].requestKind` | string \| null |
+| `rows[].durationMs` | number |
 | `rows[].inputTokens` | number |
 | `rows[].outputTokens` | number |
 | `rows[].cacheReadTokens` | number |
 | `rows[].cacheWriteTokens` | number |
+| `rows[].reasoningTokens` | number |
+| `rows[].uncachedInputTokens` | number |
+| `rows[].cachedInputTokens` | number |
+| `rows[].totalTokens` | number |
 | `rows[].costUsd` | number |
-| `rows[].pricingSource` | "provider" \| "manual" \| "catalog" \| "none" |
+| `rows[].pricingSource` | "provider" \| "manual" \| "catalog" \| "none" \| "mixed" |
+| `rows[].calls` | number |
 | `rows[].ts` | string |
 | `totals` | object |
 | `totals.inputTokens` | number |
 | `totals.outputTokens` | number |
+| `totals.cacheReadTokens` | number |
+| `totals.cacheWriteTokens` | number |
+| `totals.reasoningTokens` | number |
+| `totals.uncachedInputTokens` | number |
+| `totals.cachedInputTokens` | number |
+| `totals.totalTokens` | number |
 | `totals.costUsd` | number |
+| `totals.calls` | number |
 | `totals.runs` | number |
+| `rowsTotal` | number |

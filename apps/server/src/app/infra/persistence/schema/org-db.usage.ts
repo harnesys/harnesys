@@ -15,7 +15,9 @@ export interface UsageTable {
   id: string;
   org_id: string;
   ts: string;
+  thread_id: string | null;
   project_id: string | null;
+  user_id: string | null;
   agent_id: string | null;
   run_id: string;
   model: string;
@@ -26,8 +28,18 @@ export interface UsageTable {
   cache_write_tokens: number | null;
   reasoning_tokens: number | null;
   images: number | null;
+  duration_ms: number | null;
+  request_kind: string;
   cost_usd: Generated<number>;
   pricing_source: Generated<string>;
+  provider_cost_usd: number | null;
+  input_price_per_1m: number | null;
+  output_price_per_1m: number | null;
+  cache_read_price_per_1m: number | null;
+  cache_write_price_per_1m: number | null;
+  image_price_usd: number | null;
+  request_price_usd: number | null;
+  idempotency_key: string | null;
 }
 
 export interface BudgetMarksTable {

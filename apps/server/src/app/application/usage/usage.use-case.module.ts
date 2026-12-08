@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { DeletePriceOverrideUseCase } from './delete-price-override.use-case.ts';
 import { ListPriceOverridesUseCase } from './list-price-overrides.use-case.ts';
+import { RepriceUsageUseCase } from './reprice-usage.use-case.ts';
 import { RunUsageUseCase } from './run-usage.use-case.ts';
 import { SetPriceOverrideUseCase } from './set-price-override.use-case.ts';
 import { UsageIssuesReportUseCase } from './usage-issues-report.use-case.ts';
@@ -16,6 +17,7 @@ import { UsageRunsReportUseCase } from './usage-runs-report.use-case.ts';
     SetPriceOverrideUseCase,
     ListPriceOverridesUseCase,
     DeletePriceOverrideUseCase,
+    RepriceUsageUseCase,
   ],
   exports: [
     UsageReportUseCase,
@@ -25,6 +27,7 @@ import { UsageRunsReportUseCase } from './usage-runs-report.use-case.ts';
     SetPriceOverrideUseCase,
     ListPriceOverridesUseCase,
     DeletePriceOverrideUseCase,
+    RepriceUsageUseCase,
   ],
 })
 export class UsageUseCaseModule {}

@@ -213,6 +213,7 @@ export {
   UpdateOrgBodySchema,
 } from './org-machine.ts';
 export {
+  applyOrgSettingsPatch,
   type BrowserDefaultEngine,
   BrowserDefaultEngineSchema,
   type BrowserSettings,

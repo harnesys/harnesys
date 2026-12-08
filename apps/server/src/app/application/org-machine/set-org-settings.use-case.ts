@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
-import type { OrgSettings, ToolchainSettings } from '@harnesys/contracts';
+import type { OrgSettings, OrgSettingsPatch, ToolchainSettings } from '@harnesys/contracts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
@@ -8,7 +8,7 @@ import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 
 export interface SetOrgSettingsRequest {
   orgId: string;
-  patch: Partial<OrgSettings>;
+  patch: OrgSettingsPatch;
   principal?: Principal;
 }
 

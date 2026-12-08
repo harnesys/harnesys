@@ -18,6 +18,7 @@ import { ORG_SETTINGS_MIGRATIONS } from './postgres-settings-migrations.ts';
 import { ORG_STRUCTURE_MIGRATIONS } from './postgres-structure-migrations.ts';
 import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
 import { ORG_THREADS_MIGRATIONS } from './postgres-threads-migrations.ts';
+import { ORG_USAGE_MIGRATIONS } from './postgres-usage-migrations.ts';
 
 export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ...ORG_CORE_MIGRATIONS,
@@ -37,6 +38,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ...ORG_AGENT_OWNERSHIP_MIGRATIONS,
   ...ORG_GRAPH_MODELS_MIGRATIONS,
   ...ORG_SETTINGS_MIGRATIONS,
+  ...ORG_USAGE_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

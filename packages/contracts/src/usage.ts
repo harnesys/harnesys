@@ -1,33 +1,67 @@
 import { z } from 'zod';
 
+const IsoDateSchema = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'expected an ISO date');
+
+export const UsageGroupBySchema = z.enum(['day', 'hour', 'minute', 'agent', 'model', 'thread']);
+export type UsageGroupBy = z.infer<typeof UsageGroupBySchema>;
+
 export const UsageQuerySchema = z.object({
-  groupBy: z.string().optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
+  groupBy: UsageGroupBySchema.optional(),
+  from: IsoDateSchema.optional(),
+  to: IsoDateSchema.optional(),
   agents: z.string().optional(),
+  models: z.string().optional(),
 });
 export type UsageQuery = z.infer<typeof UsageQuerySchema>;
 
 export const UsageRunsQuerySchema = z.object({
-  from: z.string().optional(),
-  to: z.string().optional(),
+  from: IsoDateSchema.optional(),
+  to: IsoDateSchema.optional(),
   limit: z.coerce.number().int().optional(),
+  offset: z.coerce.number().int().optional(),
+  agents: z.string().optional(),
+  models: z.string().optional(),
 });
 export type UsageRunsQuery = z.infer<typeof UsageRunsQuerySchema>;
 
+export const UsageIssuesQuerySchema = z.object({
+  from: IsoDateSchema.optional(),
+  to: IsoDateSchema.optional(),
+  limit: z.coerce.number().int().optional(),
+  offset: z.coerce.number().int().optional(),
+  agents: z.string().optional(),
+  models: z.string().optional(),
+});
+export type UsageIssuesQuery = z.infer<typeof UsageIssuesQuerySchema>;
+
 export const UsageGroupRowSchema = z.object({
   key: z.string().nullable(),
+  label: z.string().nullable(),
   inputTokens: z.number(),
   outputTokens: z.number(),
   cacheReadTokens: z.number(),
   cacheWriteTokens: z.number(),
   reasoningTokens: z.number(),
+  uncachedInputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  totalTokens: z.number(),
   costUsd: z.number(),
   unpriced: z.number(),
   zeroPriced: z.number(),
+  calls: z.number(),
   runs: z.number(),
 });
 export type UsageGroupRow = z.infer<typeof UsageGroupRowSchema>;
+
+export const UsagePricingCoverageSchema = z.object({
+  providerCalls: z.number(),
+  manualCalls: z.number(),
+  catalogCalls: z.number(),
+  noneCalls: z.number(),
+});
+export type UsagePricingCoverage = z.infer<typeof UsagePricingCoverageSchema>;
 
 export const UsageTotalsSchema = z.object({
   inputTokens: z.number(),
@@ -35,7 +69,14 @@ export const UsageTotalsSchema = z.object({
   cacheReadTokens: z.number(),
   cacheWriteTokens: z.number(),
   reasoningTokens: z.number(),
+  uncachedInputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  totalTokens: z.number(),
   costUsd: z.number(),
+  calls: z.number(),
+  runs: z.number(),
+  unpricedCalls: z.number(),
+  zeroPricedCalls: z.number(),
 });
 export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
 
@@ -47,32 +88,55 @@ export const UsageMemberRowSchema = z.object({
   cacheReadTokens: z.number(),
   cacheWriteTokens: z.number(),
   reasoningTokens: z.number(),
+  uncachedInputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  totalTokens: z.number(),
   costUsd: z.number(),
+  calls: z.number(),
   runs: z.number(),
 });
 export type UsageMemberRow = z.infer<typeof UsageMemberRowSchema>;
+
+export const UsageRangeSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  timezone: z.string(),
+  groupBy: UsageGroupBySchema,
+});
+export type UsageRange = z.infer<typeof UsageRangeSchema>;
 
 export const UsageReportSchema = z.object({
   rows: z.array(UsageGroupRowSchema),
   totals: UsageTotalsSchema,
   byMember: z.array(UsageMemberRowSchema),
+  byModel: z.array(UsageGroupRowSchema),
+  pricing: UsagePricingCoverageSchema,
+  range: UsageRangeSchema,
 });
 export type UsageReport = z.infer<typeof UsageReportSchema>;
 
-export const UsagePricingSourceSchema = z.enum(['provider', 'manual', 'catalog', 'none']);
+export const UsagePricingSourceSchema = z.enum(['provider', 'manual', 'catalog', 'none', 'mixed']);
 export type UsagePricingSource = z.infer<typeof UsagePricingSourceSchema>;
 
 export const UsageRunRowSchema = z.object({
   runId: z.string(),
+  threadId: z.string().nullable(),
   agentId: z.string().nullable(),
   model: z.string(),
   modelId: z.string().nullable(),
+  requestKind: z.string().nullable(),
+  durationMs: z.number(),
   inputTokens: z.number(),
   outputTokens: z.number(),
   cacheReadTokens: z.number(),
   cacheWriteTokens: z.number(),
+  reasoningTokens: z.number(),
+  uncachedInputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  totalTokens: z.number(),
   costUsd: z.number(),
   pricingSource: UsagePricingSourceSchema,
+  calls: z.number(),
   ts: z.string(),
 });
 export type UsageRunRow = z.infer<typeof UsageRunRowSchema>;
@@ -80,7 +144,14 @@ export type UsageRunRow = z.infer<typeof UsageRunRowSchema>;
 export const UsageRunsTotalsSchema = z.object({
   inputTokens: z.number(),
   outputTokens: z.number(),
+  cacheReadTokens: z.number(),
+  cacheWriteTokens: z.number(),
+  reasoningTokens: z.number(),
+  uncachedInputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  totalTokens: z.number(),
   costUsd: z.number(),
+  calls: z.number(),
   runs: z.number(),
 });
 export type UsageRunsTotals = z.infer<typeof UsageRunsTotalsSchema>;
@@ -88,18 +159,13 @@ export type UsageRunsTotals = z.infer<typeof UsageRunsTotalsSchema>;
 export const UsageRunsReportSchema = z.object({
   rows: z.array(UsageRunRowSchema),
   totals: UsageRunsTotalsSchema,
+  rowsTotal: z.number(),
 });
 export type UsageRunsReport = z.infer<typeof UsageRunsReportSchema>;
 
-export const UsageIssuesQuerySchema = z.object({
-  from: z.string().optional(),
-  to: z.string().optional(),
-  limit: z.coerce.number().int().optional(),
-});
-export type UsageIssuesQuery = z.infer<typeof UsageIssuesQuerySchema>;
-
 export const UsageIssueRowSchema = z.object({
   issueId: z.string(),
+  boardId: z.string().nullable(),
   title: z.string(),
   statusKey: z.string(),
   agents: z.array(z.string()),
@@ -107,7 +173,14 @@ export const UsageIssueRowSchema = z.object({
   outputTokens: z.number(),
   cacheReadTokens: z.number(),
   cacheWriteTokens: z.number(),
+  reasoningTokens: z.number(),
+  uncachedInputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  totalTokens: z.number(),
   costUsd: z.number(),
+  unpriced: z.number(),
+  zeroPriced: z.number(),
+  calls: z.number(),
   runs: z.number(),
   lastTs: z.string(),
 });
@@ -116,5 +189,32 @@ export type UsageIssueRow = z.infer<typeof UsageIssueRowSchema>;
 export const UsageIssuesReportSchema = z.object({
   rows: z.array(UsageIssueRowSchema),
   totals: UsageRunsTotalsSchema,
+  rowsTotal: z.number(),
 });
 export type UsageIssuesReport = z.infer<typeof UsageIssuesReportSchema>;
+
+export const UsageRepriceQuerySchema = z.object({
+  from: IsoDateSchema.optional(),
+  to: IsoDateSchema.optional(),
+  modelId: z.string().optional(),
+  dryRun: z.boolean().optional(),
+});
+export type UsageRepriceQuery = z.infer<typeof UsageRepriceQuerySchema>;
+
+export const UsageRepriceModelSchema = z.object({
+  modelId: z.string(),
+  calls: z.number(),
+  costUsd: z.number(),
+  pricingSource: UsagePricingSourceSchema,
+});
+export type UsageRepriceModel = z.infer<typeof UsageRepriceModelSchema>;
+
+export const UsageRepriceResultSchema = z.object({
+  dryRun: z.boolean(),
+  scanned: z.number(),
+  updated: z.number(),
+  skipped: z.number(),
+  totalCostUsd: z.number(),
+  byModel: z.array(UsageRepriceModelSchema),
+});
+export type UsageRepriceResult = z.infer<typeof UsageRepriceResultSchema>;

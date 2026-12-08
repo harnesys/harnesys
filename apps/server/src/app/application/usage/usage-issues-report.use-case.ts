@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { UsageIssuesReport, UsageIssuesReportRequest } from '../../domain/usage/usage-port.ts';
-import { clampRunsLimit, UsagePort } from '../../domain/usage/usage-port.ts';
+import { clampRunsLimit, clampRunsOffset, UsagePort } from '../../domain/usage/usage-port.ts';
 
 @Injectable()
 export class UsageIssuesReportUseCase {
@@ -12,6 +12,9 @@ export class UsageIssuesReportUseCase {
       ...(request.from ? { from: request.from } : {}),
       ...(request.to ? { to: request.to } : {}),
       limit: clampRunsLimit(request.limit),
+      offset: clampRunsOffset(request.offset),
+      ...(request.agents === undefined ? {} : { agents: request.agents }),
+      ...(request.models === undefined ? {} : { models: request.models }),
     });
   }
 }

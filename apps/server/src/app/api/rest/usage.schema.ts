@@ -5,6 +5,8 @@ export {
   UsageIssuesQuerySchema,
   type UsageQuery,
   UsageQuerySchema,
+  type UsageRepriceQuery,
+  UsageRepriceQuerySchema,
   type UsageRunsQuery,
   UsageRunsQuerySchema,
 } from '@harnesys/contracts';

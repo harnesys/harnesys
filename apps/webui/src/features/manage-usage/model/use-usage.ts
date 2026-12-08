@@ -1,14 +1,17 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { UsageGroupBy } from '@/entities/usage';
 import { getUsage, getUsageIssues, getUsageRuns } from '@/entities/usage';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { fetchOrgAgents } from '@/shared/api/agents';
-import { startOfDayInTimeZone } from '@/shared/lib/time-zone';
+import { dayKeyInTimeZone, startOfDayInTimeZone } from '@/shared/lib/time-zone';
 import {
-  coarsestGroupForPreset,
-  groupAllowedForPreset,
+  coarsestGroupForDays,
+  daysInRange,
+  groupAllowedForDays,
+  type UsageBreakdown,
   type UsageRangePreset,
+  type UsageTimeGroup,
+  usageRangeFromDays,
   usageRangeFromPreset,
 } from './usage-filters';
 
@@ -20,19 +23,42 @@ export interface AgentBudgetInfo {
 }
 
 export function useUsageBoard(orgId: string) {
-  const [groupBy, setGroupBy] = useState<UsageGroupBy>('day');
-  const [preset, setPreset] = useState<UsageRangePreset>(30);
-  const [agents, setAgents] = useState<string[]>([]);
+  const queryClient = useQueryClient();
   const timeZone = useOrgTimeZone();
+  const [timeGroup, setTimeGroup] = useState<UsageTimeGroup>('day');
+  const [breakdown, setBreakdown] = useState<UsageBreakdown>('agent');
+  const [preset, setPresetState] = useState<UsageRangePreset | 'custom'>(30);
+  const [customFrom, setCustomFrom] = useState(() => {
+    const today = new Date();
+    return dayKeyInTimeZone(timeZone, new Date(today.getTime() - 29 * 86_400_000));
+  });
+  const [customTo, setCustomTo] = useState(() => dayKeyInTimeZone(timeZone, new Date()));
+  const [agents, setAgents] = useState<string[]>([]);
+  const [rangeAnchor, setRangeAnchor] = useState(() => new Date());
+  const [runsLimit, setRunsLimit] = useState(RUNS_LIMIT);
+  const [issuesLimit, setIssuesLimit] = useState(RUNS_LIMIT);
+  const customRange =
+    preset === 'custom' ? usageRangeFromDays(timeZone, customFrom, customTo) : null;
+  const range =
+    preset === 'custom'
+      ? (customRange ?? usageRangeFromPreset(30, timeZone, rangeAnchor))
+      : usageRangeFromPreset(preset, timeZone, rangeAnchor);
+  const rangeDays = preset === 'custom' ? daysInRange(customFrom, customTo) : preset;
   const reportQuery = useQuery({
-    queryKey: ['usage', orgId, { groupBy, agents, preset, timeZone }],
-    queryFn: () => getUsage(orgId, { groupBy, agents, ...usageRangeFromPreset(preset, timeZone) }),
+    queryKey: ['usage', orgId, 'report', { timeGroup, agents, range, timeZone }],
+    queryFn: () => getUsage(orgId, { groupBy: timeGroup, agents, ...range }),
     enabled: Boolean(orgId),
   });
-  const optionsQuery = useQuery({
-    queryKey: ['usage', orgId, 'agent-options', timeZone],
-    queryFn: () => getUsage(orgId, { groupBy: 'agent', ...usageRangeFromPreset(90, timeZone) }),
-    enabled: Boolean(orgId),
+  const breakdownQuery = useQuery({
+    queryKey: ['usage', orgId, 'breakdown', { breakdown, agents, range, timeZone }],
+    queryFn: () =>
+      getUsage(orgId, {
+        groupBy: breakdownGroupOf(breakdown),
+        agents,
+        ...range,
+      }),
+    enabled:
+      Boolean(orgId) && (breakdown === 'agent' || breakdown === 'model' || breakdown === 'thread'),
   });
   const agentsQuery = useQuery({
     queryKey: ['usage', orgId, 'agents'],
@@ -52,59 +78,86 @@ export function useUsageBoard(orgId: string) {
     enabled: Boolean(orgId),
   });
   const runsQuery = useQuery({
-    queryKey: ['usage', orgId, 'runs', preset, timeZone],
-    queryFn: () =>
-      getUsageRuns(orgId, { ...usageRangeFromPreset(preset, timeZone), limit: RUNS_LIMIT }),
+    queryKey: ['usage', orgId, 'runs', { agents, range, timeZone, runsLimit }],
+    queryFn: () => getUsageRuns(orgId, { agents, ...range, limit: runsLimit }),
     enabled: Boolean(orgId),
   });
   const issuesQuery = useQuery({
-    queryKey: ['usage', orgId, 'issues', preset, timeZone],
-    queryFn: () =>
-      getUsageIssues(orgId, { ...usageRangeFromPreset(preset, timeZone), limit: RUNS_LIMIT }),
+    queryKey: ['usage', orgId, 'issues', { agents, range, timeZone, issuesLimit }],
+    queryFn: () => getUsageIssues(orgId, { agents, ...range, limit: issuesLimit }),
     enabled: Boolean(orgId),
   });
-  const compare = agents.length >= 2;
-  const perAgentQueries = useQueries({
-    queries: agents.map((agentId) => ({
-      queryKey: ['usage', orgId, { groupBy, agentId, preset, timeZone }],
-      queryFn: () =>
-        getUsage(orgId, { groupBy, agents: [agentId], ...usageRangeFromPreset(preset, timeZone) }),
-      enabled: Boolean(orgId) && compare,
-    })),
-  });
-  const changePreset = (next: UsageRangePreset) => {
-    if (!groupAllowedForPreset(groupBy, next)) {
-      setGroupBy(coarsestGroupForPreset(next));
+  const setPreset = (next: UsageRangePreset | 'custom') => {
+    const nextDays = next === 'custom' ? daysInRange(customFrom, customTo) : next;
+    if (!groupAllowedForDays(timeGroup, nextDays)) {
+      setTimeGroup(coarsestGroupForDays(nextDays));
     }
-    setPreset(next);
+    setRangeAnchor(new Date());
+    setPresetState(next);
+  };
+  const setCustomRange = (from: string, to: string) => {
+    setCustomFrom(from);
+    setCustomTo(to);
+    const days = daysInRange(from, to);
+    if (!groupAllowedForDays(timeGroup, days)) {
+      setTimeGroup(coarsestGroupForDays(days));
+    }
+    setPresetState('custom');
   };
   const toggleAgent = (agentId: string) => {
     setAgents((current) =>
       current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId],
     );
   };
+  const items = agentsQuery.data?.items ?? [];
   return {
-    groupBy,
-    setGroupBy,
+    timeZone,
+    timeGroup,
+    setTimeGroup,
+    breakdown,
+    setBreakdown,
     preset,
-    setPreset: changePreset,
+    setPreset,
+    customFrom,
+    customTo,
+    setCustomRange,
+    rangeDays,
+    range,
     agents,
     toggleAgent,
     clearAgents: () => setAgents([]),
-    agentOptions: optionsQuery.data?.rows.map((row) => row.key).filter((key) => key !== null) ?? [],
-    perAgentRows: agents.map((agentId, index) => ({
-      agentId,
-      rows: perAgentQueries[index]?.data?.rows ?? [],
-    })),
-    isComparing: compare,
-    agentBudgets: agentBudgetsOf(agentsQuery.data?.items ?? []),
-    agentNames: agentNamesOf(agentsQuery.data?.items ?? []),
+    agentOptions: items.map((item) => item.id),
+    agentBudgets: agentBudgetsOf(items),
+    agentNames: agentNamesOf(items),
     todaySpend: todaySpendOf(todayQuery.data?.rows ?? []),
     runs: runsQuery.data,
     issues: issuesQuery.data,
+    canLoadMoreRuns: (runsQuery.data?.rowsTotal ?? 0) > runsLimit,
+    canLoadMoreIssues: (issuesQuery.data?.rowsTotal ?? 0) > issuesLimit,
+    loadMoreRuns: () => setRunsLimit((limit) => Math.min(limit + RUNS_LIMIT, 200)),
+    loadMoreIssues: () => setIssuesLimit((limit) => Math.min(limit + RUNS_LIMIT, 200)),
     report: reportQuery.data,
+    breakdownRows: breakdownQuery.data?.rows ?? [],
+    breakdownLoading: breakdownQuery.isLoading,
+    issuesLoading: issuesQuery.isLoading,
     isLoading: reportQuery.isLoading,
+    isError: reportQuery.isError,
+    error: reportQuery.error,
+    refresh: () => {
+      setRangeAnchor(new Date());
+      void queryClient.invalidateQueries({ queryKey: ['usage', orgId] });
+    },
   };
+}
+
+function breakdownGroupOf(breakdown: UsageBreakdown): 'agent' | 'model' | 'thread' {
+  if (breakdown === 'model') {
+    return 'model';
+  }
+  if (breakdown === 'thread') {
+    return 'thread';
+  }
+  return 'agent';
 }
 
 function agentBudgetsOf(

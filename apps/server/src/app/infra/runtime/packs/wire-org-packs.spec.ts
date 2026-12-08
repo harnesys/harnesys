@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { OrgSettings } from '@harnesys/contracts';
+import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
 import type { AutomationAdminPort, DirectoryPort, McpManagePort, OrgAdminPort } from 'harnesys';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
@@ -48,7 +48,7 @@ class FakeOrgSettings extends OrgSettingsPort {
     return Promise.resolve(this.get());
   }
 
-  set(_orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
+  set(_orgId: string, patch: OrgSettingsPatch): Promise<OrgSettings> {
     return Promise.resolve(OrgSettingsSchema.parse(patch));
   }
 

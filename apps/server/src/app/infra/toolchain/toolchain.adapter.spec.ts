@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { OrgSettings } from '@harnesys/contracts';
-import { OrgSettingsSchema } from '@harnesys/contracts';
+import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
+import { applyOrgSettingsPatch, OrgSettingsSchema } from '@harnesys/contracts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { ToolchainAdapter } from './toolchain.adapter.ts';
 
@@ -56,8 +56,8 @@ class MemoryOrgSettings extends OrgSettingsPort {
     return Promise.resolve(this.get(orgId));
   }
 
-  override set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
-    const next = OrgSettingsSchema.parse({ ...this.get(orgId), ...patch });
+  override set(orgId: string, patch: OrgSettingsPatch): Promise<OrgSettings> {
+    const next = applyOrgSettingsPatch(this.get(orgId), patch);
     this.store.set(orgId, next);
     return Promise.resolve(next);
   }

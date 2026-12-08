@@ -9,4 +9,6 @@ export interface ModelUsage {
   cacheWriteTokens?: number;
   images?: number;
   durationMs?: number;
+  startedAt?: string;
+  providerCostUsd?: number;
 }

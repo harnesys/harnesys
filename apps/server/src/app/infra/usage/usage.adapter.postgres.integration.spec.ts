@@ -182,6 +182,18 @@ describePostgres('UsageAdapter on Postgres', () => {
       to: '2026-10-31T23:59:59.999Z',
     });
     expect(report.rows).toHaveLength(1);
-    expect(report.totals).toEqual({ inputTokens: 100, outputTokens: 20, costUsd: 1, runs: 1 });
+    expect(report.totals).toEqual({
+      inputTokens: 100,
+      outputTokens: 20,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      reasoningTokens: 0,
+      uncachedInputTokens: 100,
+      cachedInputTokens: 0,
+      totalTokens: 120,
+      costUsd: 1,
+      calls: 1,
+      runs: 1,
+    });
   });
 });

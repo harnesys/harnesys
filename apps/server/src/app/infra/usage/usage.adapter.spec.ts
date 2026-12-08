@@ -319,11 +319,17 @@ describe('UsageAdapter runs report', () => {
     expect(report.totals).toEqual({
       inputTokens: 167,
       outputTokens: 35,
+      cacheReadTokens: 5,
+      cacheWriteTokens: 3,
+      reasoningTokens: 0,
+      uncachedInputTokens: 159,
+      cachedInputTokens: 8,
+      totalTokens: 202,
       costUsd: 4.75,
+      calls: 4,
       runs: 2,
     });
   });
-
   test('clamps the limit and keeps totals over the whole range', async () => {
     const report = await adapter.runsReport(orgId, {
       orgId,

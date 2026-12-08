@@ -1,4 +1,9 @@
-import { type OrgSettings, OrgSettingsSchema } from '@harnesys/contracts';
+import {
+  applyOrgSettingsPatch,
+  type OrgSettings,
+  type OrgSettingsPatch,
+  OrgSettingsSchema,
+} from '@harnesys/contracts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 
 export class FakeOrgSettings extends OrgSettingsPort {
@@ -17,8 +22,8 @@ export class FakeOrgSettings extends OrgSettingsPort {
     return Promise.resolve(this.get(orgId));
   }
 
-  set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
-    const next = OrgSettingsSchema.parse({ ...this.get(orgId), ...patch });
+  set(orgId: string, patch: OrgSettingsPatch): Promise<OrgSettings> {
+    const next = applyOrgSettingsPatch(this.get(orgId), patch);
     this.items.set(orgId, next);
     return Promise.resolve(next);
   }

@@ -17,6 +17,17 @@ export const BrowserDefaultEngineSchema = z.union([
 ]);
 export type BrowserDefaultEngine = z.infer<typeof BrowserDefaultEngineSchema>;
 
+const BrowserSettingsShape = {
+  defaultEngine: BrowserDefaultEngineSchema,
+};
+
+export const BrowserSettingsSchema = z.object({
+  defaultEngine: BrowserSettingsShape.defaultEngine.default('auto'),
+});
+export type BrowserSettings = z.infer<typeof BrowserSettingsSchema>;
+
+export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = BrowserSettingsSchema.parse({});
+
 export const WEB_SEARCH_PROVIDER_NAMES = ['duckduckgo', 'searxng'] as const;
 export const WebSearchProviderSchema = z.enum(WEB_SEARCH_PROVIDER_NAMES);
 export type WebSearchProvider = z.infer<typeof WebSearchProviderSchema>;
@@ -26,15 +37,16 @@ export const WEB_SEARCH_MAX_RESULTS_MAX = 20;
 export const WEB_SEARCH_MAX_RESULTS_DEFAULT = 8;
 export const DEFAULT_SEARXNG_URL = 'http://localhost:8888';
 
+const WebSearchSettingsShape = {
+  provider: WebSearchProviderSchema,
+  searxngUrl: z.string(),
+  maxResults: z.number().int().min(WEB_SEARCH_MAX_RESULTS_MIN).max(WEB_SEARCH_MAX_RESULTS_MAX),
+};
+
 export const WebSearchSettingsSchema = z.object({
-  provider: WebSearchProviderSchema.default('duckduckgo'),
-  searxngUrl: z.string().default(''),
-  maxResults: z
-    .number()
-    .int()
-    .min(WEB_SEARCH_MAX_RESULTS_MIN)
-    .max(WEB_SEARCH_MAX_RESULTS_MAX)
-    .default(WEB_SEARCH_MAX_RESULTS_DEFAULT),
+  provider: WebSearchSettingsShape.provider.default('duckduckgo'),
+  searxngUrl: WebSearchSettingsShape.searxngUrl.default(''),
+  maxResults: WebSearchSettingsShape.maxResults.default(WEB_SEARCH_MAX_RESULTS_DEFAULT),
 });
 export type WebSearchSettings = z.infer<typeof WebSearchSettingsSchema>;
 
@@ -43,15 +55,26 @@ export const DEFAULT_WEB_SEARCH_SETTINGS: WebSearchSettings = WebSearchSettingsS
 export const ToolchainModeSchema = z.enum(['auto', 'custom']);
 export type ToolchainMode = z.infer<typeof ToolchainModeSchema>;
 
+const ToolchainSettingsShape = {
+  mode: ToolchainModeSchema,
+  shell: z.string(),
+  node: z.string(),
+  python: z.string(),
+  rust: z.string(),
+  go: z.string(),
+  extraPathDirs: z.array(z.string()),
+  commandOverrides: z.record(z.string(), z.string()),
+};
+
 export const ToolchainSettingsSchema = z.object({
-  mode: ToolchainModeSchema.default('auto'),
-  shell: z.string().default('auto'),
-  node: z.string().default('auto'),
-  python: z.string().default('auto'),
-  rust: z.string().default('auto'),
-  go: z.string().default('auto'),
-  extraPathDirs: z.array(z.string()).default([]),
-  commandOverrides: z.record(z.string(), z.string()).default({}),
+  mode: ToolchainSettingsShape.mode.default('auto'),
+  shell: ToolchainSettingsShape.shell.default('auto'),
+  node: ToolchainSettingsShape.node.default('auto'),
+  python: ToolchainSettingsShape.python.default('auto'),
+  rust: ToolchainSettingsShape.rust.default('auto'),
+  go: ToolchainSettingsShape.go.default('auto'),
+  extraPathDirs: ToolchainSettingsShape.extraPathDirs.default([]),
+  commandOverrides: ToolchainSettingsShape.commandOverrides.default({}),
 });
 export type ToolchainSettings = z.infer<typeof ToolchainSettingsSchema>;
 
@@ -62,19 +85,14 @@ export const JOURNAL_BATCH_MIN = 1;
 export const JOURNAL_BATCH_MAX = 64;
 export const JOURNAL_BATCH_DEFAULT = 16;
 
+const DeliverySettingsShape = {
+  liveFlushMs: z.number().int().min(LIVE_FLUSH_MS_MIN).max(LIVE_FLUSH_MS_MAX),
+  journalBatch: z.number().int().min(JOURNAL_BATCH_MIN).max(JOURNAL_BATCH_MAX),
+};
+
 export const DeliverySettingsSchema = z.object({
-  liveFlushMs: z
-    .number()
-    .int()
-    .min(LIVE_FLUSH_MS_MIN)
-    .max(LIVE_FLUSH_MS_MAX)
-    .default(LIVE_FLUSH_MS_DEFAULT),
-  journalBatch: z
-    .number()
-    .int()
-    .min(JOURNAL_BATCH_MIN)
-    .max(JOURNAL_BATCH_MAX)
-    .default(JOURNAL_BATCH_DEFAULT),
+  liveFlushMs: DeliverySettingsShape.liveFlushMs.default(LIVE_FLUSH_MS_DEFAULT),
+  journalBatch: DeliverySettingsShape.journalBatch.default(JOURNAL_BATCH_DEFAULT),
 });
 export type DeliverySettings = z.infer<typeof DeliverySettingsSchema>;
 
@@ -89,33 +107,41 @@ export const DEFAULT_COMMIT_INSTRUCTIONS = [
   'Plain text only: no quotes, code fences, markdown, or explanations.',
 ].join(' ');
 
+const VcsSettingsShape = {
+  commitModelId: z.string(),
+  commitInstructions: z.string().max(COMMIT_INSTRUCTIONS_MAX),
+};
+
 export const VcsSettingsSchema = z.object({
-  commitModelId: z.string().default(''),
-  commitInstructions: z.string().max(COMMIT_INSTRUCTIONS_MAX).default(DEFAULT_COMMIT_INSTRUCTIONS),
+  commitModelId: VcsSettingsShape.commitModelId.default(''),
+  commitInstructions: VcsSettingsShape.commitInstructions.default(DEFAULT_COMMIT_INSTRUCTIONS),
 });
 export type VcsSettings = z.infer<typeof VcsSettingsSchema>;
 
 export const DEFAULT_VCS_SETTINGS: VcsSettings = VcsSettingsSchema.parse({});
 
+const OnboardingSettingsShape = {
+  starterBoardSeeded: z.boolean(),
+};
+
 export const OnboardingSettingsSchema = z.object({
-  starterBoardSeeded: z.boolean().default(false),
+  starterBoardSeeded: OnboardingSettingsShape.starterBoardSeeded.default(false),
 });
 export type OnboardingSettings = z.infer<typeof OnboardingSettingsSchema>;
 
 export const DEFAULT_ONBOARDING_SETTINGS: OnboardingSettings = OnboardingSettingsSchema.parse({});
 
-export const BrowserSettingsSchema = z.object({
-  defaultEngine: BrowserDefaultEngineSchema.default('auto'),
-});
-export type BrowserSettings = z.infer<typeof BrowserSettingsSchema>;
-
-export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = BrowserSettingsSchema.parse({});
+const GeneralSettingsShape = {
+  /** Model id used only to seed graph nodes when creating agents; never read at runtime. */
+  defaultModelId: z.string(),
+  skillsSourceAutoLoad: z.boolean(),
+  timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }),
+};
 
 export const GeneralSettingsSchema = z.object({
-  /** Model id used only to seed graph nodes when creating agents; never read at runtime. */
-  defaultModelId: z.string().default(''),
-  skillsSourceAutoLoad: z.boolean().default(true),
-  timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }).default('UTC'),
+  defaultModelId: GeneralSettingsShape.defaultModelId.default(''),
+  skillsSourceAutoLoad: GeneralSettingsShape.skillsSourceAutoLoad.default(true),
+  timezone: GeneralSettingsShape.timezone.default('UTC'),
 });
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
 
@@ -130,7 +156,15 @@ export const OrgSettingsSchema = z.object({
 });
 export type OrgSettings = z.infer<typeof OrgSettingsSchema>;
 
-export const OrgSettingsPatchSchema = OrgSettingsSchema.partial();
+export const OrgSettingsPatchSchema = z.object({
+  ...z.object(GeneralSettingsShape).partial().shape,
+  browser: z.object(BrowserSettingsShape).partial().optional(),
+  webSearch: z.object(WebSearchSettingsShape).partial().optional(),
+  toolchain: z.object(ToolchainSettingsShape).partial().optional(),
+  delivery: z.object(DeliverySettingsShape).partial().optional(),
+  vcs: z.object(VcsSettingsShape).partial().optional(),
+  onboarding: z.object(OnboardingSettingsShape).partial().optional(),
+});
 export type OrgSettingsPatch = z.infer<typeof OrgSettingsPatchSchema>;
 
 export interface OrgSettingsCategories {
@@ -168,6 +202,23 @@ export function mergeOrgSettings(categories: OrgSettingsCategories): OrgSettings
     delivery: categories.delivery,
     vcs: categories.vcs,
     onboarding: categories.onboarding,
+  });
+}
+
+export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsPatch): OrgSettings {
+  const categories = splitOrgSettings(settings);
+  return mergeOrgSettings({
+    general: {
+      defaultModelId: patch.defaultModelId ?? categories.general.defaultModelId,
+      skillsSourceAutoLoad: patch.skillsSourceAutoLoad ?? categories.general.skillsSourceAutoLoad,
+      timezone: patch.timezone ?? categories.general.timezone,
+    },
+    browser: { ...categories.browser, ...patch.browser },
+    webSearch: { ...categories.webSearch, ...patch.webSearch },
+    toolchain: { ...categories.toolchain, ...patch.toolchain },
+    delivery: { ...categories.delivery, ...patch.delivery },
+    vcs: { ...categories.vcs, ...patch.vcs },
+    onboarding: { ...categories.onboarding, ...patch.onboarding },
   });
 }
 

@@ -11,32 +11,31 @@ import type {
   PriceOverride,
   UsageIssuesReport,
   UsageIssuesReportRequest,
-  UsageMemberNameRow,
   UsagePort,
   UsageReport,
   UsageReportRequest,
+  UsageRepriceRequest,
+  UsageRepriceResult,
   UsageRunsReport,
   UsageRunsReportRequest,
   UsageSummary,
   UsageSummaryRequest,
 } from '../../domain/usage/usage-port.ts';
-import { byMemberOf, clampRunsLimit } from '../../domain/usage/usage-port.ts';
+import { clampRunsLimit, clampRunsOffset } from '../../domain/usage/usage-port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { conflictColumns } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import {
-  keyExpressionOf,
-  reportRangeOffset,
-  type UsageGroupBy,
-} from '../persistence/usage/usage-report.helpers.ts';
 import { selectRunsReport } from '../persistence/usage/usage-runs.report.ts';
 import { selectIssuesReport } from './usage-issues.report.ts';
-import { selectMemberAggregate, selectUsageReportRows } from './usage-report.query.ts';
+import { buildUsageReport } from './usage-reports.ts';
+import { repriceUsage } from './usage-reprice.ts';
 import { selectUsageSummary } from './usage-summary.report.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class UsageAdapter implements UsagePort {
@@ -46,60 +45,16 @@ export class UsageAdapter implements UsagePort {
     private readonly memberships: MembershipRepository,
   ) {}
 
-  private async memberNames(orgId: string): Promise<UsageMemberNameRow[]> {
-    const rows: UsageMemberNameRow[] = [];
-    for (const membership of await this.memberships.listByOrg(orgId)) {
-      const user = await this.users.findById(membership.userId);
-      if (user) {
-        rows.push({ userId: user.id, name: user.name });
-      }
-    }
-    return rows;
-  }
-
   async report(orgId: string, request: UsageReportRequest): Promise<UsageReport> {
-    const groupBy = this.groupByOf(request.groupBy);
-    const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const to = request.to ?? new Date().toISOString();
-    const offset = reportRangeOffset(request.timezone, from);
     const session = await this.provider.openOrg(orgId);
-    const executor = this.readerOf(orgId, session);
-    const keyExpr = keyExpressionOf(groupBy, session, offset);
-    const rows = await selectUsageReportRows({
+    return await buildUsageReport({
       orgId,
-      executor,
-      keyExpr,
-      from,
-      to,
-      ...(request.agents === undefined ? {} : { agents: request.agents }),
+      request,
+      executor: this.readerOf(orgId, session),
+      dialect: session.dialect,
+      users: this.users,
+      memberships: this.memberships,
     });
-    const totals = rows.reduce(
-      (acc, row) => ({
-        inputTokens: acc.inputTokens + row.inputTokens,
-        outputTokens: acc.outputTokens + row.outputTokens,
-        cacheReadTokens: acc.cacheReadTokens + row.cacheReadTokens,
-        cacheWriteTokens: acc.cacheWriteTokens + row.cacheWriteTokens,
-        reasoningTokens: acc.reasoningTokens + row.reasoningTokens,
-        costUsd: acc.costUsd + row.costUsd,
-      }),
-      {
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        reasoningTokens: 0,
-        costUsd: 0,
-      },
-    );
-    const memberRows = await selectMemberAggregate({
-      orgId,
-      executor,
-      from,
-      to,
-      ...(request.agents === undefined ? {} : { agents: request.agents }),
-    });
-    const byMember = byMemberOf(memberRows, await this.memberNames(orgId));
-    return { rows, totals, byMember };
   }
 
   async record(orgId: string, record: NewUsageRecord): Promise<void> {
@@ -107,27 +62,17 @@ export class UsageAdapter implements UsagePort {
       orgId,
       async () => {
         await this.provider.openOrg(orgId);
-        await writeExecutorFor(orgId)
-          .insertInto('usage')
-          .values({
-            id: record.id,
-            org_id: orgId,
-            ts: record.ts,
-            project_id: record.projectId ?? null,
-            agent_id: record.agentId ?? null,
-            run_id: record.runId,
-            model: record.model,
-            model_id: record.modelId ?? null,
-            input_tokens: record.inputTokens,
-            output_tokens: record.outputTokens,
-            cache_read_tokens: record.cacheReadTokens ?? null,
-            cache_write_tokens: record.cacheWriteTokens ?? null,
-            reasoning_tokens: record.reasoningTokens ?? null,
-            images: record.images ?? null,
-            cost_usd: record.costUsd ?? 0,
-            pricing_source: record.pricingSource ?? 'none',
-          })
-          .execute();
+        const values = usageValuesOf(orgId, record);
+        const insert = writeExecutorFor(orgId).insertInto('usage').values(values);
+        if (values.idempotency_key !== null) {
+          await insert
+            .onConflict((conflict) =>
+              conflict.columns(['org_id', 'idempotency_key'] as const).doNothing(),
+            )
+            .execute();
+          return;
+        }
+        await insert.execute();
       },
       'usage record',
     );
@@ -179,26 +124,55 @@ export class UsageAdapter implements UsagePort {
   }
 
   async runsReport(orgId: string, request: UsageRunsReportRequest): Promise<UsageRunsReport> {
-    const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const from = request.from ?? new Date(Date.now() - 30 * DAY_MS).toISOString();
     const to = request.to ?? new Date().toISOString();
     const limit = clampRunsLimit(request.limit);
+    const offset = clampRunsOffset(request.offset);
     const session = await this.provider.openOrg(orgId);
     return await selectRunsReport({
       executor: this.readerOf(orgId, session),
       orgId,
-      session,
       from,
       to,
       limit,
+      offset,
+      ...(request.agents === undefined ? {} : { agents: request.agents }),
+      ...(request.models === undefined ? {} : { models: request.models }),
     });
   }
 
   async issuesReport(orgId: string, request: UsageIssuesReportRequest): Promise<UsageIssuesReport> {
-    const from = request.from ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const from = request.from ?? new Date(Date.now() - 30 * DAY_MS).toISOString();
     const to = request.to ?? new Date().toISOString();
     const limit = clampRunsLimit(request.limit);
+    const offset = clampRunsOffset(request.offset);
     const session = await this.provider.openOrg(orgId);
-    return await selectIssuesReport(this.readerOf(orgId, session), orgId, from, to, limit);
+    return await selectIssuesReport({
+      executor: this.readerOf(orgId, session),
+      orgId,
+      dialect: session.dialect,
+      from,
+      to,
+      limit,
+      offset,
+      ...(request.agents === undefined ? {} : { agents: request.agents }),
+      ...(request.models === undefined ? {} : { models: request.models }),
+    });
+  }
+
+  async reprice(orgId: string, request: UsageRepriceRequest): Promise<UsageRepriceResult> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await repriceUsage({
+          orgId,
+          executor: writeExecutorFor(orgId),
+          request,
+        });
+      },
+      'usage reprice',
+    );
   }
 
   async getPriceOverride(orgId: string, modelId: string): Promise<PriceOverride | null> {
@@ -309,16 +283,57 @@ export class UsageAdapter implements UsagePort {
   private readerOf(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
   }
+}
 
-  private groupByOf(value: string | undefined): UsageGroupBy {
-    if (value === undefined || value === 'day') {
-      return 'day';
-    }
-    if (value === 'hour' || value === 'minute' || value === 'agent') {
-      return value;
-    }
-    throw new UsageValidationError('groupBy must be one of day, hour, minute, agent');
-  }
+function usageValuesOf(orgId: string, record: NewUsageRecord) {
+  return {
+    ...identityValuesOf(orgId, record),
+    ...tokenValuesOf(record),
+    ...costValuesOf(record),
+  };
+}
+
+function identityValuesOf(orgId: string, record: NewUsageRecord) {
+  return {
+    id: record.id,
+    org_id: orgId,
+    ts: record.ts,
+    thread_id: record.threadId ?? null,
+    project_id: record.projectId ?? null,
+    user_id: record.userId ?? null,
+    agent_id: record.agentId ?? null,
+    run_id: record.runId,
+    model: record.model,
+    model_id: record.modelId ?? null,
+    idempotency_key: record.idempotencyKey ?? null,
+  };
+}
+
+function tokenValuesOf(record: NewUsageRecord) {
+  return {
+    input_tokens: record.inputTokens,
+    output_tokens: record.outputTokens,
+    cache_read_tokens: record.cacheReadTokens ?? null,
+    cache_write_tokens: record.cacheWriteTokens ?? null,
+    reasoning_tokens: record.reasoningTokens ?? null,
+    images: record.images ?? null,
+    duration_ms: record.durationMs ?? null,
+    request_kind: record.requestKind ?? 'chat',
+  };
+}
+
+function costValuesOf(record: NewUsageRecord) {
+  return {
+    cost_usd: record.costUsd ?? 0,
+    pricing_source: record.pricingSource ?? 'none',
+    provider_cost_usd: record.providerCostUsd ?? null,
+    input_price_per_1m: record.prices?.inputPer1M ?? null,
+    output_price_per_1m: record.prices?.outputPer1M ?? null,
+    cache_read_price_per_1m: record.prices?.cacheReadPer1M ?? null,
+    cache_write_price_per_1m: record.prices?.cacheWritePer1M ?? null,
+    image_price_usd: record.prices?.perImageUsd ?? null,
+    request_price_usd: record.prices?.perRequestUsd ?? null,
+  };
 }
 
 function toPriceOverride(row: {

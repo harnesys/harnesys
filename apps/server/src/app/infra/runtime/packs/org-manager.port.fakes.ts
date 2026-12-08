@@ -1,4 +1,4 @@
-import type { OrgSettings } from '@harnesys/contracts';
+import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
 import type { ManagerThreadTailItem } from 'harnesys';
 import type { ApprovalListFilter, ApprovalRecord } from '../../../domain/approval/approval.ts';
@@ -13,8 +13,12 @@ import type {
   NewUsageRecord,
   UsageIssuesReport,
   UsageReport,
+  UsageRepriceRequest,
+  UsageRepriceResult,
   UsageRunsReport,
+  UsageRunsTotals,
   UsageSummary,
+  UsageTotals,
 } from '../../../domain/usage/usage-port.ts';
 import { UsagePort } from '../../../domain/usage/usage-port.ts';
 import { OrgManagerPort } from './org-manager.port.ts';
@@ -53,10 +57,20 @@ export class FakeUsage extends UsagePort {
     return this.spendByAgent.get(agentId) ?? 0;
   }
   async runsReport(): Promise<UsageRunsReport> {
-    return { rows: [], totals: { inputTokens: 0, outputTokens: 0, costUsd: 0, runs: 0 } };
+    return { rows: [], totals: emptyRunsTotals(), rowsTotal: 0 };
   }
   async issuesReport(): Promise<UsageIssuesReport> {
-    return { rows: [], totals: { inputTokens: 0, outputTokens: 0, costUsd: 0, runs: 0 } };
+    return { rows: [], totals: emptyRunsTotals(), rowsTotal: 0 };
+  }
+  async reprice(_orgId: string, _request: UsageRepriceRequest): Promise<UsageRepriceResult> {
+    return {
+      dryRun: true,
+      scanned: 0,
+      updated: 0,
+      skipped: 0,
+      totalCostUsd: 0,
+      byModel: [],
+    };
   }
   async getPriceOverride(): Promise<null> {
     return null;
@@ -76,15 +90,50 @@ export class FakeUsage extends UsagePort {
 export function emptyReport(): UsageReport {
   return {
     rows: [],
-    totals: {
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      reasoningTokens: 0,
-      costUsd: 0,
-    },
+    totals: emptyTotals(),
     byMember: [],
+    byModel: [],
+    pricing: { providerCalls: 0, manualCalls: 0, catalogCalls: 0, noneCalls: 0 },
+    range: {
+      from: new Date(0).toISOString(),
+      to: new Date(0).toISOString(),
+      timezone: 'UTC',
+      groupBy: 'day',
+    },
+  };
+}
+
+function emptyTotals(): UsageTotals {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    reasoningTokens: 0,
+    uncachedInputTokens: 0,
+    cachedInputTokens: 0,
+    totalTokens: 0,
+    costUsd: 0,
+    calls: 0,
+    runs: 0,
+    unpricedCalls: 0,
+    zeroPricedCalls: 0,
+  };
+}
+
+function emptyRunsTotals(): UsageRunsTotals {
+  return {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    reasoningTokens: 0,
+    uncachedInputTokens: 0,
+    cachedInputTokens: 0,
+    totalTokens: 0,
+    costUsd: 0,
+    calls: 0,
+    runs: 0,
   };
 }
 
@@ -219,7 +268,7 @@ export class FakeOrgSettings extends OrgSettingsPort {
     return Promise.resolve(this.get());
   }
 
-  set(_orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
+  set(_orgId: string, patch: OrgSettingsPatch): Promise<OrgSettings> {
     return Promise.resolve(OrgSettingsSchema.parse(patch));
   }
 

@@ -98,6 +98,12 @@ function normalizeModelUsage(raw: unknown, meta?: Record<string, unknown>): Mode
   const durationMs = num(meta?.durationMs) ?? num(meta?.ms);
   if (durationMs !== undefined) {
     usage.durationMs = durationMs;
+    usage.startedAt = new Date(Date.now() - durationMs).toISOString();
+  }
+  const providerCostUsd =
+    num(u.providerCostUsd) ?? num(u.cost_usd) ?? num(u.costUSD) ?? num(u.total_cost) ?? num(u.cost);
+  if (providerCostUsd !== undefined) {
+    usage.providerCostUsd = providerCostUsd;
   }
   return usage;
 }

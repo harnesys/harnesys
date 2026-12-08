@@ -2,8 +2,13 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { accessSync, constants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { OrgSettings, ToolchainDiscovery, ToolchainRuntimeVersion } from '@harnesys/contracts';
-import { OrgSettingsSchema } from '@harnesys/contracts';
+import type {
+  OrgSettings,
+  OrgSettingsPatch,
+  ToolchainDiscovery,
+  ToolchainRuntimeVersion,
+} from '@harnesys/contracts';
+import { applyOrgSettingsPatch, OrgSettingsSchema } from '@harnesys/contracts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
@@ -64,8 +69,8 @@ class MemoryOrgSettings extends OrgSettingsPort {
     return Promise.resolve(this.get(orgId));
   }
 
-  override async set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
-    const next = OrgSettingsSchema.parse({ ...this.get(orgId), ...patch });
+  override async set(orgId: string, patch: OrgSettingsPatch): Promise<OrgSettings> {
+    const next = applyOrgSettingsPatch(this.get(orgId), patch);
     this.store.set(orgId, next);
     return next;
   }

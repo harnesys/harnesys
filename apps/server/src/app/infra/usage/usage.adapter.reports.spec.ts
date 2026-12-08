@@ -264,7 +264,14 @@ describe('UsageAdapter issues report', () => {
     expect(report.totals).toEqual({
       inputTokens: 110,
       outputTokens: 25,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      reasoningTokens: 0,
+      uncachedInputTokens: 110,
+      cachedInputTokens: 0,
+      totalTokens: 135,
       costUsd: 3,
+      calls: 2,
       runs: 1,
     });
   });

@@ -1,5 +1,9 @@
 import type { ModelPricingOverride } from '@harnesys/studio-shared';
-import type { ManualPrice } from '../../domain/usage/usage-port.ts';
+import type { ManualPrice, UsagePriceSnapshot } from '../../domain/usage/usage-port.ts';
+import { isFiniteNumber, type NormalizedUsage } from './usage-normalize.ts';
+
+export type { NormalizedUsage } from './usage-normalize.ts';
+export { normalizeUsage } from './usage-normalize.ts';
 
 export type PricingSource = 'provider' | 'manual' | 'catalog' | 'none';
 
@@ -29,52 +33,12 @@ export interface ResolvePricingInput {
   promptTokens?: number | null;
 }
 
-export interface NormalizedUsage {
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number | null;
-  cacheWriteTokens: number | null;
-  reasoningTokens: number | null;
-  images: number | null;
-  providerReportedCostUsd: number | null;
-  recognized: boolean;
-}
-
 export interface UsageCost {
   costUsd: number;
   pricingSource: PricingSource;
+  providerCostUsd: number | null;
+  prices: UsagePriceSnapshot | null;
 }
-
-const TOKEN_INPUT_KEYS = [
-  'inputTokens',
-  'promptTokens',
-  'input_tokens',
-  'prompt_tokens',
-  'input',
-] as const;
-const TOKEN_OUTPUT_KEYS = [
-  'outputTokens',
-  'generatedTokens',
-  'output_tokens',
-  'completion_tokens',
-  'output',
-] as const;
-const TOKEN_CACHE_READ_KEYS = [
-  'cacheReadTokens',
-  'cache_read_tokens',
-  'cache_read_input_tokens',
-  'cacheRead',
-  'cachedInputTokens',
-] as const;
-const TOKEN_CACHE_WRITE_KEYS = [
-  'cacheWriteTokens',
-  'cache_write_tokens',
-  'cache_creation_input_tokens',
-  'cacheWrite',
-] as const;
-const TOKEN_REASONING_KEYS = ['reasoningTokens', 'reasoning_tokens', 'reasoning'] as const;
-const PROVIDER_COST_KEYS = ['cost_usd', 'costUSD', 'total_cost'] as const;
-const IMAGE_COUNT_KEYS = ['images', 'image_count'] as const;
 
 const PER_MILLION = 1_000_000;
 
@@ -138,54 +102,37 @@ export function priceUsage(input: {
 }): UsageCost {
   const providerCost = input.usage.providerReportedCostUsd;
   if (isFiniteNumber(providerCost)) {
-    return { costUsd: providerCost, pricingSource: 'provider' };
+    return {
+      costUsd: providerCost,
+      pricingSource: 'provider',
+      providerCostUsd: providerCost,
+      prices: null,
+    };
   }
   if (!input.usage.recognized) {
-    return { costUsd: 0, pricingSource: 'none' };
+    return { costUsd: 0, pricingSource: 'none', providerCostUsd: null, prices: null };
   }
   const resolution = resolvePricing({
     catalogPricing: input.catalogPricing,
     override: input.override,
     promptTokens: input.usage.inputTokens,
   });
-  return { costUsd: costUsd(resolution, input.usage), pricingSource: resolution.source };
+  return {
+    costUsd: costUsd(resolution, input.usage),
+    pricingSource: resolution.source,
+    providerCostUsd: null,
+    prices: priceSnapshotOf(resolution),
+  };
 }
 
-export function normalizeUsage(raw: unknown): NormalizedUsage {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return {
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: null,
-      cacheWriteTokens: null,
-      reasoningTokens: null,
-      images: null,
-      providerReportedCostUsd: null,
-      recognized: false,
-    };
-  }
-  const record = raw as Record<string, unknown>;
-  const inputTokens = firstFiniteOf(record, TOKEN_INPUT_KEYS);
-  const outputTokens = firstFiniteOf(record, TOKEN_OUTPUT_KEYS);
-  const cacheReadTokens = firstFiniteOf(record, TOKEN_CACHE_READ_KEYS);
-  const cacheWriteTokens = firstFiniteOf(record, TOKEN_CACHE_WRITE_KEYS);
-  const reasoningTokens = firstFiniteOf(record, TOKEN_REASONING_KEYS);
-  const providerReportedCostUsd = firstFiniteOf(record, PROVIDER_COST_KEYS);
-  const images = imageCountOf(record);
-  const recognized =
-    inputTokens !== null ||
-    outputTokens !== null ||
-    providerReportedCostUsd !== null ||
-    images !== null;
+function priceSnapshotOf(resolution: PriceResolution): UsagePriceSnapshot {
   return {
-    inputTokens: inputTokens ?? 0,
-    outputTokens: outputTokens ?? 0,
-    cacheReadTokens,
-    cacheWriteTokens,
-    reasoningTokens,
-    images,
-    providerReportedCostUsd,
-    recognized,
+    inputPer1M: resolution.inputPer1M,
+    outputPer1M: resolution.outputPer1M,
+    cacheReadPer1M: resolution.cacheReadPer1M ?? resolution.inputPer1M,
+    cacheWritePer1M: resolution.cacheWritePer1M ?? resolution.inputPer1M,
+    perImageUsd: resolution.perImageUsd,
+    perRequestUsd: resolution.perRequestUsd,
   };
 }
 
@@ -279,38 +226,6 @@ function parsePrice(value: string | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function imageCountOf(record: Record<string, unknown>): number | null {
-  const direct = firstPositiveOf(record, IMAGE_COUNT_KEYS);
-  if (direct !== null) {
-    return direct;
-  }
-  const nested = record.raw;
-  if (!nested || typeof nested !== 'object' || Array.isArray(nested)) {
-    return null;
-  }
-  return firstPositiveOf(nested as Record<string, unknown>, IMAGE_COUNT_KEYS);
-}
-
-function firstPositiveOf(record: Record<string, unknown>, keys: readonly string[]): number | null {
-  for (const key of keys) {
-    const value = record[key];
-    if (isFiniteNumber(value) && value > 0) {
-      return value;
-    }
-  }
-  return null;
-}
-
-function firstFiniteOf(record: Record<string, unknown>, keys: readonly string[]): number | null {
-  for (const key of keys) {
-    const value = record[key];
-    if (isFiniteNumber(value)) {
-      return value;
-    }
-  }
-  return null;
-}
-
 function term(tokens: number | null, pricePer1M: number | null): number {
   if (tokens === null || pricePer1M === null) {
     return 0;
@@ -323,8 +238,4 @@ function imageTerm(images: number | null, perImageUsd: number | null): number {
     return 0;
   }
   return images * perImageUsd;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
 }

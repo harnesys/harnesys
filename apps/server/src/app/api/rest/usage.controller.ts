@@ -1,12 +1,17 @@
-import { Body, Controller, Delete, Get, Param, Put, Query } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@harnesys/brix';
 import { DeletePriceOverrideUseCase } from '../../application/usage/delete-price-override.use-case.ts';
 import { ListPriceOverridesUseCase } from '../../application/usage/list-price-overrides.use-case.ts';
+import { RepriceUsageUseCase } from '../../application/usage/reprice-usage.use-case.ts';
 import { RunUsageUseCase } from '../../application/usage/run-usage.use-case.ts';
 import { SetPriceOverrideUseCase } from '../../application/usage/set-price-override.use-case.ts';
 import { UsageIssuesReportUseCase } from '../../application/usage/usage-issues-report.use-case.ts';
 import { UsageReportUseCase } from '../../application/usage/usage-report.use-case.ts';
 import { UsageRunsReportUseCase } from '../../application/usage/usage-runs-report.use-case.ts';
-import type { UsageIssuesReport, UsageReport } from '../../domain/usage/usage-port.ts';
+import type {
+  UsageIssuesReport,
+  UsageReport,
+  UsageRepriceResult,
+} from '../../domain/usage/usage-port.ts';
 import {
   type PriceOverrideBody,
   PriceOverrideBodySchema,
@@ -14,6 +19,8 @@ import {
   UsageIssuesQuerySchema,
   type UsageQuery,
   UsageQuerySchema,
+  type UsageRepriceQuery,
+  UsageRepriceQuerySchema,
   type UsageRunsQuery,
   UsageRunsQuerySchema,
 } from './usage.schema.ts';
@@ -28,6 +35,7 @@ export class UsageController {
     private readonly setPriceOverride: SetPriceOverrideUseCase,
     private readonly listPriceOverrides: ListPriceOverridesUseCase,
     private readonly deletePriceOverride: DeletePriceOverrideUseCase,
+    private readonly reprice: RepriceUsageUseCase,
   ) {}
 
   @Get()
@@ -40,10 +48,8 @@ export class UsageController {
       groupBy: query.groupBy,
       from: query.from,
       to: query.to,
-      agents: query.agents
-        ?.split(',')
-        .map((agentId) => agentId.trim())
-        .filter((agentId) => agentId.length > 0),
+      agents: splitIds(query.agents),
+      models: splitIds(query.models),
     });
   }
 
@@ -57,6 +63,9 @@ export class UsageController {
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),
       ...(query.limit === undefined ? {} : { limit: query.limit }),
+      ...(query.offset === undefined ? {} : { offset: query.offset }),
+      ...(query.agents ? { agents: splitIds(query.agents) } : {}),
+      ...(query.models ? { models: splitIds(query.models) } : {}),
     });
   }
 
@@ -70,12 +79,29 @@ export class UsageController {
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),
       ...(query.limit === undefined ? {} : { limit: query.limit }),
+      ...(query.offset === undefined ? {} : { offset: query.offset }),
+      ...(query.agents ? { agents: splitIds(query.agents) } : {}),
+      ...(query.models ? { models: splitIds(query.models) } : {}),
     });
   }
 
   @Get('runs/:runId')
   async runUsage(@Param('orgId') orgId: string, @Param('runId') runId: string) {
     return await this.runUsageUseCase.execute(orgId, runId);
+  }
+
+  @Post('reprice')
+  async repriceUsage(
+    @Param('orgId') orgId: string,
+    @Body(UsageRepriceQuerySchema) body: UsageRepriceQuery,
+  ): Promise<UsageRepriceResult> {
+    return await this.reprice.execute({
+      orgId,
+      ...(body.from ? { from: body.from } : {}),
+      ...(body.to ? { to: body.to } : {}),
+      ...(body.modelId ? { modelId: body.modelId } : {}),
+      ...(body.dryRun === undefined ? {} : { dryRun: body.dryRun }),
+    });
   }
 
   @Put('price-overrides')
@@ -113,4 +139,15 @@ export class UsageController {
   ): Promise<{ removed: boolean }> {
     return { removed: await this.deletePriceOverride.execute({ orgId, modelId }) };
   }
+}
+
+function splitIds(value: string | undefined): string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const ids = value
+    .split(',')
+    .map((id) => id.trim())
+    .filter((id) => id.length > 0);
+  return ids.length === 0 ? undefined : ids;
 }

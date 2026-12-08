@@ -64,6 +64,7 @@ export {
   cacheMissTokens,
   contextUsedRatio,
   estimateTokens,
+  formatCount,
   formatDuration,
   formatTokenCount,
   formatTokensPerSecond,

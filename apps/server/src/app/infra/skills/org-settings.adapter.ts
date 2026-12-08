@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import {
+  applyOrgSettingsPatch,
   mergeOrgSettings,
   type OrgSettings,
   OrgSettingsCategoriesSchema,
+  type OrgSettingsPatch,
   OrgSettingsSchema,
   splitOrgSettings,
 } from '@harnesys/contracts';
@@ -73,7 +75,7 @@ export class OrgSettingsAdapter extends OrgSettingsPort {
     return loaded;
   }
 
-  override async set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
+  override async set(orgId: string, patch: OrgSettingsPatch): Promise<OrgSettings> {
     await this.load(orgId);
     const next = await this.transactions.runInTransaction(
       orgId,
@@ -85,7 +87,7 @@ export class OrgSettingsAdapter extends OrgSettingsPort {
           session,
         ).executeTakeFirst();
         const current = row === undefined ? OrgSettingsSchema.parse({}) : settingsOf(row);
-        const merged = OrgSettingsSchema.parse({ ...current, ...patch });
+        const merged = applyOrgSettingsPatch(current, patch);
         const columns = categoriesOf(merged);
         const updatedAt = new Date().toISOString();
         await executor

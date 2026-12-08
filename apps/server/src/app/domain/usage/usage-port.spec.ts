@@ -16,6 +16,7 @@ function memberRow(userId: string | null, costUsd: number): UsageMemberAggregate
     ...EMPTY_TOKENS,
     inputTokens: 100,
     costUsd,
+    calls: 2,
     runs: 2,
   };
 }

@@ -4,6 +4,7 @@ export {
   getUsage,
   getUsageIssues,
   getUsageRuns,
+  repriceUsage,
   setPriceOverride,
 } from './api/usage';
 export type {
@@ -14,8 +15,12 @@ export type {
   UsageIssueRow,
   UsageIssuesReport,
   UsageMemberRow,
+  UsagePricingCoverage,
   UsagePricingSource,
+  UsageRange,
   UsageReport,
+  UsageRepriceModel,
+  UsageRepriceResult,
   UsageRunRow,
   UsageRunsReport,
   UsageRunsTotals,

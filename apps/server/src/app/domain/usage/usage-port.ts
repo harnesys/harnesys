@@ -1,9 +1,12 @@
 import type {
+  UsageGroupBy,
   UsageGroupRow,
   UsageIssuesReport,
   UsageMemberRow,
+  UsagePricingCoverage,
   UsagePricingSource,
   UsageReport,
+  UsageRepriceResult,
   UsageRunRow,
   UsageRunsReport,
   UsageRunsTotals,
@@ -11,21 +14,35 @@ import type {
 } from '@harnesys/contracts';
 
 export type {
+  UsageGroupBy,
   UsageGroupRow,
   UsageIssuesReport,
   UsageMemberRow,
+  UsagePricingCoverage,
   UsagePricingSource,
   UsageReport,
+  UsageRepriceResult,
   UsageRunRow,
   UsageRunsReport,
   UsageRunsTotals,
   UsageTotals,
 };
 
+export interface UsagePriceSnapshot {
+  inputPer1M: number | null;
+  outputPer1M: number | null;
+  cacheReadPer1M: number | null;
+  cacheWritePer1M: number | null;
+  perImageUsd: number | null;
+  perRequestUsd: number | null;
+}
+
 export interface UsageRecord {
   id: string;
   ts: string;
+  threadId: string | null;
   projectId: string | null;
+  userId: string | null;
   agentId: string | null;
   runId: string;
   model: string;
@@ -36,14 +53,21 @@ export interface UsageRecord {
   cacheWriteTokens: number | null;
   reasoningTokens: number | null;
   images: number | null;
+  durationMs: number | null;
+  requestKind: string;
   costUsd: number;
   pricingSource: string;
+  providerCostUsd: number | null;
+  prices: UsagePriceSnapshot | null;
+  idempotencyKey: string | null;
 }
 
 export interface NewUsageRecord {
   id: string;
   ts: string;
+  threadId?: string | null;
   projectId?: string | null;
+  userId?: string | null;
   agentId?: string | null;
   runId: string;
   model: string;
@@ -54,8 +78,13 @@ export interface NewUsageRecord {
   cacheWriteTokens?: number | null;
   reasoningTokens?: number | null;
   images?: number | null;
+  durationMs?: number | null;
+  requestKind?: string;
   costUsd?: number;
   pricingSource?: string;
+  providerCostUsd?: number | null;
+  prices?: UsagePriceSnapshot | null;
+  idempotencyKey?: string | null;
 }
 
 export interface BudgetMark {
@@ -76,8 +105,6 @@ export interface ManualPrice {
   outputPer1M: number;
 }
 
-export type UsageGroupBy = 'day' | 'agent';
-
 export interface UsageMemberAggregateRow {
   startedByUserId: string | null;
   inputTokens: number;
@@ -86,12 +113,49 @@ export interface UsageMemberAggregateRow {
   cacheWriteTokens: number;
   reasoningTokens: number;
   costUsd: number;
+  calls: number;
   runs: number;
 }
 
 export interface UsageMemberNameRow {
   userId: string;
   name: string;
+}
+
+export interface TokenBreakdown {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  reasoningTokens: number;
+  uncachedInputTokens: number;
+  cachedInputTokens: number;
+  totalTokens: number;
+}
+
+export function tokenBreakdownOf(input: {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  reasoningTokens: number;
+}): TokenBreakdown {
+  const inputTokens = Number(input.inputTokens ?? 0);
+  const outputTokens = Number(input.outputTokens ?? 0);
+  const cacheReadTokens = Number(input.cacheReadTokens ?? 0);
+  const cacheWriteTokens = Number(input.cacheWriteTokens ?? 0);
+  const reasoningTokens = Number(input.reasoningTokens ?? 0);
+  const cachedInputTokens = cacheReadTokens + cacheWriteTokens;
+  return {
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    reasoningTokens,
+    uncachedInputTokens: Math.max(inputTokens - cachedInputTokens, 0),
+    cachedInputTokens,
+    totalTokens: inputTokens + outputTokens,
+  };
 }
 
 export function byMemberOf(
@@ -103,12 +167,9 @@ export function byMemberOf(
     .map((row) => ({
       userId: row.startedByUserId,
       name: row.startedByUserId === null ? null : (nameByUserId.get(row.startedByUserId) ?? null),
-      inputTokens: row.inputTokens,
-      outputTokens: row.outputTokens,
-      cacheReadTokens: row.cacheReadTokens,
-      cacheWriteTokens: row.cacheWriteTokens,
-      reasoningTokens: row.reasoningTokens,
+      ...tokenBreakdownOf(row),
       costUsd: row.costUsd,
+      calls: row.calls,
       runs: row.runs,
     }))
     .sort((a, b) => b.costUsd - a.costUsd);
@@ -116,10 +177,11 @@ export function byMemberOf(
 
 export interface UsageReportRequest {
   orgId: string;
-  groupBy?: string;
+  groupBy?: UsageGroupBy;
   from?: string;
   to?: string;
   agents?: string[];
+  models?: string[];
   timezone?: string;
 }
 
@@ -128,6 +190,9 @@ export interface UsageRunsReportRequest {
   from?: string;
   to?: string;
   limit?: number;
+  offset?: number;
+  agents?: string[];
+  models?: string[];
 }
 
 export interface UsageIssuesReportRequest {
@@ -135,6 +200,17 @@ export interface UsageIssuesReportRequest {
   from?: string;
   to?: string;
   limit?: number;
+  offset?: number;
+  agents?: string[];
+  models?: string[];
+}
+
+export interface UsageRepriceRequest {
+  orgId: string;
+  from?: string;
+  to?: string;
+  modelId?: string;
+  dryRun?: boolean;
 }
 
 export const USAGE_RUNS_LIMIT_DEFAULT = 50;
@@ -145,6 +221,13 @@ export function clampRunsLimit(limit: number | undefined): number {
     return USAGE_RUNS_LIMIT_DEFAULT;
   }
   return Math.min(Math.max(Math.trunc(limit), 1), USAGE_RUNS_LIMIT_MAX);
+}
+
+export function clampRunsOffset(offset: number | undefined): number {
+  if (offset === undefined || !Number.isFinite(offset)) {
+    return 0;
+  }
+  return Math.max(Math.trunc(offset), 0);
 }
 
 export interface UsageSummaryRequest {
@@ -183,6 +266,7 @@ export abstract class UsagePort {
     orgId: string,
     request: UsageIssuesReportRequest,
   ): Promise<UsageIssuesReport>;
+  abstract reprice(orgId: string, request: UsageRepriceRequest): Promise<UsageRepriceResult>;
   abstract getPriceOverride(orgId: string, modelId: string): Promise<PriceOverride | null>;
   abstract listPriceOverrides(orgId: string): Promise<PriceOverride[]>;
   abstract setPriceOverride(orgId: string, modelId: string, price: ManualPrice): Promise<void>;

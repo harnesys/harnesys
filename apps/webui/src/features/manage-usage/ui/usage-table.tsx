@@ -1,27 +1,11 @@
-import { formatTokenCount } from '@/entities/session';
-import type { UsageGroupBy, UsageGroupRow, UsageReport } from '@/entities/usage';
+import { Link } from 'react-router';
+import { formatCount, formatTokenCount } from '@/entities/session';
+import type { UsageGroupRow, UsageTotals } from '@/entities/usage';
+import { studioPath } from '@/shared/config/routes';
 import { formatUsd } from '@/shared/lib/format-price';
 import { Badge } from '@/shared/ui/badge';
 import { type BudgetLevel, budgetStatus, formatBudgetPercent } from '../model/budget';
 import type { AgentBudgetInfo } from '../model/use-usage';
-import { USAGE_SERIES } from './usage-chart';
-
-function keyColumnLabel(groupBy: UsageGroupBy): string {
-  if (groupBy === 'day') {
-    return 'Day';
-  }
-  return 'Agent';
-}
-
-function rowKeyText(key: string | null, groupBy: UsageGroupBy): string {
-  if (key === null) {
-    return '—';
-  }
-  if (groupBy === 'day') {
-    return key;
-  }
-  return key.slice(0, 8);
-}
 
 const BUDGET_BADGE_CLASS: Record<BudgetLevel, string> = {
   ok: 'text-muted-foreground',
@@ -31,144 +15,170 @@ const BUDGET_BADGE_CLASS: Record<BudgetLevel, string> = {
 };
 
 export interface UsageTableProps {
-  report: UsageReport;
-  groupBy: UsageGroupBy;
+  orgId: string;
+  breakdown: 'agent' | 'model' | 'thread';
+  rows: UsageGroupRow[];
+  totals: UsageTotals;
   agentBudgets: Record<string, AgentBudgetInfo>;
   todaySpend: Record<string, number>;
+  agentNames: Record<string, string>;
 }
 
-export function UsageTable({ report, groupBy, agentBudgets, todaySpend }: UsageTableProps) {
-  const { rows, totals } = report;
-  const withBudget = groupBy === 'agent';
+export function UsageTable({
+  orgId,
+  breakdown,
+  rows,
+  totals,
+  agentBudgets,
+  todaySpend,
+  agentNames,
+}: UsageTableProps) {
+  const withBudget = breakdown === 'agent';
+  const totalCost = totals.costUsd;
   return (
     <div className="overflow-hidden rounded-lg border" data-testid="usage-table">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b bg-muted/50 text-left text-muted-foreground text-xs">
-            <th className="px-3 py-2 font-medium">{keyColumnLabel(groupBy)}</th>
-            {USAGE_SERIES.map((series) => (
-              <th key={series.key} className="px-3 py-2 text-right font-medium">
-                {series.label}
-              </th>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[46rem] text-sm">
+          <thead>
+            <tr className="border-b bg-muted/50 text-left text-muted-foreground text-xs">
+              <th className="px-3 py-2 font-medium">{labelOf(breakdown)}</th>
+              <th className="px-3 py-2 text-right font-medium">Cost</th>
+              <th className="px-3 py-2 text-right font-medium">Tokens</th>
+              <th className="px-3 py-2 text-right font-medium">Cache</th>
+              <th className="px-3 py-2 text-right font-medium">Calls</th>
+              <th className="px-3 py-2 text-right font-medium">Runs</th>
+              <th className="px-3 py-2 text-right font-medium">Avg $/call</th>
+              <th className="w-32 px-3 py-2 font-medium">Share</th>
+              {withBudget ? (
+                <>
+                  <th className="px-3 py-2 text-right font-medium">Budget/day</th>
+                  <th className="px-3 py-2 font-medium">Today</th>
+                </>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <UsageRow
+                key={row.key ?? 'none'}
+                orgId={orgId}
+                breakdown={breakdown}
+                row={row}
+                totalCost={totalCost}
+                agentName={row.key === null ? null : (agentNames[row.key] ?? null)}
+                budget={withBudget && row.key !== null ? agentBudgets[row.key] : undefined}
+                todayCost={withBudget && row.key !== null ? (todaySpend[row.key] ?? 0) : 0}
+                withBudget={withBudget}
+              />
             ))}
-            <th className="px-3 py-2 text-right font-medium">Cost</th>
-            <th className="w-40 px-3 py-2 font-medium">Share</th>
-            <th className="px-3 py-2 text-right font-medium">Runs</th>
-            {withBudget ? (
-              <>
-                <th className="px-3 py-2 text-right font-medium">Budget/day</th>
-                <th className="px-3 py-2 font-medium">% of budget</th>
-              </>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <UsageRow
-              key={row.key ?? 'none'}
-              row={row}
-              groupBy={groupBy}
-              totalCost={totals.costUsd}
-              budget={withBudget ? budgetOf(row, agentBudgets) : null}
-              todayCost={withBudget && row.key !== null ? (todaySpend[row.key] ?? 0) : 0}
-            />
-          ))}
-        </tbody>
-        <tfoot>
-          <tr className="border-t bg-muted/50 font-medium">
-            <td className="px-3 py-2">Totals</td>
-            {USAGE_SERIES.map((series) => (
-              <td key={series.key} className="px-3 py-2 text-right font-mono text-xs">
-                {formatTokenCount(totals[series.key])}
+          </tbody>
+          <tfoot>
+            <tr className="border-t bg-muted/50 font-medium">
+              <td className="px-3 py-2">Totals</td>
+              <td className="px-3 py-2 text-right font-mono text-xs">
+                {formatUsd(totals.costUsd)}
               </td>
-            ))}
-            <td className="px-3 py-2 text-right font-mono text-xs">{formatUsd(totals.costUsd)}</td>
-            <td />
-            <td />
-            {withBudget ? (
-              <>
-                <td />
-                <td />
-              </>
-            ) : null}
-          </tr>
-        </tfoot>
-      </table>
+              <td className="px-3 py-2 text-right font-mono text-xs">
+                {formatTokenCount(totals.totalTokens)}
+              </td>
+              <td className="px-3 py-2 text-right font-mono text-xs">
+                {cacheShareOf(totals.cachedInputTokens, totals.inputTokens)}
+              </td>
+              <td className="px-3 py-2 text-right font-mono text-xs">
+                {formatCount(totals.calls)}
+              </td>
+              <td className="px-3 py-2 text-right font-mono text-xs">{formatCount(totals.runs)}</td>
+              <td className="px-3 py-2 text-right font-mono text-xs">
+                {formatUsd(totals.calls > 0 ? totals.costUsd / totals.calls : 0)}
+              </td>
+              <td />
+              {withBudget ? (
+                <>
+                  <td />
+                  <td />
+                </>
+              ) : null}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
       {withBudget ? (
         <p className="border-t px-3 py-2 text-muted-foreground text-xs">
-          Budget is the agent daily limit; the percentage counts spend since the organization day
-          boundary.
+          Today counts spend since the organization day boundary. Budgets are tracked on this page;
+          enforcement currently applies to direct agent messages.
         </p>
       ) : null}
     </div>
   );
 }
 
-function budgetOf(
-  row: UsageGroupRow,
-  agentBudgets: Record<string, AgentBudgetInfo>,
-): { label: string; budgetUsdDaily: number | null; name: string | null } {
-  if (row.key === null) {
-    return { label: '—', budgetUsdDaily: null, name: null };
-  }
-  const info = agentBudgets[row.key];
-  if (!info) {
-    return { label: '—', budgetUsdDaily: null, name: null };
-  }
-  return {
-    label: info.budgetUsdDaily === null ? '—' : formatUsd(info.budgetUsdDaily),
-    budgetUsdDaily: info.budgetUsdDaily,
-    name: info.name,
-  };
-}
-
 function UsageRow({
+  orgId,
+  breakdown,
   row,
-  groupBy,
   totalCost,
+  agentName,
   budget,
   todayCost,
+  withBudget,
 }: {
+  orgId: string;
+  breakdown: 'agent' | 'model' | 'thread';
   row: UsageGroupRow;
-  groupBy: UsageGroupBy;
   totalCost: number;
-  budget: { label: string; budgetUsdDaily: number | null; name: string | null } | null;
+  agentName: string | null;
+  budget: AgentBudgetInfo | undefined;
   todayCost: number;
+  withBudget: boolean;
 }) {
   const share = totalCost > 0 ? Math.min(100, (row.costUsd / totalCost) * 100) : 0;
   const status = budget ? budgetStatus(todayCost, budget.budgetUsdDaily) : null;
+  const label = labelFor(row, breakdown, agentName);
   return (
     <tr className="border-b last:border-b-0" data-testid="usage-row">
       <td className="px-3 py-2">
         <span className="flex items-center gap-2">
-          <span className={groupBy === 'day' ? '' : 'font-mono text-xs'}>
-            {rowKeyText(row.key, groupBy)}
-          </span>
-          {budget?.name ? (
-            <span className="text-muted-foreground text-xs">{budget.name}</span>
-          ) : null}
+          {breakdown === 'thread' && row.key !== null ? (
+            <Link
+              className="truncate hover:underline"
+              to={studioPath.thread(orgId, orgId, row.key)}
+            >
+              {label}
+            </Link>
+          ) : (
+            <span className="truncate">{label}</span>
+          )}
           {row.unpriced > 0 && (
-            <Badge variant="outline" title={`${row.unpriced} runs without a price`}>
+            <Badge variant="outline" title={`${row.unpriced} calls without a price`}>
               unpriced
             </Badge>
           )}
         </span>
       </td>
-      {USAGE_SERIES.map((series) => (
-        <td key={series.key} className="px-3 py-2 text-right font-mono text-xs">
-          {formatTokenCount(row[series.key])}
-        </td>
-      ))}
       <td className="px-3 py-2 text-right font-mono text-xs">{formatUsd(row.costUsd)}</td>
+      <td className="px-3 py-2 text-right font-mono text-xs">
+        {formatTokenCount(row.totalTokens)}
+      </td>
+      <td className="px-3 py-2 text-right font-mono text-xs">
+        {cacheShareOf(row.cachedInputTokens, row.inputTokens)}
+      </td>
+      <td className="px-3 py-2 text-right font-mono text-xs">{formatCount(row.calls)}</td>
+      <td className="px-3 py-2 text-right font-mono text-xs">{formatCount(row.runs)}</td>
+      <td className="px-3 py-2 text-right font-mono text-xs">
+        {formatUsd(row.calls > 0 ? row.costUsd / row.calls : 0)}
+      </td>
       <td className="px-3 py-2">
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div className="h-full bg-primary" style={{ width: `${share}%` }} />
         </div>
       </td>
-      <td className="px-3 py-2 text-right font-mono text-xs">{row.runs}</td>
-      {budget ? (
+      {withBudget ? (
         <>
-          <td className="px-3 py-2 text-right font-mono text-xs">{budget.label}</td>
+          <td className="px-3 py-2 text-right font-mono text-xs">
+            {budget?.budgetUsdDaily === null || budget === undefined
+              ? '—'
+              : formatUsd(budget.budgetUsdDaily)}
+          </td>
           <td className="px-3 py-2">
             {status ? (
               <Badge variant="outline" className={BUDGET_BADGE_CLASS[status.level]}>
@@ -182,4 +192,39 @@ function UsageRow({
       ) : null}
     </tr>
   );
+}
+
+function labelOf(breakdown: 'agent' | 'model' | 'thread'): string {
+  if (breakdown === 'agent') {
+    return 'Agent';
+  }
+  if (breakdown === 'model') {
+    return 'Model';
+  }
+  return 'Thread';
+}
+
+function labelFor(
+  row: UsageGroupRow,
+  breakdown: 'agent' | 'model' | 'thread',
+  agentName: string | null,
+): string {
+  if (row.key === null) {
+    return breakdown === 'agent' || breakdown === 'thread' ? 'Unattributed' : '—';
+  }
+  if (breakdown === 'agent') {
+    return agentName ?? `${row.key.slice(0, 8)}...`;
+  }
+  if (breakdown === 'model') {
+    return row.key || 'Unknown model';
+  }
+  return row.label ?? `${row.key.slice(0, 8)}...`;
+}
+
+function cacheShareOf(cached: number, input: number): string {
+  if (input <= 0) {
+    return '—';
+  }
+  const percent = (cached / input) * 100;
+  return `${percent.toFixed(percent >= 10 ? 0 : 1)}%`;
 }

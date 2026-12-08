@@ -770,7 +770,9 @@ CREATE TABLE IF NOT EXISTS usage (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL DEFAULT '',
   ts TEXT NOT NULL,
+  thread_id TEXT,
   project_id TEXT,
+  user_id TEXT,
   agent_id TEXT,
   run_id TEXT NOT NULL,
   model TEXT NOT NULL,
@@ -781,8 +783,18 @@ CREATE TABLE IF NOT EXISTS usage (
   cache_write_tokens INTEGER,
   reasoning_tokens INTEGER,
   images INTEGER,
+  duration_ms INTEGER,
+  request_kind TEXT NOT NULL DEFAULT 'chat',
   cost_usd REAL NOT NULL DEFAULT 0,
-  pricing_source TEXT NOT NULL DEFAULT 'none'
+  pricing_source TEXT NOT NULL DEFAULT 'none',
+  provider_cost_usd REAL,
+  input_price_per_1m REAL,
+  output_price_per_1m REAL,
+  cache_read_price_per_1m REAL,
+  cache_write_price_per_1m REAL,
+  image_price_usd REAL,
+  request_price_usd REAL,
+  idempotency_key TEXT
 );
 CREATE INDEX IF NOT EXISTS usage_ts_idx ON usage(ts);
 CREATE INDEX IF NOT EXISTS usage_agent_idx ON usage(agent_id);

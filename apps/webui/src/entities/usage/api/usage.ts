@@ -5,6 +5,7 @@ import type {
   UsageGroupBy,
   UsageIssuesReport,
   UsageReport,
+  UsageRepriceResult,
   UsageRunsReport,
 } from '../model/usage';
 
@@ -12,10 +13,24 @@ function usageBase(orgId: string) {
   return `/api/orgs/${orgId}/usage`;
 }
 
-export function getUsage(
-  orgId: string,
-  params: { groupBy?: UsageGroupBy; from?: string; to?: string; agents?: string[] },
-): Promise<UsageReport> {
+export interface UsageQueryParams {
+  groupBy?: UsageGroupBy;
+  from?: string;
+  to?: string;
+  agents?: string[];
+  models?: string[];
+}
+
+export interface UsageRowsQueryParams {
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+  agents?: string[];
+  models?: string[];
+}
+
+export function getUsage(orgId: string, params: UsageQueryParams): Promise<UsageReport> {
   const search = new URLSearchParams();
   if (params.groupBy) {
     search.set('groupBy', params.groupBy);
@@ -26,44 +41,37 @@ export function getUsage(
   if (params.to) {
     search.set('to', params.to);
   }
-  if (params.agents && params.agents.length > 0) {
-    search.set('agents', params.agents.join(','));
-  }
+  appendIds(search, 'agents', params.agents);
+  appendIds(search, 'models', params.models);
   return apiJson<UsageReport>(`${usageBase(orgId)}?${search.toString()}`);
 }
 
 export function getUsageRuns(
   orgId: string,
-  params: { from?: string; to?: string; limit?: number },
+  params: UsageRowsQueryParams,
 ): Promise<UsageRunsReport> {
   const search = new URLSearchParams();
-  if (params.from) {
-    search.set('from', params.from);
-  }
-  if (params.to) {
-    search.set('to', params.to);
-  }
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
+  appendRowsQuery(search, params);
   return apiJson<UsageRunsReport>(`${usageBase(orgId)}/runs?${search.toString()}`);
 }
 
 export function getUsageIssues(
   orgId: string,
-  params: { from?: string; to?: string; limit?: number },
+  params: UsageRowsQueryParams,
 ): Promise<UsageIssuesReport> {
   const search = new URLSearchParams();
-  if (params.from) {
-    search.set('from', params.from);
-  }
-  if (params.to) {
-    search.set('to', params.to);
-  }
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
+  appendRowsQuery(search, params);
   return apiJson<UsageIssuesReport>(`${usageBase(orgId)}/issues?${search.toString()}`);
+}
+
+export function repriceUsage(
+  orgId: string,
+  body: { from?: string; to?: string; modelId?: string; dryRun: boolean },
+): Promise<UsageRepriceResult> {
+  return apiJson<UsageRepriceResult>(`${usageBase(orgId)}/reprice`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function getPriceOverrides(orgId: string): Promise<PriceOverridesResponse> {
@@ -85,4 +93,27 @@ export function deletePriceOverride(orgId: string, modelId: string): Promise<{ r
     `${usageBase(orgId)}/price-overrides/${encodeURIComponent(modelId)}`,
     { method: 'DELETE' },
   );
+}
+
+function appendRowsQuery(search: URLSearchParams, params: UsageRowsQueryParams): void {
+  if (params.from) {
+    search.set('from', params.from);
+  }
+  if (params.to) {
+    search.set('to', params.to);
+  }
+  if (params.limit !== undefined) {
+    search.set('limit', String(params.limit));
+  }
+  if (params.offset !== undefined) {
+    search.set('offset', String(params.offset));
+  }
+  appendIds(search, 'agents', params.agents);
+  appendIds(search, 'models', params.models);
+}
+
+function appendIds(search: URLSearchParams, key: string, ids: string[] | undefined): void {
+  if (ids && ids.length > 0) {
+    search.set(key, ids.join(','));
+  }
 }
