@@ -16,6 +16,7 @@ import { ProjectsActions, ProjectsTitle, ProjectsTrees } from './projects-sectio
 import type { SectionParts } from './section-rail';
 import { SECTION_META, type SidebarSectionId } from './sections-meta';
 import { TerminalSection, TerminalSectionActions } from './terminal-section';
+import { ThreadsActionsMenu } from './threads-actions-menu';
 
 export interface SectionPartsContext {
   agents: Agent[];
@@ -55,6 +56,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
             <AllSectionActions />
             <AllFlatSortMenu />
             <AllConfigureMenu />
+            <ThreadsActionsMenu />
           </>
         ),
         content: (
