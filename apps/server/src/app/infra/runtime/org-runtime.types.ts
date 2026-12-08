@@ -19,11 +19,14 @@ import type {
   TruncateThreadResult,
   UrlEntry,
 } from 'harnesys';
+import type { AgentChangeRevertService } from '../../application/agents/agent-change-revert.service.ts';
+import type { ListAgentChangesUseCase } from '../../application/agents/list-agent-changes.use-case.ts';
 import type { ApprovalRequester } from '../../application/approvals/approval-request.service.ts';
 import type { AddThreadAgentUseCase } from '../../application/threads/add-thread-agent.use-case.ts';
 import type { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
 import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
+import type { AgentChangeStorePort } from '../../domain/agent/agent-change-store.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HookRunStorePort } from '../../domain/agent/hook-run-store.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
@@ -179,6 +182,10 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   approvals?: ApprovalStorePort;
   approvalRequests?: ApprovalRequester;
   approvalEvents?: ApprovalEventsPort;
+  agentChangeStore?: AgentChangeStorePort;
+  agentChangeRevert?: AgentChangeRevertService;
+  agentChangeList?: ListAgentChangesUseCase;
+  orgAudit?: OrgAudit;
   claims?: EventClaimPort;
   commands?: NodeCommandQueuePort;
   hub?: FleetHubPort;

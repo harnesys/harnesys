@@ -7,8 +7,12 @@ import {
   AgentNotFoundException,
   AgentValidationException,
 } from '../../domain/agent/agent.error.ts';
-import type { AgentRecord } from '../../domain/agent/agent.ts';
-import { toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
+import {
+  type AgentRecord,
+  SELF_ADMINISTRATION_CONFIG_KEY,
+  selfAdministrationEnabledOf,
+} from '../../domain/agent/agent.ts';
+import { parseExposureMap, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
@@ -57,6 +61,8 @@ export async function requireActiveUserActor(
 
 export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null): AgentPublic {
   const tools = toolsFromConfig(record.config);
+  const exposure = exposureMapOf(record.config);
+  const exposureDefault = exposureDefaultOf(record.config);
   const publicRecord: AgentPublic = {
     id: record.id,
     orgId: record.orgId,
@@ -65,6 +71,7 @@ export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null
     instructions: record.instructions,
     primaryModel: primaryModelOfConfig(record.config),
     budgetUsdDaily: record.budgetUsdDaily,
+    selfAdministrationEnabled: selfAdministrationEnabledOf(record.config),
     level: record.level,
     parentId: record.parentId,
     departmentId: record.departmentId,
@@ -75,6 +82,8 @@ export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null
     secretNames: record.secretNames,
     skills: record.skills,
     ...(tools !== undefined ? { tools } : {}),
+    ...(exposure !== undefined ? { exposure } : {}),
+    ...(exposureDefault !== undefined ? { exposureDefault } : {}),
     mcpServers: record.mcpServers,
     enabledPlugins: record.enabledPlugins,
     defaultModeId: record.defaultModeId,
@@ -140,13 +149,35 @@ export async function validateDefaultModeId(
   presets: ModePresetRegistryPort,
   orgId: string,
   defaultModeId: string | null,
+  localModeIds?: readonly string[],
 ): Promise<void> {
   if (defaultModeId === null || defaultModeId === DEFAULT_MODE_ID) {
+    return;
+  }
+  if (localModeIds?.includes(defaultModeId) === true) {
     return;
   }
   if (!(await presets.findById(orgId, defaultModeId))) {
     throw new AgentValidationException(`unknown defaultModeId: ${defaultModeId}`);
   }
+}
+
+export function localModeIdsOf(config: Record<string, unknown>): Set<string> {
+  const result = new Set<string>();
+  const raw = config.modesJson;
+  if (!Array.isArray(raw)) {
+    return result;
+  }
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      continue;
+    }
+    const id = (entry as Record<string, unknown>).id;
+    if (typeof id === 'string') {
+      result.add(id);
+    }
+  }
+  return result;
 }
 
 export async function validateExecutionProfileId(
@@ -215,4 +246,58 @@ export function assertNonEmptyName(name: string | undefined): string {
 
 export async function agentIdsOf(agents: AgentRegistryPort, orgId: string): Promise<Set<string>> {
   return new Set((await agents.list(orgId)).map((agent) => agent.id));
+}
+
+export type AgentExposure = Record<string, 'direct' | 'deferred'>;
+export type AgentExposureDefault = 'direct' | 'deferred';
+
+export function exposureMapOf(config: Record<string, unknown>): AgentExposure | undefined {
+  const { exposure } = parseExposureMap(config.exposureJson);
+  return Object.keys(exposure).length > 0 ? exposure : undefined;
+}
+
+export function exposureDefaultOf(
+  config: Record<string, unknown>,
+): AgentExposureDefault | undefined {
+  const raw = config.exposureDefault;
+  return isExposure(raw) ? raw : undefined;
+}
+
+export function withSelfAdministrationConfig(
+  config: Record<string, unknown>,
+  enabled: boolean | undefined,
+): Record<string, unknown> {
+  if (enabled === undefined) {
+    return config;
+  }
+  return { ...config, [SELF_ADMINISTRATION_CONFIG_KEY]: enabled };
+}
+
+export function withExposureConfig(
+  config: Record<string, unknown>,
+  exposure: AgentExposure | undefined,
+  exposureDefault: AgentExposureDefault | undefined,
+): Record<string, unknown> {
+  const next = { ...config };
+  if (exposure !== undefined) {
+    const validated: AgentExposure = {};
+    for (const [name, value] of Object.entries(exposure)) {
+      if (!isExposure(value)) {
+        throw new AgentValidationException(`exposure.${name} must be direct|deferred`);
+      }
+      validated[name] = value;
+    }
+    next.exposureJson = validated;
+  }
+  if (exposureDefault !== undefined) {
+    if (!isExposure(exposureDefault)) {
+      throw new AgentValidationException('exposureDefault must be direct|deferred');
+    }
+    next.exposureDefault = exposureDefault;
+  }
+  return next;
+}
+
+function isExposure(value: unknown): value is AgentExposureDefault {
+  return value === 'direct' || value === 'deferred';
 }

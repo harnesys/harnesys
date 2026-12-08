@@ -27,8 +27,9 @@ export interface AgentRosterEntry {
   plugin?: string;
 }
 export interface AgentsResolve {
-  resolve: (id: string, parent?: AgentDefinition) => AgentDefinition | undefined;
+  resolve: (id: string, parent?: AgentDefinition, modeId?: string) => AgentDefinition | undefined;
   list?: (parent?: AgentDefinition) => AgentRosterEntry[];
+  modeIds?: (id: string) => string[];
   refresh?: () => Promise<AgentsResolve>;
 }
 export interface CreateRuntimeOptions {

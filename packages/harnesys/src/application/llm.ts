@@ -20,6 +20,7 @@ import {
   resolveThreadPath,
   attachmentReader as threadAttachmentReader,
 } from './attachment-reader.ts';
+import type { CapabilitySet } from './capability-set.ts';
 import { environmentLinesOf } from './environment-section.ts';
 import { evalExpr, substitutePrompt } from './expr-eval.ts';
 import { materializeMessageAttachments } from './fold-attachments.ts';
@@ -51,6 +52,7 @@ export interface LlmContext {
   output?: unknown;
   modelBinding: ModelBinding;
   toolRegistry: Map<string, ToolDefinition>;
+  capabilitySet?: CapabilitySet;
   signal: AbortSignal;
   notes?: LlmNote[];
   notesErrors?: string[];
@@ -325,11 +327,12 @@ export async function* runLlmGenerate(
   };
   const prompt = substitutePrompt(agentText, slots);
   const projected = projectCompacted(resolveMessages(node, ctx));
-  const resolved = node.tools ?? [...ctx.toolRegistry.keys()];
-  const progressive = resolveProgressiveTools(resolved, ctx.toolRegistry, loadedToolsOf(ctx.state));
+  const registry = ctx.toolRegistry;
+  const resolved = node.tools ?? [...registry.keys()];
+  const progressive = resolveProgressiveTools(resolved, registry, loadedToolsOf(ctx.state));
   const toolNames = progressive.toolNames;
   const runtimeSection = formatRuntimeSection(ctx.runtime);
-  const toolsSection = formatAvailableToolsSection(toolNames, ctx.toolRegistry);
+  const toolsSection = formatAvailableToolsSection(toolNames, registry);
   const skillList = ctx.skills
     ? await effectiveSkillRegistry(ctx.agent, ctx.skills, ctx.packOutputs ?? []).list()
     : [];
@@ -348,14 +351,13 @@ export async function* runLlmGenerate(
     .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
     .join('\n\n');
   const allNotes = ctx.notes ? [...ctx.notes] : [];
-  if (
-    progressive.deferredPending.length > 0 &&
-    !(Array.isArray(node.tools) && node.tools.length === 0)
-  ) {
-    allNotes.push({
-      tag: 'tools',
-      text: formatDeferredCatalog(progressive.deferredPending, ctx.toolRegistry),
-    });
+  const deferredCatalog = formatDeferredCatalog(
+    progressive.deferredPending,
+    registry,
+    ctx.capabilitySet?.explain,
+  );
+  if (deferredCatalog.length > 0 && !(Array.isArray(node.tools) && node.tools.length === 0)) {
+    allNotes.push({ tag: 'tools', text: deferredCatalog });
   }
   const tailText = allNotes.length > 0 ? assembleNotes(allNotes) : '';
   const reader = threadAttachmentReader({ paths: ctx.paths, fileAccess: ctx.fileAccess });
@@ -391,7 +393,7 @@ export async function* runLlmGenerate(
     instructions,
     skillEntries: skillsCatalog.entries,
     toolNames,
-    toolRegistry: ctx.toolRegistry,
+    toolRegistry: registry,
     notes: allNotes,
     requestMessages,
   });

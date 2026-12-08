@@ -211,6 +211,28 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     });
   }
 
+  override async cancel(orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
+    return this.transactions.runInTransaction(orgId, async () => {
+      await this.provider.openOrg(orgId);
+      const row = await this.writeExecutor(orgId)
+        .updateTable('approvals')
+        .set({
+          status: 'cancelled',
+          decided_by: 'system',
+          decided_by_actor_id: null,
+          decided_at: new Date().toISOString(),
+          decision_seq: sql<number>`decision_seq + 1`,
+          resume_state: 'applied',
+        })
+        .where('org_id', '=', orgId)
+        .where('id', '=', approvalId)
+        .where('status', '=', 'pending')
+        .returningAll()
+        .executeTakeFirst();
+      return row === undefined ? null : rowToRecord(row);
+    });
+  }
+
   async listResumable(
     orgId: string,
     olderThan: string,

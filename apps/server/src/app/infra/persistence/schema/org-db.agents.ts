@@ -18,6 +18,26 @@ export interface AgentsTable {
   updated_at: string;
 }
 
+export interface AgentChangesTable {
+  org_id: string;
+  id: string;
+  agent_id: string;
+  actor_kind: string;
+  actor_id: string;
+  run_id: string | null;
+  thread_id: string | null;
+  operation: string;
+  status: string;
+  reason: string;
+  diff_json: string;
+  capability_delta_json: string;
+  approval_id: string | null;
+  expires_at: string | null;
+  requested_at: string;
+  applied_at: string | null;
+  reverted_at: string | null;
+}
+
 export interface DepartmentsTable {
   org_id: string;
   id: string;

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { ModePresetRecord } from '../../domain/mode-presets/mode-preset.ts';
+import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import type { ModelCatalog } from '../runtime/model-catalog.ts';
 import {
   type AgentsResolveDeps,
@@ -90,6 +92,28 @@ const catalog: Pick<ModelCatalog, 'refresh' | 'lookup'> = {
   lookup: () => undefined,
 };
 
+class EmptyModePresets extends ModePresetRegistryPort {
+  async list(): Promise<ModePresetRecord[]> {
+    return [];
+  }
+
+  async findById(): Promise<ModePresetRecord | undefined> {
+    return undefined;
+  }
+
+  async insert(): Promise<ModePresetRecord> {
+    throw new Error('not used');
+  }
+
+  async update(): Promise<ModePresetRecord> {
+    throw new Error('not used');
+  }
+
+  async delete(): Promise<void> {}
+
+  async ensureSeeded(): Promise<void> {}
+}
+
 const plugin: AgentsResolvePlugin = {
   view: {
     resolvePluginAgent: () => undefined,
@@ -98,7 +122,7 @@ const plugin: AgentsResolvePlugin = {
 };
 
 function depsOf(agents: AgentRegistryPort): AgentsResolveDeps {
-  return { orgId: ORG_ID, agents, catalog };
+  return { orgId: ORG_ID, agents, catalog, modes: new EmptyModePresets() };
 }
 
 describe('createAgentsResolve snapshots and refresh ordering', () => {

@@ -6,6 +6,12 @@ import type {
   WorkspaceRef,
 } from '@harnesys/contracts';
 
+export const SELF_ADMINISTRATION_CONFIG_KEY = 'selfAdministrationEnabled';
+
+export function selfAdministrationEnabledOf(config: Record<string, unknown>): boolean {
+  return config[SELF_ADMINISTRATION_CONFIG_KEY] === true;
+}
+
 export interface AgentRecord {
   id: string;
   orgId: string;

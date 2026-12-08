@@ -1,20 +1,17 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import type { CancelRunResponse, RetryRunResponse, RunAcceptedResponse } from '@harnesys/contracts';
-import type {
-  RunEventStore,
-  RunLifecycleStore,
-  SessionEvent,
-  SessionHandle,
-  TruncateThreadResult,
-} from 'harnesys';
+import type { RunEventStore, RunLifecycleStore, SessionHandle } from 'harnesys';
 import { AutomationAdminPort, InboxToolPort } from 'harnesys';
 import { RunTriggerScriptsUseCase } from '../../application/addons/triggers/run-trigger-scripts.use-case.ts';
+import { AgentChangeRevertService } from '../../application/agents/agent-change-revert.service.ts';
+import { ListAgentChangesUseCase } from '../../application/agents/list-agent-changes.use-case.ts';
 import { ApprovalRequestService } from '../../application/approvals/approval-request.service.ts';
 import { RecordBrowserLoginResultUseCase } from '../../application/browser-login/record-browser-login-result.use-case.ts';
 import { AddThreadAgentUseCase } from '../../application/threads/add-thread-agent.use-case.ts';
 import { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { AgentChangeStorePort } from '../../domain/agent/agent-change-store.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HookRunStorePort } from '../../domain/agent/hook-run-store.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
@@ -126,6 +123,9 @@ export class LocalExecutorAdapter
     private readonly orgSettings: OrgSettingsPort,
     private readonly approvals: ApprovalStorePort,
     private readonly approvalRequests: ApprovalRequestService,
+    private readonly agentChangeStore: AgentChangeStorePort,
+    private readonly agentChangeRevert: AgentChangeRevertService,
+    private readonly agentChangeList: ListAgentChangesUseCase,
     private readonly inbox: InboxToolPort,
     private readonly approvalEvents: ApprovalEventsPort,
     private readonly permissionRules: PermissionRuleStorePort,
@@ -162,7 +162,7 @@ export class LocalExecutorAdapter
     private readonly browserResolve?: CredentialResolvePort,
     private readonly browserEgress?: EgressProxyPort,
     private readonly browserAttempts?: BrowserLoginAttemptPort,
-    private readonly browserAudit?: OrgAudit,
+    private readonly orgAudit?: OrgAudit,
     private readonly recordLoginResult?: RecordBrowserLoginResultUseCase,
     private readonly fleetHub?: FleetHubPort,
   ) {
@@ -197,7 +197,7 @@ export class LocalExecutorAdapter
       resolve: this.browserResolve,
       egress: this.browserEgress,
       attempts: this.browserAttempts,
-      audit: this.browserAudit,
+      audit: this.orgAudit,
       recordLoginResult: this.recordLoginResult,
     });
     const engineSnapshotDeps = engineSnapshotDepsOf(this.browserHost);
@@ -247,6 +247,10 @@ export class LocalExecutorAdapter
       ...(engineSnapshotDeps !== undefined ? { browserEngines: engineSnapshotDeps } : {}),
       approvals: this.approvals,
       approvalRequests: this.approvalRequests,
+      agentChangeStore: this.agentChangeStore,
+      agentChangeRevert: this.agentChangeRevert,
+      agentChangeList: this.agentChangeList,
+      ...(this.orgAudit === undefined ? {} : { orgAudit: this.orgAudit }),
       approvalEvents: this.approvalEvents,
       claims: this.claims,
       commands: this.commands,
@@ -306,13 +310,9 @@ export class LocalExecutorAdapter
   ): Promise<CompactThreadResult> {
     return (await this.ensure(orgId)).compact(threadId, signal, onRun);
   }
-  undoThreadCompact = (orgId: string, threadId: string): Promise<SessionEvent> =>
-    this.ensure(orgId).then((runtime) => runtime.undoThreadCompact(threadId));
   async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
     return (await this.ensure(orgId)).drainMessageQueue(threadId);
   }
-  override listThreadQueue = (orgId: string, threadId: string, limit?: number) =>
-    this.ensure(orgId).then((runtime) => runtime.listThreadQueue(threadId, limit));
   async cancel(orgId: string, runId: string): Promise<CancelRunResponse> {
     const rt = await this.currentRuntime(orgId);
     const rec = await rt.lifecycle.get(runId);
@@ -331,20 +331,4 @@ export class LocalExecutorAdapter
     }
     return rt.retry(runId);
   }
-
-  truncateThreadFrom = (
-    orgId: string,
-    threadId: string,
-    threadSeq: number,
-  ): Promise<TruncateThreadResult> =>
-    this.ensure(orgId).then((runtime) => runtime.truncateThread(threadId, threadSeq));
-
-  removeThreadEvent = (orgId: string, threadId: string, threadSeq: number): Promise<SessionEvent> =>
-    this.ensure(orgId).then((runtime) => runtime.removeThreadEvent(threadId, threadSeq));
-
-  tickWaitTimers = async (orgId: string): Promise<number> =>
-    (await this.ensure(orgId)).tickWaitTimers();
-
-  wakeRuns = async (orgId: string, wakeKey: string, agentId?: string): Promise<number> =>
-    (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);
 }

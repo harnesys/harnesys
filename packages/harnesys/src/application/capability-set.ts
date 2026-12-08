@@ -1,4 +1,4 @@
-import type { AgentDefinition } from '../domain/agent-definition.ts';
+import type { AgentDefinition, ModeCapabilityFields } from '../domain/agent-definition.ts';
 import type {
   PackAssignment,
   PackAvailability,
@@ -45,6 +45,7 @@ import {
   toolAvailabilityReason,
 } from './tool-availability.ts';
 
+export type { ModeCapabilityFields } from '../domain/agent-definition.ts';
 export type {
   CapabilitySource,
   ExplainEntry,
@@ -54,12 +55,6 @@ export type {
   RunToolEntry,
 } from './capability-explain.ts';
 export { isOn, PACK_PREFIX, projectToolRegistry } from './capability-explain.ts';
-export interface ModeCapabilityFields {
-  id: string;
-  packs?: Record<string, PackAssignment>;
-  disabledTools?: string[];
-  exposure?: Record<string, ToolExposure>;
-}
 export interface CapabilityUniverse {
   registrations: PackRegistration[];
   baseRegistry: Map<string, ToolDefinition>;
@@ -124,7 +119,8 @@ export function resolveCapabilitySet(
   grantPackTools(asm, layer);
   applySourceOverrides(asm, def, layer);
   subtractDisallowed(asm, def);
-  applyMode(asm, def, universe.mode);
+  applyAgentExposure(asm, def);
+  applyMode(asm, def, universe.mode ?? def.mode);
   applySandbox(asm, universe);
   applyDeniedOps(asm, universe);
   applyToolAllowlist(asm, def);
@@ -171,7 +167,11 @@ function grantHostTools(asm: Assembly, def: AgentDefinition, universe: Capabilit
       continue;
     }
     const source: CapabilitySource = server !== undefined ? `mcp:${server}` : 'host';
-    asm.registry.set(name, { def: tool, exposure: tool.exposure ?? 'direct', source });
+    asm.registry.set(name, {
+      def: { ...tool, source },
+      exposure: tool.exposure ?? 'direct',
+      source,
+    });
     const reason = server !== undefined ? 'mcp server grant' : 'host baseRegistry';
     asm.ex.granted(name, 'tool', source, reason);
   }
@@ -229,7 +229,11 @@ function grantPackTools(asm: Assembly, layer: PackLayer): void {
         asm.ex.deniedByUniverse(tool.name, 'tool', source, `collides with ${prev.source}`);
         continue;
       }
-      asm.registry.set(tool.name, { def: tool, exposure: tool.exposure ?? 'direct', source });
+      asm.registry.set(tool.name, {
+        def: { ...tool, source },
+        exposure: tool.exposure ?? 'direct',
+        source,
+      });
       if (prev !== undefined) {
         asm.ex.overrodeHost(tool.name, 'tool', source, source);
       } else {
@@ -284,6 +288,49 @@ function subtractDisallowed(asm: Assembly, def: AgentDefinition): void {
     asm.ex.disabled(name, 'tool', entry.source, 'agent disallowedTools');
   }
 }
+function applyAgentExposure(asm: Assembly, def: AgentDefinition): void {
+  applyExposureDefault(asm, def.exposureDefault, 'agent exposureDefault');
+  applyExposureMap(asm, def.exposure, 'agent exposure override');
+}
+function applyExposureDefault(
+  asm: Assembly,
+  exposureDefault: ToolExposure | undefined,
+  reason: string,
+  keepPacks?: ReadonlySet<string>,
+): void {
+  if (exposureDefault !== 'deferred') {
+    return;
+  }
+  for (const [name, entry] of asm.registry) {
+    if (entry.exposure === 'deferred') {
+      continue;
+    }
+    const pack = packNameOf(entry.source);
+    if (pack !== undefined && keepPacks?.has(pack) === true) {
+      continue;
+    }
+    entry.exposure = 'deferred';
+    asm.ex.deferred(name, 'tool', entry.source, reason);
+  }
+}
+function applyExposureMap(
+  asm: Assembly,
+  exposure: Record<string, ToolExposure> | undefined,
+  reason: string,
+): void {
+  for (const [name, next] of Object.entries(exposure ?? {})) {
+    const entry = asm.registry.get(name);
+    if (entry === undefined || entry.exposure === next) {
+      continue;
+    }
+    entry.exposure = next;
+    if (next === 'deferred') {
+      asm.ex.deferred(name, 'tool', entry.source, reason);
+    } else {
+      asm.ex.granted(name, 'tool', entry.source, reason);
+    }
+  }
+}
 function applyMode(
   asm: Assembly,
   def: AgentDefinition,
@@ -297,8 +344,25 @@ function applyMode(
       asm.fatal.push(`mode "${mode.id}" enables pack "${name}" that the agent does not grant`);
     }
   }
+  applyExposureDefault(
+    asm,
+    mode.exposureDefault,
+    `mode:${mode.id} exposureDefault`,
+    preloadPacksOf(mode),
+  );
   markModePreload(asm, mode);
+  applyExposureMap(asm, mode.exposure, `mode:${mode.id} exposure override`);
   subtractModeLists(asm, mode);
+}
+function preloadPacksOf(mode: ModeCapabilityFields): ReadonlySet<string> | undefined {
+  const preload = mode.packs;
+  if (preload === undefined) {
+    return undefined;
+  }
+  const names = Object.entries(preload)
+    .filter(([, assignment]) => isOn(assignment))
+    .map(([name]) => name);
+  return names.length > 0 ? new Set(names) : undefined;
 }
 function markModePreload(asm: Assembly, mode: ModeCapabilityFields): void {
   const preload = mode.packs;
@@ -322,13 +386,6 @@ function subtractModeLists(asm: Assembly, mode: ModeCapabilityFields): void {
     }
     asm.registry.delete(name);
     asm.ex.disabled(name, 'tool', entry.source, `mode:${mode.id} disabledTools`);
-  }
-  for (const [name, exposure] of Object.entries(mode.exposure ?? {})) {
-    const entry = asm.registry.get(name);
-    if (entry === undefined) {
-      continue;
-    }
-    entry.exposure = exposure;
   }
 }
 function applySandbox(asm: Assembly, universe: CapabilityUniverse): void {
@@ -405,7 +462,7 @@ function grantCoreServices(
   const source: CapabilitySource = `${PACK_PREFIX}${CORE_PACK}`;
   for (const service of services) {
     asm.registry.set(service.name, {
-      def: service,
+      def: { ...service, source },
       exposure: service.exposure ?? 'direct',
       source,
     });

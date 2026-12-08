@@ -7,6 +7,7 @@ import type {
   ApprovalStatus,
   ApprovalSurface,
 } from '@harnesys/contracts';
+import type { AgentChangeDiff, CapabilityDelta } from 'harnesys';
 
 export const APPROVAL_LIST_DEFAULT_LIMIT = 50;
 export const APPROVAL_LIST_MAX_LIMIT = 500;
@@ -32,6 +33,15 @@ export interface ApprovalFileContext {
   runtime: 'host' | 'container';
 }
 
+export interface AgentChangeApprovalContext {
+  changeId: string;
+  diff: AgentChangeDiff;
+  capabilityDelta: CapabilityDelta;
+  reason: string;
+  requestedBy: { agentId: string; name: string };
+  expiresAt: string;
+}
+
 export interface ApprovalContext {
   source: string;
   ops?: string[];
@@ -40,6 +50,7 @@ export interface ApprovalContext {
   override?: { ops: string[] };
   budget?: ApprovalBudget;
   file?: ApprovalFileContext;
+  change?: AgentChangeApprovalContext;
   resume?: ApprovalResumePlan;
 }
 
@@ -75,7 +86,9 @@ export interface ApprovalRequestInput {
   targetActorId: string | null;
 }
 
-export type ApprovalRequestDraft = Omit<ApprovalRequestInput, 'targetActorId'>;
+export type ApprovalRequestDraft = Omit<ApprovalRequestInput, 'targetActorId'> & {
+  targetActorId?: string | null;
+};
 
 export interface ApprovalListCursor {
   createdAt: string;

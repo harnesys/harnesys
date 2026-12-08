@@ -1,5 +1,13 @@
 import type { ActorRef } from '@harnesys/contracts';
 import type {
+  AgentChangeRevertResult,
+  AgentChangeSetInput,
+  AgentChangeSetResult,
+  AgentChangeStatus,
+  AgentChangeSummary,
+  AgentDetails,
+} from '../domain/agent-administration.ts';
+import type {
   AgentBudget,
   AgentDefinition,
   AgentGraph,
@@ -7,7 +15,7 @@ import type {
 } from '../domain/agent-definition.ts';
 import type { CapabilityScope, PackAssignment, PackAvailability } from '../domain/pack.ts';
 import type { PermissionMap } from './permissions.ts';
-import type { SideEffect } from './tools.ts';
+import type { SideEffect, ToolExposure, ToolState } from './tools.ts';
 
 export interface AgentCatalogSummary {
   id: string;
@@ -37,6 +45,7 @@ export interface AgentCatalogCreateInput {
   parentId?: string;
   permissions?: PermissionMap;
   color?: string;
+  modeId?: string;
 }
 export interface AgentCatalogModel {
   provider: string;
@@ -86,6 +95,10 @@ export interface PackToolInfo {
   sideEffect?: SideEffect;
   operations?: string[];
   interactive?: boolean;
+  exposure?: ToolExposure;
+  source?: string;
+  state?: ToolState;
+  schemaTokens?: number;
 }
 export interface PackDisabledToolInfo {
   name: string;
@@ -120,6 +133,22 @@ export interface AgentsCatalogPort {
   create(scope: CapabilityScope, input: AgentCatalogCreateInput): Promise<AgentCatalogCreated>;
   patch?(scope: CapabilityScope, id: string, patch: AgentCatalogPatch): Promise<void>;
   packInventory?(scope?: CapabilityScope): Promise<PackInventoryGroup[]>;
+  changeSet?(
+    scope: CapabilityScope,
+    input: AgentChangeSetInput,
+    runId: string | null,
+    threadId?: string | null,
+  ): Promise<AgentChangeSetResult>;
+  changeRevert?(
+    scope: CapabilityScope,
+    changeId: string,
+    runId: string | null,
+  ): Promise<AgentChangeRevertResult>;
+  getDetails?(scope: CapabilityScope, agentId: string): Promise<AgentDetails | null>;
+  listChanges?(
+    scope: CapabilityScope,
+    filter?: { agentId?: string; status?: AgentChangeStatus; limit?: number },
+  ): Promise<AgentChangeSummary[]>;
   remove?(
     scope: CapabilityScope,
     id: string,

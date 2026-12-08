@@ -28,6 +28,9 @@ export async function createAgent(
     parentId: draft.parentId ?? null,
     departmentId: draft.departmentId ?? null,
     enabledPlugins: draft.enabledPlugins,
+    ...(draft.selfAdministrationEnabled !== undefined
+      ? { selfAdministrationEnabled: draft.selfAdministrationEnabled }
+      : {}),
     defaultModeId: draft.defaultModeId ?? null,
     defaultRunDirectory: draft.defaultRunDirectory ?? null,
     defaultWorkspaceRef: draft.defaultWorkspaceRef ?? null,

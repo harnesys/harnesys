@@ -4,8 +4,16 @@ import { ActorPicker, actorPickerGroups } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
 import { ColorPicker } from '@/shared/ui/color-picker';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
+import { Switch } from '@/shared/ui/switch';
 import { Textarea } from '@/shared/ui/textarea';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { AgentBudgetFields } from './agent-budget-fields';
@@ -155,6 +163,26 @@ export function AgentLimitsPane({ form }: { form: AgentFieldsForm }) {
   return (
     <FieldGroup className="gap-3">
       <AgentBudgetFields control={form.control} idPrefix="agent" />
+      <Controller
+        control={form.control}
+        name="selfAdministrationEnabled"
+        render={({ field }) => (
+          <Field orientation="horizontal" className="rounded-lg border p-3">
+            <FieldContent>
+              <FieldLabel htmlFor="agent-self-administration">Self-administration</FieldLabel>
+              <FieldDescription>
+                Allow this agent to request capability changes through agent_change_set. Off by
+                default. Reverting applied changes stays available either way.
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="agent-self-administration"
+              checked={field.value}
+              onCheckedChange={field.onChange}
+            />
+          </Field>
+        )}
+      />
     </FieldGroup>
   );
 }

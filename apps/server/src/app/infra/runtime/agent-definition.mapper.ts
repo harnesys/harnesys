@@ -25,9 +25,15 @@ import type {
   ToolOutputSettings,
 } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
+import {
+  agentPackDeclarations,
+  parseExposureMap,
+  toolsFromConfig,
+} from '../../domain/agent/agent-pack-config.ts';
 
 export { packsFromConfig } from '../../domain/agent/agent-pack-config.ts';
+
+export type AgentModeConfig = AgentMode & { exposureDefault?: ToolExposure };
 
 const FALLBACK_BUDGET = { maxSteps: 50, policy: 'ask' as const };
 
@@ -69,6 +75,8 @@ export function toAgentDefinition(
   const generation = generationFromConfig(agent.config);
   const packConfig = agentPackDeclarations(agent.config, onWarning);
   const tools = toolsFromConfig(agent.config, onWarning);
+  const exposure = exposureFromConfig(agent.config, onWarning);
+  const exposureDefault = exposureDefaultFromConfig(agent.config, onWarning);
   return {
     id: agent.id,
     name: agent.name,
@@ -77,6 +85,8 @@ export function toAgentDefinition(
     ...(generation ? { generation } : {}),
     skills: agent.skills,
     ...(tools !== undefined ? { tools } : {}),
+    ...(exposure !== undefined ? { exposure } : {}),
+    ...(exposureDefault !== undefined ? { exposureDefault } : {}),
     mcpServers: agent.mcpServers,
     packs: packConfig.packs,
     packDeclarations: packConfig.declarations,
@@ -217,12 +227,42 @@ export function permissionsFromConfig(config: Record<string, unknown>): Permissi
   return raw as PermissionMap;
 }
 
-export function modesFromConfig(config: Record<string, unknown>): AgentMode[] {
+function exposureFromConfig(
+  config: Record<string, unknown>,
+  onWarning?: (reason: string) => void,
+): Record<string, ToolExposure> | undefined {
+  const { exposure, invalid } = parseExposureMap(config.exposureJson);
+  for (const name of invalid) {
+    onWarning?.(`exposureJson.${name} ignored: expected direct|deferred`);
+  }
+  return Object.keys(exposure).length > 0 ? exposure : undefined;
+}
+
+function exposureDefaultFromConfig(
+  config: Record<string, unknown>,
+  onWarning?: (reason: string) => void,
+): ToolExposure | undefined {
+  const raw = config.exposureDefault;
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (isToolExposure(raw)) {
+    return raw;
+  }
+  onWarning?.('exposureDefault ignored: expected direct|deferred');
+  return undefined;
+}
+
+function isToolExposure(value: unknown): value is ToolExposure {
+  return value === 'direct' || value === 'deferred';
+}
+
+export function modesFromConfig(config: Record<string, unknown>): AgentModeConfig[] {
   const raw = config.modesJson;
   if (!Array.isArray(raw)) {
     return [];
   }
-  const modes: AgentMode[] = [];
+  const modes: AgentModeConfig[] = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
       continue;
@@ -238,15 +278,18 @@ export function modesFromConfig(config: Record<string, unknown>): AgentMode[] {
   return modes;
 }
 
-export function modeByIdOf(modes: AgentMode[], id: string | undefined): AgentMode | undefined {
+export function modeByIdOf(
+  modes: AgentModeConfig[],
+  id: string | undefined,
+): AgentModeConfig | undefined {
   if (id === undefined || id === 'default') {
     return undefined;
   }
   return modes.find((mode) => mode.id === id);
 }
 
-function shapeMode(row: Record<string, unknown>, id: string, name: string): AgentMode {
-  const mode: AgentMode = { id, name };
+function shapeMode(row: Record<string, unknown>, id: string, name: string): AgentModeConfig {
+  const mode: AgentModeConfig = { id, name };
   if (typeof row.description === 'string' && row.description !== '') {
     mode.description = row.description;
   }
@@ -266,6 +309,9 @@ function shapeMode(row: Record<string, unknown>, id: string, name: string): Agen
   }
   if (isExposureMap(row.exposure)) {
     mode.exposure = row.exposure as Record<string, ToolExposure>;
+  }
+  if (isToolExposure(row.exposureDefault)) {
+    mode.exposureDefault = row.exposureDefault;
   }
   if (isPermissionsMap(row.permissions)) {
     mode.permissions = row.permissions as ModeOpPermissions;

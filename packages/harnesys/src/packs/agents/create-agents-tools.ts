@@ -220,6 +220,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
         'Create a one-shot delegate under YOU (the calling agent); use agents_create for a standalone project agent visible to the user. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
         'Returns the same row shape as agents_create, ownerActorId/owner/ownerWarning included: the delegate inherits your owner — check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. ' +
         'The delegation tools are forbidden for delegates (nesting ban). Spawn the delegate with agents_spawn: it runs in the background and its settle report enters this thread as a steering message that wakes a new run — never wait or poll for it. ' +
+        'modeId copies an agent-local mode from you or an org mode preset into the delegate and sets it as the default mode; mode instructions, skills, permissions, packs and exposure then apply on every run. ' +
         'Omit graph for the host default ReAct graph; model {provider, model, effort?} seeds missing graph nodes, omitted uses the project default model.',
       input: {
         type: 'object',
@@ -253,6 +254,11 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             description: 'Optional custom graph; omit for host default ReAct',
           },
           model: AGENT_MODEL_INPUT,
+          modeId: {
+            type: 'string',
+            description:
+              'Agent-local mode id from your own config.modesJson, or an org mode preset id; the delegate gets a copy and its defaultModeId is set. Unknown ids fail.',
+          },
           color: {
             type: 'string',
             description: `Optional avatar color, one of: ${ENTITY_COLOR_NAMES.join(', ')} (same palette as the user interface swatches).`,

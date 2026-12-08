@@ -21,6 +21,7 @@ import {
   toolAllowlistOf,
 } from 'harnesys';
 import { withInventoryHostTools } from './inventory-host-tools.ts';
+import { metaInfo, toolInfoOf } from './pack-inventory-tool-info.ts';
 
 const INVENTORY_STUB_TOOL: ToolDefinition = {
   name: 'load_tools',
@@ -62,18 +63,6 @@ function inventoryDef(
       },
       edges: [{ from: 'start', to: 'end' }],
     },
-  };
-}
-
-function toolInfo(tool: ToolDefinition): PackToolInfo {
-  return {
-    name: tool.name,
-    description: tool.description,
-    ...(tool.sideEffect !== undefined ? { sideEffect: tool.sideEffect } : {}),
-    ...(tool.operations !== undefined && tool.operations.length > 0
-      ? { operations: tool.operations }
-      : {}),
-    ...(tool.interactive === true ? { interactive: true } : {}),
   };
 }
 
@@ -173,7 +162,11 @@ function registeredPackGroup(
   }));
   if (agent === undefined) {
     const output = set.packOutputs.get(name);
-    return packGroup(source, output?.tools.map(toolInfo) ?? metaTools);
+    return packGroup(
+      source,
+      output?.tools.map((tool) => toolInfoOf(set, tool, source)) ??
+        metaTools.map((tool) => metaInfo(tool, source, 'runtime-unavailable')),
+    );
   }
   const declaration = declarationOf(agent, name);
   if (declaration === undefined) {
@@ -190,14 +183,14 @@ function registeredPackGroup(
     if (issue !== undefined) {
       return {
         source,
-        tools: metaTools,
+        tools: metaTools.map((tool) => metaInfo(tool, source, 'misconfigured')),
         availability: 'misconfigured',
         reason: `invalid pack configuration: ${issue}`,
       };
     }
     return {
       source,
-      tools: metaTools,
+      tools: metaTools.map((tool) => metaInfo(tool, source, 'owner-disabled')),
       availability: 'owner-disabled',
       reason: packAvailabilityReason(name, 'owner-disabled'),
     };
@@ -206,12 +199,15 @@ function registeredPackGroup(
   if (output === undefined) {
     return {
       source,
-      tools: metaTools,
+      tools: metaTools.map((tool) => metaInfo(tool, source, 'runtime-unavailable')),
       availability: 'runtime-unavailable',
       reason: packAvailabilityReason(name, 'runtime-unavailable'),
     };
   }
-  const group = packGroup(source, output.tools.map(toolInfo));
+  const group = packGroup(
+    source,
+    output.tools.map((tool) => toolInfoOf(set, tool, source)),
+  );
   applyAgentTrims(group, declaration, output, agent);
   applyAllowlist(group, agent);
   return group;
@@ -271,13 +267,13 @@ function collectHostGroups(
       continue;
     }
     const group = groups.get(entry.source) ?? packGroup(entry.source, []);
-    group.tools.push(toolInfo(entry.def));
+    group.tools.push(toolInfoOf(set, entry.def, entry.source));
     groups.set(entry.source, group);
   }
   for (const group of groups.values()) {
     applyAllowlist(group, agent);
   }
-  addUnattachedMcpGroups(groups, baseRegistry, agent);
+  addUnattachedMcpGroups(groups, baseRegistry, agent, set);
   return groups;
 }
 
@@ -285,6 +281,7 @@ function addUnattachedMcpGroups(
   groups: Map<string, PackInventoryGroup>,
   baseRegistry: Map<string, ToolDefinition>,
   agent: AgentDefinition | undefined,
+  set: CapabilitySet,
 ): void {
   const allowedServers = new Set(agent?.mcpServers ?? []);
   for (const tool of baseRegistry.values()) {
@@ -303,7 +300,7 @@ function addUnattachedMcpGroups(
       reason:
         agent === undefined ? 'server not attached to an agent' : 'server not in agent mcpServers',
     };
-    group.tools.push(toolInfo(tool));
+    group.tools.push(toolInfoOf(set, tool, source));
     groups.set(source, group);
   }
 }

@@ -97,6 +97,16 @@ export interface ToolGateContext {
   fileAccess?: FileAccessPolicy;
 }
 export type ToolExposure = 'direct' | 'deferred';
+export type ToolState =
+  | 'available'
+  | 'granted-deferred'
+  | 'denied(override)'
+  | 'mcp-unavailable'
+  | 'owner-disabled'
+  | 'not-granted'
+  | 'permission-denied'
+  | 'runtime-unavailable'
+  | 'misconfigured';
 export type ToolGate = (
   input: unknown,
   ctx: ToolGateContext,
@@ -111,6 +121,7 @@ export interface ToolDefinition {
   sideEffect?: SideEffect;
   interactive?: boolean;
   exposure?: ToolExposure;
+  source?: string;
   revealsTools?: boolean;
   gate?: ToolGate;
 }

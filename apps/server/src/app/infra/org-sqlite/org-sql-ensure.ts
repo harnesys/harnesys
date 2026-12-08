@@ -1,5 +1,6 @@
 import {
   CREATE_ADDONS_SQL,
+  CREATE_AGENT_CHANGES_SQL,
   CREATE_AGENT_MEMORY_SQL,
   CREATE_AGENTS_SQL,
   CREATE_APPROVALS_SQL,
@@ -204,6 +205,7 @@ export function ensureOrgSchema(
   exec(CREATE_ACTORS_SQL);
   migrateStructureColumns(exec, all);
   exec(CREATE_AGENTS_SQL);
+  exec(CREATE_AGENT_CHANGES_SQL);
   exec(CREATE_HOOK_RUNS_SQL);
   migrateAgentsPolicyColumns(exec, all);
   migrateAgentsExecutionProfileColumn(exec, all);

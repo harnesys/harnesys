@@ -26,6 +26,7 @@ Query: none
 | `items[].primaryModel.model` | string |
 | `items[].primaryModel.effort` | string |
 | `items[].budgetUsdDaily` | number \| null |
+| `items[].selfAdministrationEnabled` | boolean |
 | `items[].level` | "top" \| "delegate" |
 | `items[].parentId` | string \| null |
 | `items[].departmentId` | string \| null |
@@ -44,6 +45,8 @@ Query: none
 | `items[].secretNames` | array of string |
 | `items[].skills` | array of string |
 | `items[].tools` | array of string |
+| `items[].exposure` | object |
+| `items[].exposureDefault` | "direct" \| "deferred" |
 | `items[].mcpServers` | array of string |
 | `items[].enabledPlugins` | object |
 | `items[].defaultModeId` | string \| null |
@@ -85,7 +88,7 @@ Query:
 | `items[].agentId` | string |
 | `items[].threadId` | string \| null |
 | `items[].interruptId` | string |
-| `items[].kind` | "tool" \| "spend" \| "memory" \| "question" \| "file_access" |
+| `items[].kind` | "tool" \| "spend" \| "memory" \| "question" \| "file_access" \| "agent_change" |
 | `items[].question` | string |
 | `items[].options` | array of "approve" \| "approve_once" \| "deny" \| "block_path" \| "close" |
 | `items[].context` | object |
@@ -110,6 +113,13 @@ Query:
 | `items[].context.file.requestedPath` | string |
 | `items[].context.file.action` | "read" \| "edit" |
 | `items[].context.file.runtime` | "host" \| "container" |
+| `items[].context.change` | object |
+| `items[].context.change.changeId` | string |
+| `items[].context.change.diff` | object |
+| `items[].context.change.capabilityDelta` | object |
+| `items[].context.change.reason` | string |
+| `items[].context.change.requestedBy` | object |
+| `items[].context.change.expiresAt` | string |
 | `items[].status` | "pending" \| "approved" \| "denied" \| "cancelled" \| "superseded" |
 | `items[].target` | object \| null |
 | `items[].target.id` | string |

@@ -165,6 +165,13 @@ describe('wireOrgPacks', () => {
       models,
       actors,
       transactions: directTransactions(),
+      modes: {} as never,
+      agentChangeStore: {} as never,
+      approvalRequests: {} as never,
+      approvals: {} as never,
+      orgAudit: {} as never,
+      agentChangeRevert: {} as never,
+      agentChangeList: {} as never,
     } as never;
 
     const inputs = orgPackInputs(deps);

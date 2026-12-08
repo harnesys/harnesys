@@ -19,20 +19,33 @@ function renderReason(reason: string): string {
 }
 
 export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<string>): string[] {
-  const lines: string[] = [];
   const emitted = new Set<string>();
-  const absent = explain.filter(
-    (entry) =>
-      entry.kind === 'tool' &&
-      ABSENT_STATUSES.includes(entry.status) &&
-      present?.has(entry.item) !== true,
-  );
+  const deferredLines: string[] = [];
+  const otherEntries: ExplainEntry[] = [];
+  for (const entry of explain) {
+    if (entry.kind !== 'tool' || !ABSENT_STATUSES.includes(entry.status)) {
+      continue;
+    }
+    if (entry.status !== 'deferred' && present?.has(entry.item) === true) {
+      continue;
+    }
+    if (entry.status === 'deferred') {
+      if (emitted.has(entry.item)) {
+        continue;
+      }
+      emitted.add(entry.item);
+      deferredLines.push(`${entry.item} — ${renderReason(entry.reason)}`);
+      continue;
+    }
+    otherEntries.push(entry);
+  }
   const groupCounts = new Map<string, number>();
-  for (const entry of absent) {
+  for (const entry of otherEntries) {
     const key = `${entry.source} ${entry.reason}`;
     groupCounts.set(key, (groupCounts.get(key) ?? 0) + 1);
   }
-  for (const entry of absent) {
+  const otherLines: string[] = [];
+  for (const entry of otherEntries) {
     const key = `${entry.source} ${entry.reason}`;
     const groupSize = groupCounts.get(key) ?? 1;
     if (groupSize >= 3) {
@@ -40,7 +53,7 @@ export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<
         continue;
       }
       emitted.add(key);
-      lines.push(
+      otherLines.push(
         `${sourceLabel(entry.source)} — ${groupSize} tools: ${renderReason(entry.reason)}`,
       );
       continue;
@@ -50,13 +63,14 @@ export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<
       continue;
     }
     emitted.add(line);
-    lines.push(line);
+    otherLines.push(line);
   }
-  const overflow = lines.length - DIGEST_MAX_LINES;
-  if (overflow > 0) {
-    return [...lines.slice(0, DIGEST_MAX_LINES), `… +${overflow} more unavailable capabilities`];
-  }
-  return lines;
+  const overflow = otherLines.length - DIGEST_MAX_LINES;
+  return [
+    ...deferredLines,
+    ...otherLines.slice(0, DIGEST_MAX_LINES),
+    ...(overflow > 0 ? [`… +${overflow} more unavailable capabilities`] : []),
+  ];
 }
 
 export function capabilityNote(digest: string[]): LlmNote | null {

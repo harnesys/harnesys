@@ -1,0 +1,215 @@
+import { Injectable } from '@harnesys/brix';
+import type { AgentChangeRecord } from '../../domain/agent/agent-change.ts';
+import { AgentChangeConflictException } from '../../domain/agent/agent-change.ts';
+import { AgentChangeStorePort } from '../../domain/agent/agent-change-store.port.ts';
+import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import type { ApprovalRecord } from '../../domain/approval/approval.ts';
+import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
+import { OrgAudit, type OrgAuditRow } from '../../domain/fleet/org-audit.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { assertAgentStateMatches, patchFromValues, valuesOf } from './agent-change-patch.ts';
+
+export interface AgentChangeExpiryDeps {
+  changes: AgentChangeStorePort;
+  cancelApproval: (orgId: string, approvalId: string) => Promise<void>;
+  audit: OrgAudit;
+}
+
+export async function expireAgentChanges(
+  orgId: string,
+  deps: AgentChangeExpiryDeps,
+  now = new Date().toISOString(),
+): Promise<number> {
+  const expired = await deps.changes.listExpired(orgId, now);
+  let count = 0;
+  for (const change of expired) {
+    const updated = await deps.changes.transition(orgId, change.id, 'pending_approval', 'expired');
+    if (updated === null) {
+      continue;
+    }
+    if (change.approvalId !== null) {
+      await deps.cancelApproval(orgId, change.approvalId);
+    }
+    await deps.audit.append(orgId, auditRow('system', 'system', 'agent.change.expired', change.id));
+    count += 1;
+  }
+  return count;
+}
+
+function auditRow(
+  actorKind: string,
+  actorId: string,
+  action: string,
+  resource: string,
+  result = 'ok',
+): OrgAuditRow {
+  return {
+    id: crypto.randomUUID(),
+    at: new Date().toISOString(),
+    actorKind,
+    actorId,
+    viaNodeId: null,
+    action,
+    resource,
+    result,
+  };
+}
+
+@Injectable()
+export class AgentChangeApplyService {
+  constructor(
+    private readonly changes: AgentChangeStorePort,
+    private readonly approvals: ApprovalStorePort,
+    private readonly agents: AgentRegistryPort,
+    private readonly transactions: OrgTransactionPort,
+    private readonly audit: OrgAudit,
+  ) {}
+
+  async assertDecidable(orgId: string, approval: ApprovalRecord): Promise<void> {
+    const change = await this.changes.get(orgId, approval.interruptId);
+    if (change === null) {
+      throw new AgentChangeConflictException('agent change no longer exists', {
+        changeId: approval.interruptId,
+      });
+    }
+    if (change.status !== 'pending_approval') {
+      throw new AgentChangeConflictException('agent change is not pending approval', {
+        changeId: change.id,
+        status: change.status,
+      });
+    }
+    if (change.expiresAt !== null && change.expiresAt <= new Date().toISOString()) {
+      await this.expireOverdue(orgId);
+      throw new AgentChangeConflictException(
+        'agent change expired before the approval decision; ask for a new change request',
+        { changeId: change.id, expiresAt: change.expiresAt },
+      );
+    }
+  }
+
+  async applyApproved(orgId: string, approval: ApprovalRecord): Promise<void> {
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        const change = await this.requirePending(orgId, approval.interruptId);
+        assertNotExpired(change);
+        await this.applyOperation(orgId, change);
+        const applied = await this.changes.transition(
+          orgId,
+          change.id,
+          'pending_approval',
+          'applied',
+          new Date().toISOString(),
+        );
+        if (applied === null) {
+          throw new AgentChangeConflictException('agent change is no longer pending', {
+            changeId: change.id,
+          });
+        }
+        await this.audit.append(
+          orgId,
+          auditRow(
+            'user',
+            approval.decidedByActorId ?? 'system',
+            'agent.change.approved',
+            change.id,
+          ),
+        );
+        await this.audit.append(
+          orgId,
+          auditRow(change.actorKind, change.actorId, 'agent.change.applied', change.id),
+        );
+      },
+      'agent change apply',
+    );
+  }
+
+  async applyDenied(orgId: string, approval: ApprovalRecord): Promise<void> {
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        const change = await this.requirePending(orgId, approval.interruptId);
+        const denied = await this.changes.transition(
+          orgId,
+          change.id,
+          'pending_approval',
+          'denied',
+        );
+        if (denied === null) {
+          throw new AgentChangeConflictException('agent change is no longer pending', {
+            changeId: change.id,
+          });
+        }
+        await this.audit.append(
+          orgId,
+          auditRow(
+            'user',
+            approval.decidedByActorId ?? 'system',
+            'agent.change.rejected',
+            change.id,
+            'denied',
+          ),
+        );
+      },
+      'agent change deny',
+    );
+  }
+
+  async expireOverdue(orgId: string): Promise<number> {
+    return await this.transactions.runInTransaction(orgId, () =>
+      expireAgentChanges(orgId, {
+        changes: this.changes,
+        cancelApproval: async (targetOrgId, approvalId) => {
+          await this.approvals.cancel(targetOrgId, approvalId);
+        },
+        audit: this.audit,
+      }),
+    );
+  }
+
+  private async requirePending(orgId: string, changeId: string): Promise<AgentChangeRecord> {
+    const change = await this.changes.get(orgId, changeId);
+    if (change === null || change.status !== 'pending_approval') {
+      throw new AgentChangeConflictException('agent change is not pending approval', {
+        changeId,
+      });
+    }
+    return change;
+  }
+
+  private async applyOperation(orgId: string, change: AgentChangeRecord): Promise<void> {
+    if (change.operation === 'delete') {
+      throw new AgentChangeConflictException(
+        'agent deletion is not available in this build; request an update change instead',
+        { changeId: change.id },
+      );
+    }
+    const agent = await this.agents.findById(orgId, change.agentId);
+    if (agent === undefined) {
+      throw new AgentChangeConflictException('agent changed by this approval no longer exists', {
+        changeId: change.id,
+        agentId: change.agentId,
+      });
+    }
+    assertAgentStateMatches(
+      agent,
+      change,
+      'before',
+      'agent state changed after this change was requested; refuse to apply over newer edits',
+    );
+    await this.agents.update(
+      orgId,
+      change.agentId,
+      patchFromValues(agent, valuesOf(change.diff, 'after')),
+    );
+  }
+}
+
+function assertNotExpired(change: AgentChangeRecord): void {
+  if (change.expiresAt !== null && change.expiresAt <= new Date().toISOString()) {
+    throw new AgentChangeConflictException(
+      'agent change expired before it could be applied; ask for a new change request',
+      { changeId: change.id, expiresAt: change.expiresAt },
+    );
+  }
+}

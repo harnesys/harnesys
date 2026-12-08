@@ -8,6 +8,7 @@ import {
   MessageCircleQuestionIcon,
   PlayIcon,
   RepeatIcon,
+  SlidersHorizontalIcon,
   TerminalIcon,
   WrenchIcon,
   XIcon,
@@ -63,6 +64,7 @@ const KIND_ICONS = {
   memory: BrainIcon,
   question: MessageCircleQuestionIcon,
   file_access: FileIcon,
+  agent_change: SlidersHorizontalIcon,
 } as const;
 
 function isOldPendingAction(approval: InboxApprovalRecord): boolean {

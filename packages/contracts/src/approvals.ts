@@ -13,7 +13,14 @@ export type ApprovalOption = z.infer<typeof ApprovalOptionSchema>;
 export const APPROVAL_PARK_SOURCES = ['permission', 'approve', 'budget', 'interrupt'] as const;
 export type ApprovalParkSource = (typeof APPROVAL_PARK_SOURCES)[number];
 
-export const ApprovalKindSchema = z.enum(['tool', 'spend', 'memory', 'question', 'file_access']);
+export const ApprovalKindSchema = z.enum([
+  'tool',
+  'spend',
+  'memory',
+  'question',
+  'file_access',
+  'agent_change',
+]);
 export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;
 
 export const ApprovalBudgetKindSchema = z.enum(['steps', 'tokens', 'deadline']);
@@ -51,6 +58,34 @@ export const FileApprovalContextSchema = z.object({
 });
 export type FileApprovalContext = z.infer<typeof FileApprovalContextSchema>;
 
+export const AgentChangeDiffEntrySchema = z.object({
+  before: z.unknown(),
+  after: z.unknown(),
+});
+export const AgentChangeDiffSchema = z.record(z.string(), AgentChangeDiffEntrySchema);
+export type AgentChangeDiff = z.infer<typeof AgentChangeDiffSchema>;
+
+export const CapabilityDeltaSchema = z.object({
+  added: z.array(z.string()),
+  removed: z.array(z.string()),
+  directAdded: z.array(z.string()),
+  permissionsEscalated: z.array(z.string()),
+  skillsAdded: z.array(z.string()),
+  budgetExpanded: z.array(z.string()),
+  sourcesAdded: z.array(z.string()),
+});
+export type CapabilityDelta = z.infer<typeof CapabilityDeltaSchema>;
+
+export const AgentChangeApprovalContextSchema = z.object({
+  changeId: z.string().min(1),
+  diff: AgentChangeDiffSchema,
+  capabilityDelta: CapabilityDeltaSchema,
+  reason: z.string().min(1),
+  requestedBy: z.object({ agentId: z.string().min(1), name: z.string().min(1) }),
+  expiresAt: z.string().min(1),
+});
+export type AgentChangeApprovalContext = z.infer<typeof AgentChangeApprovalContextSchema>;
+
 export const ApprovalContextSchema = z
   .object({
     source: z.string(),
@@ -67,6 +102,7 @@ export const ApprovalContextSchema = z
     override: z.object({ ops: z.array(z.string()) }).optional(),
     budget: ApprovalBudgetSchema.optional(),
     file: FileApprovalContextSchema.optional(),
+    change: AgentChangeApprovalContextSchema.optional(),
   })
   .passthrough();
 export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;

@@ -73,6 +73,7 @@ export const SPAWN_TOOL_DESCRIPTION =
   'Children never ask: ask-gated calls, approvals and ask_user are denied, and a child that hits an ask gate settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve what the child must do via permissions per call. ' +
   "A file-path ask is not a permission gate: the path must be inside the child's allowed roots. Narrow or widen that with sourceIds/sourceLevels, workspace, sharing the source or folder with the child, or a file access rule — fs.read alone does not grant it. " +
   'agentId accepts an exact id, a unique id prefix (8+ chars), or a name. Targets resolve at spawn time and one bad call never blocks its siblings: an unknown or ambiguous target fails that call alone with error.code spawn_target_missing plus the agent list, reported as a settled child. ' +
+  'modeId picks an agent-local or org preset mode for that child run; an unknown mode fails that call with spawn_mode_missing and the child keeps the target default mode when the field is omitted. ' +
   'Prefer agents_list (reuse) before agents_create. Delegation is unavailable in placed/fleet runs: the spawn tool errors there.';
 export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
   return tool('agents_spawn', {
@@ -92,6 +93,11 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               agentId: {
                 type: 'string',
                 description: 'Target agent id from agents_list or agents_create',
+              },
+              modeId: {
+                type: 'string',
+                description:
+                  'Optional mode for this child run: an agent-local mode of the target or an org preset id. Unknown modes fail this call with spawn_mode_missing; omit for the target default mode.',
               },
               input: {
                 description:

@@ -26,14 +26,16 @@ function normalizePem(value: string): string {
 }
 export type GithubAppConfig = z.infer<typeof GithubAppConfigSchema>;
 
+const AppSectionSchema = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  version: z.string(),
+});
+
 export const AppConfigSchema = z.object({
   environment: z.string().default('local'),
   server: ServerBindingSchema,
-  app: z.object({
-    name: z.string(),
-    description: z.string().optional(),
-    version: z.string(),
-  }),
+  app: AppSectionSchema,
   harnesys: HarnesysPathsConfigSchema.default({
     home: '',
     masterKey: '',

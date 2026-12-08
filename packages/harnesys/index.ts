@@ -33,7 +33,11 @@ export {
   resolveAgentIdentity,
 } from './src/application/agent-identity.ts';
 export { attachmentToolResultOf } from './src/application/attachment-result.ts';
-export { overrideOf } from './src/application/capability-explain.ts';
+export {
+  isOverrideDisabledReason,
+  overrideOf,
+  toolExplainOf,
+} from './src/application/capability-explain.ts';
 export type {
   CapabilitySet,
   CapabilitySource,
@@ -266,6 +270,29 @@ export {
   RUN_NON_TERMINAL,
 } from './src/constants.ts';
 export type {
+  AgentChangeContext,
+  AgentChangeDiff,
+  AgentChangeDiffEntry,
+  AgentChangeOperation,
+  AgentChangeRevertResult,
+  AgentChangeSetChanges,
+  AgentChangeSetInput,
+  AgentChangeSetResult,
+  AgentChangeSetStatus,
+  AgentChangeStatus,
+  AgentChangeSummary,
+  AgentDeadRef,
+  AgentDetails,
+  AgentGrant,
+  AgentGrantSource,
+  CapabilityDelta,
+  ExposurePolicy,
+} from './src/domain/agent-administration.ts';
+export {
+  AGENT_CHANGE_OPERATIONS,
+  AGENT_CHANGE_STATUSES,
+} from './src/domain/agent-administration.ts';
+export type {
   AgentBudget,
   AgentContextSettings,
   AgentDefinition,
@@ -274,6 +301,7 @@ export type {
   AgentModelRef,
   AgentObservability,
   AgentPaths,
+  AgentPrompts,
   Edge,
   GraphRoute,
   InterruptReason,
@@ -1075,5 +1103,6 @@ export type {
   ToolContext,
   ToolDefinition,
   ToolExposure,
+  ToolState,
 } from './src/ports/tools.ts';
 export { tool } from './src/ports/tools.ts';

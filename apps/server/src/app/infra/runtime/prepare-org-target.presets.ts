@@ -1,6 +1,7 @@
-import { type AgentMode, DEFAULT_MODE_ID } from '@harnesys/studio-shared';
+import { type AgentMode, DEFAULT_MODE_ID, modeFromPreset } from '@harnesys/studio-shared';
 import type {
   AgentDefinition,
+  AgentPrompts,
   ModeCapabilityFields,
   PackAssignment,
   PermissionMap,
@@ -15,6 +16,7 @@ import {
   shellSpecBaseOf,
 } from '../../domain/mode-presets/preset-shell-merge.ts';
 import {
+  type AgentModeConfig,
   modeByIdOf,
   modesFromConfig,
   permissionsFromConfig,
@@ -22,6 +24,11 @@ import {
 } from './agent-definition.mapper.ts';
 
 export type PresetLookup = (modeId: string | undefined) => Promise<ModePresetRecord | undefined>;
+
+export interface ResolvedMode {
+  mode: AgentModeConfig;
+  source: 'agent' | 'preset';
+}
 
 export function presetLookup(deps: { orgId: string; modes: ModePresetRegistryPort }): PresetLookup {
   const cache = new Map<string, Promise<ModePresetRecord | undefined>>();
@@ -39,17 +46,71 @@ export function presetLookup(deps: { orgId: string; modes: ModePresetRegistryPor
   };
 }
 
+export function modeOf(
+  agent: AgentRecord,
+  modeId: string | undefined,
+  presets: ReadonlyMap<string, AgentModeConfig>,
+): ResolvedMode | undefined {
+  if (modeId === undefined || modeId === DEFAULT_MODE_ID) {
+    return undefined;
+  }
+  const local = modeByIdOf(modesFromConfig(agent.config), modeId);
+  if (local !== undefined) {
+    return { mode: local, source: 'agent' };
+  }
+  const preset = presets.get(modeId);
+  return preset === undefined ? undefined : { mode: preset, source: 'preset' };
+}
+
+const EMPTY_PRESETS: ReadonlyMap<string, AgentModeConfig> = new Map();
+
+async function resolvedModeOf(
+  agent: AgentRecord,
+  modeId: string | undefined,
+  presetOf: PresetLookup,
+): Promise<ResolvedMode | undefined> {
+  const local = modeOf(agent, modeId, EMPTY_PRESETS);
+  if (local !== undefined) {
+    return local;
+  }
+  if (modeId === undefined || modeId === DEFAULT_MODE_ID) {
+    return undefined;
+  }
+  const preset = await presetOf(modeId);
+  if (preset === undefined) {
+    return undefined;
+  }
+  return modeOf(agent, modeId, new Map([[preset.id, modeFromPreset(preset)]]));
+}
+
 export async function runAgentDef(
   agent: AgentRecord,
   modeId: string | undefined,
   presetOf: PresetLookup,
 ): Promise<AgentDefinition> {
   const agentDef = toAgentDefinition(agent);
-  const preset = await presetOf(modeId);
-  if (preset) {
-    mergePresetShell(agentDef, agent.config, preset);
+  const resolved = await resolvedModeOf(agent, modeId, presetOf);
+  return resolved === undefined ? agentDef : applyModeToDefinition(agent, agentDef, resolved);
+}
+
+export function applyModeToDefinition(
+  agent: AgentRecord,
+  agentDef: AgentDefinition,
+  resolved: ResolvedMode,
+): AgentDefinition {
+  const { mode } = resolved;
+  const merged: AgentDefinition = {
+    ...agentDef,
+    prompts: withModeInstructions(agentDef.prompts, mode.instructions),
+    skills: unionSkills(agentDef.skills, mode.skills),
+    permissions: mergeModePermissions(agentDef.permissions, mode),
+    mode: capabilityFieldsOf(mode),
+  };
+  if (resolved.source !== 'preset') {
+    return merged;
   }
-  return agentDef;
+  mergePresetShell(merged, agent.config, mode.packs);
+  return merged;
 }
 
 export async function runModeCapability(
@@ -57,25 +118,12 @@ export async function runModeCapability(
   modeId: string | undefined,
   presetOf: PresetLookup,
 ): Promise<ModeCapabilityFields | undefined> {
-  const effective = modeId ?? agent.defaultModeId ?? undefined;
-  if (effective === undefined || effective === DEFAULT_MODE_ID) {
-    return undefined;
-  }
-  const local = modeByIdOf(modesFromConfig(agent.config), effective);
-  if (local !== undefined) {
-    return capabilityFieldsOf(local);
-  }
-  const preset = await presetOf(effective);
-  if (preset === undefined) {
-    return undefined;
-  }
-  return capabilityFieldsOf({
-    id: preset.id,
-    name: preset.name,
-    packs: preset.packs,
-    disabledTools: preset.disabledTools,
-    exposure: preset.exposure,
-  });
+  const resolved = await resolvedModeOf(
+    agent,
+    modeId ?? agent.defaultModeId ?? undefined,
+    presetOf,
+  );
+  return resolved === undefined ? undefined : capabilityFieldsOf(resolved.mode);
 }
 
 export async function runPermissions(
@@ -84,14 +132,50 @@ export async function runPermissions(
   presetOf: PresetLookup,
 ): Promise<PermissionMap> {
   const agentPermissions = permissionsFromConfig(agent.config) ?? {};
-  const preset = await presetOf(modeId);
-  if (!preset) {
+  const resolved = await resolvedModeOf(agent, modeId, presetOf);
+  if (resolved === undefined) {
     return agentPermissions;
   }
-  return intersectPermissions(agentPermissions, modePermissionsOf(preset));
+  return mergeModePermissions(agentPermissions, resolved.mode) ?? agentPermissions;
 }
 
-function capabilityFieldsOf(mode: AgentMode): ModeCapabilityFields {
+function withModeInstructions(
+  prompts: AgentPrompts,
+  instructions: string | undefined,
+): AgentPrompts {
+  if (instructions === undefined || instructions === '') {
+    return prompts;
+  }
+  const main = prompts.main;
+  const base = main?.instructions ?? '';
+  return {
+    ...prompts,
+    main: { instructions: base === '' ? instructions : `${base}\n\n${instructions}` },
+  };
+}
+
+function unionSkills(
+  agentSkills: string[] | undefined,
+  modeSkills: string[] | undefined,
+): string[] | undefined {
+  if (modeSkills === undefined || modeSkills.length === 0) {
+    return agentSkills;
+  }
+  return [...new Set([...(agentSkills ?? []), ...modeSkills])];
+}
+
+function mergeModePermissions(
+  permissions: PermissionMap | undefined,
+  mode: AgentMode,
+): PermissionMap | undefined {
+  const modePermissions = modePermissionsOf(mode);
+  if (Object.keys(modePermissions).length === 0) {
+    return permissions;
+  }
+  return intersectPermissions(permissions ?? {}, modePermissions);
+}
+
+function capabilityFieldsOf(mode: AgentModeConfig): ModeCapabilityFields {
   const packs: Record<string, PackAssignment> = {};
   for (const [name, assignment] of Object.entries(mode.packs ?? {})) {
     if (assignment !== null && assignment !== false) {
@@ -105,12 +189,13 @@ function capabilityFieldsOf(mode: AgentMode): ModeCapabilityFields {
     ...(mode.exposure !== undefined && Object.keys(mode.exposure).length > 0
       ? { exposure: mode.exposure }
       : {}),
+    ...(mode.exposureDefault !== undefined ? { exposureDefault: mode.exposureDefault } : {}),
   };
 }
 
-function modePermissionsOf(preset: ModePresetRecord): PermissionMap {
+function modePermissionsOf(mode: AgentMode): PermissionMap {
   const permissions: PermissionMap = {};
-  for (const [op, gate] of Object.entries(preset.permissions)) {
+  for (const [op, gate] of Object.entries(mode.permissions ?? {})) {
     if (gate !== undefined && gate !== null) {
       permissions[op] = gate;
     }
@@ -121,9 +206,9 @@ function modePermissionsOf(preset: ModePresetRecord): PermissionMap {
 function mergePresetShell(
   agentDef: AgentDefinition,
   config: Record<string, unknown>,
-  preset: ModePresetRecord,
+  packs: Record<string, PackAssignment | null> | undefined,
 ): void {
-  const presetShell = preset.packs.shell;
+  const presetShell = packs?.shell;
   if (presetShell === undefined || presetShell === null || presetShell === false) {
     return;
   }

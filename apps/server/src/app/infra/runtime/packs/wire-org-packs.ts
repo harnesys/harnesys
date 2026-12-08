@@ -13,16 +13,22 @@ import type {
   ToolDefinition,
 } from 'harnesys';
 import { createProcessJobRegistry } from 'harnesys';
+import type { AgentChangeRevertService } from '../../../application/agents/agent-change-revert.service.ts';
+import type { ListAgentChangesUseCase } from '../../../application/agents/list-agent-changes.use-case.ts';
+import type { ApprovalRequester } from '../../../application/approvals/approval-request.service.ts';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import type { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
 import type { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { AgentChangeStorePort } from '../../../domain/agent/agent-change-store.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import { ApprovalStorePort } from '../../../domain/approval/approval-store.port.ts';
 import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import { DeskEventsPort } from '../../../domain/desk/desk-events.port.ts';
 import { ExecutionProfilePort } from '../../../domain/execution-profile/execution-profile.port.ts';
+import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import { HostConnectionRepositoryPort } from '../../../domain/host/host-connection-repository.port.ts';
 import { SshMasterPort } from '../../../domain/host/ssh-master.port.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
@@ -48,21 +54,15 @@ import { requireHostToolScope } from '../host-tool-scope.ts';
 import { ModelCatalog } from '../model-catalog.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import type { BrowserLoginRuntimeDeps, OrgRuntimeDeps } from '../org-runtime.types.ts';
-import { agentCatalogCreate } from './agent-catalog-create.ts';
-import {
-  AgentDeletionUnavailableError,
-  agentDeletionService,
-} from './agent-deletion-tools.holder.ts';
-import type {
-  OrgAgentsCatalogLocalWrites,
-  OrgAgentsCatalogWrites,
-} from './org-agents-catalog.port.ts';
+import { hostAgentWrites } from './org-agent-writes.ts';
+import type { OrgAgentsCatalogWrites } from './org-agents-catalog.port.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgKnowledgeDeps } from './org-knowledge.port.ts';
 import type { OrgManagerDeps } from './org-manager.port.ts';
 import { registrationForPack } from './org-pack-registrations.ts';
 import { isPackSatisfied } from './org-pack-requirements.ts';
+import { selfAdminDepsOf } from './org-self-admin-wiring.ts';
 import type { OrgSkillsDeps } from './org-skills.pack.port.ts';
 import type { OrgSourcesDeps } from './org-sources.pack.port.ts';
 import type { SignalToolsDeps } from './signal-tools.holder.ts';
@@ -114,6 +114,12 @@ export interface WireOrgPacksDeps {
   modes?: ModePresetRegistryPort;
   sourcesPack?: OrgSourcesDeps;
   writes: OrgAgentsCatalogWrites;
+  agentChangeStore?: AgentChangeStorePort;
+  agentChangeRevert?: AgentChangeRevertService;
+  agentChangeList?: ListAgentChangesUseCase;
+  approvalRequests?: ApprovalRequester;
+  approvals?: ApprovalStorePort;
+  orgAudit?: OrgAudit;
   plugins?: OrgPluginRuntimeSource;
   baseRegistry?: () => Map<string, ToolDefinition>;
   engineSnapshot?: HostEngineEntry[];
@@ -152,30 +158,7 @@ export interface WiredOrgPacks {
   jobs: ProcessJobRegistry;
 }
 
-export const PLACED_AGENT_WRITES_UNAVAILABLE_REASON =
-  'agent writes are unavailable on a placed/fleet runtime (read-only snapshot); run this on the host runtime or use the project UI';
-
-export function hostAgentWrites(deps: OrgRuntimeDeps): OrgAgentsCatalogLocalWrites {
-  return {
-    kind: 'local',
-    createAgent: agentCatalogCreate({
-      orgId: deps.orgId,
-      agents: deps.agents,
-      providers: deps.providers,
-      models: deps.models,
-      settings: deps.orgSettings,
-    }),
-    deleteAgent: async (orgId, agentId) => {
-      const deletion = agentDeletionService();
-      if (deletion === undefined) {
-        throw new AgentDeletionUnavailableError();
-      }
-      await deletion.delete({ orgId, agentId, activeRuns: 'refuse' });
-    },
-    actors: deps.actors,
-    transactions: deps.transactions,
-  };
-}
+export { PLACED_AGENT_WRITES_UNAVAILABLE_REASON } from './org-agent-writes.ts';
 
 export function orgPackInputs(
   deps: OrgRuntimeDeps,
@@ -205,6 +188,12 @@ export function orgPackInputs(
     planEvents: deps.planEvents,
     ...optionalInputs(deps),
     writes: hostAgentWrites(deps),
+    ...(deps.agentChangeStore === undefined ? {} : { agentChangeStore: deps.agentChangeStore }),
+    ...(deps.agentChangeRevert === undefined ? {} : { agentChangeRevert: deps.agentChangeRevert }),
+    ...(deps.agentChangeList === undefined ? {} : { agentChangeList: deps.agentChangeList }),
+    ...(deps.approvalRequests === undefined ? {} : { approvalRequests: deps.approvalRequests }),
+    ...(deps.approvals === undefined ? {} : { approvals: deps.approvals }),
+    ...(deps.orgAudit === undefined ? {} : { orgAudit: deps.orgAudit }),
     plugins: deps.plugins,
     orgSettings: deps.orgSettings,
     mcpManage: deps.mcpManage,
@@ -255,6 +244,7 @@ function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
 export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   const jobs = deps.jobs ?? deps.terminalSessions?.jobRegistry() ?? createProcessJobRegistry();
   const packRegistryBox: { registrations: PackRegistration[] } = { registrations: [] };
+  const selfAdmin = selfAdminDepsOf(deps, packRegistryBox);
   const stubScope = (): CapabilityScope => ({
     orgId: deps.orgId,
     agentId: '_',
@@ -272,6 +262,7 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     ...(deps.plugins !== undefined ? { plugins: deps.plugins } : {}),
     ...(deps.modes !== undefined ? { modes: deps.modes } : {}),
     ...(deps.profiles !== undefined ? { profiles: deps.profiles } : {}),
+    ...(selfAdmin !== undefined ? { selfAdmin } : {}),
     packRegistrations: () => packRegistryBox.registrations,
     ...(deps.baseRegistry !== undefined ? { baseRegistry: deps.baseRegistry } : {}),
   });
@@ -285,10 +276,10 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     lsp: deps.lsp,
     engineSnapshot: deps.engineSnapshot,
   };
-  const registrations = orgPackNames().flatMap((packName) => {
-    const registration = registrationForPack(packName, ctx);
-    return registration ? [registration] : [];
-  }) as PackRegistration[];
+  const registrations = orgPackNames().flatMap((packName): PackRegistration[] => {
+    const registration = registrationForPack(packName, ctx) as PackRegistration | undefined;
+    return registration === undefined ? [] : [registration];
+  });
 
   const merged = mergePackRegistry(registrations, deps.packRegistry);
   packRegistryBox.registrations = merged;

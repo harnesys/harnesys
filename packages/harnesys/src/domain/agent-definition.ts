@@ -2,6 +2,7 @@ import type { AgentHook, AgentLevel, MemoryPolicy } from '@harnesys/contracts';
 import { validateStructural } from '../application/validate.ts';
 import type { ModelRateLimits } from '../ports/models.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
+import type { ToolExposure } from '../ports/tools.ts';
 import { ValidationError } from './errors.ts';
 import type { Expr } from './expr.ts';
 import type { JsonSchema } from './json-schema.ts';
@@ -94,17 +95,25 @@ export interface BudgetExtension {
 }
 export type MapInstruction = string;
 export type MapMaxTokensPerItem = number;
+export interface ModeCapabilityFields {
+  id: string;
+  packs?: Record<string, PackAssignment>;
+  disabledTools?: string[];
+  exposure?: Record<string, ToolExposure>;
+  exposureDefault?: ToolExposure;
+}
+export type AgentPrompts = Record<
+  string,
+  {
+    instructions: string;
+  }
+>;
 export interface AgentDefinition {
   id: string;
   name?: string;
   version?: string;
   level?: AgentLevel;
-  prompts: Record<
-    string,
-    {
-      instructions: string;
-    }
-  >;
+  prompts: AgentPrompts;
   model?: AgentModelRef;
   models?: Record<string, AgentModelRef>;
   fallback?: AgentModelRef[];
@@ -131,6 +140,9 @@ export interface AgentDefinition {
   capabilities?: Record<string, PackConfig | null>;
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
+  mode?: ModeCapabilityFields;
+  exposure?: Record<string, ToolExposure>;
+  exposureDefault?: ToolExposure;
 }
 export interface Edge {
   from: string;

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { validateToolInput } from '../../application/tool-registry.ts';
 import type { AgentDefinition } from '../../domain/agent-definition.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
@@ -9,7 +8,6 @@ import type {
   PackInventoryGroup,
 } from '../../ports/agents-catalog.ts';
 import type { ToolContext } from '../../ports/tools.ts';
-import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
 import { type CreateAgentsToolsParams, createAgentsTools } from './create-agents-tools.ts';
 
 const ctx = {} as ToolContext;
@@ -133,23 +131,6 @@ describe('agents_list', () => {
     const out = listEntries(await tool.execute({ verbose: true }, ctx));
     expect(out).toHaveLength(2);
     expect(out.map((row) => row.instructions)).toEqual([INSTRUCTIONS, 'lead instructions text']);
-  });
-});
-describe('agents_list → agents_update wire roundtrip', () => {
-  test('listed model and budget objects pass the update schema and persist', async () => {
-    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
-    const deps = listingDeps(calls);
-    const listed = listEntries(
-      await toolOf(createAgentsTools(deps), 'agents_list').execute({ name: 'Worker' }, ctx),
-    );
-    const entry = listed[0] ?? {};
-    const update = toolOf(createAgentLifecycleTools(deps), 'agents_update');
-    const input = { agentId: 'Worker', model: entry.model, budget: entry.budget };
-    expect(validateToolInput(update.input, input)).toEqual({ ok: true });
-    expect(await update.execute(input, ctx)).toEqual({ agentId: 'a1' });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.patch.model).toEqual({ provider: 'openai', model: 'gpt-5', effort: 'high' });
-    expect(calls[0]?.patch.budget).toEqual(BUDGET);
   });
 });
 

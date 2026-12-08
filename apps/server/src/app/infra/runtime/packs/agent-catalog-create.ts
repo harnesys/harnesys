@@ -1,8 +1,11 @@
+import { DEFAULT_MODE_ID, modeFromPreset } from '@harnesys/studio-shared';
 import {
   type AgentCatalogCreateInput,
   type AgentModelRef,
   type CapabilityScope,
   canonicalToolNames,
+  isOn,
+  type PackAssignment,
   type PermissionMap,
   packsShapeError,
 } from 'harnesys';
@@ -15,9 +18,16 @@ import { assertAgentHooks } from '../../../application/agents/agent-hooks.valida
 import { resolveOrgDefaultModelRef } from '../../../application/agents/org-default-model.ts';
 import { buildReactGraph, resolveReactBudget } from '../../../application/agents/react-preset.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
+import { agentPackDeclarations } from '../../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import type { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
+import {
+  mergeShellAssignment,
+  shellSpecBaseOf,
+} from '../../../domain/mode-presets/preset-shell-merge.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
+import { type AgentModeConfig, modeByIdOf, modesFromConfig } from '../agent-definition.mapper.ts';
 
 export interface AgentCatalogCreateDeps {
   orgId: string;
@@ -25,6 +35,7 @@ export interface AgentCatalogCreateDeps {
   providers: LlmProviderPort;
   models: LlmModelPort;
   settings: OrgSettingsPort;
+  modes?: ModePresetRegistryPort;
 }
 
 export function agentCatalogCreate(
@@ -44,7 +55,12 @@ async function createAgentFromCatalog(
   }
   await assertUniqueAgentName(deps.agents, deps.orgId, name);
   const creator = await deps.agents.findById(deps.orgId, scope.agentId);
+  const mode = await resolveCreateMode(deps, creator, input.modeId);
   const config = await buildCatalogConfig(deps, input);
+  if (mode !== undefined) {
+    applyModePacksToConfig(config, mode, creator, input.parentId !== undefined);
+    config.modesJson = [mode];
+  }
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const hooks = assertAgentHooks(input.hooks ?? [], {
@@ -72,12 +88,74 @@ async function createAgentFromCatalog(
     skills: input.skills ?? [],
     mcpServers: input.mcpServers ?? [],
     enabledPlugins: {},
-    defaultModeId: null,
+    defaultModeId: mode?.id ?? null,
     config,
     hooks,
     createdAt: now,
     updatedAt: now,
   });
+}
+
+async function resolveCreateMode(
+  deps: AgentCatalogCreateDeps,
+  creator: AgentRecord | undefined,
+  modeId: string | undefined,
+): Promise<AgentModeConfig | undefined> {
+  if (modeId === undefined || modeId === DEFAULT_MODE_ID) {
+    return undefined;
+  }
+  const local =
+    creator === undefined ? undefined : modeByIdOf(modesFromConfig(creator.config), modeId);
+  if (local !== undefined) {
+    return local;
+  }
+  const preset =
+    deps.modes === undefined ? undefined : await deps.modes.findById(deps.orgId, modeId);
+  if (preset !== undefined) {
+    return modeFromPreset(preset);
+  }
+  const presetHint =
+    deps.modes === undefined
+      ? '; mode presets are unavailable in this host'
+      : '; no org mode preset matches';
+  throw new Error(
+    `unknown mode "${modeId}" for new agent: no agent-local mode on the creator${presetHint}. Create the mode first or pass an existing mode id`,
+  );
+}
+
+function applyModePacksToConfig(
+  config: Record<string, unknown>,
+  mode: AgentModeConfig,
+  creator: AgentRecord | undefined,
+  delegate: boolean,
+): void {
+  const active = Object.entries(mode.packs ?? {}).filter(([, assignment]) => isOn(assignment));
+  if (active.length === 0) {
+    return;
+  }
+  const packs: Record<string, PackAssignment> = { ...agentPackDeclarations(config).packs };
+  const creatorPacks =
+    delegate && creator !== undefined ? agentPackDeclarations(creator.config).packs : undefined;
+  for (const [name, assignment] of active) {
+    if (creatorPacks !== undefined && !isOn(creatorPacks[name])) {
+      throw new Error(
+        `mode "${mode.id}" needs pack "${name}" which the calling agent does not grant; add a tool from that pack to the caller or pick another mode`,
+      );
+    }
+    if (name === 'shell') {
+      packs.shell = mergeShellAssignment(
+        packs.shell,
+        shellSpecBaseOf(assignment),
+      ) as PackAssignment;
+      continue;
+    }
+    if (!isOn(packs[name])) {
+      packs[name] = assignment as PackAssignment;
+    }
+  }
+  assertPacksShape(packs);
+  config.capabilitiesJson = packs;
+  config.capabilitiesExplicit = true;
 }
 
 async function buildCatalogConfig(

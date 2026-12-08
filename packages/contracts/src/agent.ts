@@ -55,6 +55,12 @@ export const AgentPrimaryModelSchema = z.object({
 });
 export type AgentPrimaryModel = z.infer<typeof AgentPrimaryModelSchema>;
 
+export const ToolExposureSchema = z.enum(['direct', 'deferred']);
+export type ToolExposure = z.infer<typeof ToolExposureSchema>;
+
+export const AgentExposureSchema = z.record(z.string(), ToolExposureSchema);
+export type AgentExposure = z.infer<typeof AgentExposureSchema>;
+
 export const AgentPublicSchema = z.object({
   id: z.string().uuid(),
   orgId: OrgIdSchema,
@@ -64,6 +70,7 @@ export const AgentPublicSchema = z.object({
   /** Derived from the graph primary node; read-only projection, never persisted on the agent. */
   primaryModel: AgentPrimaryModelSchema.nullable(),
   budgetUsdDaily: z.number().nullable(),
+  selfAdministrationEnabled: z.boolean().default(false),
   level: AgentLevelSchema,
   parentId: z.string().uuid().nullable(),
   departmentId: z.string().uuid().nullable(),
@@ -75,6 +82,8 @@ export const AgentPublicSchema = z.object({
   secretNames: z.array(z.string()).default([]),
   skills: z.array(z.string()),
   tools: z.array(z.string()).optional(),
+  exposure: AgentExposureSchema.optional(),
+  exposureDefault: ToolExposureSchema.optional(),
   mcpServers: z.array(z.string()),
   enabledPlugins: z.record(z.string(), z.boolean()),
   defaultModeId: z.string().nullable(),
@@ -92,6 +101,7 @@ export const CreateAgentBodySchema = z.object({
   role: z.string().trim().min(1).default('Operator'),
   instructions: z.string().default(''),
   budgetUsdDaily: z.number().nullable().optional(),
+  selfAdministrationEnabled: z.boolean().optional(),
   level: AgentLevelSchema.optional(),
   parentId: z.string().uuid().nullable().optional(),
   departmentId: z.string().uuid().nullable().optional(),
@@ -107,6 +117,8 @@ export const CreateAgentBodySchema = z.object({
   secretNames: z.array(z.string()).optional(),
   skills: z.array(z.string()).optional(),
   tools: z.array(z.string().trim().min(1)).optional(),
+  exposure: AgentExposureSchema.optional(),
+  exposureDefault: ToolExposureSchema.optional(),
   mcpServers: z.array(z.string()).optional(),
   enabledPlugins: z.record(z.string(), z.boolean()).optional(),
   defaultModeId: z.string().nullable().optional(),

@@ -29,6 +29,11 @@ const APPROVAL_KIND_TONE: Record<ApprovalKind, { strip: string; chip: string; te
     text: 'text-status-violet',
   },
   question: { strip: 'border-l-live', chip: 'bg-live/15', text: 'text-live' },
+  agent_change: {
+    strip: 'border-l-status-violet',
+    chip: 'bg-status-violet/15',
+    text: 'text-status-violet',
+  },
 };
 
 export function approvalDetailBlockClassName(kind: ApprovalKind): string {

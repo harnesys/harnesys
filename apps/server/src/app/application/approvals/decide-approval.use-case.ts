@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@harnesys/brix';
+import { Injectable, Logger, ValidationException } from '@harnesys/brix';
 import type {
   ApprovalDecisionScope,
   ApprovalOption,
@@ -25,8 +25,10 @@ import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { ApprovalApplyRegistry } from './approval-apply.registry.ts';
 import { type ApprovalPersistDeps, persistDecision } from './persist-decision.ts';
 import { shellRulePatternsOf } from './persist-shell-rule.ts';
 
@@ -93,6 +95,8 @@ export class DecideApprovalUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly sourceLocation: SourceLocationPort,
     logger: Logger,
+    private readonly transactions: OrgTransactionPort | undefined = undefined,
+    private readonly applyRegistry: ApprovalApplyRegistry = new ApprovalApplyRegistry(),
   ) {
     this.log = logger.child('decide-approval');
   }
@@ -104,6 +108,9 @@ export class DecideApprovalUseCase {
     }
     const actor = await this.authority.requireDecisionActor(request.orgId, request.acting, row);
     const decision = request.body.decision;
+    if (row.kind === 'agent_change') {
+      return await this.decideAgentChange(request, row, actor.id, decision);
+    }
     const rule =
       decision === 'approve' || decision === 'block_path' ? request.body.rule : undefined;
     if (rule && rule.kind !== 'file-path') {
@@ -136,6 +143,53 @@ export class DecideApprovalUseCase {
       note: request.body.note,
     });
     return { winner: true, status: result.status, resumed: resumeState === 'applied', resumeState };
+  }
+
+  private async decideAgentChange(
+    request: DecideApprovalRequest,
+    row: ApprovalRecord,
+    decidedByActorId: string,
+    decision: ApprovalOption,
+  ): Promise<DecideApprovalResponse> {
+    if (decision === 'close') {
+      throw new ValidationException('agent_change approvals support approve or deny only');
+    }
+    const handler = this.applyRegistry.get('agent_change');
+    if (handler === undefined) {
+      throw new Error('agent change approval apply handler is not registered');
+    }
+    await handler.assertDecidable?.(request.orgId, row);
+    const denying = decision === 'deny' || decision === 'block_path';
+    const work = async (): Promise<DecideApprovalResponse> => {
+      const result = await this.store.decide(request.orgId, {
+        approvalId: request.approvalId,
+        decision,
+        surface: request.body.surface,
+        decidedByActorId,
+        ...(request.body.note === undefined ? {} : { note: request.body.note }),
+      });
+      if (!result.winner) {
+        return { winner: false, status: result.status, resumed: false, resumeState: 'decided' };
+      }
+      const decided = (await this.store.get(request.orgId, request.approvalId)) ?? row;
+      if (denying) {
+        await handler.applyDenied(request.orgId, decided);
+      } else {
+        await handler.applyApproved(request.orgId, decided);
+      }
+      await this.store.markResumeApplied(request.orgId, request.approvalId);
+      this.events.emit(request.orgId, { type: 'decided', approval: decided });
+      return {
+        winner: true,
+        status: result.status,
+        resumed: false,
+        resumeState: denying ? 'decided' : 'applied',
+      };
+    };
+    if (this.transactions === undefined) {
+      return await work();
+    }
+    return await this.transactions.runInTransaction(request.orgId, work, 'agent change decision');
   }
 
   private async persistRule(

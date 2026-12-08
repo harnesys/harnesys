@@ -1,5 +1,6 @@
-import { definePack } from '../../domain/pack.ts';
+import { definePack, type PackToolMeta } from '../../domain/pack.ts';
 import type { AgentsCatalogPort } from '../../ports/agents-catalog.ts';
+import { createAgentChangeTools } from './agent-change-tools.ts';
 import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
 import { createAgentsHandoffTool } from './create-agents-handoff-tool.ts';
 import { createAgentsModesTool } from './create-agents-modes-tool.ts';
@@ -12,11 +13,38 @@ export interface AgentsCapabilityPorts {
 export interface AgentsPackSpec {
   ownDelegatesOnly?: boolean;
 }
-export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
+
+const UPDATE_META_DESCRIPTION =
+  'Patch name/role/instructions, the graph default-node model, status, model and permissions of an agent (scope: whole org by default, own delegates only when the owner set ownDelegatesOnly). Host runtime only: placed/fleet runs return an actionable error instead of writing. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames) are managed through agent_change_set and are rejected here with a pointer; the target agent must have self-administration enabled in its settings, and the change-set records the expansion gate and diff. parentId and budgetUsdDaily are owner-only here: change them in the project UI. permissions replaces the stored op → allow|ask|deny map and always asks the user for approval; passing it inside config fails. graph/modes and their *Json keys are owner-only config escapes and are rejected here. Ownership is not changed here; use org_agent_owner_set with an active person actorId. Returns { agentId }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.';
+
+const TOOLS_CATALOG_META_DESCRIPTION =
+  'The exact tool names to pass as tools on agents_create / agents_create_subagent, or through agent_change_set changes.tools when changing an existing agent (self-administration must be enabled in the target agent settings): { tools: [names] }, or { tools: [{ name, description, sideEffect?, operations? }] } with detail: true; query keeps names or descriptions containing a substring. Lists what this deployment wires up plus the core service tools every agent run gets; an unknown name on create or agent_change_set fails with the nearest matches. Prefer 2-5 names per agent — unused tools cost tokens every step.';
+
+const CHANGE_META_TOOLS: PackToolMeta[] = [
+  {
+    name: 'agents_get',
+    description:
+      'Read one agent as the self-administration model sees it: budget, permissions, skills, tools, modeId/mode, exposure {default, direct, deferred}, grants [{name, exposure, gate, source, state}], and verification {unverifiedTools, deadRefs}. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to the caller. Use it before and after agent_change_set.',
+  },
+  {
+    name: 'agent_change_set',
+    description:
+      'Request a capability change on an agent as one recorded change-set: tools, exposure, budget, skills, permissions, modeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames. Requires self-administration enabled in the target agent settings. Self narrowing applies immediately; expansion or another agent becomes a pending owner approval with the full diff. reason is required (1..1000 chars). Returns {changeId, status, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.',
+  },
+  {
+    name: 'agent_change_revert',
+    description:
+      'Revert an applied update change to your own agent, restoring the exact before state recorded in the change; refuses with AGENT_CHANGE_CONFLICT when the agent changed since, and delete changes are not revertible. Changes to another agent can only be reverted by the owner. Returns {restored: true, diff}.',
+  },
+];
+
+const PACK_DESCRIPTION =
+  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete. agent_change_set requires self-administration enabled in the target agent settings.';
+
+const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
   name: 'agents',
   version: '1.0.0',
-  description:
-    'Agent catalog: agents_list / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agents_delete',
+  description: PACK_DESCRIPTION,
   icon: 'agents',
   specSchema: {
     type: 'object',
@@ -33,8 +61,7 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
     tools: [
       {
         name: 'tools_catalog',
-        description:
-          'The exact tool names to pass as tools on agents_create / agents_create_subagent / agents_update: { tools: [names] }, or { tools: [{ name, description, sideEffect?, operations? }] } with detail: true; query keeps names or descriptions containing a substring. Lists what this deployment wires up plus the core service tools every agent run gets; an unknown name on create or update fails with the nearest matches. Prefer 2-5 names per agent — unused tools cost tokens every step.',
+        description: TOOLS_CATALOG_META_DESCRIPTION,
       },
       {
         name: 'agents_list',
@@ -49,7 +76,7 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
       {
         name: 'agents_create_subagent',
         description:
-          'Create a one-shot delegate under the calling agent. Host runtime only: placed/fleet runs return an actionable error instead of writing. tools is REQUIRED: exact tool names from tools_catalog, prefer 2-5; names are resolved by the same rules as agents_create, and core is not auto-added for delegates. Returns { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, unverifiedTools?, model? (graph default node) {provider, model, effort?}, budget?, permissions? }. The delegate inherits the caller owner; check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default. The delegate is a spawn target, cannot ask the user, and cannot use the delegation tools (nesting ban); use agents_create for a standalone project agent.',
+          'Create a one-shot delegate under the calling agent. Host runtime only: placed/fleet runs return an actionable error instead of writing. tools is REQUIRED: exact tool names from tools_catalog, prefer 2-5; names are resolved by the same rules as agents_create, and core is not auto-added for delegates. modeId copies an agent-local mode or org preset into the delegate and sets it as the default mode. Returns { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, unverifiedTools?, model? (graph default node) {provider, model, effort?}, budget?, permissions? }. The delegate inherits the caller owner; check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default. The delegate is a spawn target, cannot ask the user, and cannot use the delegation tools (nesting ban); use agents_create for a standalone project agent.',
       },
       {
         name: 'agents_spawn',
@@ -81,14 +108,14 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
       },
       {
         name: 'agents_update',
-        description:
-          'Patch name/role/instructions, the graph default-node model, budget/permissions/tools of an agent (scope: whole org by default, own delegates only when the owner set ownDelegatesOnly). Host runtime only: placed/fleet runs return an actionable error instead of writing. graph/modes and their *Json keys are owner-only config escapes and are rejected here. tools replaces the allowlist with exact names from tools_catalog, replaceable only on delegates you created (never clearable; unknown names fail with the nearest matches and the agent gains what provides them). permissions replaces the stored op → allow|ask|deny map and always asks the user for approval; passing it inside config fails. model rewrites the graph default node {provider, model, effort?}. budget replaces the stored budget (omitted fields drop out): maxSteps/maxTokens/deadlineMs (integers >= 1), policy ask|error, tuning warnAtSteps/closeOnExhaustion/extendDefaultPct — same shape as agents_create, at least one field required. Ownership is not changed here; use org_agent_owner_set with an active person actorId. Returns { agentId }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.',
+        description: UPDATE_META_DESCRIPTION,
       },
       {
         name: 'agents_delete',
         description:
           'Remove your own delegate that is not running anywhere; project UI manages top-level agents. Host runtime only: placed/fleet runs return an actionable error instead of writing. Refuses an agent with an active run (stop it in its thread first). Returns { removed, name }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.',
       },
+      ...CHANGE_META_TOOLS,
     ],
     skills: [],
     hasSettings: false,
@@ -102,6 +129,7 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
       };
       return [
         ...createAgentsTools(params),
+        ...createAgentChangeTools(params),
         createAgentsModesTool(params),
         createAgentsHandoffTool(params),
         ...createAgentLifecycleTools(params),
@@ -118,3 +146,5 @@ export const agentsCapability = definePack<AgentsCapabilityPorts, AgentsPackSpec
     ],
   }),
 });
+
+export const agentsCapability = basePack;

@@ -31,6 +31,7 @@ export interface Agent {
   toolOutput: ToolOutputSettings | null;
   budget: AgentBudget | null;
   budgetUsdDaily: number | null;
+  selfAdministrationEnabled: boolean;
   memoryPolicy: Record<string, unknown> | null;
   compaction: PortRef;
   skills: string[];
@@ -67,6 +68,7 @@ export interface AgentDraft {
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;
   budgetUsdDaily?: number | null;
+  selfAdministrationEnabled?: boolean;
   departmentId?: string | null;
   memoryPolicy?: Record<string, unknown> | null;
   compaction?: PortRef;

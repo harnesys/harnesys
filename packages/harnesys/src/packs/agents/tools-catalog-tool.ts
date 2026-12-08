@@ -4,7 +4,13 @@ import type {
   PackInventoryGroup,
   PackToolInfo,
 } from '../../ports/agents-catalog.ts';
-import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
+import {
+  type SideEffect,
+  type ToolDefinition,
+  type ToolExposure,
+  type ToolState,
+  tool,
+} from '../../ports/tools.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
 
@@ -18,10 +24,14 @@ interface ToolsCatalogRow {
   description: string;
   sideEffect?: SideEffect;
   operations?: string[];
+  exposure?: ToolExposure;
+  source?: string;
+  state?: ToolState;
 }
 
 const CORE_SERVICE_DESCRIPTION =
   'core service tool for agent runs (exempt from the tools allowlist)';
+const CORE_SERVICE_SOURCE = 'pack:core';
 const DEFERRED_DESCRIPTION =
   'deferred tool for this deployment; call load_tools with the exact name before calling it';
 
@@ -33,6 +43,9 @@ function catalogRow(tool: PackToolInfo): ToolsCatalogRow {
     ...(tool.operations !== undefined && tool.operations.length > 0
       ? { operations: tool.operations }
       : {}),
+    ...(tool.exposure !== undefined ? { exposure: tool.exposure } : {}),
+    ...(tool.source !== undefined ? { source: tool.source } : {}),
+    ...(tool.state !== undefined ? { state: tool.state } : {}),
   };
 }
 
@@ -44,7 +57,13 @@ function pushDeferredRows(rows: Map<string, ToolsCatalogRow>, group: PackInvento
   const disabled = new Set((group.disabledTools ?? []).map((entry) => entry.name));
   for (const name of group.deferred ?? []) {
     if (!rows.has(name) && !disabled.has(name)) {
-      rows.set(name, { name, description: DEFERRED_DESCRIPTION });
+      rows.set(name, {
+        name,
+        description: DEFERRED_DESCRIPTION,
+        exposure: 'deferred',
+        source: group.source,
+        state: 'granted-deferred',
+      });
     }
   }
 }
@@ -64,7 +83,13 @@ function catalogRows(groups: PackInventoryGroup[]): Map<string, ToolsCatalogRow>
   }
   for (const name of CORE_SERVICE_TOOLS) {
     if (!rows.has(name)) {
-      rows.set(name, { name, description: CORE_SERVICE_DESCRIPTION });
+      rows.set(name, {
+        name,
+        description: CORE_SERVICE_DESCRIPTION,
+        exposure: 'direct',
+        source: CORE_SERVICE_SOURCE,
+        state: 'available',
+      });
     }
   }
   return rows;
@@ -86,13 +111,24 @@ async function listCatalog(
   return { tools: rec.detail === true ? matched : matched.map((row) => row.name) };
 }
 
+function catalogDescription(): string {
+  return (
+    'Exact tool names to pass as tools on agents_create and agents_create_subagent; to change an existing agent, pass the names through agent_change_set { agentId, changes: { tools: [...] }, reason }. ' +
+    'Default: { tools: [names] }; ' +
+    'detail: true returns { tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] } as the deployment view; agents_get reports the per-agent grants, exposure and state. ' +
+    'query keeps names or descriptions containing the substring (case-insensitive). exposure is direct or deferred; source is pack:<name>, mcp:<server>, host or core; state tells whether the tool is available, granted-deferred, denied(override) or mcp-unavailable. ' +
+    'The list is what this deployment wires up, plus the core service tools every agent run gets; ' +
+    'an unknown name on create or agent_change_set fails with the nearest matches. ' +
+    'Prefer the 2-5 names a role actually needs; unused tools cost tokens every step.'
+  );
+}
+
 export function createToolsCatalogTool(deps: CreateAgentsToolsParams): ToolDefinition {
   return tool('tools_catalog', {
     group: 'agents',
     operations: ['agents'],
     sideEffect: 'read',
-    description:
-      'Exact tool names to pass as tools on agents_create, agents_create_subagent and agents_update. Default: { tools: [names] }; detail: true returns { tools: [{ name, description, sideEffect?, operations? }] }. query keeps names or descriptions containing the substring (case-insensitive). The list is what this deployment wires up, plus the core service tools every agent run gets; an unknown name on create or update fails with the nearest matches. Prefer the 2-5 names a role actually needs; unused tools cost tokens every step.',
+    description: catalogDescription(),
     input: {
       type: 'object',
       properties: {
@@ -103,7 +139,7 @@ export function createToolsCatalogTool(deps: CreateAgentsToolsParams): ToolDefin
         detail: {
           type: 'boolean',
           description:
-            'Return full tool objects { name, description, sideEffect?, operations? } instead of names only',
+            'Return full tool objects { name, description, sideEffect?, operations?, exposure?, source?, state? } instead of names only',
         },
       },
     },

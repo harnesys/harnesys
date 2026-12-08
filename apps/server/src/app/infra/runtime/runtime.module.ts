@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
 import { AddonsApplicationModule } from '../../application/addons/addons-application.module.ts';
+import { AgentUseCaseModule } from '../../application/agents/agent.use-case.module.ts';
 import { ApprovalUseCaseModule } from '../../application/approvals/approval.use-case.module.ts';
 import { BrowserLoginUseCaseModule } from '../../application/browser-login/browser-login.use-case.module.ts';
 import { ThreadUseCaseModule } from '../../application/threads/thread.use-case.module.ts';
@@ -12,6 +13,7 @@ import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts
 import { ActorModule } from '../actor/actor.module.ts';
 import { AddonCatalogModule } from '../addons/catalog/catalog.module.ts';
 import { AgentModule } from '../agent/agent.module.ts';
+import { AgentChangeModule } from '../agent/agent-change.module.ts';
 import { HookRunModule } from '../agent/hook-run.module.ts';
 import { ApprovalModule } from '../approvals/approval.module.ts';
 import { BrowserModule } from '../browser/browser.module.ts';
@@ -52,6 +54,8 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
     SkillsModule,
     ThreadModule,
     AgentModule,
+    AgentChangeModule,
+    AgentUseCaseModule,
     AddonsApplicationModule,
     ApprovalUseCaseModule,
     ActorModule,

@@ -146,12 +146,9 @@ describe('agents_update ownDelegatesOnly', () => {
     const deps = depsWith([summary({ id: 'd1', name: 'Worker', parentId: 'caller-1' })], calls, {
       ownDelegatesOnly: true,
     });
-    const out = await updateTool(deps).execute(
-      { agentId: 'Worker', budget: { maxSteps: 30 } },
-      ctx,
-    );
+    const out = await updateTool(deps).execute({ agentId: 'Worker', role: 'worker' }, ctx);
     expect(out).toEqual({ agentId: 'd1' });
-    expect(calls[0]?.patch.budget).toEqual({ maxSteps: 30 });
+    expect(calls[0]?.patch.role).toBe('worker');
   });
 
   test('rejects a top-level agent', async () => {
@@ -191,27 +188,19 @@ describe('agents_update ownDelegatesOnly', () => {
   });
 });
 
-describe('agents_update tools replacement', () => {
-  const delegateRows: AgentCatalogSummary[] = [
-    summary({
-      id: 'delegate-1',
-      name: 'Helper',
-      role: 'dev',
-      instructions: 'help',
-      parentId: 'caller-1',
-    }),
-  ];
-  test('replaces tools for an own delegate on org-wide hosts', async () => {
-    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
-    const update = updateTool(depsWith(delegateRows, calls));
-    expect(await update.execute({ agentId: 'Helper', tools: ['Read'] }, ctx)).toEqual({
-      agentId: 'delegate-1',
-    });
-    expect(calls[0]?.patch.tools).toEqual(['read_file']);
-  });
-  test('rejects owner-only and unknown input keys instead of a silent no-op', async () => {
+describe('agents_update rejects capability and owner-only fields', () => {
+  test('points capability fields at agent_change_set and owner fields at the project UI', async () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
     const update = updateTool(depsWith([summary({})], calls));
+    const tools = (await update.execute({ agentId: 'LeadIntake', tools: ['Read'] }, ctx)) as {
+      error: string;
+    };
+    expect(tools.error).toContain('managed through agent_change_set');
+    expect(tools.error).toContain('self-administration enabled');
+    const parent = (await update.execute({ agentId: 'LeadIntake', parentId: null }, ctx)) as {
+      error: string;
+    };
+    expect(parent.error).toContain('owner action in the project UI');
     const packs = (await update.execute(
       { agentId: 'LeadIntake', packs: { files: true } },
       ctx,
@@ -228,13 +217,5 @@ describe('agents_update tools replacement', () => {
     };
     expect(typo.error).toContain('unknown field "tols"');
     expect(calls).toHaveLength(0);
-  });
-  test('cannot clear tools with null', async () => {
-    const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
-    const update = updateTool(depsWith(delegateRows, calls, { ownDelegatesOnly: true }));
-    const clear = (await update.execute({ agentId: 'Helper', tools: null }, ctx)) as {
-      error: string;
-    };
-    expect(clear.error).toContain('tools must be an array');
   });
 });

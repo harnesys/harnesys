@@ -8,7 +8,7 @@ The tools below are the built-in surface, grouped by what grants them (the same 
 
 - `tools: []` is a valid empty allowlist: no project or host tools. Core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes; host run-context tools such as `threads_history` are exempt on main-thread runs.
 - `disallowedTools`, mode lists, permission denies, and the sandbox are applied before the allowlist. An allowlisted tool still cannot beat them.
-- Once `tools` is set, a later upgrade cannot add a tool to that agent. Add the name explicitly with `agents_update`.
+- Once `tools` is set, a later upgrade cannot add a tool through `agents_update`. Add the name explicitly with `agent_change_set` (self-administration enabled) or the project UI.
 - Tool-name aliases are accepted in `tools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
 
 ## Exposure: direct, deferred, `load_tools`
@@ -127,7 +127,10 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 | `agents_send` | Steer a running background subagent; the text is applied at its next safe point. |
 | `agents_stop` | Stop a running background subagent; it cannot be revived. |
 | `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
-| `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools. `tools` replaces the allowlist with exact names from `tools_catalog`, replaceable only on delegates you created (never clearable; unknown names fail with nearest matches). Setting `permissions` always parks an approval ask; graph stays owner-only. |
+| `agents_get` | Read the caller's (or a target agent's) exact capability view: tool grants with exposure/gate/source/state, effective mode, permissions, skills, budget, and verification issues. No id = yourself. |
+| `agent_change_set` | Request a capability change: tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels, secret names. Self-narrowing applies immediately; any expansion creates one owner approval and applies next run. Requires self-administration enabled in the target agent settings. Returns changeId, status, diff, capabilityDelta, approvalId. |
+| `agent_change_revert` | Restore the exact before-state of an applied change; no new approval. Refuses if the agent changed since; deletes are not revertible. |
+| `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames) are rejected with a pointer to `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. Setting `permissions` always parks an approval ask; graph stays owner-only. |
 | `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |
 
 `agents_create` and `agents_create_subagent` accept `hooks` (lifecycle handlers, same schema as `agents_update`); `agents_list` returns them when present.
@@ -357,4 +360,4 @@ Project source management. Gates: `read` for `sources_list`, `write` for `source
 | `sources_attach` | Connect an existing directory on the host as a project source (`absolutePath` must already exist). |
 | `sources_update` | Reconfigure a connected source: `sourceId` plus at least one of `name` / `uiVisibility`. |
 
-Use it when the task is the source list itself. Do not confuse it with the issues group's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourceIds`, patched via `agents_update`.
+Use it when the task is the source list itself. Do not confuse it with the issues group's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourceIds`, patched via `agent_change_set` (or the agent editor).

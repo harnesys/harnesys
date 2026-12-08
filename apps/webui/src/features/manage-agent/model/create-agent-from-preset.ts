@@ -27,6 +27,7 @@ export function agentDraftFromPreset(preset: AgentPresetRecord): Agent {
     toolOutput: null,
     budget: preset.budget ?? null,
     budgetUsdDaily: null,
+    selfAdministrationEnabled: false,
     memoryPolicy: null,
     compaction: defaultAgentCompaction(),
     skills: preset.skills ?? [],

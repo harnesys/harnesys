@@ -12,6 +12,7 @@ function publicAgent(tools: string[] | undefined): AgentPublic {
     instructions: '',
     primaryModel: null,
     budgetUsdDaily: null,
+    selfAdministrationEnabled: false,
     level: 'top',
     parentId: null,
     departmentId: null,

@@ -1515,6 +1515,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               output,
               modelBinding: currentBinding,
               toolRegistry: toolRegistry,
+              capabilitySet,
               signal: opts.signal ?? new AbortController().signal,
               notes,
               notesErrors,

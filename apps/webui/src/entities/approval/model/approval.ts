@@ -18,6 +18,7 @@ const KIND_LABELS: Record<ApprovalKind, string> = {
   memory: 'Memory',
   question: 'Question',
   file_access: 'File access',
+  agent_change: 'Agent change',
 };
 
 export function kindLabel(kind: ApprovalKind): string {

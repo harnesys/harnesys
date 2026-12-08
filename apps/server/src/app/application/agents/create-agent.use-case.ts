@@ -32,12 +32,15 @@ import { DepartmentMembershipService } from '../departments/department-membershi
 import {
   assertAgentWriteAccess,
   assertNonEmptyName,
+  localModeIdsOf,
   requireActiveUserActor,
   stripHookConfig,
   toAgentPublic,
   validateDefaultModeId,
   validateDefaultRunDirectory,
   validateExecutionProfileId,
+  withExposureConfig,
+  withSelfAdministrationConfig,
 } from './agent.helpers.ts';
 import { graphNeedsModelSeed, withSeededGraphModels } from './agent-graph.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
@@ -81,7 +84,9 @@ export class CreateAgentUseCase {
       await requireDepartment(this.departments, request.orgId, request.body.departmentId);
     }
     const defaultModeId = request.body.defaultModeId ?? null;
-    await validateDefaultModeId(this.modePresets, request.orgId, defaultModeId);
+    await validateDefaultModeId(this.modePresets, request.orgId, defaultModeId, [
+      ...localModeIdsOf(request.body.config ?? {}),
+    ]);
     const executionProfileId = await validateExecutionProfileId(
       this.profiles,
       request.orgId,
@@ -90,12 +95,19 @@ export class CreateAgentUseCase {
     const id = crypto.randomUUID();
     const hooks = await this.validateHooks(request, id);
     const isDelegate = (request.body.level ?? 'top') === 'delegate';
-    const baseConfig = withDefaultReactConfig(
-      withToolsConfig(
-        withPackExplicitness(stripHookConfig(request.body.config ?? {})),
-        request.body.tools,
+    const baseConfig = withSelfAdministrationConfig(
+      withDefaultReactConfig(
+        withExposureConfig(
+          withToolsConfig(
+            withPackExplicitness(stripHookConfig(request.body.config ?? {})),
+            request.body.tools,
+          ),
+          request.body.exposure,
+          request.body.exposureDefault,
+        ),
+        isDelegate,
       ),
-      isDelegate,
+      request.body.selfAdministrationEnabled,
     );
     const config = graphNeedsModelSeed(baseConfig)
       ? withSeededGraphModels(

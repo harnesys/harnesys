@@ -1,0 +1,138 @@
+import type { AgentLevel, AgentStatus } from '@harnesys/contracts';
+import type { PermissionMap } from '../ports/permissions.ts';
+import type { ToolExposure, ToolState } from '../ports/tools.ts';
+import type { AgentBudget } from './agent-definition.ts';
+
+export interface ExposurePolicy {
+  default?: ToolExposure;
+  direct?: string[];
+  deferred?: string[];
+}
+
+export interface AgentChangeDiffEntry {
+  before: unknown;
+  after: unknown;
+}
+
+export type AgentChangeDiff = Record<string, AgentChangeDiffEntry>;
+
+export interface CapabilityDelta {
+  added: string[];
+  removed: string[];
+  directAdded: string[];
+  permissionsEscalated: string[];
+  skillsAdded: string[];
+  budgetExpanded: string[];
+  sourcesAdded: string[];
+  sourceLevelsUpgraded: string[];
+  secretsAdded: string[];
+  pluginsEnabled: string[];
+  mcpServersAdded: string[];
+  modeChanged: boolean;
+}
+
+export const AGENT_CHANGE_STATUSES = [
+  'pending_approval',
+  'applied',
+  'denied',
+  'expired',
+  'reverted',
+] as const;
+export type AgentChangeStatus = (typeof AGENT_CHANGE_STATUSES)[number];
+
+export const AGENT_CHANGE_OPERATIONS = ['update', 'mode_update', 'delete'] as const;
+export type AgentChangeOperation = (typeof AGENT_CHANGE_OPERATIONS)[number];
+
+export interface AgentChangeContext {
+  orgId: string;
+  callerAgentId: string;
+  runId: string | null;
+  threadId: string | null;
+}
+
+export interface AgentChangeSetChanges {
+  tools?: string[] | null;
+  exposure?: ExposurePolicy;
+  budget?: AgentBudget | null;
+  skills?: string[];
+  permissions?: PermissionMap;
+  modeId?: string | null;
+  mcpServers?: string[];
+  enabledPlugins?: Record<string, boolean>;
+  sharedSourceIds?: string[];
+  sourceLevels?: Record<string, 'read' | 'edit'>;
+  secretNames?: string[];
+}
+
+export interface AgentChangeSetInput {
+  agentId: string;
+  changes: AgentChangeSetChanges;
+  reason: string;
+}
+
+export type AgentChangeSetStatus = 'applied' | 'pending_approval';
+
+export interface AgentChangeSetResult {
+  changeId: string;
+  status: AgentChangeSetStatus;
+  capabilityDelta: CapabilityDelta;
+  diff: AgentChangeDiff;
+  approvalId?: string;
+  expiresAt?: string;
+}
+
+export interface AgentChangeRevertResult {
+  restored: true;
+  diff: AgentChangeDiff;
+}
+
+export interface AgentChangeSummary {
+  id: string;
+  agentId: string;
+  operation: AgentChangeOperation;
+  status: AgentChangeStatus;
+  reason: string;
+  diff: AgentChangeDiff;
+  capabilityDelta: CapabilityDelta;
+  approvalId: string | null;
+  expiresAt: string | null;
+  requestedAt: string;
+  appliedAt: string | null;
+  revertedAt: string | null;
+}
+
+export type AgentGrantSource = 'pack' | 'mcp' | 'host' | 'core';
+
+export interface AgentGrant {
+  name: string;
+  exposure: ToolExposure;
+  gate: 'allow' | 'ask' | 'deny';
+  source: AgentGrantSource;
+  state: ToolState;
+}
+
+export interface AgentDeadRef {
+  kind: 'tool' | 'skill' | 'mcp' | 'mode';
+  name: string;
+  reason: string;
+}
+
+export interface AgentDetails {
+  id: string;
+  name: string;
+  role: string;
+  instructions: string;
+  level: AgentLevel;
+  parentId: string | null;
+  status: AgentStatus;
+  owner: { actorId: string; name: string } | null;
+  budget: AgentBudget | null;
+  permissions: PermissionMap;
+  skills: string[];
+  tools: string[] | null;
+  modeId: string | null;
+  mode: { id: string; name: string; source: 'agent' | 'preset' } | null;
+  exposure: { default: ToolExposure; direct: string[]; deferred: string[] };
+  grants: AgentGrant[];
+  verification: { unverifiedTools: string[]; deadRefs: AgentDeadRef[] };
+}

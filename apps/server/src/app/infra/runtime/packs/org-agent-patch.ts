@@ -20,6 +20,10 @@ const OWNER_CONFIG_KEYS: Record<string, string> = {
   modes: 'modes',
   toolsJson: 'tools',
   tools: 'tools',
+  budgetJson: 'budget',
+  exposureJson: 'exposure',
+  exposureDefault: 'exposure',
+  selfAdministrationEnabled: 'self-administration',
 };
 
 export function buildConfigPatch(
@@ -96,6 +100,11 @@ function assertNoOwnerConfigKeys(config: Record<string, unknown>): void {
   const field = OWNER_CONFIG_KEYS[offender];
   if (field === 'permissions') {
     throw new Error(`permissions must be set via the permissions field, not config.${offender}`);
+  }
+  if (field === 'self-administration') {
+    throw new Error(
+      `config.${offender} is owner-only; enable self-administration in the agent settings`,
+    );
   }
   throw new Error(
     `${field} is owner-only and cannot be set via config.${offender}; use the ${field} field (agents_update) or the project UI`,

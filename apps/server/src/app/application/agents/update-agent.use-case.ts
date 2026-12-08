@@ -22,12 +22,15 @@ import { requireDepartment } from '../departments/department.helpers.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
   assertAgentWriteAccess,
+  localModeIdsOf,
   requireAgent,
   stripHookConfig,
   toAgentPublic,
   validateDefaultModeId,
   validateDefaultRunDirectory,
   validateExecutionProfileId,
+  withExposureConfig,
+  withSelfAdministrationConfig,
 } from './agent.helpers.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
 import { type AgentWorkspaceRefDeps, validateAgentWorkspaceRef } from './agent-workspace-ref.ts';
@@ -71,7 +74,7 @@ export class UpdateAgentUseCase {
         layout: this.layout,
         localHostId: this.machineConfig.get().id,
       },
-      request,
+      { request, agent },
     );
     await assignHooksPatch(this.agents, request, agent, patch);
     const updated = await this.transactions.runInTransaction(request.orgId, async () => {
@@ -135,6 +138,28 @@ async function assignHooksPatch(
     }
     patch.config = config;
   }
+  if (body.exposure !== undefined || body.exposureDefault !== undefined) {
+    patch.config = withExposureConfig(
+      patch.config ?? agent.config,
+      body.exposure,
+      body.exposureDefault,
+    );
+  }
+  assignSelfAdministrationPatch(body, agent, patch);
+}
+
+function assignSelfAdministrationPatch(
+  body: UpdateAgentBody,
+  agent: AgentRecord,
+  patch: AgentPatch,
+): void {
+  if (body.selfAdministrationEnabled === undefined) {
+    return;
+  }
+  patch.config = withSelfAdministrationConfig(
+    patch.config ?? agent.config,
+    body.selfAdministrationEnabled,
+  );
 }
 
 async function buildUpdatePatch(
@@ -142,8 +167,9 @@ async function buildUpdatePatch(
   modePresets: ModePresetRegistryPort,
   profiles: ExecutionProfilePort,
   workspace: AgentWorkspaceRefDeps,
-  request: UpdateAgentRequest,
+  input: { request: UpdateAgentRequest; agent: AgentRecord },
 ): Promise<AgentPatch> {
+  const { request, agent } = input;
   const body = request.body;
   const patch: AgentPatch = {};
   await assignIdentityPatch({
@@ -154,7 +180,15 @@ async function buildUpdatePatch(
     patch,
   });
   assignPolicyPatch(body, patch);
-  await assignCatalogPatch(modePresets, request.orgId, body, patch);
+  await assignCatalogPatch({
+    modePresets,
+    orgId: request.orgId,
+    localModeIds: [
+      ...new Set([...localModeIdsOf(agent.config), ...localModeIdsOf(body.config ?? {})]),
+    ],
+    body,
+    patch,
+  });
   if (body.executionProfileId !== undefined) {
     patch.executionProfileId = await validateExecutionProfileId(
       profiles,
@@ -216,12 +250,16 @@ function assignPolicyPatch(body: UpdateAgentBody, patch: AgentPatch): void {
   }
 }
 
-async function assignCatalogPatch(
-  modePresets: ModePresetRegistryPort,
-  orgId: string,
-  body: UpdateAgentBody,
-  patch: AgentPatch,
-): Promise<void> {
+interface AssignCatalogPatchInput {
+  modePresets: ModePresetRegistryPort;
+  orgId: string;
+  localModeIds: readonly string[];
+  body: UpdateAgentBody;
+  patch: AgentPatch;
+}
+
+async function assignCatalogPatch(input: AssignCatalogPatchInput): Promise<void> {
+  const { modePresets, orgId, localModeIds, body, patch } = input;
   if (body.sharedSourceIds !== undefined) {
     patch.sharedSourceIds = body.sharedSourceIds;
   }
@@ -241,7 +279,7 @@ async function assignCatalogPatch(
     patch.enabledPlugins = body.enabledPlugins;
   }
   if (body.defaultModeId !== undefined) {
-    await validateDefaultModeId(modePresets, orgId, body.defaultModeId);
+    await validateDefaultModeId(modePresets, orgId, body.defaultModeId, localModeIds);
     patch.defaultModeId = body.defaultModeId;
   }
 }

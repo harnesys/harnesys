@@ -60,4 +60,4 @@ SSH hosts are owner-managed connections in Settings → Hosts. With the shell to
 - Budget `policy: "ask"` pauses for the owner on exhaustion; `policy: "error"` fails the run. Spawned delegates and `map` workers run sandboxed with an effective `error` policy; `map` workers are text-only model calls with no tools. Per-call `budget` on `agents_spawn` can lower it further.
 - Delegation is background-only: after `agents_spawn` end the turn; settle reports wake you. Children never escalate permission asks — grant `permissions` upfront per call.
 - Delegation tools are forbidden on subagents (nesting ban); delegates never spawn and never ask the user.
-- Unknown tool names are rejected on `agents_create`/`agents_update` with the nearest matches. Check `tools_catalog` or `references/tools.md` before naming a tool.
+- Unknown tool names are rejected on `agents_create` and `agent_change_set` with the nearest matches. Check `tools_catalog` or `references/tools.md` before naming a tool.

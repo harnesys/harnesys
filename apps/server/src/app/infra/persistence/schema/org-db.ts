@@ -16,6 +16,7 @@ import type {
   OrgAddonsTable,
 } from './org-db.addons.ts';
 import type {
+  AgentChangesTable,
   AgentOwnerBackfillStateTable,
   AgentsTable,
   DepartmentMembersTable,
@@ -146,6 +147,7 @@ export type {
   AddonTriggerPendingPostsTable,
   AddonTriggerScriptRunsTable,
   AddonWorkerLeasesTable,
+  AgentChangesTable,
   AgentOwnerBackfillStateTable,
   AgentsTable,
   AppAccountsTable,
@@ -285,6 +287,7 @@ export interface OrgDB extends AddonTables {
   price_overrides: PriceOverridesTable;
   notifications: NotificationsTable;
   agents: AgentsTable;
+  agent_changes: AgentChangesTable;
   agent_owner_backfill_state: AgentOwnerBackfillStateTable;
   team_bootstrap_runs: TeamBootstrapRunsTable;
   departments: DepartmentsTable;

@@ -62,6 +62,7 @@ export const agentFieldsSchema = z.object({
   budgetMaxTokens: optionalPositiveInt,
   budgetDeadlineSec: optionalPositiveInt,
   budgetUsdDaily: optionalAmount,
+  selfAdministrationEnabled: z.boolean(),
   budgetPolicy: z.enum(['ask', 'error']),
   budgetWarnAtSteps: optionalNonNegativeInt,
   budgetCloseOnExhaustion: z.boolean(),
@@ -121,6 +122,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     budgetMaxTokens: '',
     budgetDeadlineSec: '',
     budgetUsdDaily: '',
+    selfAdministrationEnabled: false,
     budgetPolicy: 'ask',
     budgetWarnAtSteps: '',
     budgetCloseOnExhaustion: false,
@@ -144,6 +146,7 @@ export function agentFieldsFrom(agent: {
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;
   budgetUsdDaily?: number | null;
+  selfAdministrationEnabled?: boolean;
   defaultModeId?: string | null;
   defaultRunDirectory?: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
@@ -197,6 +200,7 @@ export function agentFieldsFrom(agent: {
         ? stringify(Math.round(agent.budget.deadlineMs / 1000))
         : '',
     budgetUsdDaily: stringify(agent.budgetUsdDaily ?? undefined),
+    selfAdministrationEnabled: agent.selfAdministrationEnabled === true,
     budgetPolicy: agent.budget?.policy ?? 'ask',
     budgetWarnAtSteps: stringify(agent.budget?.warnAtSteps ?? 3),
     budgetCloseOnExhaustion: agent.budget?.closeOnExhaustion ?? false,
@@ -211,6 +215,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   toolOutput: ToolOutputSettings | null;
   budget: AgentBudget | null;
   budgetUsdDaily: number | null;
+  selfAdministrationEnabled: boolean;
   departmentId: string | null;
   defaultModeId: string | null;
   defaultRunDirectory: string | null;
@@ -265,6 +270,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     }),
     budget,
     budgetUsdDaily: values.budgetUsdDaily ?? null,
+    selfAdministrationEnabled: values.selfAdministrationEnabled,
     departmentId: values.departmentId,
     permissions: values.permissions ?? null,
     color: values.color ?? null,

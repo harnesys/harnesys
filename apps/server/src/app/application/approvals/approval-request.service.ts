@@ -23,11 +23,15 @@ export class ApprovalRequestService implements ApprovalRequester {
   ) {}
 
   async request(orgId: string, draft: ApprovalRequestDraft): Promise<ApprovalRequestOutcome> {
-    const targetActorId = await this.targets.resolve(orgId, {
-      runId: draft.runId,
-      agentId: draft.agentId,
-    });
-    const result = await this.store.request(orgId, { ...draft, targetActorId });
+    const { targetActorId: override, ...rest } = draft;
+    const targetActorId =
+      override !== undefined
+        ? override
+        : await this.targets.resolve(orgId, {
+            runId: draft.runId,
+            agentId: draft.agentId,
+          });
+    const result = await this.store.request(orgId, { ...rest, targetActorId });
     const approval = await this.store.get(orgId, result.id);
     if (approval === null) {
       throw new ApprovalNotFoundException(result.id);

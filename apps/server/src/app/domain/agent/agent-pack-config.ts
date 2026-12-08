@@ -1,4 +1,4 @@
-import type { AgentPacks, PackAssignment, PackConfigIssue } from 'harnesys';
+import type { AgentPacks, PackAssignment, PackConfigIssue, ToolExposure } from 'harnesys';
 import { canonicalToolNames, normalizePackAssignment, packValueIssues } from 'harnesys';
 
 const PACK_CONFIG_KEYS = ['capabilitiesJson', 'packs', 'capabilities'] as const;
@@ -125,4 +125,25 @@ export function toolsFromConfig(
     return [];
   }
   return parsed.tools;
+}
+
+export interface ParsedExposureMap {
+  exposure: Record<string, ToolExposure>;
+  invalid: string[];
+}
+
+export function parseExposureMap(raw: unknown): ParsedExposureMap {
+  const exposure: Record<string, ToolExposure> = {};
+  const invalid: string[] = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { exposure, invalid };
+  }
+  for (const [name, value] of Object.entries(raw)) {
+    if (value === 'direct' || value === 'deferred') {
+      exposure[name] = value;
+      continue;
+    }
+    invalid.push(name);
+  }
+  return { exposure, invalid };
 }

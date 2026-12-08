@@ -2,6 +2,7 @@ import { Module } from '@harnesys/brix';
 import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
+import { ApprovalApplyRegistry } from './approval-apply.registry.ts';
 import { ApprovalAuthorityService } from './approval-authority.service.ts';
 import { ApprovalRequestService } from './approval-request.service.ts';
 import { ApprovalTargetResolver } from './approval-target.resolver.ts';
@@ -29,9 +30,16 @@ const services = [ApprovalTargetResolver, ApprovalRequestService, EligibleApprov
   imports: [ActorUseCaseModule],
   providers: [
     ...services,
+    ApprovalApplyRegistry,
     { provide: ApprovalAuthorityPort, useClass: ApprovalAuthorityService },
     ...useCases,
   ],
-  exports: [...services, ...useCases, ApprovalAuthorityPort, ApprovalEventsPort],
+  exports: [
+    ...services,
+    ...useCases,
+    ApprovalApplyRegistry,
+    ApprovalAuthorityPort,
+    ApprovalEventsPort,
+  ],
 })
 export class ApprovalUseCaseModule {}

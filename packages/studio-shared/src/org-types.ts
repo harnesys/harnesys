@@ -125,7 +125,13 @@ export interface OrgEventRecord {
 }
 
 export type ApprovalOption = 'approve' | 'approve_once' | 'deny' | 'block_path' | 'close';
-export type ApprovalKind = 'tool' | 'spend' | 'memory' | 'question' | 'file_access';
+export type ApprovalKind =
+  | 'tool'
+  | 'spend'
+  | 'memory'
+  | 'question'
+  | 'file_access'
+  | 'agent_change';
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'cancelled' | 'superseded';
 export type ApprovalSurface = 'web' | 'telegram' | 'push' | 'system';
 

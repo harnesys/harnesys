@@ -61,7 +61,7 @@ Notes:
 
 - Skills install into the **organization** skill directory and enter the org registry
   after a reload. That does not grant them: an agent still needs the name in its
-  `skills` allowlist (`agents_update` or the agent editor).
+  `skills` allowlist (`agent_change_set` or the agent editor).
 - On a top-level run at autonomy below 3 the install goes through an approval prompt —
   the user confirms it. A sandboxed delegate gets no prompt: it needs `fs.write` and
   `network` granted upfront or the call settles with `delegated_ask`. Do not retry

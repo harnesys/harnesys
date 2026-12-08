@@ -1,0 +1,162 @@
+import { describe, expect, test } from 'bun:test';
+import type { AgentCapabilitySnapshot } from './agent-change-gate.ts';
+import { capabilityDeltaOf, isExpansion } from './agent-change-gate.ts';
+
+function snapshot(overrides: Partial<AgentCapabilitySnapshot>): AgentCapabilitySnapshot {
+  return {
+    tools: [],
+    permissions: {},
+    skills: [],
+    budget: null,
+    sourceIds: [],
+    sourceLevels: {},
+    secretNames: [],
+    mcpServers: [],
+    enabledPlugins: {},
+    modeId: null,
+    mode: null,
+    exposureDefault: 'direct',
+    grants: [],
+    deadRefs: [],
+    unverifiedTools: [],
+    ...overrides,
+  };
+}
+
+describe('capabilityDeltaOf', () => {
+  test('reports tool additions, removals and deferred-to-direct moves', () => {
+    const before = snapshot({
+      tools: [
+        { name: 'a', exposure: 'direct' },
+        { name: 'b', exposure: 'deferred' },
+        { name: 'gone', exposure: 'direct' },
+      ],
+    });
+    const after = snapshot({
+      tools: [
+        { name: 'a', exposure: 'deferred' },
+        { name: 'b', exposure: 'direct' },
+        { name: 'c', exposure: 'direct' },
+      ],
+    });
+    expect(capabilityDeltaOf(before, after)).toEqual({
+      added: ['c'],
+      removed: ['gone'],
+      directAdded: ['b', 'c'],
+      permissionsEscalated: [],
+      skillsAdded: [],
+      budgetExpanded: [],
+      sourcesAdded: [],
+      sourceLevelsUpgraded: [],
+      secretsAdded: [],
+      pluginsEnabled: [],
+      mcpServersAdded: [],
+      modeChanged: false,
+    });
+  });
+
+  test('escalates permissions when severity drops, including default fallbacks', () => {
+    const before = snapshot({ permissions: { process: 'ask', 'fs.write': 'deny' } });
+    const after = snapshot({ permissions: { process: 'allow' } });
+    expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual(['fs.write', 'process']);
+  });
+
+  test('reports added skills and sources only', () => {
+    const before = snapshot({ skills: ['one'], sourceIds: ['s1'] });
+    const after = snapshot({ skills: ['one', 'two'], sourceIds: ['s1', 's2'] });
+    const delta = capabilityDeltaOf(before, after);
+    expect(delta.skillsAdded).toEqual(['two']);
+    expect(delta.sourcesAdded).toEqual(['s2']);
+  });
+
+  test('reports source level upgrades, secrets, plugins and mcp servers', () => {
+    const before = snapshot({
+      sourceLevels: {
+        'src-up': 'read',
+        'src-same': 'edit',
+        'src-down': 'edit',
+        'src-drop': 'read',
+      },
+      secretNames: ['kept'],
+      enabledPlugins: { kept: true, enabled: false },
+      mcpServers: ['github'],
+    });
+    const after = snapshot({
+      sourceLevels: { 'src-up': 'edit', 'src-same': 'edit', 'src-down': 'read' },
+      secretNames: ['kept', 'fresh'],
+      enabledPlugins: { kept: true, enabled: true },
+      mcpServers: ['github', 'linear'],
+    });
+    const delta = capabilityDeltaOf(before, after);
+    expect(delta.sourceLevelsUpgraded).toEqual(['src-drop', 'src-up']);
+    expect(delta.secretsAdded).toEqual(['fresh']);
+    expect(delta.pluginsEnabled).toEqual(['enabled']);
+    expect(delta.mcpServersAdded).toEqual(['linear']);
+  });
+
+  test('reports a mode binding as a mode change', () => {
+    const before = snapshot({ modeId: null });
+    const after = snapshot({ modeId: 'review' });
+    expect(capabilityDeltaOf(before, after).modeChanged).toBe(true);
+  });
+
+  test('budget expansion covers limit increases, removals, policy and extension', () => {
+    const before = snapshot({
+      budget: { maxSteps: 10, maxTokens: 100, policy: 'ask', extendDefaultPct: 0 },
+    });
+    const after = snapshot({
+      budget: { maxSteps: 20, policy: 'error', extendDefaultPct: 5 },
+    });
+    expect(capabilityDeltaOf(before, after).budgetExpanded).toEqual([
+      'maxSteps',
+      'maxTokens',
+      'policy',
+      'extendDefaultPct',
+    ]);
+  });
+
+  test('budget narrowing is not expansion', () => {
+    const before = snapshot({
+      budget: { maxSteps: 20, policy: 'error', extendDefaultPct: 5 },
+    });
+    const after = snapshot({ budget: { maxSteps: 10, policy: 'ask', extendDefaultPct: 0 } });
+    expect(capabilityDeltaOf(before, after).budgetExpanded).toEqual([]);
+    expect(isExpansion(capabilityDeltaOf(before, after))).toBe(false);
+  });
+});
+
+describe('isExpansion', () => {
+  test('false for an empty delta', () => {
+    expect(isExpansion(capabilityDeltaOf(snapshot({}), snapshot({})))).toBe(false);
+  });
+
+  test('true when any capability is added or escalated', () => {
+    const delta = capabilityDeltaOf(
+      snapshot({ permissions: { process: 'ask' } }),
+      snapshot({ permissions: { process: 'allow' } }),
+    );
+    expect(delta.permissionsEscalated).toEqual(['process']);
+    expect(isExpansion(delta)).toBe(true);
+  });
+
+  test('true for source level upgrades, secrets, plugins and mcp servers', () => {
+    const cases: Array<[AgentCapabilitySnapshot, AgentCapabilitySnapshot]> = [
+      [snapshot({ sourceLevels: { s1: 'read' } }), snapshot({ sourceLevels: { s1: 'edit' } })],
+      [snapshot({ secretNames: [] }), snapshot({ secretNames: ['api'] })],
+      [
+        snapshot({ enabledPlugins: { sample: false } }),
+        snapshot({ enabledPlugins: { sample: true } }),
+      ],
+      [snapshot({ mcpServers: [] }), snapshot({ mcpServers: ['github'] })],
+    ];
+    for (const [before, after] of cases) {
+      expect(isExpansion(capabilityDeltaOf(before, after))).toBe(true);
+    }
+  });
+
+  test('false when only a mode id changes without capability movement', () => {
+    const delta = capabilityDeltaOf(snapshot({ modeId: null }), snapshot({ modeId: 'review' }));
+    expect(delta.modeChanged).toBe(true);
+    expect(isExpansion(delta)).toBe(false);
+  });
+});

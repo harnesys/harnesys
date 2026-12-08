@@ -10,7 +10,10 @@ export interface RunToolEntry {
 export type RunRegistry = Map<string, RunToolEntry>;
 export function projectToolRegistry(registry: RunRegistry): Map<string, ToolDefinition> {
   return new Map(
-    [...registry].map(([name, entry]) => [name, { ...entry.def, exposure: entry.exposure }]),
+    [...registry].map(([name, entry]) => [
+      name,
+      { ...entry.def, exposure: entry.exposure, source: entry.source },
+    ]),
   );
 }
 export type ExplainKind = 'tool' | 'pack' | 'skill' | 'mcp' | 'hook' | 'subagent' | 'note' | 'path';
@@ -73,6 +76,24 @@ export function overrideOf(assignment: PackAssignment | null | undefined): PackO
 }
 export function packNameOf(source: CapabilitySource): string | undefined {
   return source.startsWith(PACK_PREFIX) ? source.slice(PACK_PREFIX.length) : undefined;
+}
+export function isOverrideDisabledReason(reason: string): boolean {
+  return (
+    reason.includes('disabledTools override') ||
+    (reason.startsWith('mode:') && reason.includes('disabledTools'))
+  );
+}
+export function toolExplainOf(
+  entries: readonly ExplainEntry[],
+  item: string,
+): ExplainEntry | undefined {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (entry !== undefined && entry.kind === 'tool' && entry.item === item) {
+      return entry;
+    }
+  }
+  return undefined;
 }
 export const INTERACTIVE_HIDDEN_REASON =
   'interactive tool: this run has no user to answer; the parent must provide the input or do it itself';

@@ -7,12 +7,23 @@ export interface PostgresMigration {
   readonly run?: (database: Kysely<Record<string, unknown>>) => Promise<void>;
 }
 
+function assertUniqueMigrationVersions(migrations: readonly PostgresMigration[]): void {
+  const versions = new Set<string>();
+  for (const migration of migrations) {
+    if (versions.has(migration.version)) {
+      throw new Error(`duplicate postgres migration version: ${migration.version}`);
+    }
+    versions.add(migration.version);
+  }
+}
+
 export async function runPostgresMigrations<DB>(
   database: Kysely<DB>,
   ledgerTable: string,
   lockName: string,
   migrations: readonly PostgresMigration[],
 ): Promise<void> {
+  assertUniqueMigrationVersions(migrations);
   await database.transaction().execute(async (transaction) => {
     await sql`SELECT pg_advisory_xact_lock(hashtext(${lockName}))`.execute(transaction);
     await sql`

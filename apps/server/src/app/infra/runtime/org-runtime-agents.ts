@@ -1,18 +1,28 @@
+import { DEFAULT_MODE_ID, modeFromPreset } from '@harnesys/studio-shared';
 import type { AgentDefinition, AgentRosterEntry, AgentsResolve } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { ShellRulePatterns } from '../../domain/permissions/permission-rule-store.port.ts';
-import { toAgentDefinition } from './agent-definition.mapper.ts';
+import {
+  type AgentModeConfig,
+  modesFromConfig,
+  toAgentDefinition,
+} from './agent-definition.mapper.ts';
 import type { ModelCatalog } from './model-catalog.ts';
 import type { OrgPluginView } from './org-plugin-view.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { applyShellRulePatterns } from './org-runtime-permission-rules.ts';
+import { applyModeToDefinition, modeOf } from './prepare-org-target.presets.ts';
 
 export interface AgentsSnapshot extends AgentsResolve {
   list: (parent?: AgentDefinition) => AgentRosterEntry[];
+  modeIds: (id: string) => string[];
   refresh: () => Promise<AgentsSnapshot>;
 }
 
-export type AgentsResolveDeps = Pick<OrgRuntimeDeps, 'orgId' | 'agents' | 'permissionRules'> & {
+export type AgentsResolveDeps = Pick<
+  OrgRuntimeDeps,
+  'orgId' | 'agents' | 'modes' | 'permissionRules'
+> & {
   catalog: Pick<ModelCatalog, 'refresh'>;
 };
 
@@ -20,8 +30,15 @@ export interface AgentsResolvePlugin {
   view: Pick<OrgPluginView, 'resolvePluginAgent' | 'roster'>;
 }
 
+interface ResolveContext {
+  byId: Map<string, AgentRecord>;
+  patterns: Map<string, ShellRulePatterns>;
+  modes: ReadonlyMap<string, AgentModeConfig>;
+}
+
 export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: AgentsResolvePlugin) {
   let agents = await deps.agents.list(deps.orgId);
+  let presetModes = await loadPresetModes(deps);
   let agentsById = new Map(agents.map((agent) => [agent.id, agent] as const));
   let loadSeq = 0;
   let refreshTail: Promise<void> = Promise.resolve();
@@ -33,25 +50,27 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
       parentId: agent.parentId,
     }));
   const resolveAgent = (
-    byId: Map<string, AgentRecord>,
-    patterns: Map<string, ShellRulePatterns>,
+    ctx: ResolveContext,
     id: string,
     parent?: AgentDefinition,
+    modeId?: string,
   ) => {
-    const agent = byId.get(id);
+    const agent = ctx.byId.get(id);
     if (agent) {
-      return withDurableShellRules(patterns, definitionOf(agent));
+      return withDurableShellRules(ctx.patterns, definitionOf(agent, ctx.modes, modeId));
     }
     return plugin.view.resolvePluginAgent(id, parent);
   };
   const refreshOnce = async (): Promise<void> => {
     const seq = ++loadSeq;
     const rows = await deps.agents.list(deps.orgId);
+    const modes = await loadPresetModes(deps);
     if (seq !== loadSeq) {
       return;
     }
     agents = rows;
     agentsById = new Map(rows.map((agent) => [agent.id, agent] as const));
+    presetModes = modes;
     await deps.catalog.refresh();
     shellPatterns.clear();
     if (deps.permissionRules === undefined) {
@@ -65,14 +84,17 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
     const rows = [...agents];
     const byId = new Map(agentsById);
     const patterns = new Map(shellPatterns);
+    const modes = new Map(presetModes);
     const roster = rows.map((agent) => ({
       id: agent.id,
       name: agent.name,
       parentId: agent.parentId,
     }));
+    const ctx: ResolveContext = { byId, patterns, modes };
     return {
-      resolve: (id, parent) => resolveAgent(byId, patterns, id, parent),
+      resolve: (id, parent, modeId) => resolveAgent(ctx, id, parent, modeId),
       list: (parent) => [...roster, ...plugin.view.roster(parent)],
+      modeIds: (id) => modeIdsOf(byId, modes, id),
       refresh: () => refresh(),
     };
   }
@@ -91,14 +113,51 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
     refresh,
     // Per-run contract: run tools keep the target snapshot; spawn target resolution refreshes this roster.
     snapshot,
-    resolve: (id: string, parent?: AgentDefinition) =>
-      resolveAgent(agentsById, shellPatterns, id, parent),
+    resolve: (id: string, parent?: AgentDefinition, modeId?: string) =>
+      resolveAgent(
+        { byId: agentsById, patterns: shellPatterns, modes: presetModes },
+        id,
+        parent,
+        modeId,
+      ),
     list: (parent?: AgentDefinition) => [...hostRoster(), ...plugin.view.roster(parent)],
+    modeIds: (id: string) => modeIdsOf(agentsById, presetModes, id),
   };
 }
 
-function definitionOf(agent: AgentRecord): AgentDefinition {
-  return toAgentDefinition(agent);
+async function loadPresetModes(
+  deps: Pick<AgentsResolveDeps, 'orgId' | 'modes'>,
+): Promise<Map<string, AgentModeConfig>> {
+  const presets = await deps.modes.list(deps.orgId);
+  return new Map(presets.map((preset) => [preset.id, modeFromPreset(preset)]));
+}
+
+function definitionOf(
+  agent: AgentRecord,
+  modes: ReadonlyMap<string, AgentModeConfig>,
+  modeId?: string,
+): AgentDefinition {
+  const agentDef = toAgentDefinition(agent);
+  const resolved = modeOf(agent, modeId ?? agent.defaultModeId ?? undefined, modes);
+  return resolved === undefined ? agentDef : applyModeToDefinition(agent, agentDef, resolved);
+}
+
+function modeIdsOf(
+  byId: Map<string, AgentRecord>,
+  modes: ReadonlyMap<string, AgentModeConfig>,
+  id: string,
+): string[] {
+  const agent = byId.get(id);
+  if (agent === undefined) {
+    return [];
+  }
+  return [
+    ...new Set([
+      ...modesFromConfig(agent.config).map((mode) => mode.id),
+      ...modes.keys(),
+      DEFAULT_MODE_ID,
+    ]),
+  ];
 }
 
 function withDurableShellRules(

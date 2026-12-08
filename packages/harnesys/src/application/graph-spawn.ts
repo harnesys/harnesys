@@ -49,6 +49,7 @@ import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
 export interface SpawnCall {
   agentId: string;
   spawnId?: string;
+  modeId?: string;
   input: unknown;
   budget?: AgentBudget;
   permissions?: PermissionMap;
@@ -375,6 +376,9 @@ function parseCalls(raw: unknown): SpawnCall[] {
     if (typeof rec.agentId !== 'string' || !rec.agentId) {
       throw codedRunError('spawn_calls_shape', `calls[${idx}].agentId must be string`);
     }
+    if (rec.modeId !== undefined && (typeof rec.modeId !== 'string' || !rec.modeId)) {
+      throw codedRunError('spawn_calls_shape', `calls[${idx}].modeId must be string`);
+    }
     const parsed = parseSpawnBudget(rec.budget);
     if (parsed.error !== undefined) {
       throw codedRunError('spawn_budget_invalid', `calls[${idx}].${parsed.error}`);
@@ -396,6 +400,7 @@ function parseCalls(raw: unknown): SpawnCall[] {
     return {
       agentId: rec.agentId,
       ...(typeof rec.spawnId === 'string' && rec.spawnId ? { spawnId: rec.spawnId } : {}),
+      ...(typeof rec.modeId === 'string' && rec.modeId ? { modeId: rec.modeId } : {}),
       input: rec.input,
       ...(parsed.budget !== undefined ? { budget: parsed.budget } : {}),
       ...(parsedPermissions.permissions !== undefined
@@ -422,12 +427,12 @@ function resolveTargets(
   const targets: SpawnTarget[] = [];
   const denied: SpawnDeniedItem[] = [];
   const roster: AgentRosterEntry[] = agents.list?.(parent) ?? [];
-  const deny = (agentId: string, message: string): void => {
+  const deny = (agentId: string, message: string, code: string = 'spawn_target_missing'): void => {
     denied.push({
       agentId,
       spawnId: crypto.randomUUID(),
       output: null,
-      error: { code: 'spawn_target_missing', message },
+      error: { code, message },
     });
   };
   for (const call of calls) {
@@ -452,6 +457,25 @@ function resolveTargets(
       const available = roster.length > 0 ? formatAgentTargets(roster) : '(none)';
       deny(call.agentId, `unknown spawn target "${call.agentId}". Available agents: ${available}`);
       continue;
+    }
+    if (call.modeId !== undefined) {
+      if (agents.modeIds === undefined) {
+        deny(
+          call.agentId,
+          `mode "${call.modeId}" cannot be applied: this host does not expose agent modes for spawn (spawn_mode_missing)`,
+          'spawn_mode_missing',
+        );
+        continue;
+      }
+      if (!agents.modeIds(def.id).includes(call.modeId)) {
+        deny(
+          call.agentId,
+          `unknown mode "${call.modeId}" for spawn target "${def.id}" (spawn_mode_missing)`,
+          'spawn_mode_missing',
+        );
+        continue;
+      }
+      def = agents.resolve(def.id, parent, call.modeId) ?? def;
     }
     const persistedId = call.spawnId ?? crypto.randomUUID();
     const spawnId = attempted.has(persistedId) ? crypto.randomUUID() : persistedId;
@@ -807,12 +831,11 @@ async function runOneChild(input: {
     parent: parent.permissions,
   });
   const childCaps: string[] = [];
-  const childSet: CapabilitySet = resolveCapabilitySet(
-    childDef,
+  const childUniverse: CapabilityUniverse =
     parent.universe !== undefined
-      ? sandboxUniverse(parent.universe, childPerms)
-      : inheritedCapabilityUniverse(parent, childDef, { sandbox: true, permissions: childPerms }),
-  );
+      ? { ...sandboxUniverse(parent.universe, childPerms), mode: childDef.mode }
+      : inheritedCapabilityUniverse(parent, childDef, { sandbox: true, permissions: childPerms });
+  const childSet: CapabilitySet = resolveCapabilitySet(childDef, childUniverse);
   if (childSet.fatal.length > 0) {
     parent.logger?.warn(
       `[capabilities] spawn ${target.call.agentId}: ${childSet.fatal.join('; ')}`,

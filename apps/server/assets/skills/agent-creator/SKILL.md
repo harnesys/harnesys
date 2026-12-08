@@ -1,7 +1,7 @@
 ---
 name: agent-creator
-description: Create and delegate to agents correctly - agents_create, agents_create_subagent, agents_spawn, agents_handoff; tools allowlist, budget, permissions, graphs, and why delegate calls fail
-when_to_use: "Before calling agents_create or agents_create_subagent, and before any non-trivial agents_spawn: choosing create vs spawn vs handoff, writing tools/budget/permissions, custom graphs, diagnosing denied or failed children"
+description: Create and delegate to agents correctly - agents_create, agents_create_subagent, agents_spawn, agents_handoff, agents_get/agent_change_set/agent_change_revert; tools allowlist, budget, permissions, graphs, and why delegate calls fail
+when_to_use: "Before calling agents_create or agents_create_subagent, before any non-trivial agents_spawn, and before changing your own capabilities: choosing create vs spawn vs handoff, writing tools/budget/permissions, custom graphs, diagnosing denied or failed children"
 ---
 
 # Agent Creator
@@ -25,7 +25,7 @@ Hard rules:
 - `agents_create` and `agents_create_subagent` require `tools`: exact tool names from `tools_catalog`, normally 2-5 (see §3); the host resolves every listed name to what grants it.
 - Delegates (children) can never get delegation tools: `tool "X" is forbidden for subagents (nesting ban)`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
 - `agents_handoff` only accepts top-level agents; handing off to a delegate is rejected.
-- `agents_update` is org-wide by default — any agent, top-level or delegate; only the owner's `ownDelegatesOnly` setting narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model (rewrites the graph default node), budget, budgetUsdDaily, status, parentId, executionProfileId, defaultModeId, skills, mcpServers, sharedSourceIds, sourceLevels, secretNames, enabledPlugins, hooks, config, permissions, tools (graph is owner-only); budget replaces the stored value, omitted fields drop out. A permissions change always asks the user for approval; pass rights via `permissions`, not via `config`.
+- `agents_update` is org-wide by default — any agent, top-level or delegate; only the owner's `ownDelegatesOnly` setting narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions (graph and *Json escapes stay owner-only); a permissions change always asks the user for approval; pass rights via `permissions`, not via `config`. Capability fields — tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames — are rejected here and must go through `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. `agent_change_set` requires self-administration to be enabled in the target agent settings.
 
 ## 2. Anatomy of a created agent
 
@@ -57,7 +57,7 @@ How the allowlist behaves:
 
 - `tools: []` is a valid empty allowlist: no project or host tools, while core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes.
 - `disallowedTools`, mode lists, permission denies, and the sandbox are applied before the allowlist; an allowlisted name still cannot beat them.
-- Once `tools` is set, a later upgrade cannot add a tool to that agent. Add the name explicitly with `agents_update` (own delegates only).
+- Once `tools` is set, a later upgrade cannot add a tool through `agents_update`; add the name explicitly with `agent_change_set` (self-administration enabled) or the project UI.
 
 Gotchas that bite most often:
 
@@ -70,11 +70,11 @@ Gotchas that bite most often:
 1. Before creating, call `tools_catalog` — the default result is compact: `{ tools: [names] }`. Pass `detail: true` for `{ name, description, sideEffect?, operations? }` rows, and `query` to keep tools whose name or description contains a substring.
 2. Build `tools` from that catalog. Read-only analyst: `tools: ["read_file", "list_dir", "grep", "glob"]`. A tool the role should never call: leave it out — the allowlist is exact, nothing else narrows it.
 3. After a child settles, `agents_status` returns `toolUse: { total, used[], unused[] }` — the child's real tool footprint. If `unused` dominates (roughly more than half of `total`), recreate the agent with those tools trimmed; unused tools are paid tokens on every step and wrong-call bait.
-4. `agents_update` replaces `tools` under the same exact-name rules: the allowlist cannot be cleared, unknown names fail with the nearest matches, and the target gains what each accepted name needs. `[]` is an explicit empty allowlist, not a return to full tool access.
+4. `agent_change_set` replaces `tools` under the same exact-name rules: the allowlist cannot be cleared, unknown names fail with the nearest matches, and the target gains what each accepted name needs. `[]` is an explicit empty allowlist, not a return to full tool access. It requires self-administration enabled in the target agent settings; `agents_update` rejects `tools` with a pointer.
 
 ## 4. Budget
 
-Fields: `maxSteps` (node executions; the start node counts and the last allowed step is reserved as the toolless closing call — below 3 a child never gets a tool turn, 3 buys exactly one), `maxTokens`, `deadlineMs`, `policy` (`ask` | `error`), plus tuning: `warnAtSteps` (default 3), `closeOnExhaustion`, `extendDefaultPct` (default 25). `agents_update` accepts this same budget shape, tuning fields included. Listings and create echoes return `model` derived from the graph default node as `{ provider, model, effort? }`, and `agents_update` accepts the same object — copying a `model` or `budget` value from `agents_list` straight into an update patch is valid.
+Fields: `maxSteps` (node executions; the start node counts and the last allowed step is reserved as the toolless closing call — below 3 a child never gets a tool turn, 3 buys exactly one), `maxTokens`, `deadlineMs`, `policy` (`ask` | `error`), plus tuning: `warnAtSteps` (default 3), `closeOnExhaustion`, `extendDefaultPct` (default 25). `agent_change_set` accepts this same budget shape, tuning fields included. Listings and create echoes return `model` derived from the graph default node as `{ provider, model, effort? }`, and `agents_update` accepts the same model object — copying a `model` value from `agents_list` straight into an update patch is valid; copy a `budget` only into `agent_change_set`.
 
 - Any cycle in the graph requires `maxSteps` or `deadlineMs` (`graph has cycle but no budget.maxSteps/deadlineMs`). The default ReAct loop is cyclic.
 - `policy: "ask"` means: when the budget runs out, the run pauses and asks the user to extend. Correct for top-level agents. A delegate has no user, so `ask` is unreachable for it; `agents_create_subagent` forces `policy: "error"` on an omitted or `ask` budget.
@@ -255,3 +255,10 @@ Reference examples live in `apps/server/assets/presets/agents/<name>/{config.jso
 Blocking applies where the event gates: `PreToolUse`, `PermissionRequest` and `PreModelCall` can be blocked; input rewrite on `PreToolUse`, output rewrite on `PostToolUse` / `PostToolUseFailure`; context injection on `SessionStart`, `UserPromptSubmit`, `SubagentStart`; run stop on `Stop` and `SubagentStop`. A `PermissionRequest` hook that blocks denies the call without asking the user (runtime.md 'Why a tool call "was denied"' cause 4).
 
 **Waking other agents.** An `agent` handler (`{ type: 'agent', agentId, prompt }`) on the hooked event (e.g. `PostToolUse`, `Stop`, `PostToolUseFailure`) makes the host delegate a run to that agent with the event payload folded into the prompt (`$ARGUMENTS`). The woken agent runs as a one-shot delegate: no interactive user, budget-capped, permissions intersected with the parent's. Use it for verification gates, side-processing and alert pipelines. Handler gating: `command`→`process`, `http`→`network`, `mcp_tool`→`mcp`, `agent`→`agents`; an `ask`/`deny` gate drops the hook silently.
+
+## 12. Self-administration (`agents_get`, `agent_change_set`, `agent_change_revert`)
+
+- `agents_get` with no id returns your own exact capability view: tool grants with exposure/gate/source/state, effective mode, permissions, skills, budget, and verification issues. Use it before changing anything.
+- `agent_change_set { agentId, changes, reason }` is the only path for tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels, and secret names. It requires self-administration enabled in the target agent settings. Self-narrowing applies immediately; any expansion creates one owner approval and applies only from the next run. Cross-agent changes always require approval.
+- `agent_change_revert { changeId }` restores the exact before-state of an applied change without a new approval. It refuses when the agent changed since; deletes are not revertible.
+- `agents_update` no longer changes capability fields; it rejects them with a pointer here. Owner UI settings remain the break-glass path.

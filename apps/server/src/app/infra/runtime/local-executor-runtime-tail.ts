@@ -1,5 +1,8 @@
-import type { McpServerInfo, SessionEvent } from 'harnesys';
-import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import type { McpServerInfo, SessionEvent, TruncateThreadResult } from 'harnesys';
+import {
+  LocalExecutorPort,
+  type QueuedThreadMessage,
+} from '../../domain/thread/local-executor.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
   listMcpServersOf,
@@ -44,4 +47,34 @@ export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
 
   override invalidateRuntime = (orgId: string): Promise<void> =>
     releaseRuntime(this.runtimes, orgId);
+
+  override listThreadQueue = (
+    orgId: string,
+    threadId: string,
+    limit?: number,
+  ): Promise<QueuedThreadMessage[]> =>
+    this.ensure(orgId).then((runtime) => runtime.listThreadQueue(threadId, limit));
+
+  override undoThreadCompact = (orgId: string, threadId: string): Promise<SessionEvent> =>
+    this.ensure(orgId).then((runtime) => runtime.undoThreadCompact(threadId));
+
+  override truncateThreadFrom = (
+    orgId: string,
+    threadId: string,
+    threadSeq: number,
+  ): Promise<TruncateThreadResult> =>
+    this.ensure(orgId).then((runtime) => runtime.truncateThread(threadId, threadSeq));
+
+  override removeThreadEvent = (
+    orgId: string,
+    threadId: string,
+    threadSeq: number,
+  ): Promise<SessionEvent> =>
+    this.ensure(orgId).then((runtime) => runtime.removeThreadEvent(threadId, threadSeq));
+
+  override tickWaitTimers = async (orgId: string): Promise<number> =>
+    (await this.ensure(orgId)).tickWaitTimers();
+
+  override wakeRuns = async (orgId: string, wakeKey: string, agentId?: string): Promise<number> =>
+    (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);
 }

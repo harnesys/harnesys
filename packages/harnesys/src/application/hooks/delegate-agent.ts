@@ -128,7 +128,7 @@ function childRegistry(
 ): ChildRegistry {
   const universe =
     parent.universe !== undefined
-      ? sandboxUniverse(parent.universe, permissions)
+      ? { ...sandboxUniverse(parent.universe, permissions), mode: childDef.mode }
       : inheritedCapabilityUniverse(parent, childDef, {
           sandbox: true,
           permissions,

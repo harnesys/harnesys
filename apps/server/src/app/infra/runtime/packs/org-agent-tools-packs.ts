@@ -1,5 +1,6 @@
 import type { PackAssignment } from 'harnesys';
 import { indexPackInventory, isOn, packsForTools } from 'harnesys';
+import { ToolPackResolverPort } from '../../../domain/agent/tool-pack-resolver.port.ts';
 import type { PackInventoryDeps } from './pack-inventory.ts';
 import { packInventoryOf } from './pack-inventory.ts';
 
@@ -38,4 +39,17 @@ export async function resolveToolsPacks(
     packs[pack] = true;
   }
   return packs;
+}
+
+export class ToolPackResolverAdapter extends ToolPackResolverPort {
+  constructor(private readonly deps: PackInventoryDeps) {
+    super();
+  }
+
+  override async resolve(
+    tools: readonly string[],
+    declarations: Record<string, PackAssignment>,
+  ): Promise<Record<string, PackAssignment>> {
+    return await resolveToolsPacks(tools, this.deps, declarations);
+  }
 }

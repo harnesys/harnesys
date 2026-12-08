@@ -242,6 +242,34 @@ CREATE INDEX IF NOT EXISTS agents_owner_actor_idx
   ON agents(org_id, owner_actor_id);
 `;
 
+export const CREATE_AGENT_CHANGES_SQL = `
+CREATE TABLE IF NOT EXISTS agent_changes (
+  org_id TEXT NOT NULL,
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  actor_kind TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  run_id TEXT,
+  thread_id TEXT,
+  operation TEXT NOT NULL,
+  status TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  diff_json TEXT NOT NULL,
+  capability_delta_json TEXT NOT NULL,
+  approval_id TEXT,
+  expires_at TEXT,
+  requested_at TEXT NOT NULL,
+  applied_at TEXT,
+  reverted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_changes_agent_idx
+  ON agent_changes(org_id, agent_id, requested_at);
+CREATE INDEX IF NOT EXISTS agent_changes_status_expiry_idx
+  ON agent_changes(org_id, status, expires_at);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_changes_approval_unique
+  ON agent_changes(approval_id) WHERE approval_id IS NOT NULL;
+`;
+
 export const CREATE_DEPARTMENTS_SQL = `
 CREATE TABLE IF NOT EXISTS departments (
   id TEXT PRIMARY KEY,

@@ -67,6 +67,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     toolOutput: draft.toolOutput ?? null,
     budget: draft.budget ?? null,
     budgetUsdDaily: draft.budgetUsdDaily ?? null,
+    selfAdministrationEnabled: draft.selfAdministrationEnabled ?? false,
     memoryPolicy: draft.memoryPolicy ?? null,
     compaction: draft.compaction === undefined ? defaultAgentCompaction() : draft.compaction,
     skills: [],

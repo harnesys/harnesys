@@ -103,11 +103,12 @@ export function prepareHandoff(
     throw codedRunError('start_count', `handoff target "${agentId}" missing start`);
   }
   const universe =
-    parent.universe ??
-    inheritedCapabilityUniverse(parent, def, {
-      hostTools: 'all',
-      ...(parent.permissions !== undefined ? { permissions: parent.permissions } : {}),
-    });
+    parent.universe !== undefined
+      ? { ...parent.universe, mode: def.mode }
+      : inheritedCapabilityUniverse(parent, def, {
+          hostTools: 'all',
+          ...(parent.permissions !== undefined ? { permissions: parent.permissions } : {}),
+        });
   const capabilitySet = resolveCapabilitySet(def, universe);
   if (capabilitySet.fatal.length > 0) {
     parent.logger?.warn(`[capabilities] handoff ${agentId}: ${capabilitySet.fatal.join('; ')}`);
