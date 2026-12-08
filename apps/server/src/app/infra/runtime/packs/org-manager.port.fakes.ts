@@ -215,9 +215,15 @@ export class FakeOrgSettings extends OrgSettingsPort {
     return OrgSettingsSchema.parse({ timezone: this.timezone });
   }
 
-  set(_orgId: string, patch: Partial<OrgSettings>): OrgSettings {
-    return OrgSettingsSchema.parse(patch);
+  load(): Promise<OrgSettings> {
+    return Promise.resolve(this.get());
   }
+
+  set(_orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
+    return Promise.resolve(OrgSettingsSchema.parse(patch));
+  }
+
+  evict(): void {}
 }
 
 export function managerPort(parts?: {

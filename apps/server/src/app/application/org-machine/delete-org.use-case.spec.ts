@@ -144,6 +144,7 @@ describe('DeleteOrgUseCase', () => {
       orgDb,
       identity.memberships as never,
       identity.sessions as never,
+      { evict: () => undefined } as never,
       new RecordingLogger(),
     );
     const opened = openOrgSqlite(layout, ORG_ID);
@@ -171,6 +172,7 @@ describe('DeleteOrgUseCase', () => {
       } as never,
       identity.memberships as never,
       identity.sessions as never,
+      { evict: () => undefined } as never,
       new RecordingLogger(),
     );
     await expect(
@@ -219,6 +221,7 @@ describe('DeleteOrgUseCase', () => {
       } as never,
       identity.memberships as never,
       identity.sessions as never,
+      { evict: () => undefined } as never,
       new RecordingLogger(),
     );
 
@@ -243,6 +246,7 @@ describe('DeleteOrgUseCase', () => {
       new FailingTeardown(),
       identity.memberships as never,
       identity.sessions as never,
+      { evict: () => undefined } as never,
       new RecordingLogger(),
     );
 

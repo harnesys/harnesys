@@ -123,6 +123,7 @@ import {
   migrateWorkspaceModeSandboxToThread,
 } from './org-sql-migrations.ts';
 import { CREATE_PERMISSION_RULES_SQL, migratePermissionRules } from './org-sql-permission-rules.ts';
+import { CREATE_ORG_SETTINGS_SQL } from './org-sql-settings.ts';
 import { ensureThreadsSchema } from './org-sql-thread-schema.ts';
 
 export {
@@ -302,6 +303,7 @@ export function ensureOrgSchema(
   exec(CREATE_EXECUTION_PROFILE_NODES_SQL);
   exec(CREATE_ORG_EXECUTION_SETTINGS_SQL);
   exec(CREATE_ORG_MEMORY_SETTINGS_SQL);
+  exec(CREATE_ORG_SETTINGS_SQL);
   if (all) {
     migrateOrgMemorySettingsModelColumns(exec, all);
     migrateOrgMemorySettingsTriageRubricColumn(exec, all);

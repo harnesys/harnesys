@@ -52,10 +52,18 @@ class MemoryOrgSettings extends OrgSettingsPort {
     return this.store.get(orgId) ?? OrgSettingsSchema.parse({});
   }
 
-  override set(orgId: string, patch: Partial<OrgSettings>): OrgSettings {
+  override load(orgId: string): Promise<OrgSettings> {
+    return Promise.resolve(this.get(orgId));
+  }
+
+  override set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
     const next = OrgSettingsSchema.parse({ ...this.get(orgId), ...patch });
     this.store.set(orgId, next);
-    return next;
+    return Promise.resolve(next);
+  }
+
+  override evict(orgId: string): void {
+    this.store.delete(orgId);
   }
 }
 
@@ -64,7 +72,7 @@ describe('ToolchainAdapter', () => {
     const home = fakeHome();
     const override = stubBinary(join(home, 'overrides'), 'my-ls');
     const settings = new MemoryOrgSettings();
-    settings.set('org-1', {
+    await settings.set('org-1', {
       toolchain: {
         mode: 'custom',
         shell: 'auto',
@@ -89,7 +97,7 @@ describe('ToolchainAdapter', () => {
     });
   });
 
-  test('settings patch changes resolve() only after invalidate', () => {
+  test('settings patch changes resolve() only after invalidate', async () => {
     const home = fakeHome();
     stubBinary(join(home, 'extra-bin'), 'stub-ls');
     const extraDir = join(home, 'extra-bin');
@@ -98,7 +106,7 @@ describe('ToolchainAdapter', () => {
     const orgId = 'org-1';
 
     const before = adapter.resolve(orgId).dirs;
-    settings.set(orgId, {
+    await settings.set(orgId, {
       toolchain: {
         mode: 'custom',
         shell: 'auto',
@@ -123,7 +131,7 @@ describe('ToolchainAdapter', () => {
     const shell = stubShell(join(home, 'shell'), 'printf %s /probed/bin:/usr/bin');
     const settings = new MemoryOrgSettings();
     const orgId = 'org-1';
-    settings.set(orgId, {
+    await settings.set(orgId, {
       toolchain: {
         mode: 'auto',
         shell,

@@ -21,7 +21,7 @@ export class RemoveRuntimeVersionUseCase {
   ) {}
 
   async execute(request: RemoveRuntimeVersionRequest): Promise<void> {
-    const settings = this.orgSettings.get(request.orgId).toolchain;
+    const settings = (await this.orgSettings.load(request.orgId)).toolchain;
     if (settings[TOOLCHAIN_RUNTIME_SETTING_KEY[request.language]] === request.runtimeId) {
       throw new ToolchainRuntimeInUseException(request.language, request.runtimeId);
     }

@@ -7,13 +7,14 @@ import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 export class PutBrowserSettingsUseCase {
   constructor(private readonly orgSettings: OrgSettingsPort) {}
 
-  execute(input: { orgId: string; defaultEngine: BrowserDefaultEngine }): {
+  async execute(input: {
+    orgId: string;
     defaultEngine: BrowserDefaultEngine;
-  } {
+  }): Promise<{ defaultEngine: BrowserDefaultEngine }> {
     if (input.defaultEngine !== 'auto' && engineSpecOf(input.defaultEngine) === undefined) {
       throw new HttpException(400, 'ENGINE_NOT_FOUND', `unknown engine ${input.defaultEngine}`);
     }
-    this.orgSettings.set(input.orgId, {
+    await this.orgSettings.set(input.orgId, {
       browser: { defaultEngine: input.defaultEngine },
     });
     return { defaultEngine: input.defaultEngine };

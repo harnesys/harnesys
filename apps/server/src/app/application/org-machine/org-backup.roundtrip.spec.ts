@@ -213,6 +213,7 @@ function importUseCase(): ImportOrgBackupUseCase {
       },
     } as never,
     { mode: () => storageMode } as never,
+    { load: async () => undefined } as never,
     { child: () => ({ warn: () => {} }) } as never,
   );
 }

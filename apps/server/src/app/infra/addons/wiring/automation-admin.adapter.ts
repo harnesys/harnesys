@@ -75,7 +75,7 @@ export class AutomationAdminAdapter extends AutomationAdminPort {
   }
 
   async orgContext(orgId: string): Promise<AutomationOrgContext> {
-    return { timezone: this.orgSettings.get(orgId).timezone };
+    return { timezone: (await this.orgSettings.load(orgId)).timezone };
   }
 
   async listKinds(orgId: string): Promise<AutomationTriggerKind[]> {

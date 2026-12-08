@@ -154,7 +154,7 @@ export class SendThreadRunUseCase {
       usage: this.usage,
       orgId: request.orgId,
       agent,
-      timezone: this.orgSettings.get(request.orgId).timezone,
+      timezone: (await this.orgSettings.load(request.orgId)).timezone,
     });
     const explicit = await workspaceIntentOf(
       {

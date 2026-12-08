@@ -82,7 +82,7 @@ export class BuildOrgExecutionSnapshotUseCase {
         updatedAt: model.updatedAt,
       })),
     );
-    const settings = this.orgSettings.get(orgId);
+    const settings = await this.orgSettings.load(orgId);
     const fileAccessRules = await this.fileRules.list(orgId);
     const contentHash = hashSnapshotContent({
       agents,

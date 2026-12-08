@@ -13,9 +13,17 @@ export class FakeOrgSettings extends OrgSettingsPort {
     return OrgSettingsSchema.parse({ timezone: this.timezone });
   }
 
-  set(orgId: string, patch: Partial<OrgSettings>): OrgSettings {
+  load(orgId: string): Promise<OrgSettings> {
+    return Promise.resolve(this.get(orgId));
+  }
+
+  set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
     const next = OrgSettingsSchema.parse({ ...this.get(orgId), ...patch });
     this.items.set(orgId, next);
-    return next;
+    return Promise.resolve(next);
+  }
+
+  evict(orgId: string): void {
+    this.items.delete(orgId);
   }
 }

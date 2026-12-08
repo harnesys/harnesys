@@ -1,6 +1,7 @@
 import type {
   AgentSnapshot,
   OrgExecutionSnapshot,
+  OrgSettings,
   ProviderSnapshot,
   SourceSnapshot,
 } from '@harnesys/contracts';
@@ -225,22 +226,25 @@ class SnapshotSourceLocation extends SourceLocationPort {
 }
 
 export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSettingsPort {
+  const settings: OrgSettings = {
+    defaultModelId: '',
+    skillsSourceAutoLoad: snapshot.runtime.skillsSourceAutoLoad,
+    timezone: snapshot.runtime.timezone,
+    browser: snapshot.runtime.browser,
+    webSearch: snapshot.runtime.webSearch,
+    toolchain: OrgSettingsSchema.parse({}).toolchain,
+    delivery: OrgSettingsSchema.parse({}).delivery,
+    vcs: OrgSettingsSchema.parse({}).vcs,
+    onboarding: OrgSettingsSchema.parse({}).onboarding,
+  };
   return {
-    get: () => ({
-      defaultModelId: '',
-      skillsSourceAutoLoad: snapshot.runtime.skillsSourceAutoLoad,
-      timezone: snapshot.runtime.timezone,
-      browser: snapshot.runtime.browser,
-      webSearch: snapshot.runtime.webSearch,
-      toolchain: OrgSettingsSchema.parse({}).toolchain,
-      delivery: OrgSettingsSchema.parse({}).delivery,
-      vcs: OrgSettingsSchema.parse({}).vcs,
-      onboarding: OrgSettingsSchema.parse({}).onboarding,
-    }),
+    get: () => settings,
+    load: () => Promise.resolve(settings),
     set: () => {
       throw new Error('org execution replica is read-only');
     },
-  } as OrgSettingsPort;
+    evict: () => undefined,
+  };
 }
 
 export function createSnapshotFileRules(snapshot: OrgExecutionSnapshot): FileAccessRulePort {

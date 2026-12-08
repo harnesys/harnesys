@@ -60,10 +60,18 @@ class MemoryOrgSettings extends OrgSettingsPort {
     return this.store.get(orgId) ?? OrgSettingsSchema.parse({});
   }
 
-  override set(orgId: string, patch: Partial<OrgSettings>): OrgSettings {
+  override load(orgId: string): Promise<OrgSettings> {
+    return Promise.resolve(this.get(orgId));
+  }
+
+  override async set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
     const next = OrgSettingsSchema.parse({ ...this.get(orgId), ...patch });
     this.store.set(orgId, next);
     return next;
+  }
+
+  override evict(orgId: string): void {
+    this.store.delete(orgId);
   }
 }
 
@@ -180,7 +188,7 @@ describe('toolchain settings roundtrip', () => {
     mkdirSync(stubDir, { recursive: true });
     writeFileSync(join(stubDir, 'typescript-language-server'), '#!/bin/sh\n', { mode: 0o755 });
 
-    setSettings.execute({
+    await setSettings.execute({
       orgId: 'org-1',
       patch: {
         toolchain: {

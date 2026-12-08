@@ -13,13 +13,13 @@ export interface GetOrgSettingsRequest {
 export class GetOrgSettingsUseCase {
   constructor(private readonly orgSettings: OrgSettingsPort) {}
 
-  execute(request: GetOrgSettingsRequest): OrgSettings {
+  execute(request: GetOrgSettingsRequest): Promise<OrgSettings> {
     if (
       request.principal !== undefined &&
       !authorize(request.principal, 'org.read', { orgId: request.orgId })
     ) {
       throw new ForbiddenException('org.read capability is required');
     }
-    return this.orgSettings.get(request.orgId);
+    return this.orgSettings.load(request.orgId);
   }
 }

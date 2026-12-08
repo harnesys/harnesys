@@ -11,9 +11,10 @@ export class UsageReportUseCase {
   ) {}
 
   async execute(request: UsageReportRequest): Promise<UsageReport> {
+    const settings = await this.orgSettings.load(request.orgId);
     return await this.port.report(request.orgId, {
       ...request,
-      timezone: request.timezone ?? this.orgSettings.get(request.orgId).timezone,
+      timezone: request.timezone ?? settings.timezone,
     });
   }
 }

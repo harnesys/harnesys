@@ -91,7 +91,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
       sources: await resolveRunSourceRefs(deps, prepared.scope.sourceIds),
-      autoLoad: deps.orgSettings.get(deps.orgId).skillsSourceAutoLoad,
+      autoLoad: (await deps.orgSettings.load(deps.orgId)).skillsSourceAutoLoad,
     });
     const universe: CapabilityUniverse = {
       registrations: ctx.packRegistrations,

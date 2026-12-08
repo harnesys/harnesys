@@ -209,7 +209,8 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'memory_reflects',
           'memory_promotions',
           'memory_traces',
-          'org_memory_settings'
+          'org_memory_settings',
+          'org_settings'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -273,6 +274,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'org_execution_replica',
       'org_memory_settings',
       'org_schema_migrations',
+      'org_settings',
       'org_ticket_keys',
       'pending_placements',
       'pending_run_events',

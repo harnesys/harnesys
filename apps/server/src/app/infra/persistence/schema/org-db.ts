@@ -115,6 +115,7 @@ import type {
   ThreadReadStatesTable,
   ThreadsTable,
 } from './org-db.runtime.ts';
+import type { OrgSettingsTable } from './org-db.settings.ts';
 import type {
   PermissionRulesTable,
   RepositoryWorktreesTable,
@@ -208,6 +209,7 @@ export type {
   OrgExecutionReplicaTable,
   OrgExecutionSettingsTable,
   OrgMemorySettingsTable,
+  OrgSettingsTable,
   OrgsTable,
   OrgTicketKeysTable,
   PendingPlacementsTable,
@@ -254,6 +256,7 @@ export interface OrgDB extends AddonTables {
   memory_promotions: MemoryPromotionsTable;
   memory_traces: MemoryTracesTable;
   org_memory_settings: OrgMemorySettingsTable;
+  org_settings: OrgSettingsTable;
   signals: SignalsTable;
   compaction_requests: CompactionRequestsTable;
   source_operation_grants: SourceOperationGrantsTable;

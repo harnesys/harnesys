@@ -97,6 +97,7 @@ export function buildBootstrapHarness(): BootstrapHarness {
   );
   const settings = {
     get: () => ({ defaultModelId: 'model-1' }),
+    load: async () => ({ defaultModelId: 'model-1' }),
   } as never;
   const providers = {
     findById: async () => ({ id: 'provider-1', name: 'provider-1', enabled: true }),

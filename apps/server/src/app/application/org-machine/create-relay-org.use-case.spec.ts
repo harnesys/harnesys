@@ -17,6 +17,7 @@ import { OrgDbAdapter } from '../../infra/persistence/org-db.adapter.ts';
 import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../../infra/persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../../infra/persistence/transaction/org-transaction.store.ts';
+import { OrgSettingsAdapter } from '../../infra/skills/org-settings.adapter.ts';
 import { CreateRelayOrgUseCase } from './create-relay-org.use-case.ts';
 import { DeleteOrgUseCase } from './delete-org.use-case.ts';
 
@@ -66,6 +67,12 @@ describe('CreateRelayOrgUseCase', () => {
       new RecordingLogger(),
     );
     const profiles = new ExecutionProfileAdapter(provider, transactions);
+    const orgSettings = new OrgSettingsAdapter(
+      layout,
+      provider,
+      transactions,
+      new RecordingLogger(),
+    );
     const useCase = new CreateRelayOrgUseCase(
       store,
       orgDb,
@@ -73,6 +80,7 @@ describe('CreateRelayOrgUseCase', () => {
       profiles,
       machineConfig,
       { upsert: async () => undefined } as never,
+      orgSettings,
     );
 
     const entry = await useCase.execute({ name: 'Acme', userId: 'user-1' });
@@ -110,6 +118,7 @@ describe('CreateRelayOrgUseCase', () => {
       orgDb,
       { listByOrg: async () => [], remove: async () => {}, listByUser: async () => [] } as never,
       { revokeUserFamilies: async () => {} } as never,
+      orgSettings,
       new RecordingLogger(),
     );
     await remove.execute({

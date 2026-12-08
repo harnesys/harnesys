@@ -102,6 +102,7 @@ export function buildHarness(options?: {
   const models = new FakeModels(options?.models ?? ['model-a', 'model-b']);
   const settings = {
     get: () => ({ defaultModelId: 'model-a' }),
+    load: async () => ({ defaultModelId: 'model-a' }),
   } as never;
   const providers = {
     findById: async () => ({ id: 'provider-1', name: 'provider-1', enabled: true }),

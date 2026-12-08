@@ -55,6 +55,7 @@ function useCase(actors: MemoryActorStore, agents: MemoryAgentRegistry): CreateA
     directTransactions(),
     {
       get: () => ({ defaultModelId: 'model-1' }),
+      load: async () => ({ defaultModelId: 'model-1' }),
     } as never,
     {
       findById: async () => ({

@@ -19,8 +19,8 @@ The host root is `~/.harnesys/` unless `harnesys.home` overrides it. Paths below
     addons.lock.json           # install lock
     .staging/  .extract/       # install scratch dirs
   orgs/<orgId>/                # one directory per organization (state)
-    org.db                     # agents, threads, boards, issues, dashboards, plans, automations, trigger script runs, memory, knowledge index, usage
-    settings.json              # org settings (e.g. skillsSourceAutoLoad)
+    org.db                     # agents, threads, boards, issues, dashboards, plans, automations, trigger script runs, memory, knowledge index, usage, org_settings
+    settings.json              # legacy org settings file, imported into org_settings once and ignored afterwards
     mcp.json                   # org MCP server config
     lsp.json                   # org language-server defaults
     skills/                    # ORG skill root (SKILL.md per directory)

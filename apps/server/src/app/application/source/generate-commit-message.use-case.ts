@@ -63,7 +63,7 @@ export class GenerateCommitMessageUseCase {
       throw new SourcePathInvalidException('selected files have no changes');
     }
     const files = await this.collectFiles(cwd, selected.slice(0, COMMIT_MAX_FILES), statuses.map);
-    const { vcs } = this.settings.get(input.orgId);
+    const { vcs } = await this.settings.load(input.orgId);
     const binding = await this.resolveBinding(input.orgId, vcs.commitModelId);
     const { system, prompt } = buildCommitPrompt(files, vcs.commitInstructions);
     try {

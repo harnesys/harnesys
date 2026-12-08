@@ -240,7 +240,7 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
   const claims = new EventClaimAdapter(provider);
   const threadEvents = new ThreadEventsAdapter();
   const audit = new OrgAuditAdapter(provider);
-  const orgSettings = new OrgSettingsAdapter(layout);
+  const orgSettings = new OrgSettingsAdapter(layout, provider, transactions, logger);
   const sourceSkills = new SourceSkillsAdapter();
   const orgDb = new OrgDbAdapter(layout, machineConfig, provider, transactions, nodes, logger);
   const ensureWorkspace = new EnsureWorkspaceUseCase(
@@ -257,6 +257,7 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
     profiles,
     machineConfig,
     new FakeMemberships(),
+    orgSettings,
   );
 
   const entry = await createOrg.execute({

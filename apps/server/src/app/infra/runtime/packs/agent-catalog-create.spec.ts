@@ -67,6 +67,7 @@ function fixture(options: FixtureOptions = {}): {
     } as never,
     settings: {
       get: () => ({ defaultModelId: options.defaultModelId ?? 'model-1' }),
+      load: async () => ({ defaultModelId: options.defaultModelId ?? 'model-1' }),
     } as never,
   });
   return { agents, createAgent };

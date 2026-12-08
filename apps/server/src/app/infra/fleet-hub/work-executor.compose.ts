@@ -203,7 +203,7 @@ export async function runSkillsOf(
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
       sources: prepared.sourceRefs,
-      autoLoad: deps.orgSettings.get(orgId).skillsSourceAutoLoad,
+      autoLoad: (await deps.orgSettings.load(orgId)).skillsSourceAutoLoad,
     });
   }
   return skills;

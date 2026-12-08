@@ -20,7 +20,7 @@ export class GetOrgBrowserUseCase {
   async execute(input: { orgId: string }): Promise<OrgBrowserView> {
     const [hosts, settings] = await Promise.all([
       this.browserHost.status('local'),
-      Promise.resolve(this.orgSettings.get(input.orgId)),
+      this.orgSettings.load(input.orgId),
     ]);
     return {
       engines: [...ENGINE_CATALOG],

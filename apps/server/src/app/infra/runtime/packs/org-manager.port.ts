@@ -74,7 +74,10 @@ export class OrgManagerPort extends ManagerObservationPort {
         agentIdByThread.set(thread.id, agent.agentId);
       }
     }
-    const range = localDayRange(this.deps.orgSettings.get(scope.orgId).timezone, new Date());
+    const range = localDayRange(
+      (await this.deps.orgSettings.load(scope.orgId)).timezone,
+      new Date(),
+    );
     const spentByAgent = new Map(
       await Promise.all(
         agents.map(async (agent) => {
@@ -111,7 +114,7 @@ export class OrgManagerPort extends ManagerObservationPort {
   async usage(scope: CapabilityScope, query: ManagerUsageQuery): Promise<ManagerUsageReport> {
     const report = await this.deps.usage.report(scope.orgId, {
       orgId: scope.orgId,
-      timezone: this.deps.orgSettings.get(scope.orgId).timezone,
+      timezone: (await this.deps.orgSettings.load(scope.orgId)).timezone,
       ...(query.groupBy ? { groupBy: query.groupBy } : {}),
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),

@@ -94,16 +94,19 @@ export class OrgsController {
   }
 
   @Get(':id/settings')
-  settings(@Param('id') id: string, @SessionPrincipal() principal: UserPrincipal): OrgSettings {
-    return this.getOrgSettings.execute({ orgId: id, principal });
+  async settings(
+    @Param('id') id: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<OrgSettings> {
+    return await this.getOrgSettings.execute({ orgId: id, principal });
   }
 
   @Patch(':id/settings')
-  updateSettings(
+  async updateSettings(
     @Param('id') id: string,
     @Body(OrgSettingsPatchSchema) body: OrgSettingsPatch,
     @SessionPrincipal() principal: UserPrincipal,
-  ): OrgSettings {
-    return this.setOrgSettings.execute({ orgId: id, patch: body, principal });
+  ): Promise<OrgSettings> {
+    return await this.setOrgSettings.execute({ orgId: id, patch: body, principal });
   }
 }

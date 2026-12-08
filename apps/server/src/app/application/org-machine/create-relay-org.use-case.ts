@@ -7,6 +7,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNameRequiredException } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
 
 export interface CreateRelayOrgInput {
@@ -24,6 +25,7 @@ export class CreateRelayOrgUseCase {
     private readonly profiles: ExecutionProfilePort,
     private readonly machineConfig: MachineConfigPort,
     private readonly memberships: MembershipRepository,
+    private readonly orgSettings: OrgSettingsPort,
   ) {}
 
   async execute(input: CreateRelayOrgInput): Promise<MachineOrgEntry> {
@@ -33,6 +35,7 @@ export class CreateRelayOrgUseCase {
     }
     const orgId = crypto.randomUUID();
     await this.orgDb.bootstrap(orgId, name);
+    await this.orgSettings.load(orgId);
     await this.ensureWorkspace.execute(orgId, { localPath: input.workspacePath });
     const host = this.machineConfig.get();
     await this.profiles.ensureLocalDefault(orgId, host.id);

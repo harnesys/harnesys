@@ -17,6 +17,6 @@ export class OrgHostService implements HostServiceModule {
   }
 
   private async getSettings(ctx: HostCallContext): Promise<{ timezone: string }> {
-    return { timezone: this.settings.get(ctx.orgId).timezone };
+    return { timezone: (await this.settings.load(ctx.orgId)).timezone };
   }
 }

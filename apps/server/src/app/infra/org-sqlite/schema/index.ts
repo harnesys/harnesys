@@ -246,6 +246,11 @@ export {
   workerOrgOperationReceiptsTable,
 } from './org-execution-sync.ts';
 export {
+  type OrgSettingsInsert,
+  type OrgSettingsRow,
+  orgSettingsTable,
+} from './org-settings.ts';
+export {
   type PendingPlacementInsert,
   type PendingPlacementRow,
   pendingPlacementsTable,

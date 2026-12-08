@@ -12,13 +12,13 @@ import { SetOrgSettingsUseCase } from './set-org-settings.use-case.ts';
 const ORG_ID = 'org-1';
 
 describe('SetOrgSettingsUseCase', () => {
-  test('toolchain change invalidates toolchain and live LSP sessions', () => {
+  test('toolchain change invalidates toolchain and live LSP sessions', async () => {
     const settings = new FakeOrgSettings();
     const toolchain = fakeToolchain();
     const lsp = fakeLsp();
     const useCase = new SetOrgSettingsUseCase(settings, toolchain, lsp);
 
-    useCase.execute({
+    await useCase.execute({
       orgId: ORG_ID,
       patch: {
         toolchain: {
@@ -38,12 +38,12 @@ describe('SetOrgSettingsUseCase', () => {
     expect(lsp.invalidatedOrgs).toEqual([ORG_ID]);
   });
 
-  test('unrelated settings change does not invalidate toolchain', () => {
+  test('unrelated settings change does not invalidate toolchain', async () => {
     const toolchain = fakeToolchain();
     const lsp = fakeLsp();
     const useCase = new SetOrgSettingsUseCase(new FakeOrgSettings(), toolchain, lsp);
 
-    useCase.execute({ orgId: ORG_ID, patch: { timezone: 'UTC' } });
+    await useCase.execute({ orgId: ORG_ID, patch: { timezone: 'UTC' } });
 
     expect(toolchain.invalidated).toEqual([]);
     expect(lsp.invalidatedOrgs).toEqual([]);

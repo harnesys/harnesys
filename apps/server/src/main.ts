@@ -13,6 +13,7 @@ import { HostFsLayoutPort } from './app/domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from './app/domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from './app/domain/machine/org-machine-store.port.ts';
 import { PresetLibraryPort } from './app/domain/presets/preset-library.port.ts';
+import { OrgSettingsPort } from './app/domain/skills/org-settings.port.ts';
 import { runCredentialPluginMode } from './app/infra/browser/credential-plugin-mode.ts';
 import { fleetWorkerWebsocket, registerFleetWorkerWs } from './app/infra/fleet-hub/fleet-worker.ws';
 import { reconcileOrgRegistry } from './app/infra/persistence/org-registry.reconciler.ts';
@@ -107,6 +108,22 @@ try {
   });
 } catch (error) {
   orgRegistryLogger.warn({ error }, 'org registry reconcile failed');
+}
+
+const orgSettingsLogger = app.container.resolve<Logger>(Logger).child('org-settings');
+try {
+  const orgSettings = app.container.resolve<OrgSettingsPort>(OrgSettingsPort);
+  const orgs = app.container.resolve<OrgMachineStore>(OrgMachineStore).list();
+  const results = await Promise.allSettled(orgs.map((entry) => orgSettings.load(entry.orgId)));
+  const failed = results.filter((result) => result.status === 'rejected');
+  if (failed.length > 0) {
+    orgSettingsLogger.warn(
+      { orgs: orgs.length, failed: failed.length },
+      'org settings prime incomplete',
+    );
+  }
+} catch (error) {
+  orgSettingsLogger.warn({ error }, 'org settings prime failed');
 }
 
 registerFleetWorkerWs(app.hono, app.container);

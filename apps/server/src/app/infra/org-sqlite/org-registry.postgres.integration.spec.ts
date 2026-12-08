@@ -91,6 +91,7 @@ describePostgres('org registry on Postgres', () => {
       profiles,
       machineConfig,
       { upsert: async () => undefined } as never,
+      { load: async () => undefined } as never,
     );
     const entry = await create.execute({ name: 'Acme', userId: uniqueId('user') });
     const host = machineConfig.get();
@@ -167,6 +168,7 @@ describePostgres('org registry on Postgres', () => {
       orgDb,
       { listByOrg: async () => [], remove: async () => {}, listByUser: async () => [] } as never,
       { revokeUserFamilies: async () => {} } as never,
+      { evict: () => undefined } as never,
       logger,
     );
     await remove.execute({
@@ -210,6 +212,7 @@ describePostgres('org registry on Postgres', () => {
       profiles,
       machineConfig,
       { upsert: async () => undefined } as never,
+      { load: async () => undefined } as never,
     );
     const entry = await create.execute({ name: 'Cutover', userId: uniqueId('user') });
     const host = machineConfig.get();

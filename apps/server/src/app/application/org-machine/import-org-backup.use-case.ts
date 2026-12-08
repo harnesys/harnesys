@@ -28,6 +28,7 @@ import {
 } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
 import { reindexVectorSourcesAfterRestore } from './reindex-restored-org.ts';
@@ -55,6 +56,7 @@ export class ImportOrgBackupUseCase {
     private readonly knowledge: KnowledgeStorePort,
     private readonly indexer: KnowledgeIndexerPort,
     private readonly storage: DeploymentStoragePort,
+    private readonly orgSettings: OrgSettingsPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('org-import');
@@ -143,6 +145,7 @@ export class ImportOrgBackupUseCase {
 
   private async registerOrg(orgId: string, name: string, userId: string): Promise<MachineOrgEntry> {
     await this.orgDb.bootstrapForImport(orgId, name);
+    await this.orgSettings.load(orgId);
     await this.ensureWorkspace.execute(orgId);
     const host = this.machineConfig.get();
     await this.profiles.ensureLocalDefault(orgId, host.id);

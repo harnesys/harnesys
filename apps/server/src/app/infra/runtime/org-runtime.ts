@@ -57,6 +57,7 @@ import { reconcileWorkspaces } from './workspace-target.ts';
 
 export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> {
   await deps.catalog.refresh();
+  await deps.orgSettings.load(deps.orgId);
   const session = await openRunStoreSession(deps.persistence, deps.orgId);
   const targetCache: TargetCache = new Map();
   const eventBus = createRunEventBus({

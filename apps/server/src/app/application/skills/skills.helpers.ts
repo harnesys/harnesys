@@ -149,7 +149,7 @@ async function sourceSkills(
   orgId: string,
   options?: MergedSkillsOptions,
 ): Promise<OrgSkill[]> {
-  const autoLoad = deps.orgSettings.get(orgId).skillsSourceAutoLoad;
+  const autoLoad = (await deps.orgSettings.load(orgId)).skillsSourceAutoLoad;
   const out: OrgSkill[] = [];
   for (const source of await deps.sources.list(orgId)) {
     if (!sourceAllowed(source, options)) {

@@ -8,6 +8,7 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNotFoundException } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 
 export interface DeleteOrgInput {
   orgId: string;
@@ -25,6 +26,7 @@ export class DeleteOrgUseCase {
     private readonly orgDb: OrgDbPort,
     private readonly memberships: MembershipRepository,
     private readonly sessions: SessionStore,
+    private readonly orgSettings: OrgSettingsPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('org-delete');
@@ -61,6 +63,7 @@ export class DeleteOrgUseCase {
       );
       throw error;
     }
+    this.orgSettings.evict(input.orgId);
     await this.cleanupIdentity(input.orgId);
   }
 

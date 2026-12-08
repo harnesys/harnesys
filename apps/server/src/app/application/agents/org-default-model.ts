@@ -11,7 +11,8 @@ export interface OrgDefaultModelDeps {
 }
 
 export async function resolveOrgDefaultModelRef(deps: OrgDefaultModelDeps): Promise<AgentModelRef> {
-  const modelId = deps.settings.get(deps.orgId).defaultModelId.trim();
+  const settings = await deps.settings.load(deps.orgId);
+  const modelId = settings.defaultModelId.trim();
   if (modelId === '') {
     throw new AgentValidationException(
       'Set a default model in Project Settings → Models before creating agents or graph nodes',

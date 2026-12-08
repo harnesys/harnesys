@@ -20,15 +20,15 @@ export class SetOrgSettingsUseCase {
     private readonly lsp: LspPort,
   ) {}
 
-  execute(request: SetOrgSettingsRequest): OrgSettings {
+  async execute(request: SetOrgSettingsRequest): Promise<OrgSettings> {
     if (
       request.principal !== undefined &&
       !authorize(request.principal, 'org.update', { orgId: request.orgId })
     ) {
       throw new ForbiddenException('org.update capability is required');
     }
-    const before = this.orgSettings.get(request.orgId);
-    const after = this.orgSettings.set(request.orgId, request.patch);
+    const before = await this.orgSettings.load(request.orgId);
+    const after = await this.orgSettings.set(request.orgId, request.patch);
     if (hasToolchainChanged(before.toolchain, after.toolchain)) {
       this.toolchain.invalidate(request.orgId);
       this.lsp.invalidateOrg(request.orgId);

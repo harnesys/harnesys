@@ -141,7 +141,7 @@ export class BrowserController {
   orgSettings(
     @Param('orgId') orgId: string,
     @Body(BrowserSettingsSchema) body: BrowserSettingsBody,
-  ): { defaultEngine: string } {
+  ): Promise<{ defaultEngine: string }> {
     return this.putSettings.execute({ orgId, defaultEngine: body.defaultEngine });
   }
 

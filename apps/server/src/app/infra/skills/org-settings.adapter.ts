@@ -1,34 +1,161 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { Injectable } from '@harnesys/brix';
-import type { OrgSettings } from '@harnesys/contracts';
-import { OrgSettingsSchema } from '@harnesys/contracts';
+import { existsSync, readFileSync } from 'node:fs';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
+import {
+  mergeOrgSettings,
+  type OrgSettings,
+  OrgSettingsCategoriesSchema,
+  OrgSettingsSchema,
+  splitOrgSettings,
+} from '@harnesys/contracts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { OrgSettingsNotLoadedException } from '../../domain/skills/org-settings.error.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+import { readExecutorFor, writeExecutorFor } from '../org-sqlite/org-executor.ts';
+import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { rowLocked } from '../persistence/row-lock.query.ts';
+
+interface SettingsRow {
+  general: string;
+  browser: string;
+  web_search: string;
+  toolchain: string;
+  delivery: string;
+  vcs: string;
+  onboarding: string;
+}
 
 @Injectable()
 export class OrgSettingsAdapter extends OrgSettingsPort {
-  constructor(private readonly layout: HostFsLayoutPort) {
+  private readonly cache = new Map<string, OrgSettings>();
+  private readonly logger: Logger;
+
+  constructor(
+    private readonly layout: HostFsLayoutPort,
+    private readonly persistence: PersistenceProvider,
+    private readonly transactions: OrgTransactionPort,
+    @Inject(Logger) logger: Logger,
+  ) {
     super();
+    this.logger = logger.child('org-settings');
   }
 
-  get(orgId: string): OrgSettings {
+  override get(orgId: string): OrgSettings {
+    const cached = this.cache.get(orgId);
+    if (cached === undefined) {
+      throw new OrgSettingsNotLoadedException(orgId);
+    }
+    return cached;
+  }
+
+  override async load(orgId: string): Promise<OrgSettings> {
+    const stored = await this.read(orgId);
+    if (stored !== undefined) {
+      this.cache.set(orgId, stored);
+      return stored;
+    }
+    const seed = this.legacySettings(orgId) ?? OrgSettingsSchema.parse({});
+    await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.persistence.openOrg(orgId);
+        const columns = categoriesOf(seed);
+        await writeExecutorFor(orgId)
+          .insertInto('org_settings')
+          .values({ org_id: orgId, ...columns, updated_at: new Date().toISOString() })
+          .onConflict((conflict) => conflict.column('org_id').doNothing())
+          .execute();
+      },
+      'org settings seed',
+    );
+    const loaded = (await this.read(orgId)) ?? seed;
+    this.cache.set(orgId, loaded);
+    return loaded;
+  }
+
+  override async set(orgId: string, patch: Partial<OrgSettings>): Promise<OrgSettings> {
+    await this.load(orgId);
+    const next = await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        const session = await this.persistence.openOrg(orgId);
+        const executor = writeExecutorFor(orgId);
+        const row = await rowLocked(
+          executor.selectFrom('org_settings').selectAll().where('org_id', '=', orgId),
+          session,
+        ).executeTakeFirst();
+        const current = row === undefined ? OrgSettingsSchema.parse({}) : settingsOf(row);
+        const merged = OrgSettingsSchema.parse({ ...current, ...patch });
+        const columns = categoriesOf(merged);
+        const updatedAt = new Date().toISOString();
+        await executor
+          .insertInto('org_settings')
+          .values({ org_id: orgId, ...columns, updated_at: updatedAt })
+          .onConflict((conflict) =>
+            conflict.column('org_id').doUpdateSet({ ...columns, updated_at: updatedAt }),
+          )
+          .execute();
+        return merged;
+      },
+      'org settings patch',
+    );
+    this.cache.set(orgId, next);
+    return next;
+  }
+
+  override evict(orgId: string): void {
+    this.cache.delete(orgId);
+  }
+
+  private async read(orgId: string): Promise<OrgSettings | undefined> {
+    const session = await this.persistence.openOrg(orgId);
+    const row = await readExecutorFor(orgId, session)
+      .selectFrom('org_settings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .executeTakeFirst();
+    return row === undefined ? undefined : settingsOf(row);
+  }
+
+  private legacySettings(orgId: string): OrgSettings | undefined {
     const file = this.layout.orgSettingsPath(orgId);
     if (!existsSync(file)) {
-      return OrgSettingsSchema.parse({});
+      return undefined;
     }
     try {
       return OrgSettingsSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
-    } catch {
-      return OrgSettingsSchema.parse({});
+    } catch (error) {
+      this.logger.warn(
+        { orgId, file, error: error instanceof Error ? error.message : String(error) },
+        'legacy org settings file is unreadable; seeding defaults',
+      );
+      return undefined;
     }
   }
+}
 
-  set(orgId: string, patch: Partial<OrgSettings>): OrgSettings {
-    const file = this.layout.orgSettingsPath(orgId);
-    const next = OrgSettingsSchema.parse({ ...this.get(orgId), ...patch });
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
-    return next;
-  }
+function settingsOf(row: SettingsRow): OrgSettings {
+  const categories = OrgSettingsCategoriesSchema.parse({
+    general: JSON.parse(row.general),
+    browser: JSON.parse(row.browser),
+    webSearch: JSON.parse(row.web_search),
+    toolchain: JSON.parse(row.toolchain),
+    delivery: JSON.parse(row.delivery),
+    vcs: JSON.parse(row.vcs),
+    onboarding: JSON.parse(row.onboarding),
+  });
+  return mergeOrgSettings(categories);
+}
+
+function categoriesOf(settings: OrgSettings) {
+  const categories = splitOrgSettings(settings);
+  return {
+    general: JSON.stringify(categories.general),
+    browser: JSON.stringify(categories.browser),
+    web_search: JSON.stringify(categories.webSearch),
+    toolchain: JSON.stringify(categories.toolchain),
+    delivery: JSON.stringify(categories.delivery),
+    vcs: JSON.stringify(categories.vcs),
+    onboarding: JSON.stringify(categories.onboarding),
+  };
 }

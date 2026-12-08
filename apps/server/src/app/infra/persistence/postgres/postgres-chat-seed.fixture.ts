@@ -149,6 +149,7 @@ export async function cleanupChatOrg(provider: PersistenceProvider, orgId: strin
     'org_config_revisions',
     'source_operation_grants',
     'source_write_leases',
+    'org_settings',
   ] as const;
   for (const table of tables) {
     await db.deleteFrom(table).where('org_id', '=', orgId).execute();
