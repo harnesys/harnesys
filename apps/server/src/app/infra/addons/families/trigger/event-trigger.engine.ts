@@ -1,5 +1,4 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
-import type { EventDedup } from '@harnesys/sdk';
 import type { FireTriggerInput } from '../../../../application/addons/triggers/fire-trigger.use-case.ts';
 import {
   PLATFORM_SUBSCRIPTION_DESCRIPTOR,
@@ -15,6 +14,7 @@ import type {
   HostEventSubscription,
 } from '../../../../domain/events/event-bus.port.ts';
 import { EventBusPort } from '../../../../domain/events/event-bus.port.ts';
+import type { EventCatalogEntry } from '../../../../domain/events/event-catalog.port.ts';
 import { EventCatalogPort } from '../../../../domain/events/event-catalog.port.ts';
 import { matchesEventPattern } from '../../../../domain/events/event-name.ts';
 import { splitEventPatterns } from '../../../../domain/events/subscription-patterns.ts';
@@ -35,13 +35,13 @@ import { AddonTriggerCatalogContributor } from './trigger.contributor.ts';
 
 const SOURCE_EVENT_PROBE = 'platform:sources:changed';
 
-type DedupCache = Map<string, EventDedup | undefined>;
+type CatalogCache = Map<string, EventCatalogEntry>;
 
 interface OrgEngineState {
   index: Map<string, SubscriptionEntry[]>;
   subs: Map<string, HostEventSubscription>;
   gateReleases: Map<string, () => void>;
-  dedupByName: DedupCache;
+  catalogByName: CatalogCache;
 }
 
 function errorText(error: unknown): string {
@@ -120,15 +120,15 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
       index: new Map<string, SubscriptionEntry[]>(),
       subs: new Map<string, HostEventSubscription>(),
       gateReleases: new Map<string, () => void>(),
-      dedupByName: new Map<string, EventDedup | undefined>(),
+      catalogByName: new Map<string, EventCatalogEntry>(),
     };
-    const dedupByName = await this.loadDedupCache(orgId);
+    const catalogByName = await this.loadCatalogCache(orgId);
     if (this.rescanGenerations.get(orgId) !== generation) {
       return;
     }
     this.syncSubscriptions(orgId, state, index);
     state.index = index;
-    state.dedupByName = dedupByName ?? state.dedupByName;
+    state.catalogByName = catalogByName ?? state.catalogByName;
     this.orgs.set(orgId, state);
   }
   private syncSubscriptions(
@@ -260,7 +260,7 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
           continue;
         }
         fired.add(entry.instanceId);
-        this.fireEntry(orgId, entry, envelope, state.dedupByName);
+        this.fireEntry(orgId, entry, envelope, state.catalogByName);
       }
     }
   }
@@ -269,7 +269,7 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
     orgId: string,
     entry: SubscriptionEntry,
     envelope: HostEventEnvelope,
-    dedupByName: DedupCache,
+    catalogByName: CatalogCache,
   ): void {
     const filters = matchFilters(entry.filtersJson, envelope.payload);
     if (filters === 'invalid') {
@@ -282,17 +282,13 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
     if (filters === 'rejected') {
       return;
     }
+    const eventDef = catalogByName.get(envelope.name);
     const input: FireTriggerInput = {
       orgId,
       addonId: entry.addonId,
       instanceId: entry.instanceId,
-      runKey: resolveRunKey(
-        envelope.name,
-        envelope.occurredAt,
-        envelope.payload,
-        dedupByName.get(envelope.name),
-      ),
-      title: envelope.name,
+      runKey: resolveRunKey(envelope.name, envelope.occurredAt, envelope.payload, eventDef?.dedup),
+      title: eventDef?.title ?? envelope.name,
       text: payloadText(envelope.payload),
       fields: flattenPayload(envelope.payload),
       payload: envelope.payload,
@@ -306,17 +302,17 @@ export class EventTriggerEngine implements ModuleInitHook, ModuleDestroyHook {
         ),
       );
   }
-  private async loadDedupCache(orgId: string): Promise<DedupCache | null> {
+  private async loadCatalogCache(orgId: string): Promise<CatalogCache | null> {
     try {
-      const dedupByName: DedupCache = new Map();
+      const catalogByName: CatalogCache = new Map();
       for (const entry of await this.catalog.list(orgId)) {
-        dedupByName.set(entry.name, entry.dedup);
+        catalogByName.set(entry.name, entry);
       }
-      return dedupByName;
+      return catalogByName;
     } catch (error) {
       this.log.warn(
         { orgId, err: errorText(error) },
-        'event catalog listing failed; keeping previous dedup cache',
+        'event catalog listing failed; keeping previous catalog cache',
       );
       return null;
     }
