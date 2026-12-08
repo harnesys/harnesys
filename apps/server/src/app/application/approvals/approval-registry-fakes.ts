@@ -60,7 +60,9 @@ export class ModesStub extends ModePresetRegistryPort {
       throw new Error('missing preset');
     }
     this.updates.push(patch);
-    this.preset = { ...this.preset, ...patch };
+    const { tools: patchTools, ...rest } = patch;
+    const tools = patchTools === null ? undefined : patchTools;
+    this.preset = { ...this.preset, ...rest, tools };
     return this.preset;
   }
 

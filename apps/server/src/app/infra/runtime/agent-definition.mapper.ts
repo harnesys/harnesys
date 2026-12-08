@@ -299,6 +299,9 @@ function shapeMode(row: Record<string, unknown>, id: string, name: string): Agen
   if (Array.isArray(row.skills)) {
     mode.skills = row.skills.filter((skill): skill is string => typeof skill === 'string');
   }
+  if (Array.isArray(row.tools)) {
+    mode.tools = row.tools.filter((tool): tool is string => typeof tool === 'string');
+  }
   if (row.packs && typeof row.packs === 'object' && !Array.isArray(row.packs)) {
     mode.packs = row.packs as Record<string, PackAssignment | null>;
   }

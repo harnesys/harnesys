@@ -20,6 +20,9 @@ export function toModePresetPublic(record: ModePresetRecord): ModePresetPublic {
   if (record.skills.length > 0) {
     publicRecord.skills = record.skills;
   }
+  if (record.tools !== undefined) {
+    publicRecord.tools = record.tools;
+  }
   if (Object.keys(record.packs).length > 0) {
     publicRecord.packs = normalizePacks(record.packs);
   }

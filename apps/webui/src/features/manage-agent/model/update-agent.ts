@@ -31,6 +31,7 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
   });
   const record = await updateAgentInOrg(orgId, agentId, {
     name: draft.name.trim() || current.name,
+    ...(draft.ownerActorId !== undefined ? { ownerActorId: draft.ownerActorId } : {}),
     role: draft.role,
     instructions: draft.instructions,
     defaultModeId: draft.defaultModeId ?? null,

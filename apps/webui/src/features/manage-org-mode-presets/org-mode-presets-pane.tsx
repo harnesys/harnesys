@@ -5,6 +5,7 @@ import { CircleDotIcon, CopyIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import type { ModePresetDraft } from '@/features/manage-project-settings/ui/mode-preset-draft';
 import { ModePresetEditor } from '@/features/manage-project-settings/ui/mode-preset-editor';
+import { orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
 import {
   createOrgModePreset,
   deleteOrgModePreset,
@@ -26,7 +27,7 @@ function contentPatch(draft: ModePresetDraft): UpdateModePresetBody {
     description: draft.description ?? '',
     instructions: draft.instructions ?? '',
     skills: draft.skills ?? [],
-    packs: draft.packs ?? {},
+    tools: draft.tools ?? null,
     permissions: draft.permissions,
     installedByDefault: draft.installedByDefault,
   };
@@ -40,6 +41,7 @@ function toStudioPreset(preset: ModePresetPublic): ModePreset {
     ...(preset.description !== undefined ? { description: preset.description } : {}),
     ...(preset.instructions !== undefined ? { instructions: preset.instructions } : {}),
     ...(preset.skills !== undefined ? { skills: preset.skills } : {}),
+    ...(preset.tools !== undefined ? { tools: preset.tools } : {}),
     ...(preset.packs !== undefined ? { packs: preset.packs } : {}),
     ...(preset.permissions !== undefined ? { permissions: preset.permissions } : {}),
     builtin: preset.builtin,
@@ -59,7 +61,15 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
   const presets = presetsQuery.data?.items ?? [];
   const [editing, setEditing] = useState<PresetEditing | null>(null);
   const skillsQuery = useQuery(orgSkillsQuery(orgId));
+  const packsQuery = useQuery(orgCapabilitiesQuery(orgId));
   const skillNames = (skillsQuery.data?.skills ?? []).map((skill) => skill.name);
+  const toolNames = [
+    ...new Set(
+      (packsQuery.data?.capabilities ?? [])
+        .filter((pack) => !pack.name.endsWith('-memory'))
+        .flatMap((pack) => pack.tools.map((tool) => tool.name)),
+    ),
+  ].sort();
 
   async function refreshCache() {
     await queryClient.invalidateQueries({ queryKey: orgModePresetsQueryKey(orgId) });
@@ -229,7 +239,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                     <ModePresetEditor
                       preset={toStudioPreset(preset)}
                       skillNames={skillNames}
-                      packNames={[]}
+                      toolNames={toolNames}
                       busy={update.isPending}
                       onSave={(formDraft) =>
                         update.mutate(
@@ -257,7 +267,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                 <ModePresetEditor
                   preset={draft.preset ? toStudioPreset(draft.preset) : null}
                   skillNames={skillNames}
-                  packNames={[]}
+                  toolNames={toolNames}
                   busy={create.isPending}
                   onSave={(formDraft) =>
                     create.mutate(formDraft, { onSuccess: () => setEditing(null) })

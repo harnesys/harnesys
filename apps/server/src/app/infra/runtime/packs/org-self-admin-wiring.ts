@@ -3,6 +3,10 @@ import type { AgentChangeRevertService } from '../../../application/agents/agent
 import { AgentChangeSetService } from '../../../application/agents/agent-change-set.service.ts';
 import type { ListAgentChangesUseCase } from '../../../application/agents/list-agent-changes.use-case.ts';
 import type { ApprovalRequester } from '../../../application/approvals/approval-request.service.ts';
+import { CreateModePresetUseCase } from '../../../application/mode-presets/create-mode-preset.use-case.ts';
+import { DeleteModePresetUseCase } from '../../../application/mode-presets/delete-mode-preset.use-case.ts';
+import { ListModePresetsUseCase } from '../../../application/mode-presets/list-mode-presets.use-case.ts';
+import { UpdateModePresetUseCase } from '../../../application/mode-presets/update-mode-preset.use-case.ts';
 import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { AgentCapabilitySnapshot } from '../../../domain/agent/agent-change-gate.ts';
@@ -82,5 +86,11 @@ export function selfAdminDepsOf(
     store: agentChangeStore,
     snapshotOf,
     actors,
+    modes,
+    audit: orgAudit,
+    listModePresets: new ListModePresetsUseCase(modes),
+    createModePreset: new CreateModePresetUseCase(modes),
+    updateModePreset: new UpdateModePresetUseCase(modes),
+    deleteModePreset: new DeleteModePresetUseCase(modes),
   };
 }

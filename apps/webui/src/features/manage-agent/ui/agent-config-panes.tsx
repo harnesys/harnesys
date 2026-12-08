@@ -1,9 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
+import { CameraIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { useShallow } from 'zustand/react/shallow';
 import { ActorPicker, actorPickerGroups } from '@/entities/actor';
 import { type Agent, AgentAvatar, initialsFromName } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
+import { orgActorsQuery } from '@/shared/api';
 import { avatarDataUrlFromFile } from '@/shared/lib/avatar-image';
 import { Button } from '@/shared/ui/button';
 import { ColorPicker } from '@/shared/ui/color-picker';
@@ -21,7 +24,6 @@ import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { AgentBudgetFields } from './agent-budget-fields';
-import { AgentOwnershipSummary } from './agent-ownership-summary';
 
 type AgentFieldsForm = UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
 export function AgentIdentityPane({
@@ -34,9 +36,11 @@ export function AgentIdentityPane({
   agent: Agent | null;
 }) {
   const departments = useDepartmentStore(useShallow((state) => state.inOrg(orgId)));
-  const primaryUnit =
-    departments.find((department) => department.id === agent?.departmentId) ?? null;
-  const owner = agent?.owner ?? null;
+  const actorsQuery = useQuery(orgActorsQuery(orgId));
+  const ownerOptions = (actorsQuery.data?.items ?? []).filter(
+    (actor) => actor.kind === 'user' && actor.status === 'active',
+  );
+  const ownerGroups = actorPickerGroups(ownerOptions);
   const unitOptions = departments.map((department) => ({
     id: department.id,
     name: department.name,
@@ -45,112 +49,156 @@ export function AgentIdentityPane({
   }));
   return (
     <FieldGroup className="min-h-0 flex-1 gap-3">
-      <AgentOwnershipSummary owner={owner} primaryUnitName={primaryUnit?.name ?? null} />
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] gap-3">
-        <Controller
-          control={form.control}
-          name="name"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid || undefined}>
-              <FieldLabel htmlFor="agent-name">Name</FieldLabel>
-              <Input
-                id="agent-name"
-                placeholder="Orion"
-                aria-invalid={fieldState.invalid || undefined}
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                name={field.name}
-                ref={field.ref}
-              />
-              {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
-            </Field>
-          )}
-        />
-        <Controller
-          control={form.control}
-          name="role"
-          render={({ field }) => (
-            <Field>
-              <FieldLabel htmlFor="agent-role">Role</FieldLabel>
-              <Input
-                id="agent-role"
-                placeholder="Staff Engineer"
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                name={field.name}
-                ref={field.ref}
-              />
-            </Field>
-          )}
-        />
-        <Controller
-          control={form.control}
-          name="departmentId"
-          render={({ field }) => (
-            <Field className="shrink-0">
-              <FieldLabel>Department (primary unit)</FieldLabel>
-              <ActorPicker
-                groups={actorPickerGroups([], unitOptions)}
-                unitValue={unitOptions.find((unit) => unit.id === field.value) ?? null}
-                placeholder="No department"
-                searchPlaceholder="Search units"
-                emptyText="No matching units"
-                testId="agent-department-picker"
-                clear={{
-                  label: 'No department',
-                  checked: !field.value,
-                  onClear: () => field.onChange(null),
-                }}
-                onSelect={(entry) => {
-                  if (entry.kind === 'unit') {
-                    field.onChange(entry.id);
-                  }
-                }}
-              />
-            </Field>
-          )}
-        />
-      </div>
-      <p className="shrink-0 text-[11px] text-muted-foreground leading-snug">
-        Saving moves this agent&apos;s primary unit membership. Secondary memberships are managed in
-        Settings → Organization → Structure.
-      </p>
-      <div className="grid shrink-0 grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3">
-        <Controller
-          control={form.control}
-          name="avatar"
-          render={({ field }) => (
-            <Field>
-              <FieldLabel>Avatar</FieldLabel>
+      <div className="shrink-0 rounded-xl border border-border/70 bg-gradient-to-br from-muted/50 via-muted/15 to-transparent p-4">
+        <div className="flex flex-col gap-4 sm:flex-row">
+          <Controller
+            control={form.control}
+            name="avatar"
+            render={({ field }) => (
               <AgentAvatarField
                 name={form.watch('name')}
                 color={form.watch('color') ?? null}
                 value={field.value ?? null}
                 onChange={field.onChange}
               />
-              <p className="text-[11px] text-muted-foreground leading-snug">
-                Square images work best. Used instead of the color initials.
-              </p>
-            </Field>
-          )}
-        />
+            )}
+          />
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+              <Controller
+                control={form.control}
+                name="name"
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid || undefined}>
+                    <FieldLabel htmlFor="agent-name">Name</FieldLabel>
+                    <Input
+                      id="agent-name"
+                      className="h-9 font-medium text-sm"
+                      placeholder="Orion"
+                      aria-invalid={fieldState.invalid || undefined}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      name={field.name}
+                      ref={field.ref}
+                    />
+                    {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
+                  </Field>
+                )}
+              />
+              <Controller
+                control={form.control}
+                name="role"
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel htmlFor="agent-role">Role</FieldLabel>
+                    <Input
+                      id="agent-role"
+                      className="h-9"
+                      placeholder="Staff Engineer"
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      name={field.name}
+                      ref={field.ref}
+                    />
+                  </Field>
+                )}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+              <Controller
+                control={form.control}
+                name="departmentId"
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel>Primary unit</FieldLabel>
+                    <ActorPicker
+                      groups={actorPickerGroups([], unitOptions)}
+                      unitValue={unitOptions.find((unit) => unit.id === field.value) ?? null}
+                      placeholder="No department"
+                      searchPlaceholder="Search units"
+                      emptyText="No matching units"
+                      testId="agent-department-picker"
+                      clear={{
+                        label: 'No department',
+                        checked: !field.value,
+                        onClear: () => field.onChange(null),
+                      }}
+                      onSelect={(entry) => {
+                        if (entry.kind === 'unit') {
+                          field.onChange(entry.id);
+                        }
+                      }}
+                    />
+                    <FieldDescription className="text-[11px] leading-snug">
+                      Sets the primary unit. Secondary memberships live in Organization → Structure.
+                    </FieldDescription>
+                  </Field>
+                )}
+              />
+              <Controller
+                control={form.control}
+                name="ownerActorId"
+                render={({ field }) => {
+                  const selected =
+                    (field.value ? ownerOptions.find((actor) => actor.id === field.value) : null) ??
+                    (field.value && agent?.owner?.id === field.value ? agent.owner : null);
+                  return (
+                    <Field>
+                      <FieldLabel>Owner</FieldLabel>
+                      <ActorPicker
+                        groups={ownerGroups}
+                        value={selected}
+                        placeholder="Select owner"
+                        searchPlaceholder="Search people"
+                        emptyText="No active people"
+                        testId="agent-owner-picker"
+                        clear={{
+                          label: 'No owner',
+                          checked: !selected,
+                          onClear: () => field.onChange(null),
+                        }}
+                        onSelect={(entry) => {
+                          if (entry.kind === 'actor') {
+                            field.onChange(entry.actor.id);
+                          }
+                        }}
+                      />
+                      {selected?.status === 'departed' ? (
+                        <span className="text-[10px] text-status-warn leading-snug">
+                          Owner departed; pick an active person.
+                        </span>
+                      ) : null}
+                    </Field>
+                  );
+                }}
+              />
+            </div>
+          </div>
+        </div>
         <Controller
           control={form.control}
           name="color"
           render={({ field }) => (
-            <Field>
-              <FieldLabel>Color</FieldLabel>
+            <div className="mt-4 flex flex-col gap-2 border-border/50 border-t pt-3">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-medium text-[11px] text-muted-foreground">
+                  Initials color
+                </span>
+                <span className="text-[11px] text-muted-foreground/70">
+                  Shown when no image is set.
+                </span>
+              </div>
               <ColorPicker
-                size="lg"
+                size="md"
                 value={field.value ?? null}
                 onChange={field.onChange}
                 allowDefault
                 allowCustom
                 testIdPrefix="agent-color"
               />
-            </Field>
+            </div>
           )}
         />
       </div>
@@ -211,32 +259,39 @@ function AgentAvatarField({
         setUploading(false);
       });
   };
+  const actionLabel = value ? 'Change avatar' : 'Upload avatar';
+  const actionTitle = uploading ? 'Processing...' : actionLabel;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <AgentAvatar
-        initials={initialsFromName(name)}
-        color={color}
-        src={value}
-        size="lg"
-        title={name}
-      />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={uploading}
-        onClick={() => {
-          fileRef.current?.click();
-        }}
-        data-testid="agent-avatar-upload"
-      >
-        {uploading ? 'Processing...' : 'Upload'}
-      </Button>
+    <div className="flex shrink-0 flex-col items-center gap-2 sm:w-24">
+      <span className="font-medium text-xs">Avatar</span>
+      <div className="relative">
+        <AgentAvatar
+          initials={initialsFromName(name)}
+          color={color}
+          src={value}
+          size="lg"
+          title={name}
+          className="size-16 text-lg shadow-md ring-1 ring-border/80"
+        />
+        <button
+          type="button"
+          disabled={uploading}
+          aria-label={actionLabel}
+          title={actionTitle}
+          onClick={() => {
+            fileRef.current?.click();
+          }}
+          data-testid="agent-avatar-upload"
+          className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        >
+          <CameraIcon className="size-3.5" />
+        </button>
+      </div>
       {value ? (
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="xs"
           disabled={uploading}
           onClick={() => {
             onChange(null);
@@ -245,7 +300,9 @@ function AgentAvatarField({
         >
           Remove
         </Button>
-      ) : null}
+      ) : (
+        <span className="text-[10px] text-muted-foreground">No image</span>
+      )}
       <input
         ref={fileRef}
         type="file"
@@ -273,8 +330,8 @@ export function AgentLimitsPane({ form }: { form: AgentFieldsForm }) {
             <FieldContent>
               <FieldLabel htmlFor="agent-self-administration">Self-administration</FieldLabel>
               <FieldDescription>
-                Allow this agent to request capability changes through agent_change_set. Off by
-                default. Reverting applied changes stays available either way.
+                Allow this agent to change its own capabilities through agent_change_set. Off by
+                default. Changes to another agent always need that agent's owner approval.
               </FieldDescription>
             </FieldContent>
             <Switch

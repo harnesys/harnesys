@@ -8,6 +8,7 @@ export interface ModePresetBody {
   description?: string;
   instructions?: string;
   skills?: string[];
+  tools?: string[] | null;
   packs?: Record<string, PackAssignment | null>;
   permissions?: ModeOpPermissions;
   installedByDefault?: boolean;

@@ -2,9 +2,10 @@ import { definePack, type PackToolMeta } from '../../domain/pack.ts';
 import type { AgentsCatalogPort } from '../../ports/agents-catalog.ts';
 import { createAgentChangeTools } from './agent-change-tools.ts';
 import { createAgentLifecycleTools } from './create-agent-lifecycle-tools.ts';
+import { createAgentModeTools } from './create-agent-mode-tools.ts';
 import { createAgentsHandoffTool } from './create-agents-handoff-tool.ts';
-import { createAgentsModesTool } from './create-agents-modes-tool.ts';
 import { createAgentsTools } from './create-agents-tools.ts';
+import { createModePresetTools } from './create-mode-preset-tools.ts';
 import { createAgentsRunControlTools } from './run-control-tools.ts';
 import { SPAWN_TOOL_DESCRIPTION } from './spawn-agents-tool.ts';
 export interface AgentsCapabilityPorts {
@@ -15,21 +16,21 @@ export interface AgentsPackSpec {
 }
 
 const UPDATE_META_DESCRIPTION =
-  'Patch name/role/instructions, the graph default-node model, status, model and permissions of an agent (scope: whole org by default, own delegates only when the owner set ownDelegatesOnly). Host runtime only: placed/fleet runs return an actionable error instead of writing. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames) are managed through agent_change_set and are rejected here with a pointer; the target agent must have self-administration enabled in its settings, and the change-set records the expansion gate and diff. parentId and budgetUsdDaily are owner-only here: change them in the project UI. permissions replaces the stored op → allow|ask|deny map and always asks the user for approval; passing it inside config fails. graph/modes and their *Json keys are owner-only config escapes and are rejected here. Ownership is not changed here; use org_agent_owner_set with an active person actorId. Returns { agentId }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.';
+  'Patch name/role/instructions, the graph default-node model, status, model and permissions of an agent (scope: whole org by default, own delegates only when the owner set ownDelegatesOnly). Host runtime only: placed/fleet runs return an actionable error instead of writing. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames) are managed through agent_change_set and are rejected here with a pointer; self changes need self-administration enabled in your own settings and another agent needs its owner approval, and the change-set records the expansion gate and diff. parentId and budgetUsdDaily are owner-only here: change them in the project UI. permissions replaces the stored op → allow|ask|deny map and always asks the user for approval; passing it inside config fails. graph/modes and their *Json keys are owner-only config escapes and are rejected here. Ownership is not changed here; use org_agent_owner_set with an active person actorId. Returns { agentId }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.';
 
 const TOOLS_CATALOG_META_DESCRIPTION =
-  'The exact tool names to pass as tools on agents_create / agents_create_subagent, or through agent_change_set changes.tools when changing an existing agent (self-administration must be enabled in the target agent settings): { tools: [names] }, or { tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] } with detail: true; query keeps names or descriptions containing a substring. Lists what this deployment wires up plus the core service tools every agent run gets; an unknown name on create or agent_change_set fails with the nearest matches. Prefer 2-5 names per agent — unused tools cost tokens every step.';
+  'The exact tool names to pass as tools on agents_create / agents_create_subagent, or through agent_change_set changes.tools when changing an existing agent (self changes need self-administration enabled in your own settings): { tools: [names] }, or { tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] } with detail: true; query keeps names or descriptions containing a substring. Lists what this deployment wires up plus the core service tools every agent run gets; an unknown name on create or agent_change_set fails with the nearest matches. Prefer 2-5 names per agent — unused tools cost tokens every step.';
 
 const CHANGE_META_TOOLS: PackToolMeta[] = [
   {
     name: 'agents_get',
     description:
-      'Read one agent as the self-administration model sees it: budget, permissions, skills, tools, modeId/mode, exposure {default, direct, deferred}, grants [{name, exposure, gate, source, state}], and verification {unverifiedTools, deadRefs}. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to the caller. Use it before and after agent_change_set.',
+      'Read one agent as the self-administration model sees it: budget, permissions, skills, tools, modeId/mode, local modes, exposure {default, direct, deferred}, grants [{name, exposure, gate, source, state}] where exposure is null unless the tool is granted, and verification {unverifiedTools, deadRefs}. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to the caller. Use it before and after agent_change_set.',
   },
   {
     name: 'agent_change_set',
     description:
-      'Request a capability change on an agent as one recorded change-set: tools, exposure, budget, skills, permissions, modeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames. Requires self-administration enabled in the target agent settings. Self narrowing applies immediately; expansion or another agent becomes a pending owner approval with the full diff. reason is required (1..1000 chars). Returns {changeId, status, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.',
+      'Request a capability change on an agent as one recorded change-set: tools, exposure, budget, skills, permissions, modeId, modes, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames. Self changes require self-administration enabled in your own settings; another agent is always allowed and needs its owner approval. Self narrowing applies immediately; expansion or another agent becomes a pending owner approval with the full diff. reason is required (1..1000 chars). Returns {changeId, status, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.',
   },
   {
     name: 'agent_change_revert',
@@ -39,7 +40,7 @@ const CHANGE_META_TOOLS: PackToolMeta[] = [
 ];
 
 const PACK_DESCRIPTION =
-  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete. agent_change_set requires self-administration enabled in the target agent settings.';
+  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete / modes_list / modes_create / modes_update / modes_delete / mode_presets_create / mode_presets_update / mode_presets_delete. Self changes need self-administration enabled in your own settings; changes to another agent need its owner approval.';
 
 const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
   name: 'agents',
@@ -85,7 +86,37 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'modes_list',
         description:
-          'List the org agent mode presets ({ id, name, description }); pass an id as modeId on an automation target to pin the mode every fire runs with.',
+          'List org mode presets and the local modes of one agent (agentId defaults to you): instructions, skills, and the exact tools allowlist. Read this before mode writes.',
+      },
+      {
+        name: 'modes_create',
+        description:
+          'Create a local execution mode on an agent from exact tool names (not packs). Self narrowing applies immediately; another agent or an expansion becomes a pending owner approval.',
+      },
+      {
+        name: 'modes_update',
+        description:
+          'Update a local execution mode by id; only passed fields change. tools null inherits every agent tool, tools [] removes all project tools. Another agent becomes a pending owner approval.',
+      },
+      {
+        name: 'modes_delete',
+        description:
+          'Delete a local execution mode from an agent; a default pointing at it falls back to the built-in default. Another agent becomes a pending owner approval.',
+      },
+      {
+        name: 'mode_presets_create',
+        description:
+          'Create an org mode preset from exact tool names (not packs), recorded in the org audit; installing it into an agent is a separate change.',
+      },
+      {
+        name: 'mode_presets_update',
+        description:
+          'Update an org mode preset by id, recorded in the org audit; built-in presets only accept installedByDefault.',
+      },
+      {
+        name: 'mode_presets_delete',
+        description:
+          'Delete an org mode preset by id, recorded in the org audit; built-in presets cannot be deleted.',
       },
       {
         name: 'agents_status',
@@ -130,7 +161,8 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       return [
         ...createAgentsTools(params),
         ...createAgentChangeTools(params),
-        createAgentsModesTool(params),
+        ...createAgentModeTools(params),
+        ...createModePresetTools(params),
         createAgentsHandoffTool(params),
         ...createAgentLifecycleTools(params),
         ...createAgentsRunControlTools(),

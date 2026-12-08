@@ -1,8 +1,7 @@
 import type { AgentCapabilitiesView, ModeOp, ModeOpGate } from '@harnesys/studio-shared';
-import type { PermissionGate, PermissionMap, ToolExposure } from 'harnesys';
+import type { PermissionGate, PermissionMap } from 'harnesys';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
-import { packLabels } from '@/entities/tool-catalog';
-import { RowList } from '@/shared/ui/capability-rows';
+import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Field, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -11,23 +10,12 @@ import { Textarea } from '@/shared/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { MODE_INSTRUCTIONS_MAX } from '../model/agent-mode-fields';
-import {
-  expandEmptyPreload,
-  isSourceGranted,
-  type PackAssignmentMap,
-  setSourceGrant,
-  sourceToolRows,
-  withDisabledTool,
-  withToolExposure,
-} from '../model/draft-overrides';
-import { AgentSourceCard } from './agent-source-card';
 
 interface AgentModeEditorProps {
   form: UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
   index: number;
   skillNames: string[];
   agentSkills: string[];
-  packNames: string[];
   capabilitiesView: AgentCapabilitiesView | undefined;
   isDefault: boolean;
   onSetDefault: (next: boolean) => void;
@@ -57,7 +45,6 @@ export function AgentModeEditor({
   index,
   skillNames,
   agentSkills,
-  packNames,
   capabilitiesView,
   isDefault,
   onSetDefault,
@@ -65,34 +52,26 @@ export function AgentModeEditor({
 }: AgentModeEditorProps) {
   const mode = useWatch({ control: form.control, name: `modes.${index}` });
   const selectedSkills = mode?.skills ?? [];
-  const modePacks = mode?.packs ?? {};
-  const preloadEmpty = Object.keys(modePacks).length === 0;
-  const modeOverride = {
-    disabledTools: mode?.disabledTools ?? [],
-    exposure: mode?.exposure ?? {},
-  };
-  const labels = packLabels(packNames);
   const instructions = form.watch(`modes.${index}.instructions`) ?? '';
   const instructionsError = form.formState.errors.modes?.[index]?.instructions?.message;
+  const availableTools = (capabilitiesView?.registry ?? []).map((entry) => entry.name).sort();
+  const toolsInherited = mode?.tools === null || mode?.tools === undefined;
+  const selectedTools = toolsInherited ? availableTools : (mode?.tools ?? []);
+  const toolsEmptyHint = toolsHintOf(capabilitiesView, availableTools);
   function toggleSkills(skillName: string) {
     const next = selectedSkills.includes(skillName)
       ? selectedSkills.filter((item) => item !== skillName)
       : [...selectedSkills, skillName];
     form.setValue(`modes.${index}.skills`, next, { shouldDirty: true });
   }
-  function setModePacks(next: PackAssignmentMap) {
-    form.setValue(`modes.${index}.packs`, next, { shouldDirty: true });
+  function setTools(next: string[] | null) {
+    form.setValue(`modes.${index}.tools`, next, { shouldDirty: true });
   }
-  function toggleModeGrant(packName: string, next: boolean) {
-    setModePacks(setSourceGrant(expandEmptyPreload(modePacks, packNames), packName, next));
-  }
-  function toggleModeTool(tool: string, disable: boolean) {
-    const next = withDisabledTool(modeOverride, tool, disable).disabledTools ?? [];
-    form.setValue(`modes.${index}.disabledTools`, next, { shouldDirty: true });
-  }
-  function setModeExposure(tool: string, exposure: ToolExposure) {
-    const next = withToolExposure(modeOverride, tool, exposure).exposure ?? {};
-    form.setValue(`modes.${index}.exposure`, next, { shouldDirty: true });
+  function toggleTool(tool: string) {
+    const next = selectedTools.includes(tool)
+      ? selectedTools.filter((item) => item !== tool)
+      : [...selectedTools, tool];
+    setTools(next);
   }
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="agent-mode-editor">
@@ -143,43 +122,38 @@ export function AgentModeEditor({
       <Checklist
         title="Skills"
         emptyHint={skillNames.length === 0 ? 'No skills in `.harnesys/skills`.' : null}
-        items={skillNames}
+        items={mergeNames(skillNames, selectedSkills)}
         selected={selectedSkills}
-        outsideAllowlist={(name) => agentSkills.length > 0 && !agentSkills.includes(name)}
+        outside={(name) => agentSkills.length > 0 && !agentSkills.includes(name)}
+        outsideLabel="outside agent allowlist"
         onToggle={toggleSkills}
       />
-      <section className="flex flex-col gap-1">
-        <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-          Packs
-        </p>
-        {packNames.length === 0 ? (
-          <p className="text-[11px] text-muted-foreground">
-            No packs enabled for this agent in Capabilities.
+      <section className="flex flex-col gap-1" data-testid="mode-tools">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
+            Tools
           </p>
-        ) : null}
-        <RowList>
-          {packNames.map((packName) => {
-            const granted = preloadEmpty || isSourceGranted(modePacks[packName]);
-            return (
-              <AgentSourceCard
-                key={packName}
-                kind="pack"
-                name={packName}
-                label={labels.get(packName)}
-                granted={granted}
-                tools={sourceToolRows(capabilitiesView, `pack:${packName}`, modeOverride)}
-                toolsHint="Save the agent to tune per-tool overrides."
-                onToggleGrant={(next) => toggleModeGrant(packName, next)}
-                onToggleTool={toggleModeTool}
-                onExposure={setModeExposure}
-              />
-            );
-          })}
-        </RowList>
+          {toolsInherited ? null : (
+            <Button type="button" variant="ghost" size="xs" onClick={() => setTools(null)}>
+              Use all agent tools
+            </Button>
+          )}
+        </div>
+        <p className="text-[11px] text-muted-foreground leading-snug">
+          {toolsInherited
+            ? 'Every tool the agent can use; uncheck one to switch this mode to an explicit tool list.'
+            : 'Only the checked tools are available in this mode; the list is a strict subset of the agent tools.'}
+        </p>
+        <Checklist
+          title="Tools"
+          emptyHint={toolsEmptyHint}
+          items={mergeNames(availableTools, selectedTools)}
+          selected={selectedTools}
+          outside={(name) => !availableTools.includes(name)}
+          outsideLabel="outside agent tools"
+          onToggle={toggleTool}
+        />
       </section>
-      <p className="-mt-2 text-[11px] text-muted-foreground leading-snug">
-        Empty selection keeps every agent pack in context.
-      </p>
       <div className="grid grid-cols-2 gap-3">
         {GATES.map((gate) => {
           const baseGate = baseGateFor(base, gate.op);
@@ -222,19 +196,35 @@ export function AgentModeEditor({
     </div>
   );
 }
+function mergeNames(available: string[], selected: string[]): string[] {
+  return [...selected, ...available.filter((name) => !selected.includes(name))];
+}
+function toolsHintOf(
+  view: AgentCapabilitiesView | undefined,
+  availableTools: string[],
+): string | null {
+  if (view === undefined) {
+    return 'Save the agent once to see its tools.';
+  }
+  return availableTools.length === 0 ? 'This agent has no granted tools.' : null;
+}
 function Checklist({
   title,
   emptyHint,
   items,
   selected,
-  outsideAllowlist,
+  outside,
+  outsideLabel,
+  disabled = false,
   onToggle,
 }: {
   title: string;
   emptyHint: string | null;
   items: string[];
   selected: string[];
-  outsideAllowlist: (name: string) => boolean;
+  outside: (name: string) => boolean;
+  outsideLabel: string;
+  disabled?: boolean;
   onToggle: (name: string) => void;
 }) {
   return (
@@ -244,18 +234,19 @@ function Checklist({
       </p>
       {emptyHint ? <p className="text-[11px] text-muted-foreground">{emptyHint}</p> : null}
       {items.map((name) => {
-        const outside = outsideAllowlist(name);
+        const isOutside = outside(name);
         return (
           <div key={name} className="flex items-center gap-2 py-0.5">
             <Checkbox
               checked={selected.includes(name)}
+              disabled={disabled}
               onCheckedChange={() => onToggle(name)}
               aria-label={`Mode ${title.toLowerCase()}: ${name}`}
             />
             <span className="min-w-0 truncate text-sm">{name}</span>
-            {outside ? (
+            {isOutside ? (
               <span className="shrink-0 rounded border border-border/60 px-1 text-[10px] text-muted-foreground">
-                outside agent allowlist
+                {outsideLabel}
               </span>
             ) : null}
           </div>

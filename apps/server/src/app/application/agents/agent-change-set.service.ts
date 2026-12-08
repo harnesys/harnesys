@@ -85,14 +85,14 @@ export class AgentChangeSetService {
     const reason = requireReason(input.reason);
     requireNonEmptyChanges(input.changes);
     const target = await resolveAgentTarget(this.deps.agents, this.deps.orgId, input.agentId);
-    if (!selfAdministrationEnabledOf(target.config)) {
-      throw new SelfAdministrationDisabledException();
-    }
     const caller = await requireAgentCaller(
       this.deps.agents,
       this.deps.orgId,
       context.callerAgentId,
     );
+    if (target.id === caller.id && !selfAdministrationEnabledOf(target.config)) {
+      throw new SelfAdministrationDisabledException();
+    }
     const targetActorId =
       target.id === caller.id
         ? null

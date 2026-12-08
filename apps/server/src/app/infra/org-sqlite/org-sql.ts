@@ -311,6 +311,7 @@ CREATE TABLE IF NOT EXISTS mode_presets (
   description TEXT NOT NULL DEFAULT '',
   instructions TEXT NOT NULL DEFAULT '',
   skills_json TEXT NOT NULL DEFAULT '[]',
+  tools_json TEXT NOT NULL DEFAULT 'null',
   packs_json TEXT NOT NULL DEFAULT '{}',
   disabled_tools_json TEXT NOT NULL DEFAULT '[]',
   exposure_json TEXT NOT NULL DEFAULT '{}',

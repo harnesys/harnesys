@@ -25,7 +25,7 @@ Hard rules:
 - `agents_create` and `agents_create_subagent` require `tools`: exact tool names from `tools_catalog`, normally 2-5 (see §3); the host resolves every listed name to what grants it.
 - Delegates (children) can never get delegation tools: `tool "X" is forbidden for subagents (nesting ban)`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
 - `agents_handoff` only accepts top-level agents; handing off to a delegate is rejected.
-- `agents_update` is org-wide by default — any agent, top-level or delegate; only the owner's `ownDelegatesOnly` setting narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions (graph and *Json escapes stay owner-only); a permissions change always asks the user for approval; pass rights via `permissions`, not via `config`. Capability fields — tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames — are rejected here and must go through `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. `agent_change_set` requires self-administration to be enabled in the target agent settings.
+- `agents_update` is org-wide by default — any agent, top-level or delegate; only the owner's `ownDelegatesOnly` setting narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions (graph and *Json escapes stay owner-only); a permissions change always asks the user for approval; pass rights via `permissions`, not via `config`. Capability fields — tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames — are rejected here and must go through `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. `agent_change_set` on your own agent requires self-administration enabled in your settings; changing another agent needs that agent's owner approval.
 
 ## 2. Anatomy of a created agent
 
@@ -57,7 +57,7 @@ How the allowlist behaves:
 
 - `tools: []` is a valid empty allowlist: no project or host tools, while core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes.
 - `disallowedTools`, mode lists, permission denies, and the sandbox are applied before the allowlist; an allowlisted name still cannot beat them.
-- Once `tools` is set, a later upgrade cannot add a tool through `agents_update`; add the name explicitly with `agent_change_set` (self-administration enabled) or the project UI.
+- Once `tools` is set, a later upgrade cannot add a tool through `agents_update`; add the name explicitly with `agent_change_set` (your own agent needs self-administration enabled; another agent needs its owner approval) or the project UI.
 
 Gotchas that bite most often:
 
@@ -70,7 +70,7 @@ Gotchas that bite most often:
 1. Before creating, call `tools_catalog` — the default result is compact: `{ tools: [names] }`. Pass `detail: true` for `{ name, description, sideEffect?, operations?, exposure?, source?, state? }` rows, and `query` to keep tools whose name or description contains a substring.
 2. Build `tools` from that catalog. Read-only analyst: `tools: ["read_file", "list_dir", "grep", "glob"]`. A tool the role should never call: leave it out — the allowlist is exact, nothing else narrows it.
 3. After a child settles, `agents_status` returns `toolUse: { total, used[], unused[] }` — the child's real tool footprint. If `unused` dominates (roughly more than half of `total`), recreate the agent with those tools trimmed; unused tools are paid tokens on every step and wrong-call bait.
-4. `agent_change_set` replaces `tools` under the same exact-name rules: the allowlist cannot be cleared, unknown names fail with the nearest matches, and the target gains what each accepted name needs. `[]` is an explicit empty allowlist, not a return to full tool access. It requires self-administration enabled in the target agent settings; `agents_update` rejects `tools` with a pointer.
+4. `agent_change_set` replaces `tools` under the same exact-name rules: the allowlist cannot be cleared, unknown names fail with the nearest matches, and the target gains what each accepted name needs. `[]` is an explicit empty allowlist, not a return to full tool access. Your own agent needs self-administration enabled; another agent needs its owner approval; `agents_update` rejects `tools` with a pointer.
 
 ## 4. Budget
 
@@ -259,6 +259,6 @@ Blocking applies where the event gates: `PreToolUse`, `PermissionRequest` and `P
 ## 12. Self-administration (`agents_get`, `agent_change_set`, `agent_change_revert`)
 
 - `agents_get` with no id returns your own exact capability view: tool grants with exposure/gate/source/state, effective mode, permissions, skills, budget, and verification issues. Use it before changing anything.
-- `agent_change_set { agentId, changes, reason }` is the only path for tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels, and secret names. It requires self-administration enabled in the target agent settings. Self-narrowing applies immediately; any expansion creates one owner approval and applies only from the next run. Cross-agent changes always require approval.
+- `agent_change_set { agentId, changes, reason }` is the only path for tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels, and secret names. Self changes require self-administration enabled in your own settings; changing another agent needs that agent's owner approval. Self-narrowing applies immediately; any expansion creates one owner approval and applies only from the next run. Cross-agent changes always require approval.
 - `agent_change_revert { changeId }` restores the exact before-state of an applied change without a new approval. It refuses when the agent changed since; deletes are not revertible.
 - `agents_update` no longer changes capability fields; it rejects them with a pointer here. Owner UI settings remain the break-glass path.

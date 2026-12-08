@@ -48,7 +48,7 @@ export interface AgentChangeListFilter {
 export class SelfAdministrationDisabledException extends ForbiddenException {
   constructor() {
     super(
-      'self-administration is disabled for this agent; enable it in the agent settings to use agent change requests',
+      'self-administration is disabled for this agent; enable it in the agent settings to change its own capabilities through agent_change_set',
     );
   }
 }

@@ -33,8 +33,9 @@ import { toAgentDefinition } from '../agent-definition.mapper.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import { assignRegistryValidated, buildConfigPatch } from './org-agent-patch.ts';
 import { resolveToolsPacks } from './org-agent-tools-packs.ts';
-import { listAgentModes } from './org-agents-modes.ts';
+import { listAgentLocalModes } from './org-agents-modes.ts';
 import { ownerFieldsOf } from './org-agents-owner.ts';
+import { bundleAgents, toPluginSummary } from './org-plugin-agents.ts';
 import { packInventoryOf } from './pack-inventory.ts';
 
 export interface OrgAgentsCatalogLocalWrites {
@@ -90,8 +91,8 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
     return [...base, ...plugin.map(toPluginSummary)];
   }
 
-  async listModes(scope: CapabilityScope) {
-    return await listAgentModes(this.deps.modes, scope.orgId);
+  async listLocalModes(scope: CapabilityScope, agentId: string) {
+    return await listAgentLocalModes(this.deps.agents, scope, agentId);
   }
 
   async get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null> {
@@ -322,27 +323,6 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
     const agents = await bundleAgents(this.deps.plugins, scope.orgId);
     return agents.filter((entry) => enabled[entry.plugin] === true);
   }
-}
-
-async function bundleAgents(
-  plugins: OrgPluginRuntimeSource,
-  orgId: string,
-): Promise<PluginAgentEntry[]> {
-  try {
-    return (await plugins.bundle(orgId)).agents;
-  } catch {
-    return [];
-  }
-}
-
-function toPluginSummary(entry: PluginAgentEntry): AgentCatalogSummary {
-  return {
-    id: entry.id,
-    name: entry.name,
-    role: entry.name,
-    instructions: entry.definition.prompts.main?.instructions ?? '',
-    plugin: true,
-  };
 }
 
 async function definitionOf(agent: AgentRecord): Promise<AgentDefinition> {

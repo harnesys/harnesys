@@ -27,6 +27,7 @@ export class CreateModePresetUseCase {
         description: body.description ?? '',
         instructions: body.instructions ?? '',
         skills: body.skills ?? [],
+        ...(body.tools !== undefined && body.tools !== null ? { tools: body.tools } : {}),
         packs: body.packs ?? {},
         ...(body.disabledTools !== undefined ? { disabledTools: body.disabledTools } : {}),
         ...(body.exposure !== undefined ? { exposure: body.exposure } : {}),

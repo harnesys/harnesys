@@ -26,6 +26,7 @@ export const ModeToolExposureSchema = z.enum(['direct', 'deferred']);
 export type ModeToolExposure = z.infer<typeof ModeToolExposureSchema>;
 
 export const ModeDisabledToolsSchema = z.array(z.string().trim().min(1)).max(64);
+export const ModeToolsSchema = z.array(z.string().trim().min(1)).max(128);
 export const ModeExposureMapSchema = z.record(z.string(), ModeToolExposureSchema);
 
 export const ModePresetPublicSchema = z.object({
@@ -35,6 +36,7 @@ export const ModePresetPublicSchema = z.object({
   description: z.string().optional(),
   instructions: z.string().optional(),
   skills: z.array(z.string()).optional(),
+  tools: ModeToolsSchema.optional(),
   packs: z.record(z.string(), PackAssignmentSchema).optional(),
   disabledTools: ModeDisabledToolsSchema.optional(),
   exposure: ModeExposureMapSchema.optional(),
@@ -52,6 +54,7 @@ const modePresetBodyShape = z.object({
   description: z.string().trim().max(200).optional(),
   instructions: z.string().max(6000).optional(),
   skills: z.array(z.string().trim().min(1)).max(32).optional(),
+  tools: ModeToolsSchema.nullable().optional(),
   packs: z.record(z.string(), PackAssignmentSchema).optional(),
   disabledTools: ModeDisabledToolsSchema.optional(),
   exposure: ModeExposureMapSchema.optional(),

@@ -10,7 +10,7 @@ import { CircleDotIcon, PlusIcon, SparklesIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react';
 import { type UseFormReturn, useFieldArray, useWatch } from 'react-hook-form';
 import type { Agent } from '@/entities/agent';
-import { orgAgentCapabilitiesQuery, orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
+import { orgAgentCapabilitiesQuery } from '@/shared/api/org-capabilities';
 import { orgModePresetsQuery } from '@/shared/api/org-mode-presets';
 import { orgSkillsQuery } from '@/shared/api/org-skills';
 import { Button } from '@/shared/ui/button';
@@ -23,11 +23,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { blankModeFields, modeToFields } from '../model/agent-mode-fields';
-import {
-  isSourceGranted,
-  type PackAssignmentMap,
-  packGrantsForDraft,
-} from '../model/draft-overrides';
+import type { PackAssignmentMap } from '../model/draft-overrides';
 import { AgentModeEditor } from './agent-mode-editor';
 
 interface AgentModesPaneProps {
@@ -46,10 +42,6 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
     ...orgSkillsQuery(orgId),
     enabled: active && Boolean(orgId),
   });
-  const packsQuery = useQuery({
-    ...orgCapabilitiesQuery(orgId),
-    enabled: active && Boolean(orgId),
-  });
   const presetsQuery = useQuery({
     ...orgModePresetsQuery(orgId),
     enabled: active && Boolean(orgId),
@@ -62,16 +54,6 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
   const installedIds = new Set(rows.map((row) => row.id));
   const availablePresets = presets.filter((preset) => !installedIds.has(preset.id));
   const skillNames = (skillsQuery.data?.skills ?? []).map((skill) => skill.name);
-  const agentPackNames = enabledPackNames(
-    packGrantsForDraft({
-      capabilities: activeAgent?.capabilities,
-      defaulted: activeAgent === null || activeAgent.capabilitiesDefaulted === true,
-    }),
-  );
-  const packNames = (packsQuery.data?.capabilities ?? [])
-    .filter((pack) => !pack.name.endsWith('-memory'))
-    .map((pack) => pack.name)
-    .filter((name) => agentPackNames.includes(name));
   function isDefaultOf(index: number): boolean {
     const row = rows[index];
     if (!row) {
@@ -187,7 +169,6 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
                     index={index}
                     skillNames={skillNames}
                     agentSkills={activeAgent?.skills ?? []}
-                    packNames={packNames}
                     capabilitiesView={explainQuery.data}
                     isDefault={isDefaultOf(index)}
                     onSetDefault={(next) => setDefaultOf(index, next)}
@@ -202,10 +183,6 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
     </Pane>
   );
 }
-function enabledPackNames(caps: PackAssignmentMap): string[] {
-  return Object.keys(caps).filter((name) => isSourceGranted(caps[name]));
-}
-
 function toModePreset(preset: {
   orgId: string;
   id: string;
@@ -213,6 +190,7 @@ function toModePreset(preset: {
   description?: string;
   instructions?: string;
   skills?: string[];
+  tools?: string[];
   packs?: PackAssignmentMap;
   disabledTools?: string[];
   exposure?: Record<string, ToolExposure>;
@@ -229,6 +207,7 @@ function toModePreset(preset: {
     ...(preset.description !== undefined ? { description: preset.description } : {}),
     ...(preset.instructions !== undefined ? { instructions: preset.instructions } : {}),
     ...(preset.skills !== undefined ? { skills: preset.skills } : {}),
+    ...(preset.tools !== undefined ? { tools: preset.tools } : {}),
     ...(preset.packs !== undefined ? { packs: preset.packs } : {}),
     ...(preset.disabledTools !== undefined ? { disabledTools: preset.disabledTools } : {}),
     ...(preset.exposure !== undefined ? { exposure: preset.exposure } : {}),

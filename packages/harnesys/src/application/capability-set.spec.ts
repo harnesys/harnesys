@@ -87,6 +87,33 @@ describe('resolveCapabilitySet mode exposure', () => {
     expect(set.registry.get('alpha_a')?.exposure).toBe('direct');
   });
 
+  test('mode tools keep a strict subset and explain removed tools', () => {
+    const set = resolveCapabilitySet(
+      defWith({ alpha: true, beta: true, core: true }),
+      universe({ id: 'scoped', tools: ['alpha_a'] }),
+    );
+    expect(set.registry.has('alpha_a')).toBe(true);
+    expect(set.registry.has('alpha_b')).toBe(false);
+    expect(set.registry.has('beta_a')).toBe(false);
+    expect(
+      set.explain.some(
+        (entry) =>
+          entry.item === 'beta_a' &&
+          entry.status === 'disabled' &&
+          entry.reason === 'mode:scoped tools',
+      ),
+    ).toBe(true);
+  });
+
+  test('mode without tools keeps every agent tool', () => {
+    const set = resolveCapabilitySet(
+      defWith({ alpha: true, beta: true, core: true }),
+      universe({ id: 'inherit' }),
+    );
+    expect(set.registry.has('alpha_a')).toBe(true);
+    expect(set.registry.has('beta_a')).toBe(true);
+  });
+
   test('mode disabledTools remove tools; mode exposure overrides win', () => {
     const set = resolveCapabilitySet(
       defWith({ alpha: true, beta: true, core: true }),

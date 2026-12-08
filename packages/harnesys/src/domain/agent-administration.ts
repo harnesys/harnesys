@@ -1,7 +1,7 @@
 import type { AgentLevel, AgentStatus } from '@harnesys/contracts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { ToolExposure, ToolState } from '../ports/tools.ts';
-import type { AgentBudget } from './agent-definition.ts';
+import type { AgentBudget, AgentModeDefinition } from './agent-definition.ts';
 
 export interface ExposurePolicy {
   default?: ToolExposure;
@@ -57,6 +57,7 @@ export interface AgentChangeSetChanges {
   skills?: string[];
   permissions?: PermissionMap;
   modeId?: string | null;
+  modes?: AgentModeDefinition[] | null;
   mcpServers?: string[];
   enabledPlugins?: Record<string, boolean>;
   sharedSourceIds?: string[];
@@ -105,7 +106,8 @@ export type AgentGrantSource = 'pack' | 'mcp' | 'host' | 'core';
 
 export interface AgentGrant {
   name: string;
-  exposure: ToolExposure;
+  /** null when the tool is not granted; exposure only describes granted tools. */
+  exposure: ToolExposure | null;
   gate: 'allow' | 'ask' | 'deny';
   source: AgentGrantSource;
   state: ToolState;
@@ -133,6 +135,7 @@ export interface AgentDetails {
   modeId: string | null;
   mode: { id: string; name: string; source: 'agent' | 'preset' } | null;
   exposure: { default: ToolExposure; direct: string[]; deferred: string[] };
+  modes: AgentModeDefinition[];
   grants: AgentGrant[];
   verification: { unverifiedTools: string[]; deadRefs: AgentDeadRef[] };
 }

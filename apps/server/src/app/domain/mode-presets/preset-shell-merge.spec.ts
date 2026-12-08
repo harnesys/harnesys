@@ -43,7 +43,9 @@ class ModesStub extends ModePresetRegistryPort {
     if (!this.preset) {
       throw new Error('missing preset');
     }
-    this.preset = { ...this.preset, ...patch };
+    const { tools: patchTools, ...rest } = patch;
+    const tools = patchTools === null ? undefined : patchTools;
+    this.preset = { ...this.preset, ...rest, tools };
     return this.preset;
   }
   async delete(): Promise<void> {

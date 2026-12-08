@@ -60,6 +60,18 @@ describe('capabilityDigest', () => {
     ]);
   });
 
+  test('deferred tools stay out of the note; the deferred catalog owns them', () => {
+    const lines = capabilityDigest([
+      entry({ item: 'write_file', status: 'deferred', reason: 'agent exposure override' }),
+      entry({
+        item: 'shell',
+        status: 'denied-by-permission',
+        reason: 'operation "process" is denied',
+      }),
+    ]);
+    expect(lines).toEqual(['shell — operation "process" is denied']);
+  });
+
   test('note is null when nothing is absent', () => {
     expect(capabilityNote([])).toBeNull();
     expect(capabilityNote(['wait — interactive tool'])?.tag).toBe('capabilities');

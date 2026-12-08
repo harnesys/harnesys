@@ -23,6 +23,7 @@ import { DepartmentMembershipService } from '../departments/department-membershi
 import {
   assertAgentWriteAccess,
   localModeIdsOf,
+  requireActiveUserActor,
   requireAgent,
   stripHookConfig,
   toAgentPublic,
@@ -76,6 +77,13 @@ export class UpdateAgentUseCase {
       },
       { request, agent },
     );
+    if (request.body.ownerActorId !== undefined) {
+      patch.ownerActorId =
+        request.body.ownerActorId === null
+          ? null
+          : (await requireActiveUserActor(this.actorPort, request.orgId, request.body.ownerActorId))
+              .id;
+    }
     await assignHooksPatch(this.agents, request, agent, patch);
     const updated = await this.transactions.runInTransaction(request.orgId, async () => {
       const row = await this.agents.update(request.orgId, request.agentId, patch);

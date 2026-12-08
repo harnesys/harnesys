@@ -163,7 +163,6 @@ function grantHostTools(asm: Assembly, def: AgentDefinition, universe: Capabilit
     }
     const server = tool.operations?.includes('mcp') === true ? tool.group : undefined;
     if (server !== undefined && !allowedServers.has(server)) {
-      asm.ex.deniedByUniverse(name, 'tool', `mcp:${server}`, 'server not in agent mcpServers');
       continue;
     }
     const source: CapabilitySource = server !== undefined ? `mcp:${server}` : 'host';
@@ -344,15 +343,45 @@ function applyMode(
       asm.fatal.push(`mode "${mode.id}" enables pack "${name}" that the agent does not grant`);
     }
   }
-  applyExposureDefault(
-    asm,
-    mode.exposureDefault,
-    `mode:${mode.id} exposureDefault`,
-    preloadPacksOf(mode),
-  );
-  markModePreload(asm, mode);
+  if (mode.tools === undefined) {
+    applyExposureDefault(
+      asm,
+      mode.exposureDefault,
+      `mode:${mode.id} exposureDefault`,
+      preloadPacksOf(mode),
+    );
+    markModePreload(asm, mode);
+  } else {
+    applyModeToolAllowlist(asm, def, mode);
+    applyExposureDefault(asm, mode.exposureDefault, `mode:${mode.id} exposureDefault`);
+  }
   applyExposureMap(asm, mode.exposure, `mode:${mode.id} exposure override`);
   subtractModeLists(asm, mode);
+}
+function applyModeToolAllowlist(
+  asm: Assembly,
+  def: AgentDefinition,
+  mode: ModeCapabilityFields,
+): void {
+  if (mode.tools === undefined) {
+    return;
+  }
+  const allowed = toolAllowlistOf(mode.tools);
+  const coreOn = isOn(def.packs?.[CORE_PACK]);
+  const removed: { name: string; source: CapabilitySource }[] = [];
+  for (const [name, entry] of asm.registry) {
+    if (isToolAllowed(allowed, name)) {
+      continue;
+    }
+    if (isToolAllowlistExempt(name, entry.source, coreOn)) {
+      continue;
+    }
+    removed.push({ name, source: entry.source });
+  }
+  for (const { name, source } of removed) {
+    asm.registry.delete(name);
+    asm.ex.disabled(name, 'tool', source, `mode:${mode.id} tools`);
+  }
 }
 function preloadPacksOf(mode: ModeCapabilityFields): ReadonlySet<string> | undefined {
   const preload = mode.packs;
@@ -729,6 +758,8 @@ function filteredDiscover(
   }
   const blocked = new Set((def.disallowedTools ?? []).map(resolveToolAlias));
   const modeBlocked = new Set((universe.mode?.disabledTools ?? []).map(resolveToolAlias));
+  const modeAllowed =
+    universe.mode?.tools === undefined ? undefined : toolAllowlistOf(universe.mode.tools);
   const allowed = def.tools === undefined ? undefined : toolAllowlistOf(def.tools);
   const allowedServers = new Set(def.mcpServers ?? []);
   const permissions = universe.permissions;
@@ -749,6 +780,13 @@ function filteredDiscover(
       return undefined;
     }
     if (blocked.has(toolName) || blocked.has(alias) || modeBlocked.has(toolName)) {
+      return undefined;
+    }
+    if (
+      modeAllowed !== undefined &&
+      !isToolAllowed(modeAllowed, toolName) &&
+      !isToolAllowlistExempt(toolName, 'host', coreOn)
+    ) {
       return undefined;
     }
     if (

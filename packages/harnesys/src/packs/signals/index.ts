@@ -21,7 +21,7 @@ export function createSignalFireTool(deps: {
   return tool('signal_fire', {
     group: 'signals',
     description:
-      "Fire a free-form signal so runs parked on it via wait({ signal: key }) resume immediately. Key format '<kind>:<id>' (e.g. 'deploy:done'). The fire is sticky: runs that park on the key later still resume.",
+      "DEPRECATED — signal waits are deprecated; do not use signal_fire for new work. Wake a thread with an automation event subscription (automation_create with config.events) instead. Legacy: fire a free-form signal so runs parked on it via wait({ signal: key }) resume immediately. Key format '<kind>:<id>' (e.g. 'deploy:done'). The fire is sticky: runs that park on the key later still resume.",
     input: {
       type: 'object',
       properties: {
@@ -52,14 +52,14 @@ export const signalsCapability = definePack<SignalsCapabilityPorts, Record<strin
   name: 'signals',
   version: '1.0.0',
   description:
-    'Free-form signals: signal_fire wakes runs parked on the same key via wait({ signal }).',
+    'DEPRECATED free-form signals: signal_fire wakes legacy runs parked via wait({ signal }); new work uses automation event subscriptions (automation_create with config.events).',
   icon: 'signals',
   meta: {
     tools: [
       {
         name: 'signal_fire',
         description:
-          "Fire a signal key ('<kind>:<id>', e.g. 'deploy:done'): runs parked on it via wait({ signal: key }) resume immediately; later parks resume too.",
+          "DEPRECATED — do not use for new work; wake a thread with an automation event subscription (automation_create with config.events). Legacy: fire a signal key ('<kind>:<id>', e.g. 'deploy:done') so runs parked on it via wait({ signal: key }) resume immediately; later parks resume too.",
       },
     ],
     skills: [],
@@ -77,8 +77,8 @@ export const signalsCapability = definePack<SignalsCapabilityPorts, Record<strin
       {
         tag: 'signals-usage',
         text:
-          "Coordinate with other agents through free-form signals: agree on a key (e.g. 'deploy:done'), the waiting agent parks with wait({ signal: key, timeoutMs? }), the finishing agent calls signal_fire({ key }). " +
-          "A parked wait resumes as soon as signal_fire or an issue-settle wake routed to the same key arrives (parking on 'issue:<issueId>' resumes when that issue's dispatched execution is no longer active); timeoutMs is only the fallback. " +
+          'DEPRECATED: do not coordinate through wait signals or signal_fire. To wake a thread when something happens, create an automation event subscription (automation_create without addonId/kind, config { events, filters? }, target this thread) and end the turn — the fire starts a new run with the full thread history. ' +
+          "Legacy behavior for runs already parked: the waiting agent parks with wait({ signal: key, timeoutMs? }), the finishing agent calls signal_fire({ key }), and the parked wait resumes as soon as signal_fire or an issue-settle wake routed to the same key arrives (parking on 'issue:<issueId>' resumes when that issue's dispatched execution is no longer active); timeoutMs is only the fallback. " +
           'Fires are sticky per org: a later park on an already-fired key resumes on the next reconcile tick. Unknown keys simply wait for the timeout.',
       },
     ],

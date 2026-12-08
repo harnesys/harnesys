@@ -55,7 +55,7 @@ const CHANGE_SET_FIELDS: Record<string, string> = {
 
 function capabilityFieldError(key: string): string {
   const field = CHANGE_SET_FIELDS[key] ?? key;
-  return `"${key}" is managed through agent_change_set now; call agent_change_set with { agentId, changes: { ${field}: ... }, reason } (the target agent must have self-administration enabled in its settings)`;
+  return `"${key}" is managed through agent_change_set now; call agent_change_set with { agentId, changes: { ${field}: ... }, reason } (self changes need self-administration enabled in your own settings, another agent needs its owner approval)`;
 }
 
 function ownerActionFieldError(key: string): string | null {

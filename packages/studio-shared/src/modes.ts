@@ -13,6 +13,8 @@ export interface AgentMode {
   description?: string;
   instructions?: string;
   skills?: string[];
+  /** Strict subset of the agent's tools. Omitted means every agent tool. */
+  tools?: string[];
   packs?: Record<string, PackAssignment | null>;
   disabledTools?: string[];
   exposure?: Record<string, ToolExposure>;
@@ -61,6 +63,7 @@ export function modeFromPreset(preset: ModePreset): AgentMode {
     ...(preset.description ? { description: preset.description } : {}),
     ...(preset.instructions ? { instructions: preset.instructions } : {}),
     ...(preset.skills?.length ? { skills: [...preset.skills] } : {}),
+    ...(preset.tools !== undefined ? { tools: [...preset.tools] } : {}),
     ...(preset.packs !== undefined ? { packs: { ...preset.packs } } : {}),
     ...(preset.disabledTools?.length ? { disabledTools: [...preset.disabledTools] } : {}),
     ...(preset.exposure ? { exposure: { ...preset.exposure } } : {}),

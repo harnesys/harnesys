@@ -1,6 +1,7 @@
 import { ORG_AGENT_CHANGES_MIGRATION } from './postgres-agent-changes-migration.ts';
 import { ORG_DROP_DELTA_EVENTS_MIGRATION } from './postgres-drop-deltas-migration.ts';
 import type { PostgresMigration } from './postgres-migration-runner.ts';
+import { ORG_MODE_PRESET_TOOLS_MIGRATION } from './postgres-mode-preset-tools-migration.ts';
 import { ORG_RUN_THREAD_LOCATORS_MIGRATION } from './postgres-run-thread-locators-migration.ts';
 
 const ORG_RUN_PATH_MIGRATION: PostgresMigration = {
@@ -1011,4 +1012,5 @@ export const ORG_CORE_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_THREAD_LOCATORS_MIGRATION,
   ORG_DROP_DELTA_EVENTS_MIGRATION,
   ORG_AGENT_CHANGES_MIGRATION,
+  ORG_MODE_PRESET_TOOLS_MIGRATION,
 ];

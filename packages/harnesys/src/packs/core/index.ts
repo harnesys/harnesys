@@ -58,8 +58,9 @@ export const coreCapability = definePack<CoreCapabilityPorts, Record<string, unk
         tag: 'core-tools',
         text:
           'Use map to fan out independent items within this graph; a worker is a text-only model call — it sees only its item and the instruction and cannot call tools, so keep items self-contained and shared context in instruction. ' +
-          "Use wait only for a one-time pause or to join work that must continue in this run (a map fan-out result, another run's issue execution) — never for an agents_spawn child: its settle report enters this thread as a steering message and a parked run holds that report until the wait resolves. " +
-          'To learn when something happens elsewhere, end the turn: subscriptions and background reports wake you in a new run. ' +
+          'Use wait only for a one-time pause (delayMs) or to join work that must continue in this run (a map fan-out result). Its signal mode is DEPRECATED — do not park on signals. ' +
+          'To learn when something happens elsewhere — an issue settling, a webhook, a schedule, a failed run — end the turn and let an automation event subscription (automation_create with config.events, targeted at this thread) or a background report wake you in a new run. ' +
+          'wait is never for an agents_spawn child: its settle report enters this thread as a steering message and a parked run holds that report until the wait resolves. ' +
           'Use ask_user only when a real user decision or missing information blocks progress. ' +
           'Use my_inbox at the start of a run to read assignments and mentions; action=list marks items delivered, action=acknowledge marks the ids you handled as read.',
       },

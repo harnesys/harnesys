@@ -1,17 +1,13 @@
-import type { AgentCatalogMode } from 'harnesys';
-import type { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
+import type { CapabilityScope } from 'harnesys';
+import { resolveAgentTarget } from '../../../application/agents/agent-change-input.ts';
+import type { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import { modesFromConfig } from '../agent-definition.mapper.ts';
 
-export async function listAgentModes(
-  modes: ModePresetRegistryPort | undefined,
-  orgId: string,
-): Promise<AgentCatalogMode[] | null> {
-  if (modes === undefined) {
-    return null;
-  }
-  const records = await modes.list(orgId);
-  return records.map((record) => ({
-    id: record.id,
-    name: record.name,
-    description: record.description,
-  }));
+export async function listAgentLocalModes(
+  agents: AgentRegistryPort,
+  scope: CapabilityScope,
+  agentId: string,
+) {
+  const agent = await resolveAgentTarget(agents, scope.orgId, agentId);
+  return { modes: modesFromConfig(agent.config), modeId: agent.defaultModeId };
 }

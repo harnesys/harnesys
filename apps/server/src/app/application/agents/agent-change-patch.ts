@@ -17,6 +17,7 @@ import {
   validatePermissions,
   validateSourceLevels,
 } from './agent-change-input.ts';
+import { validateModes } from './agent-change-modes.ts';
 
 const RECORD_FIELDS = new Set([
   'skills',
@@ -230,6 +231,22 @@ export async function buildAgentChange(
   target: AgentRecord,
   changes: AgentChangeSetChanges,
 ): Promise<BuiltAgentChange> {
+  const after = await collectChangeFields(deps, target, changes);
+  const diff: AgentChangeDiff = {};
+  for (const [field, value] of Object.entries(after)) {
+    const before = currentValueOf(target, field);
+    if (!jsonEqual(before, value)) {
+      diff[field] = { before, after: value };
+    }
+  }
+  return { diff, candidate: candidateRecordOf(target, after) };
+}
+
+async function collectChangeFields(
+  deps: AgentChangeBuildDeps,
+  target: AgentRecord,
+  changes: AgentChangeSetChanges,
+): Promise<Record<string, unknown>> {
   const after: Record<string, unknown> = {};
   if (changes.tools !== undefined) {
     await assignTools(deps, target, changes.tools, after);
@@ -249,6 +266,10 @@ export async function buildAgentChange(
   if (changes.modeId !== undefined) {
     after.defaultModeId = await validateModeId(deps, target, changes.modeId);
   }
+  if (changes.modes !== undefined) {
+    after.modesJson =
+      changes.modes === null ? null : await validateModes(deps.toolPacks, target, changes.modes);
+  }
   if (changes.mcpServers !== undefined) {
     after.mcpServers = uniqueStrings(changes.mcpServers, 'mcpServers');
   }
@@ -264,14 +285,7 @@ export async function buildAgentChange(
   if (changes.secretNames !== undefined) {
     after.secretNames = uniqueStrings(changes.secretNames, 'secretNames');
   }
-  const diff: AgentChangeDiff = {};
-  for (const [field, value] of Object.entries(after)) {
-    const before = currentValueOf(target, field);
-    if (!jsonEqual(before, value)) {
-      diff[field] = { before, after: value };
-    }
-  }
-  return { diff, candidate: candidateRecordOf(target, after) };
+  return after;
 }
 
 async function assignTools(

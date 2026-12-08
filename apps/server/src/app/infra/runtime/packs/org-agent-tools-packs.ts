@@ -41,6 +41,22 @@ export async function resolveToolsPacks(
   return packs;
 }
 
+export async function blockedToolsForAgent(
+  tools: readonly string[],
+  deps: PackInventoryDeps,
+  declarations: Record<string, PackAssignment>,
+): Promise<string[]> {
+  const index = indexPackInventory(await packInventoryOf(deps));
+  return tools.filter((tool) => {
+    const owner = index.owners.get(tool)?.[0];
+    if (owner === undefined) {
+      return false;
+    }
+    const declared = declarations[owner];
+    return declared === undefined || !isOn(declared);
+  });
+}
+
 export class ToolPackResolverAdapter extends ToolPackResolverPort {
   constructor(private readonly deps: PackInventoryDeps) {
     super();
@@ -51,5 +67,12 @@ export class ToolPackResolverAdapter extends ToolPackResolverPort {
     declarations: Record<string, PackAssignment>,
   ): Promise<Record<string, PackAssignment>> {
     return await resolveToolsPacks(tools, this.deps, declarations);
+  }
+
+  override async blockedTools(
+    tools: readonly string[],
+    declarations: Record<string, PackAssignment>,
+  ): Promise<string[]> {
+    return await blockedToolsForAgent(tools, this.deps, declarations);
   }
 }

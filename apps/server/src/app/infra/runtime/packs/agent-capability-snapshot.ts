@@ -72,7 +72,7 @@ export async function agentCapabilitySnapshotOf(
   const permissions = definition.permissions ?? {};
   const tools = toolDefinitionsOf(set, baseRegistry);
   const mode = await modeOf(agent, presetOf);
-  const deadRefs = deadRefsOf(set);
+  const deadRefs = deadRefsOf(set, definition);
   if (agent.defaultModeId !== null && agent.defaultModeId !== DEFAULT_MODE_ID && mode === null) {
     deadRefs.push({
       kind: 'mode',
@@ -137,6 +137,7 @@ export function agentDetailsOf(
         .filter((tool) => tool.exposure === 'deferred')
         .map((tool) => tool.name),
     },
+    modes: modesFromConfig(agent.config),
     grants: [...snapshot.grants],
     verification: {
       unverifiedTools: [...snapshot.unverifiedTools],
@@ -184,7 +185,7 @@ function grantsOf(
     const explain = toolExplainOf(set.explain, name);
     grants.push({
       name,
-      exposure: tools.get(name)?.exposure ?? 'direct',
+      exposure: null,
       gate: gateOf(tools.get(name), permissions),
       source: grantSourceOf(explain?.source ?? toolPacks.get(name) ?? 'host'),
       state: boundaryStateOf(availability, explain?.status, explain?.reason, explain?.source),
@@ -250,28 +251,50 @@ function toolPackSourcesOf(registrations: PackRegistration[]): Map<string, strin
   return sources;
 }
 
-function deadRefsOf(set: CapabilitySet): AgentDeadRef[] {
-  const refs: AgentDeadRef[] = [];
+interface DeclaredRefs {
+  tools: Set<string>;
+  skills: Set<string>;
+}
+
+function declaredRefsOf(definition: AgentDefinition): DeclaredRefs {
+  const tools = new Set<string>();
+  for (const name of definition.tools ?? []) {
+    tools.add(name);
+    tools.add(resolveToolAlias(name));
+  }
+  return { tools, skills: new Set(definition.skills ?? []) };
+}
+
+function isAbsent(entry: { status: string }): boolean {
+  return (
+    entry.status !== 'granted' && entry.status !== 'deferred' && entry.status !== 'overrode-host'
+  );
+}
+
+function isDeclared(entry: { kind: string; item: string }, refs: DeclaredRefs): boolean {
+  return entry.kind === 'tool'
+    ? refs.tools.has(entry.item) || refs.tools.has(resolveToolAlias(entry.item))
+    : refs.skills.has(entry.item);
+}
+
+function deadRefsOf(set: CapabilitySet, definition: AgentDefinition): AgentDeadRef[] {
+  const refs = declaredRefsOf(definition);
+  const result: AgentDeadRef[] = [];
   const seen = new Set<string>();
   for (const entry of set.explain) {
-    if (entry.kind !== 'tool' && entry.kind !== 'skill') {
+    if ((entry.kind !== 'tool' && entry.kind !== 'skill') || !isAbsent(entry)) {
       continue;
     }
-    if (
-      entry.status === 'granted' ||
-      entry.status === 'deferred' ||
-      entry.status === 'overrode-host'
-    ) {
+    if (!isDeclared(entry, refs)) {
       continue;
     }
     const key = `${entry.kind}:${entry.item}`;
-    if (seen.has(key)) {
-      continue;
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push({ kind: entry.kind, name: entry.item, reason: entry.reason });
     }
-    seen.add(key);
-    refs.push({ kind: entry.kind, name: entry.item, reason: entry.reason });
   }
-  return refs;
+  return result;
 }
 
 function unverifiedToolsOf(tools: string[] | undefined, set: CapabilitySet): string[] {

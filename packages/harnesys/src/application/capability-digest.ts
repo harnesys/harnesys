@@ -4,7 +4,6 @@ import type { LlmNote, LlmNoteProvider } from './llm-notes.ts';
 
 const DIGEST_MAX_LINES = 12;
 const ABSENT_STATUSES: readonly ExplainStatus[] = [
-  'deferred',
   'runtime-unavailable',
   'denied-by-universe',
   'denied-by-permission',
@@ -20,21 +19,12 @@ function renderReason(reason: string): string {
 
 export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<string>): string[] {
   const emitted = new Set<string>();
-  const deferredLines: string[] = [];
   const otherEntries: ExplainEntry[] = [];
   for (const entry of explain) {
     if (entry.kind !== 'tool' || !ABSENT_STATUSES.includes(entry.status)) {
       continue;
     }
-    if (entry.status !== 'deferred' && present?.has(entry.item) === true) {
-      continue;
-    }
-    if (entry.status === 'deferred') {
-      if (emitted.has(entry.item)) {
-        continue;
-      }
-      emitted.add(entry.item);
-      deferredLines.push(`${entry.item} — ${renderReason(entry.reason)}`);
+    if (present?.has(entry.item) === true) {
       continue;
     }
     otherEntries.push(entry);
@@ -67,7 +57,6 @@ export function capabilityDigest(explain: ExplainEntry[], present?: ReadonlySet<
   }
   const overflow = otherLines.length - DIGEST_MAX_LINES;
   return [
-    ...deferredLines,
     ...otherLines.slice(0, DIGEST_MAX_LINES),
     ...(overflow > 0 ? [`… +${overflow} more unavailable capabilities`] : []),
   ];
@@ -80,7 +69,7 @@ export function capabilityNote(digest: string[]): LlmNote | null {
   return {
     tag: 'capabilities',
     text:
-      'Tools listed below are not available in this run; each line names the reason. A deferred tool loads with load_tools under its exact name. For every other listed tool the run simply cannot use it: do not retry it, work around it, or report it as a bug. If a task needs one, deliver the partial result and state the exact blocker instead:\n' +
+      'Tools listed below are not available in this run; each line names the reason. The run simply cannot use them: do not retry them, work around them, or report them as bugs. If a task needs one, deliver the partial result and state the exact blocker instead:\n' +
       digest.map((line) => `- ${line}`).join('\n'),
   };
 }

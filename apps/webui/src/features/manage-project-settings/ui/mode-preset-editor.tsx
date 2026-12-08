@@ -21,7 +21,7 @@ interface PresetFormState {
   description: string;
   instructions: string;
   skills: string[];
-  packs: string[];
+  tools: string[] | null;
   permWrite: ModeOpGate;
   permProcess: ModeOpGate;
   permNetwork: ModeOpGate;
@@ -49,7 +49,7 @@ function presetToForm(preset: ModePreset): PresetFormState {
     description: preset.description ?? '',
     instructions: preset.instructions ?? '',
     skills: [...(preset.skills ?? [])],
-    packs: Object.keys(preset.packs ?? {}),
+    tools: preset.tools === undefined ? null : [...preset.tools],
     permWrite: preset.permissions?.['fs.write'] ?? FALLBACK_GATE,
     permProcess: preset.permissions?.process ?? FALLBACK_GATE,
     permNetwork: preset.permissions?.network ?? FALLBACK_GATE,
@@ -64,7 +64,7 @@ const BLANK_FORM: PresetFormState = {
   description: '',
   instructions: '',
   skills: [],
-  packs: [],
+  tools: null,
   permWrite: FALLBACK_GATE,
   permProcess: FALLBACK_GATE,
   permNetwork: FALLBACK_GATE,
@@ -81,9 +81,7 @@ function formToDraft(state: PresetFormState): ModePresetDraft {
     ...(description ? { description } : {}),
     ...(instructions ? { instructions } : {}),
     ...(state.skills.length ? { skills: state.skills } : {}),
-    ...(state.packs.length
-      ? { packs: Object.fromEntries(state.packs.map((name) => [name, {}])) }
-      : {}),
+    tools: state.tools,
     permissions: {
       'fs.write': state.permWrite,
       process: state.permProcess,
@@ -103,7 +101,7 @@ function mergeNames(available: string[], selected: string[]): string[] {
 interface ModePresetEditorProps {
   preset: ModePreset | null;
   skillNames: string[];
-  packNames: string[];
+  toolNames: string[];
   busy?: boolean;
   onSave: (draft: ModePresetDraft) => void;
   onCancel: () => void;
@@ -111,7 +109,7 @@ interface ModePresetEditorProps {
 export function ModePresetEditor({
   preset,
   skillNames,
-  packNames,
+  toolNames,
   busy = false,
   onSave,
   onCancel,
@@ -130,12 +128,21 @@ export function ModePresetEditor({
   function patch(next: Partial<PresetFormState>) {
     setState((current) => ({ ...current, ...next }));
   }
-  function toggleIn(list: 'skills' | 'packs', name: string) {
+  function toggleSkill(name: string) {
+    setState((current) => ({
+      ...current,
+      skills: current.skills.includes(name)
+        ? current.skills.filter((item) => item !== name)
+        : [...current.skills, name],
+    }));
+  }
+  const selectedTools = state.tools === null ? toolNames : state.tools;
+  function toggleTool(name: string) {
     setState((current) => {
-      const selected = current[list];
+      const selected = current.tools === null ? toolNames : current.tools;
       return {
         ...current,
-        [list]: selected.includes(name)
+        tools: selected.includes(name)
           ? selected.filter((item) => item !== name)
           : [...selected, name],
       };
@@ -213,17 +220,44 @@ export function ModePresetEditor({
             emptyHint={skillNames.length === 0 ? 'No skills in `.harnesys/skills`.' : null}
             items={mergeNames(skillNames, state.skills)}
             selected={state.skills}
-            outsideAllowlist={(name) => !skillNames.includes(name)}
-            onToggle={(name) => toggleIn('skills', name)}
+            outside={(name) => !skillNames.includes(name)}
+            outsideLabel="outside catalog"
+            disabled={contentLocked}
+            onToggle={toggleSkill}
           />
-          <ModeChecklist
-            title="Packs"
-            emptyHint={packNames.length === 0 ? 'No packs available in this project.' : null}
-            items={mergeNames(packNames, state.packs)}
-            selected={state.packs}
-            outsideAllowlist={(name) => !packNames.includes(name)}
-            onToggle={(name) => toggleIn('packs', name)}
-          />
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
+                Tools
+              </p>
+              {state.tools === null ? null : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={contentLocked}
+                  onClick={() => patch({ tools: null })}
+                >
+                  Use all agent tools
+                </Button>
+              )}
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              {state.tools === null
+                ? 'Inherit: the preset keeps each agent tool selection unchanged.'
+                : 'Strict subset: an agent that installs this preset only sees these tools.'}
+            </p>
+            <ModeChecklist
+              title="Tools"
+              emptyHint={toolNames.length === 0 ? 'No tools in this project catalog.' : null}
+              items={mergeNames(toolNames, selectedTools)}
+              selected={selectedTools}
+              outside={(name) => !toolNames.includes(name)}
+              outsideLabel="outside catalog"
+              disabled={contentLocked}
+              onToggle={toggleTool}
+            />
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
           {GATES.map((gate) => (

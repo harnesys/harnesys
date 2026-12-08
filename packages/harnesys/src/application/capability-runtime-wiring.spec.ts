@@ -290,14 +290,15 @@ describe('runtime capability wiring', () => {
     expect(prepared.toolRegistry.has('blocked')).toBe(false);
     expect(prepared.toolRegistry.has('mcp_off')).toBe(false);
     expect(prepared.capabilitySet.boundaries.tools.get('blocked')).toBe('owner-disabled');
-    expect(prepared.capabilitySet.boundaries.tools.get('mcp_off')).toBe('not-granted');
+    expect(prepared.capabilitySet.boundaries.tools.has('mcp_off')).toBe(false);
     const load = prepared.toolRegistry.get('load_tools');
     const result = load?.execute({ names: ['blocked', 'mcp_off'] }, CTX) as {
       loaded: string[];
       unavailable?: string[];
     };
     expect(result.loaded).toEqual([]);
-    expect(result.unavailable).toEqual(expect.arrayContaining(['blocked', 'mcp_off']));
+    expect(result.unavailable).toEqual(expect.arrayContaining(['blocked']));
+    expect(result.unavailable).not.toContain('mcp_off');
     const notes = (
       await Promise.all(
         prepared.capabilityNotes.map((provider) =>
@@ -312,9 +313,7 @@ describe('runtime capability wiring', () => {
         ),
       )
     ).flat();
-    expect(
-      notes.some((note) => note.text.includes('mcp_off — server not in agent mcpServers')),
-    ).toBe(true);
+    expect(notes.some((note) => note.text.includes('mcp_off'))).toBe(false);
     expect(notes.some((note) => note.text.includes('blocked'))).toBe(false);
   });
 
@@ -358,7 +357,7 @@ describe('runtime capability wiring', () => {
     ).flat();
     expect(childNotes.some((note) => note.text.includes('parent-only'))).toBe(false);
     expect(opts?.capabilitySet?.boundaries.tools.get('blocked')).toBe('owner-disabled');
-    expect(opts?.capabilitySet?.boundaries.tools.get('mcp_off')).toBe('not-granted');
+    expect(opts?.capabilitySet?.boundaries.tools.has('mcp_off')).toBe(false);
     expect(opts?.toolRegistry?.has('allowed')).toBe(true);
     expect(opts?.toolRegistry?.has('blocked')).toBe(false);
     expect(opts?.toolRegistry?.has('mcp_off')).toBe(false);

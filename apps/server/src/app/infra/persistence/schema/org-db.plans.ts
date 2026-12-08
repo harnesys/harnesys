@@ -28,6 +28,7 @@ export interface ModePresetsTable {
   description: Generated<string>;
   instructions: Generated<string>;
   skills_json: Generated<string>;
+  tools_json: Generated<string>;
   packs_json: Generated<string>;
   disabled_tools_json: Generated<string>;
   exposure_json: Generated<string>;

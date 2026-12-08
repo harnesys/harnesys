@@ -98,6 +98,7 @@ export type AgentPublic = z.infer<typeof AgentPublicSchema>;
 
 export const CreateAgentBodySchema = z.object({
   name: z.string().trim().min(1),
+  ownerActorId: z.string().uuid().nullable().optional(),
   role: z.string().trim().min(1).default('Operator'),
   instructions: z.string().default(''),
   budgetUsdDaily: z.number().nullable().optional(),

@@ -10,6 +10,8 @@ import {
   ModeToolExposureSchema,
   PackAssignmentSchema,
 } from './draft-overrides';
+
+const ModeToolsSchema = z.array(z.string().trim().min(1)).max(128);
 export const MODE_INSTRUCTIONS_MAX = 6000;
 export const agentModeSchema = z.object({
   id: z.string().regex(MODE_ID_RE, 'lowercase letters, digits, dash').max(48),
@@ -17,6 +19,7 @@ export const agentModeSchema = z.object({
   description: z.string().max(200),
   instructions: z.string().max(MODE_INSTRUCTIONS_MAX, `Max ${MODE_INSTRUCTIONS_MAX} characters`),
   skills: z.array(z.string()),
+  tools: ModeToolsSchema.nullable(),
   packs: z.record(z.string(), PackAssignmentSchema),
   disabledTools: ModeDisabledToolsSchema,
   exposure: ModeToolExposureSchema,
@@ -47,6 +50,7 @@ export function modeToFields(mode: AgentMode): AgentModeFields {
     description: mode.description ?? '',
     instructions: mode.instructions ?? '',
     skills: [...(mode.skills ?? [])],
+    tools: mode.tools === undefined ? null : [...mode.tools],
     packs: { ...(mode.packs ?? {}) },
     disabledTools: [...(mode.disabledTools ?? [])],
     exposure: { ...(mode.exposure ?? {}) },
@@ -64,6 +68,7 @@ export function fieldsToMode(fields: AgentModeFields): AgentMode {
     ...(fields.description.trim() ? { description: fields.description.trim() } : {}),
     ...(fields.instructions.trim() ? { instructions: fields.instructions.trim() } : {}),
     ...(fields.skills.length ? { skills: [...fields.skills] } : {}),
+    ...(fields.tools !== null ? { tools: [...fields.tools] } : {}),
     ...(Object.keys(fields.packs).length ? { packs: { ...fields.packs } } : {}),
     ...(fields.disabledTools.length ? { disabledTools: [...fields.disabledTools] } : {}),
     ...(Object.keys(fields.exposure).length ? { exposure: { ...fields.exposure } } : {}),

@@ -7,6 +7,7 @@ export interface ModePresetRecord {
   description: string;
   instructions: string;
   skills: string[];
+  tools?: string[];
   packs: Record<string, PackAssignmentBody>;
   disabledTools?: string[];
   exposure?: Record<string, ModeToolExposure>;
@@ -24,6 +25,7 @@ export interface ModePresetInsert {
   description: string;
   instructions: string;
   skills: string[];
+  tools?: string[];
   packs: Record<string, PackAssignmentBody>;
   disabledTools?: string[];
   exposure?: Record<string, ModeToolExposure>;
@@ -39,6 +41,7 @@ export interface ModePresetPatch {
   description?: string;
   instructions?: string;
   skills?: string[];
+  tools?: string[] | null;
   packs?: Record<string, PackAssignmentBody>;
   disabledTools?: string[];
   exposure?: Record<string, ModeToolExposure>;

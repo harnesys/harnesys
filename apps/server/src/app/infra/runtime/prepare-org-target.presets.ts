@@ -184,6 +184,7 @@ function capabilityFieldsOf(mode: AgentModeConfig): ModeCapabilityFields {
   }
   return {
     id: mode.id,
+    ...(mode.tools !== undefined ? { tools: [...mode.tools] } : {}),
     packs,
     ...(mode.disabledTools?.length ? { disabledTools: mode.disabledTools } : {}),
     ...(mode.exposure !== undefined && Object.keys(mode.exposure).length > 0

@@ -103,6 +103,7 @@ export function migrateModePresetToolColumns(
     return;
   }
   const columns = [
+    { name: 'tools_json', ddl: `TEXT NOT NULL DEFAULT 'null'` },
     { name: 'disabled_tools_json', ddl: `TEXT NOT NULL DEFAULT '[]'` },
     { name: 'exposure_json', ddl: `TEXT NOT NULL DEFAULT '{}'` },
   ];

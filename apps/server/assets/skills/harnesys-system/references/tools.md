@@ -8,7 +8,7 @@ The tools below are the built-in surface, grouped by what grants them (the same 
 
 - `tools: []` is a valid empty allowlist: no project or host tools. Core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes; host run-context tools such as `threads_history` are exempt on main-thread runs.
 - `disallowedTools`, mode lists, permission denies, and the sandbox are applied before the allowlist. An allowlisted tool still cannot beat them.
-- Once `tools` is set, a later upgrade cannot add a tool through `agents_update`. Add the name explicitly with `agent_change_set` (self-administration enabled) or the project UI.
+- Once `tools` is set, a later upgrade cannot add a tool through `agents_update`. Add the name explicitly with `agent_change_set` (your own agent needs self-administration enabled; another agent needs its owner approval) or the project UI.
 - Tool-name aliases are accepted in `tools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
 
 ## Exposure: direct, deferred, `load_tools`
@@ -27,10 +27,10 @@ Host-mandated loop tools. No permission gate. Always needed for a functioning ag
 |---|---|
 | `ask_user` | Ask the human a question and park the run until the reply. |
 | `map` | Queue a fan-out over a JSON array (max 32) for the graph `control:map` node; per-item template with `$item`/`$index`. A worker is a text-only model call: it sees only its item text plus the shared `instruction` — no thread history, no fan-out goal, no tools (a tool call fails that item). Items must be self-contained tasks; shared goal/context belongs in `instruction`. |
-| `wait` | Park the run on a timer (1 ms–7 d) or a signal (`signal: 'issue:<id>'`); optional `timeoutMs` bounds a signal wait (default 30 min). Never for a spawned child — its settle report is a steering message, and a parked run holds it until the wait resolves. Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
+| `wait` | Park the run on a timer (1 ms–7 d), or on the **deprecated** signal mode (`signal: 'issue:<id>'`; optional `timeoutMs`, default 30 min). Do not use signals: to wake this thread when something happens, create an automation event subscription (`automation_create` without `addonId`/`kind`, `config.events`) and end the turn. Never for a spawned child — its settle report is a steering message, and a parked run holds it until the wait resolves. Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
 | `my_inbox` | Read the acting agent's personal notifications (`action: 'list'` marks the returned rows delivered) and acknowledge handled ids from a previous list (`action: 'acknowledge'` marks them read). Org notices are shared and never acknowledged here. |
 
-The core group also adds the `core-tools` tail note explaining when to use `map`, `wait`, `ask_user`, `my_inbox`.
+The core group also adds the `core-tools` tail note explaining when to use `map`, `wait` (timer only; signal mode deprecated), `ask_user`, `my_inbox`.
 
 ## Files
 
@@ -119,7 +119,13 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 |---|---|
 | `tools_catalog` | The live tool catalog for this deployment: default `{ tools: [names] }`, or `{ tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] }` with `detail: true`; `query` filters by name/description substring. |
 | `agents_list` | List every agent in the project, including delegates of other agents, with id, name, role, `tools` (the agent's tool allowlist), skills, mcpServers, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions unless a filter isolates one agent or `verbose: true`. |
-| `modes_list` | Org agent mode presets `{ id, name, description }`; pass an id as `modeId` on an automation target. |
+| `modes_list` | Org mode presets and the local modes of one agent (`agentId` defaults to you): instructions, skills, exact `tools` allowlist. |
+| `modes_create` | Create a local execution mode on an agent from exact tool names (not packs). Self-narrowing applies immediately; another agent or an expansion becomes a pending owner approval. |
+| `modes_update` | Update a local execution mode by id; only passed fields change. `tools: null` inherits every agent tool, `tools: []` removes all project tools. |
+| `modes_delete` | Delete a local execution mode; a default pointing at it falls back to the built-in default. |
+| `mode_presets_create` | Create an org mode preset from exact tool names (not packs), recorded in the org audit; installing it into an agent is a separate change. |
+| `mode_presets_update` | Update an org mode preset by id, recorded in the org audit; built-in presets only accept `installedByDefault`. |
+| `mode_presets_delete` | Delete an org mode preset by id, recorded in the org audit; built-in presets cannot be deleted. |
 | `agents_create` | Create a standalone top-level agent. `tools` is required (exact names from `tools_catalog`, prefer 2-5). Omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. `model` seeds missing graph nodes; when omitted, the project default model does. |
 | `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no delegation tools). `tools` is required; core is not auto-added. |
 | `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and their settle reports enter the thread as steering messages that wake a new run — never wait or poll for one; per-call `budget`, `permissions`, optional `workspace`, `sourceIds`, `sourceLevels`. |
@@ -128,7 +134,7 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 | `agents_stop` | Stop a running background subagent; it cannot be revived. |
 | `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
 | `agents_get` | Read the caller's (or a target agent's) exact capability view: tool grants with exposure/gate/source/state, effective mode, permissions, skills, budget, and verification issues. No id = yourself. |
-| `agent_change_set` | Request a capability change: tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels, secret names. Self-narrowing applies immediately; any expansion creates one owner approval and applies next run. Requires self-administration enabled in the target agent settings. Returns changeId, status, diff, capabilityDelta, approvalId. |
+| `agent_change_set` | Request a capability change: tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels, secret names. Self-narrowing applies immediately; any expansion creates one owner approval and applies next run. Self changes require self-administration enabled in your own settings; changing another agent needs that agent's owner approval. Returns changeId, status, diff, capabilityDelta, approvalId. |
 | `agent_change_revert` | Restore the exact before-state of an applied change; no new approval. Refuses if the agent changed since; deletes are not revertible. |
 | `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames) are rejected with a pointer to `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. Setting `permissions` always parks an approval ask; graph stays owner-only. |
 | `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |
@@ -274,11 +280,14 @@ The master-agent recipe is the system skill `org-admin` (`apps/server/assets/ski
 
 ## Signals
 
-Free-form wake keys. No permission gate. Adds the `signals-usage` tail note.
+Deprecated free-form wake keys. No permission gate. Adds the `signals-usage` tail note.
+Do not use for new work: wake a thread with an automation event subscription
+(`automation_create` with `config.events`, target this thread) instead — the `automations`
+skill has the recipe.
 
 | Tool | Does |
 |---|---|
-| `signal_fire` | Fire a key (`'<kind>:<id>'`, e.g. `deploy:done`): runs parked on it via `wait({ signal: key })` resume immediately (fires are sticky per org). |
+| `signal_fire` | Deprecated. Fires a key (`'<kind>:<id>'`, e.g. `deploy:done`) so legacy runs parked via `wait({ signal: key })` resume (fires are sticky per org). New work uses an automation event subscription. |
 
 ## Manager
 

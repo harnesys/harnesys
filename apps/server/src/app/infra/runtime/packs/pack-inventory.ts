@@ -21,7 +21,7 @@ import {
   toolAllowlistOf,
 } from 'harnesys';
 import { withInventoryHostTools } from './inventory-host-tools.ts';
-import { metaInfo, toolInfoOf } from './pack-inventory-tool-info.ts';
+import { metaInfo, toolInfoOf, unattachedMcpToolInfo } from './pack-inventory-tool-info.ts';
 
 const INVENTORY_STUB_TOOL: ToolDefinition = {
   name: 'load_tools',
@@ -273,7 +273,7 @@ function collectHostGroups(
   for (const group of groups.values()) {
     applyAllowlist(group, agent);
   }
-  addUnattachedMcpGroups(groups, baseRegistry, agent, set);
+  addUnattachedMcpGroups(groups, baseRegistry, agent);
   return groups;
 }
 
@@ -281,7 +281,6 @@ function addUnattachedMcpGroups(
   groups: Map<string, PackInventoryGroup>,
   baseRegistry: Map<string, ToolDefinition>,
   agent: AgentDefinition | undefined,
-  set: CapabilitySet,
 ): void {
   const allowedServers = new Set(agent?.mcpServers ?? []);
   for (const tool of baseRegistry.values()) {
@@ -300,7 +299,7 @@ function addUnattachedMcpGroups(
       reason:
         agent === undefined ? 'server not attached to an agent' : 'server not in agent mcpServers',
     };
-    group.tools.push(toolInfoOf(set, tool, source));
+    group.tools.push(unattachedMcpToolInfo(tool, source));
     groups.set(source, group);
   }
 }

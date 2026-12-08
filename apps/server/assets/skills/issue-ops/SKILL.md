@@ -38,7 +38,7 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | Conditions | AND of `has_label` / `has_not_label` (labelId), `has_priority` (priority), `has_type` (issueType), `has_open_blockers` (value), `assignee_kind` (user/agent/none); all must match |
 | `assign` | Assigns `{target: {kind: "actor", actorId} | {kind: "department-lead", departmentId} | {kind: "assignee-department-lead"}}`. When several matching rules assign, the first one by `position` wins; a later matching rule is reported as `assignment-taken` but its other actions still run; rejected on `run_settled` rules. A target that no longer resolves is skipped as `unresolved-target`, `departed-target` or `unsupported-target` and does not consume the assignment. |
 | Winning rule | `fireTrail` entries and the active execution carry only the winning `ruleId`; `issue_get` also returns `launchPreview.ruleId` — the rule that assigns this issue in its current status (null only for an explicit assignee no matching rule assigns). Matched and suppressed competitors are not named there: read `ruleTrace` of `issue_move` for `matchedRuleIds` and `skippedRules` |
-| `wake_agent` | Resume runs of that agent parked on this issue via `wait` with `signal: 'issue:<id>'` |
+| `wake_agent` | Resume runs of that agent parked on this issue via `wait` with `signal: 'issue:<id>'`. Deprecated — prefer an event subscription on `platform:issues:execution-settled` |
 | `set_status` | Cascades; cap 5 transitions, repeats blocked within one cascade |
 | `notify` | Personal inbox notifications to `targets`: `{targetKind:"actor", actorId}`, `{targetKind:"department-lead"|"department-members", departmentId}`, `{targetKind:"org-role", role:"owner"|"admin"}`, `{targetKind:"assignee"}`, `{targetKind:"assignee-department-lead"}` or `{targetKind:"author"}`. A target that resolves to nobody is skipped with `unresolved-target`, `departed-target` or `unsupported-target`. |
 | `add_label` / `remove_label` | Mutate the issue labels by `labelId` |
@@ -179,9 +179,16 @@ column (one `moves` batch) → the rule assigns and the agent fires → move to 
 2. `board_rule_save` per column: trigger + condition + action.
 3. Verify with `issue_board_list` (rules are visible there) before relying on them.
 
-## Recipe: await a dispatched run
+## Recipe: await a dispatched run (legacy wait signal is deprecated)
 
-A coordinator that hands work to another agent parks on the issue signal instead of sleeping:
+A coordinator that hands work to another agent should not park on it. End the turn after
+dispatching and create an automation event subscription on
+`platform:issues:execution-settled` with `filters: '{"issue.id": "<issueId>"}'` targeted
+at this thread: the settlement fire wakes a new run with the full thread history (see the
+`automations` skill). The `wait` signal mode below is deprecated and exists only for runs
+that already park; it holds the thread and its queued messages, so new work must not use it.
+
+Legacy `wait({ signal: 'issue:<issueId>' })` semantics:
 
 1. Dispatch as usual (rule fires or explicit assignee) — the executor's run starts.
 2. `wait` with `signal: 'issue:<issueId>'` and an optional `timeoutMs` (default 30 min).
@@ -210,9 +217,10 @@ targeted at this thread wakes a new run on settlement (see the `automations` ski
 already finished; check `fireTrail` or the executor thread to distinguish that from
 "never dispatched".
 
-For keys that are not issue-bound, use `signal_fire` (the agent must have it
-granted): agree on a key (e.g. `deploy:done`), park with `wait({ signal: key })`, and
-the finishing agent calls `signal_fire({ key })`.
+Free-form signals are deprecated too: instead of agreeing on a key, parking with
+`wait({ signal: key })` and calling `signal_fire({ key })`, subscribe to the event that
+actually signals completion (an add-on trigger, a webhook trigger, or a platform event
+subscription) and end the turn — the fire wakes a new run.
 
 ## Common mistakes
 

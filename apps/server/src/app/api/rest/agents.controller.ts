@@ -76,7 +76,7 @@ export class AgentsController {
     @SessionPrincipal() principal: Principal,
     @Body(CreateAgentBodySchema) body: CreateAgentBody,
   ): Promise<AgentPublic> {
-    return this.createAgent.execute({ orgId, principal, body });
+    return this.createAgent.execute({ orgId, principal, body, ownerActorId: body.ownerActorId });
   }
 
   @Post('from-preset')

@@ -22,7 +22,7 @@ After the prompt, the host appends short XML-tagged notes before each model call
 | `budget` | Steps/tokens/time left, the policy (`ask` = the run pauses and can be extended; `error` = hard cap) and what to do (finish, wrap up, last step). |
 | `loop` | Identical-call streak warning; one more identical call can stop the run. |
 | `tools` | Deferred tool catalog with every tool name, state and source (descriptions while they fit); load schemas via `load_tools`, or call it with no names to list every deferred tool. |
-| `core-tools` | When to use `map`, `wait`, `ask_user` (from the core tools). |
+| `core-tools` | When to use `map`, `wait` (timer only; signal mode deprecated), `ask_user` (from the core tools). |
 | `agent-tools` | Delegation etiquette (from the agents tools). |
 | `issue-workflow` | Board etiquette and the `issue-ops` pointer (from the issues tools). |
 | `active-plan` | Current plan, item ids and the next pending task (from the plan tools). |
@@ -61,34 +61,41 @@ A run does not have to execute on the server's own machine. An execution profile
 
 ## Waiting and signals
 
-`wait` joins work that must continue in this run: a `map` fan-out, a dispatched issue this
-run acts on the moment it settles, a one-time pause. It can never observe a spawned child:
-a child is not a signal and its settlement does not wake a parked run. To learn when
-something outside this run happens — a webhook, a schedule, another issue settling, any run
-failing, a spawned child settling — do not park: create a trigger or a platform subscription
-targeted at this thread, or spawn the child, then end the turn with plain text. The fire —
-or the child's settle report, injected as a steering message — starts a new run with the
-full thread history; on a busy thread it queues and delivers when that run finishes, and a
-parked run holds it until the wait resolves. Recipes: the `automations` and `agent-creator`
-skills.
+`wait` joins work that must continue in this run: a `map` fan-out, a one-time pause. It
+can never observe a spawned child: a child is not a signal and its settlement does not
+wake a parked run. To learn when something outside this run happens — a webhook, a
+schedule, another issue settling, any run failing, a spawned child settling — do not
+park: create a trigger or a platform subscription targeted at this thread, or spawn the
+child, then end the turn with plain text. The fire — or the child's settle report,
+injected as a steering message — starts a new run with the full thread history; on a
+busy thread it queues and delivers when that run finishes, and a parked run holds it
+until the wait resolves. Recipes: the `automations` and `agent-creator` skills.
 
-`wait` parks the run without graph nodes; it resumes into the same loop step. Every wake returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' | 'respond' }`: `signal` — the awaited signal settled; `timer` — the delay elapsed; `respond` — a human reply resumed the run.
+**Signal waits are DEPRECATED.** Do not use `wait({ signal })` for new work: it holds
+the thread and its queued messages, and an automation event subscription
+(`automation_create` without `addonId`/`kind`, `config.events`, target this thread) wakes
+a new run with the full history instead. The text below documents the legacy signal mode
+for runs that already park; new work uses timers or subscriptions only.
+
+`wait` parks the run without graph nodes; it resumes into the same loop step. Every wake returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' | 'respond' }`: `signal` — the awaited signal settled (legacy); `timer` — the delay elapsed; `respond` — a human reply resumed the run.
 
 - `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with `cause: 'timer'`, `timedOut: false`.
-- `wait({ signal: 'issue:<issueId>' })` — resumes when the issue has no active execution
+- `wait({ signal: 'issue:<issueId>' })` — **deprecated legacy**: resumes when the issue has no active execution
   (the dispatched run completed, failed or was cancelled). A question the worker asks
   (`needs_input`) does not resume it; a re-dispatch keeps the wait pending. The issue this
   run is itself dispatched to cannot be awaited — the tool refuses with a finish-the-turn
-  message, because that execution settles only when this run ends.
-- `wait({ signal: 'deploy:done' })` — any free-form key (`'<kind>:<id>'`) works with the
-  signals tools: the finishing agent calls `signal_fire({ key })`.
-- `timeoutMs` bounds every signal wait (default 30 min, max 7 d); on expiry the run resumes
+  message, because that execution settles only when this run ends. Replacement: a
+  subscription on `platform:issues:execution-settled` with `filters: '{"issue.id": "<issueId>"}'`.
+- `wait({ signal: 'deploy:done' })` — **deprecated legacy**: any free-form key (`'<kind>:<id>'`) works with the
+  signals tools: the finishing agent calls `signal_fire({ key })`. Replacement: an event
+  subscription (or add-on trigger) for the event that actually signals completion.
+- `timeoutMs` bounds every legacy signal wait (default 30 min, max 7 d); on expiry the run resumes
   with the tool result `{ resumed: true, timedOut: true, cause: 'timer' }` — the loop continues,
   the run does not fail. Report the timeout instead of waiting silently.
-- Fires are sticky per org: if the signal fired before you parked, you still resume on the
+- Legacy fires are sticky per org: if the signal fired before you parked, you still resume on the
   next reconcile tick (≤ 1 s). A signal cannot be "un-fired"; use a fresh key for the next
   occurrence (e.g. `deploy:2026-01-07`).
-- Unknown keys are not an error: they simply wait for the timeout. Latency after a wake is
+- Legacy unknown keys are not an error: they simply wait for the timeout. Latency after a wake is
   at most one reconcile tick; `issue:` signals also wake instantly via the settle event.
 
 ## Waking other threads (`threads_wake`, `threads_inbox`)

@@ -150,6 +150,7 @@ export class ModePresetRegistryAdapter extends ModePresetRegistryPort {
                 description: seed.description,
                 instructions: seed.instructions ?? '',
                 skills: seed.skills ?? [],
+                ...(seed.tools !== undefined ? { tools: seed.tools } : {}),
                 packs: seed.packs ?? {},
                 permissions: seed.permissions ?? {},
                 builtin: true,
@@ -174,6 +175,7 @@ function updateSet(patch: ModePresetPatch) {
     ...(patch.description !== undefined ? { description: patch.description } : {}),
     ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
     ...(patch.skills !== undefined ? { skills_json: JSON.stringify(patch.skills) } : {}),
+    ...(patch.tools !== undefined ? { tools_json: JSON.stringify(patch.tools) } : {}),
     ...(patch.packs !== undefined ? { packs_json: JSON.stringify(patch.packs) } : {}),
     ...(patch.disabledTools !== undefined
       ? { disabled_tools_json: JSON.stringify(patch.disabledTools) }
@@ -189,6 +191,7 @@ function updateSet(patch: ModePresetPatch) {
 }
 
 function toRecord(row: ModePresetRow): ModePresetRecord {
+  const tools = parseTools(row.tools_json);
   return {
     orgId: row.org_id,
     id: row.id,
@@ -196,6 +199,7 @@ function toRecord(row: ModePresetRow): ModePresetRecord {
     description: row.description,
     instructions: row.instructions,
     skills: parseJsonArray(row.skills_json),
+    ...(tools !== undefined ? { tools } : {}),
     packs: parseJsonRecord(row.packs_json),
     disabledTools: parseStringArray(row.disabled_tools_json),
     exposure: parseExposureMap(row.exposure_json),
@@ -215,6 +219,7 @@ function toInsert(rec: ModePresetRecord | ModePresetInsert) {
     description: rec.description,
     instructions: rec.instructions,
     skills_json: JSON.stringify(rec.skills),
+    tools_json: JSON.stringify(rec.tools ?? null),
     packs_json: JSON.stringify(rec.packs),
     disabled_tools_json: JSON.stringify(rec.disabledTools ?? []),
     exposure_json: JSON.stringify(rec.exposure ?? {}),
@@ -237,6 +242,20 @@ function mapModePresetError(err: unknown): never {
     throw new ModePresetValidationException(err.message);
   }
   throw err;
+}
+
+function parseTools(raw: string): string[] | undefined {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null) {
+      return undefined;
+    }
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function parseJsonArray(raw: string): string[] {

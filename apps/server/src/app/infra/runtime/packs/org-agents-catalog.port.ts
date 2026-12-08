@@ -1,4 +1,9 @@
 import type {
+  CreateModePresetBody,
+  ModePresetPublic,
+  UpdateModePresetBody,
+} from '@harnesys/contracts';
+import type {
   AgentChangeRevertResult,
   AgentChangeSetInput,
   AgentChangeSetResult,
@@ -11,11 +16,17 @@ import { resolveAgentTarget } from '../../../application/agents/agent-change-inp
 import type { AgentChangeRevertService } from '../../../application/agents/agent-change-revert.service.ts';
 import type { AgentChangeSetService } from '../../../application/agents/agent-change-set.service.ts';
 import type { ListAgentChangesUseCase } from '../../../application/agents/list-agent-changes.use-case.ts';
+import type { CreateModePresetUseCase } from '../../../application/mode-presets/create-mode-preset.use-case.ts';
+import type { DeleteModePresetUseCase } from '../../../application/mode-presets/delete-mode-preset.use-case.ts';
+import type { ListModePresetsUseCase } from '../../../application/mode-presets/list-mode-presets.use-case.ts';
+import type { UpdateModePresetUseCase } from '../../../application/mode-presets/update-mode-preset.use-case.ts';
 import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AgentValidationException } from '../../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { AgentCapabilitySnapshot } from '../../../domain/agent/agent-change-gate.ts';
 import type { AgentChangeStorePort } from '../../../domain/agent/agent-change-store.port.ts';
+import type { OrgAudit, OrgAuditRow } from '../../../domain/fleet/org-audit.port.ts';
+import type { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 import { agentDetailsOf } from './agent-capability-snapshot.ts';
 import {
   type OrgAgentsCatalogBaseDeps,
@@ -34,6 +45,12 @@ export interface OrgAgentsSelfAdminDeps {
   store: AgentChangeStorePort;
   snapshotOf: (agent: AgentRecord) => Promise<AgentCapabilitySnapshot>;
   actors: ActorDirectoryPort;
+  modes: ModePresetRegistryPort;
+  audit: OrgAudit;
+  listModePresets: ListModePresetsUseCase;
+  createModePreset: CreateModePresetUseCase;
+  updateModePreset: UpdateModePresetUseCase;
+  deleteModePreset: DeleteModePresetUseCase;
 }
 
 export interface OrgAgentsCatalogDeps extends OrgAgentsCatalogBaseDeps {
@@ -98,6 +115,58 @@ export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
       snapshot,
       owner === null ? null : { actorId: owner.id, name: owner.displayName },
     );
+  }
+
+  async listModePresets(scope: CapabilityScope): Promise<ModePresetPublic[]> {
+    const selfAdmin = this.requireSelfAdmin('mode presets');
+    const response = await selfAdmin.listModePresets.execute({ orgId: scope.orgId });
+    return response.items;
+  }
+
+  async createModePreset(
+    scope: CapabilityScope,
+    body: CreateModePresetBody,
+  ): Promise<ModePresetPublic> {
+    const selfAdmin = this.requireSelfAdmin('mode presets');
+    const created = await selfAdmin.createModePreset.execute({ orgId: scope.orgId, body });
+    await this.auditModePreset(scope, 'mode.preset.created', created.id);
+    return created;
+  }
+
+  async updateModePreset(
+    scope: CapabilityScope,
+    id: string,
+    body: UpdateModePresetBody,
+  ): Promise<ModePresetPublic> {
+    const selfAdmin = this.requireSelfAdmin('mode presets');
+    const updated = await selfAdmin.updateModePreset.execute({ orgId: scope.orgId, id, body });
+    await this.auditModePreset(scope, 'mode.preset.updated', updated.id);
+    return updated;
+  }
+
+  async deleteModePreset(scope: CapabilityScope, id: string): Promise<void> {
+    const selfAdmin = this.requireSelfAdmin('mode presets');
+    await selfAdmin.deleteModePreset.execute({ orgId: scope.orgId, id });
+    await this.auditModePreset(scope, 'mode.preset.deleted', id);
+  }
+
+  private async auditModePreset(
+    scope: CapabilityScope,
+    action: string,
+    resource: string,
+  ): Promise<void> {
+    const selfAdmin = this.requireSelfAdmin('mode presets');
+    const row: OrgAuditRow = {
+      id: crypto.randomUUID(),
+      at: new Date().toISOString(),
+      actorKind: 'agent',
+      actorId: scope.agentId,
+      viaNodeId: null,
+      action,
+      resource,
+      result: 'ok',
+    };
+    await selfAdmin.audit.append(scope.orgId, row);
   }
 
   async listChanges(

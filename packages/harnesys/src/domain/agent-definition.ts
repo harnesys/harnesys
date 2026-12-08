@@ -97,11 +97,28 @@ export type MapInstruction = string;
 export type MapMaxTokensPerItem = number;
 export interface ModeCapabilityFields {
   id: string;
+  /** Strict subset of the agent's tools. Omitted keeps every agent tool. */
+  tools?: string[];
   packs?: Record<string, PackAssignment>;
   disabledTools?: string[];
   exposure?: Record<string, ToolExposure>;
   exposureDefault?: ToolExposure;
 }
+export interface AgentModeDefinition {
+  id: string;
+  name: string;
+  description?: string;
+  instructions?: string;
+  skills?: string[];
+  /** Strict subset of the agent's tools. Omitted keeps every agent tool. */
+  tools?: string[];
+  packs?: Record<string, PackAssignment | null>;
+  disabledTools?: string[];
+  exposure?: Record<string, ToolExposure>;
+  exposureDefault?: ToolExposure;
+  permissions?: PermissionMap;
+}
+
 export type AgentPrompts = Record<
   string,
   {

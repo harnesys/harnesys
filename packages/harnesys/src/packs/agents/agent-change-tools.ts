@@ -15,6 +15,7 @@ const CHANGE_FIELDS = [
   'skills',
   'permissions',
   'modeId',
+  'modes',
   'mcpServers',
   'enabledPlugins',
   'sharedSourceIds',
@@ -135,7 +136,7 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
       group: 'agents',
       sideEffect: 'read',
       description:
-        'Read one agent as the self-administration model sees it: budget, permissions, skills, tools, modeId/mode, exposure {default, direct, deferred}, grants [{name, exposure, gate, source, state}], and verification {unverifiedTools, deadRefs}. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Use it before and after agent_change_set to see the real capability delta.',
+        'Read one agent as the self-administration model sees it: budget, permissions, skills, tools, modeId/mode, local modes, exposure {default, direct, deferred}, grants [{name, exposure, gate, source, state}] where exposure is null unless the tool is granted, and verification {unverifiedTools, deadRefs}. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Use it before and after agent_change_set to see the real capability delta.',
       input: {
         type: 'object',
         properties: {
@@ -152,7 +153,7 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
       operations: ['agents'],
       sideEffect: 'write',
       description:
-        "Request a capability change on an agent as one recorded change-set. Requires self-administration enabled in the target agent's settings; otherwise returns an error telling the owner to enable it. Self changes that only narrow capability apply immediately; anything that expands capability, or targets another agent in either direction, becomes a pending owner approval with the full diff. The generic agents ask gate is skipped (the change-set gate and approval are the control), but a deny permission still blocks. tools replaces the allowlist (null removes it); exposure {default, direct, deferred} tunes direct vs deferred tools; budget replaces the stored budget (null removes it); skills, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames replace those lists; modeId binds an agent-local or org preset mode (null clears). reason is required (1..1000 chars). Returns {changeId, status: applied|pending_approval, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.",
+        "Request a capability change on an agent as one recorded change-set. Self changes require self-administration enabled in your own settings; changing another agent is always allowed and becomes a pending approval for that agent's owner. Self changes that only narrow capability apply immediately; anything that expands capability, or targets another agent in either direction, becomes a pending owner approval with the full diff. The generic agents ask gate is skipped (the change-set gate and approval are the control), but a deny permission still blocks. tools replaces the allowlist (null removes it); exposure {default, direct, deferred} tunes direct vs deferred tools; budget replaces the stored budget (null removes it); skills, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames replace those lists; modeId binds an agent-local or org preset mode (null clears); modes replaces the agent-local mode list. reason is required (1..1000 chars). Returns {changeId, status: applied|pending_approval, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.",
       input: {
         type: 'object',
         properties: {

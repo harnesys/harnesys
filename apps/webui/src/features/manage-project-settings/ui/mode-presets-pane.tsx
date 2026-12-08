@@ -26,7 +26,7 @@ function contentPatch(draft: ModePresetDraft): ModePresetPatch {
     description: draft.description ?? '',
     instructions: draft.instructions ?? '',
     skills: draft.skills ?? [],
-    packs: draft.packs ?? {},
+    tools: draft.tools ?? null,
     permissions: draft.permissions,
     installedByDefault: draft.installedByDefault,
   };
@@ -54,9 +54,13 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
     enabled: Boolean(projectId),
   });
   const skillNames = (skillsQuery.data?.skills ?? []).map((skill) => skill.name);
-  const packNames = (packsQuery.data?.capabilities ?? [])
-    .filter((pack) => !pack.name.endsWith('-memory'))
-    .map((pack) => pack.name);
+  const toolNames = [
+    ...new Set(
+      (packsQuery.data?.capabilities ?? [])
+        .filter((pack) => !pack.name.endsWith('-memory'))
+        .flatMap((pack) => pack.tools.map((tool) => tool.name)),
+    ),
+  ].sort();
   async function refreshCache() {
     await queryClient.invalidateQueries({ queryKey: modePresetsQueryKeyFor(projectId) });
   }
@@ -150,10 +154,9 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
           <RowList>
             {presets.map((preset) => {
               const expanded = editing?.kind === 'edit' && editing.preset.id === preset.id;
-              const packCount = Object.keys(preset.packs ?? {}).length;
               const counts = [
                 (preset.skills?.length ?? 0) > 0 ? `${preset.skills?.length} skills` : null,
-                packCount > 0 ? `${packCount} packs` : null,
+                preset.tools === undefined ? 'all tools' : `${preset.tools.length} tools`,
               ]
                 .filter(Boolean)
                 .join(' · ');
@@ -215,7 +218,7 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                       <ModePresetEditor
                         preset={preset}
                         skillNames={skillNames}
-                        packNames={packNames}
+                        toolNames={toolNames}
                         busy={update.isPending}
                         onSave={(formDraft) =>
                           update.mutate(
@@ -244,7 +247,7 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                   <ModePresetEditor
                     preset={draft.preset}
                     skillNames={skillNames}
-                    packNames={packNames}
+                    toolNames={toolNames}
                     busy={create.isPending}
                     onSave={(formDraft) =>
                       create.mutate(formDraft, { onSuccess: () => setEditing(null) })

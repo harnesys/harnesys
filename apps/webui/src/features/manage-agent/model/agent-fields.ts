@@ -1,4 +1,4 @@
-import { type WorkspaceRef, WorkspaceRefSchema } from '@harnesys/contracts';
+import { type ActorRef, type WorkspaceRef, WorkspaceRefSchema } from '@harnesys/contracts';
 import type {
   AgentBudget,
   AgentGenerationSettings,
@@ -33,6 +33,7 @@ const optionalNonNegativeInt = z
   .transform((value) => (value === '' ? undefined : Math.floor(Number(value))));
 export const agentFieldsSchema = z.object({
   name: z.string().trim().min(1, 'Name required'),
+  ownerActorId: z.string().nullable().optional(),
   role: z.string(),
   instructions: z.string(),
   modelId: z.string().nullable(),
@@ -94,6 +95,7 @@ export type AgentGenerationField =
 export function emptyAgentFields(): AgentFieldsInput {
   return {
     name: '',
+    ownerActorId: undefined,
     role: 'Operator',
     instructions: '',
     modelId: null,
@@ -141,7 +143,9 @@ export function emptyAgentFields(): AgentFieldsInput {
   };
 }
 export function agentFieldsFrom(agent: {
+  id?: string;
   name: string;
+  owner?: ActorRef | null;
   role: string;
   instructions: string;
   generation?: AgentGenerationSettings | null;
@@ -162,6 +166,7 @@ export function agentFieldsFrom(agent: {
 }): AgentFieldsInput {
   return {
     name: agent.name,
+    ownerActorId: agent.owner?.id ?? (agent.id ? null : undefined),
     role: agent.role,
     instructions: agent.instructions,
     modelId: null,
@@ -213,6 +218,7 @@ export function agentFieldsFrom(agent: {
 }
 export function toAgentDraft(values: AgentFieldsOutput): {
   name: string;
+  ownerActorId?: string | null;
   role: string;
   instructions: string;
   generation: AgentGenerationSettings | null;
@@ -259,6 +265,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     : null;
   return {
     name: values.name,
+    ownerActorId: values.ownerActorId,
     role: values.role,
     instructions: values.instructions,
     defaultModeId: values.defaultModeId,

@@ -61,6 +61,10 @@ export function metaInfo(
   return { name: meta.name, description: meta.description, source, state };
 }
 
+export function unattachedMcpToolInfo(tool: ToolDefinition, source: string): PackToolInfo {
+  return toolInfo(tool, { source, state: 'mcp-unavailable' });
+}
+
 export function toolInfoOf(
   set: CapabilitySet,
   tool: ToolDefinition,

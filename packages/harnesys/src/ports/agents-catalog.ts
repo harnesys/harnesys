@@ -1,4 +1,9 @@
-import type { ActorRef } from '@harnesys/contracts';
+import type {
+  ActorRef,
+  CreateModePresetBody,
+  ModePresetPublic,
+  UpdateModePresetBody,
+} from '@harnesys/contracts';
 import type {
   AgentChangeRevertResult,
   AgentChangeSetInput,
@@ -11,6 +16,7 @@ import type {
   AgentBudget,
   AgentDefinition,
   AgentGraph,
+  AgentModeDefinition,
   AgentModelRef,
 } from '../domain/agent-definition.ts';
 import type { CapabilityScope, PackAssignment, PackAvailability } from '../domain/pack.ts';
@@ -114,10 +120,9 @@ export interface PackInventoryGroup {
   toolCount?: number;
   allowed?: string[];
 }
-export interface AgentCatalogMode {
-  id: string;
-  name: string;
-  description: string;
+export interface AgentLocalModes {
+  modes: AgentModeDefinition[];
+  modeId: string | null;
 }
 export interface AgentsCatalogPort {
   list(
@@ -129,7 +134,15 @@ export interface AgentsCatalogPort {
   ): Promise<AgentCatalogSummary[]>;
   get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null>;
   listDefinitions?(scope: CapabilityScope): Promise<AgentCatalogDefinition[]>;
-  listModes?(scope: CapabilityScope): Promise<AgentCatalogMode[] | null>;
+  listModePresets?(scope: CapabilityScope): Promise<ModePresetPublic[] | null>;
+  createModePreset?(scope: CapabilityScope, body: CreateModePresetBody): Promise<ModePresetPublic>;
+  updateModePreset?(
+    scope: CapabilityScope,
+    id: string,
+    body: UpdateModePresetBody,
+  ): Promise<ModePresetPublic>;
+  deleteModePreset?(scope: CapabilityScope, id: string): Promise<void>;
+  listLocalModes?(scope: CapabilityScope, agentId: string): Promise<AgentLocalModes>;
   create(scope: CapabilityScope, input: AgentCatalogCreateInput): Promise<AgentCatalogCreated>;
   patch?(scope: CapabilityScope, id: string, patch: AgentCatalogPatch): Promise<void>;
   packInventory?(scope?: CapabilityScope): Promise<PackInventoryGroup[]>;

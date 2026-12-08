@@ -89,7 +89,7 @@ function updateDescription(deps: CreateAgentsToolsParams): string {
     scope +
     prefix +
     'Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames) are managed through agent_change_set and are rejected here with a pointer; ' +
-    'use agent_change_set for capability changes so the expansion gate and diff are recorded (self-administration must be enabled in the target agent settings). ' +
+    'use agent_change_set for capability changes so the expansion gate and diff are recorded (self changes need self-administration enabled in your own settings; another agent needs its owner approval). ' +
     'parentId and budgetUsdDaily are owner-only here: reparenting and the daily USD cap are changed in the project UI. ' +
     'graph/modes and their *Json keys are owner-only and rejected — use the project UI. ' +
     'Ownership is not changed here: use org_agent_owner_set with an active person actorId. ' +

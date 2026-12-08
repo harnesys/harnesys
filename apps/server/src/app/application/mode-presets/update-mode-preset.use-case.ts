@@ -29,6 +29,7 @@ export class UpdateModePresetUseCase {
       body.description !== undefined ||
       body.instructions !== undefined ||
       body.skills !== undefined ||
+      body.tools !== undefined ||
       body.packs !== undefined ||
       body.disabledTools !== undefined ||
       body.exposure !== undefined ||
@@ -50,6 +51,9 @@ export class UpdateModePresetUseCase {
     }
     if (body.skills !== undefined) {
       patch.skills = body.skills;
+    }
+    if (body.tools !== undefined) {
+      patch.tools = body.tools;
     }
     if (body.packs !== undefined) {
       patch.packs = body.packs;

@@ -6,6 +6,7 @@ export interface BuiltinModePresetSeed {
   description: string;
   instructions?: string;
   skills?: string[];
+  tools?: string[];
   packs?: Record<string, PackAssignmentBody>;
   permissions?: ModeOpPermissions;
   installedByDefault: boolean;
@@ -64,6 +65,18 @@ export function builtinModePresetSeed(): BuiltinModePresetSeed[] {
       description: 'Task planning with the plan pack; writes and shell denied.',
       instructions: PLAN_INSTRUCTIONS,
       skills: ['superpowers:writing-plans'],
+      tools: [
+        'plan_save',
+        'plan_item_update',
+        'plan_get',
+        'plan_delete',
+        'read_file',
+        'file_read_image',
+        'extract_file_text',
+        'list_dir',
+        'glob',
+        'grep',
+      ],
       packs: { plan: {} },
       permissions: {
         'fs.write': 'deny',

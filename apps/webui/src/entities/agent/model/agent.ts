@@ -64,6 +64,7 @@ export interface AgentDraft {
   name: string;
   role: string;
   instructions: string;
+  ownerActorId?: string | null;
   parentId?: string | null;
   generation?: AgentGenerationSettings | null;
   toolOutput?: ToolOutputSettings | null;
