@@ -14,9 +14,9 @@ export function SectionSearch({
   testId: string;
 }) {
   return (
-    <div className="sticky top-0 z-10 bg-sidebar px-1 pt-0.5 pb-1">
+    <div className="sticky top-0 z-10 mb-1.5 bg-sidebar px-1 pt-0.5 pb-1">
       <Input
-        className="min-w-0 flex-1 px-2 text-xs"
+        className="min-w-0 px-2 text-xs"
         placeholder="Search"
         aria-label={label}
         data-testid={testId}

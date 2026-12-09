@@ -11,10 +11,12 @@ export function automationKindKey(
 
 interface AutomationsFilterState {
   hiddenKinds: string[];
+  collapsedKinds: string[];
   onlyActive: boolean;
   showArchived: boolean;
   query: string;
   toggleKind: (key: string) => void;
+  toggleCollapsedKind: (key: string) => void;
   toggleOnlyActive: () => void;
   toggleShowArchived: () => void;
   setQuery: (query: string) => void;
@@ -29,6 +31,7 @@ const FILTER_DEFAULTS = {
 
 const DEFAULTS = {
   ...FILTER_DEFAULTS,
+  collapsedKinds: [] as string[],
   query: '',
 } as const;
 
@@ -42,6 +45,12 @@ export const useAutomationsFilter = create<AutomationsFilterState>()(
             ? state.hiddenKinds.filter((item) => item !== key)
             : [...state.hiddenKinds, key],
         })),
+      toggleCollapsedKind: (key) =>
+        set((state) => ({
+          collapsedKinds: state.collapsedKinds.includes(key)
+            ? state.collapsedKinds.filter((item) => item !== key)
+            : [...state.collapsedKinds, key],
+        })),
       toggleOnlyActive: () => set((state) => ({ onlyActive: !state.onlyActive })),
       toggleShowArchived: () => set((state) => ({ showArchived: !state.showArchived })),
       setQuery: (query) => set({ query }),
@@ -51,6 +60,7 @@ export const useAutomationsFilter = create<AutomationsFilterState>()(
       name: AUTOMATIONS_FILTER_STORAGE_KEY,
       partialize: (state) => ({
         hiddenKinds: state.hiddenKinds,
+        collapsedKinds: state.collapsedKinds,
         onlyActive: state.onlyActive,
         showArchived: state.showArchived,
         query: state.query,

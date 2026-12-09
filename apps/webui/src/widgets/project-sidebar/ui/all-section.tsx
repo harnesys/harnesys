@@ -269,10 +269,10 @@ function AllKindSection({
   }
   return (
     <div data-testid={`all-kind-${group.kind}`}>
-      <div className="flex items-center">
+      <div className="flex items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left"
           aria-expanded={!collapsed}
           data-testid={`all-kind-toggle-${group.kind}`}
           onClick={onToggle}

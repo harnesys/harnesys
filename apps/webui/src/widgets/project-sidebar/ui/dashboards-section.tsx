@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { CogIcon, LayoutDashboardIcon, PlusIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { dashboardsListQuery } from '@/features/dashboards/dashboards-queries';
 import { resolveIcon } from '@/features/dashboards/model/icon-options';
@@ -49,19 +50,20 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
     });
   };
 
+  const dashboards = listQuery.data ?? [];
+  const visible = dashboards.filter((dashboard) => matchesSectionSearch(query, dashboard.name));
+  let content: ReactNode;
   if (listQuery.isError) {
-    return <SidebarEmpty title="Failed to load dashboards" testId="dashboards-error" />;
-  }
-  if (listQuery.isPending) {
-    return (
+    content = <SidebarEmpty title="Failed to load dashboards" testId="dashboards-error" />;
+  } else if (listQuery.isPending) {
+    content = (
       <div className="flex flex-col gap-1 px-1">
         <Skeleton className="h-9 w-full" />
         <Skeleton className="h-9 w-full" />
       </div>
     );
-  }
-  if (listQuery.data.length === 0) {
-    return (
+  } else if (dashboards.length === 0) {
+    content = (
       <SidebarEmpty
         title="No dashboards yet"
         hint="Collect charts and live metrics on a board."
@@ -71,8 +73,41 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
         testId="dashboards-empty"
       />
     );
+  } else {
+    content = (
+      <>
+        {visible.length === 0 ? (
+          <SectionSearchEmpty
+            onClear={() => setQuery('dashboards', '')}
+            testId="dashboards-search-empty"
+          />
+        ) : null}
+        {visible.map((dashboard) => (
+          <DashboardRow
+            key={dashboard.id}
+            dashboardId={dashboard.id}
+            name={dashboard.name}
+            icon={dashboard.icon}
+            color={dashboard.color}
+            widgetCount={dashboard.widgetCount}
+            selected={false}
+            onSelect={() => {
+              void navigate(studioPath.dashboard(orgId, dashboard.id));
+              onSelectDone();
+            }}
+            onSettings={() =>
+              openSettings(dashboard.id, {
+                name: dashboard.name,
+                color: dashboard.color,
+                icon: dashboard.icon,
+              })
+            }
+          />
+        ))}
+        <span className="sr-only" data-dashboard-count={dashboards.length} />
+      </>
+    );
   }
-  const visible = listQuery.data.filter((dashboard) => matchesSectionSearch(query, dashboard.name));
   return (
     <div className="flex flex-col gap-0.5">
       <SectionSearch
@@ -81,35 +116,7 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
         label="Search dashboards"
         testId="dashboards-search"
       />
-      {visible.length === 0 ? (
-        <SectionSearchEmpty
-          onClear={() => setQuery('dashboards', '')}
-          testId="dashboards-search-empty"
-        />
-      ) : null}
-      {visible.map((dashboard) => (
-        <DashboardRow
-          key={dashboard.id}
-          dashboardId={dashboard.id}
-          name={dashboard.name}
-          icon={dashboard.icon}
-          color={dashboard.color}
-          widgetCount={dashboard.widgetCount}
-          selected={false}
-          onSelect={() => {
-            void navigate(studioPath.dashboard(orgId, dashboard.id));
-            onSelectDone();
-          }}
-          onSettings={() =>
-            openSettings(dashboard.id, {
-              name: dashboard.name,
-              color: dashboard.color,
-              icon: dashboard.icon,
-            })
-          }
-        />
-      ))}
-      <span className="sr-only" data-dashboard-count={listQuery.data.length} />
+      {content}
     </div>
   );
 }

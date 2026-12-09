@@ -61,7 +61,7 @@ export function IssueThreadsFilterMenu({ allowCurrentBoard, testId }: IssueThrea
             title="Filter issue threads"
             aria-label="Filter issue threads"
             data-testid={testId}
-            className="relative"
+            className="relative text-muted-foreground"
           />
         }
       >

@@ -1,10 +1,12 @@
+import type { AutomationKind } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ZapIcon } from 'lucide-react';
+import { ChevronRightIcon, ZapIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { type ClientAutomation, toClientAutomation } from '@/entities/automation';
 import { deskAutomationsQueryKey, useAutomationsInProjects } from '@/features/desk';
 import { useAutomationConfig } from '@/features/manage-automations';
+import { automationKindLabel } from '@/integrations/registry';
 import { restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
 import {
   archivedAutomationsQuery,
@@ -13,6 +15,8 @@ import {
 } from '@/shared/api/automations';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { cn } from '@/shared/lib/utils';
+import { IconRef } from '@/shared/ui/icon';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
 import {
   AutomationsSectionCreateButton,
@@ -47,10 +51,12 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   const orgId = useOrgId() ?? '';
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
   const hiddenKinds = useAutomationsFilter((state) => state.hiddenKinds);
+  const collapsedKinds = useAutomationsFilter((state) => state.collapsedKinds);
   const onlyActive = useAutomationsFilter((state) => state.onlyActive);
   const showArchived = useAutomationsFilter((state) => state.showArchived);
   const query = useAutomationsFilter((state) => state.query);
   const setQuery = useAutomationsFilter((state) => state.setQuery);
+  const toggleCollapsedKind = useAutomationsFilter((state) => state.toggleCollapsedKind);
   const reset = useAutomationsFilter((state) => state.reset);
   const [error, setError] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -80,6 +86,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   });
   const noMatches = visible.length === 0 && rows.length > 0;
   const loadingArchived = rows.length === 0 && showArchived && archivedResult.isPending;
+  const groups = automationKindGroups(visible, kindByKey);
   const clearFilters = () => {
     reset();
     setQuery('');
@@ -96,6 +103,37 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  const renderAutomation = (item: ClientAutomation) => {
+    const kind = kindByKey.get(`${item.integrationId}:${item.kind}`);
+    return (
+      <AutomationRow
+        key={`${item.integrationId}:${item.kind}:${item.id}`}
+        automation={item}
+        icon={kind?.icon ?? 'zap'}
+        color={kind?.color || null}
+        selected={false}
+        onSelect={() => {
+          if (!item.threadId) {
+            return;
+          }
+          openThread(item.projectId, item.threadId);
+          onSelectDone();
+        }}
+        onSettings={() => {
+          void configure({
+            integrationId: item.integrationId,
+            kind: item.kind,
+            source: item.source,
+            scopeId: orgId,
+            agents,
+            automation: item,
+          });
+        }}
+        onRestore={() => void restore(item)}
+      />
+    );
   };
 
   return (
@@ -118,34 +156,41 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
             : 'Archived automations are unavailable.'}
         </p>
       ) : null}
-      {visible.map((item) => {
-        const kind = kindByKey.get(`${item.integrationId}:${item.kind}`);
+      {groups.map((group) => {
+        const collapsed = collapsedKinds.includes(group.key);
         return (
-          <AutomationRow
-            key={`${item.integrationId}:${item.kind}:${item.id}`}
-            automation={item}
-            icon={kind?.icon ?? 'zap'}
-            color={kind?.color || null}
-            selected={false}
-            onSelect={() => {
-              if (!item.threadId) {
-                return;
-              }
-              openThread(item.projectId, item.threadId);
-              onSelectDone();
-            }}
-            onSettings={() => {
-              void configure({
-                integrationId: item.integrationId,
-                kind: item.kind,
-                source: item.source,
-                scopeId: orgId,
-                agents,
-                automation: item,
-              });
-            }}
-            onRestore={() => void restore(item)}
-          />
+          <div key={group.key} data-testid={`automations-group-${group.key}`}>
+            <div className="flex items-center">
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+                aria-expanded={!collapsed}
+                data-testid={`automations-group-toggle-${group.key}`}
+                onClick={() => toggleCollapsedKind(group.key)}
+              >
+                <ChevronRightIcon
+                  className={cn(
+                    'size-3.5 shrink-0 text-muted-foreground transition-transform',
+                    !collapsed && 'rotate-90',
+                  )}
+                />
+                <span
+                  className="flex size-4 shrink-0 items-center justify-center"
+                  style={group.color ? { color: group.color } : undefined}
+                >
+                  <IconRef
+                    icon={group.icon}
+                    className={cn('size-3.5', !group.color && 'text-muted-foreground')}
+                  />
+                </span>
+                <span className="min-w-0 truncate font-semibold text-[11px]">{group.label}</span>
+                <span className="font-mono text-[10px] text-muted-foreground/70">
+                  {group.rows.length}
+                </span>
+              </button>
+            </div>
+            {collapsed ? null : group.rows.map((item) => renderAutomation(item))}
+          </div>
         );
       })}
       {noMatches ? (
@@ -176,4 +221,36 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
       ) : null}
     </div>
   );
+}
+
+interface AutomationKindGroup {
+  key: string;
+  label: string;
+  icon: string;
+  color: string | null;
+  rows: ClientAutomation[];
+}
+
+function automationKindGroups(
+  items: readonly ClientAutomation[],
+  kindByKey: ReadonlyMap<string, AutomationKind>,
+): AutomationKindGroup[] {
+  const groups = new Map<string, AutomationKindGroup>();
+  for (const item of items) {
+    const key = automationKindKey(item);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.rows.push(item);
+      continue;
+    }
+    const kind = kindByKey.get(key);
+    groups.set(key, {
+      key,
+      label: kind?.label ?? automationKindLabel(item.integrationId, item.kind) ?? item.kind,
+      icon: kind?.icon ?? 'zap',
+      color: kind?.color || null,
+      rows: [item],
+    });
+  }
+  return [...groups.values()].sort((left, right) => left.label.localeCompare(right.label));
 }

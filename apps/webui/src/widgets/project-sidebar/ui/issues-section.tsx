@@ -1,5 +1,5 @@
 import type { BoardStatus } from '@harnesys/studio-shared';
-import { CogIcon, PlusIcon, SquareKanbanIcon } from 'lucide-react';
+import { ChevronRightIcon, CogIcon, PlusIcon, SquareKanbanIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
@@ -25,6 +25,7 @@ import { Button } from '@/shared/ui/button';
 import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusDot } from '@/shared/ui/status-dot';
+import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { IssueThreadsSection } from './issue-threads-section';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
@@ -53,6 +54,8 @@ export function IssuesSection({
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const sorted = [...boards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const visibleBoards = sorted.filter((board) => matchesSectionSearch(query, board.name));
+  const boardsExpanded = useIssueBoardsFold((state) => state.expanded);
+  const toggleBoardsExpanded = useIssueBoardsFold((state) => state.toggleExpanded);
   return (
     <div className="flex flex-col gap-0.5">
       <SectionSearch
@@ -61,39 +64,70 @@ export function IssuesSection({
         label="Search issues"
         testId="issues-search"
       />
-      {visibleBoards.map((board) => (
-        <IssueBoardRow
-          key={board.id}
-          boardId={board.id}
-          name={board.name}
-          icon={board.icon}
-          color={board.color}
-          selected={activeBoardId === board.id}
-          onSelect={() => {
-            openBoard(board.id);
-            onSelectDone();
-          }}
-          onSettings={() => {
-            void openBoardSettingsDialog(orgId, board.id).then((result) => {
-              if (result === 'removed') {
-                const wasActive = activeBoardId === board.id;
-                useIdeStore.getState().closeByEntity(orgId, 'board', board.id);
-                if (wasActive) {
-                  openDesk();
-                }
-              }
-            });
-          }}
-        />
-      ))}
-      {sorted.length === 0 ? <BoardsEmptyState loading={loading} onCreate={startCreation} /> : null}
-      {isSearchableQuery(query) && sorted.length > 0 && visibleBoards.length === 0 ? (
-        <SectionSearchEmpty
-          variant="inline"
-          onClear={() => setQuery('issues', '')}
-          testId="issues-boards-search-empty"
-        />
-      ) : null}
+      <div data-testid="issues-boards-section">
+        <div className="flex items-center">
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+            aria-expanded={boardsExpanded}
+            data-testid="issues-boards-toggle"
+            onClick={toggleBoardsExpanded}
+          >
+            <ChevronRightIcon
+              className={cn(
+                'size-3.5 shrink-0 text-muted-foreground transition-transform',
+                boardsExpanded && 'rotate-90',
+              )}
+            />
+            <SquareKanbanIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 truncate font-semibold text-[11px]">Boards</span>
+            {sorted.length > 0 ? (
+              <span className="font-mono text-[10px] text-muted-foreground/70">
+                {sorted.length}
+              </span>
+            ) : null}
+          </button>
+        </div>
+        {boardsExpanded ? (
+          <div className="flex flex-col gap-0.5">
+            {visibleBoards.map((board) => (
+              <IssueBoardRow
+                key={board.id}
+                boardId={board.id}
+                name={board.name}
+                icon={board.icon}
+                color={board.color}
+                selected={activeBoardId === board.id}
+                onSelect={() => {
+                  openBoard(board.id);
+                  onSelectDone();
+                }}
+                onSettings={() => {
+                  void openBoardSettingsDialog(orgId, board.id).then((result) => {
+                    if (result === 'removed') {
+                      const wasActive = activeBoardId === board.id;
+                      useIdeStore.getState().closeByEntity(orgId, 'board', board.id);
+                      if (wasActive) {
+                        openDesk();
+                      }
+                    }
+                  });
+                }}
+              />
+            ))}
+            {sorted.length === 0 ? (
+              <BoardsEmptyState loading={loading} onCreate={startCreation} />
+            ) : null}
+            {isSearchableQuery(query) && sorted.length > 0 && visibleBoards.length === 0 ? (
+              <SectionSearchEmpty
+                variant="inline"
+                onClear={() => setQuery('issues', '')}
+                testId="issues-boards-search-empty"
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       <IssueThreadsSection
         boards={sorted}
         activeBoardId={activeBoardId}

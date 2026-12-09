@@ -29,16 +29,6 @@ export function GitSection() {
   const { revert, isPending: revertPending } = useGitRevert();
   const query = useSectionSearchStore((state) => state.queries.git);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
-  if (changes.length === 0) {
-    return (
-      <SidebarEmpty
-        title="No changes"
-        hint="Your working tree is clean."
-        icon={GitBranchIcon}
-        testId="git-empty"
-      />
-    );
-  }
   const visibleChanges = changes
     .map((entry) => ({
       entry,
@@ -106,75 +96,86 @@ export function GitSection() {
         label="Search git changes"
         testId="git-search"
       />
-      {isSearchableQuery(query) && visibleChanges.length === 0 ? (
-        <SectionSearchEmpty onClear={() => setQuery('git', '')} testId="git-search-empty" />
-      ) : null}
-      {selectedCount > 0 ? (
-        <div className="flex items-center gap-1 rounded-md px-1 py-0.5">
-          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-            {selectedCount} selected
-          </span>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="ml-auto text-[11px] text-muted-foreground"
-            onClick={() => setSelected(new Set())}
-          >
-            <XIcon className="size-3" />
-            Clear
-          </Button>
-          <Button
-            variant="destructive"
-            size="xs"
-            className="text-[11px]"
-            disabled={revertPending}
-            data-testid="git-revert-selected"
-            onClick={() => {
-              void revertTargets(selectedTargets);
-            }}
-          >
-            <Undo2Icon className="size-3" />
-            Revert selected
-          </Button>
-        </div>
-      ) : null}
-      {showFolders
-        ? visibleChanges.map((entry) => {
-            const open = expanded.has(entry.project.id);
-            return (
-              <div key={entry.project.id} data-testid={`git-project-${entry.project.id}`}>
-                <GitProjectFolderRow
-                  entry={entry}
-                  open={open}
-                  onToggle={() => toggleExpanded(entry.project.id)}
-                />
-                {open ? (
+      {changes.length === 0 ? (
+        <SidebarEmpty
+          title="No changes"
+          hint="Your working tree is clean."
+          icon={GitBranchIcon}
+          testId="git-empty"
+        />
+      ) : (
+        <>
+          {isSearchableQuery(query) && visibleChanges.length === 0 ? (
+            <SectionSearchEmpty onClear={() => setQuery('git', '')} testId="git-search-empty" />
+          ) : null}
+          {selectedCount > 0 ? (
+            <div className="flex items-center gap-1 rounded-md px-1 py-0.5">
+              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                {selectedCount} selected
+              </span>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="ml-auto text-[11px] text-muted-foreground"
+                onClick={() => setSelected(new Set())}
+              >
+                <XIcon className="size-3" />
+                Clear
+              </Button>
+              <Button
+                variant="destructive"
+                size="xs"
+                className="text-[11px]"
+                disabled={revertPending}
+                data-testid="git-revert-selected"
+                onClick={() => {
+                  void revertTargets(selectedTargets);
+                }}
+              >
+                <Undo2Icon className="size-3" />
+                Revert selected
+              </Button>
+            </div>
+          ) : null}
+          {showFolders
+            ? visibleChanges.map((entry) => {
+                const open = expanded.has(entry.project.id);
+                return (
+                  <div key={entry.project.id} data-testid={`git-project-${entry.project.id}`}>
+                    <GitProjectFolderRow
+                      entry={entry}
+                      open={open}
+                      onToggle={() => toggleExpanded(entry.project.id)}
+                    />
+                    {open ? (
+                      <GitProjectFiles
+                        entry={entry}
+                        depth={1}
+                        isSelected={(path) => selected.has(rowKey(entry.project.id, path))}
+                        onSelectRow={(path, event) => selectRow(entry.project.id, path, event)}
+                        onRevertFiles={(files) => {
+                          void revertTargets([{ projectId: entry.project.id, files }]);
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                );
+              })
+            : visibleChanges.map((entry) => (
+                <div key={entry.project.id} data-testid={`git-project-${entry.project.id}`}>
                   <GitProjectFiles
                     entry={entry}
-                    depth={1}
+                    depth={0}
                     isSelected={(path) => selected.has(rowKey(entry.project.id, path))}
                     onSelectRow={(path, event) => selectRow(entry.project.id, path, event)}
                     onRevertFiles={(files) => {
                       void revertTargets([{ projectId: entry.project.id, files }]);
                     }}
                   />
-                ) : null}
-              </div>
-            );
-          })
-        : visibleChanges.map((entry) => (
-            <div key={entry.project.id} data-testid={`git-project-${entry.project.id}`}>
-              <GitProjectFiles
-                entry={entry}
-                depth={0}
-                isSelected={(path) => selected.has(rowKey(entry.project.id, path))}
-                onSelectRow={(path, event) => selectRow(entry.project.id, path, event)}
-                onRevertFiles={(files) => {
-                  void revertTargets([{ projectId: entry.project.id, files }]);
-                }}
-              />
-            </div>
-          ))}
+                </div>
+              ))}
+        </>
+      )}
     </div>
   );
 }

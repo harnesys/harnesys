@@ -234,23 +234,6 @@ export function TerminalSection({
       });
     },
   });
-  if (rows.length === 0) {
-    return (
-      <TerminalCreateMenu
-        onCreated={onSelectDone}
-        trigger={
-          <SidebarEmpty
-            title="No terminals"
-            hint="Open a shell in one of your sources or hosts."
-            icon={SquareTerminalIcon}
-            actionLabel="New terminal"
-            interactive
-            testId="terminals-empty"
-          />
-        }
-      />
-    );
-  }
   const visibleRows = rows.filter(({ session }) =>
     matchesSectionSearch(query, session.title, session.name),
   );
@@ -262,7 +245,22 @@ export function TerminalSection({
         label="Search terminals"
         testId="terminals-search"
       />
-      {isSearchableQuery(query) && visibleRows.length === 0 ? (
+      {rows.length === 0 ? (
+        <TerminalCreateMenu
+          onCreated={onSelectDone}
+          trigger={
+            <SidebarEmpty
+              title="No terminals"
+              hint="Open a shell in one of your sources or hosts."
+              icon={SquareTerminalIcon}
+              actionLabel="New terminal"
+              interactive
+              testId="terminals-empty"
+            />
+          }
+        />
+      ) : null}
+      {isSearchableQuery(query) && rows.length > 0 && visibleRows.length === 0 ? (
         <SectionSearchEmpty
           onClear={() => setQuery('terminal', '')}
           testId="terminals-search-empty"

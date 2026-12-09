@@ -152,7 +152,7 @@ export function IssueThreadsSection({
     ));
   }
   return (
-    <div className="mt-1 flex flex-col gap-0.5" data-testid="issue-threads-section">
+    <div className="mt-1.5 flex flex-col gap-0.5" data-testid="issue-threads-section">
       <div className="flex items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
         <button
           type="button"
@@ -167,6 +167,7 @@ export function IssueThreadsSection({
               expanded && 'rotate-90',
             )}
           />
+          <MessageSquareIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate font-semibold text-[11px]">Issue threads</span>
           {hasUnread && !expanded ? <UnreadDot /> : null}
           {visible.length > 0 ? (
