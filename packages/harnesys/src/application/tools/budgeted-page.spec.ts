@@ -52,11 +52,11 @@ describe('buildBudgetedPage', () => {
     const page = buildBudgetedPage(matched, { offset: 0, limit: 200, budget });
     expect(page.count).toBeGreaterThan(0);
     expect(page.count).toBeLessThan(200);
-    const serialized = JSON.stringify(page.rows).length;
+    const serialized = JSON.stringify(page.rows, null, 2).length;
     expect(serialized).toBeLessThanOrEqual(effective);
     const nextRow = matched[page.count];
     expect(nextRow).toBeDefined();
-    expect(serialized + JSON.stringify(nextRow).length).toBeGreaterThan(effective);
+    expect(serialized + JSON.stringify(nextRow, null, 2).length).toBeGreaterThan(effective);
     expect(page.rows[0]?.pad.length).toBe(400);
     expect(page.nextOffset).toBe(page.count);
   });

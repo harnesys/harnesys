@@ -26,7 +26,7 @@ export interface BudgetedPage<T> {
 export function buildBudgetedPage<T>(
   matched: readonly T[],
   opts: BudgetedPageOpts,
-  rowChars: (row: T) => number = (row) => JSON.stringify(row).length,
+  rowChars: (row: T) => number = (row) => JSON.stringify(row, null, 2).length,
 ): BudgetedPage<T> {
   const total = matched.length;
   const offset = Math.min(Math.max(Math.trunc(opts.offset), 0), total);

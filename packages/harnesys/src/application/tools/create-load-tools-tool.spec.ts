@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { DEFAULT_TOOL_OUTPUT_MAX_CHARS } from '../../constants.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { serializeToolOutput } from '../clip-tool-output.ts';
 import type { CapabilityBoundaries, ToolAvailability } from '../tool-availability.ts';
 import { createLoadToolsTool } from './create-load-tools-tool.ts';
 
@@ -325,8 +326,8 @@ describe('createLoadToolsTool', () => {
     expect(page.count).toBeGreaterThan(0);
     expect(page.count).toBeLessThan(5);
     expect(page.nextOffset).toBe(page.count);
-    expect(JSON.stringify(page)).not.toContain('chars omitted');
-    expect(JSON.stringify(page).length).toBeLessThanOrEqual(DEFAULT_TOOL_OUTPUT_MAX_CHARS);
+    expect(serializeToolOutput(page)).not.toContain('chars omitted');
+    expect(serializeToolOutput(page).length).toBeLessThanOrEqual(DEFAULT_TOOL_OUTPUT_MAX_CHARS);
     const rest = list(bigLoad, { detail: true, offset: page.nextOffset });
     const rows = page.tools.concat(rest.tools);
     expect(namesOf(rows)).toEqual(['big_0', 'big_1', 'big_2', 'big_3', 'big_4']);

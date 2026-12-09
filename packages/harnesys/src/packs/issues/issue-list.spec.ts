@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { serializeToolOutput } from '../../application/clip-tool-output.ts';
 import { sortIssueRecords } from '../../application/issue-list-order.ts';
+import { DEFAULT_TOOL_OUTPUT_MAX_CHARS } from '../../constants.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueListFilter, IssueRecord } from '../../ports/issue-tracker.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
@@ -195,6 +197,17 @@ describe('issue_list listing contract', () => {
     const rest = await runList({ offset: 1 }, fat);
     expect(rest.count).toBe(1);
     expect(JSON.stringify(rest.items?.[0])).toContain('e'.repeat(40_000));
+  });
+
+  test('a full page serializes under the transport limit with pretty JSON', async () => {
+    const realistic = Array.from({ length: 17 }, (_unused, index) =>
+      listRecord(index + 1, { description: 'body '.repeat(400) }),
+    );
+    const page = await runList({}, realistic);
+    expect('error' in page).toBe(false);
+    const serialized = serializeToolOutput(page);
+    expect(serialized.length).toBeLessThanOrEqual(DEFAULT_TOOL_OUTPUT_MAX_CHARS);
+    expect(serialized).not.toContain('chars omitted');
   });
 
   test('offset beyond total fails with the discovery listing bounds error', async () => {
