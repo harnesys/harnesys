@@ -84,6 +84,8 @@ export interface AgentChangeSetResult {
 
 export interface AgentChangeRevertResult {
   restored: true;
+  effectiveFrom: 'next-run';
+  note: string;
   diff: AgentChangeDiff;
 }
 

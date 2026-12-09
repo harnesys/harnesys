@@ -8,7 +8,10 @@ import type {
   CapabilityDelta,
 } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
-import { AgentValidationException } from '../../domain/agent/agent.error.ts';
+import {
+  AgentNotFoundException,
+  AgentValidationException,
+} from '../../domain/agent/agent.error.ts';
 import { type AgentRecord, selfAdministrationEnabledOf } from '../../domain/agent/agent.ts';
 import {
   AGENT_CHANGE_APPROVAL_TTL_MS,
@@ -37,6 +40,7 @@ import {
   resolveAgentTarget,
 } from './agent-change-input.ts';
 import {
+  type BuiltAgentChange,
   buildAgentChange,
   currentValueOf,
   jsonEqual,
@@ -45,7 +49,7 @@ import {
 } from './agent-change-patch.ts';
 
 const NO_OP_MESSAGE = 'agent change set does not modify the agent';
-const APPLIED_NOTE =
+export const APPLIED_NOTE =
   "applied to the agent's stored configuration; this run keeps its current toolset; the change takes effect from the next run";
 const PENDING_NOTE =
   'pending owner approval; nothing has been applied yet; once approved the change takes effect from the next run after approval';
@@ -77,7 +81,6 @@ interface AgentChangeInsertDraft {
   delta: CapabilityDelta;
   approvalId: string | null;
   appliedAt: string | null;
-  revertOf: string | null;
   expiresAt?: string | null;
 }
 
@@ -100,24 +103,25 @@ export class AgentChangeSetService {
   ): Promise<AgentChangeSetCatalogResult> {
     const reason = requireReason(input.reason);
     requireNonEmptyChanges(input.changes);
-    const target = await resolveAgentTarget(this.deps.agents, this.deps.orgId, input.agentId);
+    const resolved = await resolveAgentTarget(this.deps.agents, this.deps.orgId, input.agentId);
     const caller = await requireAgentCaller(
       this.deps.agents,
       this.deps.orgId,
       context.callerAgentId,
     );
-    if (target.id === caller.id && !selfAdministrationEnabledOf(target.config)) {
-      throw new SelfAdministrationDisabledException();
-    }
-    const targetActorId =
-      target.id === caller.id
-        ? null
-        : await requireActiveOwner(this.deps.actors, this.deps.orgId, target);
     const now = this.support.now();
     return await this.deps.transactions.runInTransaction(
       this.deps.orgId,
       async () => {
         await expireAgentChanges(this.deps.orgId, this.expiryDeps(), now.toISOString());
+        const target = await this.requireTarget(resolved.id);
+        const isSelf = target.id === caller.id;
+        if (isSelf && !selfAdministrationEnabledOf(target.config)) {
+          throw new SelfAdministrationDisabledException();
+        }
+        const targetActorId = isSelf
+          ? null
+          : await requireActiveOwner(this.deps.actors, this.deps.orgId, target);
         const built = await buildAgentChange(this.deps, target, input.changes);
         if (Object.keys(built.diff).length === 0) {
           throw new AgentValidationException(
@@ -126,37 +130,18 @@ export class AgentChangeSetService {
         }
         const delta = await this.deltaOf(target, built.candidate);
         const changeId = crypto.randomUUID();
-        const isSelf = target.id === caller.id;
         const revertOf = isSelf ? await this.revertOfLastChange(target, built.diff) : null;
         if (isSelf && (revertOf !== null || !isExpansion(delta))) {
-          const appliedAt = now.toISOString();
-          await this.deps.agents.update(
-            this.deps.orgId,
-            target.id,
-            patchFromValues(target, valuesOf(built.diff, 'after')),
-          );
-          await this.insert({
+          return await this.applySelf({
             context,
             target,
-            id: changeId,
-            operation: 'update',
-            status: 'applied',
-            reason,
-            diff: built.diff,
-            delta,
-            approvalId: null,
-            appliedAt,
-            revertOf,
-          });
-          await this.support.audit(context, 'agent.change.applied', changeId);
-          return {
             changeId,
-            status: 'applied',
-            effectiveFrom: 'next-run',
-            note: revertOf === null ? APPLIED_NOTE : `reverts change ${revertOf}; ${APPLIED_NOTE}`,
-            diff: built.diff,
-            capabilityDelta: delta,
-          };
+            reason,
+            built,
+            delta,
+            revertOf,
+            appliedAt: now.toISOString(),
+          });
         }
         const expiresAt = new Date(now.getTime() + AGENT_CHANGE_APPROVAL_TTL_MS).toISOString();
         const approval = await this.support.requestApproval({
@@ -181,7 +166,6 @@ export class AgentChangeSetService {
           delta,
           approvalId: approval.id,
           appliedAt: null,
-          revertOf: null,
           expiresAt,
         });
         await this.support.audit(context, 'agent.change.requested', changeId, 'pending');
@@ -198,6 +182,55 @@ export class AgentChangeSetService {
       },
       'agent change request',
     );
+  }
+
+  private async applySelf(input: {
+    context: AgentChangeContext;
+    target: AgentRecord;
+    changeId: string;
+    reason: string;
+    built: BuiltAgentChange;
+    delta: CapabilityDelta;
+    revertOf: string | null;
+    appliedAt: string;
+  }): Promise<AgentChangeSetCatalogResult> {
+    await this.deps.agents.update(
+      this.deps.orgId,
+      input.target.id,
+      patchFromValues(input.target, valuesOf(input.built.diff, 'after')),
+    );
+    await this.insert({
+      context: input.context,
+      target: input.target,
+      id: input.changeId,
+      operation: 'update',
+      status: 'applied',
+      reason: input.reason,
+      diff: input.built.diff,
+      delta: input.delta,
+      approvalId: null,
+      appliedAt: input.appliedAt,
+    });
+    await this.support.audit(input.context, 'agent.change.applied', input.changeId);
+    return {
+      changeId: input.changeId,
+      status: 'applied',
+      effectiveFrom: 'next-run',
+      note:
+        input.revertOf === null
+          ? APPLIED_NOTE
+          : `reverts change ${input.revertOf}; ${APPLIED_NOTE}`,
+      diff: input.built.diff,
+      capabilityDelta: input.delta,
+    };
+  }
+
+  private async requireTarget(agentId: string): Promise<AgentRecord> {
+    const target = await this.deps.agents.findById(this.deps.orgId, agentId);
+    if (target === undefined) {
+      throw new AgentNotFoundException(agentId);
+    }
+    return target;
   }
 
   private async noOpMessage(
@@ -268,7 +301,6 @@ export class AgentChangeSetService {
       requestedAt: this.support.now().toISOString(),
       appliedAt: input.appliedAt,
       revertedAt: null,
-      revertOf: input.revertOf,
     });
   }
 }

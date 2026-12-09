@@ -9,6 +9,7 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { OrgAudit, type OrgAuditRow } from '../../domain/fleet/org-audit.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { assertAgentStateMatches, patchFromValues, valuesOf } from './agent-change-patch.ts';
+import { APPLIED_NOTE } from './agent-change-set.service.ts';
 
 export interface AgentChangeRevertRequest {
   orgId: string;
@@ -64,7 +65,12 @@ export class AgentChangeRevertService {
           request.orgId,
           auditRow(request.actor, 'agent.change.reverted', change.id),
         );
-        return { restored: true, diff: change.diff };
+        return {
+          restored: true,
+          effectiveFrom: 'next-run',
+          note: APPLIED_NOTE,
+          diff: change.diff,
+        };
       },
       'agent change revert',
     );

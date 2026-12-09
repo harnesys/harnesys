@@ -233,7 +233,7 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
       operations: ['agents'],
       sideEffect: 'write',
       description:
-        'Revert an applied update change to your own agent. Restores the exact before state recorded in the change; refuses with AGENT_CHANGE_CONFLICT when the agent has changed since, and delete changes are not revertible. Changes to another agent can only be reverted by the owner. The generic agents ask gate is skipped, but a deny permission still blocks. Returns {restored: true, diff}.',
+        'Revert an applied update change to your own agent. Restores the exact before state recorded in the change; the restore does not affect the current run, it takes effect from the next run. Refuses with AGENT_CHANGE_CONFLICT when the agent has changed since, and delete changes are not revertible. Changes to another agent can only be reverted by the owner. The generic agents ask gate is skipped, but a deny permission still blocks. Returns {restored: true, effectiveFrom: next-run, note, diff}.',
       input: {
         type: 'object',
         properties: {

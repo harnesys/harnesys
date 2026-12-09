@@ -17,7 +17,6 @@ export interface AgentChangeRecord extends AgentChangeSummary {
   actorId: string;
   runId: string | null;
   threadId: string | null;
-  revertOf?: string | null;
 }
 
 export interface AgentChangeInsert {
@@ -38,7 +37,6 @@ export interface AgentChangeInsert {
   requestedAt: string;
   appliedAt: string | null;
   revertedAt: string | null;
-  revertOf: string | null;
 }
 
 export interface AgentChangeListFilter {
