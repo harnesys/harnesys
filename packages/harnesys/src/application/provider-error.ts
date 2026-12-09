@@ -67,7 +67,21 @@ export function isRateLimitError(error: unknown): boolean {
   );
 }
 
+export function isQuotaExhaustedError(error: unknown): boolean {
+  return allErrors(error).some((candidate) => {
+    if (!APICallError.isInstance(candidate)) {
+      return false;
+    }
+    const body = parseProviderBody(candidate);
+    const text = [body.message, body.raw, candidate.message].filter(Boolean).join(' ');
+    return /quota/i.test(text) && /exhaust/i.test(text);
+  });
+}
+
 export function isTransientProviderError(error: unknown): boolean {
+  if (isQuotaExhaustedError(error)) {
+    return false;
+  }
   if (isRateLimitError(error)) {
     return true;
   }

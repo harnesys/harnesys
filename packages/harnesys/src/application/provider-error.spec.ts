@@ -3,6 +3,7 @@ import { APICallError, RetryError } from 'ai';
 import {
   finalProviderMessage,
   isProviderError,
+  isQuotaExhaustedError,
   isRateLimitError,
   isTransientProviderError,
   providerErrorCode,
@@ -104,5 +105,33 @@ describe('provider-error', () => {
     expect(isProviderError(retryError())).toBe(true);
     expect(isProviderError(new Error('plain'))).toBe(false);
     expect(providerErrorCode(new Error('plain'))).toBe('run_failed');
+  });
+});
+
+describe('quota exhaustion', () => {
+  test('an exhausted quota stops retries instead of backing off for hours', () => {
+    const error = new APICallError({
+      message: 'Rate limited (429): Your token-plan 1-month quota has been exhausted.',
+      url: 'https://example.test/v1/chat',
+      requestBodyValues: {},
+      statusCode: 429,
+      responseBody: JSON.stringify({
+        error: { message: 'Your token-plan 1-month quota has been exhausted.' },
+      }),
+    });
+    expect(isQuotaExhaustedError(error)).toBe(true);
+    expect(isTransientProviderError(error)).toBe(false);
+  });
+
+  test('a plain 429 stays transient', () => {
+    const error = new APICallError({
+      message: 'Rate limited (429): slow down',
+      url: 'https://example.test/v1/chat',
+      requestBodyValues: {},
+      statusCode: 429,
+      responseBody: JSON.stringify({ error: { message: 'slow down' } }),
+    });
+    expect(isQuotaExhaustedError(error)).toBe(false);
+    expect(isTransientProviderError(error)).toBe(true);
   });
 });

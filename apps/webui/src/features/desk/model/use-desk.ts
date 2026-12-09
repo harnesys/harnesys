@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { useAutomationStore } from '@/entities/automation';
 import { useProjects } from '@/entities/project';
-import { useSessionStore } from '@/entities/session';
+import { createSpawnFold, spawnProcess, spawnSnapshot, useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import {
   studioFocusProjectId,
@@ -80,7 +80,19 @@ export function useSelectedAgent() {
   const thread = useThreadStore(
     useShallow((state) => (threadId ? (state.byId(threadId) ?? null) : null)),
   );
-  const agentId = thread?.agentId ?? null;
+  const spawnId = focus.kind === 'spawn' ? focus.spawnId : null;
+  const spawnAgentId = useSessionStore((state) => {
+    if (!spawnId || !threadId) {
+      return null;
+    }
+    const events = state.events[threadId] ?? EMPTY_EVENTS;
+    const fold = createSpawnFold();
+    for (const event of events) {
+      spawnProcess(fold, event, undefined);
+    }
+    return spawnSnapshot(fold).find((item) => item.spawnId === spawnId)?.agentId ?? null;
+  });
+  const agentId = spawnAgentId ?? thread?.agentId ?? null;
   return useAgentStore(useShallow((state) => (agentId ? (state.byId(agentId) ?? null) : null)));
 }
 export function useSelectedThread() {

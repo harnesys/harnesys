@@ -11,12 +11,13 @@ const DAY_MS = 86_400_000;
 
 type RetryEvent = Extract<SessionEvent, { type: 'model.retry' | 'model.throttle' }>;
 
-export function useRetrySignal(threadId: string | null): RetrySignal | null {
-  const runId = useSessionStore((state) =>
+export function useRetrySignal(threadId: string | null, runId?: string | null): RetrySignal | null {
+  const activeRunId = useSessionStore((state) =>
     threadId ? (state.activeRuns[threadId]?.runId ?? null) : null,
   );
+  const targetRunId = runId ?? activeRunId;
   const event = useSessionStore((state) =>
-    threadId ? lastRetryEvent(state.events[threadId], runId) : null,
+    threadId ? lastRetryEvent(state.events[threadId], targetRunId) : null,
   );
   if (!event) {
     return null;
@@ -26,8 +27,8 @@ export function useRetrySignal(threadId: string | null): RetrySignal | null {
     : { kind: 'throttle', ...event };
 }
 
-export function RetryBanner({ threadId }: { threadId: string }) {
-  const retry = useRetrySignal(threadId);
+export function RetryBanner({ threadId, runId }: { threadId: string; runId?: string }) {
+  const retry = useRetrySignal(threadId, runId ?? null);
   const timeZone = useOrgTimeZone();
   const [deadline, setDeadline] = useState<number | null>(null);
   const retryKey = retry ? `${retry.runId}:${retry.seq ?? retry.attempt}` : null;

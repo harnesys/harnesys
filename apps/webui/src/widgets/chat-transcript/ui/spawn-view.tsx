@@ -31,6 +31,7 @@ import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { SpawnLocationChip } from '@/widgets/chat-composer';
 import { ThreadDock } from '@/widgets/thread-dock';
+import { RetryBanner } from '@/widgets/thread-run-status';
 import { agentFallbackName } from '../model/agent-label';
 import { spawnFallback } from '../model/spawn-fallback';
 import { useSyncedThread } from '../model/thread-sync';
@@ -261,6 +262,9 @@ export function SpawnView({
           </MessageScrollerViewport>
         </MessageScroller>
       </MessageScrollerProvider>
+      <div className="mx-auto w-full max-w-3xl px-4">
+        <RetryBanner threadId={threadId} runId={spawnId} />
+      </div>
       <ThreadDock
         identity={{
           icon: <StatusDot tone={DOT_TONE[spawn.status]} className="size-2" />,

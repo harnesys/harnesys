@@ -126,7 +126,10 @@ function ProjectShell({
     !bareProject &&
     activeTab !== null &&
     inspectorOpen &&
-    (activeTab.kind === 'thread' || activeTab.kind === 'file' || activeTab.kind === 'dashboard');
+    (activeTab.kind === 'thread' ||
+      activeTab.kind === 'spawn' ||
+      activeTab.kind === 'file' ||
+      activeTab.kind === 'dashboard');
   const hasTabs = workspace.tabs.length > 0;
   if (bareProject) {
     return <Navigate to={orgId ? studioPath.desk(orgId) : '/'} replace />;
