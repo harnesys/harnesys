@@ -30,7 +30,7 @@ const CHANGE_META_TOOLS: PackToolMeta[] = [
   {
     name: 'agent_change_set',
     description:
-      'Request a capability change on an agent as one recorded change-set: tools, exposure, budget, skills, permissions, modeId, modes, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames. Self changes require self-administration enabled in your own settings; another agent is always allowed and needs its owner approval. Self narrowing applies immediately; expansion or another agent becomes a pending owner approval with the full diff. reason is required (1..1000 chars). Returns {changeId, status, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.',
+      'Request a capability change on an agent as one recorded change-set: tools, exposure, budget, skills, permissions, modeId, modes, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames. Self changes require self-administration enabled in your own settings; another agent is always allowed and needs its owner approval. A self change that only narrows capability is written to the stored config at once, and an exact undo of your own most recent self-applied change likewise without approval; anything else that expands, or any change to another agent, becomes a pending owner approval with the full diff. Nothing affects the current run: applied changes take effect from the next run, approved ones from the next run after approval. reason is required (1..1000 chars). Returns {changeId, status, effectiveFrom: next-run|after-approval, note, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.',
   },
   {
     name: 'agent_change_revert',
@@ -91,7 +91,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'modes_create',
         description:
-          'Create a local execution mode on an agent from exact tool names (not packs). Self narrowing applies immediately; another agent or an expansion becomes a pending owner approval.',
+          'Create a local execution mode on an agent from exact tool names (not packs). A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval.',
       },
       {
         name: 'modes_update',

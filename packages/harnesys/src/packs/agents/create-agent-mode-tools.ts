@@ -209,7 +209,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
       group: 'agents',
       sideEffect: 'write',
       description:
-        'Create a local execution mode on an agent. Define it by exact tool names from tools_catalog (strict subset of the agent tools; [] means no project tools, omit/null keeps every agent tool), not by packs. Self narrowing applies immediately; another agent or an expansion becomes a pending owner approval. Read modes_list first. Returns the change-set result { changeId, status, diff, capabilityDelta }.',
+        'Create a local execution mode on an agent. Define it by exact tool names from tools_catalog (strict subset of the agent tools; [] means no project tools, omit/null keeps every agent tool), not by packs. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. Returns the change-set result { changeId, status, effectiveFrom, note, diff, capabilityDelta }.',
       input: {
         type: 'object',
         properties: {
@@ -228,7 +228,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
       group: 'agents',
       sideEffect: 'write',
       description:
-        'Update a local execution mode on an agent. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools, permissions null clears the map. Tools are exact names (strict subset), never packs. Self narrowing applies immediately; another agent or an expansion becomes a pending owner approval. Read modes_list first. Returns the change-set result.',
+        'Update a local execution mode on an agent. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools, permissions null clears the map. Tools are exact names (strict subset), never packs. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. Returns the change-set result.',
       input: {
         type: 'object',
         properties: {
