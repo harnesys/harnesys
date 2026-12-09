@@ -22,7 +22,6 @@ export interface ActiveRun {
 export interface ThreadHistoryWindow {
   minThreadSeq: number;
   maxThreadSeq: number;
-  syncedThrough: number;
   windowVersion: number;
   hasMoreBefore: boolean;
   hasMoreAfter: boolean;

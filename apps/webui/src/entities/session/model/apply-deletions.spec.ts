@@ -23,7 +23,6 @@ function usageEvent(threadSeq: number, runId: string): SessionEvent {
 const WINDOW: ThreadHistoryWindow = {
   minThreadSeq: 4,
   maxThreadSeq: 9,
-  syncedThrough: 9,
   windowVersion: 2,
   hasMoreBefore: false,
   hasMoreAfter: false,

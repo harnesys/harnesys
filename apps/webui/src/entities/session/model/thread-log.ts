@@ -99,7 +99,6 @@ export function installFullSnapshot(
     {
       minThreadSeq: bounds.min,
       maxThreadSeq: bounds.max,
-      syncedThrough: bounds.max,
       windowVersion: previous === undefined ? 0 : previous.windowVersion + 1,
       hasMoreBefore: false,
       hasMoreAfter: false,
@@ -120,7 +119,6 @@ function applyTailPage(
   const windowOf = (bounds: ThreadSeqBounds): ThreadHistoryWindow => ({
     minThreadSeq: page.minThreadSeq,
     maxThreadSeq: Math.max(page.maxThreadSeq, bounds.max),
-    syncedThrough: Math.max(previous?.syncedThrough ?? 0, page.maxThreadSeq),
     windowVersion: previous === undefined ? 0 : previous.windowVersion + 1,
     hasMoreBefore: page.hasMoreBefore,
     hasMoreAfter: page.hasMoreAfter,
@@ -253,7 +251,6 @@ export function applySyncResponse(
       : {
           ...window,
           maxThreadSeq: Math.max(window.maxThreadSeq, response.cursor),
-          syncedThrough: Math.max(window.syncedThrough, response.cursor),
           hasMoreAfter: response.hasMore ? window.hasMoreAfter : false,
         };
   if (nextWindow !== undefined) {

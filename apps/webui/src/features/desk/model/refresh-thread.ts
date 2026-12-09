@@ -71,7 +71,7 @@ async function runRefresh(threadId: string, options?: RefreshThreadOptions): Pro
     return true;
   }
   const expectVersion = window.windowVersion;
-  let cursor = window.syncedThrough;
+  let cursor = window.maxThreadSeq;
   for (;;) {
     const requestedAt = performance.now();
     const response = await syncThreadEvents(threadId, cursor);
