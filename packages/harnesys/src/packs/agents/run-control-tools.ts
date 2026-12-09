@@ -108,7 +108,16 @@ async function unknownSpawnError(
   };
 }
 
+const AGENTS_STATUS_POLL_NOTE = 'the settle report wakes you — do not poll';
+
 function agentsStatusTool(): ToolDefinition {
+  const statusCalls = new Map<string, number>();
+  const repeatNote = (spawnId: string | undefined, output: boolean): Record<string, unknown> => {
+    const key = JSON.stringify([spawnId ?? null, output]);
+    const count = (statusCalls.get(key) ?? 0) + 1;
+    statusCalls.set(key, count);
+    return count >= 3 ? { note: AGENTS_STATUS_POLL_NOTE } : {};
+  };
   return tool(AGENTS_STATUS_TOOL, {
     group: 'agents',
     sideEffect: 'read',
@@ -141,15 +150,16 @@ function agentsStatusTool(): ToolDefinition {
       if (spawnId === undefined && rec.output === true) {
         return { error: 'output requires spawnId; the board never returns outputs' };
       }
+      const repeat = repeatNote(spawnId, rec.output === true);
       const agents = await guard.control.status(guard.threadId, spawnId);
       if (spawnId === undefined) {
-        return boardPayload(agents);
+        return { ...boardPayload(agents), ...repeat };
       }
       const agent = agents[0];
       if (agent !== undefined) {
-        return childDetailOf(agent, rec.output === true);
+        return { ...childDetailOf(agent, rec.output === true), ...repeat };
       }
-      return unknownSpawnError(guard.control, guard.threadId, spawnId);
+      return { ...(await unknownSpawnError(guard.control, guard.threadId, spawnId)), ...repeat };
     },
   });
 }

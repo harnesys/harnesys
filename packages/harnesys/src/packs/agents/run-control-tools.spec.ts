@@ -97,6 +97,41 @@ describe('agents_status board', () => {
   });
 });
 
+describe('agents_status polling', () => {
+  test('the third and later identical calls in one run carry the anti-poll note', async () => {
+    const { tool, ctx } = statusTool();
+    const first = (await tool.execute({}, ctx)) as Record<string, unknown>;
+    const second = (await tool.execute({}, ctx)) as Record<string, unknown>;
+    const third = (await tool.execute({}, ctx)) as Record<string, unknown>;
+    const fourth = (await tool.execute({}, ctx)) as Record<string, unknown>;
+    expect(first.note).toBeUndefined();
+    expect(second.note).toBeUndefined();
+    expect(third.note).toBe('the settle report wakes you — do not poll');
+    expect(fourth.note).toBe('the settle report wakes you — do not poll');
+  });
+
+  test('streaks are per arguments: a different call does not inherit another streak', async () => {
+    const { tool, ctx } = statusTool();
+    await tool.execute({ spawnId: 'spn-1' }, ctx);
+    await tool.execute({ spawnId: 'spn-1' }, ctx);
+    const board = (await tool.execute({}, ctx)) as Record<string, unknown>;
+    expect(board.note).toBeUndefined();
+    const detail = (await tool.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
+    expect(detail.note).toBe('the settle report wakes you — do not poll');
+  });
+
+  test('the counter lives with the tool set, so a rebuilt run starts fresh', async () => {
+    const { tool, ctx } = statusTool();
+    await tool.execute({}, ctx);
+    await tool.execute({}, ctx);
+    const third = (await tool.execute({}, ctx)) as Record<string, unknown>;
+    expect(third.note).toBe('the settle report wakes you — do not poll');
+    const fresh = statusTool();
+    const board = (await fresh.tool.execute({}, fresh.ctx)) as Record<string, unknown>;
+    expect(board.note).toBeUndefined();
+  });
+});
+
 describe('run control tool set', () => {
   test('agents_wait is gone; only status, send and stop remain', () => {
     const names = createAgentsRunControlTools().map((tool) => tool.name);

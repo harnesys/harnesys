@@ -534,4 +534,45 @@ describe('background spawn calls', () => {
     expect(reports[0]?.effects?.entries).toHaveLength(1);
     expect((reports[0]?.caps ?? []).some((line: string) => line.startsWith('waiter —'))).toBe(true);
   });
+
+  test('the settle report keeps auto-granted host services out of toolUse', async () => {
+    const childReading: AgentDefinition = {
+      id: 'child',
+      prompts: {},
+      graph: {
+        nodes: {
+          start: { type: 'core:start' },
+          upload: { type: 'tool:call', name: 'upload', args: {} },
+          end: { type: 'core:end' },
+        },
+        edges: [
+          { from: 'start', to: 'upload' },
+          { from: 'upload', to: 'end' },
+        ],
+      },
+    };
+    const threadsHistory: ToolDefinition = {
+      name: 'threads_history',
+      description: 'auto-granted host run context',
+      input: { type: 'object', properties: {} },
+      execute: async () => [],
+    };
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const state = new InMemoryRuntimeState('session-bg-tooluse');
+    await run(state, parentOf('spawn-bg-tooluse'), {
+      backgroundSpawns: registry,
+      backgroundReport: (input) => reports.push(input),
+      toolRegistry: new Map([
+        [CHILD_UPLOAD.name, CHILD_UPLOAD],
+        [CHILD_EXTRA.name, CHILD_EXTRA],
+        [threadsHistory.name, threadsHistory],
+      ]),
+      agents: { resolve: (id) => (id === 'child' ? childReading : undefined) },
+    });
+    await waitUntil(() => reports.length > 0);
+    const handle = registry.listByThread('session-bg-tooluse')[0];
+    expect(handle?.status).toBe('done');
+    expect(handle?.toolUse).toEqual({ total: 2, used: ['upload'], unused: ['extra'] });
+  });
 });
