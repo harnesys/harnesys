@@ -45,11 +45,15 @@ function defWith(name: string, extra: Partial<ToolDefinition>): ToolDefinition {
   return { ...echoDef(name), ...extra };
 }
 
-function boundariesOf(tools: Record<string, ToolAvailability>): CapabilityBoundaries {
+function boundariesOf(
+  tools: Record<string, ToolAvailability>,
+  toolReasons?: Record<string, string>,
+): CapabilityBoundaries {
   return {
     packs: new Map(),
     tools: new Map(Object.entries(tools)),
     skills: new Map(),
+    ...(toolReasons === undefined ? {} : { toolReasons: new Map(Object.entries(toolReasons)) }),
   };
 }
 
@@ -169,6 +173,45 @@ describe('createLoadToolsTool', () => {
       'legacy_tool',
       'shell',
     ]);
+  });
+
+  test('boundaries toolReasons make withheld rows and unavailable names name their layer', () => {
+    const registry = new Map<string, ToolDefinition>([['kept', echoDef('kept')]]);
+    const load = createLoadToolsTool(registry, {
+      boundaries: boundariesOf(
+        {
+          mode_hidden: 'owner-disabled',
+          list_hidden: 'owner-disabled',
+          ovr_hidden: 'owner-disabled',
+          ghost: 'not-granted',
+        },
+        {
+          mode_hidden: 'mode:scoped tools',
+          list_hidden: 'agent tools allowlist',
+          ovr_hidden: 'pack:files disabledTools override',
+        },
+      ),
+    });
+    const rows = list(load, { exposure: 'none' }).tools;
+    expect(rows.find((row) => row.name === 'mode_hidden')?.reason).toContain(
+      'excluded by mode "scoped"',
+    );
+    expect(rows.find((row) => row.name === 'mode_hidden')?.reason).toContain('next run');
+    expect(rows.find((row) => row.name === 'list_hidden')?.reason).toBe(
+      'not available for this agent; ask the owner if the task needs it',
+    );
+    expect(rows.find((row) => row.name === 'ovr_hidden')?.reason).toContain(
+      'disabledTools override',
+    );
+    expect(rows.find((row) => row.name === 'ghost')?.reason).toBe(
+      'not available for this agent; ask the owner if the task needs it',
+    );
+    const result = load.execute({ names: ['mode_hidden'] }, ctx) as {
+      unavailable: string[];
+      unavailableReasons: Record<string, string>;
+    };
+    expect(result.unavailable).toEqual(['mode_hidden']);
+    expect(result.unavailableReasons.mode_hidden).toContain('excluded by mode "scoped"');
   });
 
   test('query, source and group filters narrow the listing', () => {

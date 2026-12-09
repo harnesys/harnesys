@@ -160,4 +160,31 @@ describe('unknown tool name', () => {
     expect(text).toContain('Do not report a bug, retry, or work around it');
     expect(text).not.toContain('did you mean');
   });
+
+  test('a mode-withheld name answers with the mode layer', async () => {
+    const echo: ToolDefinition = {
+      name: 'echo',
+      description: 'echo',
+      input: { type: 'object', properties: {} },
+      execute: () => 'done',
+    };
+    const done = await runSingleToolCall(
+      { id: 'call-1', name: 'send_mail', args: {} },
+      ctx({
+        hooks: undefined,
+        toolRegistry: new Map([['echo', echo]]),
+        boundaries: {
+          packs: new Map(),
+          tools: new Map([['send_mail', 'owner-disabled']]),
+          skills: new Map(),
+          toolReasons: new Map([['send_mail', 'mode:scoped disabledTools']]),
+        },
+      }),
+      0,
+    );
+    const text = String(done.result.result);
+    expect(text).toContain('tool not found send_mail: excluded by mode "scoped"');
+    expect(text).toContain('the new toolset applies from the next run');
+    expect(text).toContain('Do not report a bug, retry, or work around it');
+  });
 });

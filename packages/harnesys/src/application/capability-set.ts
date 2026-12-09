@@ -40,6 +40,7 @@ import {
   isToolAllowed,
   isToolAllowlistExempt,
   packAvailabilityReason,
+  TOOLS_ALLOWLIST_REASON,
   toolAllowlistOf,
   toolAvailabilityOf,
   toolAvailabilityReason,
@@ -466,7 +467,7 @@ function applyToolAllowlist(asm: Assembly, def: AgentDefinition): void {
   }
   for (const { name, source } of removed) {
     asm.registry.delete(name);
-    asm.ex.disabled(name, 'tool', source, 'agent tools allowlist');
+    asm.ex.disabled(name, 'tool', source, TOOLS_ALLOWLIST_REASON);
   }
 }
 function grantCoreServices(
@@ -555,6 +556,7 @@ function buildBoundaries(
   packs: ReadonlyMap<string, PackAvailability>,
 ): CapabilityBoundaries {
   const tools = new Map<string, ToolAvailability>();
+  const toolReasons = new Map<string, string>();
   for (const reg of universe.registrations) {
     const availability = toolStatusOfPack(packs.get(reg.pack.name));
     for (const meta of reg.pack.meta.tools) {
@@ -565,19 +567,35 @@ function buildBoundaries(
   }
   for (const entry of asm.ex.entries) {
     if (entry.kind === 'tool') {
-      tools.set(entry.item, toolStatusOfExplain(entry));
+      const availability = toolStatusOfExplain(entry);
+      tools.set(entry.item, availability);
+      if (availability === 'owner-disabled' || availability === 'not-granted') {
+        toolReasons.set(entry.item, entry.reason);
+      }
     }
   }
-  applyAllowlistToBoundaries(def, tools, asm);
+  applyAllowlistToBoundaries(def, tools, asm, toolReasons);
   for (const [name, entry] of asm.registry) {
     tools.set(name, entry.exposure === 'deferred' ? 'deferred' : 'available');
   }
-  return { packs, tools, skills: buildSkillBoundaries(def, universe, layer.enabled, packs, asm) };
+  for (const name of [...toolReasons.keys()]) {
+    const withheld = tools.get(name);
+    if (withheld !== 'owner-disabled' && withheld !== 'not-granted') {
+      toolReasons.delete(name);
+    }
+  }
+  return {
+    packs,
+    tools,
+    skills: buildSkillBoundaries(def, universe, layer.enabled, packs, asm),
+    toolReasons,
+  };
 }
 function applyAllowlistToBoundaries(
   def: AgentDefinition,
   tools: Map<string, ToolAvailability>,
   asm: Assembly,
+  toolReasons: Map<string, string>,
 ): void {
   const listed = def.tools;
   if (listed === undefined) {
@@ -596,6 +614,7 @@ function applyAllowlistToBoundaries(
       continue;
     }
     tools.set(name, 'owner-disabled');
+    toolReasons.set(name, TOOLS_ALLOWLIST_REASON);
   }
 }
 function buildSkillBoundaries(

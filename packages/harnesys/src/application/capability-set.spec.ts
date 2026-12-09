@@ -3,11 +3,12 @@ import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { AgentPacks, PackRegistration } from '../domain/pack.ts';
 import { definePack, registerPack } from '../domain/pack.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
-import type { ToolDefinition } from '../ports/tools.ts';
+import type { ToolContext, ToolDefinition } from '../ports/tools.ts';
 import type { CapabilityUniverse, ModeCapabilityFields } from './capability-set.ts';
-import { resolveCapabilitySet } from './capability-set.ts';
+import { projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
 import { effectiveSkillRegistry } from './packs/pack-run.ts';
 import { createLoadSkillTool } from './skills/create-load-skill-tool.ts';
+import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 
 function toolOf(name: string): ToolDefinition {
   return {
@@ -466,5 +467,46 @@ describe('resolveCapabilitySet context rules', () => {
     expect(entry?.status).toBe('denied-by-permission');
     expect(entry?.reason).toContain('cannot lift a deny');
     expect(set.registry.has('fetch')).toBe(true);
+  });
+});
+
+describe('boundaries tool reasons', () => {
+  test('withheld tools carry the exact layer cause into load_tools', () => {
+    const modeSet = resolveCapabilitySet(
+      defWith({ alpha: true, beta: true, core: true }),
+      universe({ id: 'scoped', tools: ['alpha_a'] }),
+    );
+    expect(modeSet.boundaries.toolReasons?.get('beta_a')).toBe('mode:scoped tools');
+    expect(modeSet.boundaries.toolReasons?.get('alpha_b')).toBe('mode:scoped tools');
+    expect(modeSet.boundaries.toolReasons?.has('alpha_a')).toBe(false);
+    expect(modeSet.boundaries.toolReasons?.has('load_tools')).toBe(false);
+
+    const allowlistSet = resolveCapabilitySet(
+      { ...defWith({ alpha: true, beta: true, core: true }), tools: ['alpha_a', 'load_tools'] },
+      universe(undefined),
+    );
+    expect(allowlistSet.boundaries.toolReasons?.get('beta_a')).toBe('agent tools allowlist');
+
+    const overrideSet = resolveCapabilitySet(
+      defWith({ alpha: { disabledTools: ['alpha_a'] }, beta: true, core: true }),
+      universe(undefined),
+    );
+    expect(overrideSet.boundaries.toolReasons?.get('alpha_a')).toBe(
+      'pack:alpha disabledTools override',
+    );
+
+    const load = createLoadToolsTool(projectToolRegistry(modeSet.registry), {
+      boundaries: modeSet.boundaries,
+    });
+    const listing = load.execute({ exposure: 'none' }, {} as ToolContext) as {
+      tools: Array<{ name: string; reason?: string }>;
+    };
+    const betaRow = listing.tools.find((row) => row.name === 'beta_a');
+    expect(betaRow?.reason).toContain('excluded by mode "scoped"');
+    expect(betaRow?.reason).toContain('next run');
+    const result = load.execute({ names: ['beta_a'] }, {} as ToolContext) as {
+      unavailableReasons: Record<string, string>;
+    };
+    expect(result.unavailableReasons.beta_a).toContain('excluded by mode "scoped"');
   });
 });

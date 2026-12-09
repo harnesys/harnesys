@@ -27,6 +27,7 @@ export interface CapabilityBoundaries {
   packs: ReadonlyMap<string, PackAvailability>;
   tools: ReadonlyMap<string, ToolAvailability>;
   skills: ReadonlyMap<string, SkillAvailability>;
+  toolReasons?: ReadonlyMap<string, string>;
 }
 
 function isCorePackSource(source: string | undefined): boolean {
@@ -126,6 +127,10 @@ export function packAvailabilityReason(pack: string, availability: PackAvailabil
   }
 }
 
+export const TOOLS_ALLOWLIST_REASON = 'agent tools allowlist';
+const AGENT_WITHHELD_TOOL_REASON =
+  'not available for this agent; ask the owner if the task needs it';
+
 export function toolAvailabilityReason(availability: ToolAvailability): string {
   switch (availability) {
     case 'available':
@@ -134,7 +139,7 @@ export function toolAvailabilityReason(availability: ToolAvailability): string {
       return 'deferred: call load_tools with the exact name before calling it';
     case 'owner-disabled':
     case 'not-granted':
-      return 'not available for this agent; ask the owner if the task needs it';
+      return AGENT_WITHHELD_TOOL_REASON;
     case 'runtime-unavailable':
       return 'unavailable at runtime: the host/fleet does not provide it';
     case 'permission-denied':
@@ -144,6 +149,44 @@ export function toolAvailabilityReason(availability: ToolAvailability): string {
   }
 }
 
+export function toolWithheldCause(
+  boundaries: CapabilityBoundaries | undefined,
+  name: string,
+): string | undefined {
+  const reasons = boundaries?.toolReasons;
+  if (reasons === undefined) {
+    return undefined;
+  }
+  return reasons.get(name) ?? reasons.get(resolveToolAlias(name));
+}
+
+function modeUnavailableText(cause: string): string {
+  const scoped = cause.slice('mode:'.length);
+  const space = scoped.indexOf(' ');
+  const modeId = space === -1 ? scoped : scoped.slice(0, space);
+  return `excluded by mode "${modeId}": switch modes with agent_change_set — the new toolset applies from the next run`;
+}
+
+export function toolUnavailableReason(
+  _name: string,
+  availability: ToolAvailability,
+  cause?: string,
+): string {
+  if (cause === undefined) {
+    return toolAvailabilityReason(availability);
+  }
+  if (cause.startsWith('mode:')) {
+    return modeUnavailableText(cause);
+  }
+  if (cause === TOOLS_ALLOWLIST_REASON) {
+    return AGENT_WITHHELD_TOOL_REASON;
+  }
+  if (cause.includes('disabledTools override')) {
+    return 'excluded by a disabledTools override in its pack: a deliberate owner decision; ask the owner to remove the name from disabledTools';
+  }
+  return toolAvailabilityReason(availability);
+}
+
 export function unavailableToolText(
   name: string,
   boundaries: CapabilityBoundaries | undefined,
@@ -151,7 +194,7 @@ export function unavailableToolText(
 ): string {
   const availability = toolAvailabilityOf(boundaries, name);
   if (availability !== undefined && availability !== 'available') {
-    return unavailableToolMessage(name, availability);
+    return unavailableToolMessage(name, availability, toolWithheldCause(boundaries, name));
   }
   const suggest = nearestToolNames(name, registry.keys());
   return suggest.length === 0
@@ -159,7 +202,17 @@ export function unavailableToolText(
     : `tool not found ${name}; did you mean: ${suggest.join(', ')}?`;
 }
 
-function unavailableToolMessage(name: string, availability: ToolAvailability): string {
+function unavailableToolMessage(
+  name: string,
+  availability: ToolAvailability,
+  cause?: string,
+): string {
+  if (cause !== undefined) {
+    const text = toolUnavailableReason(name, availability, cause);
+    if (text !== toolAvailabilityReason(availability)) {
+      return `tool not found ${name}: ${text}. Do not report a bug, retry, or work around it.`;
+    }
+  }
   switch (availability) {
     case 'owner-disabled':
     case 'not-granted':

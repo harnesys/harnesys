@@ -12,8 +12,9 @@ import { resolveToolAlias } from '../tool-aliases.ts';
 import type { CapabilityBoundaries, ToolAvailability } from '../tool-availability.ts';
 import {
   toolAvailabilityOf,
-  toolAvailabilityReason,
   toolStateOfBoundary,
+  toolUnavailableReason,
+  toolWithheldCause,
 } from '../tool-availability.ts';
 import { nearestToolNames } from '../tool-name-suggest.ts';
 import type { BudgetedPage } from './budgeted-page.ts';
@@ -185,7 +186,7 @@ function listingRows(
       name,
       exposure: availability === 'deferred' ? 'deferred' : null,
       state: toolStateOfBoundary(availability),
-      reason: toolAvailabilityReason(availability),
+      reason: toolUnavailableReason(name, availability, toolWithheldCause(boundaries, name)),
     });
   }
   return rows;
@@ -433,7 +434,11 @@ export function createLoadToolsTool(
           const availability = toolAvailabilityOf(boundaries, request);
           if (availability !== undefined && WITHHELD_AVAILABILITIES.includes(availability)) {
             unavailable.push(request);
-            unavailableReasons[request] = toolAvailabilityReason(availability);
+            unavailableReasons[request] = toolUnavailableReason(
+              request,
+              availability,
+              toolWithheldCause(boundaries, request),
+            );
             continue;
           }
           unknown.push(request);
