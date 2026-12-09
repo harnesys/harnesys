@@ -344,3 +344,27 @@ The first `issue_list` call of the second run (`limit:200, includeArchived:true`
 Fix (single owner): `budgeted-page.ts` default row measurement is now `JSON.stringify(row, null, 2).length`; `create-load-tools-tool.spec.ts` asserts the pretty-serialized page (via `serializeToolOutput`); new regression in `issue-list.spec.ts` seeds 17 realistic rows and asserts the serialized envelope stays ≤ `DEFAULT_TOOL_OUTPUT_MAX_CHARS` — proven red on the compact measurement, green on the fix. Reserve (2,048) already covers the pretty envelope.
 
 Second-run behavior that held: mode-layer refusal text verbatim (`excluded by mode "genie-issue": switch modes with agent_change_set — the new toolset applies from the next run`) on the first attempt; `pending_approval` result with `effectiveFrom: after-approval` + note; no circumvention through other agents; `modes_list` source attribution consistent with the thread binding. Not exercised: undo fast path — the agent attempted a widening (`modes_update` adding three names) instead of the exact undo (`agent_change_set {modeId: null}`), so P3 stayed unmeasured in this run.
+
+## Capability approval model (wave 3.1, 09.12.2026)
+
+The approval/wake flow from wave 3 was rejected in live use: the outcome arrived as a fake "Team member" chat message steered into the still-running run whose tool snapshot was frozen, so the agent had to diagnose it and arm a one-off trigger to get a run boundary. Replaced by one model:
+
+- **Park, not continue.** `agent_change_set` returning `pending_approval` parks the run: the tool throws `AskUserInterrupt` (`source: 'agent_change'`, `interruptId = changeId`), the graph commits `needs_input` and ends the turn. The approval row was already created by the change-set service, so the park is not an approval source (`APPROVAL_PARK_SOURCES` unchanged) and the park observer stays single-owner for permission/budget asks.
+- **Decision settles the park and wakes a new run.** `decideAgentChange` applies/denies, then `settleAgentChangeApproval` enqueues a deduped wake event (`clientEventId: agent-change-decision:<approvalId>`, origin `approval`), completes the parked run (`needs_input → completed`), and drains the thread queue so the wake starts a *new* run with the updated toolset.
+- **System event, not a chat line.** The wake text is a `<event kind="approval" source="agent_change" status="approved|denied|expired">` block built by `agentChangeWakeText` (studio-shared). The thread renders it as an event card (`event-wake-card`, kind `approval`) with the real diff lines; no author bubble.
+- **In-thread decision surface.** `AgentChangeCard` (manage-inbox) is the only card for `agent_change`, used by the Inbox and the thread dock (`HitlPrompt`). It shows the diff and offers approve/deny only; `approve_once` is rejected by the use case. `parksRun`/`NoDeadlineNote`/`This run` are not applied to this kind; the card shows the request expiry instead.
+- **Resume is impossible by design.** `listResumable` returns only run-scoped kinds, and `RespondRunUseCase` rejects responding to an `agent_change` interrupt, so the parked run can never re-execute the change-set tool.
+- **Crash/race/expiry recovery.** `agent-change-park-sweep` scans `needs_input` runs whose interrupt has a non-pending `agent_change` approval and settles them through the same helper. It runs on the claimer sweep (5 s) and at runtime start; expiry (`cancelled`) wakes with the "expired" outcome.
+
+Invariants:
+
+| # | Invariant | Owner | Proof |
+|---|---|---|---|
+| A1 | A change needing approval never returns a result in the requesting run; the run is `needs_input` after the tool call | `agent-change-tools.ts` | `agent-change-tools.spec.ts` (park + interruptId), run-engine spec path |
+| A2 | Deciding applies atomically and then settles exactly once; the wake is deduped by `clientEventId` | `agent-change-park.ts` | `decide-approval-agent-change.spec.ts` (complete + enqueue + drain), duplicate enqueue is a no-op |
+| A3 | `agent_change` approvals never resume a run | `approval-store.adapter.ts` (`listResumable`), `respond-run.use-case.ts` | adapter query uses run-scoped kinds; respond/reject guard |
+| A4 | The wake is a system event that parses as kind `approval` | `agent-change-event.ts` | `agent-change-event.spec.ts` |
+| A5 | A decided/expired/cancelled park cannot outlive the decision | `agent-change-park-sweep.ts` | sweep settles `needs_input` runs with non-pending approvals |
+| A6 | The thread shows the decision card and the waiting label, not a fake chat message | `hitl-prompt.tsx`, `agent-change-card.tsx`, `thread-run-status-bar.tsx` | typecheck + live run |
+
+Not done in this wave: the approval wake navigates to the thread (toast), the Inbox card is the same component, and the agent's contract says "the owner's decision starts a new run" without telling it to poll or arm triggers.
