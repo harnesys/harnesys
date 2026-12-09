@@ -8,6 +8,7 @@ import { sourceOfEvent } from './message-source.ts';
 import {
   buildToolMessage,
   SYNTHETIC_TOOL_RESULT_ABANDONED,
+  SYNTHETIC_TOOL_RESULT_AWAITING_DECISION,
   SYNTHETIC_TOOL_RESULT_CANCELLED,
   serializeToolResult,
 } from './tool-message.ts';
@@ -84,6 +85,7 @@ export function rebuildThreadMessages(
   }
   const buffers = new Map<string, RunBuffer>();
   const cancelledRuns = new Set<string>();
+  const approvalParkedRuns = new Set<string>();
   let heldUser: Extract<SessionEvent, { type: 'user' }> | null = null;
   const bufferOf = (runId: string): RunBuffer => {
     let buffer = buffers.get(runId);
@@ -156,6 +158,9 @@ export function rebuildThreadMessages(
         cancelledRuns.add(runId);
       }
       continue;
+    }
+    if (event.type === 'ask' && event.source === 'agent_change' && runId) {
+      approvalParkedRuns.add(runId);
     }
     if (event.type === 'compaction') {
       if (event.durable === false) {
@@ -243,7 +248,7 @@ export function rebuildThreadMessages(
       flushDeltas(runId);
     }
   }
-  repairOrphanCalls(out, sources, events, cancelledRuns);
+  repairOrphanCalls(out, sources, events, cancelledRuns, approvalParkedRuns);
   if (externalSources) {
     externalSources.length = 0;
     externalSources.push(...sources);
@@ -412,11 +417,18 @@ function orphanRepairContent(
   sources: number[] | undefined,
   events: SessionEvent[],
   cancelledRuns: Set<string>,
+  approvalParkedRuns: Set<string>,
 ): string {
   const source = sources?.[index];
   const runId = source === undefined ? undefined : events[source]?.runId;
-  return runId !== undefined && cancelledRuns.has(runId)
-    ? SYNTHETIC_TOOL_RESULT_CANCELLED
+  if (runId === undefined) {
+    return SYNTHETIC_TOOL_RESULT_ABANDONED;
+  }
+  if (cancelledRuns.has(runId)) {
+    return SYNTHETIC_TOOL_RESULT_CANCELLED;
+  }
+  return approvalParkedRuns.has(runId)
+    ? SYNTHETIC_TOOL_RESULT_AWAITING_DECISION
     : SYNTHETIC_TOOL_RESULT_ABANDONED;
 }
 
@@ -425,6 +437,7 @@ function repairOrphanCalls(
   sources: number[] | undefined,
   events: SessionEvent[],
   cancelledRuns: Set<string>,
+  approvalParkedRuns: Set<string>,
 ): void {
   const answered = new Set<string>();
   for (const item of messages) {
@@ -464,7 +477,7 @@ function repairOrphanCalls(
         buildToolMessage({
           toolCallId,
           name: typeof call.name === 'string' ? call.name : 'tool',
-          content: orphanRepairContent(index, sources, events, cancelledRuns),
+          content: orphanRepairContent(index, sources, events, cancelledRuns, approvalParkedRuns),
         }),
         sources?.[index],
       );

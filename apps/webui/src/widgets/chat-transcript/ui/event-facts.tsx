@@ -343,7 +343,7 @@ export function useTriggerKindMeta(view: ThreadEventView): AutomationKind | null
 function TriggerIdentity({ view }: { view: ThreadEventView }) {
   const name = view.badge || view.code;
   return name ? (
-    <span className="max-w-[18rem] truncate rounded bg-muted/60 px-1.5 py-px text-[10px] text-muted-foreground">
+    <span className="max-w-[18rem] truncate rounded bg-muted/60 px-1.5 py-px font-medium text-[11px] text-foreground/80">
       {name}
     </span>
   ) : null;

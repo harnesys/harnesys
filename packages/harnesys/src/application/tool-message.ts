@@ -24,6 +24,8 @@ export const SYNTHETIC_TOOL_RESULT_ABANDONED =
 export const SYNTHETIC_TOOL_RESULT_CANCELLED =
   '{"ok":false,"code":"cancelled_by_user","error":"the run was stopped by the user while this call was in flight; the result was never recorded and effects before the stop may be partial"}';
 export const SYNTHETIC_TOOL_RESULT_ENDED = 'run ended before tool execution; no result recorded';
+export const SYNTHETIC_TOOL_RESULT_AWAITING_DECISION =
+  '{"ok":false,"code":"awaiting_owner_decision","error":"the run parked on an owner decision; the call was recorded, nothing is applied yet, and the outcome is reported in the next run"}';
 export interface AbandonedCallContext {
   source?: string;
   question?: string;

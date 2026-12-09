@@ -94,6 +94,34 @@ test('orphans of a run closed without a stop stay on the abandoned wording', () 
   expect(tool.content).toContain('before user decision');
 });
 
+test('orphans of a capability-approval park carry the awaiting-decision wording', () => {
+  const events = [
+    userEvent('hi', 'r1', 1),
+    {
+      type: 'model.usage',
+      text: '',
+      toolCalls: [{ id: 'parked', name: 'agent_change_set' }],
+      usage: {},
+      runId: 'r1',
+      seq: 2,
+    } as SessionEvent,
+    {
+      type: 'ask',
+      askId: 'change-1',
+      schema: {},
+      source: 'agent_change',
+      prompt: 'waiting',
+      runId: 'r1',
+      seq: 3,
+    } as SessionEvent,
+  ];
+  const messages = rebuildThreadMessages(events);
+  const tool = messages[messages.length - 1] as { role: string; content: string };
+  expect(tool.role).toBe('tool');
+  expect(tool.content).toContain('"awaiting_owner_decision"');
+  expect(tool.content).not.toContain('never executed');
+});
+
 test('compaction anchor resets sources alongside messages', () => {
   const events = [
     userEvent('hi', 'r1', 1),
