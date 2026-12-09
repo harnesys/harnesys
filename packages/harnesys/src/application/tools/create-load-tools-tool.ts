@@ -3,7 +3,7 @@ import type { ToolDefinition, ToolState } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { resolveToolAlias } from '../tool-aliases.ts';
 import type { CapabilityBoundaries, ToolAvailability } from '../tool-availability.ts';
-import { toolAvailabilityOf } from '../tool-availability.ts';
+import { toolAvailabilityOf, toolAvailabilityReason } from '../tool-availability.ts';
 import { nearestToolNames } from '../tool-name-suggest.ts';
 
 export interface LoadToolsOpts {
@@ -29,7 +29,7 @@ const WITHHELD_AVAILABILITIES: readonly ToolAvailability[] = [
 ];
 
 const UNAVAILABLE_HINT =
-  'Names listed as unavailable are withheld for this run by an owner, host, or permission decision. Do not report them as bugs, retry, or work around them.';
+  'Names listed as unavailable are withheld for this run by an owner, host, or permission decision; unavailableReasons names the exact cause. Do not report them as bugs, retry, or work around them.';
 
 function deferredToolsOf(registry: Map<string, ToolDefinition>): DeferredToolListing[] {
   return [...registry.values()]
@@ -93,6 +93,7 @@ export function createLoadToolsTool(
       const loaded: string[] = [];
       const unknown: string[] = [];
       const unavailable: string[] = [];
+      const unavailableReasons: Record<string, string> = {};
       const suggestions: Record<string, string[]> = {};
       const tools: {
         name: string;
@@ -141,6 +142,7 @@ export function createLoadToolsTool(
           const availability = toolAvailabilityOf(boundaries, request);
           if (availability !== undefined && WITHHELD_AVAILABILITIES.includes(availability)) {
             unavailable.push(request);
+            unavailableReasons[request] = toolAvailabilityReason(availability);
             continue;
           }
           unknown.push(request);
@@ -156,6 +158,7 @@ export function createLoadToolsTool(
         loaded,
         unknown,
         ...(unavailable.length > 0 ? { unavailable } : {}),
+        ...(Object.keys(unavailableReasons).length > 0 ? { unavailableReasons } : {}),
         ...(Object.keys(suggestions).length > 0 ? { suggestions } : {}),
         ...(unknown.length > 0 || unavailable.length > 0
           ? {

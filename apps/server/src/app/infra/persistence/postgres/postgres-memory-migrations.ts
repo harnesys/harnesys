@@ -116,9 +116,15 @@ const ORG_MEMORY_SETTINGS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_MEMORY_ARCHIVE_MIGRATION: PostgresMigration = {
+  version: '0065_memory_archive',
+  statements: [`ALTER TABLE memory_facts ADD COLUMN IF NOT EXISTS archived_at text`],
+};
+
 export const ORG_MEMORY_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MEMORY_CORE_MIGRATION,
   ORG_MEMORY_REFLECTION_MIGRATION,
   ORG_MEMORY_PROMOTIONS_MIGRATION,
   ORG_MEMORY_SETTINGS_MIGRATION,
+  ORG_MEMORY_ARCHIVE_MIGRATION,
 ];

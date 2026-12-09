@@ -65,6 +65,7 @@ async function semanticProjectionNote(ctx: SemanticCtx, noteCtx: LlmNoteContext)
     scopes,
     limit: numberOr(policy?.projectLimit, DEFAULT_MEMORY_POLICY.projectLimit),
     budgetTokens: numberOr(policy?.projectBudgetTokens, DEFAULT_MEMORY_POLICY.projectBudgetTokens),
+    clipChars: numberOr(policy?.factClipChars, DEFAULT_MEMORY_POLICY.factClipChars),
   });
   return text ?? '';
 }
@@ -91,7 +92,7 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
   name: 'semantic-memory',
   version: '1.0.0',
   description:
-    'Curated semantic memory: memory_write / memory_list / memory_update / memory_delete',
+    'Curated semantic memory: memory_write / memory_search / memory_get / memory_list / memory_update / memory_merge / memory_delete',
   icon: 'memory-semantic',
   specSchema: {
     type: 'object',
@@ -107,9 +108,15 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
         name: 'memory_write',
         description: 'Write curated semantic memory facts (session or long), single or facts batch',
       },
-      { name: 'memory_list', description: 'List curated semantic memory facts' },
-      { name: 'memory_update', description: 'Update semantic memory fact texts, single or batch' },
-      { name: 'memory_delete', description: 'Delete semantic memory facts by id, single or batch' },
+      {
+        name: 'memory_search',
+        description: 'Search curated semantic memory and return compact matching rows',
+      },
+      { name: 'memory_get', description: 'Read one curated semantic memory fact in full' },
+      { name: 'memory_list', description: 'List curated semantic memory facts, full or compact' },
+      { name: 'memory_update', description: 'Update semantic memory fact texts by id or key' },
+      { name: 'memory_merge', description: 'Merge several semantic memory facts into one' },
+      { name: 'memory_delete', description: 'Archive or purge semantic memory facts by id or key' },
     ],
     skills: [],
     hasSettings: true,
@@ -129,7 +136,8 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
               'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state. ' +
               'When several facts accumulate at once, store them in one memory_write call with the facts batch instead of repeated calls. ' +
               'Threads and runs are ephemeral: they get deleted or compacted over time. A long-scope fact must be self-contained — readable with no context from this conversation. ' +
-              'Thread- or run-bound state belongs in session scope or the plan, never in long.',
+              'Thread- or run-bound state belongs in session scope or the plan, never in long. ' +
+              'The injected memory is an index (key, first line, age, access count), not full text: call memory_get with a key or id to read a fact, and memory_search to find facts by topic.',
           },
         ],
         async (noteCtx: LlmNoteContext) => {

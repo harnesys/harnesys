@@ -76,6 +76,7 @@ export async function countFacts(
     .select(sql<number | string>`count(*)`.as('value'))
     .where('org_id', '=', orgId)
     .where('agent_name', '=', agentName)
+    .where('archived_at', 'is', null)
     .executeTakeFirstOrThrow();
   return Number(row.value);
 }

@@ -103,6 +103,7 @@ import {
 import { ensureKnowledgeSchema } from './org-sql-knowledge.ts';
 import {
   CREATE_MEMORY_TRACES_SQL,
+  migrateAgentMemoryArchiveColumn,
   migrateAgentMemoryConsolidationColumns,
   migrateAgentMemoryEmbeddingColumns,
   migrateMemoryTraceFactIndex,
@@ -128,6 +129,7 @@ import { CREATE_ORG_SETTINGS_SQL } from './org-sql-settings.ts';
 import { ensureThreadsSchema } from './org-sql-thread-schema.ts';
 
 export {
+  migrateAgentMemoryArchiveColumn,
   migrateAgentMemoryConsolidationColumns,
   migrateAgentMemoryEmbeddingColumns,
   migrateMemoryTracesInstructionsColumn,
@@ -292,6 +294,7 @@ export function ensureOrgSchema(
   if (all) {
     migrateAgentMemoryConsolidationColumns(exec, all);
     migrateAgentMemoryEmbeddingColumns(exec, all);
+    migrateAgentMemoryArchiveColumn(exec, all);
     migrateMemoryTracesInstructionsColumn(exec, all);
     migrateMemoryTraceFactIndex(exec);
   }

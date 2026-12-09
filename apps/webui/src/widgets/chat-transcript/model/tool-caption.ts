@@ -54,16 +54,24 @@ const CAPTION_SPECS: Record<string, CaptionSpec> = {
     batch: { field: 'facts', unit: 'fact' },
   },
   memory_list: { kind: 'search', title: 'Memory List' },
+  memory_search: { kind: 'search', title: 'Memory Search', fields: ['query'] },
+  memory_get: { kind: 'search', title: 'Memory Read', fields: ['key', 'id'] },
   memory_update: {
     kind: 'pencil',
     title: 'Memory Update',
-    fields: ['id'],
+    fields: ['id', 'key'],
     batch: { field: 'updates', unit: 'update' },
+  },
+  memory_merge: {
+    kind: 'pencil',
+    title: 'Memory Merge',
+    fields: ['key'],
+    batch: { field: 'ids', unit: 'id' },
   },
   memory_delete: {
     kind: 'pencil',
     title: 'Memory Delete',
-    fields: ['id'],
+    fields: ['id', 'key'],
     batch: { field: 'ids', unit: 'id' },
   },
   pin_set: {

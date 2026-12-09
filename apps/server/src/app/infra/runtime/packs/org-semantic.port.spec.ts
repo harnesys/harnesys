@@ -69,7 +69,7 @@ describe('OrgSemanticPort', () => {
       const updated = await port.update(SCOPE, { id: saved.id, text: 'user prefers spaces' });
       expect(updated.id).toBe(saved.id);
       expect(updated.text).toBe('user prefers spaces');
-      await port.remove(SCOPE, saved.id);
+      await port.remove(SCOPE, { id: saved.id });
       await expect(port.list(SCOPE, {})).resolves.toEqual([]);
     } finally {
       close();
@@ -208,7 +208,7 @@ describe('OrgSemanticPort', () => {
       expect(projected).not.toContain('foreign thread mood');
       expect(projected).not.toContain('superseded fact');
       const tight = await port.projectForWindow(SCOPE, { ...WINDOW_INPUT, budgetTokens: 3 });
-      expect(tight).toBe('alpha beta');
+      expect(tight).toBe('');
     } finally {
       close();
     }
@@ -233,7 +233,7 @@ describe('OrgSemanticPort', () => {
         },
       ]);
       await port.projectForWindow(SCOPE, WINDOW_INPUT);
-      const listed = await port.list(SCOPE, {});
+      const listed = await port.list(SCOPE, { includeArchived: true });
       const byText = new Map(listed.map((row) => [row.text, row]));
       expect(byText.get('alpha beta')?.accessCount).toBe(1);
       expect(byText.get('alpha beta')?.lastAccessedAt).not.toBeNull();

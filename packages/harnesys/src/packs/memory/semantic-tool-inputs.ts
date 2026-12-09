@@ -1,0 +1,93 @@
+import type { SemanticScope } from '../../ports/memory.ts';
+
+export interface MemoryWriteEntry {
+  scope: SemanticScope;
+  text: string;
+  key?: string;
+  supersedes?: string[];
+}
+
+export interface MemoryWriteInput {
+  scope?: SemanticScope;
+  text?: string;
+  key?: string;
+  supersedes?: string[];
+  facts?: MemoryWriteEntry[];
+}
+
+export interface MemoryWriteFailure {
+  index: number;
+  key?: string;
+  error: string;
+}
+
+export interface MemoryListInput {
+  scope?: SemanticScope;
+  limit?: number;
+  compact?: boolean;
+  includeArchived?: boolean;
+}
+
+export interface MemorySearchInput {
+  query?: string;
+  k?: number;
+  scope?: SemanticScope;
+}
+
+export interface MemoryGetInput {
+  id?: string;
+  key?: string;
+  scope?: SemanticScope;
+}
+
+export interface MemoryUpdateEntry {
+  id?: string;
+  key?: string;
+  scope?: SemanticScope;
+  text: string;
+}
+
+export interface MemoryUpdateInput {
+  id?: string;
+  key?: string;
+  scope?: SemanticScope;
+  text?: string;
+  updates?: MemoryUpdateEntry[];
+}
+
+export interface MemoryUpdateFailure {
+  ref: string;
+  error: string;
+}
+
+export interface MemoryDeleteInput {
+  id?: string;
+  ids?: string[];
+  key?: string;
+  keys?: string[];
+  scope?: SemanticScope;
+  purge?: boolean;
+}
+
+export interface MemoryDeleteFailure {
+  ref: string;
+  error: string;
+}
+
+export interface MemoryDeleteResult {
+  mode: 'archive' | 'purge';
+  deleted: string[];
+  not_found: string[];
+  failed: MemoryDeleteFailure[];
+}
+
+export interface MemoryMergeInput {
+  ids?: string[];
+  key?: string;
+  text?: string;
+}
+
+export interface MemoryDeleteTarget {
+  ref: string;
+  target: { id?: string; key?: string; scope?: SemanticScope };
+}

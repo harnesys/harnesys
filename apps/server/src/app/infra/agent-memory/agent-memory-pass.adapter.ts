@@ -78,6 +78,7 @@ export class AgentMemoryPassAdapter
       .where('agent_name', '=', agentName)
       .where('scope', '=', 'long')
       .where('superseded_by', 'is', null)
+      .where('archived_at', 'is', null)
       .orderBy('updated_at', 'desc')
       .limit(MEMORY_RECONCILE_FACTS_LIMIT)
       .execute();

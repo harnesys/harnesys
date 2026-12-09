@@ -14,6 +14,8 @@ export type PinRecord = z.infer<typeof PinRecordSchema>;
 export const SemanticScopeSchema = z.enum(['session', 'long']);
 export type SemanticScope = z.infer<typeof SemanticScopeSchema>;
 
+export const MEMORY_ARCHIVE_RETENTION_DAYS = 7;
+
 export const MemoryRecordSourceSchema = z.enum(['agent', 'human', 'compaction']);
 export type MemoryRecordSource = z.infer<typeof MemoryRecordSourceSchema>;
 
@@ -26,8 +28,13 @@ export const MemoryRecordSchema = z.object({
   updatedAt: z.string().min(1),
   source: MemoryRecordSourceSchema,
   threadId: z.string().optional(),
+  accessCount: z.number().int().min(0).optional(),
+  lastAccessedAt: z.string().nullable().optional(),
+  archivedAt: z.string().nullable().optional(),
+  supersededBy: z.string().nullable().optional(),
   embeddingModel: z.string().min(1).nullable().optional(),
   embeddingError: z.string().nullable().optional(),
+  embeddingState: z.enum(['indexed', 'missing', 'failed']).optional(),
 });
 export type MemoryRecord = z.infer<typeof MemoryRecordSchema>;
 

@@ -13,6 +13,7 @@ interface SeedOverride {
   importance?: number;
   thread_id?: string | null;
   superseded_by?: string | null;
+  archived_at?: string | null;
   embedding?: Uint8Array | null;
   embedding_model?: string | null;
 }
@@ -47,6 +48,7 @@ export async function seedFacts(
         importance: seed.importance ?? 5,
         last_accessed_at: null,
         superseded_by: seed.superseded_by ?? null,
+        archived_at: seed.archived_at ?? null,
         embedding: seed.embedding ?? null,
         embedding_model: seed.embedding_model ?? null,
         embed_error: null,

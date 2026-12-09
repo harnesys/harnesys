@@ -39,11 +39,14 @@ When creating (`agents_create`/`agents_create_subagent`) or reviewing an agent:
 
 The `tools` array is the whole grant. Once it is set, a later upgrade cannot add a tool through `agents_update`; use `agent_change_set` (self changes need self-administration enabled; another agent needs its owner approval) or the project UI. `disallowedTools`, mode lists, permission denies and the sandbox all win over the allowlist. `tools: []` is a valid empty allowlist: no project or host tools, while core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes. The tool catalog by group is maintained in one place: the `harnesys-system` skill, `references/tools.md` (load with `load_skill`); `tools_catalog` reports the live list for this deployment.
 
-For a missing tool, call `tools_catalog`: a name it does not list is not granted by this deployment, so report the gap or ask the owner rather than retrying. `load_tools` returns withheld names under `unavailable`: `runtime-unavailable` is a host/fleet or sandbox limit and `permission-denied` is policy — neither is retryable; `deferred` needs loading by exact name. Do not treat these as bugs, retry the same call, or substitute another tool.
+For a missing tool, call `tools_catalog`: a name it does not list is not granted by this deployment, so report the gap or ask the owner rather than retrying. `load_tools` returns withheld names under `unavailable` with the exact cause in `unavailableReasons`: `runtime-unavailable` is a host/fleet or sandbox limit and `permission-denied`/`not-granted` are policy — none are retryable; `deferred` needs loading by exact name. Do not treat these as bugs, retry the same call, or substitute another tool.
 
 ## Memory and knowledge
 
-- `memory_write`: curated semantic fact, `scope: session` or `long`; store several facts in one call with `facts: [{scope, text, key?}]`
+- `memory_write`: curated semantic fact, `scope: session` or `long`; store several facts in one call with `facts: [{scope, text, key?}]`; `supersedes` replaces old ids in the same write
+- `memory_search` / `memory_get`: find facts by topic and read one in full; injected memory is an index (key, first line, age, access count), not full text
+- `memory_merge`: merge several facts into one keyed fact and supersede their ids in one call
+- `memory_list {compact: true}`: curation rows (id, key, size, age, access count, embedding state, first line) without full-text dumps
 - `pin_set`: persistent rules for all agents (conventions, forbidden patterns, budget policies); keep focused, max 32 items; batch with `pins: [{key, text}]`
 - `knowledge_search` / `knowledge_read`: search the indexed corpus, read a hit by id; the index is built from knowledge roots, not from a write tool
 - `threads_search`: past thread transcripts, read-only (`scope: thread` for this chat, `scope: org` for the project)

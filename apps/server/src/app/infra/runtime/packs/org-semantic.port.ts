@@ -3,28 +3,37 @@ import type {
   MemoryScopeId,
   SemanticListQuery,
   SemanticMemoryPort,
+  SemanticMergeInput,
+  SemanticMergeResult,
   SemanticProjectInput,
   SemanticProjectQueryInput,
+  SemanticRemoveInput,
   SemanticScope,
+  SemanticSearchInput,
+  SemanticTarget,
   SemanticUpdateInput,
   SemanticUpsertInput,
 } from 'harnesys';
-import { formatFactLine } from 'harnesys';
-import type { ExpressionBuilder, Kysely, Selectable, Transaction } from 'kysely';
+import { memoryEmbeddingState } from 'harnesys';
 import { sql } from 'kysely';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
 import { orgTransactions } from '../../../domain/persistence/transaction-context.ts';
-import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
+import { type OrgExecutor, writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../../persistence/persistence-provider.ts';
-import type { MemoryFactsTable, OrgDB } from '../../persistence/schema/org-db.ts';
-import { selectForQuery, writeEmbedding } from './org-semantic-embedding.ts';
-import { toMemoryRecord, toMemorySource } from './org-semantic-rows.ts';
+import {
+  activeRowsByIds,
+  assertSupersedes,
+  markSuperseded,
+  targetRowOf,
+  visibilityOf,
+  writeFactRow,
+} from './org-semantic.facts.ts';
+import { searchForQuery, selectForQuery, writeEmbedding } from './org-semantic-embedding.ts';
+import { projectFactIndex, touchFact } from './org-semantic-project.ts';
+import { toMemoryRecord } from './org-semantic-rows.ts';
 
 const SCAN_LIMIT = 1000;
-
-type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
-type MemoryFactRow = Selectable<MemoryFactsTable>;
 
 export class OrgSemanticPort implements SemanticMemoryPort {
   constructor(
@@ -34,12 +43,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
 
   async list(scopeId: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]> {
     const session = await this.provider.openOrg(scopeId.orgId);
-    const base = this.readerOf(scopeId.orgId, session)
-      .selectFrom('memory_facts')
-      .selectAll()
-      .where('org_id', '=', scopeId.orgId)
-      .where('agent_name', '=', scopeId.agentName)
-      .where((eb) => visibilityOf(eb, scopeId));
+    const base = this.visibleQuery(scopeId, session, query.includeArchived === true);
     const filtered = query.scope === undefined ? base : base.where('scope', '=', query.scope);
     const rows = await (query.limit === undefined ? filtered : filtered.limit(query.limit))
       .orderBy('updated_at', 'desc')
@@ -48,83 +52,61 @@ export class OrgSemanticPort implements SemanticMemoryPort {
     return rows.map(toMemoryRecord);
   }
 
+  async search(scopeId: MemoryScopeId, input: SemanticSearchInput): Promise<MemoryRecord[]> {
+    return await orgTransactions().runInTransaction(
+      scopeId.orgId,
+      async () => {
+        const session = await this.provider.openOrg(scopeId.orgId);
+        const executor = writeExecutorFor(scopeId.orgId);
+        const query = this.visibleQuery(scopeId, session, false);
+        const rows = await (input.scope === undefined
+          ? query
+          : query.where('scope', '=', input.scope)
+        )
+          .orderBy('updated_at', 'desc')
+          .orderBy('id', 'asc')
+          .limit(SCAN_LIMIT)
+          .execute();
+        if (rows.length === 0) {
+          return [];
+        }
+        const nowMs = Date.now();
+        const selected = await searchForQuery(
+          rows,
+          { query: input.query, topK: input.topK },
+          nowMs,
+          this.embeddings,
+        );
+        const now = new Date(nowMs).toISOString();
+        for (const row of selected) {
+          await touchFact(executor, row.id, scopeId.orgId, now);
+        }
+        return selected.map(toMemoryRecord);
+      },
+      'fact search',
+    );
+  }
+
+  async get(scopeId: MemoryScopeId, target: SemanticTarget): Promise<MemoryRecord | null> {
+    const session = await this.provider.openOrg(scopeId.orgId);
+    const row = await targetRowOf(this.readerOf(scopeId.orgId, session), scopeId, target);
+    return row === null ? null : toMemoryRecord(row);
+  }
+
   async upsert(scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
     return await orgTransactions().runInTransaction(
       scopeId.orgId,
       async () => {
         await this.provider.openOrg(scopeId.orgId);
         const executor = writeExecutorFor(scopeId.orgId);
-        const now = new Date().toISOString();
-        if (input.key !== undefined) {
-          const existing = await this.findKeyed(
-            executor,
-            scopeId,
-            input.scope,
-            input.key,
-            input.threadId,
-          );
-          if (existing !== null) {
-            const threadId = input.threadId ?? existing.thread_id;
-            await executor
-              .updateTable('memory_facts')
-              .set({
-                text: input.text,
-                source: input.source,
-                thread_id: threadId,
-                updated_at: now,
-              })
-              .where('id', '=', existing.id)
-              .where('org_id', '=', scopeId.orgId)
-              .execute();
-            const embedding = await writeEmbedding(
-              scopeId,
-              this.embeddings,
-              existing.id,
-              input.text,
-            );
-            return {
-              ...toMemoryRecord(existing),
-              text: input.text,
-              source: input.source,
-              threadId: threadId ?? undefined,
-              updatedAt: now,
-              ...embedding,
-            };
-          }
+        if (input.supersedes !== undefined) {
+          await assertSupersedes(executor, scopeId, input.supersedes);
         }
-        const id = crypto.randomUUID();
-        await executor
-          .insertInto('memory_facts')
-          .values({
-            id,
-            org_id: scopeId.orgId,
-            agent_name: scopeId.agentName,
-            scope: input.scope,
-            text: input.text,
-            key: input.key ?? null,
-            thread_id: input.threadId ?? null,
-            source: input.source,
-            created_at: now,
-            updated_at: now,
-            last_accessed_at: null,
-            superseded_by: null,
-            embedding: null,
-            embedding_model: null,
-            embed_error: null,
-          })
-          .execute();
-        const embedding = await writeEmbedding(scopeId, this.embeddings, id, input.text);
-        return {
-          id,
-          scope: input.scope,
-          text: input.text,
-          key: input.key,
-          createdAt: now,
-          updatedAt: now,
-          source: input.source,
-          threadId: input.threadId,
-          ...embedding,
-        };
+        const record = await writeFactRow(executor, this.embeddings, scopeId, input);
+        if (input.supersedes !== undefined) {
+          await markSuperseded(executor, scopeId, input.supersedes, record.id);
+        }
+        return record;
       },
       'fact upsert',
     );
@@ -136,27 +118,101 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       async () => {
         const session = await this.provider.openOrg(scopeId.orgId);
         const executor = writeExecutorFor(scopeId.orgId);
-        const row = await this.readerOf(scopeId.orgId, session)
-          .selectFrom('memory_facts')
-          .selectAll()
-          .where('id', '=', input.id)
-          .where('org_id', '=', scopeId.orgId)
-          .where('agent_name', '=', scopeId.agentName)
-          .executeTakeFirst();
-        if (!row) {
-          throw new Error(`memory fact ${input.id} not found for agent ${scopeId.agentName}`);
+        const row = await targetRowOf(this.readerOf(scopeId.orgId, session), scopeId, input);
+        if (row === null) {
+          throw new Error(
+            `memory fact ${input.id ?? input.key} not found for agent ${scopeId.agentName}`,
+          );
         }
         const updatedAt = new Date().toISOString();
         await executor
           .updateTable('memory_facts')
           .set({ text: input.text, updated_at: updatedAt })
-          .where('id', '=', input.id)
+          .where('id', '=', row.id)
           .where('org_id', '=', scopeId.orgId)
           .execute();
-        const embedding = await writeEmbedding(scopeId, this.embeddings, input.id, input.text);
-        return { ...toMemoryRecord(row), text: input.text, updatedAt, ...embedding };
+        const embedding = await writeEmbedding(scopeId, this.embeddings, row.id, input.text);
+        return {
+          ...toMemoryRecord(row),
+          text: input.text,
+          updatedAt,
+          ...embedding,
+          embeddingState: memoryEmbeddingState(embedding),
+        };
       },
       'fact update',
+    );
+  }
+
+  async remove(scopeId: MemoryScopeId, input: SemanticRemoveInput): Promise<boolean> {
+    return await orgTransactions().runInTransaction(
+      scopeId.orgId,
+      async () => {
+        const session = await this.provider.openOrg(scopeId.orgId);
+        const executor = writeExecutorFor(scopeId.orgId);
+        const row = await targetRowOf(this.readerOf(scopeId.orgId, session), scopeId, input, {
+          includeArchived: true,
+        });
+        if (row === null) {
+          return false;
+        }
+        if (input.purge === true) {
+          await executor
+            .deleteFrom('memory_facts')
+            .where('id', '=', row.id)
+            .where('org_id', '=', scopeId.orgId)
+            .where('agent_name', '=', scopeId.agentName)
+            .execute();
+          return true;
+        }
+        if (row.archived_at !== null) {
+          return false;
+        }
+        await executor
+          .updateTable('memory_facts')
+          .set({ archived_at: new Date().toISOString() })
+          .where('id', '=', row.id)
+          .where('org_id', '=', scopeId.orgId)
+          .where('agent_name', '=', scopeId.agentName)
+          .execute();
+        return true;
+      },
+      'fact archive',
+    );
+  }
+
+  async merge(scopeId: MemoryScopeId, input: SemanticMergeInput): Promise<SemanticMergeResult> {
+    return await orgTransactions().runInTransaction(
+      scopeId.orgId,
+      async () => {
+        const session = await this.provider.openOrg(scopeId.orgId);
+        const executor = writeExecutorFor(scopeId.orgId);
+        const ids = [...new Set(input.ids)];
+        const { rows, notFound } = await activeRowsByIds(
+          this.readerOf(scopeId.orgId, session),
+          scopeId,
+          ids,
+        );
+        if (rows.length === 0) {
+          throw new Error('no active facts to merge');
+        }
+        const scopes = new Set(rows.map((row) => row.scope));
+        if (scopes.size > 1) {
+          throw new Error('cannot merge facts from different scopes');
+        }
+        const scope = rows[0]?.scope === 'long' ? 'long' : 'session';
+        const threadId = scope === 'session' ? (rows[0]?.thread_id ?? scopeId.threadId) : undefined;
+        const record = await writeFactRow(executor, this.embeddings, scopeId, {
+          scope,
+          text: input.text,
+          key: input.key,
+          threadId,
+          source: 'agent',
+        });
+        const superseded = await markSuperseded(executor, scopeId, ids, record.id);
+        return { record, superseded, not_found: notFound };
+      },
+      'fact merge',
     );
   }
 
@@ -166,32 +222,20 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       async () => {
         const session = await this.provider.openOrg(scopeId.orgId);
         const executor = writeExecutorFor(scopeId.orgId);
-        const rows = await this.readerOf(scopeId.orgId, session)
-          .selectFrom('memory_facts')
-          .selectAll()
-          .where('org_id', '=', scopeId.orgId)
-          .where('agent_name', '=', scopeId.agentName)
+        const rows = await this.visibleQuery(scopeId, session, false)
           .where('scope', 'in', input.scopes)
-          .where((eb) => visibilityOf(eb, scopeId))
-          .where('superseded_by', 'is', null)
           .orderBy('updated_at', 'desc')
           .orderBy('importance', 'desc')
           .orderBy('id', 'asc')
           .limit(input.limit)
           .execute();
-        const now = new Date().toISOString();
-        const lines: string[] = [];
-        let spent = 0;
-        for (const row of rows) {
-          const cost = Math.ceil(row.text.length / 4);
-          if (spent + cost > input.budgetTokens) {
-            break;
-          }
-          spent += cost;
-          lines.push(row.text);
-          await this.touch(executor, row.id, scopeId.orgId, now);
-        }
-        return lines.join('\n');
+        const candidates = await this.countVisibleFacts(scopeId, session, input.scopes);
+        return await projectFactIndex(executor, scopeId, {
+          rows,
+          candidates,
+          budgetTokens: input.budgetTokens,
+          clipChars: input.clipChars ?? 160,
+        });
       },
       'fact project window',
     );
@@ -203,14 +247,8 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       async () => {
         const session = await this.provider.openOrg(scopeId.orgId);
         const executor = writeExecutorFor(scopeId.orgId);
-        const rows = await this.readerOf(scopeId.orgId, session)
-          .selectFrom('memory_facts')
-          .selectAll()
-          .where('org_id', '=', scopeId.orgId)
-          .where('agent_name', '=', scopeId.agentName)
+        const rows = await this.visibleQuery(scopeId, session, false)
           .where('scope', 'in', input.scopes)
-          .where((eb) => visibilityOf(eb, scopeId))
-          .where('superseded_by', 'is', null)
           .orderBy('updated_at', 'desc')
           .orderBy('id', 'asc')
           .limit(SCAN_LIMIT)
@@ -220,53 +258,16 @@ export class OrgSemanticPort implements SemanticMemoryPort {
         }
         const nowMs = Date.now();
         const selected = await selectForQuery(rows, input, nowMs, this.embeddings);
-        const now = new Date(nowMs).toISOString();
-        const lines: string[] = [];
-        let spent = 0;
-        for (const row of selected) {
-          const line = formatFactLine(
-            { text: row.text, source: toMemorySource(row.source) },
-            input.clipChars,
-          );
-          const cost = Math.ceil(line.length / 4);
-          if (spent + cost > input.budgetTokens) {
-            break;
-          }
-          spent += cost;
-          lines.push(line);
-          await this.touch(executor, row.id, scopeId.orgId, now);
-        }
-        return lines.join('\n');
+        const candidates = await this.countVisibleFacts(scopeId, session, input.scopes);
+        return await projectFactIndex(executor, scopeId, {
+          rows: selected,
+          candidates,
+          budgetTokens: input.budgetTokens,
+          clipChars: input.clipChars,
+          nowMs,
+        });
       },
       'fact project query',
-    );
-  }
-
-  async remove(scopeId: MemoryScopeId, id: string): Promise<boolean> {
-    return await orgTransactions().runInTransaction(
-      scopeId.orgId,
-      async () => {
-        await this.provider.openOrg(scopeId.orgId);
-        const executor = writeExecutorFor(scopeId.orgId);
-        const existing = await executor
-          .selectFrom('memory_facts')
-          .select('id')
-          .where('id', '=', id)
-          .where('org_id', '=', scopeId.orgId)
-          .where('agent_name', '=', scopeId.agentName)
-          .executeTakeFirst();
-        if (!existing) {
-          return false;
-        }
-        await executor
-          .deleteFrom('memory_facts')
-          .where('id', '=', id)
-          .where('org_id', '=', scopeId.orgId)
-          .where('agent_name', '=', scopeId.agentName)
-          .execute();
-        return true;
-      },
-      'fact remove',
     );
   }
 
@@ -285,53 +286,31 @@ export class OrgSemanticPort implements SemanticMemoryPort {
     );
   }
 
-  private async findKeyed(
-    executor: OrgExecutor,
-    scopeId: MemoryScopeId,
-    scope: SemanticScope,
-    key: string,
-    threadId: string | undefined,
-  ): Promise<MemoryFactRow | null> {
-    const query = executor
+  private visibleQuery(scopeId: MemoryScopeId, session: OrgSession, includeInactive: boolean) {
+    const base = this.readerOf(scopeId.orgId, session)
       .selectFrom('memory_facts')
       .selectAll()
       .where('org_id', '=', scopeId.orgId)
       .where('agent_name', '=', scopeId.agentName)
-      .where('scope', '=', scope)
-      .where('key', '=', key);
-    const row = await (scope === 'session'
-      ? query.where('thread_id', '=', threadId ?? null)
-      : query
-    ).executeTakeFirst();
-    return row ?? null;
+      .where((eb) => visibilityOf(eb, scopeId));
+    return includeInactive
+      ? base
+      : base.where('archived_at', 'is', null).where('superseded_by', 'is', null);
+  }
+
+  private async countVisibleFacts(
+    scopeId: MemoryScopeId,
+    session: OrgSession,
+    scopes: SemanticScope[],
+  ): Promise<number> {
+    const row = await this.visibleQuery(scopeId, session, false)
+      .where('scope', 'in', scopes)
+      .select(sql<number | string>`count(*)`.as('value'))
+      .executeTakeFirstOrThrow();
+    return Number(row.value);
   }
 
   private readerOf(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
   }
-
-  private async touch(
-    executor: OrgExecutor,
-    id: string,
-    orgId: string,
-    now: string,
-  ): Promise<void> {
-    await executor
-      .updateTable('memory_facts')
-      .set({ last_accessed_at: now, access_count: sql`access_count + 1` })
-      .where('id', '=', id)
-      .where('org_id', '=', orgId)
-      .execute();
-  }
-}
-
-type VisibilityBuilder = ExpressionBuilder<OrgDB, 'memory_facts'>;
-
-function visibilityOf(eb: VisibilityBuilder, scopeId: MemoryScopeId) {
-  return eb.or([
-    eb('scope', '=', 'long'),
-    scopeId.threadId === undefined
-      ? eb('thread_id', 'is', null)
-      : eb('thread_id', '=', scopeId.threadId),
-  ]);
 }

@@ -28,6 +28,7 @@ export async function factRowsOf(
     .where('agent_name', '=', agentName)
     .where('scope', '=', scope)
     .where('superseded_by', 'is', null)
+    .where('archived_at', 'is', null)
     .orderBy('updated_at', 'desc')
     .orderBy('id', 'asc')
     .limit(MEMORY_REFLECT_FACTS_LIMIT)
@@ -103,6 +104,8 @@ async function upsertFact(
         source: fact.source,
         thread_id: fact.threadId ?? existing.threadId,
         updated_at: now,
+        archived_at: null,
+        superseded_by: null,
       })
       .where('id', '=', factId)
       .where('org_id', '=', orgId)
@@ -124,6 +127,7 @@ async function upsertFact(
         updated_at: now,
         last_accessed_at: null,
         superseded_by: null,
+        archived_at: null,
         embedding: null,
         embedding_model: null,
         embed_error: null,

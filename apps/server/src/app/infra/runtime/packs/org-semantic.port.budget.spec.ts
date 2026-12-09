@@ -19,7 +19,7 @@ const INPUT: SemanticProjectQueryInput = {
   query: 'kubernetes deployment',
   scopes: ['long'],
   topK: 10,
-  budgetTokens: 100,
+  budgetTokens: 200,
   clipChars: 100,
   halfLifeDays: 30,
 };

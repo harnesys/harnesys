@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { formatFactLine, relevanceScore } from './relevance.ts';
+import { formatFactIndexLine, relevanceScore } from './relevance.ts';
 
 const NOW = Date.parse('2026-10-24T12:00:00.000Z');
 
@@ -33,15 +33,26 @@ describe('relevanceScore', () => {
   });
 });
 
-describe('formatFactLine', () => {
-  test('clips long text to clipChars with an ellipsis', () => {
-    const line = formatFactLine({ text: 'x'.repeat(250), source: 'agent' }, 200);
-    expect(line).toBe(`[agent] ${'x'.repeat(200)}…`);
+describe('formatFactIndexLine', () => {
+  test('renders key, first line, age and access count', () => {
+    const line = formatFactIndexLine(
+      {
+        id: 'fact-123456789',
+        key: 'prod-url',
+        text: 'Production URL\nsecond line',
+        updatedAt: '2026-12-09T10:00:00.000Z',
+        accessCount: 3,
+      },
+      200,
+    );
+    expect(line).toBe('- prod-url: Production URL [updated 09.12, accesses 3]');
   });
 
-  test('labels compaction facts as system', () => {
-    expect(formatFactLine({ text: 'short fact', source: 'compaction' }, 200)).toBe(
-      '[system] short fact',
+  test('clips long text and falls back to a short id without a key', () => {
+    const line = formatFactIndexLine(
+      { id: 'abcdef123456', text: 'x'.repeat(250), updatedAt: '2026-12-09T10:00:00.000Z' },
+      200,
     );
+    expect(line).toBe(`- #abcdef123456: ${'x'.repeat(200)}… [updated 09.12, accesses 0]`);
   });
 });

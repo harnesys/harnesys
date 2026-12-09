@@ -23,6 +23,7 @@ export interface PinPort {
 }
 export type SemanticScope = 'session' | 'long';
 export type MemoryRecordSource = 'agent' | 'human' | 'compaction';
+export type MemoryEmbeddingState = 'indexed' | 'missing' | 'failed';
 export interface MemoryRecord {
   id: string;
   scope: SemanticScope;
@@ -34,17 +35,45 @@ export interface MemoryRecord {
   threadId?: string;
   accessCount?: number;
   lastAccessedAt?: string | null;
+  archivedAt?: string | null;
+  supersededBy?: string | null;
   embeddingModel?: string | null;
   embeddingError?: string | null;
+  embeddingState?: MemoryEmbeddingState;
+}
+export interface MemorySummary {
+  id: string;
+  scope: SemanticScope;
+  key?: string;
+  size: number;
+  updatedAt: string;
+  accessCount: number;
+  source: MemoryRecordSource;
+  embedding: MemoryEmbeddingState;
+  firstLine: string;
+  archivedAt?: string;
+  supersededBy?: string;
 }
 export interface SemanticListQuery {
   scope?: SemanticScope;
   limit?: number;
+  includeArchived?: boolean;
+}
+export interface SemanticSearchInput {
+  query: string;
+  topK: number;
+  scope?: SemanticScope;
+}
+export interface SemanticTarget {
+  id?: string;
+  key?: string;
+  scope?: SemanticScope;
 }
 export interface SemanticProjectInput {
   scopes: SemanticScope[];
   limit: number;
   budgetTokens: number;
+  clipChars?: number;
 }
 export interface SemanticProjectQueryInput {
   query: string;
@@ -60,16 +89,32 @@ export interface SemanticUpsertInput {
   key?: string;
   threadId?: string;
   source: MemoryRecordSource;
+  supersedes?: string[];
 }
-export interface SemanticUpdateInput {
-  id: string;
+export interface SemanticUpdateInput extends SemanticTarget {
   text: string;
+}
+export interface SemanticRemoveInput extends SemanticTarget {
+  purge?: boolean;
+}
+export interface SemanticMergeInput {
+  ids: string[];
+  key: string;
+  text: string;
+}
+export interface SemanticMergeResult {
+  record: MemoryRecord;
+  superseded: string[];
+  not_found: string[];
 }
 export interface SemanticMemoryPort {
   list(scopeId: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]>;
+  search(scopeId: MemoryScopeId, input: SemanticSearchInput): Promise<MemoryRecord[]>;
+  get(scopeId: MemoryScopeId, target: SemanticTarget): Promise<MemoryRecord | null>;
   upsert(scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord>;
   update(scopeId: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord>;
-  remove(scopeId: MemoryScopeId, id: string): Promise<boolean>;
+  remove(scopeId: MemoryScopeId, input: SemanticRemoveInput): Promise<boolean>;
+  merge(scopeId: MemoryScopeId, input: SemanticMergeInput): Promise<SemanticMergeResult>;
   projectForWindow?(scopeId: MemoryScopeId, input: SemanticProjectInput): Promise<string>;
   projectForQuery?(scopeId: MemoryScopeId, input: SemanticProjectQueryInput): Promise<string>;
 }

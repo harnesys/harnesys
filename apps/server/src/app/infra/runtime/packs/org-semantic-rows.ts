@@ -1,4 +1,5 @@
 import type { MemoryRecord, MemoryRecordSource, SemanticScope } from 'harnesys';
+import { memoryEmbeddingState } from 'harnesys';
 import type { Selectable } from 'kysely';
 import type { MemoryFactsTable } from '../../persistence/schema/org-db.ts';
 
@@ -13,6 +14,7 @@ export function idOrder(a: string, b: string): number {
 }
 
 export function toMemoryRecord(row: Selectable<MemoryFactsTable>): MemoryRecord {
+  const embeddingModel = row.embedding === null ? null : row.embedding_model;
   return {
     id: row.id,
     scope: toSemanticScope(row.scope),
@@ -24,8 +26,14 @@ export function toMemoryRecord(row: Selectable<MemoryFactsTable>): MemoryRecord 
     threadId: row.thread_id ?? undefined,
     accessCount: row.access_count,
     lastAccessedAt: row.last_accessed_at,
-    embeddingModel: row.embedding === null ? null : row.embedding_model,
+    archivedAt: row.archived_at,
+    supersededBy: row.superseded_by,
+    embeddingModel,
     embeddingError: row.embed_error,
+    embeddingState: memoryEmbeddingState({
+      embeddingModel,
+      embeddingError: row.embed_error,
+    }),
   };
 }
 

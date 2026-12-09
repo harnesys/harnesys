@@ -903,6 +903,7 @@ CREATE TABLE IF NOT EXISTS memory_facts (
   last_accessed_at TEXT,
   access_count INTEGER NOT NULL DEFAULT 0,
   superseded_by TEXT,
+  archived_at TEXT,
   embedding BLOB,
   embedding_model TEXT,
   embed_error TEXT

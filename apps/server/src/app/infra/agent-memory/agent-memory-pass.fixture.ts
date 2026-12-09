@@ -90,6 +90,7 @@ export async function seedPassFact(
       importance: input.importance ?? 5,
       last_accessed_at: null,
       superseded_by: input.supersededBy ?? null,
+      archived_at: null,
       embedding: null,
       embedding_model: null,
       embed_error: null,

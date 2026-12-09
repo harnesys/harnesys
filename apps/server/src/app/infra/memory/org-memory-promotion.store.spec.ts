@@ -119,6 +119,7 @@ async function seedFact(session: SqliteOrgSession, id: string, text: string): Pr
       importance: 5,
       last_accessed_at: null,
       superseded_by: null,
+      archived_at: null,
       embedding: null,
       embedding_model: null,
       embed_error: null,

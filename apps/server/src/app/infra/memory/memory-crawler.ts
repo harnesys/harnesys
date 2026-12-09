@@ -5,7 +5,10 @@ import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/con
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
 import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
+import {
+  AgentPromotionStorePort,
+  AgentSemanticStorePort,
+} from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
@@ -33,6 +36,7 @@ import {
   promoteUseCaseOf,
   reflectUseCaseOf,
 } from './memory-crawl-use-cases.ts';
+import { backfillMissingEmbeddings, purgeExpiredArchivedFacts } from './memory-maintenance.ts';
 import { findConsolidationCursor } from './org-memory-consolidation.store.ts';
 import { findReflectedAt } from './org-memory-reflect.store.ts';
 import { OrgMemorySettingsStore } from './org-memory-settings.store.ts';
@@ -65,6 +69,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     private readonly modelQuotaFactory: ModelQuotaFactoryPort,
     transactions: OrgTransactionPort,
     private readonly promotions: AgentPromotionStorePort,
+    private readonly semantic: AgentSemanticStorePort,
     logger: Logger,
   ) {
     super();
@@ -188,6 +193,14 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       catalog,
     );
     const totals = { agents: 0, threads: 0, facts: 0, reflections: 0, promotions: 0 };
+    try {
+      const removed = await purgeExpiredArchivedFacts(this.useCases.transactions, orgId, nowMs);
+      if (removed > 0) {
+        this.log.info({ orgId, removed }, 'memory archived facts purged');
+      }
+    } catch (err) {
+      this.log.warn({ orgId, err: errorMessage(err) }, 'memory archived purge failed');
+    }
     const agents = await this.crawlAgentsOf(orgId);
     onPassStart?.(agents.length);
     const rows: MemoryPassAgentRow[] = [];
@@ -227,6 +240,12 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
         });
       }
     }
+    await backfillMissingEmbeddings({
+      agents: this.agents,
+      semantic: this.semantic,
+      orgId,
+      log: this.log,
+    });
     const summary = summaryOf(totals);
     const at = new Date(nowMs).toISOString();
     await this.settings.saveCrawlInfo(orgId, { lastCrawlAt: at, lastCrawlSummary: summary });
@@ -328,6 +347,4 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
   }
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));

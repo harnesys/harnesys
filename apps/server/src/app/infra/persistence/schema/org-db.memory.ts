@@ -24,6 +24,7 @@ export interface MemoryFactsTable {
   last_accessed_at: string | null;
   access_count: Generated<number>;
   superseded_by: string | null;
+  archived_at: string | null;
   embedding: Uint8Array | null;
   embedding_model: string | null;
   embed_error: string | null;

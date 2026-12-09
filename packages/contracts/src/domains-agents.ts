@@ -204,6 +204,7 @@ export {
   ListMemoryTracesQuerySchema,
   type ListSemanticQuery,
   ListSemanticQuerySchema,
+  MEMORY_ARCHIVE_RETENTION_DAYS,
   MEMORY_PASS_PROGRESS_EVENT,
   MEMORY_PASS_RESULT_EVENT,
   type MemoryOverviewAgentRow,

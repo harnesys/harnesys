@@ -7,6 +7,11 @@ import type {
   PinUpsertInput,
   SemanticListQuery,
   SemanticMemoryPort,
+  SemanticMergeInput,
+  SemanticMergeResult,
+  SemanticRemoveInput,
+  SemanticSearchInput,
+  SemanticTarget,
   SemanticUpdateInput,
   SemanticUpsertInput,
 } from '../../ports/memory.ts';
@@ -31,6 +36,17 @@ class FakeSemanticPort implements SemanticMemoryPort {
 
   list(_scopeId: MemoryScopeId, _query: SemanticListQuery): Promise<MemoryRecord[]> {
     return Promise.resolve([...this.records.values()]);
+  }
+
+  search(_scopeId: MemoryScopeId, input: SemanticSearchInput): Promise<MemoryRecord[]> {
+    return Promise.resolve([...this.records.values()].slice(0, input.topK));
+  }
+
+  get(_scopeId: MemoryScopeId, target: SemanticTarget): Promise<MemoryRecord | null> {
+    const record = target.id
+      ? this.records.get(target.id)
+      : [...this.records.values()].find((candidate) => candidate.key === target.key);
+    return Promise.resolve(record ?? null);
   }
 
   upsert(_scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
@@ -61,16 +77,46 @@ class FakeSemanticPort implements SemanticMemoryPort {
   }
 
   update(_scopeId: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord> {
-    const record = this.records.get(input.id);
+    const record = input.id
+      ? this.records.get(input.id)
+      : [...this.records.values()].find((candidate) => candidate.key === input.key);
     if (!record) {
-      throw new Error(`memory fact ${input.id} not found for agent ${SCOPE.agentName}`);
+      throw new Error(
+        `memory fact ${input.id ?? input.key} not found for agent ${SCOPE.agentName}`,
+      );
     }
     record.text = input.text;
     return Promise.resolve(record);
   }
 
-  remove(_scopeId: MemoryScopeId, id: string): Promise<boolean> {
-    return Promise.resolve(this.records.delete(id));
+  remove(_scopeId: MemoryScopeId, input: SemanticRemoveInput): Promise<boolean> {
+    const record = input.id
+      ? this.records.get(input.id)
+      : [...this.records.values()].find((candidate) => candidate.key === input.key);
+    if (record === undefined) {
+      return Promise.resolve(false);
+    }
+    return Promise.resolve(this.records.delete(record.id));
+  }
+
+  merge(_scopeId: MemoryScopeId, input: SemanticMergeInput): Promise<SemanticMergeResult> {
+    const not_found = input.ids.filter((id) => !this.records.has(id));
+    const superseded = input.ids.filter((id) => this.records.has(id));
+    for (const id of superseded) {
+      this.records.delete(id);
+    }
+    this.seq += 1;
+    const record: MemoryRecord = {
+      id: `fact-${String(this.seq)}`,
+      scope: 'long',
+      text: input.text,
+      key: input.key,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      source: 'agent',
+    };
+    this.records.set(record.id, record);
+    return Promise.resolve({ record, superseded, not_found });
   }
 }
 
@@ -173,10 +219,10 @@ describe('memory_update batch', () => {
         ],
       },
       CTX,
-    )) as { records: MemoryRecord[]; failed: { id: string; error: string }[] };
+    )) as { records: MemoryRecord[]; failed: { ref: string; error: string }[] };
     expect(result.records).toHaveLength(1);
     expect(result.records[0]?.text).toBe('new');
-    expect(result.failed[0]?.id).toBe('missing');
+    expect(result.failed[0]?.ref).toBe('missing');
   });
 
   test('rejects mixed modes and empty batches', async () => {

@@ -598,9 +598,14 @@ export {
   PROMOTION_MARKER,
   promotionEntryOf,
 } from './src/packs/memory/promotion.ts';
-export { formatFactLine, relevanceScore } from './src/packs/memory/relevance.ts';
+export { formatFactIndexLine, relevanceScore } from './src/packs/memory/relevance.ts';
 export type { SemanticMemoryPorts } from './src/packs/memory/semantic.ts';
 export { semanticMemoryCapability } from './src/packs/memory/semantic.ts';
+export {
+  firstLineOf,
+  memoryEmbeddingState,
+  memorySummaryOf,
+} from './src/packs/memory/summary.ts';
 export type { OrgAdminCapabilityPorts } from './src/packs/org-admin/index.ts';
 export { orgAdminCapability } from './src/packs/org-admin/index.ts';
 export type { PlanCapabilityPorts } from './src/packs/plan/index.ts';
@@ -900,18 +905,25 @@ export type {
   KnowledgeReadResult,
   KnowledgeReindexInput,
   KnowledgeSearchInput,
+  MemoryEmbeddingState,
   MemoryRecord,
   MemoryRecordSource,
   MemoryScopeId,
+  MemorySummary,
   PinPort,
   PinRecord,
   PinSource,
   PinUpsertInput,
   SemanticListQuery,
   SemanticMemoryPort,
+  SemanticMergeInput,
+  SemanticMergeResult,
   SemanticProjectInput,
   SemanticProjectQueryInput,
+  SemanticRemoveInput,
   SemanticScope,
+  SemanticSearchInput,
+  SemanticTarget,
   SemanticUpdateInput,
   SemanticUpsertInput,
 } from './src/ports/memory.ts';

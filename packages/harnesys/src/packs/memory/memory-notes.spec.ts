@@ -59,6 +59,8 @@ function semanticPortFake(
 ): SemanticMemoryPort {
   const base = {
     list: () => Promise.resolve([]),
+    search: () => Promise.resolve([]),
+    get: () => Promise.resolve(null),
     upsert: () => {
       throw new Error('not used');
     },
@@ -66,6 +68,9 @@ function semanticPortFake(
       throw new Error('not used');
     },
     remove: () => Promise.resolve(false),
+    merge: () => {
+      throw new Error('not used');
+    },
   };
   if (!withProjection) {
     return base as SemanticMemoryPort;
@@ -86,6 +91,8 @@ function semanticQueryPortFake(
 ): SemanticMemoryPort {
   return {
     list: () => Promise.resolve([]),
+    search: () => Promise.resolve([]),
+    get: () => Promise.resolve(null),
     upsert: () => {
       throw new Error('not used');
     },
@@ -93,6 +100,9 @@ function semanticQueryPortFake(
       throw new Error('not used');
     },
     remove: () => Promise.resolve(false),
+    merge: () => {
+      throw new Error('not used');
+    },
     projectForWindow: (_scope, input) => {
       windowCalls.push({ scopes: input.scopes });
       return Promise.resolve(projected);

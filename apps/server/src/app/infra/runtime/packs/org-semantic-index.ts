@@ -74,7 +74,8 @@ export async function indexStatsOf(
       sql<number | string>`case when embedding is null then 0 else 1 end`.as('has_embedding'),
     ])
     .where('org_id', '=', orgId)
-    .where('superseded_by', 'is', null);
+    .where('superseded_by', 'is', null)
+    .where('archived_at', 'is', null);
   const rows = await (agentName === undefined
     ? query
     : query.where('agent_name', '=', agentName)
@@ -118,6 +119,7 @@ export async function reindexAllFacts(input: MemoryReindexAllInput): Promise<Mem
     .where('org_id', '=', orgId)
     .where('agent_name', '=', agentName)
     .where('superseded_by', 'is', null)
+    .where('archived_at', 'is', null)
     .where((eb) =>
       eb.or([
         eb('embedding', 'is', null),

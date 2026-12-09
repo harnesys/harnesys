@@ -91,12 +91,12 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
     try {
       return await port.update(scope, input);
     } catch {
-      throw new AgentMemoryNotFoundException(input.id);
+      throw new AgentMemoryNotFoundException(input.id ?? input.key ?? '');
     }
   }
 
   async remove(scope: MemoryScopeId, id: string): Promise<void> {
-    await new OrgSemanticPort(this.provider).remove(scope, id);
+    await new OrgSemanticPort(this.provider).remove(scope, { id });
   }
 
   async removeThreadFacts(orgId: string, threadId: string): Promise<void> {

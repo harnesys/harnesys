@@ -69,6 +69,7 @@ export async function pendingPromotions(
     .where('memory_promotions.org_id', '=', orgId)
     .where('memory_promotions.agent_name', '=', agentName)
     .where('memory_promotions.status', '=', 'pending')
+    .where('memory_facts.archived_at', 'is', null)
     .orderBy('memory_promotions.created_at', 'asc')
     .orderBy('memory_promotions.id', 'asc')
     .execute();
@@ -99,6 +100,7 @@ export async function promotionCandidates(
     .where('fact.agent_name', '=', agentName)
     .where('fact.scope', '=', 'long')
     .where('fact.superseded_by', 'is', null)
+    .where('fact.archived_at', 'is', null)
     .where('fact.importance', '>=', threshold)
     .where('promotion.id', 'is', null)
     .orderBy('fact.updated_at', 'desc')

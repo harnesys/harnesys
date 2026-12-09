@@ -335,10 +335,13 @@ Semantic-memory (curated facts):
 
 | Tool | Does |
 |---|---|
-| `memory_write` | Write curated facts (session or long): one scope/text or a `facts` batch. |
-| `memory_list` | List curated facts. |
-| `memory_update` | Update fact texts: one id/text or an `updates` batch. |
-| `memory_delete` | Delete facts: one id or an `ids` batch; reports deleted/not_found. |
+| `memory_write` | Write curated facts (session or long): one scope/text or a `facts` batch; optional `supersedes` ids replace old facts in the same write. |
+| `memory_search` | Search curated facts by query; returns compact rows (id, key, size, age, access count, embedding state, first line). |
+| `memory_get` | Read one fact in full by id or key; pass `scope` when a key exists in both scopes. |
+| `memory_list` | List curated facts; `compact: true` returns curation rows without full texts, `includeArchived` shows archived and superseded. |
+| `memory_update` | Update fact texts by id or key: one update or an `updates` batch. |
+| `memory_merge` | Merge several facts into one keyed fact and supersede their ids in one call. |
+| `memory_delete` | Archive facts by id or key: one target or `ids`/`keys` batch; archived facts are purged after 7 days, `purge: true` deletes permanently. Reports deleted/not_found. |
 
 Knowledge-memory (indexed corpus). The tools are exposed only when the run has at least one shared knowledge source:
 

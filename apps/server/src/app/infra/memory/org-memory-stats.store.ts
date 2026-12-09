@@ -46,6 +46,8 @@ export async function memoryAgentStats(
       sql<number | string>`sum(case when scope = 'session' then 1 else 0 end)`.as('session_facts'),
     ])
     .where('org_id', '=', orgId)
+    .where('superseded_by', 'is', null)
+    .where('archived_at', 'is', null)
     .groupBy('agent_name')
     .execute();
   for (const row of factCounts as FactCountRow[]) {

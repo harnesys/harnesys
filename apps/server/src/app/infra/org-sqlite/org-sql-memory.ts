@@ -75,3 +75,13 @@ export function migrateAgentMemoryEmbeddingColumns(
     }
   }
 }
+
+export function migrateAgentMemoryArchiveColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(memory_facts)').map((col) => col.name));
+  if (!present.has('archived_at')) {
+    exec('ALTER TABLE memory_facts ADD COLUMN archived_at TEXT');
+  }
+}

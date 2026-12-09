@@ -1,0 +1,63 @@
+import type { MemoryScopeId } from 'harnesys';
+import { formatFactIndexLine } from 'harnesys';
+import { sql } from 'kysely';
+import type { OrgExecutor } from '../../org-sqlite/org-executor.ts';
+import type { MemoryFactRow } from './org-semantic.facts.ts';
+
+export async function touchFact(
+  executor: OrgExecutor,
+  id: string,
+  orgId: string,
+  now: string,
+): Promise<void> {
+  await executor
+    .updateTable('memory_facts')
+    .set({ last_accessed_at: now, access_count: sql`access_count + 1` })
+    .where('id', '=', id)
+    .where('org_id', '=', orgId)
+    .execute();
+}
+
+export interface FactIndexProjection {
+  rows: MemoryFactRow[];
+  candidates: number;
+  budgetTokens: number;
+  clipChars: number;
+  nowMs?: number;
+}
+
+export async function projectFactIndex(
+  executor: OrgExecutor,
+  scopeId: MemoryScopeId,
+  input: FactIndexProjection,
+): Promise<string> {
+  const { rows, budgetTokens, clipChars } = input;
+  const now = new Date(input.nowMs ?? Date.now()).toISOString();
+  const lines: string[] = [];
+  let spent = 0;
+  for (const row of rows) {
+    const line = formatFactIndexLine(
+      {
+        id: row.id,
+        key: row.key ?? undefined,
+        text: row.text,
+        updatedAt: row.updated_at,
+        accessCount: row.access_count,
+      },
+      clipChars,
+    );
+    const cost = Math.ceil(line.length / 4);
+    if (spent + cost > budgetTokens) {
+      break;
+    }
+    spent += cost;
+    lines.push(line);
+    await touchFact(executor, row.id, scopeId.orgId, now);
+  }
+  if (lines.length > 0 && lines.length < input.candidates) {
+    lines.push(
+      `[memory index: ${lines.length} of ${input.candidates} facts shown; call memory_get for full text]`,
+    );
+  }
+  return lines.join('\n');
+}
