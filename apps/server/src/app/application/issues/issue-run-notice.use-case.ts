@@ -57,6 +57,9 @@ export class IssueRunNoticeUseCase {
   }
 
   private async handleInner(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
+    if (event.fromCancellation === true) {
+      return;
+    }
     const issue = await this.issues.findById(orgId, event.issueId);
     if (!issue || issue.archivedAt !== null) {
       return;

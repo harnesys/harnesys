@@ -86,9 +86,9 @@ export function resumePlacedRun(
     })
     .finally(() => onSettled?.());
   return {
-    cancel() {
+    cancel(reason) {
       active.cancelled = true;
-      active.stopEngine?.();
+      active.stopEngine?.(reason);
     },
     resumeAsk(resume) {
       if (active.respond) {
@@ -166,7 +166,7 @@ async function runResumed(
     ...(env.skills !== undefined ? { skills: env.skills } : {}),
     ...(env.process !== undefined ? { process: env.process } : {}),
   });
-  active.stopEngine = () => engine.stop();
+  active.stopEngine = (reason) => engine.stop(reason);
   await parkRestoredRun({
     lifecycle,
     events,

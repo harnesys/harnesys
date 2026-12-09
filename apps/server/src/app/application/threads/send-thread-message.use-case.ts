@@ -2,10 +2,12 @@ import { Injectable } from '@harnesys/brix';
 import type { AcceptedRunResponse, MessageQuote } from '@harnesys/contracts';
 import type { Attachment, SessionEvent } from 'harnesys';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
+import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import {
   ThreadInvariantException,
   ThreadNotFoundException,
+  ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadMessageQueuePort } from '../../domain/thread/thread-message-queue.port.ts';
@@ -47,12 +49,18 @@ export class SendThreadMessageUseCase {
     private readonly audit: OrgAudit,
     private readonly threadEvents: ThreadEventsPort,
     private readonly mentions: ThreadMentionNotifier,
+    private readonly runGate: IssueThreadRunGatePort,
   ) {}
 
   async execute(request: SendThreadMessageRequest): Promise<AcceptedRunResponse> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
+    }
+    if (!(await this.runGate.canStartRun(request.orgId, thread.id))) {
+      throw new ThreadValidationException(
+        `thread ${thread.id} belongs to a closed issue; reopen the issue before starting a run`,
+      );
     }
     const enqueued = await this.queue.enqueue(request.orgId, queueInputOf(request));
     const threadSeq = enqueued.result.threadSeq;

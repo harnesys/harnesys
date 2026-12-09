@@ -47,6 +47,7 @@ import {
   closeApprovalFromRespond,
   isRecord,
 } from './respond-run-approval.ts';
+import { assertRunResumable } from './run-resume-guard.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 
 export interface RespondRunRequest {
@@ -196,6 +197,7 @@ export class RespondRunUseCase {
     if (!rec || rec.threadId !== request.threadId) {
       throw new RunNotFoundException(request.runId);
     }
+    assertRunResumable(rec, request.runId);
     return { thread, rec };
   }
 

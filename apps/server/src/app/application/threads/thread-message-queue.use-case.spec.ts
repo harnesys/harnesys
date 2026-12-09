@@ -101,6 +101,7 @@ function queueUseCase(layout: TempLayout, executor: LocalExecutorPort): QueueHar
     actors,
     access,
     notifier,
+    { canStartRun: async () => true },
   );
   return { useCase, provider, transactions, threads, members, actors, mentions };
 }

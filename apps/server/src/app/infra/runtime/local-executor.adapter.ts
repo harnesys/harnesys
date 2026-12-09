@@ -33,6 +33,7 @@ import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-
 import { SshMasterPort } from '../../domain/host/ssh-master.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { KnowledgeSearchPort } from '../../domain/knowledge/knowledge-search.port.ts';
 import { KnowledgeStorePort } from '../../domain/knowledge/knowledge-store.port.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
@@ -140,6 +141,7 @@ export class LocalExecutorAdapter
     private readonly waitGate: WaitTickerGatePort,
     private readonly issueExecutions: IssueExecutionPort,
     private readonly issueEvents: IssueEventsPort,
+    private readonly issueThreadGate: IssueThreadRunGatePort,
     private readonly worktreeEvents: WorktreeEventsPort,
     private readonly containers: WorkspaceContainerPort,
     private readonly nodes: NodeRepository,
@@ -255,6 +257,7 @@ export class LocalExecutorAdapter
       claims: this.claims,
       commands: this.commands,
       ...(this.fleetHub === undefined ? {} : { hub: this.fleetHub }),
+      issueThreadGate: this.issueThreadGate,
       planEvents: this.planEvents,
       threadEvents: this.threadEvents,
       deskEvents: this.deskEvents,
@@ -313,13 +316,13 @@ export class LocalExecutorAdapter
   async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
     return (await this.ensure(orgId)).drainMessageQueue(threadId);
   }
-  async cancel(orgId: string, runId: string): Promise<CancelRunResponse> {
+  async cancel(orgId: string, runId: string, reason?: string): Promise<CancelRunResponse> {
     const rt = await this.currentRuntime(orgId);
     const rec = await rt.lifecycle.get(runId);
     if (!rec) {
       throw new RunNotFoundException(runId);
     }
-    await rt.cancel(runId);
+    await rt.cancel(runId, reason);
     return { ok: true };
   }
 

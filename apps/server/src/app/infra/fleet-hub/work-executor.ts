@@ -77,9 +77,9 @@ export function executePlacedRun(
     })
     .finally(() => onSettled?.());
   return {
-    cancel() {
+    cancel(reason) {
       active.cancelled = true;
-      active.stopEngine?.();
+      active.stopEngine?.(reason);
     },
     resumeAsk(resume) {
       if (active.respond) {
@@ -93,7 +93,7 @@ export function executePlacedRun(
 
 export interface PlacedRunGate {
   cancelled: boolean;
-  stopEngine: null | (() => void);
+  stopEngine: null | ((reason?: string) => void);
   respond: null | ((resume: PlacedAskResume) => Promise<void>);
   queued: PlacedAskResume[];
 }
@@ -201,7 +201,7 @@ async function runPlaced(
     ...(skills !== undefined ? { skills } : {}),
     ...(process !== undefined ? { process } : {}),
   });
-  active.stopEngine = () => engine.stop();
+  active.stopEngine = (reason) => engine.stop(reason);
 
   const forwarder = await startPlacedForwarder({
     input,

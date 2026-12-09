@@ -5,7 +5,9 @@ import { issueDir } from '../../domain/issue/issue-attachment.ts';
 import { IssueAttachmentStoragePort } from '../../domain/issue/issue-attachment-storage.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { DeleteThreadUseCase } from '../threads/delete-thread.use-case.ts';
 
 export interface DeleteIssueBoardRequest {
   orgId: string;
@@ -20,6 +22,8 @@ export class DeleteIssueBoardUseCase {
     private readonly storage: IssueAttachmentStoragePort,
     private readonly layout: HostFsLayoutPort,
     private readonly events: IssueEventsPort,
+    private readonly runControl: IssueRunControlPort,
+    private readonly deleteThread: DeleteThreadUseCase,
   ) {}
 
   async execute(request: DeleteIssueBoardRequest): Promise<void> {
@@ -31,6 +35,13 @@ export class DeleteIssueBoardUseCase {
       if (issue.boardId !== board.id) {
         continue;
       }
+      await this.runControl.stopActiveRun({
+        orgId: request.orgId,
+        issueId: issue.id,
+        reason: { kind: 'board-deleted' },
+        comment: false,
+      });
+      await this.deleteThread.deleteByIssue(request.orgId, issue.id);
       await this.storage.removeAll(issueDir(this.layout, request.orgId, issue.id));
       await this.issues.delete(request.orgId, issue.id);
     }

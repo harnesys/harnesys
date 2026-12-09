@@ -91,8 +91,8 @@ export interface RunTargetOpts {
 export interface RunEngine {
   execute(runId: string, opts: RunTargetOpts): Promise<void>;
   isActive(runId: string): boolean;
-  abort(runId: string): void;
-  stop(): void;
+  abort(runId: string, reason?: string): void;
+  stop(reason?: string): void;
   whenIdle(): Promise<void>;
   close(): void;
   backgroundListByThread(threadId: string): BackgroundSpawnHandle[];

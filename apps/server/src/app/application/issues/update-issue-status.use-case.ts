@@ -1,30 +1,20 @@
 import { Injectable, Logger } from '@harnesys/brix';
-import type {
-  AssignmentTarget,
-  UpdateIssueStatusBody,
-  UpdateIssueStatusResponse,
-} from '@harnesys/contracts';
+import type { UpdateIssueStatusBody, UpdateIssueStatusResponse } from '@harnesys/contracts';
 import { SignalWakePort } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
-import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import {
-  applyLabelMutations,
-  type ResolvedFire,
-  resolveFire,
-} from '../../domain/issue/resolve-fire.ts';
+import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
@@ -32,17 +22,12 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
-import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { applyResolvedFire } from './apply-resolved-fire.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { autoCreateIssueWorktree } from './auto-create-issue-worktree.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
-import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
-import {
-  persistSuppressedGuardTransition,
-  resolveGuardSuppression,
-} from './issue-guard-suppression.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-rule-fire.ts';
@@ -52,14 +37,11 @@ import {
   ruleTraceOf,
   warnResolvedOutcome,
 } from './issue-rule-support.ts';
-import {
-  assignmentTargetOf,
-  persistIssueStatus,
-  resolveExplicitAssignment,
-} from './issue-status-assignment.ts';
+import { resolveExplicitAssignment } from './issue-status-assignment.ts';
 import { assertStatusOnBoard } from './issue-status-guards.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 import { RuleNotifier } from './rule-notifier.ts';
+import { stopIssueRunOnClose } from './stop-issue-run-on-close.ts';
 
 export interface UpdateIssueStatusRequest {
   orgId: string;
@@ -98,6 +80,7 @@ export class UpdateIssueStatusUseCase {
     private readonly publics: IssuePublicService,
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
+    private readonly runControl: IssueRunControlPort,
     logger: Logger,
   ) {
     this.log = logger.child('update-issue-status');
@@ -151,6 +134,20 @@ export class UpdateIssueStatusUseCase {
     });
     warnResolvedOutcome(this.log, orgId, board.id, resolved);
     const now = new Date().toISOString();
+    await stopIssueRunOnClose({
+      orgId,
+      issue,
+      previousBoard: board,
+      nextBoard: board,
+      nextStatusKey: resolved.finalStatusKey,
+      actorAgentId: request.actorAgentId ?? null,
+      byActorId,
+      deps: {
+        executions: this.executions,
+        runControl: this.runControl,
+        actorDirectory: this.actorDirectory,
+      },
+    });
     await autoCreateIssueWorktree(
       {
         sources: this.sources,
@@ -164,17 +161,38 @@ export class UpdateIssueStatusUseCase {
       issue,
       resolved.finalStatusKey,
     );
-    const finalIssue = await this.applyResolvedFire({
-      orgId,
-      issue,
-      board,
-      explicitTarget,
-      resolved,
-      labelIds: applyLabelMutations(issue.labels, resolved),
-      now,
-      actorAgentId: request.actorAgentId ?? null,
-      byActorId,
-    });
+    const finalIssue = await applyResolvedFire(
+      {
+        issues: this.issues,
+        boards: this.boards,
+        assignments: this.assignments,
+        labels: this.labels,
+        dependencies: this.dependencies,
+        agents: this.agents,
+        profiles: this.profiles,
+        executions: this.executions,
+        fire: this.fire,
+        events: this.events,
+        sources: this.sources,
+        materializations: this.materializations,
+        worktrees: this.worktrees,
+        machineConfig: this.machineConfig,
+        layout: this.layout,
+        driver: this.driver,
+        ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
+      },
+      {
+        orgId,
+        issue,
+        board,
+        explicitTarget,
+        resolved,
+        labelIds: applyLabelMutations(issue.labels, resolved),
+        now,
+        actorAgentId: request.actorAgentId ?? null,
+        byActorId,
+      },
+    );
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
     this.events.emit(orgId, {
       type: 'issue',
@@ -199,143 +217,5 @@ export class UpdateIssueStatusUseCase {
       ruleTrace: ruleTraceOf(resolved),
       ...(suppressed === null ? {} : { fireSuppressed: suppressed }),
     };
-  }
-
-  private async applyResolvedFire(input: {
-    orgId: string;
-    issue: IssueRecord;
-    board: IssueBoardRecord;
-    explicitTarget: AssignmentTarget | null | undefined;
-    resolved: ResolvedFire;
-    labelIds: string[];
-    now: string;
-    actorAgentId: string | null;
-    byActorId: string | null;
-  }): Promise<IssueRecord> {
-    const { orgId, issue, board, explicitTarget, resolved, labelIds, now, byActorId } = input;
-    const finalCategory = board.statuses.find(
-      (status) => status.key === resolved.finalStatusKey,
-    )?.category;
-    const assignment = explicitTarget === null ? null : resolved.assignment;
-    const assignmentTarget = assignmentTargetOf(explicitTarget, resolved);
-    const assignmentReason = explicitTarget !== undefined ? 'manual' : 'rule';
-    const assignmentRuleId = explicitTarget !== undefined ? null : (assignment?.ruleId ?? null);
-    if (
-      assignment === null ||
-      assignment.actorKind !== 'agent' ||
-      finalCategory !== 'started' ||
-      resolved.fireBlockedByBlockers
-    ) {
-      return persistIssueStatus({
-        issues: this.issues,
-        boards: this.boards,
-        assignments: this.assignments,
-        orgId,
-        issue,
-        finalStatusKey: resolved.finalStatusKey,
-        assignmentTarget,
-        assignmentReason,
-        assignmentRuleId,
-        labelIds,
-        now,
-        byActorId,
-      });
-    }
-    const agentId = assignment.agentId;
-    if (agentId === null) {
-      return issue;
-    }
-    const suppression = await resolveGuardSuppression({
-      orgId,
-      issue,
-      board,
-      ruleId: assignment.ruleId,
-      ports: {
-        issues: this.issues,
-        boards: this.boards,
-        labels: this.labels,
-        dependencies: this.dependencies,
-      },
-    });
-    if (suppression !== null) {
-      return await persistSuppressedGuardTransition(this.issues, {
-        orgId,
-        issue,
-        board,
-        resolved,
-        assignmentTarget,
-        labelIds,
-        now,
-        blockedReason: suppression.blockedReason,
-        agentId,
-        assignments: this.assignments,
-        byActorId,
-      });
-    }
-    const agent = await this.agents.findById(orgId, agentId);
-    const effective = resolveEffectiveProfile({
-      issueRuleProfileId: assignment.executionProfileId,
-      agentProfileId: agent?.executionProfileId ?? null,
-      orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
-    });
-    let updated: IssueRecord | null = null;
-    const dispatch = await dispatchIssueExecution({
-      orgId,
-      issue,
-      board,
-      statusKey: resolved.finalStatusKey,
-      agentId,
-      actorAgentId: input.actorAgentId,
-      reason: resolved.reason,
-      matchedLabelId: null,
-      ownerUserId: assignment.ownerUserId,
-      ruleId: assignment.ruleId,
-      issueRuleProfileId: assignment.executionProfileId,
-      profileId: effective.profileId,
-      onReserved: async () => {
-        updated = await persistIssueStatus({
-          issues: this.issues,
-          boards: this.boards,
-          assignments: this.assignments,
-          orgId,
-          issue,
-          finalStatusKey: resolved.finalStatusKey,
-          assignmentTarget,
-          assignmentReason,
-          assignmentRuleId,
-          labelIds,
-          now,
-          byActorId,
-        });
-      },
-      executions: this.executions,
-      fire: this.fire,
-      issues: this.issues,
-      sources: this.sources,
-      materializations: this.materializations,
-      events: this.events,
-      worktrees: this.worktrees,
-      machineConfig: this.machineConfig,
-      layout: this.layout,
-      driver: this.driver,
-      contentProxy: this.contentProxy,
-    });
-    if (dispatch.kind !== 'dispatched') {
-      updated = await persistIssueStatus({
-        issues: this.issues,
-        boards: this.boards,
-        assignments: this.assignments,
-        orgId,
-        issue,
-        finalStatusKey: resolved.finalStatusKey,
-        assignmentTarget,
-        assignmentReason,
-        assignmentRuleId,
-        labelIds,
-        now,
-        byActorId,
-      });
-    }
-    return (await this.issues.findById(orgId, issue.id)) ?? updated ?? issue;
   }
 }

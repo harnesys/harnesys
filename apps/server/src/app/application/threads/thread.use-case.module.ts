@@ -1,4 +1,5 @@
 import { Module } from '@harnesys/brix';
+import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
 import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts';
 import { FleetUseCaseModule } from '../fleet/fleet.use-case.module.ts';
@@ -22,6 +23,7 @@ import { GetThreadHistoryUseCase } from './get-thread-history.use-case.ts';
 import { GetThreadPlanUseCase } from './get-thread-plan.use-case.ts';
 import { GetThreadRawModelRequestUseCase } from './get-thread-raw-model-request.use-case.ts';
 import { GetThreadSummaryUseCase } from './get-thread-summary.use-case.ts';
+import { IssueThreadRunGateService } from './issue-thread-run-gate.service.ts';
 import { LeaveThreadUseCase } from './leave-thread.use-case.ts';
 import { ListRunArtifactsUseCase } from './list-run-artifacts.use-case.ts';
 import { ListThreadAttachmentsUseCase } from './list-thread-attachments.use-case.ts';
@@ -36,6 +38,7 @@ import { RemoveThreadMemberUseCase } from './remove-thread-member.use-case.ts';
 import { RemoveThreadParticipantUseCase } from './remove-thread-participant.use-case.ts';
 import { RespondRunUseCase } from './respond-run.use-case.ts';
 import { RetryRunUseCase } from './retry-run.use-case.ts';
+import { RunCancellationService } from './run-cancellation.service.ts';
 import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
 import { SendThreadRunUseCase } from './send-thread-run.use-case.ts';
 import { StreamRunEventsUseCase } from './stream-run-events.use-case.ts';
@@ -128,6 +131,8 @@ const useCases = [
     ThreadMentionNotifier,
     ThreadDepartureService,
     ThreadAutomationService,
+    RunCancellationService,
+    { provide: IssueThreadRunGatePort, useClass: IssueThreadRunGateService },
   ],
   exports: [
     ...useCases,
@@ -135,6 +140,8 @@ const useCases = [
     ThreadMentionNotifier,
     ThreadDepartureService,
     ThreadAutomationService,
+    RunCancellationService,
+    IssueThreadRunGatePort,
   ],
 })
 export class ThreadUseCaseModule {}

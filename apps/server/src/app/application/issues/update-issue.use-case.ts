@@ -21,6 +21,7 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -35,8 +36,10 @@ import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
+import { boardStatusIsClosed } from './issue-rule-support.ts';
 import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
+import { stopIssueRunOnClose } from './stop-issue-run-on-close.ts';
 
 export interface UpdateIssueRequest {
   orgId: string;
@@ -67,6 +70,7 @@ export class UpdateIssueUseCase {
     private readonly actorDirectory: ActorDirectoryPort,
     private readonly actingActors: CollaborationActorResolver,
     private readonly publics: IssuePublicService,
+    private readonly runControl: IssueRunControlPort,
     private readonly contentProxy?: FleetContentProxyPort,
   ) {}
 
@@ -84,6 +88,7 @@ export class UpdateIssueUseCase {
       throw new IssueBoardArchivedException(board.id);
     }
     const patch = await this.buildPatch(request, issue);
+    await this.guardClosedBoardChange(request, issue, board, patch);
     let updated = await this.issues.update(orgId, issue.id, patch);
     updated = await this.applyAssignment(request, updated);
     if (this.shouldFire(board, issue, updated)) {
@@ -91,6 +96,54 @@ export class UpdateIssueUseCase {
     }
     this.events.emit(orgId, { type: 'issue', issue: updated });
     return await this.publics.one(orgId, updated);
+  }
+
+  private async guardClosedBoardChange(
+    request: UpdateIssueRequest,
+    issue: IssueRecord,
+    board: IssueBoardRecord,
+    patch: IssuePatch,
+  ): Promise<void> {
+    if (patch.boardId === undefined || patch.boardId === issue.boardId) {
+      return;
+    }
+    const target = await this.boards.findById(request.orgId, patch.boardId);
+    if (!target) {
+      throw new IssueBoardNotFoundException(patch.boardId);
+    }
+    if (!target.statuses.some((status) => status.key === issue.statusKey)) {
+      throw new IssueValidationException(
+        `board ${target.id} has no status ${issue.statusKey}; move the card before changing its board`,
+      );
+    }
+    const wasClosed = boardStatusIsClosed(board, issue.statusKey);
+    const nowClosed = boardStatusIsClosed(target, issue.statusKey);
+    if (nowClosed) {
+      patch.closedAt = issue.closedAt ?? patch.updatedAt ?? new Date().toISOString();
+    } else {
+      patch.closedAt = null;
+    }
+    if (!wasClosed && nowClosed) {
+      const byActorId = await this.actingActors.resolve({
+        orgId: request.orgId,
+        ...(request.principal === undefined ? {} : { principal: request.principal }),
+        ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
+      });
+      await stopIssueRunOnClose({
+        orgId: request.orgId,
+        issue,
+        previousBoard: board,
+        nextBoard: target,
+        nextStatusKey: issue.statusKey,
+        actorAgentId: request.actorAgentId ?? null,
+        byActorId,
+        deps: {
+          executions: this.executions,
+          runControl: this.runControl,
+          actorDirectory: this.actorDirectory,
+        },
+      });
+    }
   }
 
   private async applyAssignment(

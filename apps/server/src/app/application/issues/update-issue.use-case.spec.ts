@@ -3,6 +3,7 @@ import type { UpdateIssueBody } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
+import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import {
   stubActingActors,
@@ -159,8 +160,15 @@ async function buildHarness(labels: MemoryLabels): Promise<{
     stubActorDirectory(),
     stubActingActors(),
     stubPublics(),
+    new StubRunControl(),
   );
   return { useCase, issues };
+}
+
+class StubRunControl extends IssueRunControlPort {
+  async stopActiveRun(): Promise<boolean> {
+    return true;
+  }
 }
 
 describe('UpdateIssueUseCase label resolution', () => {

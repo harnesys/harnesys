@@ -6,6 +6,8 @@ import type { FleetContentProxyPort } from '../../domain/fleet/fleet-content-pro
 import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
+import type { StopIssueRunInput } from '../../domain/issue/issue-run-control.port.ts';
+import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import {
   stubActingActors,
   stubActorDirectory,
@@ -164,6 +166,14 @@ class SilentLogger extends Logger {
   error(): void {}
 }
 
+class StubRunControl extends IssueRunControlPort {
+  stops: StopIssueRunInput[] = [];
+  async stopActiveRun(input: StopIssueRunInput): Promise<boolean> {
+    this.stops.push(input);
+    return true;
+  }
+}
+
 async function buildHarness(parts: {
   issues: IssueRecord[];
   dependencies: IssueDependencyRecord[];
@@ -202,6 +212,7 @@ async function buildHarness(parts: {
     stubPublics(),
     stubRuleDirectory(),
     stubRuleNotifier(),
+    new StubRunControl(),
     new SilentLogger(),
   );
   return { useCase, fire };

@@ -11,11 +11,16 @@ export interface ReleaseIssueExecutionDeps {
   worktrees?: RepositoryWorktreePort;
 }
 
+export interface ReleaseIssueExecutionOptions {
+  fromCancellation?: boolean;
+}
+
 export async function releaseIssueExecution(
   deps: ReleaseIssueExecutionDeps,
   runId: string,
   at: string,
   outcome: IssueRunOutcome,
+  options: ReleaseIssueExecutionOptions = {},
 ): Promise<IssueExecution | null> {
   const released = (await deps.issueExecutions?.releaseByRunId(deps.orgId, runId, at)) ?? null;
   await deps.worktrees?.clearActiveRun(deps.orgId, runId, at);
@@ -30,6 +35,7 @@ export async function releaseIssueExecution(
       ...(outcome.code === undefined ? {} : { code: outcome.code }),
       startedAt: released.createdAt,
       settledAt: at,
+      ...(options.fromCancellation === true ? { fromCancellation: true } : {}),
       ...(outcome.kind === 'budget-exhausted'
         ? { budgetExhaustion: { message: outcome.message ?? 'budget exhausted' } }
         : {}),

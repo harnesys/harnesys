@@ -48,6 +48,7 @@ import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-
 import { SshMasterPort } from '../../domain/host/ssh-master.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -124,7 +125,7 @@ export interface OrgRuntime {
   ): Promise<CompactThreadResult>;
   undoThreadCompact(threadId: string): Promise<SessionEvent>;
   drainMessageQueue(threadId: string): Promise<ThreadQueueDrainResult>;
-  cancel(runId: string): Promise<void>;
+  cancel(runId: string, reason?: string): Promise<void>;
   retry(runId: string): Promise<{ runId: string }>;
   truncateThread(threadId: string, threadSeq: number): Promise<TruncateThreadResult>;
   removeThreadEvent(threadId: string, threadSeq: number): Promise<SessionEvent>;
@@ -208,6 +209,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   issueExecutions?: IssueExecutionPort;
   signals?: SignalToolsDeps;
   issueEvents?: IssueEventsPort;
+  issueThreadGate?: IssueThreadRunGatePort;
   manager?: OrgManagerDeps;
   skills?: OrgSkillsDeps;
   sourcesPack?: OrgSourcesDeps;

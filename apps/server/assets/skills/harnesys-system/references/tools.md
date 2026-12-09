@@ -219,7 +219,7 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 | `board_rule_delete` | Delete a rule; requires `confirm=true`. |
 | `board_delete` | Delete a board and all its issues; requires `confirm=true`. |
 | `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId`; open blockers suppress agent firing and the result carries `fireSuppressed`. |
-| `issue_move` | Move to any status; optional assignee override and comment; `preview=true` (single issue only) runs the preflight and writes nothing. |
+| `issue_move` | Move to any status; moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment (a run closing its own card is exempt); optional assignee override and comment; `preview=true` (single issue only) runs the preflight and writes nothing. |
 | `issue_update` | Edit fields, labels, assignee (`assigneeActorId`; `unassign` clears), due date (`clear`), or board. |
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit. |
 | `issue_escalate` | Preview the applicable escalation policy; fires only with `confirm=true`; `advance=true` skips unresolved earlier steps but never a claimed/in-flight step. |

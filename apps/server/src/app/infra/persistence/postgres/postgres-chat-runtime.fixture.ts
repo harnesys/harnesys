@@ -312,6 +312,7 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
     audit,
     threadEvents,
     notifier,
+    { canStartRun: async () => true },
   );
 
   return {

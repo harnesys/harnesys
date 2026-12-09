@@ -25,6 +25,7 @@ import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
 import { createOrgRuntimeModelsPort } from './org-runtime-models.ts';
 import { createOrgEventPublisher } from './org-runtime-publish.ts';
 import {
+  canStartRunOf,
   createSteeringChannel,
   createThreadQueueDrainer,
   drainThreadQueueSoon,
@@ -246,7 +247,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     events: runEvents,
     sessions: threadSessions,
     sessionFor,
-    abortRun: (runId: string) => engine.abort(runId),
+    abortRun: (runId: string, reason?: string) => engine.abort(runId, reason),
   });
 
   resumeSweep =
@@ -283,6 +284,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     ...runControl,
     onDelivered: (item, runId) =>
       deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
+    canStartRun: canStartRunOf(deps),
     logger: deps.logger,
   });
   await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, runControl.kick);
@@ -320,8 +322,12 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),
     drainMessageQueue,
-    cancel: (runId) =>
-      cancelThreadRun({ ...runControl, abortRun: (id) => engine.abort(id) }, runId),
+    cancel: (runId, reason) =>
+      cancelThreadRun(
+        { ...runControl, abortRun: (id, why) => engine.abort(id, why) },
+        runId,
+        reason,
+      ),
     retry: (runId) => retryThreadRun(runControl, runId),
     stream: (runId, fromSeq = 0) => feed.subscribe(runId, fromSeq),
     async truncateThread(threadId, threadSeq) {

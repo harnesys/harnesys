@@ -16,6 +16,7 @@ export type WorkerCommand =
   | {
       type: 'WORK_CANCEL';
       runId: string;
+      reason?: string;
     }
   | {
       type: 'WORK_ASK_RESUME';

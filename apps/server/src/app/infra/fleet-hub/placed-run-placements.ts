@@ -83,13 +83,13 @@ export class PlacedRunSessions {
     }
   }
 
-  cancel(runId: string): void {
+  cancel(runId: string, reason?: string): void {
     this.placements.delete(runId);
     const run = this.runs.get(runId);
     if (run === undefined) {
       return;
     }
-    run.handle.cancel();
+    run.handle.cancel(reason);
     this.runs.delete(runId);
   }
 

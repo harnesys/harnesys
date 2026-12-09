@@ -100,7 +100,7 @@ export type PlacedAskResume =
     };
 
 export interface PlaceRunHandle {
-  cancel(): void;
+  cancel(reason?: string): void;
   resumeAsk(resume: PlacedAskResume): Promise<void>;
 }
 

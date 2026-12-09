@@ -214,8 +214,8 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     };
   }
   const idleWaiters: Set<() => void> = new Set();
-  function haltRun(run: RunRuntime, runId?: string): void {
-    run.abort.abort();
+  function haltRun(run: RunRuntime, runId?: string, reason?: string): void {
+    run.abort.abort(reason);
     if (run.renewTimer !== null) {
       clearInterval(run.renewTimer);
       run.renewTimer = null;
@@ -233,12 +233,12 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
       idleWaiters.clear();
     }
   }
-  function stop(): void {
+  function stop(reason?: string): void {
     for (const run of [...active]) {
-      haltRun(run);
+      haltRun(run, undefined, reason);
     }
     byRun.clear();
-    backgroundSpawns.abortAll('engine stopped');
+    backgroundSpawns.abortAll(reason ?? 'engine stopped');
     for (const hooks of hookCache.values()) {
       void hooks.bus.close();
     }
@@ -452,17 +452,17 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
       haltRun(run, runId);
     }
   }
-  function abort(runId: string): void {
+  function abort(runId: string, reason = RUN_STOP_CANCEL_REASON): void {
     const run = byRun.get(runId);
     if (run !== undefined) {
-      run.abort.abort(RUN_STOP_CANCEL_REASON);
-      backgroundSpawns.abortRun(runId, RUN_STOP_CANCEL_REASON);
+      run.abort.abort(reason);
+      backgroundSpawns.abortRun(runId, reason);
       return;
     }
-    if (backgroundSpawns.abortSpawn(runId, RUN_STOP_CANCEL_REASON)) {
+    if (backgroundSpawns.abortSpawn(runId, reason)) {
       return;
     }
-    childAborts.abort(runId, RUN_STOP_CANCEL_REASON);
+    childAborts.abort(runId, reason);
   }
   function isActive(runId: string): boolean {
     return byRun.has(runId);

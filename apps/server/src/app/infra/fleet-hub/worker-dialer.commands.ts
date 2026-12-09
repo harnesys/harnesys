@@ -75,7 +75,7 @@ export function handleWorkerCommand(input: {
       input.log.warn({ err, runId: placeCommand.envelope.runId }, 'RUN_PLACE failed');
     });
   } else if (isWorkCancelCommand(frame.command)) {
-    input.workExecutor.cancel(frame.command.runId);
+    input.workExecutor.cancel(frame.command.runId, frame.command.reason);
   } else if (isWorkAskResumeCommand(frame.command)) {
     const command = frame.command;
     void input.workExecutor.resumeAsk(command, resumeCtxOf(input)).catch((err: unknown) => {

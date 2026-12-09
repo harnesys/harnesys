@@ -294,8 +294,8 @@ export class WorkerWorkExecutor {
     return Promise.resolve();
   }
 
-  cancel(runId: string): void {
-    this.sessions.cancel(runId);
+  cancel(runId: string, reason?: string): void {
+    this.sessions.cancel(runId, reason);
   }
 
   cancelOrg(orgId: string): Promise<void> {

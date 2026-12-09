@@ -14,6 +14,7 @@ import type {
 } from '../../domain/issue/issue-assignment.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
+import type { StopIssueRunInput } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
@@ -133,8 +134,10 @@ class MemoryDepartments extends DepartmentRegistryPort {
 
 export class StubRunControl extends IssueRunControlPort {
   stops = 0;
-  async stopActiveRun(): Promise<boolean> {
+  reasons: StopIssueRunInput[] = [];
+  async stopActiveRun(input: StopIssueRunInput): Promise<boolean> {
     this.stops += 1;
+    this.reasons.push(input);
     return true;
   }
 }

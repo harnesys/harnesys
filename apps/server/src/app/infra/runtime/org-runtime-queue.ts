@@ -24,7 +24,7 @@ import {
   type QueuedThreadMessage,
 } from '../org-sqlite/thread-message-queue.store.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { OrgStoreScope } from './org-runtime.types.ts';
+import type { OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
 import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 import { sendThreadMessage } from './org-runtime-runs.ts';
 import { isThreadBusyError } from './run-append-context.ts';
@@ -35,6 +35,7 @@ export interface ThreadQueueDrainerDeps {
   lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'get'>;
   send: (input: SendThreadMessageInput) => Promise<RunAcceptedResponse>;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
+  canStartRun?: (threadId: string) => Promise<boolean>;
   logger?: Logger;
 }
 
@@ -47,7 +48,15 @@ export interface ThreadQueueRuntimeDeps {
   requestedModes: Map<string, string | undefined>;
   kick: () => void;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
+  canStartRun?: (threadId: string) => Promise<boolean>;
   logger?: Logger;
+}
+
+export function canStartRunOf(
+  deps: OrgRuntimeDeps,
+): ((threadId: string) => Promise<boolean>) | undefined {
+  const gate = deps.issueThreadGate;
+  return gate === undefined ? undefined : (threadId) => gate.canStartRun(deps.orgId, threadId);
 }
 
 export function createThreadQueueDrainer(
@@ -65,6 +74,7 @@ export function createThreadQueueDrainer(
         orgId: runtime.orgId,
         lifecycle: runtime.lifecycle,
         onDelivered: runtime.onDelivered,
+        ...(runtime.canStartRun === undefined ? {} : { canStartRun: runtime.canStartRun }),
         ...(runtime.logger === undefined ? {} : { logger: runtime.logger }),
         send: (input) =>
           sendThreadMessage(
@@ -134,6 +144,9 @@ export async function drainThreadMessageQueue(
         ? { status: 'busy', reason: 'pending_ask' }
         : { status: 'busy' };
     }
+    if (!(await canDeliver(deps, item, threadId))) {
+      continue;
+    }
     const run = await deliverQueuedThreadMessage(deps, item);
     if (run === null) {
       return { status: 'busy' };
@@ -149,6 +162,27 @@ async function steeringTargetIsLive(deps: ThreadQueueDrainerDeps, runId: string)
     return false;
   }
   return RUN_NON_TERMINAL.includes(target.status);
+}
+
+async function canDeliver(
+  deps: ThreadQueueDrainerDeps,
+  item: QueuedThreadMessage,
+  threadId: string,
+): Promise<boolean> {
+  if (deps.canStartRun === undefined || (await deps.canStartRun(threadId))) {
+    return true;
+  }
+  await markThreadMessageDelivered(
+    deps.persistence,
+    deps.orgId,
+    item.itemId,
+    new Date().toISOString(),
+  );
+  deps.logger?.warn(
+    { orgId: deps.orgId, threadId, itemId: item.itemId },
+    'dropped queued message for a closed issue',
+  );
+  return false;
 }
 
 async function deliverQueuedThreadMessage(

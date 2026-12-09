@@ -38,7 +38,7 @@ export interface RunControlDeps {
   requestedModes: Map<string, string | undefined>;
   sessionFor: (threadId: string, agentId: string) => Promise<SessionHandle>;
   kick: () => void;
-  abortRun?: (runId: string) => void;
+  abortRun?: (runId: string, reason?: string) => void;
 }
 
 export async function sendThreadMessage(
@@ -72,20 +72,24 @@ export async function sendThreadMessage(
 
 const CANCEL_TRANSITION_ATTEMPTS = 3;
 
-export async function cancelThreadRun(deps: RunControlDeps, runId: string): Promise<void> {
+export async function cancelThreadRun(
+  deps: RunControlDeps,
+  runId: string,
+  reason = 'run cancelled',
+): Promise<void> {
   let rec = await deps.lifecycle.get(runId);
   if (!rec) {
     throw new ThreadValidationException(`run not found: ${runId}`);
   }
   const cancelled = {
     type: 'run.cancelled',
-    reason: 'run cancelled',
+    reason,
   } as PendingSessionEvent;
   for (let attempt = 0; attempt < CANCEL_TRANSITION_ATTEMPTS; attempt += 1) {
     if (!RUN_NON_TERMINAL.includes(rec.status)) {
       return;
     }
-    deps.abortRun?.(runId);
+    deps.abortRun?.(runId, reason);
     try {
       await deps.lifecycle.transition(runId, rec.leaseEpoch, {
         from: rec.status,

@@ -48,6 +48,7 @@ export type IssueDomainEvent =
       code?: string;
       startedAt: string;
       settledAt: string;
+      fromCancellation?: boolean;
       budgetExhaustion?: IssueBudgetExhaustion;
     };
 

@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { NotificationsUseCaseModule } from '../notifications/notifications-use-case.module.ts';
+import { ThreadUseCaseModule } from '../threads/thread.use-case.module.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { AssignmentNotifier } from './assignment-notifier.ts';
 import { IssueDispatchReader } from './issue-dispatch-reader.ts';
@@ -19,7 +20,7 @@ const services = [
 ];
 
 @Module({
-  imports: [NotificationsUseCaseModule],
+  imports: [NotificationsUseCaseModule, ThreadUseCaseModule],
   providers: [
     ...services,
     IssueRunControlService,

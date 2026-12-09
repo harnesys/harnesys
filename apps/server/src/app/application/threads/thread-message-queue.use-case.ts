@@ -3,6 +3,7 @@ import type { Attachment } from 'harnesys';
 import type { ThreadQueueEnqueueBody } from '../../api/rest/thread-message-queue.schema.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { memberIdByName, resolveResponders } from '../../domain/thread/responder-policy.ts';
 import {
@@ -47,11 +48,17 @@ export class ThreadMessageQueueUseCase {
     private readonly actors: ActorDirectoryPort,
     private readonly access: ThreadAccessService,
     private readonly mentions: ThreadMentionNotifier,
+    private readonly runGate: IssueThreadRunGatePort,
   ) {}
 
   async enqueue(request: ThreadMessageEnqueueRequest): Promise<ThreadMessageQueueResponse> {
     const thread = await this.assertThread(request.orgId, request.threadId);
     await this.access.assertWrite(request.orgId, thread, request.principal);
+    if (!(await this.runGate.canStartRun(request.orgId, thread.id))) {
+      throw new ThreadValidationException(
+        `thread ${thread.id} belongs to a closed issue; reopen the issue before sending a message`,
+      );
+    }
     if (request.body.mentionedActorIds !== undefined) {
       await this.access.assertMentionTargets(
         request.orgId,
@@ -88,6 +95,11 @@ export class ThreadMessageQueueUseCase {
   async deliver(request: ThreadMessageQueueItemRequest): Promise<ThreadMessageQueueResponse> {
     const thread = await this.assertThread(request.orgId, request.threadId);
     await this.access.assertWrite(request.orgId, thread, request.principal);
+    if (!(await this.runGate.canStartRun(request.orgId, thread.id))) {
+      throw new ThreadValidationException(
+        `thread ${thread.id} belongs to a closed issue; reopen the issue before sending a message`,
+      );
+    }
     const queued = await this.queue.list(request.orgId, request.threadId);
     if (!queued.some((item) => item.itemId === request.itemId)) {
       throw new HttpException(

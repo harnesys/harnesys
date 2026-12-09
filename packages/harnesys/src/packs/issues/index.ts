@@ -56,7 +56,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_move',
         description:
-          'Move issues to any status of their board (transitions are free); accepts a moves batch. Optional assigneeActorId override (people and agents) fires the new agent in a started status; assigneeAgentId is a deprecated agent alias; optional comment. Open blockers suppress agent firing without blocking the move; the result then names the blockers in fireSuppressed.',
+          'Move issues to any status of their board (transitions are free); accepts a moves batch. Moving into a finished or cancelled status stops the active run and posts a Run stopped comment; a run closing its own card is exempt. Optional assigneeActorId override (people and agents) fires the new agent in a started status; assigneeAgentId is a deprecated agent alias; optional comment. Open blockers suppress agent firing without blocking the move; the result then names the blockers in fireSuppressed.',
       },
       {
         name: 'issue_update',

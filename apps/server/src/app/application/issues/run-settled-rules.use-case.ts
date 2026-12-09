@@ -1,11 +1,14 @@
 import { Injectable } from '@harnesys/brix';
 import { SignalWakePort } from 'harnesys';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
+import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
@@ -19,6 +22,7 @@ import {
 import { persistRuleOutcome } from './persist-rule-outcome.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 import { RuleNotifier } from './rule-notifier.ts';
+import { stopIssueRunOnClose } from './stop-issue-run-on-close.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
@@ -34,9 +38,15 @@ export class RunSettledRulesUseCase {
     private readonly assignments: AssignmentService,
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
+    private readonly executions: IssueExecutionPort,
+    private readonly runControl: IssueRunControlPort,
+    private readonly actorDirectory: ActorDirectoryPort,
   ) {}
 
   async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
+    if (event.fromCancellation === true) {
+      return;
+    }
     const issue = await this.issues.findById(orgId, event.issueId);
     if (!issue) {
       return;
@@ -71,6 +81,20 @@ export class RunSettledRulesUseCase {
     if (resolved.matchedRuleIds.length === 0) {
       return;
     }
+    await stopIssueRunOnClose({
+      orgId,
+      issue,
+      previousBoard: board,
+      nextBoard: board,
+      nextStatusKey: resolved.finalStatusKey,
+      actorAgentId: null,
+      byActorId: null,
+      deps: {
+        executions: this.executions,
+        runControl: this.runControl,
+        actorDirectory: this.actorDirectory,
+      },
+    });
     const assignment =
       resolved.assignment === null
         ? undefined

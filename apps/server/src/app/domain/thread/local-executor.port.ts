@@ -123,7 +123,7 @@ export abstract class LocalExecutorPort {
   ): Promise<QueuedThreadMessage[]> {
     return Promise.resolve([]);
   }
-  abstract cancel(orgId: string, runId: string): Promise<CancelRunResponse>;
+  abstract cancel(orgId: string, runId: string, reason?: string): Promise<CancelRunResponse>;
   abstract retry(orgId: string, runId: string): Promise<RetryRunResponse>;
   abstract truncateThreadFrom(
     orgId: string,

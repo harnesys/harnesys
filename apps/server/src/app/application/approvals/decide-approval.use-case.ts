@@ -6,6 +6,7 @@ import type {
   DecideApprovalBody,
   DecideApprovalResponse,
 } from '@harnesys/contracts';
+import { RUN_TERMINAL_STATUSES, type RunRecord } from 'harnesys';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ApprovalNotFoundException } from '../../domain/approval/approval.error.ts';
 import type {
@@ -220,6 +221,10 @@ export class DecideApprovalUseCase {
   }
 
   private async resume(orgId: string, input: ApprovalResumeInput): Promise<'decided' | 'applied'> {
+    const rec = await this.runRecord(orgId, input.row.runId);
+    if (rec !== null && RUN_TERMINAL_STATUSES.has(rec.status)) {
+      return 'decided';
+    }
     const claim = await this.claims.findByRun(orgId, input.row.runId);
     if (claim !== null) {
       if (claimAlive(claim)) {
@@ -228,6 +233,18 @@ export class DecideApprovalUseCase {
       return 'decided';
     }
     return this.resumeLocal(orgId, input);
+  }
+
+  private async runRecord(orgId: string, runId: string): Promise<RunRecord | null> {
+    try {
+      return await (await this.executor.lifecycle(orgId)).get(runId);
+    } catch (error) {
+      this.log.debug(
+        { orgId, runId, error: error instanceof Error ? error.message : String(error) },
+        'approval resume: run status unavailable',
+      );
+      return null;
+    }
   }
 
   private async enqueueRemoteResume(
@@ -265,6 +282,13 @@ export class DecideApprovalUseCase {
         this.log.warn(
           { orgId, runId: row.runId, interruptId: row.interruptId },
           'approval resume skipped: run has no agent',
+        );
+        return 'decided';
+      }
+      if (RUN_TERMINAL_STATUSES.has(run.status)) {
+        this.log.info(
+          { orgId, runId: row.runId, interruptId: row.interruptId, status: run.status },
+          'approval resume skipped: run is terminal',
         );
         return 'decided';
       }

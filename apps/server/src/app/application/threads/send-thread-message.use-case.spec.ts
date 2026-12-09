@@ -113,6 +113,7 @@ function harness(layout: TempLayout, orgId: string): SendHarness {
     audit,
     events,
     notifier,
+    { canStartRun: async () => true },
   );
   return { send, provider, events, executor, audit };
 }

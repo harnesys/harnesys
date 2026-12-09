@@ -19,6 +19,7 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
+import type { IssueRunStopReason } from '../../domain/issue/issue-run-stop-reason.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { currentTransactionScope } from '../../domain/persistence/transaction-context.ts';
 import { AssignmentNotifier } from './assignment-notifier.ts';
@@ -82,6 +83,10 @@ export class AssignmentService {
       input.orgId,
       issue,
       input.stopActiveRun === true,
+      {
+        kind: 'reassigned',
+        actorLabel: await this.actorLabel(input.orgId, input.byActorId),
+      },
       target.kind === 'agent' ? target.refId : null,
     );
     const assignment = await this.assignments.write({
@@ -135,7 +140,10 @@ export class AssignmentService {
     if (issue.assigneeActorId === null) {
       return { issue, assignment: null, changed: false };
     }
-    await this.guardActiveRun(input.orgId, issue, input.stopActiveRun === true);
+    await this.guardActiveRun(input.orgId, issue, input.stopActiveRun === true, {
+      kind: 'unassigned',
+      actorLabel: await this.actorLabel(input.orgId, input.byActorId),
+    });
     return await this.writeUnassign({
       orgId: input.orgId,
       issue,
@@ -154,7 +162,7 @@ export class AssignmentService {
     );
     const issueIds: string[] = [];
     for (const issue of issues) {
-      await this.guardActiveRun(input.orgId, issue, true);
+      await this.guardActiveRun(input.orgId, issue, true, { kind: 'departed' });
       const result = await this.writeUnassign({
         orgId: input.orgId,
         issue,
@@ -286,6 +294,7 @@ export class AssignmentService {
     orgId: string,
     issue: IssueRecord,
     stopActiveRun: boolean,
+    reason: IssueRunStopReason,
     assigningAgentId: string | null = null,
   ): Promise<void> {
     const active = await this.executions.findActiveByIssue(orgId, issue.id);
@@ -302,11 +311,18 @@ export class AssignmentService {
     if (!stopActiveRun) {
       throw new IssueHasActiveRunException(issue.id);
     }
-    await this.runControl.stopActiveRun(orgId, issue.id);
+    await this.runControl.stopActiveRun({ orgId, issueId: issue.id, reason });
     const remaining = await this.executions.findActiveByIssue(orgId, issue.id);
     if (remaining !== null) {
       throw new IssueHasActiveRunException(issue.id);
     }
+  }
+
+  private async actorLabel(orgId: string, actorId: string | null): Promise<string | null> {
+    if (actorId === null) {
+      return null;
+    }
+    return (await this.actors.findById(orgId, actorId))?.displayName ?? null;
   }
 
   private emitChanged(orgId: string, issue: IssueRecord): void {

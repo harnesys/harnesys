@@ -1,17 +1,10 @@
 import { Injectable } from '@harnesys/brix';
 import type { CancelRunResponse } from '@harnesys/contracts';
-import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
-import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
-import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
-import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
-import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
-import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
+import { RunCancellationService } from './run-cancellation.service.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 
 export interface CancelRunRequest {
@@ -19,6 +12,7 @@ export interface CancelRunRequest {
   threadId: string;
   runId: string;
   principal?: Principal;
+  reason?: string;
 }
 
 @Injectable()
@@ -26,13 +20,7 @@ export class CancelRunUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
     private readonly executor: LocalExecutorPort,
-    private readonly pending: PendingPlacementPort,
-    private readonly fleetEvents: FleetEventsPort,
-    private readonly worktrees: RepositoryWorktreePort,
-    private readonly issueExecutions: IssueExecutionPort,
-    private readonly issueEvents: IssueEventsPort,
-    private readonly claims: EventClaimPort,
-    private readonly commands: NodeCommandQueuePort,
+    private readonly cancellation: RunCancellationService,
     private readonly access: ThreadAccessService,
   ) {}
 
@@ -49,37 +37,11 @@ export class CancelRunUseCase {
     if (!rec || rec.threadId !== request.threadId) {
       throw new ThreadNotFoundException(request.runId);
     }
-    const hadPending = (await this.pending.findByRun(request.orgId, request.runId)) !== null;
-    if (hadPending) {
-      await this.pending.remove(request.orgId, request.runId);
-    }
-    await this.queueWorkerCancel(request.orgId, request.runId);
-    const result = await this.executor.cancel(request.orgId, request.runId);
-    const now = new Date().toISOString();
-    await releaseIssueExecution(
-      {
-        orgId: request.orgId,
-        issueExecutions: this.issueExecutions,
-        events: this.issueEvents,
-        worktrees: this.worktrees,
-      },
+    await this.cancellation.cancel(
+      request.orgId,
       request.runId,
-      now,
-      { kind: 'cancelled' },
+      request.reason ?? 'run cancelled by user',
     );
-    if (hadPending) {
-      this.fleetEvents.emit(request.orgId);
-    }
-    return result;
-  }
-
-  private async queueWorkerCancel(orgId: string, runId: string): Promise<void> {
-    const claim = await this.claims.findByRun(orgId, runId);
-    const now = new Date().toISOString();
-    if (!claim || claim.doneAt !== null || claim.leaseUntil <= now) {
-      return;
-    }
-    await this.commands.removeByRunPlace(orgId, claim.nodeId, runId);
-    await this.commands.enqueue(orgId, claim.nodeId, { type: 'WORK_CANCEL', runId });
+    return { ok: true };
   }
 }

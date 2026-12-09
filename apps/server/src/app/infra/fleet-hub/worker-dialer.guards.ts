@@ -20,12 +20,16 @@ export function isRunPlaceCommand(
 
 export function isWorkCancelCommand(
   value: unknown,
-): value is { type: 'WORK_CANCEL'; runId: string } {
+): value is { type: 'WORK_CANCEL'; runId: string; reason?: string } {
   if (value === null || typeof value !== 'object') {
     return false;
   }
   const record = value as Record<string, unknown>;
-  return record.type === 'WORK_CANCEL' && typeof record.runId === 'string';
+  return (
+    record.type === 'WORK_CANCEL' &&
+    typeof record.runId === 'string' &&
+    (record.reason === undefined || typeof record.reason === 'string')
+  );
 }
 
 export function isWorkAskResumeCommand(value: unknown): value is {

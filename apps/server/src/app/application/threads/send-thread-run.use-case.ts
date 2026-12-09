@@ -18,6 +18,7 @@ import type { PlacementResult } from '../../domain/fleet/placement.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
@@ -110,6 +111,7 @@ export class SendThreadRunUseCase {
     private readonly readStates: ThreadReadStateRepositoryPort,
     private readonly actors: ActorDirectoryPort,
     private readonly mentions: ThreadMentionNotifier,
+    private readonly runGate: IssueThreadRunGatePort,
   ) {}
 
   async execute(request: SendThreadRunRequest): Promise<AcceptedRunResponse> {
@@ -119,6 +121,11 @@ export class SendThreadRunUseCase {
       throw new ThreadNotFoundException(request.threadId);
     }
     await authorizeThreadSend(this.access, request, thread);
+    if (!(await this.runGate.canStartRun(request.orgId, thread.id))) {
+      throw new ThreadValidationException(
+        `thread ${thread.id} belongs to a closed issue; reopen the issue before starting a run`,
+      );
+    }
     const roster = await loadThreadRoster(
       { members: this.threadMembers, actors: this.actors },
       request.orgId,
