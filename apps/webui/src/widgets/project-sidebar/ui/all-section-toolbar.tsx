@@ -5,7 +5,7 @@ export function AllSectionToolbar() {
   const query = useAllSection((state) => state.query);
   const setQuery = useAllSection((state) => state.setQuery);
   return (
-    <div className="sticky top-0 z-10 bg-sidebar px-1 pt-0.5 pb-1" data-testid="all-toolbar">
+    <div className="sticky top-0 z-10 bg-sidebar pt-0.5 pb-1" data-testid="all-toolbar">
       <Input
         className="min-w-0 px-2 text-xs"
         placeholder="Search"
