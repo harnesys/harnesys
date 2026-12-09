@@ -11,6 +11,7 @@ import type {
   AgentChangeStatus,
   AgentChangeSummary,
   AgentDetails,
+  ThreadModeSwitchInput,
 } from '../domain/agent-administration.ts';
 import type {
   AgentBudget,
@@ -167,6 +168,12 @@ export interface AgentsCatalogPort {
     changeId: string,
     runId: string | null,
   ): Promise<AgentChangeRevertResult>;
+  switchThreadMode?(
+    scope: CapabilityScope,
+    input: ThreadModeSwitchInput,
+    runId: string | null,
+    threadId?: string | null,
+  ): Promise<AgentChangeSetCatalogResult>;
   getDetails?(scope: CapabilityScope, agentId: string): Promise<AgentDetails | null>;
   listChanges?(
     scope: CapabilityScope,

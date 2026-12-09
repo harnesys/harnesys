@@ -62,7 +62,7 @@ export function ThreadSettings({ thread, className }: { thread: Thread; classNam
       <PopoverContent
         align="start"
         side="top"
-        className="max-h-[70vh] w-96 space-y-4 overflow-y-auto p-3"
+        className="max-h-[90vh] w-96 space-y-4 overflow-y-auto p-3"
       >
         <p className="font-medium text-sm">Thread settings</p>
         <TitleField thread={thread} />

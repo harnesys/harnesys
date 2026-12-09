@@ -290,6 +290,7 @@ export type {
   AgentGrantSource,
   CapabilityDelta,
   ExposurePolicy,
+  ThreadModeSwitchInput,
 } from './src/domain/agent-administration.ts';
 export {
   AGENT_CHANGE_OPERATIONS,

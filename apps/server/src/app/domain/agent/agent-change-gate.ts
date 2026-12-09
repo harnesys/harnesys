@@ -142,6 +142,24 @@ export function capabilityDeltaOf(
   return mergeCapabilityDeltas(deltas, before.modeId !== after.modeId);
 }
 
+/**
+ * The agent capability view a run gets in one mode. A mode without a captured profile (a preset or
+ * a binding that no longer resolves) contributes no tools, skills or permissions.
+ */
+export function capabilitySnapshotInMode(
+  snapshot: AgentCapabilitySnapshot,
+  modeId: string,
+): AgentCapabilitySnapshot {
+  const profile = snapshot.modeProfiles.find((entry) => entry.id === modeId);
+  return {
+    ...snapshot,
+    tools: profile?.tools ?? [],
+    skills: profile?.skills ?? [],
+    permissions: profile?.permissions ?? {},
+    modeId,
+  };
+}
+
 function agentCapabilityDeltaOf(
   before: AgentCapabilitySnapshot,
   after: AgentCapabilitySnapshot,

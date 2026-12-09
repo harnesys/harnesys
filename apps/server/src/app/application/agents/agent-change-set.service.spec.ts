@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { APPLIED_NOTE, CONTEXT, harness, ORG, PENDING_NOTE } from './agent-change-set.fixture.ts';
+import {
+  APPLIED_NOTE,
+  CONTEXT,
+  harness,
+  ORG,
+  PENDING_NOTE,
+  threadsWithMode,
+} from './agent-change-set.fixture.ts';
 
 describe('AgentChangeSetService effectiveFrom', () => {
   test('applied self-narrow reports next-run and never claims the current run', async () => {
@@ -81,18 +88,57 @@ const noOpInput = {
 
 describe('AgentChangeSetService no-op change set message', () => {
   test('names the thread mode binding when the thread binds a run mode', async () => {
-    const h = harness(async () => 'focused');
+    const h = harness(threadsWithMode('focused'));
     await expect(h.service.request(CONTEXT, noOpInput)).rejects.toThrow(
-      'your agent-level mode is already none; this thread binds mode "focused" via thread settings — change it in the thread, not via agent_change_set',
+      'your agent-level mode is already none; this thread binds mode "focused" via thread settings — switch the thread mode with modes_switch, not via agent_change_set',
     );
   });
 
   test('falls back to the stored-mode hint without a thread binding', async () => {
-    await expect(harness(async () => null).service.request(CONTEXT, noOpInput)).rejects.toThrow(
+    await expect(
+      harness(threadsWithMode(null)).service.request(CONTEXT, noOpInput),
+    ).rejects.toThrow(
       "agent change set does not modify the agent (changes.modeId equals the agent's stored mode)",
     );
     await expect(harness().service.request(CONTEXT, noOpInput)).rejects.toThrow(
       "agent change set does not modify the agent (changes.modeId equals the agent's stored mode)",
     );
+  });
+});
+
+describe('AgentChangeSetService thread mode switch', () => {
+  test('parks the run and records the binding change for owner approval', async () => {
+    const h = harness(threadsWithMode('narrow'));
+    const result = await h.service.requestThreadMode(CONTEXT, {
+      modeId: 'wide',
+      reason: 'need the delegation tools',
+    });
+    expect(result.status).toBe('pending_approval');
+    expect(result.effectiveFrom).toBe('after-approval');
+    expect(result.diff.runMode).toEqual({ before: 'narrow', after: 'wide' });
+    expect(result.capabilityDelta.added).toEqual(['b', 'c']);
+    expect(h.changes.rows[0]?.operation).toBe('thread_mode');
+    expect(h.changes.rows[0]?.status).toBe('pending_approval');
+    expect(h.approvals.drafts[0]?.question).toContain(
+      'requests switching this thread to mode "wide"',
+    );
+  });
+
+  test('rejects a mode the agent does not store', async () => {
+    const h = harness(threadsWithMode('narrow'));
+    await expect(
+      h.service.requestThreadMode(CONTEXT, { modeId: 'ghost', reason: 'try it' }),
+    ).rejects.toThrow('is not a local mode');
+    expect(h.changes.rows).toHaveLength(0);
+  });
+
+  test('rejects a switch without a thread', async () => {
+    const h = harness(threadsWithMode('narrow'));
+    await expect(
+      h.service.requestThreadMode(
+        { ...CONTEXT, threadId: null },
+        { modeId: 'wide', reason: 'try it' },
+      ),
+    ).rejects.toThrow('needs an active thread');
   });
 });

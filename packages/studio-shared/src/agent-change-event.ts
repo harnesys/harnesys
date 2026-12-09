@@ -19,6 +19,7 @@ const FIELD_LABELS: Record<string, string> = {
   permissions: 'Permissions',
   modeId: 'Mode',
   modes: 'Modes',
+  runMode: 'Thread mode',
   mcpServers: 'MCP servers',
   enabledPlugins: 'Plugins',
   sharedSourceIds: 'Shared sources',
@@ -162,7 +163,13 @@ export interface AgentChangeWakeInput {
   at?: string;
 }
 
+function isThreadModeDiff(diff: AgentChangeDiff): boolean {
+  const keys = Object.keys(diff);
+  return keys.length === 1 && keys[0] === 'runMode';
+}
+
 export function agentChangeWakeText(input: AgentChangeWakeInput): string {
+  const threadMode = isThreadModeDiff(input.diff);
   return threadEventText({
     kind: 'approval',
     source: 'agent_change',
@@ -170,10 +177,12 @@ export function agentChangeWakeText(input: AgentChangeWakeInput): string {
     status: input.outcome,
     badge: input.requestedBy,
     ...(input.at === undefined ? {} : { at: input.at }),
-    title: TITLES[input.outcome],
+    title: threadMode ? THREAD_MODE_TITLES[input.outcome] : TITLES[input.outcome],
     fields: agentChangeSummaryLines(input.diff),
     body: input.reason,
-    instructions: INSTRUCTIONS[input.outcome],
+    instructions: threadMode
+      ? THREAD_MODE_INSTRUCTIONS[input.outcome]
+      : INSTRUCTIONS[input.outcome],
   });
 }
 
@@ -183,6 +192,12 @@ const TITLES: Record<AgentChangeWakeOutcome, string> = {
   expired: 'Capability change expired',
 };
 
+const THREAD_MODE_TITLES: Record<AgentChangeWakeOutcome, string> = {
+  approved: 'Thread mode approved',
+  denied: 'Thread mode denied',
+  expired: 'Thread mode expired',
+};
+
 const INSTRUCTIONS: Record<AgentChangeWakeOutcome, string> = {
   approved:
     'The change is applied and in effect from this run. Continue the task you were working on; do not repeat work that is already done.',
@@ -190,4 +205,13 @@ const INSTRUCTIONS: Record<AgentChangeWakeOutcome, string> = {
     'The owner denied the change, so nothing was applied. Continue without those capabilities and do not repeat the same request unless the owner asks for it.',
   expired:
     'The change expired without a decision, so nothing was applied. Continue without those capabilities; ask the owner before requesting it again.',
+};
+
+const THREAD_MODE_INSTRUCTIONS: Record<AgentChangeWakeOutcome, string> = {
+  approved:
+    'The thread now runs the new mode. Continue the task you were working on; do not repeat work that is already done.',
+  denied:
+    'The owner denied the mode switch, so the thread keeps its current mode. Continue without the other mode and do not repeat the request unless the owner asks for it.',
+  expired:
+    'The mode switch expired without a decision, so the thread keeps its current mode. Continue without it; ask the owner before requesting it again.',
 };

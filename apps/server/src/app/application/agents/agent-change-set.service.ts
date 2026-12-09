@@ -6,6 +6,7 @@ import type {
   AgentChangeSetInput,
   AgentChangeStatus,
   CapabilityDelta,
+  ThreadModeSwitchInput,
 } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
@@ -29,7 +30,9 @@ import { ToolPackResolverPort } from '../../domain/agent/tool-pack-resolver.port
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import type { ApprovalRequester } from '../approvals/approval-request.service.ts';
+import { runModeOf } from '../threads/thread.helpers.ts';
 import { expireAgentChanges } from './agent-change-apply.service.ts';
 import {
   AgentChangeSupport,
@@ -39,6 +42,7 @@ import {
   requireReason,
   resolveAgentTarget,
 } from './agent-change-input.ts';
+import { APPLIED_NOTE, PENDING_NOTE } from './agent-change-notes.ts';
 import {
   type BuiltAgentChange,
   buildAgentChange,
@@ -47,12 +51,9 @@ import {
   patchFromValues,
   valuesOf,
 } from './agent-change-patch.ts';
+import { requestThreadModeChange } from './agent-thread-mode-change.ts';
 
 const NO_OP_MESSAGE = 'agent change set does not modify the agent';
-export const APPLIED_NOTE =
-  "applied to the agent's stored configuration; this run keeps its current toolset; the change takes effect from the next run";
-const PENDING_NOTE =
-  'pending owner approval; nothing has been applied yet; the run is parked and the decision starts a new run with the outcome';
 
 export interface AgentChangeSetDeps {
   orgId: string;
@@ -66,7 +67,7 @@ export interface AgentChangeSetDeps {
   transactions: OrgTransactionPort;
   toolPacks: ToolPackResolverPort;
   snapshotOf: (agent: AgentRecord) => Promise<AgentCapabilitySnapshot>;
-  threadRunMode?: (orgId: string, threadId: string) => Promise<string | null>;
+  threads?: Pick<ThreadRepositoryPort, 'findById' | 'patch'>;
   now?: () => Date;
 }
 
@@ -184,6 +185,17 @@ export class AgentChangeSetService {
     );
   }
 
+  /**
+   * Switches the thread's mode binding. Always a pending owner approval: the run parks, and the
+   * approval decision writes the binding before the next run starts.
+   */
+  async requestThreadMode(
+    context: AgentChangeContext,
+    input: ThreadModeSwitchInput,
+  ): Promise<AgentChangeSetCatalogResult> {
+    return await requestThreadModeChange(this.deps, this.support, context, input);
+  }
+
   private async applySelf(input: {
     context: AgentChangeContext;
     target: AgentRecord;
@@ -241,11 +253,12 @@ export class AgentChangeSetService {
     if (changes.modeId === undefined) {
       return NO_OP_MESSAGE;
     }
-    const threadRunMode = this.deps.threadRunMode;
-    if (context.threadId !== null && threadRunMode !== undefined) {
-      const runMode = await threadRunMode(this.deps.orgId, context.threadId);
-      if (runMode !== null && runMode !== undefined) {
-        return `your agent-level mode is already ${target.defaultModeId ?? 'none'}; this thread binds mode "${runMode}" via thread settings — change it in the thread, not via agent_change_set`;
+    const threads = this.deps.threads;
+    if (context.threadId !== null && threads !== undefined) {
+      const thread = await threads.findById(this.deps.orgId, context.threadId);
+      const runMode = thread === undefined ? undefined : runModeOf(thread);
+      if (runMode !== undefined) {
+        return `your agent-level mode is already ${target.defaultModeId ?? 'none'}; this thread binds mode "${runMode}" via thread settings — switch the thread mode with modes_switch, not via agent_change_set`;
       }
     }
     return `${NO_OP_MESSAGE} (changes.modeId equals the agent's stored mode)`;

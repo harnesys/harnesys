@@ -11,6 +11,7 @@ import type {
   AgentChangeSummary,
   AgentDetails,
   CapabilityScope,
+  ThreadModeSwitchInput,
 } from 'harnesys';
 import { resolveAgentTarget } from '../../../application/agents/agent-change-input.ts';
 import type { AgentChangeRevertService } from '../../../application/agents/agent-change-revert.service.ts';
@@ -100,6 +101,24 @@ export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
       changeId,
       actor: { kind: 'agent', id: scope.agentId },
     });
+  }
+
+  async switchThreadMode(
+    scope: CapabilityScope,
+    input: ThreadModeSwitchInput,
+    runId: string | null,
+    threadId?: string | null,
+  ): Promise<AgentChangeSetCatalogResult> {
+    const selfAdmin = this.requireSelfAdmin('modes_switch');
+    return await selfAdmin.changes.requestThreadMode(
+      {
+        orgId: scope.orgId,
+        callerAgentId: scope.agentId,
+        runId,
+        threadId: threadId ?? null,
+      },
+      input,
+    );
   }
 
   async getDetails(scope: CapabilityScope, agentId: string): Promise<AgentDetails | null> {

@@ -10,6 +10,8 @@ import type { OrgAuditPage } from '../../domain/fleet/org-audit.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import type { ThreadRecord } from '../../domain/thread/thread.ts';
+import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
 import type {
   ApprovalRequester,
@@ -17,11 +19,9 @@ import type {
 } from '../approvals/approval-request.service.ts';
 import { AgentChangeSetService } from './agent-change-set.service.ts';
 
+export { APPLIED_NOTE, PENDING_NOTE } from './agent-change-notes.ts';
+
 export const ORG = 'org-1';
-export const APPLIED_NOTE =
-  "applied to the agent's stored configuration; this run keeps its current toolset; the change takes effect from the next run";
-export const PENDING_NOTE =
-  'pending owner approval; nothing has been applied yet; the run is parked and the decision starts a new run with the outcome';
 export const MODE_TOOLS: Record<string, string[]> = {
   narrow: ['a'],
   other: [],
@@ -74,10 +74,14 @@ export function targetAgent(): AgentRecord {
   };
 }
 
+function profileTools(names: readonly string[]) {
+  return names.map((name) => ({ name, exposure: 'direct' as const }));
+}
+
 export function snapshotOf(agent: AgentRecord): Promise<AgentCapabilitySnapshot> {
   const tools = agent.defaultModeId === null ? ['a', 'b'] : (MODE_TOOLS[agent.defaultModeId] ?? []);
   return Promise.resolve({
-    tools: tools.map((name) => ({ name, exposure: 'direct' as const })),
+    tools: profileTools(tools),
     permissions: {},
     skills: [],
     budget: null,
@@ -92,7 +96,15 @@ export function snapshotOf(agent: AgentRecord): Promise<AgentCapabilitySnapshot>
     grants: [],
     deadRefs: [],
     unverifiedTools: [],
-    modeProfiles: [],
+    modeProfiles: [
+      { id: 'default', tools: profileTools(['a', 'b']), skills: [], permissions: {} },
+      ...Object.entries(MODE_TOOLS).map(([id, names]) => ({
+        id,
+        tools: profileTools(names),
+        skills: [],
+        permissions: {},
+      })),
+    ],
   });
 }
 
@@ -228,9 +240,42 @@ export interface Harness {
   transactions: FakeTransactions;
 }
 
-export function harness(
-  threadRunMode?: (orgId: string, threadId: string) => Promise<string | null>,
-): Harness {
+export type ThreadsStub = Pick<ThreadRepositoryPort, 'findById' | 'patch'>;
+
+export function threadsWithMode(runMode: string | null): ThreadsStub {
+  return {
+    findById: async () => threadRecord(runMode),
+    patch: async () => {
+      return unused('threads.patch');
+    },
+  };
+}
+
+function threadRecord(runMode: string | null): ThreadRecord {
+  return {
+    id: 'thread-1',
+    orgId: ORG,
+    title: 'Thread',
+    kind: 'chat',
+    visibility: 'org',
+    dmKey: null,
+    autoReplyAgentId: null,
+    policy: { version: 1 },
+    lastThreadSeq: 0,
+    conversationCount: 0,
+    parentThreadId: null,
+    forkAt: null,
+    inheritedEventCount: 0,
+    metadata: runMode === null ? {} : { runMode },
+    runProfileId: null,
+    runDirectory: null,
+    workspaceRef: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+export function harness(threads?: ThreadsStub): Harness {
   const agents = new FakeAgents([targetAgent()]);
   const changes = new FakeChanges();
   const approvals = new FakeApprovals();
@@ -247,7 +292,7 @@ export function harness(
     transactions,
     toolPacks: new FakeToolPacks(),
     snapshotOf,
-    ...(threadRunMode === undefined ? {} : { threadRunMode }),
+    ...(threads === undefined ? {} : { threads }),
   });
   return { service, agents, changes, approvals, transactions };
 }

@@ -135,7 +135,7 @@ export function RowActivityTrailing({ activity }: { activity: RowActivity | null
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center gap-1.5 font-medium text-[11px] leading-4',
+        'flex shrink-0 items-center gap-1.5 font-medium text-[11px]',
         ACTIVITY_TEXT_CLASSES[activity],
       )}
     >

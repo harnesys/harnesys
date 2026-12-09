@@ -8,7 +8,6 @@ import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
-import { confirmDecision } from '../model/approval-confirm';
 import { useApprovalDecide } from '../model/use-approvals';
 import {
   AgeBadge,
@@ -37,11 +36,11 @@ export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord })
   const change = approval.context.change;
   const pending = approval.status === 'pending';
   const lines = change === undefined ? [] : agentChangeSummaryLines(change.diff);
-  const decideWith = async (decision: ApprovalOption) => {
-    const confirmed = await confirmDecision(approval, decision);
-    if (!confirmed) {
-      return;
-    }
+  const threadMode =
+    change !== undefined &&
+    Object.keys(change.diff).length === 1 &&
+    change.diff.runMode !== undefined;
+  const decideWith = (decision: ApprovalOption) => {
     decide.mutate({
       approval,
       body: {
@@ -61,7 +60,7 @@ export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord })
         <ApprovalKindBadge
           kind="agent_change"
           icon={SlidersHorizontalIcon}
-          label="Capability change"
+          label={threadMode ? 'Thread mode' : 'Capability change'}
         />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {agentName ?? `${approval.agentId.slice(0, 8)}…`}
@@ -107,7 +106,7 @@ export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord })
               disabled={decide.isPending}
               className="text-destructive"
               onClick={() => {
-                void decideWith('deny');
+                decideWith('deny');
               }}
               data-testid="agent-change-deny"
             >
@@ -118,7 +117,7 @@ export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord })
               size="sm"
               disabled={decide.isPending}
               onClick={() => {
-                void decideWith('approve');
+                decideWith('approve');
               }}
               data-testid="agent-change-approve"
             >

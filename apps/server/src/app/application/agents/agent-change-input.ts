@@ -42,6 +42,7 @@ export interface AgentChangeApprovalRequestInput {
   delta: CapabilityDelta;
   expiresAt: string;
   targetActorId?: string | null;
+  question?: string;
 }
 
 export class AgentChangeSupport {
@@ -61,7 +62,8 @@ export class AgentChangeSupport {
       threadId: context.threadId,
       interruptId: changeId,
       kind: 'agent_change',
-      question: `Agent "${caller.name}" requests a change to "${target.name}": ${reason}`,
+      question:
+        input.question ?? `Agent "${caller.name}" requests a change to "${target.name}": ${reason}`,
       options,
       context: {
         source: 'agent_change',

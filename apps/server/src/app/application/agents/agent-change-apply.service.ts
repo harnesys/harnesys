@@ -7,6 +7,8 @@ import type { ApprovalRecord } from '../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import { OrgAudit, type OrgAuditRow } from '../../domain/fleet/org-audit.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { runModeOf } from '../threads/thread.helpers.ts';
 import { assertAgentStateMatches, patchFromValues, valuesOf } from './agent-change-patch.ts';
 
 export interface AgentChangeExpiryDeps {
@@ -63,6 +65,7 @@ export class AgentChangeApplyService {
     private readonly agents: AgentRegistryPort,
     private readonly transactions: OrgTransactionPort,
     private readonly audit: OrgAudit,
+    private readonly threads: ThreadRepositoryPort,
   ) {}
 
   async assertDecidable(orgId: string, approval: ApprovalRecord): Promise<void> {
@@ -184,6 +187,10 @@ export class AgentChangeApplyService {
         { changeId: change.id },
       );
     }
+    if (change.operation === 'thread_mode') {
+      await this.applyThreadMode(orgId, change);
+      return;
+    }
     const agent = await this.agents.findById(orgId, change.agentId);
     if (agent === undefined) {
       throw new AgentChangeConflictException('agent changed by this approval no longer exists', {
@@ -202,6 +209,40 @@ export class AgentChangeApplyService {
       change.agentId,
       patchFromValues(agent, valuesOf(change.diff, 'after')),
     );
+  }
+
+  private async applyThreadMode(orgId: string, change: AgentChangeRecord): Promise<void> {
+    const threadId = change.threadId;
+    if (threadId === null) {
+      throw new AgentChangeConflictException('this thread mode change has no thread', {
+        changeId: change.id,
+      });
+    }
+    const thread = await this.threads.findById(orgId, threadId);
+    if (thread === undefined) {
+      throw new AgentChangeConflictException('the thread for this mode change no longer exists', {
+        changeId: change.id,
+        threadId,
+      });
+    }
+    const entry = change.diff.runMode;
+    const before = typeof entry?.before === 'string' ? entry.before : null;
+    const after = entry?.after;
+    if (typeof after !== 'string') {
+      throw new AgentChangeConflictException('thread mode change has no target mode', {
+        changeId: change.id,
+      });
+    }
+    const current = runModeOf(thread) ?? null;
+    if (current !== before) {
+      throw new AgentChangeConflictException(
+        'thread mode changed after this change was requested; refuse to apply over newer edits',
+        { changeId: change.id, threadId, current, expected: before },
+      );
+    }
+    await this.threads.patch(orgId, threadId, {
+      metadata: { ...thread.metadata, runMode: after },
+    });
   }
 }
 

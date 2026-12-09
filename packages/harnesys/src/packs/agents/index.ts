@@ -40,7 +40,7 @@ const CHANGE_META_TOOLS: PackToolMeta[] = [
 ];
 
 const PACK_DESCRIPTION =
-  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete / modes_list / modes_create / modes_update / modes_delete / mode_presets_create / mode_presets_update / mode_presets_delete. Self changes need self-administration enabled in your own settings; changes to another agent need its owner approval.';
+  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete / modes_list / modes_create / modes_update / modes_delete / modes_switch / mode_presets_create / mode_presets_update / mode_presets_delete. Self changes need self-administration enabled in your own settings; changes to another agent need its owner approval.';
 
 const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
   name: 'agents',
@@ -102,6 +102,11 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
         name: 'modes_delete',
         description:
           'Delete a local execution mode from an agent; a default pointing at it falls back to the built-in default. Another agent becomes a pending owner approval.',
+      },
+      {
+        name: 'modes_switch',
+        description:
+          'Switch this thread to another local mode of the calling agent for future runs. Always a pending owner approval: the run parks, and the decision starts a new run in the new mode.',
       },
       {
         name: 'mode_presets_create',

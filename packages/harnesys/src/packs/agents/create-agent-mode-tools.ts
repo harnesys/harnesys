@@ -190,13 +190,38 @@ async function deleteHandler(
   });
 }
 
+async function switchHandler(
+  deps: CreateAgentsToolsParams,
+  raw: unknown,
+  ctx: ToolContext,
+): Promise<Result<unknown>> {
+  const input = (raw ?? {}) as Record<string, unknown>;
+  const modeId = validModeId(input.modeId);
+  if ('error' in modeId) {
+    return modeId;
+  }
+  const reason = validateReason(input.reason);
+  if ('error' in reason) {
+    return reason;
+  }
+  if (deps.agents.switchThreadMode === undefined) {
+    return { error: 'thread mode switching is not available in this host' };
+  }
+  return await deps.agents.switchThreadMode(
+    scopeFor(deps, ctx),
+    { modeId: modeId.value, reason: reason.reason },
+    ctx.runId ?? null,
+    ctx.threadId ?? null,
+  );
+}
+
 export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinition[] {
   return [
     tool('modes_list', {
       group: 'agents',
       sideEffect: 'read',
       description:
-        'List org mode presets and the local modes of one agent: { presets, modes, modeId, agentId, active }. Each mode shows instructions, skills, and the exact tools allowlist. modeId is the agent stored default; active { modeId, source } names the mode the current run gets and the layer that binds it: "thread" (this thread binds the mode in its settings, overriding the agent default), "agent-default" (your stored default mode), "none" (the run gets no mode: nothing binds one, or the binding points at the built-in default mode or at an id that no longer exists). active is omitted when the host cannot read this thread\'s settings or confirm a bound id, so a missing active means unknown, not unbound. A thread-bound active mode can differ from modeId — that is why a run uses a mode the agent does not store. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Use before modes_create/modes_update/modes_delete or mode_presets_create/mode_presets_update/mode_presets_delete.',
+        'List org mode presets and the local modes of one agent: { presets, modes, modeId, agentId, active }. Each mode shows instructions, skills, and the exact tools allowlist. modeId is the agent stored default; active { modeId, source } names the mode the current run gets and the layer that binds it: "thread" (this thread binds the mode in its settings, overriding the agent default), "agent-default" (your stored default mode), "none" (the run gets no mode: nothing binds one, or the binding points at the built-in default mode or at an id that no longer exists). active is omitted when the host cannot read this thread\'s settings or confirm a bound id, so a missing active means unknown, not unbound. A thread-bound active mode can differ from modeId — that is why a run uses a mode the agent does not store. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Use before modes_create/modes_update/modes_delete/modes_switch or mode_presets_create/mode_presets_update/mode_presets_delete.',
       input: {
         type: 'object',
         properties: {
@@ -229,7 +254,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
       group: 'agents',
       sideEffect: 'write',
       description:
-        'Update a local execution mode on an agent. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools, permissions null clears the map. Tools are exact names (strict subset), never packs. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. Returns the change-set result.',
+        'Update a local execution mode on an agent. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools, permissions null clears the map. Tools are exact names (strict subset), never packs. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. To move this thread to another mode instead of editing one, use modes_switch. Returns the change-set result.',
       input: {
         type: 'object',
         properties: {
@@ -260,6 +285,28 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
         additionalProperties: false,
       },
       execute: (raw, ctx) => runChangeSetTool(async () => await deleteHandler(deps, raw, ctx)),
+    }),
+    tool('modes_switch', {
+      group: 'agents',
+      sideEffect: 'write',
+      description:
+        'Switch this thread to one of your local execution modes for future runs. modeId must be an existing local mode of the calling agent (modes_list shows ids and the active mode); use modes_update to edit a mode, and agent_change_set to change the agent stored default. A switch always becomes a pending owner approval: this run parks, nothing changes in it, and the approval decision starts a new run that uses the new mode. Returns the change-set result { changeId, status, effectiveFrom, note, diff, capabilityDelta }.',
+      input: {
+        type: 'object',
+        properties: {
+          modeId: {
+            type: 'string',
+            description: 'Local mode id of the calling agent; modes_list shows the ids.',
+          },
+          reason: {
+            type: 'string',
+            description: 'Why this thread needs the other mode, shown to the owner.',
+          },
+        },
+        required: ['modeId', 'reason'],
+        additionalProperties: false,
+      },
+      execute: (raw, ctx) => runChangeSetTool(async () => await switchHandler(deps, raw, ctx)),
     }),
   ];
 }

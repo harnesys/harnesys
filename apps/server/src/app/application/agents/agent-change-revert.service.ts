@@ -8,8 +8,8 @@ import { AgentChangeStorePort } from '../../domain/agent/agent-change-store.port
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { OrgAudit, type OrgAuditRow } from '../../domain/fleet/org-audit.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { APPLIED_NOTE } from './agent-change-notes.ts';
 import { assertAgentStateMatches, patchFromValues, valuesOf } from './agent-change-patch.ts';
-import { APPLIED_NOTE } from './agent-change-set.service.ts';
 
 export interface AgentChangeRevertRequest {
   orgId: string;
@@ -85,6 +85,12 @@ export class AgentChangeRevertService {
     }
     if (change.operation === 'delete') {
       throw new AgentChangeConflictException('delete changes cannot be reverted', { changeId });
+    }
+    if (change.operation === 'thread_mode') {
+      throw new AgentChangeConflictException(
+        'thread mode changes are not reverted here; request the previous mode with modes_switch',
+        { changeId },
+      );
     }
     return change;
   }

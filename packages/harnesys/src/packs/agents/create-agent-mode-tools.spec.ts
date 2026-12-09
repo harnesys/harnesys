@@ -143,3 +143,71 @@ describe('mode changes that need approval', () => {
     expect((thrown as AskUserInterrupt).interruptId).toBe('change-1');
   });
 });
+
+describe('modes_switch', () => {
+  const emptyDelta = {
+    added: [],
+    removed: [],
+    directAdded: [],
+    permissionsEscalated: [],
+    skillsAdded: [],
+    budgetExpanded: [],
+    sourcesAdded: [],
+    sourceLevelsUpgraded: [],
+    secretsAdded: [],
+    pluginsEnabled: [],
+    mcpServersAdded: [],
+    modeChanged: true,
+  };
+
+  test('parks the run with the thread of the current run', async () => {
+    const seen: unknown[] = [];
+    const agents: AgentsCatalogPort = {
+      list: async () => [],
+      get: async () => null,
+      create: async () => {
+        throw new Error('not used');
+      },
+      switchThreadMode: async function (_scope, input, runId, threadId) {
+        if (this !== agents) {
+          throw new Error('switchThreadMode lost its receiver');
+        }
+        seen.push({ input, runId, threadId });
+        return {
+          changeId: 'change-9',
+          status: 'pending_approval',
+          effectiveFrom: 'after-approval',
+          note: 'pending',
+          diff: { runMode: { before: 'genie-issue', after: 'genie-ops' } },
+          capabilityDelta: emptyDelta,
+          approvalId: 'approval-9',
+          expiresAt: new Date(0).toISOString(),
+        };
+      },
+    };
+    const found = createAgentModeTools({ agents, resolveScope: () => scope }).find(
+      (tool) => tool.name === 'modes_switch',
+    );
+    if (found === undefined) {
+      throw new Error('modes_switch is not registered');
+    }
+    let thrown: unknown;
+    try {
+      await found.execute(
+        { modeId: 'genie-ops', reason: 'need the issue tools of the wider mode' },
+        { runId: 'run-1', threadId: 'thread-1' } as ToolContext,
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(AskUserInterrupt);
+    expect((thrown as AskUserInterrupt).interruptId).toBe('change-9');
+    expect(seen).toEqual([
+      {
+        input: { modeId: 'genie-ops', reason: 'need the issue tools of the wider mode' },
+        runId: 'run-1',
+        threadId: 'thread-1',
+      },
+    ]);
+  });
+});

@@ -40,8 +40,13 @@ export const AGENT_CHANGE_STATUSES = [
 ] as const;
 export type AgentChangeStatus = (typeof AGENT_CHANGE_STATUSES)[number];
 
-export const AGENT_CHANGE_OPERATIONS = ['update', 'mode_update', 'delete'] as const;
+export const AGENT_CHANGE_OPERATIONS = ['update', 'thread_mode', 'delete'] as const;
 export type AgentChangeOperation = (typeof AGENT_CHANGE_OPERATIONS)[number];
+
+export interface ThreadModeSwitchInput {
+  modeId: string;
+  reason: string;
+}
 
 export interface AgentChangeContext {
   orgId: string;
