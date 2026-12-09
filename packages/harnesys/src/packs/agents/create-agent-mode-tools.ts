@@ -79,7 +79,7 @@ async function listHandler(
     modeId: local.modeId,
     modes: local.modes,
     presets: presets ?? [],
-    active: local.active,
+    ...(local.active === undefined ? {} : { active: local.active }),
   };
 }
 
@@ -195,7 +195,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
       group: 'agents',
       sideEffect: 'read',
       description:
-        'List org mode presets and the local modes of one agent: { presets, modes, modeId, agentId, active }. Each mode shows instructions, skills, and the exact tools allowlist. modeId is the agent stored default; active { modeId, source } is the mode the current run gets and where it comes from: source "thread" (this thread binds the mode in its settings, overriding the agent default), "agent-default" (your stored default mode), "none" (nothing binds a mode); "run" marks a dispatcher-provided mode and is set by the runtime, not chosen here. A thread-bound active mode can differ from modeId — that is why a run uses a mode the agent does not store. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Use before modes_create/modes_update/modes_delete or mode_presets_create/mode_presets_update/mode_presets_delete.',
+        'List org mode presets and the local modes of one agent: { presets, modes, modeId, agentId, active }. Each mode shows instructions, skills, and the exact tools allowlist. modeId is the agent stored default; active { modeId, source } names the mode the current run gets and the layer that binds it: "thread" (this thread binds the mode in its settings, overriding the agent default), "agent-default" (your stored default mode), "none" (the run gets no mode: nothing binds one, or the binding points at the built-in default mode or at an id that no longer exists). active is omitted when the host cannot read this thread\'s settings or confirm a bound id, so a missing active means unknown, not unbound. A thread-bound active mode can differ from modeId — that is why a run uses a mode the agent does not store. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Use before modes_create/modes_update/modes_delete or mode_presets_create/mode_presets_update/mode_presets_delete.',
       input: {
         type: 'object',
         properties: {

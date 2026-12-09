@@ -94,7 +94,15 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
   }
 
   async listLocalModes(scope: CapabilityScope, agentId: string) {
-    return await listAgentLocalModes(this.deps.agents, this.deps.threads, scope, agentId);
+    return await listAgentLocalModes(
+      {
+        agents: this.deps.agents,
+        ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads }),
+        ...(this.deps.modes === undefined ? {} : { presets: this.deps.modes }),
+      },
+      scope,
+      agentId,
+    );
   }
 
   async get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null> {

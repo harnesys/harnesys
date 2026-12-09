@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { CapabilityScope } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import type { ModePresetRecord } from '../../../domain/mode-presets/mode-preset.ts';
+import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { listAgentLocalModes } from './org-agents-modes.ts';
@@ -90,7 +92,47 @@ class MemoryThreads extends ThreadRepositoryPort {
   async lockForDeletion(): Promise<void> {}
 }
 
-function agentOf(defaultModeId: string | null): AgentRecord {
+class MemoryPresets extends ModePresetRegistryPort {
+  constructor(private readonly presets: ModePresetRecord[] = []) {
+    super();
+  }
+  async list(): Promise<ModePresetRecord[]> {
+    return this.presets;
+  }
+  async findById(_orgId: string, id: string): Promise<ModePresetRecord | undefined> {
+    return this.presets.find((preset) => preset.id === id);
+  }
+  async insert(): Promise<ModePresetRecord> {
+    throw new Error('not used');
+  }
+  async update(): Promise<ModePresetRecord> {
+    throw new Error('not used');
+  }
+  async delete(): Promise<void> {
+    throw new Error('not used');
+  }
+  async ensureSeeded(): Promise<void> {}
+}
+
+function presetOf(id: string): ModePresetRecord {
+  const now = new Date().toISOString();
+  return {
+    orgId: ORG_ID,
+    id,
+    name: id,
+    description: '',
+    instructions: '',
+    skills: [],
+    packs: {},
+    permissions: {},
+    builtin: false,
+    installedByDefault: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function agentOf(defaultModeId: string | null, modes: unknown[] = []): AgentRecord {
   const now = new Date().toISOString();
   return {
     id: 'agent-1',
@@ -113,7 +155,7 @@ function agentOf(defaultModeId: string | null): AgentRecord {
     enabledPlugins: {},
     defaultModeId,
     defaultRunDirectory: null,
-    config: {},
+    config: modes.length === 0 ? {} : { modesJson: modes },
     hooks: [],
     createdAt: now,
     updatedAt: now,
@@ -145,13 +187,20 @@ function threadOf(metadata: Record<string, unknown>): ThreadRecord {
   };
 }
 
+function threadsWith(metadata: Record<string, unknown> | undefined): MemoryThreads {
+  const threads = new MemoryThreads();
+  threads.thread = metadata === undefined ? undefined : threadOf(metadata);
+  return threads;
+}
+
 describe('listAgentLocalModes active attribution', () => {
-  test('a thread-bound mode wins over the agent default and is attributed to the thread', async () => {
-    const threads = new MemoryThreads();
-    threads.thread = threadOf({ runMode: 'genie-ops' });
+  test('a thread-bound preset wins over the agent default and is attributed to the thread', async () => {
     const local = await listAgentLocalModes(
-      new MemoryAgents(agentOf('chat')),
-      threads,
+      {
+        agents: new MemoryAgents(agentOf('chat')),
+        threads: threadsWith({ runMode: 'genie-ops' }),
+        presets: new MemoryPresets([presetOf('genie-ops'), presetOf('chat')]),
+      },
       scope,
       'agent-1',
     );
@@ -159,12 +208,26 @@ describe('listAgentLocalModes active attribution', () => {
     expect(local.modeId).toBe('chat');
   });
 
-  test('without a thread binding the active mode is the agent default', async () => {
-    const threads = new MemoryThreads();
-    threads.thread = threadOf({});
+  test('a thread-bound agent-local mode is attributed without touching the preset store', async () => {
     const local = await listAgentLocalModes(
-      new MemoryAgents(agentOf('chat')),
-      threads,
+      {
+        agents: new MemoryAgents(agentOf('chat', [{ id: 'genie-ops', name: 'Genie Ops' }])),
+        threads: threadsWith({ runMode: 'genie-ops' }),
+        presets: new MemoryPresets([]),
+      },
+      scope,
+      'agent-1',
+    );
+    expect(local.active).toEqual({ modeId: 'genie-ops', source: 'thread' });
+  });
+
+  test('without a thread binding the active mode is the agent default', async () => {
+    const local = await listAgentLocalModes(
+      {
+        agents: new MemoryAgents(agentOf('chat')),
+        threads: threadsWith({}),
+        presets: new MemoryPresets([presetOf('chat')]),
+      },
       scope,
       'agent-1',
     );
@@ -172,36 +235,82 @@ describe('listAgentLocalModes active attribution', () => {
   });
 
   test('no thread binding and no agent default resolves to none', async () => {
-    const threads = new MemoryThreads();
-    threads.thread = threadOf({});
     const local = await listAgentLocalModes(
-      new MemoryAgents(agentOf(null)),
-      threads,
+      { agents: new MemoryAgents(agentOf(null)), threads: threadsWith({}) },
       scope,
       'agent-1',
     );
     expect(local.active).toEqual({ modeId: null, source: 'none' });
   });
 
-  test('a missing thread record falls through to the agent layer', async () => {
-    const threads = new MemoryThreads();
-    threads.thread = undefined;
+  test('the built-in default sentinel yields none, not a mode the run never gets', async () => {
     const local = await listAgentLocalModes(
-      new MemoryAgents(agentOf('chat')),
-      threads,
-      scope,
-      'agent-1',
-    );
-    expect(local.active).toEqual({ modeId: 'chat', source: 'agent-default' });
-  });
-
-  test('a host without a thread repository degrades to the agent layer', async () => {
-    const local = await listAgentLocalModes(
-      new MemoryAgents(agentOf(null)),
-      undefined,
+      {
+        agents: new MemoryAgents(agentOf('chat')),
+        threads: threadsWith({ runMode: 'default' }),
+        presets: new MemoryPresets([presetOf('chat')]),
+      },
       scope,
       'agent-1',
     );
     expect(local.active).toEqual({ modeId: null, source: 'none' });
+  });
+
+  test('a dangling thread binding yields none instead of naming a mode the run does not get', async () => {
+    const local = await listAgentLocalModes(
+      {
+        agents: new MemoryAgents(agentOf('chat')),
+        threads: threadsWith({ runMode: 'deleted-preset' }),
+        presets: new MemoryPresets([presetOf('chat')]),
+      },
+      scope,
+      'agent-1',
+    );
+    expect(local.active).toEqual({ modeId: null, source: 'none' });
+  });
+
+  test('a dangling agent default yields none', async () => {
+    const local = await listAgentLocalModes(
+      {
+        agents: new MemoryAgents(agentOf('ghost')),
+        threads: threadsWith({}),
+        presets: new MemoryPresets([presetOf('chat')]),
+      },
+      scope,
+      'agent-1',
+    );
+    expect(local.active).toEqual({ modeId: null, source: 'none' });
+  });
+
+  test('a missing thread record omits the attribution instead of guessing the agent layer', async () => {
+    const local = await listAgentLocalModes(
+      { agents: new MemoryAgents(agentOf('chat')), threads: threadsWith(undefined) },
+      scope,
+      'agent-1',
+    );
+    expect(local.active).toBeUndefined();
+    expect('active' in local).toBe(false);
+    expect(local.modeId).toBe('chat');
+  });
+
+  test('a host without a thread repository omits the attribution', async () => {
+    const local = await listAgentLocalModes(
+      { agents: new MemoryAgents(agentOf('chat')) },
+      scope,
+      'agent-1',
+    );
+    expect('active' in local).toBe(false);
+  });
+
+  test('an unconfirmable thread binding omits the attribution', async () => {
+    const local = await listAgentLocalModes(
+      {
+        agents: new MemoryAgents(agentOf('chat')),
+        threads: threadsWith({ runMode: 'maybe-a-preset' }),
+      },
+      scope,
+      'agent-1',
+    );
+    expect('active' in local).toBe(false);
   });
 });

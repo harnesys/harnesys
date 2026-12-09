@@ -121,7 +121,8 @@ export interface PackInventoryGroup {
   toolCount?: number;
   allowed?: string[];
 }
-export type ModeSource = 'run' | 'thread' | 'agent-default' | 'none';
+/** Layers a catalog read model can attribute the run's mode to; the run layer never reaches a port. */
+export type ModeSource = 'thread' | 'agent-default' | 'none';
 export interface AgentLocalModes {
   modes: AgentModeDefinition[];
   modeId: string | null;

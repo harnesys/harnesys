@@ -86,7 +86,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'modes_list',
         description:
-          'List org mode presets and the local modes of one agent (agentId defaults to you): instructions, skills, and the exact tools allowlist. Read this before mode writes.',
+          'List org mode presets and the local modes of one agent (agentId defaults to you): instructions, skills, and the exact tools allowlist. active: { modeId, source } is the mode your current run gets and the layer that binds it (thread | agent-default | none; omitted when the host cannot read the thread binding). Read this before mode writes.',
       },
       {
         name: 'modes_create',

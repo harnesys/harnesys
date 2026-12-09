@@ -30,6 +30,10 @@ function listTool(local: AgentLocalModes): ToolDefinition {
   return found;
 }
 
+async function listPayload(local: AgentLocalModes): Promise<Record<string, unknown>> {
+  return (await listTool(local).execute({}, ctx)) as Record<string, unknown>;
+}
+
 describe('modes_list', () => {
   test('carries the active mode and its source from the host view', async () => {
     const tool = listTool({
@@ -47,12 +51,12 @@ describe('modes_list', () => {
   });
 
   test('carries the agent-default attribution when the thread binds nothing', async () => {
-    const tool = listTool({
+    const result = await listPayload({
       modes: [],
       modeId: 'chat',
       active: { modeId: 'chat', source: 'agent-default' },
     });
-    expect(await tool.execute({}, ctx)).toEqual({
+    expect(result).toEqual({
       agentId: 'agent-1',
       modeId: 'chat',
       modes: [],
@@ -61,14 +65,18 @@ describe('modes_list', () => {
     });
   });
 
-  test('leaves active absent when the host returns no attribution', async () => {
-    const tool = listTool({ modes: [], modeId: null });
-    expect(await tool.execute({}, ctx)).toEqual({
-      agentId: 'agent-1',
-      modeId: null,
-      modes: [],
-      presets: [],
-      active: undefined,
-    });
+  test('omits the active key when the host returns no attribution', async () => {
+    const result = await listPayload({ modes: [], modeId: null });
+    expect('active' in result).toBe(false);
+    expect(result.modeId).toBeNull();
+  });
+
+  test('describes exactly the sources the seam can emit', () => {
+    const description = listTool({ modes: [], modeId: null }).description ?? '';
+    for (const source of ['thread', 'agent-default', 'none']) {
+      expect(description).toContain(`"${source}"`);
+    }
+    expect(description).not.toContain('"run"');
+    expect(description).toContain('active is omitted');
   });
 });

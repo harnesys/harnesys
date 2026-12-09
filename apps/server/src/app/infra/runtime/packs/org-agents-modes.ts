@@ -2,35 +2,76 @@ import type { CapabilityScope } from 'harnesys';
 import { resolveAgentTarget } from '../../../application/agents/agent-change-input.ts';
 import { runModeOf } from '../../../application/threads/thread.helpers.ts';
 import type { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import type { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 import type { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { modesFromConfig } from '../agent-definition.mapper.ts';
-import { resolveModeSource } from '../mode-source.ts';
+import { type ModeExistence, resolveActiveModeSource } from '../mode-source.ts';
+
+export interface OrgAgentModesDeps {
+  agents: AgentRegistryPort;
+  threads?: ThreadRepositoryPort;
+  presets?: ModePresetRegistryPort;
+}
+
+/** What the thread layer is known to bind; `known: false` means it cannot be read at all. */
+type ThreadModeLayer = { known: false } | { known: true; modeId: string | null };
 
 export async function listAgentLocalModes(
-  agents: AgentRegistryPort,
-  threads: ThreadRepositoryPort | undefined,
+  deps: OrgAgentModesDeps,
   scope: CapabilityScope,
   agentId: string,
 ) {
-  const agent = await resolveAgentTarget(agents, scope.orgId, agentId);
+  const agent = await resolveAgentTarget(deps.agents, scope.orgId, agentId);
+  const modes = modesFromConfig(agent.config);
+  const thread = await threadModeOf(deps.threads, scope);
+  if (!thread.known) {
+    return { modes, modeId: agent.defaultModeId };
+  }
+  const exists = await modeExistenceOf(
+    deps.presets,
+    scope.orgId,
+    new Set(modes.map((mode) => mode.id)),
+    [thread.modeId, agent.defaultModeId],
+  );
+  const active = resolveActiveModeSource(
+    { threadMode: thread.modeId, agentDefaultModeId: agent.defaultModeId },
+    exists,
+  );
   return {
-    modes: modesFromConfig(agent.config),
+    modes,
     modeId: agent.defaultModeId,
-    // The 'run' layer exists only in the runtime composition (options.mode); this seam resolves thread and agent layers.
-    active: resolveModeSource({
-      threadMode: await threadRunModeOf(threads, scope),
-      agentDefaultModeId: agent.defaultModeId,
-    }),
+    ...(active === undefined ? {} : { active }),
   };
 }
 
-async function threadRunModeOf(
+async function threadModeOf(
   threads: ThreadRepositoryPort | undefined,
   scope: CapabilityScope,
-): Promise<string | null> {
+): Promise<ThreadModeLayer> {
   if (threads === undefined) {
-    return null;
+    return { known: false };
   }
   const thread = await threads.findById(scope.orgId, scope.threadId);
-  return thread === undefined ? null : (runModeOf(thread) ?? null);
+  if (thread === undefined) {
+    return { known: false };
+  }
+  return { known: true, modeId: runModeOf(thread) ?? null };
+}
+
+async function modeExistenceOf(
+  presets: ModePresetRegistryPort | undefined,
+  orgId: string,
+  localIds: ReadonlySet<string>,
+  candidates: Array<string | null>,
+): Promise<ModeExistence> {
+  const checked = new Map<string, boolean>();
+  if (presets !== undefined) {
+    for (const candidate of candidates) {
+      if (candidate === null || localIds.has(candidate) || checked.has(candidate)) {
+        continue;
+      }
+      checked.set(candidate, (await presets.findById(orgId, candidate)) !== undefined);
+    }
+  }
+  return (modeId) => (localIds.has(modeId) ? true : checked.get(modeId));
 }

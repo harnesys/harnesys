@@ -703,6 +703,7 @@ export type {
   AgentChangeSetCatalogResult,
   AgentChangeSetEffectiveFrom,
   AgentsCatalogPort,
+  ModeSource,
   PackDisabledToolInfo,
   PackInventoryGroup,
   PackToolInfo,
