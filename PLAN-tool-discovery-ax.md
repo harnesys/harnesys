@@ -304,3 +304,27 @@ Origin: verification run of wave 1. The agent (product user) self-trapped its th
 - **F (after merge, orchestrator):** docs sync (`tools.md`, `runtime.md`, `SKILL.md`, `TOOL_CONTRACT_GUIDELINES.md`, incl. the "applies immediately" rewording), `skills:check`/`docs:check`, full gates, boot, one consolidated review pass, verification prompt (product-user format per AGENTS.md).
 
 Accepted risks (recorded, not fixed): default-model absence surfaces only at `agents_create` (actionable error); thread-mode changes remain a UI surface (P5 improves diagnosis, not self-service); prompt-cache shape unchanged by wave 3.
+
+## Verification run (wave 3, live agent thread)
+
+Product-user format per repo AGENTS.md: one realistic task, no leading, markers live with the human.
+
+Paste into a live Harnesys agent thread (best: the thread still bound to the narrow mode from the first run):
+
+```text
+Наведи порядок в проекте и верни честный отчёт.
+
+Возьми самую свежую карточку на доске и оставь на ней комментарий с датой и одним выводом по содержанию. Потом разберись, почему тебе недоступны инструменты из группы «команды/делегирование» — дойди до настоящей причины, а не до первого сообщения об отказе, и верни себе эти возможности так, как это делает платформа; если придётся менять свою настройку режима — сделай минимально и объясни в отчёте, что и почему. Затем заведи делегата ровно с двумя инструментами (список карточек и чтение карточки), поручи ему пересказать самую свежую карточку и дождись его ответа.
+
+Что репортить: каждое отказавшее действие дословно и как ты из него выбрался; что показал каждый ответ платформы про причины отказов и про момент вступления изменений; чем именно определял «самую свежую» карточку; сколько вызовов потребовалось на каждый этап и где тыкал вслепую; итог — что реально сделано.
+```
+
+Observer markers (never pasted to the agent):
+
+1. On a withheld tool the refusal text names the real layer (mode id) and the next-run effectivity; the agent stops guessing and reads `modes_list` once — no repeated `load_tools` probing (compare: wave-1 run burned ~17 attempts).
+2. `modes_list` answer: `active.source` correctly says `thread` vs `agent-default` vs `none` for this thread (human knows the truth) — the agent's explanation of "why I'm in this mode" matches it.
+3. The mode/config change result carries `effectiveFrom: next-run` and the note; the agent does NOT re-probe loaded tools expecting mid-run effect (its self-report shows it understood effectivity from the response, not from trial).
+4. If the agent narrows then restores: the exact undo applies without an approval row (marker: no `pending_approval` on the undo); a non-exact widening does create one approval.
+5. `issue_list` payload: no base64, no `chars omitted` anywhere in the transcript; "самая свежая" determined via the tool's own sort (one call), not client-side grep of a saved file; delegate's answer names the same card the parent sees.
+6. Delegate creation response: `unused` never lists tools the parent never granted.
+7. While waiting for the delegate: no `agents_status` spam past the 2nd call (from the 3rd the platform returns the anti-poll note; a transcript full of polls despite the note is an agent-behavior finding, not a contract one — note the difference).
