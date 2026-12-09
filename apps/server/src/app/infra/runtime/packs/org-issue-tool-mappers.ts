@@ -1,14 +1,19 @@
 import type { IssuePublic, RuleTrace } from '@harnesys/contracts';
-import type { IssueFireSuppression, IssueRecord, IssueTransitionResult } from 'harnesys';
+import {
+  type IssueFireSuppression,
+  type IssueToolRow,
+  type IssueTransitionResult,
+  toIssueToolRow,
+} from 'harnesys';
 
-export function toToolIssue(issue: IssuePublic): IssueRecord {
-  return {
+export function toToolIssue(issue: IssuePublic): IssueToolRow {
+  return toIssueToolRow({
     ...issue,
     assigneeAgentId:
       issue.assignee?.kind === 'agent' && issue.dispatch.kind === 'agent'
         ? issue.dispatch.agentId
         : null,
-  };
+  });
 }
 
 export function toToolTransition(
@@ -17,11 +22,5 @@ export function toToolTransition(
     ruleTrace?: RuleTrace;
   },
 ): IssueTransitionResult {
-  return {
-    ...result,
-    assigneeAgentId:
-      result.assignee?.kind === 'agent' && result.dispatch.kind === 'agent'
-        ? result.dispatch.agentId
-        : null,
-  };
+  return toToolIssue(result);
 }

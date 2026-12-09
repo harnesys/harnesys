@@ -1,9 +1,6 @@
 import type { IssueAssigneeRef, IssueRecord } from '../../ports/issue-tracker.ts';
 
-export interface IssueToolActorRef {
-  id: string;
-  kind: 'user' | 'agent';
-  displayName: string;
+export interface IssueToolActorRef extends IssueAssigneeRef {
   handle: string | null;
 }
 

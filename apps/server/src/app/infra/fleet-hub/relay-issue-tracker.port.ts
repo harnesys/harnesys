@@ -31,7 +31,9 @@ import {
   type IssueTransitionResult,
   type IssueUpdateInput,
   issueSourceSummaryOf,
+  toIssueToolRow,
 } from 'harnesys';
+import { issueMoveBody } from '../runtime/packs/org-issue-payload.ts';
 import { RelayIssueEscalation } from './relay-issue-escalation.ts';
 import { filterRelayIssueList } from './relay-issue-list.ts';
 import {
@@ -67,11 +69,16 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       ...(filter?.assigneeAgentId ? { assigneeAgentId: filter.assigneeAgentId } : {}),
       ...(filter?.includeArchived ? { includeArchived: true } : {}),
     })) as { items: IssueRecord[] };
-    return filterRelayIssueList(res.items, filter);
+    return filterRelayIssueList(res.items.map(toIssueToolRow), filter);
   }
 
-  get(_scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
-    return this.post({ kind: 'issue.get', issueId }) as Promise<IssueDetail>;
+  async get(_scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
+    const res = (await this.post({ kind: 'issue.get', issueId })) as IssueDetail;
+    return {
+      ...res,
+      issue: toIssueToolRow(res.issue),
+      subtasks: res.subtasks.map(toIssueToolRow),
+    };
   }
 
   async create(_scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
@@ -98,13 +105,13 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       },
     })) as { issue: IssueRecord; fireSuppressed?: IssueFireSuppression };
     return {
-      ...res.issue,
+      ...toIssueToolRow(res.issue),
       ...(res.fireSuppressed !== undefined ? { fireSuppressed: res.fireSuppressed } : {}),
     };
   }
 
   update(_scope: CapabilityScope, issueId: string, patch: IssueUpdateInput): Promise<IssueRecord> {
-    return this.post({
+    return this.postRow({
       kind: 'issue.update',
       issueId,
       body: {
@@ -123,11 +130,11 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
           ? { worktreeOnStatus: patch.worktreeOnStatus }
           : {}),
       },
-    }) as Promise<IssueRecord>;
+    });
   }
 
   archive(_scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
-    return this.post({ kind: 'issue.archive', issueId, archived }) as Promise<IssueRecord>;
+    return this.postRow({ kind: 'issue.archive', issueId, archived });
   }
 
   async move(
@@ -138,16 +145,12 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     const moved = (await this.post({
       kind: 'issue.status',
       issueId,
-      body: {
-        statusKey: input.to,
-        ...(input.assigneeActorId !== undefined ? { assigneeActorId: input.assigneeActorId } : {}),
-        ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
-      },
+      body: issueMoveBody(input),
     })) as IssueTransitionResult;
     if (input.comment) {
       await this.comment(scope, issueId, input.comment);
     }
-    return moved;
+    return toIssueToolRow(moved);
   }
 
   previewMove(
@@ -158,11 +161,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     return this.post({
       kind: 'issue.previewMove',
       issueId,
-      body: {
-        statusKey: input.to,
-        ...(input.assigneeActorId !== undefined ? { assigneeActorId: input.assigneeActorId } : {}),
-        ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
-      },
+      body: issueMoveBody(input),
     }) as Promise<BoardRulePreview>;
   }
 
@@ -180,7 +179,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
         ...(input.stopActiveRun === true ? { stopActiveRun: true } : {}),
       },
     })) as { issue: IssueTransitionResult };
-    return res.issue;
+    return toIssueToolRow(res.issue);
   }
 
   previewEscalation(
@@ -204,11 +203,11 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
   }
 
   redispatch(_scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
-    return this.post({
+    return this.postRow({
       kind: 'issue.redispatch',
       issueId,
       ...(agentId ? { agentId } : {}),
-    }) as Promise<IssueRecord>;
+    });
   }
 
   async comment(
@@ -343,5 +342,9 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
 
   private post(operation: WorkerOrgOperation): Promise<unknown> {
     return postWorkerOrgOperation(this.deps, operation);
+  }
+
+  private async postRow(operation: WorkerOrgOperation): Promise<IssueRecord> {
+    return toIssueToolRow((await this.post(operation)) as IssueRecord);
   }
 }

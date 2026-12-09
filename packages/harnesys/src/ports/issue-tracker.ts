@@ -1,5 +1,4 @@
 import type {
-  ActorRef,
   AssignmentTarget,
   BoardRuleInput,
   BoardRulePreview,
@@ -23,7 +22,6 @@ import type {
 import type { CapabilityScope } from '../domain/pack.ts';
 
 export type {
-  ActorRef,
   AssignmentTarget,
   BoardRuleInput,
   BoardRulePreview,
@@ -65,8 +63,8 @@ export interface IssueRecord {
   assigneeActorId: string | null;
   assigneeKind: AssigneeKind;
   assignee: IssueAssigneeRef | null;
-  assignedBy?: ActorRef | null;
-  createdBy?: ActorRef | null;
+  assignedBy?: IssueAssigneeRef | null;
+  createdBy?: IssueAssigneeRef | null;
   dispatch: IssueDispatchState;
   labels: string[];
   parentIssueId: string | null;

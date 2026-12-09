@@ -572,6 +572,11 @@ export { directoryCapability } from './src/packs/directory/index.ts';
 export { imageCapability } from './src/packs/image/index.ts';
 export type { IssuesCapabilityPorts } from './src/packs/issues/index.ts';
 export { issuesCapability } from './src/packs/issues/index.ts';
+export {
+  type IssueToolActorRef,
+  type IssueToolRow,
+  toIssueToolRow,
+} from './src/packs/issues/issue-tool-rows.ts';
 export { issueSourceSummaryOf } from './src/packs/issues/source-summary.ts';
 export {
   type CreateManagerToolsParams,
