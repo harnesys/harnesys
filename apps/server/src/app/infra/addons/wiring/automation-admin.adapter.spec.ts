@@ -201,7 +201,13 @@ function buildHarness() {
     notificationTargetHarness().resolver,
     fakeCreateThread(),
     runtime,
-    new TriggerInstanceLifecycleService(repo, runtime, scriptRuns, automationEvents),
+    new TriggerInstanceLifecycleService(
+      repo,
+      runtime,
+      scriptRuns,
+      buildTriggerScripts(repo).jobs,
+      automationEvents,
+    ),
   );
   const automations = new AutomationAdminAdapter(
     orgAddons,

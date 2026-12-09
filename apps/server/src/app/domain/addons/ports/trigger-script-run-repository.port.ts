@@ -1,4 +1,9 @@
-import type { HookRunStatus, TriggerGateVerdict, TriggerScriptStage } from '@harnesys/contracts';
+import type {
+  HookRunStatus,
+  TriggerGateVerdict,
+  TriggerScriptRunStatus,
+  TriggerScriptStage,
+} from '@harnesys/contracts';
 
 export interface TriggerScriptRunRow {
   id: string;
@@ -7,7 +12,7 @@ export interface TriggerScriptRunRow {
   addonId: string;
   stage: TriggerScriptStage;
   runId: string | null;
-  status: HookRunStatus;
+  status: TriggerScriptRunStatus;
   exitCode: number | null;
   durationMs: number;
   cwd: string;
@@ -35,6 +40,36 @@ export interface TriggerScriptRunInput {
   createdAt: string;
 }
 
+export interface TriggerScriptRunStart {
+  id: string;
+  orgId: string;
+  instanceId: string;
+  addonId: string;
+  stage: TriggerScriptStage;
+  runId: string | null;
+  cwd: string;
+  createdAt: string;
+}
+
+export interface TriggerScriptRunLogUpdate {
+  orgId: string;
+  id: string;
+  stdout: string;
+  stderr: string;
+}
+
+export interface TriggerScriptRunFinish {
+  orgId: string;
+  id: string;
+  status: HookRunStatus;
+  exitCode: number | null;
+  durationMs: number;
+  gateVerdict: TriggerGateVerdict | null;
+  summary: string | null;
+  stdout: string;
+  stderr: string;
+}
+
 export interface TriggerScriptPendingPost {
   orgId: string;
   instanceId: string;
@@ -48,6 +83,18 @@ export interface TriggerScriptPendingPost {
 
 export abstract class TriggerScriptRunRepositoryPort {
   abstract record(input: TriggerScriptRunInput): Promise<void>;
+
+  abstract start(input: TriggerScriptRunStart): Promise<void>;
+
+  abstract updateLog(input: TriggerScriptRunLogUpdate): Promise<void>;
+
+  abstract finish(input: TriggerScriptRunFinish): Promise<boolean>;
+
+  abstract interruptRunning(
+    orgId: string,
+    finishedAt: string,
+    startedBefore: string,
+  ): Promise<void>;
 
   abstract list(orgId: string, instanceId: string, limit: number): Promise<TriggerScriptRunRow[]>;
 

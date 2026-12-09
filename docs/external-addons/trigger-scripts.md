@@ -15,7 +15,7 @@ type TriggerScript = {
   command: string;
   args?: string[];        // argv form, command is the executable
   shell: 'bash' | 'zsh' | 'sh' | 'powershell'; // default bash
-  timeoutS: number;       // 1..600, default 30
+  timeoutS: number;       // 1..600 for a gate/post, 1..3600 for a scripts-only job; default 30
   env?: Record<string, string>; // keys matching ^[A-Z_][A-Z0-9_]*$
 };
 
@@ -42,16 +42,31 @@ server rejects a save without it.
 
 ## Pre script
 
-Runs inside `FireTriggerUseCase.execute`
+In `agent: always` mode the pre script is a gate: it runs inside
+`FireTriggerUseCase.execute`
 (`apps/server/src/app/application/addons/triggers/fire-trigger.use-case.ts`) after the
 trigger workspace is applied to the thread and before dispatch. Order:
 
 ```
-disabled -> dedup -> no_target -> apply workspace -> pre script -> limits -> dispatch
+disabled -> dedup -> limits -> once -> notify/no_target -> apply workspace -> pre script -> dispatch
 ```
 
-A gate is checked before the fire limits on purpose: a per-minute condition trigger must
-not burn the add-on's `perDay` while its condition is false.
+The limits run before the gate, so a fire suppressed by the script still counts against
+them. Its budget is 1..600 seconds,
+because it holds the fire path.
+
+In `conditional` and `never` modes the pre script is the job, not a filter: it runs as a
+detached process, the fire returns immediately with `outcome: "script-running"`, and the
+run row is inserted as `running` before the process starts. The job budget is
+1..3600 seconds (`timeoutS`). `automation_script_runs` (and the REST endpoint below) shows
+the live output tails; the same row settles to the final status, exit code and output when
+the process exits. When the job settles, the fire journal row is rewritten from
+`script-running` to `fired` (the script escalated to an agent run), `script-only` (it
+settled without one) or `failed` (the job or its follow-up crashed). A server restart cannot
+resume a job: the next boot marks its stale `running` row as `failed` with
+`summary: script job interrupted by a server restart`, and the post script and escalation do
+not run for that interrupted job. A hard crash can leave the detached process group alive;
+the host does not try to kill it on boot because a stored pid is not a safe identity.
 
 | result | effect |
 | --- | --- |
@@ -94,25 +109,29 @@ returns, so the post script never re-resolves a workspace that may have been reb
 `scripts.agent` decides whether a fire starts an agent run at all. Absent means `always`
 (the classic flow: pre script, then an agent run, post script on run termination).
 
-- `never`: the pre script is the whole job. No agent run is dispatched and the fire returns
-  `outcome: "script-only"`; the post script runs against the job result
-  (`ok` -> `completed`, exit 2 -> `cancelled`, failure/timeout -> `failed`).
-- `conditional`: an agent run starts only when `escalate` matches — `onFailure` (default true)
-  on a failed, timed-out or unspawnable script, or `gate` (the same `TriggerGate` shape) passing
-  against the script result; a passed gate escalates even on a non-zero exit, which lets a
-  dedicated exit code mean "wake the agent". stdout/JSON gates keep requiring exit 0. Without
-  escalation the fire behaves like `never`. The escalated run receives the trigger instructions
-  plus a diagnostic note inside the `<event kind="trigger">` block: `<note kind="output">` for
-  a passed gate, `<note kind="failure">` for a failed script.
+- `never`: the pre script is the whole job. No agent run is dispatched; the fire returns
+  `outcome: "script-running"` while the job runs and the post script runs against the job
+  result (`ok` -> `completed`, exit 2 -> `cancelled`, failure/timeout -> `failed`).
+- `conditional`: the pre script is the job too, and an agent run starts only when `escalate`
+  matches — `onFailure` (default true) on a failed, timed-out or unspawnable script, or `gate`
+  (the same `TriggerGate` shape) passing against the script result; a passed gate escalates
+  even on a non-zero exit, which lets a dedicated exit code mean "wake the agent". stdout/JSON
+  gates keep requiring exit 0. Without escalation the post script runs against the job result,
+  exactly like `never`. The escalated run receives the trigger instructions plus a diagnostic
+  note inside the `<event kind="trigger">` block: `<note kind="output">` for a passed gate,
+  `<note kind="failure">` for a failed script.
 - A non-`always` mode requires a `pre` script; `escalate` must have at least one live rule.
-- In both modes `pre.gate` and `pre.onError` do not apply: the script is the job, not a filter.
-  The pre audit row records `gateVerdict: "not-applied"`; `escalate.gate` only decides escalation.
+- In both modes `pre.gate`, `pre.onError` and `pre.onWorkspaceMissing` do not apply: the
+  script is the job, not a filter. The pre audit row records `gateVerdict: "not-applied"`;
+  `escalate.gate` only decides escalation.
 - `escalate` is valid only with `agent: conditional`; conditional requires it.
 
-Compatibility: `script-only` is a new value of the `ctx.triggers.fire` result. Add-ons built
-against `@harnesys/sdk` 1.3.1 and earlier reject it in the response schema, so an external
-add-on must be rebuilt against an SDK containing this outcome before its trigger instances
-are switched to a non-`always` agent mode.
+Compatibility: `script-only` and `script-running` are values of the `ctx.triggers.fire`
+result. Add-ons built against an SDK that predates `script-running` reject it in the response
+schema, so an external add-on must be rebuilt against the current SDK before its trigger
+instances are switched to a non-`always` agent mode. `script-only` now means the job settled
+without an agent; `script-running` means the detached job was accepted and its result lives in
+the script run rows.
 
 ## Working directory
 
@@ -159,14 +178,17 @@ stdout/stderr capture, the timeout and the process-group kill. `runCommand` in
 
 ## Audit
 
-- `addon_trigger_script_runs`: stage, status (`HookRunStatus`), exit code, duration, cwd,
-  gate verdict, summary, last 2000 chars of stdout/stderr.
+- `addon_trigger_script_runs`: stage, status (`running` for a detached job, then
+  `HookRunStatus`), exit code, duration, cwd, gate verdict, summary, last 2000 chars of
+  stdout/stderr (flushed while a job runs).
+- A job keeps at most the last 512K characters of stdout/stderr in memory for gate
+  evaluation; output beyond that is streamed past the collector and not retained.
 - Read: `GET /orgs/:orgId/addons/:addonId/triggers/:tid/script-runs`.
 - Test: `POST /orgs/:orgId/addons/:addonId/triggers/:tid/scripts/test` runs the given
   script in the trigger's current workspace and returns status, exit code, duration and the
-  gate verdict. It is available for saved triggers only. With a missing workspace it returns
-  the `onWorkspaceMissing` verdict of the stored pre script (`skipped` or `failed`) instead of
-  an error.
+  gate verdict. It is synchronous, so `timeoutS` is capped at 600 seconds. It is available
+  for saved triggers only. With a missing workspace it returns the `onWorkspaceMissing`
+  verdict of the stored pre script (`skipped` or `failed`) instead of an error.
 
 ## Safety
 

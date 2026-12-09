@@ -62,6 +62,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     new FakeMetrics(),
     new FakeTriggerWorkspace(),
     scripts.useCase,
+    scripts.jobs,
     new FakeLocalExecutor(),
     new FakeNotificationDispatch(),
     notificationTargetHarness().resolver,

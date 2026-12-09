@@ -183,8 +183,20 @@ export const AppCredentialsSchema = z.object({
   credentials: z.record(z.string(), z.string()),
 });
 
+const TriggerFireOutcomeCodeSchema = z.enum([
+  'fired',
+  'suppressed',
+  'busy',
+  'failed',
+  'script-only',
+  'script-running',
+  'queued',
+  'notified',
+]);
+export type FireOutcome = z.infer<typeof TriggerFireOutcomeCodeSchema>;
+
 export const TriggerFireOutcomeSchema = z.object({
-  outcome: z.enum(['fired', 'suppressed', 'busy', 'failed', 'script-only', 'queued', 'notified']),
+  outcome: TriggerFireOutcomeCodeSchema,
   runId: z.string().nullable().optional(),
 });
 

@@ -1,8 +1,11 @@
 import type { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type {
   TriggerScriptPendingPost,
+  TriggerScriptRunFinish,
   TriggerScriptRunInput,
+  TriggerScriptRunLogUpdate,
   TriggerScriptRunRow,
+  TriggerScriptRunStart,
 } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { TriggerScriptRunRepositoryPort } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { type ResolveRunCwdInput, RunCwdResolverPort } from '../../domain/thread/run-cwd.port.ts';
@@ -12,6 +15,8 @@ import {
   type RunPreScriptInput,
   RunTriggerScriptsUseCase,
 } from './triggers/run-trigger-scripts.use-case.ts';
+import { TriggerScriptJobService } from './triggers/trigger-script-job.service.ts';
+import { TriggerScriptJobExecutor } from './triggers/trigger-script-job-executor.ts';
 import type {
   TriggerScriptProcessInput,
   TriggerScriptProcessResult,
@@ -47,11 +52,57 @@ export class FakeRunCwd extends RunCwdResolverPort {
 
 export class FakeScriptRuns extends TriggerScriptRunRepositoryPort {
   recorded: TriggerScriptRunInput[] = [];
+  running = new Map<string, TriggerScriptRunStart & { stdout: string; stderr: string }>();
   pending = new Map<string, TriggerScriptPendingPost>();
   deferred = new Map<string, string>();
 
   async record(input: TriggerScriptRunInput): Promise<void> {
     this.recorded.push(input);
+  }
+
+  async start(input: TriggerScriptRunStart): Promise<void> {
+    this.running.set(input.id, { ...input, stdout: '', stderr: '' });
+  }
+
+  async updateLog(input: TriggerScriptRunLogUpdate): Promise<void> {
+    const row = this.running.get(input.id);
+    if (row !== undefined) {
+      row.stdout = input.stdout;
+      row.stderr = input.stderr;
+    }
+  }
+
+  async finish(input: TriggerScriptRunFinish): Promise<boolean> {
+    const started = this.running.get(input.id);
+    if (started === undefined) {
+      return false;
+    }
+    this.running.delete(input.id);
+    this.recorded.push({
+      orgId: started.orgId,
+      instanceId: started.instanceId,
+      addonId: started.addonId,
+      stage: started.stage,
+      runId: started.runId,
+      status: input.status,
+      exitCode: input.exitCode,
+      durationMs: input.durationMs,
+      cwd: started.cwd,
+      gateVerdict: input.gateVerdict,
+      summary: input.summary,
+      stdout: input.stdout,
+      stderr: input.stderr,
+      createdAt: started.createdAt,
+    });
+    return true;
+  }
+
+  async interruptRunning(
+    _orgId: string,
+    _finishedAt: string,
+    _startedBefore: string,
+  ): Promise<void> {
+    this.running.clear();
   }
 
   async list(_orgId: string, _instanceId: string, _limit: number): Promise<TriggerScriptRunRow[]> {
@@ -91,6 +142,7 @@ export class FakeScriptRuns extends TriggerScriptRunRepositoryPort {
 
 export interface TriggerScriptsHarness {
   useCase: RunTriggerScriptsUseCase;
+  jobs: TriggerScriptJobService;
   process: FakeScriptProcess;
   cwd: FakeRunCwd;
   runs: FakeScriptRuns;
@@ -102,8 +154,11 @@ export function buildTriggerScripts(
   const process = new FakeScriptProcess();
   const cwd = new FakeRunCwd();
   const runs = new FakeScriptRuns();
+  const useCase = new RunTriggerScriptsUseCase(process, cwd, runs, triggers, new NullLogger());
+  const executor = new TriggerScriptJobExecutor(process, runs, new NullLogger());
   return {
-    useCase: new RunTriggerScriptsUseCase(process, cwd, runs, triggers, new NullLogger()),
+    useCase,
+    jobs: new TriggerScriptJobService(executor, cwd, triggers, useCase, new NullLogger()),
     process,
     cwd,
     runs,

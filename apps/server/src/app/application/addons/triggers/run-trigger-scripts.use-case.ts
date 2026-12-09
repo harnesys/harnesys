@@ -16,7 +16,6 @@ import {
   tailOf,
 } from './trigger-script-harness.ts';
 import {
-  decideAgentless,
   decidePreScript,
   evaluateGate,
   postScriptApplies,
@@ -28,13 +27,11 @@ import {
   type TriggerScriptProcessResult,
 } from './trigger-script-process.port.ts';
 import {
-  type JobScriptRunOutcome,
   type PostIdentity,
   type PreScriptRunOutcome,
   type RegisterDeferredPostInput,
   type RegisterPostScriptInput,
   type RunBase,
-  type RunJobScriptInput,
   type RunPostNowInput,
   type RunPostScriptInput,
   type RunPreScriptInput,
@@ -42,10 +39,8 @@ import {
 
 export type { TriggerRunStatus } from './trigger-script-harness.ts';
 export type {
-  JobScriptRunOutcome,
   PreScriptRunOutcome,
   RegisterPostScriptInput,
-  RunJobScriptInput,
   RunPostNowInput,
   RunPostScriptInput,
   RunPreScriptInput,
@@ -116,50 +111,6 @@ export class RunTriggerScriptsUseCase {
     }
     await this.recordRun(base, result, gateVerdict, decision.status, decision.reason);
     return { proceed: false, cwd, reason: decision.reason };
-  }
-
-  async runJob(input: RunJobScriptInput): Promise<JobScriptRunOutcome> {
-    const cwd = await this.cwdResolver.resolve({ orgId: input.orgId, threadId: input.threadId });
-    const base: RunBase = {
-      orgId: input.orgId,
-      instanceId: input.instanceId,
-      addonId: input.addonId,
-      stage: 'pre',
-      runId: null,
-      cwd: cwd ?? '',
-    };
-    if (cwd === null) {
-      await this.recordUnavailable(base, 'failed', 'job script skipped: workspace unavailable');
-      return {
-        decision: decideAgentless({
-          mode: input.mode,
-          ...(input.escalate === undefined ? {} : { escalate: input.escalate }),
-          result: {
-            exitCode: null,
-            stdout: '',
-            stderr: '',
-            timedOut: false,
-            aborted: false,
-            spawnError: 'workspace unavailable',
-          },
-        }),
-        cwd: null,
-      };
-    }
-    const result = await this.process.run({
-      script: input.pre.script,
-      cwd,
-      stdin: stdinDoc('pre', input, cwd),
-      env: harnessEnv('pre', input, cwd),
-    });
-    const gateVerdict: TriggerGateVerdict = 'not-applied';
-    const decision = decideAgentless({
-      mode: input.mode,
-      ...(input.escalate === undefined ? {} : { escalate: input.escalate }),
-      result,
-    });
-    await this.recordRun(base, result, gateVerdict, scriptStatusOf(result));
-    return { decision, cwd };
   }
 
   async registerPost(input: RegisterPostScriptInput): Promise<void> {

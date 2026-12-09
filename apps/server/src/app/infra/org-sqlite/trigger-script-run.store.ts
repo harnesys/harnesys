@@ -1,13 +1,16 @@
 import {
-  HookRunStatusSchema,
   TriggerGateVerdictSchema,
+  TriggerScriptRunStatusSchema,
   TriggerScriptStageSchema,
 } from '@harnesys/contracts';
-import type { Selectable } from 'kysely';
+import { type Selectable } from 'kysely';
 import type {
   TriggerScriptPendingPost,
+  TriggerScriptRunFinish,
   TriggerScriptRunInput,
+  TriggerScriptRunLogUpdate,
   TriggerScriptRunRow,
+  TriggerScriptRunStart,
 } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import type {
   AddonTriggerPendingPostsTable,
@@ -43,6 +46,84 @@ export class TriggerScriptRunStore {
         created_at: input.createdAt,
       })
       .execute();
+  }
+
+  async start(input: TriggerScriptRunStart): Promise<void> {
+    await this.db
+      .insertInto('addon_trigger_script_runs')
+      .values({
+        id: input.id,
+        org_id: input.orgId,
+        instance_id: triggerInstanceKey(input.orgId, input.instanceId),
+        addon_id: input.addonId,
+        stage: input.stage,
+        run_id: input.runId,
+        status: 'running',
+        exit_code: null,
+        duration_ms: 0,
+        cwd: input.cwd,
+        gate_verdict: null,
+        summary: null,
+        stdout_tail: '',
+        stderr_tail: '',
+        created_at: input.createdAt,
+      })
+      .execute();
+  }
+
+  async updateLog(input: TriggerScriptRunLogUpdate): Promise<void> {
+    await this.db
+      .updateTable('addon_trigger_script_runs')
+      .set({ stdout_tail: input.stdout, stderr_tail: input.stderr })
+      .where('org_id', '=', input.orgId)
+      .where('id', '=', input.id)
+      .where('status', '=', 'running')
+      .execute();
+  }
+
+  async finish(input: TriggerScriptRunFinish): Promise<boolean> {
+    const updated = await this.db
+      .updateTable('addon_trigger_script_runs')
+      .set({
+        status: input.status,
+        exit_code: input.exitCode,
+        duration_ms: input.durationMs,
+        gate_verdict: input.gateVerdict,
+        summary: input.summary,
+        stdout_tail: input.stdout,
+        stderr_tail: input.stderr,
+      })
+      .where('org_id', '=', input.orgId)
+      .where('id', '=', input.id)
+      .where('status', '=', 'running')
+      .returning('id')
+      .execute();
+    return updated.length > 0;
+  }
+
+  async interruptRunning(orgId: string, finishedAt: string, startedBefore: string): Promise<void> {
+    const running = await this.db
+      .selectFrom('addon_trigger_script_runs')
+      .select(['id', 'created_at'])
+      .where('org_id', '=', orgId)
+      .where('status', '=', 'running')
+      .where('created_at', '<', startedBefore)
+      .execute();
+    const finishedMs = Date.parse(finishedAt);
+    for (const row of running) {
+      const elapsed = finishedMs - Date.parse(row.created_at);
+      await this.db
+        .updateTable('addon_trigger_script_runs')
+        .set({
+          status: 'failed',
+          summary: 'script job interrupted by a server restart',
+          duration_ms: Number.isFinite(elapsed) ? Math.max(0, Math.round(elapsed)) : 0,
+        })
+        .where('org_id', '=', orgId)
+        .where('id', '=', row.id)
+        .where('status', '=', 'running')
+        .execute();
+    }
   }
 
   async list(orgId: string, instanceId: string, limit: number): Promise<TriggerScriptRunRow[]> {
@@ -152,7 +233,7 @@ function toPending(record: PendingPostRecord): TriggerScriptPendingPost {
 
 function toRow(record: ScriptRunRecord): TriggerScriptRunRow | undefined {
   const stage = TriggerScriptStageSchema.safeParse(record.stage);
-  const status = HookRunStatusSchema.safeParse(record.status);
+  const status = TriggerScriptRunStatusSchema.safeParse(record.status);
   if (!stage.success || !status.success) {
     return undefined;
   }

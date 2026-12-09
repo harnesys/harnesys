@@ -75,8 +75,11 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
 4. Verify with `automation_fires` — the per-fire journal, kept 7 days:
    `{ instanceId, runKey, outcome, reason, runId, firedAt }`. Outcomes: `fired` (an agent
    run started), `queued` (the thread was busy; the wake serializes through the thread
-   queue and is delivered later), `notified` (delivered to the channel), `script-only`,
-   `failed`, `suppressed` with the reason (`limits`, `no_target`, a pre-script verdict).
+   queue and is delivered later), `notified` (delivered to the channel), `script-only`
+   (the script job finished without an agent), `script-running` (a detached script job is
+   still running; the entry settles to `fired`/`script-only`/`failed` when it ends — read
+   `automation_script_runs` for the live status), `failed`, `suppressed` with the
+   reason (`limits`, `no_target`, a pre-script verdict).
    The subscription defaults are `limits { perDay: 200, throttleSec: 1 }`; the dedup
    identity comes from the event declaration (fallback: one fire per occurrence), so a
    burst of the same event is one fire. A thread can hold any number of subscription
@@ -184,7 +187,7 @@ has the default title renames it after the trigger title.
 
 ## Scripts
 
-`scripts` is part of the target: `{ pre?, post? }`. A pre script runs before the
+`scripts` is part of the target: `{ pre?, post? }`. A pre script runs after the
 fire limits and can suppress the run; a post script runs after the run reaches a
 terminal status. `acknowledged` is set by these tools; `scripts: {}` clears both.
 
@@ -192,11 +195,14 @@ terminal status. `acknowledged` is set by these tools; `scripts: {}` clears both
   `injectStdout`, `onWorkspaceMissing` (skip-run | fail).
 - post: `script`, `when` (always | success | failure).
 - script: `command`, optional `args`, `shell` (bash | zsh | sh | powershell),
-  `timeoutS` (1..600, default 30), `env`.
+  `timeoutS` (1..600 before an agent run and for post scripts, 1..3600 for a
+  scripts-only job; default 30), `env`.
 - `agent`: `always` (default — the pre script filters, then the agent runs), `conditional`
   (a pre script is required; the agent runs only when `escalate` matches a failure or its
-  gate passes, outcome `script-only` otherwise), `never` (a pre script is the whole job,
-  outcome `script-only`, no run and no gate applied).
+  gate passes), `never` (a pre script is the whole job, no run and no gate applied). A
+  non-`always` pre script is a detached job: the fire returns `script-running` at once,
+  `automation_script_runs` carries the running row, the final status and the output tail,
+  and the fire journal entry settles to `fired`/`script-only`/`failed` when the job ends.
 
 Pre exit codes: `0` fire, `2` block, anything else is a failure handled by
 `onError`. A gate turns the script into a condition: `on: exit-code` with `pass`,

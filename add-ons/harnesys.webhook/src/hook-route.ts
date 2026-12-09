@@ -183,7 +183,15 @@ interface FireReply {
 }
 
 function replyOf(
-  outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only' | 'queued' | 'notified',
+  outcome:
+    | 'fired'
+    | 'suppressed'
+    | 'busy'
+    | 'failed'
+    | 'script-only'
+    | 'script-running'
+    | 'queued'
+    | 'notified',
   config: HookConfig,
   runId: string | null,
 ): FireReply {
@@ -217,12 +225,12 @@ function replyOf(
       markFired: false,
     };
   }
-  if (outcome === 'script-only') {
+  if (outcome === 'script-only' || outcome === 'script-running') {
     return {
-      statusText: 'script-only',
-      outcome: 'script-only',
+      statusText: outcome,
+      outcome,
       status: 202,
-      body: { status: 'script-only' },
+      body: { status: outcome },
       error: '',
       markFired: true,
     };

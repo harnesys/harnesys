@@ -30,16 +30,21 @@ export function notifyTargetOf(instance: TriggerInstanceRow): NotifyTriggerTarge
   return parsed.success && parsed.data.kind === 'notify' ? parsed.data : null;
 }
 
-export function fireScriptsOf(value: unknown): TriggerScripts | undefined {
+export function fireScriptsOf(
+  value: unknown,
+  onRejected?: (reason: 'invalid' | 'unacknowledged') => void,
+): TriggerScripts | undefined {
   if (value === undefined) {
     return undefined;
   }
   const parsed = TriggerScriptsSchema.safeParse(value);
   if (!parsed.success) {
+    onRejected?.('invalid');
     return undefined;
   }
   const scripts = parsed.data;
   if (!scripts.acknowledged && (scripts.pre !== undefined || scripts.post !== undefined)) {
+    onRejected?.('unacknowledged');
     return undefined;
   }
   return scripts;

@@ -20,6 +20,10 @@ export class TriggerScriptProcessAdapter extends TriggerScriptProcessPort {
       stdin: input.stdin,
       timeoutS: input.script.timeoutS,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
+      ...(input.onOutput === undefined ? {} : { onOutput: input.onOutput }),
+      ...(input.captureLimitChars === undefined
+        ? {}
+        : { captureLimitChars: input.captureLimitChars }),
     });
   }
 }

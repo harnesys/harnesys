@@ -333,6 +333,7 @@ async function fireEvent(
   if (
     result.outcome !== 'fired' &&
     result.outcome !== 'script-only' &&
+    result.outcome !== 'script-running' &&
     result.outcome !== 'queued'
   ) {
     await releaseRun(ctx, runKey);

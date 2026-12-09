@@ -1,13 +1,8 @@
-import type {
-  TriggerAgentMode,
-  TriggerEscalate,
-  TriggerPost,
-  TriggerPre,
-} from '@harnesys/contracts';
+import type { TriggerPost, TriggerPre } from '@harnesys/contracts';
 import type { ThreadEventNote } from '@harnesys/studio-shared';
 import type { TriggerScriptPendingPost } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import type { TriggerRunStatus } from './trigger-script-harness.ts';
-import type { AgentlessDecision, PreScriptSkipReason } from './trigger-script-policy.ts';
+import type { PreScriptSkipReason } from './trigger-script-policy.ts';
 
 export interface TriggerScriptContext {
   orgId: string;
@@ -22,17 +17,6 @@ export interface TriggerScriptContext {
 
 export interface RunPreScriptInput extends TriggerScriptContext {
   pre: TriggerPre;
-}
-
-export interface RunJobScriptInput extends TriggerScriptContext {
-  pre: TriggerPre;
-  mode: Exclude<TriggerAgentMode, 'always'>;
-  escalate?: TriggerEscalate;
-}
-
-export interface JobScriptRunOutcome {
-  decision: AgentlessDecision;
-  cwd: string | null;
 }
 
 export interface PreScriptRunOutcome {

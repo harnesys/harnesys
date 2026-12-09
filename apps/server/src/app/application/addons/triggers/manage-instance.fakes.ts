@@ -155,7 +155,9 @@ export function build(
   const targets = notificationTargetHarness();
   const createThread = fakeCreateThread();
   const runtime = new TriggerRuntimeSync(calls, new NullLogger());
-  const scriptRuns = buildTriggerScripts(triggers).runs;
+  const scripts = buildTriggerScripts(triggers);
+  const scriptRuns = scripts.runs;
+  const scriptJobs = scripts.jobs;
   const useCase = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
@@ -171,7 +173,13 @@ export function build(
     targets.resolver,
     createThread,
     runtime,
-    new TriggerInstanceLifecycleService(triggers, runtime, scriptRuns, automationEvents),
+    new TriggerInstanceLifecycleService(
+      triggers,
+      runtime,
+      scriptRuns,
+      scriptJobs,
+      automationEvents,
+    ),
   );
   return {
     useCase,

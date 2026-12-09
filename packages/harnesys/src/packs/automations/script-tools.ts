@@ -40,7 +40,7 @@ export function createScriptTools(deps: ScriptToolsDeps): ToolDefinition[] {
     tool('automation_script_runs', {
       group: 'automations',
       description:
-        'Recent pre/post script runs of an instance: stage, status, exit code, duration, cwd, gate verdict, summary and output tails. Use it to debug why a gate suppressed a fire.',
+        'Recent pre/post script runs of an instance: stage, status (running while a detached scripts-only job is alive, then the final HookRunStatus), exit code, duration, cwd, gate verdict, summary and output tails (flushed while a job runs). Use it to debug why a gate suppressed a fire or how a detached job ended.',
       input: {
         type: 'object',
         properties: {
@@ -63,7 +63,7 @@ export function createScriptTools(deps: ScriptToolsDeps): ToolDefinition[] {
     tool('automation_script_test', {
       group: 'automations',
       description:
-        'Run a pre-script (and optional gate) in the instance workspace without firing the trigger: returns status, exit code, duration, cwd, gate verdict and output. Never creates a run or an audit row.',
+        'Run a pre-script (and optional gate) in the instance workspace without firing the trigger: returns status, exit code, duration, cwd, gate verdict and output. Synchronous, so script.timeoutS is capped at 600 seconds; use a scripts-only job to run longer. Never creates a run or an audit row.',
       input: {
         type: 'object',
         properties: {

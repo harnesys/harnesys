@@ -3,6 +3,12 @@ import { HookRunStatusSchema } from './agent-hooks.ts';
 
 export const TRIGGER_SCRIPT_ENV_KEY = /^[A-Z_][A-Z0-9_]*$/;
 
+/** A script that gates a fire synchronously holds the fire path, so its budget stays short. */
+export const TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S = 600;
+
+/** A script that is the job itself runs detached and gets the same budget as an add-on job. */
+export const TRIGGER_JOB_SCRIPT_TIMEOUT_MAX_S = 3600;
+
 export const TriggerScriptShellSchema = z.enum(['bash', 'zsh', 'sh', 'powershell']);
 export type TriggerScriptShell = z.infer<typeof TriggerScriptShellSchema>;
 
@@ -10,7 +16,7 @@ export const TriggerScriptSchema = z.object({
   command: z.string().trim().min(1).max(8000),
   args: z.array(z.string().max(4000)).max(64).optional(),
   shell: TriggerScriptShellSchema.default('bash'),
-  timeoutS: z.number().int().min(1).max(600).default(30),
+  timeoutS: z.number().int().min(1).max(TRIGGER_JOB_SCRIPT_TIMEOUT_MAX_S).default(30),
   env: z
     .record(
       z.string().regex(TRIGGER_SCRIPT_ENV_KEY, 'env keys must match ^[A-Z_][A-Z0-9_]*$'),
@@ -19,6 +25,18 @@ export const TriggerScriptSchema = z.object({
     .optional(),
 });
 export type TriggerScript = z.infer<typeof TriggerScriptSchema>;
+
+const GateScriptSchema = TriggerScriptSchema.extend({
+  timeoutS: z
+    .number()
+    .int()
+    .min(1)
+    .max(
+      TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S,
+      `timeoutS must be at most ${TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S} seconds here; only a scripts-only job (agent conditional or never) may run longer`,
+    )
+    .default(30),
+});
 
 export const TriggerGateSchema = z
   .discriminatedUnion('on', [
@@ -82,7 +100,7 @@ export const TriggerEscalateSchema = z.object({
 export type TriggerEscalate = z.infer<typeof TriggerEscalateSchema>;
 
 export const TriggerPostSchema = z.object({
-  script: TriggerScriptSchema,
+  script: GateScriptSchema,
   when: TriggerPostWhenSchema.default('always'),
 });
 export type TriggerPost = z.infer<typeof TriggerPostSchema>;
@@ -100,6 +118,17 @@ export const TriggerScriptsSchema = z
     escalate: TriggerEscalateSchema.optional(),
   })
   .superRefine((scripts, ctx) => {
+    if (
+      scripts.agent === 'always' &&
+      (scripts.pre?.script.timeoutS ?? TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S) >
+        TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['pre', 'script', 'timeoutS'],
+        message: `a pre-run gate before an agent run is limited to ${TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S} seconds; set agent to conditional or never for a longer job`,
+      });
+    }
     if (scripts.agent !== 'always' && scripts.pre === undefined) {
       ctx.addIssue({
         code: 'custom',
@@ -143,6 +172,10 @@ export function hasTriggerScripts(scripts: TriggerScripts | undefined): boolean 
 export const TriggerScriptStageSchema = z.enum(['pre', 'post']);
 export type TriggerScriptStage = z.infer<typeof TriggerScriptStageSchema>;
 
+/** A detached job records `running` until it settles; gates and post scripts only record the result. */
+export const TriggerScriptRunStatusSchema = z.union([z.literal('running'), HookRunStatusSchema]);
+export type TriggerScriptRunStatus = z.infer<typeof TriggerScriptRunStatusSchema>;
+
 export const TriggerGateVerdictSchema = z.enum(['passed', 'unmatched', 'not-applied']);
 export type TriggerGateVerdict = z.infer<typeof TriggerGateVerdictSchema>;
 
@@ -152,7 +185,7 @@ export const TriggerScriptRunViewSchema = z.object({
   addonId: z.string().min(1),
   stage: TriggerScriptStageSchema,
   runId: z.string().nullable().default(null),
-  status: HookRunStatusSchema,
+  status: TriggerScriptRunStatusSchema,
   exitCode: z.number().int().nullable().default(null),
   durationMs: z.number().int().nonnegative(),
   cwd: z.string(),
@@ -170,7 +203,7 @@ export const TriggerScriptRunListSchema = z.object({
 export type TriggerScriptRunList = z.infer<typeof TriggerScriptRunListSchema>;
 
 export const TriggerScriptTestRequestSchema = z.object({
-  script: TriggerScriptSchema,
+  script: GateScriptSchema,
   gate: TriggerGateSchema.optional(),
 });
 export type TriggerScriptTestRequest = z.infer<typeof TriggerScriptTestRequestSchema>;

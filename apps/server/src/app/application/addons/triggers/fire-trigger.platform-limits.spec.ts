@@ -50,6 +50,7 @@ describe('FireTriggerUseCase platform subscription limits', () => {
     });
     const registry = new FakeRegistry();
     const dispatch = new FakeDispatch();
+    const scripts = buildTriggerScripts(triggers);
     const useCase = new FireTriggerUseCase(
       triggers,
       registry,
@@ -57,7 +58,8 @@ describe('FireTriggerUseCase platform subscription limits', () => {
       new FireWindowTracker(),
       new FakeMetrics(),
       new FakeTriggerWorkspace(),
-      buildTriggerScripts(triggers).useCase,
+      scripts.useCase,
+      scripts.jobs,
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
       notificationTargetHarness().resolver,
@@ -111,6 +113,7 @@ describe('FireTriggerUseCase platform subscription limits', () => {
       new FakeMetrics(),
       new FakeTriggerWorkspace(),
       scripts.useCase,
+      scripts.jobs,
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
       notificationTargetHarness().resolver,
@@ -125,9 +128,10 @@ describe('FireTriggerUseCase platform subscription limits', () => {
         runKey,
         text: 'event',
       });
-    expect((await scriptFire('k1')).outcome).toBe('script-only');
+    expect((await scriptFire('k1')).outcome).toBe('script-running');
     expect((await scriptFire('k2')).outcome).toBe('suppressed');
     expect(triggers.reasons.get('k2')).toBe('limits');
+    await scripts.jobs.drain();
     expect(scripts.process.calls).toHaveLength(1);
   });
 });

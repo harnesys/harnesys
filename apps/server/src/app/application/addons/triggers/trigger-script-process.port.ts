@@ -6,6 +6,8 @@ export interface TriggerScriptProcessInput {
   stdin: string;
   env?: Record<string, string>;
   signal?: AbortSignal;
+  onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
+  captureLimitChars?: number;
 }
 
 export interface TriggerScriptProcessResult {

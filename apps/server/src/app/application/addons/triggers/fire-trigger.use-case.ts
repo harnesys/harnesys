@@ -28,6 +28,7 @@ import { fireScriptsOf, fireTargetOf, notifyTargetOf } from './fire-target.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
 import { FireWindowTracker, type TriggerLimits } from './trigger-limits.ts';
 import { TriggerOnceService } from './trigger-once.service.ts';
+import { TriggerScriptJobService } from './trigger-script-job.service.ts';
 
 export interface FireTriggerInput {
   orgId: string;
@@ -59,6 +60,7 @@ export class FireTriggerUseCase {
     private readonly metrics: MetricsPort,
     private readonly triggerWorkspace: TriggerWorkspacePort,
     private readonly scripts: RunTriggerScriptsUseCase,
+    private readonly scriptJobs: TriggerScriptJobService,
     private readonly executor: LocalExecutorPort,
     private readonly notify: NotificationDispatchPort,
     private readonly notificationTargets: NotificationTargetResolver,
@@ -120,7 +122,12 @@ export class FireTriggerUseCase {
     if (target.workspace !== undefined) {
       await this.applyWorkspace(resolved.orgId, target.threadId, target.workspace);
     }
-    const scripts = fireScriptsOf(target.scripts);
+    const scripts = fireScriptsOf(target.scripts, (reason) =>
+      this.logger.warn(
+        { orgId: resolved.orgId, instanceId: resolved.instanceId, reason },
+        'stored trigger scripts rejected; firing without them',
+      ),
+    );
     const context: FireScriptContext = {
       input: resolved,
       instance,
@@ -153,32 +160,18 @@ export class FireTriggerUseCase {
     context: FireScriptContext,
     mode: Exclude<TriggerAgentMode, 'always'>,
   ): Promise<FireTriggerResult> {
-    const { input, instance, scripts } = context;
-    if (scripts?.pre === undefined) {
+    const { input } = context;
+    const started = await this.scriptJobs.run(context, mode, {
+      dispatch: (jobContext, text, cwd) => this.dispatchAgent(jobContext, text, cwd),
+      schedulePost: (jobContext, runId, cwd) => this.schedulePost(jobContext, runId, cwd),
+    });
+    if (started.kind === 'no-scripts') {
       return await this.suppressed(input, 'no-scripts');
     }
-    const scriptContext = scriptContextOf(context);
-    const job = await this.scripts.runJob({
-      ...scriptContext,
-      pre: scripts.pre,
-      mode,
-      ...(scripts.escalate === undefined ? {} : { escalate: scripts.escalate }),
-    });
-    if (job.decision.kind === 'quiet') {
-      if (scripts.post !== undefined) {
-        await this.scripts.runPostNow({
-          context: scriptContext,
-          post: scripts.post,
-          cwd: job.cwd,
-          runStatus: job.decision.runStatus,
-        });
-      }
-      return await this.finish(input, 'script-only');
+    if (started.kind === 'settled') {
+      return await this.finish(input, started.outcome, started.runId);
     }
-    const text = fireTaskText(input, instance, context.firedAt, job.decision.note);
-    const { outcome, runId } = await this.dispatchAgent(context, text, job.cwd);
-    await this.schedulePost(context, runId, job.cwd);
-    return await this.finish(input, outcome, runId);
+    return await this.finish(input, 'script-running');
   }
 
   private async dispatchAgent(

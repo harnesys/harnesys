@@ -23,9 +23,11 @@ thread's workspace.
 
 `command` (1..8000 chars) plus optional `args` (executed as argv, no shell), or a
 shell line when `args` is omitted. `shell` is honoured as declared (bash, zsh,
-sh, powershell) and defaults to bash. `timeoutS` is 1..600, default 30; on timeout
-the whole process group is killed. `env` adds uppercase variables on top of a
-minimal allowlist (PATH, HOME, LANG, TMPDIR); host secrets are never exported.
+sh, powershell) and defaults to bash. `timeoutS` is 1..600 for a gate before an agent
+run and for post scripts, 1..3600 for a scripts-only job (`agent: conditional` or
+`never`), default 30; on timeout the whole process group is killed. `env` adds
+uppercase variables on top of a minimal allowlist (PATH, HOME, LANG, TMPDIR); host
+secrets are never exported.
 
 ## stdin
 
@@ -96,15 +98,23 @@ document and nothing else.
 | mode | behavior |
 | --- | --- |
 | `always` (default) | pre is a filter (`pre.gate`, exit 2 blocks); the agent runs |
-| `conditional` | requires a pre script and `escalate`; the agent runs only when the script fails or `escalate.gate` passes, otherwise the fire is `script-only` |
-| `never` | the pre script is the whole job, the fire is `script-only`, and `pre.gate` is not applied (`gateVerdict: "not-applied"`) |
+| `conditional` | requires a pre script and `escalate`; the script runs as a detached job, the agent starts only when the script fails or `escalate.gate` passes |
+| `never` | the pre script is the whole job, run detached; `pre.gate` is not applied (`gateVerdict: "not-applied"`) |
 
+A non-`always` pre script is a detached job: the fire returns `outcome: "script-running"`
+without waiting, the run row appears as `running` immediately, and the final
+status/output land in the same row when the process settles. The fire journal row is
+rewritten to `fired` (escalated), `script-only` (settled without an agent) or `failed`
+(the job or its follow-up crashed). The job budget is `timeoutS` 1..3600 (default 30); a
+gate before an agent run stays at 1..600.
 `conditional` needs `escalate` with at least one live rule; `escalate` is rejected
 with any other mode. `escalate.onFailure` (default true) wakes the agent on a
 failed, timed-out or unspawnable script; `escalate.gate` uses the same gate shape
 as `pre.gate` and also escalates when it passes. In both non-`always` modes the
-pre audit row records `gateVerdict: "not-applied"`: `pre.gate` is not applied and
-`escalate.gate` decides escalation only.
+pre audit row records `gateVerdict: "not-applied"`: `pre.gate`, `pre.onError` and
+`pre.onWorkspaceMissing` do not apply, and `escalate.gate` decides escalation only. If the
+server restarts mid-job, the next boot settles the stale `running` row as `failed`; the
+post script and escalation do not run for that interrupted job.
 
 ## Post
 
@@ -123,10 +133,12 @@ the cheapest way to prove the command, cwd, shell and gate behave.
 
 ## Audit statuses
 
-`automation_script_runs` returns `status` (ok, blocked, failed, timeout, skipped,
-denied), `exitCode`, `gateVerdict` (passed, unmatched, not-applied), `summary`,
-and output tails. A pre row with `status: failed` and a `runId` means the run went
-ahead under `run-with-note` or `ignore`; `status: ok` always means exit 0.
+`automation_script_runs` returns `status` (running, ok, blocked, failed, timeout,
+skipped, denied), `exitCode`, `gateVerdict` (passed, unmatched, not-applied),
+`summary`, and output tails. A detached job shows `running` with a live output tail
+until it settles. A pre row with `status: failed` and a `runId` means the run went
+ahead under `run-with-note` or `ignore`; `status: ok` always means exit 0. A job retains
+at most the last 512K characters of output for gate evaluation.
 
 ## Troubleshooting
 

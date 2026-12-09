@@ -15,9 +15,9 @@ export const TARGET_AGENT_RULE =
 export const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',
   description:
-    'Pre/post scripts with an optional gate (pre, post, agent?: always|conditional|never, escalate). script = { command, args?, shell?: bash|zsh|sh|powershell, timeoutS?: 1..600 (default 30), env? }. Gate (pre.gate, escalate.gate) is one arm: ' +
+    'Pre/post scripts with an optional gate (pre, post, agent?: always|conditional|never, escalate). script = { command, args?, shell?: bash|zsh|sh|powershell, timeoutS?: 1..600 before an agent run and for post (default 30), 1..3600 for a scripts-only job, env? }. Gate (pre.gate, escalate.gate) is one arm: ' +
     GATE_ARMS_SHAPE +
-    '. pre runs before the fire limits and can suppress the run (exit 2, unmatched gate, or failed command under skip-run). post runs after a terminal run status. agent=never: pre is the whole job, no agent run (post still runs on the script result); agent=conditional: agent run only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). acknowledged is set to true automatically.',
+    '. pre runs before the fire limits and can suppress the run (exit 2, unmatched gate, or failed command under skip-run). post runs after a terminal run status. agent=never: pre is the whole job, no agent run (post still runs on the script result); agent=conditional: agent run only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). A non-always pre script runs detached: the fire returns outcome script-running at once and automation_script_runs shows the running row plus the final status/output. acknowledged is set to true automatically.',
   properties: {
     acknowledged: { type: 'boolean' },
     pre: {

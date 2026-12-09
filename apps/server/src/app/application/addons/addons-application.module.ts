@@ -43,6 +43,9 @@ import { FireWindowTracker } from './triggers/trigger-limits.ts';
 import { TriggerOnceService } from './triggers/trigger-once.service.ts';
 import { TriggerPostScriptsService } from './triggers/trigger-post-scripts.service.ts';
 import { TriggerRuntimeSync } from './triggers/trigger-runtime-sync.ts';
+import { TriggerScriptJobService } from './triggers/trigger-script-job.service.ts';
+import { TriggerScriptJobExecutor } from './triggers/trigger-script-job-executor.ts';
+import { TriggerScriptJobRecoveryService } from './triggers/trigger-script-job-recovery.service.ts';
 
 const useCases = [
   PlanInstallUseCase,
@@ -85,6 +88,9 @@ const services = [
   TriggerRuntimeSync,
   TriggerInstanceLifecycleService,
   TriggerOnceService,
+  TriggerScriptJobRecoveryService,
+  TriggerScriptJobExecutor,
+  TriggerScriptJobService,
 ];
 
 @Module({

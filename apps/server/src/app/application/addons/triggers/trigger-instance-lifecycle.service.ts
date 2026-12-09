@@ -7,6 +7,7 @@ import { AutomationEventsPort } from '../../../domain/automations/automation-eve
 import { emitInstanceChanged } from './trigger-instance-events.ts';
 import { assertLiveTriggerInstance } from './trigger-instance-guards.ts';
 import { TriggerRuntimeSync } from './trigger-runtime-sync.ts';
+import { TriggerScriptJobService } from './trigger-script-job.service.ts';
 
 @Injectable()
 export class TriggerInstanceLifecycleService {
@@ -14,12 +15,14 @@ export class TriggerInstanceLifecycleService {
     private readonly triggers: TriggerInstanceRepositoryPort,
     private readonly runtime: TriggerRuntimeSync,
     private readonly scriptRuns: TriggerScriptRunRepositoryPort,
+    private readonly scriptJobs: TriggerScriptJobService,
     private readonly automationEvents: AutomationEventsPort,
   ) {}
 
   async disable(orgId: string, instanceId: string): Promise<void> {
     const instance = await this.require(orgId, instanceId);
     assertLiveTriggerInstance(instance);
+    this.scriptJobs.cancelInstance(orgId, instance.id);
     await this.runtime.stop(instance.id, orgId, instance.addonId, 'paused');
     await this.triggers.update(orgId, instance.id, { enabled: false });
     this.emit(instance);
@@ -27,6 +30,7 @@ export class TriggerInstanceLifecycleService {
 
   async delete(orgId: string, instanceId: string): Promise<void> {
     const instance = await this.require(orgId, instanceId);
+    this.scriptJobs.cancelInstance(orgId, instance.id);
     await this.runtime.stop(instance.id, orgId, instance.addonId, 'removed');
     await this.triggers.remove(orgId, instance.id);
     await this.scriptRuns.removePendingForInstance(orgId, instance.id);
@@ -44,6 +48,7 @@ export class TriggerInstanceLifecycleService {
     if (instance.archivedAt !== null) {
       return;
     }
+    this.scriptJobs.cancelInstance(orgId, instance.id);
     await this.runtime.stop(instance.id, orgId, instance.addonId, 'paused');
     await this.triggers.update(orgId, instance.id, {
       enabled: false,

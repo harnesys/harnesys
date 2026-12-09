@@ -171,6 +171,7 @@ const BADGE_TONES: Record<string, 'ok' | 'warn' | 'danger' | 'neutral'> = {
   on: 'ok',
   secure: 'ok',
   'script-only': 'ok',
+  'script-running': 'warn',
   success: 'ok',
   true: 'ok',
   deduped: 'warn',

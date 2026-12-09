@@ -1,5 +1,7 @@
 import {
   hasTriggerScripts,
+  TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S,
+  TRIGGER_JOB_SCRIPT_TIMEOUT_MAX_S,
   type TriggerAgentMode,
   type TriggerPostWhen,
   type TriggerPreOnError,
@@ -122,6 +124,16 @@ export function TriggerScriptsField({
         onWorkspaceMissing: 'skip-run',
       };
     }
+    if (
+      next === 'always' &&
+      draft.pre !== undefined &&
+      draft.pre.script.timeoutS > TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S
+    ) {
+      draft.pre = {
+        ...draft.pre,
+        script: { ...draft.pre.script, timeoutS: TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S },
+      };
+    }
     onChange(draft);
   };
   return (
@@ -187,6 +199,11 @@ export function TriggerScriptsField({
             <ScriptEditor
               idPrefix="trigger-script-pre"
               script={pre.script}
+              maxTimeoutS={
+                mode === 'always'
+                  ? TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S
+                  : TRIGGER_JOB_SCRIPT_TIMEOUT_MAX_S
+              }
               onChange={(script) => onChange({ ...scripts, pre: { ...pre, script } })}
             />
             {mode !== 'always' ? null : (
@@ -315,6 +332,7 @@ export function TriggerScriptsField({
             <ScriptEditor
               idPrefix="trigger-script-post"
               script={post.script}
+              maxTimeoutS={TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S}
               onChange={(script) => onChange({ ...scripts, post: { ...post, script } })}
             />
             <Field>

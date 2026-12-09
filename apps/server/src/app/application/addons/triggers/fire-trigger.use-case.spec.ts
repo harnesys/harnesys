@@ -64,6 +64,7 @@ function build(limits?: Record<string, number>, target?: Record<string, unknown>
     new FakeMetrics(),
     new FakeTriggerWorkspace(),
     scripts.useCase,
+    scripts.jobs,
     executor,
     new FakeNotificationDispatch(),
     notificationTargetHarness().resolver,
@@ -168,6 +169,7 @@ describe('FireTriggerUseCase', () => {
     const triggers = new InMemoryTriggers();
     void triggers.create({ ...instanceRow('inst1'), targetJson: '{}' });
     const registry = new FakeRegistry();
+    const scripts = buildTriggerScripts(triggers);
     const useCase = new FireTriggerUseCase(
       triggers,
       registry,
@@ -175,7 +177,8 @@ describe('FireTriggerUseCase', () => {
       new FireWindowTracker(),
       new FakeMetrics(),
       new FakeTriggerWorkspace(),
-      buildTriggerScripts(triggers).useCase,
+      scripts.useCase,
+      scripts.jobs,
       new FakeLocalExecutor(),
       new FakeNotificationDispatch(),
       notificationTargetHarness().resolver,
@@ -249,7 +252,8 @@ describe('FireTriggerUseCase agentless modes', () => {
       scriptedTarget({ acknowledged: true, agent: 'never', pre: { script: { command: 'do' } } }),
     );
     const result = await fire(useCase, 'k1');
-    expect(result.outcome).toBe('script-only');
+    expect(result.outcome).toBe('script-running');
+    await scripts.jobs.drain();
     expect(dispatch.calls).toHaveLength(0);
     expect(scripts.process.calls).toHaveLength(1);
     expect(scripts.runs.recorded[0]).toMatchObject({ stage: 'pre', runId: null, status: 'ok' });
@@ -274,7 +278,8 @@ describe('FireTriggerUseCase agentless modes', () => {
       aborted: false,
     });
     const result = await fire(useCase, 'k1');
-    expect(result.outcome).toBe('fired');
+    expect(result.outcome).toBe('script-running');
+    await scripts.jobs.drain();
     expect(dispatch.calls[0]?.text).toContain('Pre-run script failed');
     expect(dispatch.calls[0]?.text).toContain('boom');
   });
@@ -299,7 +304,8 @@ describe('FireTriggerUseCase agentless modes', () => {
       aborted: false,
     });
     const result = await fire(useCase, 'k1');
-    expect(result.outcome).toBe('script-only');
+    expect(result.outcome).toBe('script-running');
+    await scripts.jobs.drain();
     expect(dispatch.calls).toHaveLength(0);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(scripts.runs.recorded.some((row) => row.stage === 'post')).toBe(true);

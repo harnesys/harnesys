@@ -17,8 +17,12 @@ import { FakeRunDispatchPort } from '../testing/run-fakes.ts';
 import { TriggerFireService } from './trigger-fire.sink.ts';
 
 describe('trigger fire service', () => {
-  const buildFireService = (instances: FakeTriggerInstanceRepository, runs: FakeRunDispatchPort) =>
-    new TriggerFireService(
+  const buildFireService = (
+    instances: FakeTriggerInstanceRepository,
+    runs: FakeRunDispatchPort,
+  ) => {
+    const scripts = buildTriggerScripts(instances);
+    return new TriggerFireService(
       new FireTriggerUseCase(
         instances,
         new FakeRegistry(),
@@ -26,7 +30,8 @@ describe('trigger fire service', () => {
         new FireWindowTracker(),
         new FakeMetrics(),
         new FakeTriggerWorkspace(),
-        buildTriggerScripts(instances).useCase,
+        scripts.useCase,
+        scripts.jobs,
         new FakeLocalExecutor(),
         new FakeNotificationDispatch(),
         notificationTargetHarness().resolver,
@@ -35,6 +40,7 @@ describe('trigger fire service', () => {
       ),
       new FakeLogger(),
     );
+  };
 
   test('deduplicates by runKey and dispatches to the target', async () => {
     const instances = new FakeTriggerInstanceRepository();

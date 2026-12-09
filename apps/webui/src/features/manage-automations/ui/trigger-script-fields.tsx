@@ -31,10 +31,12 @@ const GATES: Array<{ value: GateKind; label: string }> = [
 export function ScriptEditor({
   idPrefix,
   script,
+  maxTimeoutS,
   onChange,
 }: {
   idPrefix: string;
   script: TriggerScript;
+  maxTimeoutS: number;
   onChange: (script: TriggerScript) => void;
 }) {
   return (
@@ -80,9 +82,11 @@ export function ScriptEditor({
             id={`${idPrefix}-timeout`}
             type="number"
             min={1}
-            max={600}
+            max={maxTimeoutS}
             value={script.timeoutS}
-            onChange={(event) => onChange({ ...script, timeoutS: timeoutOf(event.target.value) })}
+            onChange={(event) =>
+              onChange({ ...script, timeoutS: timeoutOf(event.target.value, maxTimeoutS) })
+            }
           />
         </Field>
       </div>
@@ -169,12 +173,12 @@ export function GateEditor({
   );
 }
 
-function timeoutOf(value: string): number {
+function timeoutOf(value: string, max: number): number {
   const parsed = Number.parseInt(value, 10);
   if (!Number.isFinite(parsed)) {
     return 30;
   }
-  return Math.min(600, Math.max(1, parsed));
+  return Math.min(max, Math.max(1, parsed));
 }
 
 function exitCodesOf(value: string): number[] {

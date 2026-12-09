@@ -7,6 +7,7 @@ const OUTCOME_INK: Record<string, string> = {
   fired: 'text-live',
   queued: 'text-live',
   notified: 'text-live',
+  'script-running': 'text-live',
   'script-only': 'text-muted-foreground',
   busy: 'text-muted-foreground',
   suppressed: 'text-muted-foreground',

@@ -161,7 +161,7 @@ export class AddonTriggerInstanceStore {
       .where('org_id', '=', completion.orgId)
       .where('instance_id', '=', triggerInstanceKey(completion.orgId, completion.instanceId))
       .where('run_key', '=', completion.runKey)
-      .where('outcome', 'is', null)
+      .where((eb) => eb.or([eb('outcome', 'is', null), eb('outcome', '=', 'script-running')]))
       .execute();
   }
 

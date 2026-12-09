@@ -25,6 +25,7 @@ const FIRE_OUTCOMES = [
   'queued',
   'notified',
   'script-only',
+  'script-running',
   'suppressed',
   'failed',
 ] as const;
@@ -59,7 +60,7 @@ export function createSubscriptionTools(deps: SubscriptionToolsDeps): ToolDefini
     tool('automation_fires', {
       group: 'automations',
       description:
-        'Fire journal of trigger instances (kept for 7 days): newest-first entries { instanceId, runKey, outcome, reason, runId, firedAt }. Outcomes: fired (an agent run started), queued (the thread was busy, the wake is queued), notified (delivered to a notification channel), script-only (scripts ran, no agent), suppressed (blocked before the run; reason says why: limits, no_target, a pre-script verdict), failed (dispatch error). Pass instanceId to see one instance, limit defaults to 20; outcome and since (ISO timestamp) narrow the journal when debugging one failure.',
+        'Fire journal of trigger instances (kept for 7 days): newest-first entries { instanceId, runKey, outcome, reason, runId, firedAt }. Outcomes: fired (an agent run started), queued (the thread was busy, the wake is queued), notified (delivered to a notification channel), script-only (the script job finished, no agent), script-running (the fire started a detached script job and returned; it settles to fired/script-only/failed, with the result in automation_script_runs), suppressed (blocked before the run; reason says why: limits, no_target, a pre-script verdict), failed (dispatch error or a crashed script job). Pass instanceId to see one instance, limit defaults to 20; outcome and since (ISO timestamp) narrow the journal when debugging one failure.',
       input: {
         type: 'object',
         properties: {

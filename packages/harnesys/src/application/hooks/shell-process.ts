@@ -25,6 +25,9 @@ export interface ShellProcessInput {
   timeoutS: number;
   signal?: AbortSignal;
   registry?: HookProcessRegistry;
+  onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
+  /** Keeps only the most recent characters in the returned text; the stream itself is untouched. */
+  captureLimitChars?: number;
 }
 
 export interface ShellProcessResult {
@@ -67,8 +70,16 @@ export async function runShellProcess(input: ShellProcessInput): Promise<ShellPr
   const timer = setTimeout(() => kill('timeout'), input.timeoutS * 1000);
   try {
     const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
+      collectStream(
+        proc.stdout,
+        (chunk) => input.onOutput?.('stdout', chunk),
+        input.captureLimitChars,
+      ),
+      collectStream(
+        proc.stderr,
+        (chunk) => input.onOutput?.('stderr', chunk),
+        input.captureLimitChars,
+      ),
       writeStdinAndAwaitExit(proc, input.stdin),
     ]);
     return {
@@ -170,6 +181,45 @@ async function writeStdinAndAwaitExit(
     await proc.stdin.end();
   } catch {}
   return await proc.exited;
+}
+
+async function collectStream(
+  stream: ReadableStream<Uint8Array>,
+  onChunk: ((chunk: string) => void) | undefined,
+  captureLimitChars: number | undefined,
+): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  const chunks: string[] = [];
+  let captured = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    const chunk = decoder.decode(value, { stream: true });
+    if (chunk.length === 0) {
+      continue;
+    }
+    chunks.push(chunk);
+    captured += chunk.length;
+    onChunk?.(chunk);
+    while (captureLimitChars !== undefined && captured > captureLimitChars && chunks.length > 1) {
+      const removed = chunks.shift();
+      if (removed === undefined) {
+        break;
+      }
+      captured -= removed.length;
+    }
+  }
+  const rest = decoder.decode();
+  if (rest.length > 0) {
+    chunks.push(rest);
+  }
+  const text = chunks.join('');
+  return captureLimitChars !== undefined && text.length > captureLimitChars
+    ? text.slice(text.length - captureLimitChars)
+    : text;
 }
 
 function killProcessGroup(pid: number): void {

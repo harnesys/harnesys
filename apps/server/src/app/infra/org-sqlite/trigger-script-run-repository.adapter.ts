@@ -1,8 +1,11 @@
 import { Injectable } from '@harnesys/brix';
 import type {
   TriggerScriptPendingPost,
+  TriggerScriptRunFinish,
   TriggerScriptRunInput,
+  TriggerScriptRunLogUpdate,
   TriggerScriptRunRow,
+  TriggerScriptRunStart,
 } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { TriggerScriptRunRepositoryPort } from '../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
@@ -24,6 +27,58 @@ export class TriggerScriptRunRepositoryAdapter extends TriggerScriptRunRepositor
         await new TriggerScriptRunStore(writeExecutorFor(input.orgId)).record(input);
       },
       'script run record',
+    );
+  }
+
+  override async start(input: TriggerScriptRunStart): Promise<void> {
+    await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(input.orgId)).start(input);
+      },
+      'script run start',
+    );
+  }
+
+  override async updateLog(input: TriggerScriptRunLogUpdate): Promise<void> {
+    await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(input.orgId)).updateLog(input);
+      },
+      'script run log',
+    );
+  }
+
+  override async finish(input: TriggerScriptRunFinish): Promise<boolean> {
+    return await orgTransactions().runInTransaction(
+      input.orgId,
+      async () => {
+        await this.provider.openOrg(input.orgId);
+        return await new TriggerScriptRunStore(writeExecutorFor(input.orgId)).finish(input);
+      },
+      'script run finish',
+    );
+  }
+
+  override async interruptRunning(
+    orgId: string,
+    finishedAt: string,
+    startedBefore: string,
+  ): Promise<void> {
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await new TriggerScriptRunStore(writeExecutorFor(orgId)).interruptRunning(
+          orgId,
+          finishedAt,
+          startedBefore,
+        );
+      },
+      'script run interrupt',
     );
   }
 

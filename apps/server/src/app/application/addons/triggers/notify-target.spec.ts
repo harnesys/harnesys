@@ -60,6 +60,7 @@ function buildFire(
 ) {
   const triggers = new JournalingTriggers();
   void triggers.create(instanceWithTarget(targetJson));
+  const scripts = buildTriggerScripts(triggers);
   const useCase = new FireTriggerUseCase(
     triggers,
     new FakeRegistry(),
@@ -67,7 +68,8 @@ function buildFire(
     new FireWindowTracker(),
     new FakeMetrics(),
     new FakeTriggerWorkspace(),
-    buildTriggerScripts(triggers).useCase,
+    scripts.useCase,
+    scripts.jobs,
     new FakeLocalExecutor(),
     notify,
     resolver,

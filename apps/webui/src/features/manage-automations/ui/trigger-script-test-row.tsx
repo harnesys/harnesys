@@ -1,4 +1,5 @@
 import type { TriggerGate, TriggerScript, TriggerScriptTestResponse } from '@harnesys/contracts';
+import { TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S } from '@harnesys/contracts';
 import { useState } from 'react';
 import { testOrgAddonTriggerScript } from '@/shared/api/addon-trigger-scripts';
 import { Button } from '@/shared/ui/button';
@@ -26,11 +27,15 @@ export function ScriptTestRow({
   if (instanceId === undefined) {
     return null;
   }
+  const clamped = script.timeoutS > TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S;
+  const testScript: TriggerScript = clamped
+    ? { ...script, timeoutS: TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S }
+    : script;
   const run = async () => {
     setState({ busy: true });
     try {
       const result = await testOrgAddonTriggerScript(orgId, addonId, instanceId, {
-        script,
+        script: testScript,
         ...(gate === undefined ? {} : { gate }),
       });
       setState({ busy: false, result });
@@ -53,7 +58,11 @@ export function ScriptTestRow({
         >
           {state.busy ? 'Running…' : 'Test'}
         </Button>
-        <span className="text-muted-foreground text-xs">Runs in the selected workspace now.</span>
+        <span className="text-muted-foreground text-xs">
+          {clamped
+            ? `Runs now with a ${TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S}s test limit; the scheduled job keeps its own budget.`
+            : 'Runs in the selected workspace now.'}
+        </span>
       </div>
       {state.error === undefined ? null : <p className="text-destructive text-xs">{state.error}</p>}
       {state.result === undefined ? null : <TestResult result={state.result} />}

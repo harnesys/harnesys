@@ -1,6 +1,6 @@
 import type { AddonTriggerScripts } from './addon-trigger-scripts.ts';
 import type { CallMeta } from './protocol/meta.ts';
-import type { AppCredentials, BridgeInboundOutcome } from './protocol/shared.ts';
+import type { AppCredentials, BridgeInboundOutcome, FireOutcome } from './protocol/shared.ts';
 
 export type {
   AddonTriggerGate,
@@ -243,7 +243,7 @@ export interface AddonTriggers {
     fields?: AddonTriggerField[];
     payload?: unknown;
   }): Promise<{
-    outcome: 'fired' | 'suppressed' | 'busy' | 'failed' | 'script-only' | 'queued' | 'notified';
+    outcome: FireOutcome;
     runId?: string | null;
   }>;
   get(params: { instanceId: string }): Promise<AddonTriggerInstanceView>;
