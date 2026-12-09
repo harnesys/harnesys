@@ -29,6 +29,11 @@ export async function settleAgentChangeApproval(
   if (change === undefined) {
     return 'skipped';
   }
+  const lifecycle = await executor.lifecycle(orgId);
+  const run = await lifecycle.get(approval.runId);
+  if (run === null || !RUN_NON_TERMINAL.includes(run.status)) {
+    return 'skipped';
+  }
   try {
     if (threadId !== null) {
       await executor.enqueueThreadMessage(orgId, {

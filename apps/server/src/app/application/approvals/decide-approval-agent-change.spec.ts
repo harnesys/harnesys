@@ -55,6 +55,20 @@ describe('DecideApprovalUseCase agent_change decision', () => {
     expect(handler.approved).toHaveLength(0);
   });
 
+  test('a pending approval whose run already ended is decided without waking a run', async () => {
+    const { useCase, executor, handler } = buildAgentChange();
+    executor.lifecycleState.status = 'completed';
+    await useCase.execute({
+      orgId: 'org-1',
+      approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
+      body: { decision: 'approve', surface: 'web' },
+    });
+    expect(handler.approved).toEqual(['approval-1']);
+    expect(executor.enqueued).toHaveLength(0);
+    expect(executor.lifecycleState.transitions).toHaveLength(0);
+  });
+
   test('a threadless approval applies without a wake', async () => {
     const { useCase, store, executor } = buildAgentChange();
     if (store.row !== null) {

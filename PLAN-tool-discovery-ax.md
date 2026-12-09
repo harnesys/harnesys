@@ -355,6 +355,7 @@ The approval/wake flow from wave 3 was rejected in live use: the outcome arrived
 - **In-thread decision surface.** `AgentChangeCard` (manage-inbox) is the only card for `agent_change`, used by the Inbox and the thread dock (`HitlPrompt`). It shows the diff and offers approve/deny only; `approve_once` is rejected by the use case. `parksRun`/`NoDeadlineNote`/`This run` are not applied to this kind; the card shows the request expiry instead.
 - **Resume is impossible by design.** `listResumable` returns only run-scoped kinds, and `RespondRunUseCase` rejects responding to an `agent_change` interrupt, so the parked run can never re-execute the change-set tool.
 - **Crash/race/expiry recovery.** `agent-change-park-sweep` scans `needs_input` runs whose interrupt has a non-pending `agent_change` approval and settles them through the same helper. It runs on the claimer sweep (5 s) and at runtime start; expiry (`cancelled`) wakes with the "expired" outcome.
+- **Terminal runs are never woken.** A decision on an approval whose run already ended (stale request from the pre-park flow, or a run the user stopped) applies/denies the change and stops there; only a non-terminal (parked or in-flight) run settles and starts a new run.
 
 Invariants:
 
@@ -364,7 +365,7 @@ Invariants:
 | A2 | Deciding applies atomically and then settles exactly once; the wake is deduped by `clientEventId` | `agent-change-park.ts` | `decide-approval-agent-change.spec.ts` (complete + enqueue + drain), duplicate enqueue is a no-op |
 | A3 | `agent_change` approvals never resume a run | `approval-store.adapter.ts` (`listResumable`), `respond-run.use-case.ts` | adapter query uses run-scoped kinds; respond/reject guard |
 | A4 | The wake is a system event that parses as kind `approval` | `agent-change-event.ts` | `agent-change-event.spec.ts` |
-| A5 | A decided/expired/cancelled park cannot outlive the decision | `agent-change-park-sweep.ts` | sweep settles `needs_input` runs with non-pending approvals |
+| A5 | A decided/expired/cancelled park cannot outlive the decision, and a terminal run is never revived by a stale decision | `agent-change-park.ts`, `agent-change-park-sweep.ts` | `decide-approval-agent-change.spec.ts` (terminal run, no enqueue/transition), sweep settles `needs_input` runs with non-pending approvals |
 | A6 | The thread shows the decision card and the waiting label, not a fake chat message | `hitl-prompt.tsx`, `agent-change-card.tsx`, `thread-run-status-bar.tsx` | typecheck + live run |
 
 Not done in this wave: the approval wake navigates to the thread (toast), the Inbox card is the same component, and the agent's contract says "the owner's decision starts a new run" without telling it to poll or arm triggers.
