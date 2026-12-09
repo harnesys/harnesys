@@ -29,6 +29,7 @@ import { PermissionRuleStorePort } from '../../domain/permissions/permission-rul
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { wakeRequestingThread } from './agent-change-wake.ts';
 import { ApprovalApplyRegistry } from './approval-apply.registry.ts';
 import { type ApprovalPersistDeps, persistDecision } from './persist-decision.ts';
 import { shellRulePatternsOf } from './persist-shell-rule.ts';
@@ -192,41 +193,15 @@ export class DecideApprovalUseCase {
         ? await work()
         : await this.transactions.runInTransaction(request.orgId, work, 'agent change decision');
     if (response.winner) {
-      await this.wakeRequestingThread(request.orgId, row, decision);
+      await wakeRequestingThread({
+        orgId: request.orgId,
+        row,
+        decision,
+        executor: this.executor,
+        logger: this.log,
+      });
     }
     return response;
-  }
-
-  private async wakeRequestingThread(
-    orgId: string,
-    row: ApprovalRecord,
-    decision: ApprovalOption,
-  ): Promise<void> {
-    const threadId = row.threadId;
-    if (threadId === null) {
-      return;
-    }
-    const changeId = row.context.change?.changeId ?? row.interruptId;
-    const agentId = row.context.change?.requestedBy.agentId ?? row.agentId;
-    const denying = decision === 'deny' || decision === 'block_path';
-    const text = denying
-      ? `Denied your capability change ${changeId}. Nothing was applied; continue without those capabilities.`
-      : `Approved your capability change ${changeId}. It is applied and takes effect from the next run; continue the task.`;
-    try {
-      await this.executor.enqueueThreadMessage(orgId, {
-        threadId,
-        text,
-        targetAgentIds: [agentId],
-        origin: 'approval',
-        clientEventId: `approval-decision:${row.id}`,
-        threadScoped: true,
-      });
-    } catch (error) {
-      this.log.warn(
-        { err: error, orgId, approvalId: row.id, threadId },
-        'approval decision wake failed',
-      );
-    }
   }
 
   private async persistRule(
