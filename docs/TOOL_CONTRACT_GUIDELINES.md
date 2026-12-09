@@ -57,6 +57,8 @@ rows carry `reason`), filterable and paginated under the output budget (`count`/
 `nextOffset`). The two listing tools share the same envelope keys, the same `invalid <field>
 "<value>"; valid: <set>` / `limit must be an integer 1..500` / `offset … beyond this listing` error
 strings, and the same row-budget rule (whole rows only, the transport clipper never fires on them).
+A withheld run row names the layer that withheld it (mode, agent allowlist, disabledTools override,
+host/fleet, permission) — the generic agent-layer text appears only when no explain entry exists.
 Agents must
 not report these states as bugs, retry the identical call, or substitute another tool; the owner-side causes
 are surfaced in the server log and the owner read model instead. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool
@@ -70,7 +72,8 @@ caller already carries in its system prompt. Full detail is opt-in and self-adve
 
 - the tool description states both shapes;
 - the compact result itself carries a `note` naming the exact flags: `showing N of T; continue with offset=… or narrow with query/exposure/state/source/group`
-  (`tools_catalog`, `load_tools`), single-agent filter or `verbose:true` (`agents_list`).
+  (`tools_catalog`, `load_tools`), `… or narrow with boardId/statusKey/…` (`issue_list`), single-agent filter or `verbose:true` (`agents_list`);
+- list rows never embed opaque blobs (avatars, inline assets): the tool-view mapper keeps identity fields and drops payloads UI can fetch itself;
 
 Hard budget: a default listing must stay under `DEFAULT_TOOL_OUTPUT_MAX_CHARS`
 (`packages/harnesys/src/constants.ts`) so the harness never clips the middle of an inventory.
