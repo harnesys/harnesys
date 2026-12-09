@@ -44,6 +44,7 @@ export class ThreadRunEventsBridge implements ModuleInitHook, ModuleDestroyHook 
           threadId: event.threadId,
           runId: event.runId,
           status: event.status,
+          ...(event.reason === undefined ? {} : { reason: event.reason }),
         });
         return;
       case 'parked':

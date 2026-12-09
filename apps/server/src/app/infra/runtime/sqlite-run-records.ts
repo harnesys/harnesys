@@ -33,6 +33,7 @@ export interface RunRecordRow extends RunAttributionRow {
   updatedAt: string;
   environment: string | null;
   purpose: string | null;
+  stopReason: string | null;
 }
 
 export const RUN_RECORD_COLUMNS = [
@@ -55,6 +56,7 @@ export const RUN_RECORD_COLUMNS = [
   'on_node_id as onNodeId',
   'environment',
   'purpose',
+  'stop_reason as stopReason',
   'created_at as createdAt',
   'updated_at as updatedAt',
 ] as const;
@@ -80,6 +82,7 @@ export function rowToRecord(row: RunRecordRow): RunRecord {
     attribution: runAttributionOf(row),
     ...(row.environment !== null ? { environmentJson: row.environment } : {}),
     ...(row.purpose !== null ? { purpose: row.purpose as RunPurpose } : {}),
+    ...(row.stopReason !== null ? { stopReason: row.stopReason } : {}),
   };
 }
 

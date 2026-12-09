@@ -59,7 +59,14 @@ async function observeThreadEvent(
     return { type: 'failed', threadId, runId, message, at };
   }
   if (event.type === 'run.completed' || event.type === 'run.cancelled' || event.type === 'done') {
-    return { type: 'finished', threadId, runId, status: terminalStatusOf(event.type) };
+    const reason = event.type === 'run.cancelled' ? readReason(event) : undefined;
+    return {
+      type: 'finished',
+      threadId,
+      runId,
+      status: terminalStatusOf(event.type),
+      ...(reason === undefined ? {} : { reason }),
+    };
   }
   if (event.type === 'ask') {
     const source = (event as { source?: unknown }).source;
@@ -86,6 +93,11 @@ function terminalStatusOf(
 function readMessage(event: SessionEvent): string {
   const message = (event as { message?: unknown }).message;
   return typeof message === 'string' && message ? message : 'run failed';
+}
+
+function readReason(event: SessionEvent): string | undefined {
+  const reason = (event as { reason?: unknown }).reason;
+  return typeof reason === 'string' && reason ? reason : undefined;
 }
 
 async function writeLastError(

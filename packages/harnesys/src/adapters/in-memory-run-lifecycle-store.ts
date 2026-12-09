@@ -180,6 +180,13 @@ export class InMemoryRunLifecycleStore implements RunLifecycleStore {
     if (patch.advanceAttempt) {
       record.attempt += 1;
     }
+    if (patch.to === 'cancelled') {
+      if (patch.stopReason !== undefined) {
+        record.stopReason = patch.stopReason;
+      }
+    } else {
+      delete record.stopReason;
+    }
     record.leaseEpoch += 1;
     delete record.leaseInstanceId;
     delete record.leaseExpiresAt;

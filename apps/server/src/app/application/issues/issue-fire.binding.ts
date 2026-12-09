@@ -4,6 +4,7 @@ import type {
   IssueFireRequest,
   IssueFireResult,
 } from '../../domain/issue/issue-fire.port.ts';
+import { RunCancellationService } from '../threads/run-cancellation.service.ts';
 import { FireIssueUseCase } from './fire-issue.use-case.ts';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class IssueFireBinding implements IssueFirePort {
 
   constructor(
     private readonly fireIssue: FireIssueUseCase,
+    private readonly cancellation: RunCancellationService,
     logger: Logger,
   ) {
     this.log = logger.child('issue-fire');
@@ -25,5 +27,9 @@ export class IssueFireBinding implements IssueFirePort {
       );
       return { outcome: 'failed' as const };
     });
+  }
+
+  cancelRun(orgId: string, runId: string, reason: string): Promise<void> {
+    return this.cancellation.cancel(orgId, runId, reason, { fromCancellation: true });
   }
 }

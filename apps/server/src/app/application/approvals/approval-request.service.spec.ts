@@ -29,6 +29,10 @@ class FakeRuns extends RunLifecycleReaderPort {
     return [];
   }
 
+  async listActiveByThreads(): Promise<[]> {
+    return [];
+  }
+
   async findAttribution(orgId: string, runId: string): Promise<RunAttributionRecord | null> {
     return this.rows.get(`${orgId}:${runId}`) ?? null;
   }

@@ -38,6 +38,7 @@ const runFinishedPayload = z.object({
   threadId: z.string(),
   runId: z.string(),
   status: z.enum(['completed', 'cancelled']),
+  reason: z.string().optional(),
 });
 
 const runFailedPayload = z.object({

@@ -36,6 +36,7 @@ export interface RunRecord {
   attribution?: RunAttribution;
   environmentJson?: string;
   purpose?: RunPurpose;
+  stopReason?: string;
 }
 export interface RunCreateInput {
   runId: string;
@@ -54,6 +55,7 @@ export interface RunTransitionPatch {
   waitFireAt?: number | null;
   wakeKey?: string | null;
   advanceAttempt?: boolean;
+  stopReason?: string;
   events?: PendingSessionEvent[];
 }
 export interface RunLifecycleStore {

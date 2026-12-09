@@ -282,6 +282,10 @@ export function createSession(
       await ctx.lifecycle.transition(runId, rec.leaseEpoch, {
         from: rec.status,
         to: 'cancelled',
+        interruptId: null,
+        waitFireAt: null,
+        wakeKey: null,
+        stopReason: RUN_STOP_CANCEL_REASON,
         events: [cancelled],
       });
     },

@@ -23,6 +23,8 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { activateFiredRun } from './dispatch-issue-activation.ts';
+import { resolveObservation } from './dispatch-issue-observation.ts';
 import {
   blockedWorktreeNotificationText,
   checkoutSiblingNotificationText,
@@ -31,7 +33,7 @@ import {
   resolveIssueWorkspace,
   worktreeAutoCreateFailedText,
 } from './issue-dispatch-support.ts';
-import { type IssueWorktreeBinding, observeWorktreeBinding } from './issue-worktree-binding.ts';
+import type { IssueWorktreeBinding } from './issue-worktree-binding.ts';
 
 export interface DispatchIssueExecutionInput {
   orgId: string;
@@ -262,25 +264,6 @@ export async function dispatchIssueExecution(
   }
 }
 
-async function resolveObservation(
-  input: EvaluateIssueDispatchInput,
-  workspace: IssueWorkspaceResolution,
-): Promise<IssueWorktreeBinding | null> {
-  if (workspace.worktree === null) {
-    return null;
-  }
-  return observeWorktreeBinding(
-    {
-      orgId: input.orgId,
-      machineConfig: input.machineConfig,
-      layout: input.layout,
-      driver: input.driver,
-      ...(input.contentProxy ? { contentProxy: input.contentProxy } : {}),
-    },
-    workspace.worktree,
-  );
-}
-
 async function emitCheckoutWarning(
   input: DispatchIssueExecutionInput,
   workspace: IssueWorkspaceResolution,
@@ -337,8 +320,13 @@ async function fireReservedExecution(args: {
     ...(binding ? { worktreeId: binding.worktreeId } : {}),
   });
   if (fired.outcome === 'fired') {
-    await input.executions.activate(input.orgId, reservedId, fired.runId, new Date().toISOString());
-    return { kind: 'dispatched', runId: fired.runId, outcome: fired.outcome };
+    return (
+      (await activateFiredRun(input, reservedId, fired.runId)) ?? {
+        kind: 'dispatched',
+        runId: fired.runId,
+        outcome: fired.outcome,
+      }
+    );
   }
   await input.executions.release(input.orgId, reservedId, new Date().toISOString());
   return {

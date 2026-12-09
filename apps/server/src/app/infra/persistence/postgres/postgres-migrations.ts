@@ -14,6 +14,7 @@ import { ORG_MEMORY_MIGRATIONS } from './postgres-memory-migrations.ts';
 import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
 import { ORG_NOTIFICATIONS_MIGRATIONS } from './postgres-notifications-migrations.ts';
 import { ORG_RULE_TARGETS_MIGRATIONS } from './postgres-rule-targets-migrations.ts';
+import { ORG_RUN_STOP_REASON_MIGRATION } from './postgres-run-stop-reason-migration.ts';
 import { ORG_SETTINGS_MIGRATIONS } from './postgres-settings-migrations.ts';
 import { ORG_STRUCTURE_MIGRATIONS } from './postgres-structure-migrations.ts';
 import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
@@ -39,6 +40,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ...ORG_GRAPH_MODELS_MIGRATIONS,
   ...ORG_SETTINGS_MIGRATIONS,
   ...ORG_USAGE_MIGRATIONS,
+  ORG_RUN_STOP_REASON_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

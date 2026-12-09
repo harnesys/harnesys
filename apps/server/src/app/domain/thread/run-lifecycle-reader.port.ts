@@ -3,6 +3,7 @@ export interface RunSummaryRecord {
   status: string;
   createdAt: string;
   agentId: string | null;
+  stopReason: string | null;
 }
 
 export interface RunAttributionRecord {
@@ -20,6 +21,10 @@ export abstract class RunLifecycleReaderPort {
     orgId: string,
     threadId: string,
     filter?: RunListFilter,
+  ): Promise<RunSummaryRecord[]>;
+  abstract listActiveByThreads(
+    orgId: string,
+    threadIds: readonly string[],
   ): Promise<RunSummaryRecord[]>;
   abstract findAttribution(orgId: string, runId: string): Promise<RunAttributionRecord | null>;
 }

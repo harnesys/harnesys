@@ -143,6 +143,7 @@ export class RunsHostService implements HostServiceModule {
       status: string;
       startedAt: string | null;
       agentId: string | null;
+      stopReason: string | null;
     }>;
   }> {
     let rows: RunSummaryRecord[];
@@ -164,6 +165,7 @@ export class RunsHostService implements HostServiceModule {
         status: row.status,
         startedAt: row.createdAt,
         agentId: row.agentId,
+        stopReason: row.stopReason,
       })),
     };
   }

@@ -23,6 +23,7 @@ export type IssueFireResult =
 
 export abstract class IssueFirePort {
   abstract fire(request: IssueFireRequest): Promise<IssueFireResult>;
+  abstract cancelRun(orgId: string, runId: string, reason: string): Promise<void>;
 }
 
 export type { IssueFireOutcome };

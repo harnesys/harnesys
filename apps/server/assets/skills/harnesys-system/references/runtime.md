@@ -85,7 +85,7 @@ for runs that already park; new work uses timers or subscriptions only.
   (`needs_input`) does not resume it; a re-dispatch keeps the wait pending. The issue this
   run is itself dispatched to cannot be awaited — the tool refuses with a finish-the-turn
   message, because that execution settles only when this run ends. Replacement: a
-  subscription on `platform:issues:execution-settled` with `filters: '{"issue.id": "<issueId>"}'`.
+  subscription on `platform:issues:execution-settled` with `filters: '{"issueId": "<issueId>"}'`.
 - `wait({ signal: 'deploy:done' })` — **deprecated legacy**: any free-form key (`'<kind>:<id>'`) works with the
   signals tools: the finishing agent calls `signal_fire({ key })`. Replacement: an event
   subscription (or add-on trigger) for the event that actually signals completion.

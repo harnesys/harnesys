@@ -74,20 +74,21 @@ const TriggerTargetSchema = z.object({
   scripts: TriggerScriptsSchema.optional(),
 });
 
+const AddonRunSummarySchema = z.object({
+  runId: str,
+  status: str,
+  startedAt: z.string().nullable(),
+  agentId: z.string().nullable(),
+  stopReason: z.string().nullable().optional(),
+});
+
+export type AddonRunSummary = z.infer<typeof AddonRunSummarySchema>;
+
 /** Read/action methods over org-scoped thread, run, usage and skill state (§6.4). */
 export const orgServiceMethods = {
   'runs.list': addonMethod(
     z.object({ threadId: str, status: z.string().optional() }),
-    z.object({
-      runs: z.array(
-        z.object({
-          runId: str,
-          status: z.string(),
-          startedAt: z.string().nullable(),
-          agentId: z.string().nullable(),
-        }),
-      ),
-    }),
+    z.object({ runs: z.array(AddonRunSummarySchema) }),
     'runs.read',
   ),
   'threads.compact': addonMethod(

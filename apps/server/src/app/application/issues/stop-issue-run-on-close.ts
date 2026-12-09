@@ -3,7 +3,7 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
-import { boardStatusIsClosed } from './issue-rule-support.ts';
+import { boardStatusCategory, boardStatusIsClosed } from './issue-rule-support.ts';
 
 export interface StopIssueRunOnCloseDeps {
   executions: IssueExecutionPort;
@@ -35,7 +35,7 @@ export async function stopIssueRunOnClose(input: StopIssueRunOnCloseInput): Prom
     input.actorAgentId !== undefined &&
     input.actorAgentId !== null &&
     active.agentId === input.actorAgentId;
-  if (selfClose) {
+  if (selfClose && boardStatusCategory(input.nextBoard, input.nextStatusKey) === 'finished') {
     return;
   }
   await input.deps.runControl.stopActiveRun({

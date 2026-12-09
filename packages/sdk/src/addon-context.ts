@@ -1,5 +1,6 @@
 import type { AddonTriggerScripts } from './addon-trigger-scripts.ts';
 import type { CallMeta } from './protocol/meta.ts';
+import type { AddonRunSummary } from './protocol/org-service-methods.ts';
 import type { AppCredentials, BridgeInboundOutcome, FireOutcome } from './protocol/shared.ts';
 
 export type {
@@ -134,12 +135,7 @@ export interface AddonRuns {
     input: string;
   }): Promise<{ runId: string }>;
   cancel(params: { threadId: string; runId: string }): Promise<{ ok: true }>;
-  list(params: {
-    threadId: string;
-    status?: string;
-  }): Promise<
-    Array<{ runId: string; status: string; startedAt: string | null; agentId: string | null }>
-  >;
+  list(params: { threadId: string; status?: string }): Promise<AddonRunSummary[]>;
 }
 
 export interface AddonThreadView {

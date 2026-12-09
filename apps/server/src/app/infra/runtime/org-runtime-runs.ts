@@ -94,6 +94,10 @@ export async function cancelThreadRun(
       await deps.lifecycle.transition(runId, rec.leaseEpoch, {
         from: rec.status,
         to: 'cancelled',
+        interruptId: null,
+        waitFireAt: null,
+        wakeKey: null,
+        stopReason: reason,
         events: [cancelled],
       });
       return;

@@ -1,5 +1,5 @@
 import type { Logger } from '@harnesys/brix';
-import type { RuleAction, RuleCondition, RuleTrace } from '@harnesys/contracts';
+import type { RuleAction, RuleCondition, RuleTrace, StatusCategory } from '@harnesys/contracts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
@@ -131,8 +131,15 @@ export async function hasOpenBlockersAsync(
   return false;
 }
 
+export function boardStatusCategory(
+  board: IssueBoardRecord,
+  statusKey: string,
+): StatusCategory | undefined {
+  return board.statuses.find((status) => status.key === statusKey)?.category;
+}
+
 export function boardStatusIsClosed(board: IssueBoardRecord, statusKey: string): boolean {
-  const category = board.statuses.find((status) => status.key === statusKey)?.category;
+  const category = boardStatusCategory(board, statusKey);
   return category === 'finished' || category === 'cancelled';
 }
 

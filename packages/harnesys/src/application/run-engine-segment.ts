@@ -393,10 +393,12 @@ async function settleTerminal(
     return;
   }
   if (status === 'cancelled' || tail.cancelReason !== undefined) {
+    const reason = tail.cancelReason ?? RUN_STOP_CANCEL_REASON;
     await guardedTransition(env, ctx.runId, ctx.epoch, {
       from: 'running',
       to: 'cancelled',
-      events: [runCancelledEvent(tail.cancelReason ?? RUN_STOP_CANCEL_REASON)],
+      stopReason: reason,
+      events: [runCancelledEvent(reason)],
     });
     return;
   }
@@ -437,12 +439,12 @@ async function failSegment(
     if (await isAlreadyTerminal(env, ctx.runId)) {
       return;
     }
+    const stopReason = typeof reason === 'string' && reason ? reason : RUN_STOP_CANCEL_REASON;
     await guardedTransition(env, ctx.runId, ctx.epoch, {
       from: 'running',
       to: 'cancelled',
-      events: [
-        runCancelledEvent(typeof reason === 'string' && reason ? reason : RUN_STOP_CANCEL_REASON),
-      ],
+      stopReason,
+      events: [runCancelledEvent(stopReason)],
     });
     return;
   }

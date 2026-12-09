@@ -33,7 +33,7 @@ const INSERT_CLAIM_SQL =
 const ENSURE_THREAD_SQL = `INSERT OR IGNORE INTO threads (id, org_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`;
 
 export const RUN_COLUMNS =
-  'run_id org_id thread_id agent_id agent_name status interrupt_id wait_fire_at wake_key parent_run_id attempt lease_instance_id lease_expires_at lease_epoch last_seq start_thread_seq end_thread_seq root_run_id started_by_user_id via on_node_id environment purpose created_at updated_at'.split(
+  'run_id org_id thread_id agent_id agent_name status interrupt_id wait_fire_at wake_key parent_run_id attempt lease_instance_id lease_expires_at lease_epoch last_seq start_thread_seq end_thread_seq root_run_id started_by_user_id via on_node_id environment purpose stop_reason created_at updated_at'.split(
     ' ',
   );
 

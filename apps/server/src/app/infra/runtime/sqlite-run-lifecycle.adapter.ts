@@ -208,6 +208,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
   ): Promise<RunRecord> {
     const captured: SessionEvent[] = [];
     const append = this.appendCaptured(captured);
+    const stopReason = patch.to === 'cancelled' ? (patch.stopReason ?? null) : null;
     return this.deps.transactions.runInTransaction(
       this.deps.orgId,
       async () => {
@@ -235,6 +236,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
             wait_fire_at: waitFireAt,
             wake_key: wakeKey,
             attempt: patch.advanceAttempt ? record.attempt + 1 : record.attempt,
+            stop_reason: stopReason,
             lease_instance_id: null,
             lease_expires_at: null,
             lease_epoch: record.leaseEpoch + 1,

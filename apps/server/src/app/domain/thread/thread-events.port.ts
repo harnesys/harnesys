@@ -6,7 +6,13 @@ export type ThreadRunEvent =
   | { type: 'failed'; threadId: string; runId: string; message: string; at: string }
   | { type: 'cleared'; threadId: string; runId: string }
   | { type: 'parked'; threadId: string; runId: string; source: string }
-  | { type: 'finished'; threadId: string; runId: string; status: 'completed' | 'cancelled' }
+  | {
+      type: 'finished';
+      threadId: string;
+      runId: string;
+      status: 'completed' | 'cancelled';
+      reason?: string;
+    }
   | { type: 'events'; threadId: string; events: SessionEvent[] }
   | { type: 'files-changed'; threadId: string; roots: ThreadFileRoot[] }
   | {

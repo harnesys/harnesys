@@ -57,7 +57,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_move',
         description:
-          'Move issues to any status of their board (transitions are free); accepts a moves batch. Moving into a finished or cancelled status stops the active run and posts a Run stopped comment; a run closing its own card is exempt. Optional assigneeActorId override (people and agents) fires the new agent in a started status; assigneeAgentId is a deprecated agent alias; optional comment. Open blockers suppress agent firing without blocking the move; the result then names the blockers in fireSuppressed.',
+          'Move issues to any status of their board (transitions are free); accepts a moves batch. Moving into a finished or cancelled status stops the active run and posts a Run stopped comment; a run moving its own card into a finished status is exempt, a cancelled status stops it too. Optional assigneeActorId override (people and agents) fires the new agent in a started status; assigneeAgentId is a deprecated agent alias; optional comment. Open blockers suppress agent firing without blocking the move; the result then names the blockers in fireSuppressed.',
       },
       {
         name: 'issue_update',
@@ -142,7 +142,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
           'Wire columns with board_rule_save so issues fire the right agent on entry; verify rules with issue_board_list. ' +
           'Escalation is level-triggered: issue_escalate previews the policy and next step, and only fires with confirm=true; advance=true skips a blocked step on explicit request and is audited as manual-skip but never skips a claimed/in-flight step; a scheduler-claimed step returns a retryable ESCALATION_STEP_IN_FLIGHT conflict; when no step is pending it names the reason and suggests reassignment instead of firing. ' +
           'For bulk board edits use batch inputs instead of repeated single calls: issue_move moves, issue_comment comments, issue_update updates, issue_create issues, issue_dependency links, issue_nudge issueIds, issue_attachment_add attachments, label_create labels, label_delete labelIds; batch results report per-entry failures. ' +
-          "Wait signals are DEPRECATED: do not park this run for a dispatched issue. End the turn and create an automation event subscription on platform:issues:execution-settled with filters: '{\"issue.id\": \"<issueId>\"}' targeted at this thread (automation_create without addonId/kind); the fire starts a new run with the full thread history. Legacy: wait with signal: 'issue:<issueId>' (optional timeoutMs bounds the wait, default 30 min) resumes when the issue's latest execution is no longer active, otherwise it continues until timeoutMs expires.",
+          "Wait signals are DEPRECATED: do not park this run for a dispatched issue. End the turn and create an automation event subscription on platform:issues:execution-settled with filters: '{\"issueId\": \"<issueId>\"}' targeted at this thread (automation_create without addonId/kind); the fire starts a new run with the full thread history. Legacy: wait with signal: 'issue:<issueId>' (optional timeoutMs bounds the wait, default 30 min) resumes when the issue's latest execution is no longer active, otherwise it continues until timeoutMs expires.",
       },
     ],
   }),

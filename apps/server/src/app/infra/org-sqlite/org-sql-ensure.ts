@@ -117,6 +117,7 @@ import {
   migrateRunsAttributionColumns,
   migrateRunsEnvironmentColumn,
   migrateRunsPurposeColumn,
+  migrateRunsStopReasonColumn,
   migrateRunsWakeKeyColumn,
   migrateThreadMessageQueueModeColumn,
   migrateThreadMessageQueueQuoteColumn,
@@ -255,6 +256,7 @@ export function ensureOrgSchema(
     migrateRunsAttributionColumns(exec, all);
     migrateRunsEnvironmentColumn(exec, all);
     migrateRunsPurposeColumn(exec, all);
+    migrateRunsStopReasonColumn(exec, all);
   }
   exec(CREATE_RUN_EVENTS_SQL);
   assertRunEventsThreadScoped(all);

@@ -141,8 +141,20 @@ describe('runs service', () => {
 
   test('runs.list delegates and maps createdAt to startedAt behind runs.read', async () => {
     const useCase = stubListThreadRuns([
-      { runId: 'run-1', status: 'completed', createdAt: '2026-01-01T00:00:00Z', agentId: 'a1' },
-      { runId: 'run-2', status: 'running', createdAt: '2026-01-01T00:01:00Z', agentId: null },
+      {
+        runId: 'run-1',
+        status: 'completed',
+        createdAt: '2026-01-01T00:00:00Z',
+        agentId: 'a1',
+        stopReason: null,
+      },
+      {
+        runId: 'run-2',
+        status: 'running',
+        createdAt: '2026-01-01T00:01:00Z',
+        agentId: null,
+        stopReason: null,
+      },
     ]);
     const svc = new RunsHostService(
       new FakeRuns(),
@@ -156,8 +168,20 @@ describe('runs service', () => {
     expect(listSpec?.permission).toBe('runs.read');
     await expect(listSpec?.handle(callCtx(), { threadId: 't1' })).resolves.toEqual({
       runs: [
-        { runId: 'run-1', status: 'completed', startedAt: '2026-01-01T00:00:00Z', agentId: 'a1' },
-        { runId: 'run-2', status: 'running', startedAt: '2026-01-01T00:01:00Z', agentId: null },
+        {
+          runId: 'run-1',
+          status: 'completed',
+          startedAt: '2026-01-01T00:00:00Z',
+          agentId: 'a1',
+          stopReason: null,
+        },
+        {
+          runId: 'run-2',
+          status: 'running',
+          startedAt: '2026-01-01T00:01:00Z',
+          agentId: null,
+          stopReason: null,
+        },
       ],
     });
     expect(useCase.requests[0]).toMatchObject({ orgId: 'org1', threadId: 't1' });

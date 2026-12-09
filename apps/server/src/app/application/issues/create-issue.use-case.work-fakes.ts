@@ -127,11 +127,16 @@ export class MemoryIssueExecutions extends IssueExecutionPort {
 
 export class StubIssueFire extends IssueFirePort {
   readonly requests: IssueFireRequest[] = [];
+  readonly cancelledRuns: string[] = [];
   result: IssueFireResult = { outcome: 'fired', runId: 'run-1' };
 
   async fire(request: IssueFireRequest): Promise<IssueFireResult> {
     this.requests.push(request);
     return this.result;
+  }
+
+  async cancelRun(_orgId: string, runId: string): Promise<void> {
+    this.cancelledRuns.push(runId);
   }
 }
 

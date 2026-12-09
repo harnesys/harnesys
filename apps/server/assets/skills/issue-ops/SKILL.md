@@ -115,7 +115,7 @@ instead of retrying blindly. `event` is a manual override (`issue.unassigned` / 
 | `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`) |
 | `issue_board_list` | List boards with columns, owning unit (`departmentId`) and rules |
 | `issue_create` | Create an issue with labels/assignee; `assigneeActorId` is canonical, `assigneeAgentId` is a deprecated agent alias; `compact=true` returns `{ id, title, statusKey, fireSuppressed? }` (batch items shrink too) |
-| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons); moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment, a run closing its own card is exempt; optional `assigneeActorId` or deprecated `assigneeAgentId` override; `preview=true` (single issue only) returns the rule/dispatch preview and writes nothing |
+| `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons); moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment (a run moving its own card into a finished status is exempt; a cancelled status stops it too); optional `assigneeActorId` or deprecated `assigneeAgentId` override; `preview=true` (single issue only) returns the rule/dispatch preview and writes nothing |
 | `issue_update` | Edit title/description/labels/assignee (`assigneeActorId`; `assigneeAgentId` alias) |
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit when replacing an active run |
 | `issue_escalate` | Preview the applicable policy and next step; fires only with `confirm=true` (`fire=true` requires it); a claimed/in-flight step returns a retryable `ESCALATION_STEP_IN_FLIGHT` conflict and `advance` never skips it; a no-pending-step result names the reason and offers reassignment |
@@ -183,7 +183,7 @@ column (one `moves` batch) → the rule assigns and the agent fires → move to 
 
 A coordinator that hands work to another agent should not park on it. End the turn after
 dispatching and create an automation event subscription on
-`platform:issues:execution-settled` with `filters: '{"issue.id": "<issueId>"}'` targeted
+`platform:issues:execution-settled` with `filters: '{"issueId": "<issueId>"}'` targeted
 at this thread: the settlement fire wakes a new run with the full thread history (see the
 `automations` skill). The `wait` signal mode below is deprecated and exists only for runs
 that already park; it holds the thread and its queued messages, so new work must not use it.
@@ -210,7 +210,7 @@ A board rule with `run_settled` → `wake_agent` resumes parked runs without an 
 
 Park only when this run must continue with its own state. When nothing remains until
 settlement, end the turn instead: `automation_create` without `addonId`/`kind` — a
-subscription on `platform:issues:execution-settled` with `filters: '{"issue.id": "<issueId>"}'`
+subscription on `platform:issues:execution-settled` with `filters: '{"issueId": "<issueId>"}'`
 targeted at this thread wakes a new run on settlement (see the `automations` skill).
 
 `issue_get` shows the execution only while it is active — `null` can also mean the run

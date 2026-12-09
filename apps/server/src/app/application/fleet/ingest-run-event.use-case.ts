@@ -9,7 +9,7 @@ import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ApprovalRequestService } from '../approvals/approval-request.service.ts';
-import { issueRunOutcomeOf } from '../issues/issue-run-outcome.ts';
+import { type IssueRunOutcome, issueRunOutcomeOf } from '../issues/issue-run-outcome.ts';
 import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
 export interface IngestRunEventInput {
   orgId: string;
@@ -93,6 +93,7 @@ export class IngestRunEventUseCase {
     );
     const outcome = issueRunOutcomeOf(incoming);
     if (outcome !== null) {
+      const cancellation = cancellationOf(outcome);
       const released = await this.claims.markDone(input.orgId, input.runId, input.nodeId, now);
       if (released) {
         this.fleetEvents.emit(input.orgId);
@@ -107,11 +108,16 @@ export class IngestRunEventUseCase {
         input.runId,
         now,
         outcome,
+        { fromCancellation: cancellation.fromCancellation },
       );
       const after = await lifecycle.get(input.runId);
       if (after && after.status === 'running') {
         const to = terminalStatusOf(incoming);
-        await lifecycle.transition(input.runId, after.leaseEpoch, { from: 'running', to });
+        await lifecycle.transition(input.runId, after.leaseEpoch, {
+          from: 'running',
+          to,
+          stopReason: cancellation.stopReason,
+        });
       }
     }
     const latest = await events.latestSeq(input.runId);
@@ -186,6 +192,19 @@ export class IngestRunEventUseCase {
       }
     }
   }
+}
+
+function cancellationOf(outcome: IssueRunOutcome): {
+  fromCancellation: boolean;
+  stopReason?: string;
+} {
+  if (outcome.kind !== 'cancelled') {
+    return { fromCancellation: false };
+  }
+  return {
+    fromCancellation: true,
+    ...(outcome.message === undefined ? {} : { stopReason: outcome.message }),
+  };
 }
 
 function normalizeEvents(events: Array<Record<string, unknown>>, runId: string): SessionEvent[] {

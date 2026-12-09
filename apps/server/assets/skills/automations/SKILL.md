@@ -97,7 +97,7 @@ messages and wakes only on its own signal or timer (`harnesys-system` skill,
 
 Wake-me shapes: an incoming webhook (`webhook.http`), a schedule (`scheduler.cron`), a
 subscription on `platform:issues:execution-settled` with
-`filters: '{"issue.id": "<issueId>"}'` (a dispatched issue settles), or on
+`filters: '{"issueId": "<issueId>"}'` (a dispatched issue settles), or on
 `platform:runs:failed`. Build each config from `automation_kind_list` and
 `references/config-fields.md`; for fires that must spend no tokens, set
 `scripts: { agent: "never" }`.

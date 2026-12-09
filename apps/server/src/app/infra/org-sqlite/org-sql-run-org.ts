@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS runs (
   on_node_id TEXT,
   environment TEXT,
   purpose TEXT,
+  stop_reason TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
