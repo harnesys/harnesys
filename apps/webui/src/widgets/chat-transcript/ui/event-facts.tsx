@@ -9,18 +9,49 @@ import { useState } from 'react';
 import { useIssueStore } from '@/entities/issue';
 import { useThreadStore } from '@/entities/thread';
 import { useIssueDrawerStore } from '@/features/manage-issues/model/issue-drawer.store';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { automationKindsQuery } from '@/shared/api/automations';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { formatDateTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/shared/ui/hover-card';
 
 const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID_LABEL = /(?:^|\.)id$|Id$/;
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+const WHITESPACE = /\s+/g;
 const HIDDEN_FIELD_LABELS: Partial<Record<ThreadEventKind, readonly string[]>> = {
   trigger: ['orgId', 'at'],
 };
+
+export function eventIdentityText(view: ThreadEventView): string {
+  if (view.kind === 'issue') {
+    return view.source;
+  }
+  if (view.kind === 'trigger') {
+    return view.badge || view.code;
+  }
+  if (view.kind === 'background') {
+    return view.source;
+  }
+  return view.badge || view.source;
+}
+
+export function eventDisplayTitle(view: ThreadEventView): string {
+  const title = view.title.trim();
+  return title !== '' && !sameEventText(title, eventIdentityText(view)) ? title : '';
+}
+
+function sameEventText(left: string, right: string): boolean {
+  const a = normalizeEventText(left);
+  const b = normalizeEventText(right);
+  return a !== '' && a === b;
+}
+
+function normalizeEventText(text: string): string {
+  return text.trim().replace(WHITESPACE, ' ').toLowerCase();
+}
 
 export function EventIdentity({ view, threadId }: { view: ThreadEventView; threadId?: string }) {
   if (view.kind === 'issue') {
@@ -62,8 +93,7 @@ export function EventStatus({ status }: { status: string }) {
   );
 }
 
-export function EventFacts({ view }: { view: ThreadEventView }) {
-  const fields = visibleFields(view);
+export function EventFacts({ fields }: { fields: ThreadEventField[] }) {
   if (fields.length === 0) {
     return null;
   }
@@ -150,9 +180,27 @@ export function isJsonLikeBody(body: string): boolean {
   }
 }
 
-function visibleFields(view: ThreadEventView): ThreadEventField[] {
+export function visibleEventFields(
+  view: ThreadEventView,
+  omitValues: readonly string[] = [],
+): ThreadEventField[] {
   const hidden = HIDDEN_FIELD_LABELS[view.kind] ?? [];
-  const fields = view.fields.filter((field) => !hidden.includes(field.label));
+  const omitted = new Set(omitValues.map(normalizeEventText).filter((value) => value.length > 0));
+  const seen = new Set<string>();
+  const fields = view.fields
+    .filter((field) => !hidden.includes(field.label))
+    .filter((field) => {
+      const value = normalizeEventText(field.value);
+      if (value.length === 0 || omitted.has(value)) {
+        return false;
+      }
+      const key = `${field.label}\u0000${value}`;
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
   return fields
     .map((field, index) => ({ field, index }))
     .sort((a, b) => factRank(a.field) - factRank(b.field) || a.index - b.index)
@@ -178,10 +226,12 @@ function isTechnicalField(field: ThreadEventField): boolean {
 }
 
 function FactRow({ field }: { field: ThreadEventField }) {
+  const timeZone = useOrgTimeZone();
   const value = field.value.trim();
   const isMessage = field.label === 'message';
-  const shortened = !isMessage && UUID_VALUE.test(value);
-  const shown = shortened ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
+  const instant = !isMessage && ISO_TIMESTAMP.test(value) ? formatDateTime(value, timeZone) : null;
+  const shortened = instant === null && !isMessage && UUID_VALUE.test(value);
+  const shown = instant ?? (shortened ? `${value.slice(0, 8)}…${value.slice(-4)}` : value);
   const cell = field.href ? (
     <a
       href={field.href}

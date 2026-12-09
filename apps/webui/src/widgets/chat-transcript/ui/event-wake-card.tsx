@@ -22,8 +22,11 @@ import {
   EventIdentity,
   EventPayloadDisclosure,
   EventStatus,
+  eventDisplayTitle,
+  eventIdentityText,
   isJsonLikeBody,
   useTriggerKindMeta,
+  visibleEventFields,
 } from './event-facts';
 import { FeedNotice, type FeedNoticeTone } from './feed-notice';
 
@@ -106,15 +109,17 @@ function EventTime({ at }: { at: string }) {
 }
 
 function EventContent({ view, threadId }: { view: ThreadEventView; threadId?: string }) {
-  const hasContent = Boolean(view.title || view.fields.length || view.body || view.notes.length);
+  const title = eventDisplayTitle(view);
+  const fields = visibleEventFields(view, [eventIdentityText(view), title]);
+  const hasContent = Boolean(title || fields.length || view.body || view.notes.length);
   if (!hasContent) {
     return null;
   }
-  const rawPayload = view.kind === 'trigger' && view.fields.length > 0 && isJsonLikeBody(view.body);
+  const rawPayload = view.kind === 'trigger' && fields.length > 0 && isJsonLikeBody(view.body);
   return (
     <div className="flex flex-col gap-2">
-      {view.title ? <EventTitle title={view.title} /> : null}
-      <EventFacts view={view} />
+      {title ? <EventTitle title={title} /> : null}
+      <EventFacts fields={fields} />
       {view.body ? <EventBody view={view} threadId={threadId} raw={rawPayload} /> : null}
       {view.notes.map((note, index) => (
         <EventNote key={`${note.kind}:${index}`} kind={view.kind} note={note} />

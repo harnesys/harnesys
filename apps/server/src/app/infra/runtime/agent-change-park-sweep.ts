@@ -14,7 +14,7 @@ import type { PersistenceProvider } from '../persistence/persistence-provider.ts
 
 const SWEEP_LIMIT = 50;
 
-export interface AgentChangeParkSweepDeps {
+interface AgentChangeParkSweepDeps {
   orgId: string;
   persistence: PersistenceProvider;
   lifecycle: Pick<RunLifecycleStore, 'get'>;
