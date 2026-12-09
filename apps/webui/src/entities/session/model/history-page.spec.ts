@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import type { ThreadHistoryPage, ThreadSummary } from '@harnesys/contracts';
+import type { ThreadHistoryPage, ThreadSummary, ThreadSyncResponse } from '@harnesys/contracts';
 import type { SessionEvent } from '@harnesys/studio-shared';
 import type { SessionStoreState, ThreadHistoryWindow } from './session-types';
-import { applyHistoryPage } from './thread-log';
+import { applyHistoryPage, applySyncResponse } from './thread-log';
 
 const SUMMARY = { id: 't1' } as ThreadSummary;
 
 const WINDOW: ThreadHistoryWindow = {
   minThreadSeq: 10,
   maxThreadSeq: 30,
+  syncedThrough: 30,
   windowVersion: 4,
   hasMoreBefore: true,
   hasMoreAfter: false,
@@ -104,5 +105,29 @@ describe('applyHistoryPage', () => {
     expect(next.history.t1?.windowVersion).toBe(WINDOW.windowVersion);
     expect(next.history.t1?.hasMoreBefore).toBe(WINDOW.hasMoreBefore);
     expect(next.seqCeil.t1).toEqual({ 'run-old': 7 });
+  });
+});
+
+describe('applySyncResponse loose events', () => {
+  test('an event inserted behind the live tail still lands when the sync starts at the synced cursor', () => {
+    const state = stateWith([userEvent(121), userEvent(123)]);
+    state.history.t1 = {
+      ...WINDOW,
+      minThreadSeq: 110,
+      maxThreadSeq: 123,
+      syncedThrough: 121,
+    };
+    const response = {
+      summary: SUMMARY,
+      events: [userEvent(122)],
+      cursor: 122,
+      hasMore: false,
+      deletions: [],
+      reset: false,
+    } as ThreadSyncResponse;
+    const next = applySyncResponse(state, 't1', response, state.history.t1.syncedThrough);
+    expect(next.events.t1?.map((event) => event.threadSeq)).toEqual([121, 122, 123]);
+    expect(next.history.t1?.syncedThrough).toBe(122);
+    expect(next.history.t1?.maxThreadSeq).toBe(123);
   });
 });
