@@ -5,7 +5,11 @@ import {
   ISSUE_LIST_SORTS,
 } from '../../application/issue-list-order.ts';
 import type { BudgetedPage } from '../../application/tools/budgeted-page.ts';
-import { buildBudgetedPage } from '../../application/tools/budgeted-page.ts';
+import {
+  buildBudgetedPage,
+  limitError,
+  offsetBeyondError,
+} from '../../application/tools/budgeted-page.ts';
 import { DEFAULT_TOOL_OUTPUT_MAX_CHARS } from '../../constants.ts';
 import type {
   AssigneeKind,
@@ -114,7 +118,7 @@ function parseNarrowing(input: IssueListToolInput): Validated<IssueListFilter> {
 function parseWindow(input: IssueListToolInput): Validated<{ offset: number; limit: number }> {
   const limit = input.limit ?? DEFAULT_ISSUE_LIST_LIMIT;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ISSUE_LIST_LIMIT) {
-    return { error: `limit must be an integer 1..${MAX_ISSUE_LIST_LIMIT}` };
+    return { error: limitError(MAX_ISSUE_LIST_LIMIT) };
   }
   const offset = input.offset ?? 0;
   if (!Number.isInteger(offset) || offset < 0) {
@@ -194,7 +198,7 @@ export function buildIssueListEnvelope(
   const items = rows.map(toIssueToolRow);
   if (items.length > 0 && query.offset >= items.length) {
     return {
-      error: `offset ${query.offset} is beyond this listing (total ${items.length}); use offset 0..${items.length - 1} or narrow with filters`,
+      error: offsetBeyondError(items.length, query.offset, 'filters'),
     };
   }
   const page = buildBudgetedPage(items, {

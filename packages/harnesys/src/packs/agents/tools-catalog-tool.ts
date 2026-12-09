@@ -1,5 +1,5 @@
 import { CORE_SERVICE_TOOLS } from '../../application/tool-availability.ts';
-import { buildBudgetedPage } from '../../application/tools/budgeted-page.ts';
+import * as listing from '../../application/tools/budgeted-page.ts';
 import { DEFAULT_TOOL_OUTPUT_MAX_CHARS } from '../../constants.ts';
 import type { AgentDeadRef, AgentGrant } from '../../domain/agent-administration.ts';
 import type { PackInventoryGroup, PackToolInfo } from '../../ports/agents-catalog.ts';
@@ -190,7 +190,7 @@ function parseWindow(raw: Record<string, unknown>): Validated<{ limit: number; o
   const limit = raw.limit ?? DEFAULT_CATALOG_LIMIT;
   const offset = raw.offset ?? 0;
   if (!isIntegerInRange(limit, 1, MAX_CATALOG_LIMIT)) {
-    return { error: `limit must be an integer 1..${MAX_CATALOG_LIMIT}` };
+    return { error: listing.limitError(MAX_CATALOG_LIMIT) };
   }
   if (!isIntegerInRange(offset, 0, Number.MAX_SAFE_INTEGER)) {
     return { error: 'offset must be an integer 0 or greater' };
@@ -262,13 +262,13 @@ function pageCatalog(
     .filter((row) => matchesFilters(row, rec))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   if (matched.length > 0 && rec.offset >= matched.length) {
-    return {
-      error: `offset ${rec.offset} is beyond this listing (total ${matched.length}); use offset 0..${matched.length - 1} or narrow with filters`,
-    };
+    return { error: listing.offsetBeyondError(matched.length, rec.offset, 'filters') };
   }
   const opts = { offset: rec.offset, limit: rec.limit, budget: DEFAULT_TOOL_OUTPUT_MAX_CHARS };
   const names = matched.map((row) => row.name);
-  const page = rec.detail ? buildBudgetedPage(matched, opts) : buildBudgetedPage(names, opts);
+  const page = rec.detail
+    ? listing.buildBudgetedPage(matched, opts)
+    : listing.buildBudgetedPage(names, opts);
   const note = pageNote(page);
   return {
     scope: rec.scope,

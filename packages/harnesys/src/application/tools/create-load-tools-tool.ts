@@ -18,7 +18,7 @@ import {
 } from '../tool-availability.ts';
 import { nearestToolNames } from '../tool-name-suggest.ts';
 import type { BudgetedPage } from './budgeted-page.ts';
-import { buildBudgetedPage } from './budgeted-page.ts';
+import { buildBudgetedPage, limitError, offsetBeyondError } from './budgeted-page.ts';
 
 export interface LoadToolsOpts {
   discover?: (name: string) => ToolDefinition | undefined;
@@ -135,7 +135,7 @@ function parseListingFilters(parsed: LoadToolsInput): ListingFilters | { error: 
   const limit = parsed.limit ?? DEFAULT_LISTING_LIMIT;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LISTING_LIMIT) {
     return {
-      error: `limit must be an integer 1..${MAX_LISTING_LIMIT}`,
+      error: limitError(MAX_LISTING_LIMIT),
     };
   }
   const offset = parsed.offset ?? 0;
@@ -284,7 +284,7 @@ function runListing(
     .map((row) => (filters.detail ? row : compactRow(row)));
   if (matched.length > 0 && filters.offset >= matched.length) {
     return {
-      error: `offset ${filters.offset} is beyond this listing (total ${matched.length}); use offset 0..${matched.length - 1} or narrow with filters`,
+      error: offsetBeyondError(matched.length, filters.offset, 'filters'),
     };
   }
   const page = buildBudgetedPage(matched, {

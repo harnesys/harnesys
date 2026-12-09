@@ -38,18 +38,19 @@ export function isCorePackToolName(name: string): boolean {
   return CORE_PACK_TOOL_NAMES.includes(name);
 }
 
+export function isAutoGrantedService(name: string, source: string | undefined): boolean {
+  if (CORE_SERVICE_TOOLS.includes(name)) {
+    return true;
+  }
+  return HOST_RUN_CONTEXT_TOOLS.includes(name) && (source === undefined || source === 'host');
+}
+
 export function isToolAllowlistExempt(
   name: string,
   source: string | undefined,
   corePackOn: boolean,
 ): boolean {
-  if (CORE_SERVICE_TOOLS.includes(name)) {
-    return true;
-  }
-  if (HOST_RUN_CONTEXT_TOOLS.includes(name)) {
-    return source === undefined || source === 'host';
-  }
-  return corePackOn && isCorePackSource(source);
+  return isAutoGrantedService(name, source) || (corePackOn && isCorePackSource(source));
 }
 
 export function toolAllowlistOf(tools: readonly string[]): ReadonlySet<string> {
@@ -128,6 +129,8 @@ export function packAvailabilityReason(pack: string, availability: PackAvailabil
 }
 
 export const TOOLS_ALLOWLIST_REASON = 'agent tools allowlist';
+export const DISALLOWED_TOOLS_REASON = 'agent disallowedTools';
+export const COLLISION_REASON_PREFIX = 'collides with ';
 const AGENT_WITHHELD_TOOL_REASON =
   'not available for this agent; ask the owner if the task needs it';
 
@@ -180,6 +183,15 @@ export function toolUnavailableReason(
   }
   if (cause === TOOLS_ALLOWLIST_REASON) {
     return AGENT_WITHHELD_TOOL_REASON;
+  }
+  if (cause === DISALLOWED_TOOLS_REASON) {
+    return "excluded by the agent's disallowedTools list; the owner added it there";
+  }
+  if (cause.startsWith(COLLISION_REASON_PREFIX)) {
+    const other = cause.slice(COLLISION_REASON_PREFIX.length);
+    return other.length > 0 && !/\s/.test(other)
+      ? `not registered: it collides with another tool (${other})`
+      : 'not registered: it collides with another tool';
   }
   if (cause.includes('disabledTools override')) {
     return 'excluded by a disabledTools override in its pack: a deliberate owner decision; ask the owner to remove the name from disabledTools';

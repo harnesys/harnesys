@@ -12,6 +12,7 @@ const MODE_TEXT =
 const OVERRIDE_TEXT =
   'excluded by a disabledTools override in its pack: a deliberate owner decision; ask the owner to remove the name from disabledTools';
 const AGENT_TEXT = 'not available for this agent; ask the owner if the task needs it';
+const DISALLOWED_TEXT = "excluded by the agent's disallowedTools list; the owner added it there";
 
 const ALL_AVAILABILITIES: readonly ToolAvailability[] = [
   'available',
@@ -64,15 +65,27 @@ describe('toolUnavailableReason', () => {
     ).toBe(OVERRIDE_TEXT);
   });
 
+  test('disallowedTools and collision causes map to their layer texts', () => {
+    expect(toolUnavailableReason('send', 'owner-disabled', 'agent disallowedTools')).toBe(
+      DISALLOWED_TEXT,
+    );
+    expect(toolUnavailableReason('send', 'not-granted', 'collides with pack:alpha')).toBe(
+      'not registered: it collides with another tool (pack:alpha)',
+    );
+    expect(toolUnavailableReason('send', 'not-granted', 'collides with ')).toBe(
+      'not registered: it collides with another tool',
+    );
+    expect(toolUnavailableReason('send', 'not-granted', 'collides with earlier pack')).toBe(
+      'not registered: it collides with another tool',
+    );
+  });
+
   test('unknown causes and missing causes fall back to the generic availability text', () => {
     for (const availability of ALL_AVAILABILITIES) {
       expect(toolUnavailableReason('send', availability)).toBe(
         toolAvailabilityReason(availability),
       );
-      expect(toolUnavailableReason('send', availability, 'agent disallowedTools')).toBe(
-        toolAvailabilityReason(availability),
-      );
-      expect(toolUnavailableReason('send', availability, 'collides with pack:alpha')).toBe(
+      expect(toolUnavailableReason('send', availability, 'dropped by a future gate')).toBe(
         toolAvailabilityReason(availability),
       );
     }
@@ -92,10 +105,23 @@ describe('unavailableToolText with causes', () => {
     );
   });
 
+  test('disallowedTools and collision causes answer with their layer in the rejection text', () => {
+    const boundaries = boundariesWith(
+      { hidden: 'owner-disabled', ghost: 'not-granted' },
+      { hidden: 'agent disallowedTools', ghost: 'collides with pack:alpha' },
+    );
+    expect(unavailableToolText('hidden', boundaries, registry)).toBe(
+      `tool not found hidden: ${DISALLOWED_TEXT}. Do not report a bug, retry, or work around it.`,
+    );
+    expect(unavailableToolText('ghost', boundaries, registry)).toBe(
+      'tool not found ghost: not registered: it collides with another tool (pack:alpha). Do not report a bug, retry, or work around it.',
+    );
+  });
+
   test('generic-cause families keep the pre-wave-3 message byte-identical', () => {
     const withAllowlist = boundariesWith(
       { send: 'owner-disabled', hide: 'not-granted' },
-      { send: 'agent tools allowlist', hide: 'agent disallowedTools' },
+      { send: 'agent tools allowlist', hide: 'agent tools allowlist' },
     );
     const withoutReasons = boundariesWith({ send: 'owner-disabled', hide: 'not-granted' });
     expect(unavailableToolText('send', withAllowlist, registry)).toBe(

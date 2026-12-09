@@ -57,8 +57,10 @@ rows carry `reason`), filterable and paginated under the output budget (`count`/
 `nextOffset`). The two listing tools share the same envelope keys, the same `invalid <field>
 "<value>"; valid: <set>` / `limit must be an integer 1..500` / `offset … beyond this listing` error
 strings, and the same row-budget rule (whole rows only, the transport clipper never fires on them).
-A withheld run row names the layer that withheld it (mode, agent allowlist, disabledTools override,
-host/fleet, permission) — the generic agent-layer text appears only when no explain entry exists.
+A withheld run row names the layer that withheld it (mode, agent tools allowlist, agent disallowedTools
+list, pack disabledTools override, a pack tool collision, host/fleet, permission); the generic
+agent-layer text appears only when no explain entry exists or the entry's cause family has no
+dedicated text yet.
 Agents must
 not report these states as bugs, retry the identical call, or substitute another tool; the owner-side causes
 are surfaced in the server log and the owner read model instead. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool

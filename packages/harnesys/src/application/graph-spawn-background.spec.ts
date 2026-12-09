@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { InMemoryRuntimeState } from '../adapters/in-memory-runtime-state.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
+import type { PackRegistration } from '../domain/pack.ts';
+import { definePack, registerPack } from '../domain/pack.ts';
 import type { Event } from '../domain/snapshot.ts';
 import type { ModelsPort } from '../ports/models.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
@@ -12,6 +14,7 @@ import type {
   ChildRunner,
   SpawnCall,
 } from './graph-spawn.ts';
+import { fallbackScope, type PackRunOutput } from './packs/pack-run.ts';
 import { createBackgroundSpawnRegistry } from './run-engine.ts';
 
 const MODELS: ModelsPort = {
@@ -574,5 +577,65 @@ describe('background spawn calls', () => {
     const handle = registry.listByThread('session-bg-tooluse')[0];
     expect(handle?.status).toBe('done');
     expect(handle?.toolUse).toEqual({ total: 2, used: ['upload'], unused: ['extra'] });
+  });
+
+  test('a used core pack tool stays visible in the settle toolUse', async () => {
+    const coreProbe: ToolDefinition = {
+      name: 'core_probe',
+      description: 'core pack tool the child uses without being asked for',
+      input: { type: 'object', properties: {} },
+      execute: async () => 'probed',
+    };
+    const coreReg: PackRegistration = registerPack(
+      definePack({
+        name: 'core',
+        version: '1.0.0',
+        description: 'core pack',
+        meta: {
+          tools: [{ name: coreProbe.name, description: coreProbe.description }],
+          skills: [],
+          hasSettings: false,
+        },
+        create: () => ({ tools: [coreProbe] }),
+      }),
+    );
+    const created = coreReg.pack.create({ ports: {}, spec: {}, scope: fallbackScope() });
+    const coreOutput: PackRunOutput = {
+      reg: coreReg,
+      config: {},
+      tools: created.tools ?? [],
+      skills: [],
+      notes: [],
+    };
+    const childCoreUsing: AgentDefinition = {
+      id: 'child',
+      prompts: {},
+      packs: { core: true },
+      graph: {
+        nodes: {
+          start: { type: 'core:start' },
+          probe: { type: 'tool:call', name: coreProbe.name, args: {} },
+          end: { type: 'core:end' },
+        },
+        edges: [
+          { from: 'start', to: 'probe' },
+          { from: 'probe', to: 'end' },
+        ],
+      },
+    };
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const state = new InMemoryRuntimeState('session-bg-core-pack');
+    await run(state, parentOf('spawn-bg-core-pack'), {
+      backgroundSpawns: registry,
+      backgroundReport: (input) => reports.push(input),
+      toolRegistry: new Map(),
+      packOutputs: new Map([[coreReg.pack.name, coreOutput]]),
+      agents: { resolve: (id) => (id === 'child' ? childCoreUsing : undefined) },
+    });
+    await waitUntil(() => reports.length > 0);
+    const handle = registry.listByThread('session-bg-core-pack')[0];
+    expect(handle?.status).toBe('done');
+    expect(handle?.toolUse).toEqual({ total: 1, used: [coreProbe.name], unused: [] });
   });
 });

@@ -1,6 +1,14 @@
 export const PAGE_ENVELOPE_RESERVE_CHARS = 2048;
 const MIN_PAGE_BUDGET_CHARS = 1024;
 
+export function limitError(max: number): string {
+  return `limit must be an integer 1..${max}`;
+}
+
+export function offsetBeyondError(total: number, offset: number, narrowHint: string): string {
+  return `offset ${offset} is beyond this listing (total ${total}); use offset 0..${total - 1} or narrow with ${narrowHint}`;
+}
+
 export interface BudgetedPageOpts {
   offset: number;
   limit: number;

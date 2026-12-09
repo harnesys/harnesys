@@ -26,12 +26,7 @@ import {
 import { formatAgentTargets, resolveAgentTarget } from './agent-target-resolve.ts';
 import { capabilityDigest } from './capability-digest.ts';
 import type { CapabilitySet, CapabilityUniverse } from './capability-set.ts';
-import {
-  isOn,
-  projectToolRegistry,
-  resolveCapabilitySet,
-  sandboxUniverse,
-} from './capability-set.ts';
+import { projectToolRegistry, resolveCapabilitySet, sandboxUniverse } from './capability-set.ts';
 import { compileOrThrow, type Plan } from './compile.ts';
 import { evalExpr } from './expr-eval.ts';
 import type { GraphOpts } from './graph.ts';
@@ -44,7 +39,7 @@ import {
 import { childPermissions } from './permissions.ts';
 import { finalProviderMessage, isProviderError, providerErrorCode } from './provider-error.ts';
 import { type DeniedToolEntry, deniedToolsList } from './tool-approve-checkpoint.ts';
-import { isToolAllowlistExempt } from './tool-availability.ts';
+import { isAutoGrantedService } from './tool-availability.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
 export interface SpawnCall {
@@ -907,12 +902,11 @@ async function runOneChild(input: {
   const capsProp = (): {
     caps?: string[];
   } => (childCaps.length > 0 ? { caps: childCaps } : {});
-  const coreOn = isOn(childDef.packs?.core);
   const toolUseProp = (): {
     toolUse?: SpawnToolUse;
   } => {
     const offered = [...runRegistry.keys()].filter(
-      (n) => !isToolAllowlistExempt(n, runRegistry.get(n)?.source, coreOn),
+      (n) => !isAutoGrantedService(n, runRegistry.get(n)?.source),
     );
     const offeredSet = new Set(offered);
     const used = effects.usedTools().filter((n) => offeredSet.has(n));

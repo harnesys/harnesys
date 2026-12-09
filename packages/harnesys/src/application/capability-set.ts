@@ -36,7 +36,9 @@ import type {
   ToolAvailability,
 } from './tool-availability.ts';
 import {
+  COLLISION_REASON_PREFIX,
   CORE_SERVICE_TOOLS,
+  DISALLOWED_TOOLS_REASON,
   isToolAllowed,
   isToolAllowlistExempt,
   packAvailabilityReason,
@@ -226,7 +228,12 @@ function grantPackTools(asm: Assembly, layer: PackLayer): void {
     for (const tool of out.tools) {
       const prev = asm.registry.get(tool.name);
       if (prev?.source.startsWith(PACK_PREFIX)) {
-        asm.ex.deniedByUniverse(tool.name, 'tool', source, `collides with ${prev.source}`);
+        asm.ex.deniedByUniverse(
+          tool.name,
+          'tool',
+          source,
+          `${COLLISION_REASON_PREFIX}${prev.source}`,
+        );
         continue;
       }
       asm.registry.set(tool.name, {
@@ -285,7 +292,7 @@ function subtractDisallowed(asm: Assembly, def: AgentDefinition): void {
       continue;
     }
     asm.registry.delete(name);
-    asm.ex.disabled(name, 'tool', entry.source, 'agent disallowedTools');
+    asm.ex.disabled(name, 'tool', entry.source, DISALLOWED_TOOLS_REASON);
   }
 }
 function applyAgentExposure(asm: Assembly, def: AgentDefinition): void {
