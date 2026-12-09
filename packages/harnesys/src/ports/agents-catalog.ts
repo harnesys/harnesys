@@ -121,9 +121,11 @@ export interface PackInventoryGroup {
   toolCount?: number;
   allowed?: string[];
 }
+export type ModeSource = 'run' | 'thread' | 'agent-default' | 'none';
 export interface AgentLocalModes {
   modes: AgentModeDefinition[];
   modeId: string | null;
+  active?: { modeId: string | null; source: ModeSource };
 }
 export type AgentChangeSetEffectiveFrom = 'next-run' | 'after-approval';
 

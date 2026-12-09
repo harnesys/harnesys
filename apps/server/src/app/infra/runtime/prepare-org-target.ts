@@ -27,6 +27,7 @@ import {
 } from '../../domain/thread/thread-runtime-context.ts';
 import { resolveContextFiles } from './context-files-note.ts';
 import { groupChannelFacts, groupChannelPrompt } from './group-note.ts';
+import { resolveModeSource } from './mode-source.ts';
 import {
   presetLookup,
   runAgentDef,
@@ -153,7 +154,14 @@ export async function prepareTarget(
   const channelNote = channelNoteOf(thread, options?.groupMembers);
   const channelFacts = channelFactsOf(thread, options?.groupHistory);
   const context = resolveContextFiles(thread.policy, primary.primaryDirectory);
-  const modeId = options?.mode ?? runModeOf(thread);
+  const activeMode = resolveModeSource({
+    runMode: options?.mode,
+    threadMode: runModeOf(thread),
+    agentDefaultModeId: agent.defaultModeId,
+  });
+  // runModeCapability applies the agent default itself; only run/thread layers are passed down.
+  const modeId =
+    activeMode.source === 'agent-default' ? undefined : (activeMode.modeId ?? undefined);
   const presetOf = presetLookup(deps);
   return {
     agent,

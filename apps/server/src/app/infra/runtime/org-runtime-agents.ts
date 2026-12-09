@@ -7,6 +7,7 @@ import {
   modesFromConfig,
   toAgentDefinition,
 } from './agent-definition.mapper.ts';
+import { resolveModeSource } from './mode-source.ts';
 import type { ModelCatalog } from './model-catalog.ts';
 import type { OrgPluginView } from './org-plugin-view.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
@@ -138,7 +139,11 @@ function definitionOf(
   modeId?: string,
 ): AgentDefinition {
   const agentDef = toAgentDefinition(agent);
-  const resolved = modeOf(agent, modeId ?? agent.defaultModeId ?? undefined, modes);
+  const activeMode = resolveModeSource({
+    runMode: modeId,
+    agentDefaultModeId: agent.defaultModeId,
+  });
+  const resolved = modeOf(agent, activeMode.modeId ?? undefined, modes);
   return resolved === undefined ? agentDef : applyModeToDefinition(agent, agentDef, resolved);
 }
 

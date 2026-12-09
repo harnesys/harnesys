@@ -256,6 +256,7 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   const agentsPort = new OrgAgentsCatalogPort({
     orgId: deps.orgId,
     agents: deps.agents,
+    ...(deps.threads !== undefined ? { threads: deps.threads } : {}),
     providers: deps.providers,
     models: deps.models,
     writes: deps.writes,

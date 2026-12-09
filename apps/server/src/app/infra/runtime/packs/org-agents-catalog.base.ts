@@ -29,6 +29,7 @@ import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import type { PluginAgentEntry } from '../../../domain/plugin/plugin-runtime.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
+import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { toAgentDefinition } from '../agent-definition.mapper.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
 import { assignRegistryValidated, buildConfigPatch } from './org-agent-patch.ts';
@@ -53,6 +54,7 @@ export type OrgAgentsCatalogWrites =
 export interface OrgAgentsCatalogBaseDeps {
   orgId: string;
   agents: AgentRegistryPort;
+  threads?: ThreadRepositoryPort;
   providers: LlmProviderPort;
   models: LlmModelPort;
   writes: OrgAgentsCatalogWrites;
@@ -92,7 +94,7 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
   }
 
   async listLocalModes(scope: CapabilityScope, agentId: string) {
-    return await listAgentLocalModes(this.deps.agents, scope, agentId);
+    return await listAgentLocalModes(this.deps.agents, this.deps.threads, scope, agentId);
   }
 
   async get(scope: CapabilityScope, id: string): Promise<AgentDefinition | null> {
