@@ -3,6 +3,7 @@ import { EscalationEventKindSchema } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { toIssueToolEscalationPreview } from './issue-tool-rows.ts';
 import { runGuard } from './run-guard.ts';
 
 export const ISSUE_ESCALATION_EVENT_KINDS = EscalationEventKindSchema.options.filter((kind) =>
@@ -106,16 +107,20 @@ export function createIssueEscalationTools(
           const input = parseIssueEscalateInput(raw);
           const scope = deps.resolveScope();
           if (input.confirm) {
-            return await deps.issues.fireEscalation(scope, input.issueId, {
+            const result = await deps.issues.fireEscalation(scope, input.issueId, {
               confirm: true,
               ...(input.advance ? { advance: true } : {}),
               ...(input.event === undefined ? {} : { event: input.event }),
             });
+            return {
+              ...result,
+              preview: toIssueToolEscalationPreview(result.preview),
+            };
           }
           const preview = await deps.issues.previewEscalation(scope, input.issueId, {
             ...(input.event === undefined ? {} : { event: input.event }),
           });
-          return { fired: false, preview };
+          return { fired: false, preview: toIssueToolEscalationPreview(preview) };
         }),
     }),
   ];

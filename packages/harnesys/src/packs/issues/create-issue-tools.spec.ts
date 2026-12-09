@@ -69,7 +69,22 @@ function fakeIssues(captured: {
 
 function nudgeResult(issueId: string, outcome: IssueNudgeOutcome): IssueNudgeResponse {
   return {
-    issue: { id: issueId, title: issueId, statusKey: 'doing' } as never,
+    issue: {
+      id: issueId,
+      title: issueId,
+      statusKey: 'doing',
+      assignee: {
+        id: 'actor-1',
+        kind: 'user',
+        displayName: 'Ada',
+        handle: 'ada',
+        avatar: 'data:image/png;base64,AAAA',
+        color: null,
+        status: 'active',
+      },
+      assignedBy: null,
+      createdBy: null,
+    } as never,
     outcome,
     retryAt: outcome === 'thread-busy' ? '2026-01-01T00:10:00.000Z' : null,
     message: outcome === 'failed' ? 'launch failed' : null,
@@ -243,5 +258,42 @@ describe('issue_move preview', () => {
         {} as never,
       ),
     ).toEqual({ error: 'preview supports one issueId/to, not moves' });
+  });
+});
+
+describe('issue_nudge tool payload', () => {
+  const avatarBearingTools = () =>
+    createIssueTools({
+      issues: {
+        nudge: async (_scope: CapabilityScope, issueId: string) => nudgeResult(issueId, 'fired'),
+      } as never,
+      resolveScope: () => scope,
+    });
+
+  test('a single nudge echoes the issue without avatar-bearing actor refs', async () => {
+    const result = await toolOf(avatarBearingTools(), 'issue_nudge').execute(
+      { issueId: 'a' },
+      {} as never,
+    );
+    expect(JSON.stringify(result)).not.toContain('avatar');
+    expect(result).toMatchObject({
+      issue: { assignee: { id: 'actor-1', displayName: 'Ada', handle: 'ada' } },
+      outcome: 'fired',
+    });
+  });
+
+  test('a nudge batch strips avatar-bearing actor refs from every result row', async () => {
+    const result = (await toolOf(avatarBearingTools(), 'issue_nudge').execute(
+      { issueIds: ['a', 'b'] },
+      {} as never,
+    )) as { results: Array<{ issue: { assignee: unknown } }> };
+    expect(JSON.stringify(result)).not.toContain('avatar');
+    expect(result.results).toHaveLength(2);
+    expect(result.results[0]?.issue.assignee).toEqual({
+      id: 'actor-1',
+      kind: 'user',
+      displayName: 'Ada',
+      handle: 'ada',
+    });
   });
 });

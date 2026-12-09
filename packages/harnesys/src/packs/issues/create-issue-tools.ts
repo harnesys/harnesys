@@ -1,4 +1,3 @@
-import type { IssueNudgeResponse } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   AssigneeKind,
@@ -11,6 +10,7 @@ import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runBatch } from './batch.ts';
 import { createIssueAssignTools } from './create-issue-assign-tools.ts';
 import { createIssueEscalationTools } from './create-issue-escalation-tools.ts';
+import { type IssueToolNudgeResponse, toIssueToolNudgeResponse } from './issue-tool-rows.ts';
 import { runGuard } from './run-guard.ts';
 export const ISSUE_TYPES: IssueType[] = [
   'task',
@@ -49,7 +49,7 @@ function suppressedMoves(items: IssueTransitionResult[]) {
   );
 }
 function nudgeBatchSummary(
-  results: IssueNudgeResponse[],
+  results: IssueToolNudgeResponse[],
   errors: Array<{ issueId: string; error: string }>,
 ) {
   return {
@@ -177,12 +177,12 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
               (issueId) => deps.issues.nudge(scope, issueId),
               (issueId, error) => ({ issueId, error }),
             );
-            return nudgeBatchSummary(outcome.items, outcome.failed);
+            return nudgeBatchSummary(outcome.items.map(toIssueToolNudgeResponse), outcome.failed);
           }
           if (input.issueId === undefined) {
             throw new Error('Provide issueId or an issueIds array');
           }
-          return await deps.issues.nudge(scope, input.issueId);
+          return toIssueToolNudgeResponse(await deps.issues.nudge(scope, input.issueId));
         }),
     }),
     tool('issue_redispatch', {

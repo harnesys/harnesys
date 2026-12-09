@@ -34,7 +34,17 @@ const preview: EscalationIssuePreview = {
     target: { kind: 'subject-lead' },
     action: { kind: 'notify' },
   },
-  targets: [],
+  targets: [
+    {
+      id: 'actor-1',
+      kind: 'user',
+      displayName: 'Ada',
+      handle: 'ada',
+      avatar: 'data:image/png;base64,AAAA',
+      color: null,
+      status: 'active',
+    },
+  ],
   reason: null,
   options: [],
   advance: null,
@@ -229,5 +239,27 @@ describe('issue_escalate tool', () => {
     expect(unknown.error).toContain('issue_escalate event must be one of');
     expect(captured.previews).toHaveLength(0);
     expect(captured.fires).toHaveLength(0);
+  });
+});
+
+describe('issue_escalate tool payload', () => {
+  test('preview targets carry no avatar-bearing actor refs', async () => {
+    const captured: Captured = { previews: [], fires: [] };
+    const result = (await build(captured).execute({ issueId: 'issue-1' }, {} as never)) as {
+      preview: { targets: unknown };
+    };
+    expect(JSON.stringify(result)).not.toContain('avatar');
+    expect(result.preview.targets).toEqual([
+      { id: 'actor-1', kind: 'user', displayName: 'Ada', handle: 'ada' },
+    ]);
+  });
+
+  test('a confirmed fire result preview targets carry no avatar-bearing refs', async () => {
+    const captured: Captured = { previews: [], fires: [] };
+    const result = await build(captured).execute(
+      { issueId: 'issue-1', fire: true, confirm: true },
+      {} as never,
+    );
+    expect(JSON.stringify(result)).not.toContain('avatar');
   });
 });
