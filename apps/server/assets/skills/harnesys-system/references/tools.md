@@ -123,6 +123,7 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 | `modes_create` | Create a local execution mode on an agent from exact tool names (not packs). A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. |
 | `modes_update` | Update a local execution mode by id; only passed fields change. `tools: null` inherits every agent tool, `tools: []` removes all project tools. |
 | `modes_delete` | Delete a local execution mode; a default pointing at it falls back to the built-in default. |
+| `modes_switch` | Switch this thread to one of your local execution modes for future runs; `modeId` must be an existing local mode of the calling agent. Always a pending owner approval: this run parks unchanged, and approval starts a new run with the mode. Returns the change-set result. |
 | `mode_presets_create` | Create an org mode preset from exact tool names (not packs), recorded in the org audit; installing it into an agent is a separate change. |
 | `mode_presets_update` | Update an org mode preset by id, recorded in the org audit; built-in presets only accept `installedByDefault`. |
 | `mode_presets_delete` | Delete an org mode preset by id, recorded in the org audit; built-in presets cannot be deleted. |
