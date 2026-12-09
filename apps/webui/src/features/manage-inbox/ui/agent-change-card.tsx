@@ -4,6 +4,8 @@ import { CheckIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
 import type { InboxApprovalRecord } from '@/entities/approval';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { confirmDecision } from '../model/approval-confirm';
@@ -14,9 +16,17 @@ import {
   ApprovalTargetLine,
   approvalCardClassName,
   approvalDetailBlockClassName,
-  NoDeadlineNote,
   StatusBadge,
 } from './inbox-card-badges';
+
+function ExpiryNote({ at }: { at: string }) {
+  const timeZone = useOrgTimeZone();
+  return (
+    <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-muted-foreground text-xs">
+      Expires {formatDayTime(at, timeZone)} — nothing is applied unless you approve
+    </div>
+  );
+}
 
 export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord }) {
   const decide = useApprovalDecide();
@@ -78,7 +88,7 @@ export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord })
           </div>
         </div>
       ) : null}
-      {pending ? <NoDeadlineNote /> : null}
+      {pending && change !== undefined ? <ExpiryNote at={change.expiresAt} /> : null}
       {pending ? (
         <div className="flex items-center gap-2 border-t pt-3">
           <Input

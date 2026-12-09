@@ -26,24 +26,26 @@ export async function settleAgentChangeApproval(
   const { orgId, approval, executor, logger } = input;
   const threadId = approval.threadId;
   const change = approval.context.change;
-  if (threadId === null || change === undefined) {
+  if (change === undefined) {
     return 'skipped';
   }
   try {
-    await executor.enqueueThreadMessage(orgId, {
-      threadId,
-      text: agentChangeWakeText({
-        outcome: outcomeOf(approval),
-        changeId: change.changeId,
-        requestedBy: change.requestedBy.name,
-        reason: change.reason,
-        diff: change.diff,
-      }),
-      targetAgentIds: [change.requestedBy.agentId],
-      origin: APPROVAL_WAKE_ORIGIN,
-      clientEventId: `agent-change-decision:${approval.id}`,
-      threadScoped: true,
-    });
+    if (threadId !== null) {
+      await executor.enqueueThreadMessage(orgId, {
+        threadId,
+        text: agentChangeWakeText({
+          outcome: outcomeOf(approval),
+          changeId: change.changeId,
+          requestedBy: change.requestedBy.name,
+          reason: change.reason,
+          diff: change.diff,
+        }),
+        targetAgentIds: [change.requestedBy.agentId],
+        origin: APPROVAL_WAKE_ORIGIN,
+        clientEventId: `agent-change-decision:${approval.id}`,
+        threadScoped: true,
+      });
+    }
   } catch (error) {
     logger?.warn(
       { err: error, orgId, approvalId: approval.id, threadId },
@@ -60,6 +62,9 @@ export async function settleAgentChangeApproval(
   });
   if (!finished) {
     return 'pending';
+  }
+  if (threadId === null) {
+    return 'settled';
   }
   try {
     await executor.drainMessageQueue(orgId, threadId);
