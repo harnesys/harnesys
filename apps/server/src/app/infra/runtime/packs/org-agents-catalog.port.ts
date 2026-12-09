@@ -5,8 +5,8 @@ import type {
 } from '@harnesys/contracts';
 import type {
   AgentChangeRevertResult,
+  AgentChangeSetCatalogResult,
   AgentChangeSetInput,
-  AgentChangeSetResult,
   AgentChangeStatus,
   AgentChangeSummary,
   AgentDetails,
@@ -67,7 +67,7 @@ export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
     input: AgentChangeSetInput,
     runId: string | null,
     threadId?: string | null,
-  ): Promise<AgentChangeSetResult> {
+  ): Promise<AgentChangeSetCatalogResult> {
     const selfAdmin = this.requireSelfAdmin('agent_change_set');
     return await selfAdmin.changes.request(
       {

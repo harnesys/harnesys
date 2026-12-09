@@ -699,6 +699,8 @@ export type {
   AgentCatalogModel,
   AgentCatalogPatch,
   AgentCatalogSummary,
+  AgentChangeSetCatalogResult,
+  AgentChangeSetEffectiveFrom,
   AgentsCatalogPort,
   PackDisabledToolInfo,
   PackInventoryGroup,

@@ -125,6 +125,12 @@ export interface AgentLocalModes {
   modes: AgentModeDefinition[];
   modeId: string | null;
 }
+export type AgentChangeSetEffectiveFrom = 'next-run' | 'after-approval';
+
+export interface AgentChangeSetCatalogResult extends AgentChangeSetResult {
+  effectiveFrom: AgentChangeSetEffectiveFrom;
+  note: string;
+}
 export interface AgentsCatalogPort {
   list(
     scope: CapabilityScope,
@@ -152,7 +158,7 @@ export interface AgentsCatalogPort {
     input: AgentChangeSetInput,
     runId: string | null,
     threadId?: string | null,
-  ): Promise<AgentChangeSetResult>;
+  ): Promise<AgentChangeSetCatalogResult>;
   changeRevert?(
     scope: CapabilityScope,
     changeId: string,

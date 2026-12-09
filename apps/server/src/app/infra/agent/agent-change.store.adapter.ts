@@ -45,7 +45,7 @@ export class AgentChangeStoreAdapter extends AgentChangeStorePort {
         status: change.status,
         reason: change.reason,
         diff_json: JSON.stringify(change.diff),
-        capability_delta_json: JSON.stringify(change.capabilityDelta),
+        capability_delta_json: JSON.stringify(deltaJsonWithRevert(change)),
         approval_id: change.approvalId,
         expires_at: change.expiresAt,
         requested_at: change.requestedAt,
@@ -114,6 +114,23 @@ export class AgentChangeStoreAdapter extends AgentChangeStorePort {
     return rows.map(rowToRecord);
   }
 
+  async lastSelfAppliedChange(orgId: string, agentId: string): Promise<AgentChangeRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.readExecutor(orgId, session)
+      .selectFrom('agent_changes')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('agent_id', '=', agentId)
+      .where('actor_kind', '=', 'agent')
+      .where('actor_id', '=', agentId)
+      .where('status', '=', 'applied')
+      .orderBy('requested_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return row === undefined ? null : rowToRecord(row);
+  }
+
   async transition(
     orgId: string,
     changeId: string,
@@ -142,6 +159,7 @@ export class AgentChangeStoreAdapter extends AgentChangeStorePort {
 }
 
 function rowToRecord(row: AgentChangeRow): AgentChangeRecord {
+  const parsedDelta = parseDelta(row.capability_delta_json, row.id);
   return {
     id: row.id,
     orgId: row.org_id,
@@ -154,13 +172,22 @@ function rowToRecord(row: AgentChangeRow): AgentChangeRecord {
     status: statusOf(row.status, row.id),
     reason: row.reason,
     diff: parseDiff(row.diff_json, row.id),
-    capabilityDelta: parseDelta(row.capability_delta_json, row.id),
+    capabilityDelta: parsedDelta.delta,
+    revertOf: parsedDelta.revertOf,
     approvalId: row.approval_id,
     expiresAt: row.expires_at,
     requestedAt: row.requested_at,
     appliedAt: row.applied_at,
     revertedAt: row.reverted_at,
   };
+}
+
+function deltaJsonWithRevert(change: AgentChangeInsert): Record<string, unknown> {
+  const stored: Record<string, unknown> = { ...change.capabilityDelta };
+  if (change.revertOf !== null) {
+    stored.revertOf = change.revertOf;
+  }
+  return stored;
 }
 
 function operationOf(raw: string, changeId: string): AgentChangeOperation {
@@ -208,7 +235,10 @@ function parseDiff(raw: string, changeId: string): AgentChangeDiff {
   return diff;
 }
 
-function parseDelta(raw: string, changeId: string): CapabilityDelta {
+function parseDelta(
+  raw: string,
+  changeId: string,
+): { delta: CapabilityDelta; revertOf: string | null } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -236,7 +266,21 @@ function parseDelta(raw: string, changeId: string): CapabilityDelta {
     mcpServersAdded: stringArrayOf(parsed, 'mcpServersAdded', changeId),
     modeChanged: booleanOf(parsed, 'modeChanged', changeId),
   };
-  return delta;
+  return { delta, revertOf: revertOfOf(parsed, changeId) };
+}
+
+function revertOfOf(source: Record<string, unknown>, changeId: string): string | null {
+  const value = source.revertOf;
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw new AgentChangeConflictException('agent change capability delta is corrupted', {
+      changeId,
+      field: 'revertOf',
+    });
+  }
+  return value;
 }
 
 function booleanOf(source: Record<string, unknown>, field: string, changeId: string): boolean {

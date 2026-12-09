@@ -1,8 +1,9 @@
 import type {
   AgentChangeContext,
   AgentChangeDiff,
+  AgentChangeSetCatalogResult,
+  AgentChangeSetChanges,
   AgentChangeSetInput,
-  AgentChangeSetResult,
   AgentChangeStatus,
   CapabilityDelta,
 } from 'harnesys';
@@ -17,6 +18,7 @@ import {
   type AgentCapabilitySnapshot,
   capabilityDeltaOf,
   isExpansion,
+  selfRevertOf,
 } from '../../domain/agent/agent-change-gate.ts';
 import { AgentChangeStorePort } from '../../domain/agent/agent-change-store.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -34,7 +36,19 @@ import {
   requireReason,
   resolveAgentTarget,
 } from './agent-change-input.ts';
-import { buildAgentChange, patchFromValues, valuesOf } from './agent-change-patch.ts';
+import {
+  buildAgentChange,
+  currentValueOf,
+  jsonEqual,
+  patchFromValues,
+  valuesOf,
+} from './agent-change-patch.ts';
+
+const NO_OP_MESSAGE = 'agent change set does not modify the agent';
+const APPLIED_NOTE =
+  "applied to the agent's stored configuration; this run keeps its current toolset; the change takes effect from the next run";
+const PENDING_NOTE =
+  'pending owner approval; nothing has been applied yet; once approved the change takes effect from the next run after approval';
 
 export interface AgentChangeSetDeps {
   orgId: string;
@@ -48,6 +62,7 @@ export interface AgentChangeSetDeps {
   transactions: OrgTransactionPort;
   toolPacks: ToolPackResolverPort;
   snapshotOf: (agent: AgentRecord) => Promise<AgentCapabilitySnapshot>;
+  threadRunMode?: (orgId: string, threadId: string) => Promise<string | null>;
   now?: () => Date;
 }
 
@@ -62,6 +77,7 @@ interface AgentChangeInsertDraft {
   delta: CapabilityDelta;
   approvalId: string | null;
   appliedAt: string | null;
+  revertOf: string | null;
   expiresAt?: string | null;
 }
 
@@ -81,7 +97,7 @@ export class AgentChangeSetService {
   async request(
     context: AgentChangeContext,
     input: AgentChangeSetInput,
-  ): Promise<AgentChangeSetResult> {
+  ): Promise<AgentChangeSetCatalogResult> {
     const reason = requireReason(input.reason);
     requireNonEmptyChanges(input.changes);
     const target = await resolveAgentTarget(this.deps.agents, this.deps.orgId, input.agentId);
@@ -104,11 +120,15 @@ export class AgentChangeSetService {
         await expireAgentChanges(this.deps.orgId, this.expiryDeps(), now.toISOString());
         const built = await buildAgentChange(this.deps, target, input.changes);
         if (Object.keys(built.diff).length === 0) {
-          throw new AgentValidationException('agent change set does not modify the agent');
+          throw new AgentValidationException(
+            await this.noOpMessage(context, target, input.changes),
+          );
         }
         const delta = await this.deltaOf(target, built.candidate);
         const changeId = crypto.randomUUID();
-        if (target.id === caller.id && !isExpansion(delta)) {
+        const isSelf = target.id === caller.id;
+        const revertOf = isSelf ? await this.revertOfLastChange(target, built.diff) : null;
+        if (isSelf && (revertOf !== null || !isExpansion(delta))) {
           const appliedAt = now.toISOString();
           await this.deps.agents.update(
             this.deps.orgId,
@@ -126,9 +146,17 @@ export class AgentChangeSetService {
             delta,
             approvalId: null,
             appliedAt,
+            revertOf,
           });
           await this.support.audit(context, 'agent.change.applied', changeId);
-          return { changeId, status: 'applied', diff: built.diff, capabilityDelta: delta };
+          return {
+            changeId,
+            status: 'applied',
+            effectiveFrom: 'next-run',
+            note: revertOf === null ? APPLIED_NOTE : `reverts change ${revertOf}; ${APPLIED_NOTE}`,
+            diff: built.diff,
+            capabilityDelta: delta,
+          };
         }
         const expiresAt = new Date(now.getTime() + AGENT_CHANGE_APPROVAL_TTL_MS).toISOString();
         const approval = await this.support.requestApproval({
@@ -153,12 +181,15 @@ export class AgentChangeSetService {
           delta,
           approvalId: approval.id,
           appliedAt: null,
+          revertOf: null,
           expiresAt,
         });
         await this.support.audit(context, 'agent.change.requested', changeId, 'pending');
         return {
           changeId,
           status: 'pending_approval',
+          effectiveFrom: 'after-approval',
+          note: PENDING_NOTE,
           diff: built.diff,
           capabilityDelta: delta,
           approvalId: approval.id,
@@ -167,6 +198,39 @@ export class AgentChangeSetService {
       },
       'agent change request',
     );
+  }
+
+  private async noOpMessage(
+    context: AgentChangeContext,
+    target: AgentRecord,
+    changes: AgentChangeSetChanges,
+  ): Promise<string> {
+    if (changes.modeId === undefined) {
+      return NO_OP_MESSAGE;
+    }
+    const threadRunMode = this.deps.threadRunMode;
+    if (context.threadId !== null && threadRunMode !== undefined) {
+      const runMode = await threadRunMode(this.deps.orgId, context.threadId);
+      if (runMode !== null && runMode !== undefined) {
+        return `your agent-level mode is already ${target.defaultModeId ?? 'none'}; this thread binds mode "${runMode}" via thread settings — change it in the thread, not via agent_change_set`;
+      }
+    }
+    return `${NO_OP_MESSAGE} (changes.modeId equals the agent's stored mode)`;
+  }
+
+  private async revertOfLastChange(
+    target: AgentRecord,
+    diff: AgentChangeDiff,
+  ): Promise<string | null> {
+    const lastApplied = await this.deps.changes.lastSelfAppliedChange(this.deps.orgId, target.id);
+    if (lastApplied === null) {
+      return null;
+    }
+    const currentValues: Record<string, unknown> = {};
+    for (const field of Object.keys(diff)) {
+      currentValues[field] = currentValueOf(target, field);
+    }
+    return selfRevertOf(lastApplied, diff, currentValues, jsonEqual);
   }
 
   private expiryDeps() {
@@ -204,6 +268,7 @@ export class AgentChangeSetService {
       requestedAt: this.support.now().toISOString(),
       appliedAt: input.appliedAt,
       revertedAt: null,
+      revertOf: input.revertOf,
     });
   }
 }

@@ -10,6 +10,7 @@ export abstract class AgentChangeStorePort {
   abstract get(orgId: string, changeId: string): Promise<AgentChangeRecord | null>;
   abstract list(orgId: string, filter?: AgentChangeListFilter): Promise<AgentChangeRecord[]>;
   abstract listExpired(orgId: string, now: string, limit?: number): Promise<AgentChangeRecord[]>;
+  abstract lastSelfAppliedChange(orgId: string, agentId: string): Promise<AgentChangeRecord | null>;
   abstract transition(
     orgId: string,
     changeId: string,

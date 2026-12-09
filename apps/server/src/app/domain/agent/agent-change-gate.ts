@@ -1,5 +1,6 @@
 import type {
   AgentBudget,
+  AgentChangeDiff,
   AgentDeadRef,
   AgentGrant,
   CapabilityDelta,
@@ -144,6 +145,37 @@ export function capabilityDeltaOf(
     mcpServersAdded: setDifference(after.mcpServers, before.mcpServers).sort(),
     modeChanged: before.modeId !== after.modeId,
   };
+}
+
+export interface LastSelfAppliedChange {
+  id: string;
+  diff: AgentChangeDiff;
+}
+
+export function selfRevertOf(
+  lastApplied: LastSelfAppliedChange,
+  candidateDiff: AgentChangeDiff,
+  currentValues: Record<string, unknown>,
+  deepEqual: (left: unknown, right: unknown) => boolean,
+): string | null {
+  const candidateFields = Object.keys(candidateDiff);
+  if (candidateFields.length !== Object.keys(lastApplied.diff).length) {
+    return null;
+  }
+  for (const field of candidateFields) {
+    const candidate = candidateDiff[field];
+    const previous = lastApplied.diff[field];
+    if (candidate === undefined || previous === undefined) {
+      return null;
+    }
+    if (!deepEqual(candidate.after, previous.before)) {
+      return null;
+    }
+    if (!deepEqual(currentValues[field], previous.after)) {
+      return null;
+    }
+  }
+  return lastApplied.id;
 }
 
 export function isExpansion(delta: CapabilityDelta): boolean {

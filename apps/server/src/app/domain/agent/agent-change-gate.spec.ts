@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import type { AgentChangeDiff } from 'harnesys';
 import type { AgentCapabilitySnapshot } from './agent-change-gate.ts';
-import { capabilityDeltaOf, isExpansion } from './agent-change-gate.ts';
+import { capabilityDeltaOf, isExpansion, selfRevertOf } from './agent-change-gate.ts';
+
+const equals = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
 function snapshot(overrides: Partial<AgentCapabilitySnapshot>): AgentCapabilitySnapshot {
   return {
@@ -158,5 +161,39 @@ describe('isExpansion', () => {
     const delta = capabilityDeltaOf(snapshot({ modeId: null }), snapshot({ modeId: 'review' }));
     expect(delta.modeChanged).toBe(true);
     expect(isExpansion(delta)).toBe(false);
+  });
+});
+
+describe('selfRevertOf', () => {
+  const lastApplied = {
+    id: 'change-1',
+    diff: { defaultModeId: { before: null, after: 'narrow' } } as AgentChangeDiff,
+  };
+
+  test('returns the change id for an exact undo with an untouched current value', () => {
+    const candidate: AgentChangeDiff = { defaultModeId: { before: 'narrow', after: null } };
+    expect(selfRevertOf(lastApplied, candidate, { defaultModeId: 'narrow' }, equals)).toBe(
+      'change-1',
+    );
+  });
+
+  test('rejects a different field set', () => {
+    const candidate: AgentChangeDiff = {
+      defaultModeId: { before: 'narrow', after: null },
+      skills: { before: [], after: ['x'] },
+    };
+    expect(
+      selfRevertOf(lastApplied, candidate, { defaultModeId: 'narrow', skills: [] }, equals),
+    ).toBe(null);
+  });
+
+  test('rejects when a foreign edit moved the current value off the after value', () => {
+    const candidate: AgentChangeDiff = { defaultModeId: { before: 'other', after: null } };
+    expect(selfRevertOf(lastApplied, candidate, { defaultModeId: 'other' }, equals)).toBeNull();
+  });
+
+  test('rejects when the candidate does not restore the recorded before value', () => {
+    const candidate: AgentChangeDiff = { defaultModeId: { before: 'narrow', after: 'wide' } };
+    expect(selfRevertOf(lastApplied, candidate, { defaultModeId: 'narrow' }, equals)).toBeNull();
   });
 });
