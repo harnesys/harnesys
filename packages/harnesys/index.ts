@@ -114,6 +114,7 @@ export type {
   ShellProcessShell,
 } from './src/application/hooks/shell-process.ts';
 export { runShellProcess } from './src/application/hooks/shell-process.ts';
+export { sortIssueRecords } from './src/application/issue-list-order.ts';
 export {
   type CompactedProjection,
   projectCompacted,
@@ -855,7 +856,9 @@ export type {
   IssueFireSuppression,
   IssueLabelCreateInput,
   IssueLabelRecord,
+  IssueListDir,
   IssueListFilter,
+  IssueListSort,
   IssueMoveInput,
   IssueRecord,
   IssueSourceAttachmentInput,

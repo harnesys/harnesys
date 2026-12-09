@@ -1,6 +1,7 @@
 import { definePack } from '../../domain/pack.ts';
 import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
 import { createIssueLinkTools } from './create-issue-link-tools.ts';
+import { createIssueListTool } from './create-issue-list-tool.ts';
 import { createIssueMetaTools } from './create-issue-meta-tools.ts';
 import { createIssueTools } from './create-issue-tools.ts';
 import { createIssueWorkspaceTools } from './create-issue-workspace-tools.ts';
@@ -128,6 +129,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   create: (ctx) => ({
     tools: [
       ...createIssueTools({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),
+      createIssueListTool({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),
       ...createIssueLinkTools({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),
       ...createIssueWorkspaceTools({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),
       ...createIssueMetaTools({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),

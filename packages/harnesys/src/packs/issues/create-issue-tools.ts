@@ -3,7 +3,6 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   AssigneeKind,
   IssueDependencyType,
-  IssueListFilter,
   IssueTrackerPort,
   IssueTransitionResult,
   IssueType,
@@ -255,37 +254,6 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
         runGuard(async () => {
           const scope = deps.resolveScope();
           return await deps.issues.get(scope, (raw as { issueId: string }).issueId);
-        }),
-    }),
-    tool('issue_list', {
-      group: 'issues',
-      description:
-        'List issues; filters: board, status, assignee actor or kind, label, priority, type. Unknown boardId, statusKey or assigneeActorId return an error instead of an empty list. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). limit defaults to 50.',
-      input: {
-        type: 'object',
-        properties: {
-          boardId: { type: 'string' },
-          statusKey: {
-            type: 'string',
-            description: 'Board status key (see issue_board_list statuses)',
-          },
-          assigneeActorId: { type: 'string', description: 'Canonical actor id.' },
-          assigneeKind: { type: 'string', enum: ASSIGNEE_KINDS },
-          assigneeAgentId: { type: 'string', description: 'Deprecated agent filter alias.' },
-          labelId: { type: 'string' },
-          priority: { type: 'integer', minimum: 1, maximum: 4 },
-          type: { type: 'string', enum: ISSUE_TYPES },
-          includeArchived: {
-            type: 'boolean',
-            description: 'Include archived issues (default false)',
-          },
-          limit: { type: 'integer', minimum: 1, maximum: 200 },
-        },
-      },
-      execute: async (raw) =>
-        runGuard(async () => {
-          const scope = deps.resolveScope();
-          return { items: await deps.issues.list(scope, raw as IssueListFilter) };
         }),
     }),
     tool('issue_comment', {

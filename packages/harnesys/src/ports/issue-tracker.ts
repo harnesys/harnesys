@@ -49,6 +49,7 @@ export interface IssueAssigneeRef {
   id: string;
   kind: 'user' | 'agent';
   displayName: string;
+  handle?: string | null;
 }
 export type IssueType = 'task' | 'bug' | 'research' | 'feature' | 'improvement' | 'review';
 export type IssueDependencyType = 'blocks' | 'relates' | 'duplicate';
@@ -64,6 +65,8 @@ export interface IssueRecord {
   assigneeActorId: string | null;
   assigneeKind: AssigneeKind;
   assignee: IssueAssigneeRef | null;
+  assignedBy?: ActorRef | null;
+  createdBy?: ActorRef | null;
   dispatch: IssueDispatchState;
   labels: string[];
   parentIssueId: string | null;
@@ -230,6 +233,8 @@ export interface IssueTransitionResult extends IssueRecord {
   ruleTrace?: RuleTrace;
 }
 
+export type IssueListSort = 'createdAt' | 'updatedAt' | 'priority' | 'title';
+export type IssueListDir = 'asc' | 'desc';
 export interface IssueListFilter {
   boardId?: string;
   statusKey?: string;
@@ -240,7 +245,8 @@ export interface IssueListFilter {
   priority?: number;
   type?: IssueType;
   includeArchived?: boolean;
-  limit?: number;
+  sort?: IssueListSort;
+  dir?: IssueListDir;
 }
 export interface IssueSourceAttachmentInput {
   sourceId: string;

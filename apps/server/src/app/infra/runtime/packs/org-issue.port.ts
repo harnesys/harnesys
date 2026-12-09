@@ -52,7 +52,7 @@ import { UpdateIssueStatusUseCase } from '../../../application/issues/update-iss
 import { ListSourcesUseCase } from '../../../application/source/list-sources.use-case.ts';
 import { addIssueCommentAsAgent } from './org-issue-comment.ts';
 import { OrgIssueEscalation } from './org-issue-escalation.ts';
-import { filterIssueList } from './org-issue-list.ts';
+import { filterIssueList, issueListRequest } from './org-issue-list.ts';
 import { issueCreateBody, issueMoveBody, issueUpdateBody } from './org-issue-payload.ts';
 import { toToolIssue, toToolTransition } from './org-issue-tool-mappers.ts';
 
@@ -101,12 +101,7 @@ export class OrgIssuePort implements IssueTrackerPort {
   }
 
   async list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
-    const res = await this.deps.listIssues.execute({
-      orgId: scope.orgId,
-      ...(filter?.boardId !== undefined ? { boardId: filter.boardId } : {}),
-      ...(filter?.statusKey !== undefined ? { statusKey: filter.statusKey } : {}),
-      ...(filter?.assigneeActorId !== undefined ? { assigneeActorId: filter.assigneeActorId } : {}),
-    });
+    const res = await this.deps.listIssues.execute(issueListRequest(scope.orgId, filter));
     return filterIssueList(res.items.map(toToolIssue), filter);
   }
 

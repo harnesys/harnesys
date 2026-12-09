@@ -33,6 +33,7 @@ import {
   issueSourceSummaryOf,
 } from 'harnesys';
 import { RelayIssueEscalation } from './relay-issue-escalation.ts';
+import { filterRelayIssueList } from './relay-issue-list.ts';
 import {
   postWorkerOrgOperation,
   type RelayOperationClientDeps,
@@ -66,10 +67,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       ...(filter?.assigneeAgentId ? { assigneeAgentId: filter.assigneeAgentId } : {}),
       ...(filter?.includeArchived ? { includeArchived: true } : {}),
     })) as { items: IssueRecord[] };
-    return res.items
-      .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
-      .filter((issue) => (filter?.statusKey ? issue.statusKey === filter.statusKey : true))
-      .slice(0, Math.min(filter?.limit ?? 50, 200));
+    return filterRelayIssueList(res.items, filter);
   }
 
   get(_scope: CapabilityScope, issueId: string): Promise<IssueDetail> {

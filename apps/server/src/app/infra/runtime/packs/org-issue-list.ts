@@ -1,11 +1,19 @@
 import type { IssueListFilter, IssueRecord } from 'harnesys';
+import { sortIssueRecords } from 'harnesys';
+import type { ListIssuesRequest } from '../../../application/issues/list-issues.use-case.ts';
 
-const LIST_LIMIT_DEFAULT = 50;
-const LIST_LIMIT_MAX = 200;
+export function issueListRequest(orgId: string, filter?: IssueListFilter): ListIssuesRequest {
+  return {
+    orgId,
+    ...(filter?.boardId !== undefined ? { boardId: filter.boardId } : {}),
+    ...(filter?.statusKey !== undefined ? { statusKey: filter.statusKey } : {}),
+    ...(filter?.assigneeActorId !== undefined ? { assigneeActorId: filter.assigneeActorId } : {}),
+    ...(filter?.includeArchived === true ? { includeArchived: true } : {}),
+  };
+}
 
 export function filterIssueList(items: IssueRecord[], filter?: IssueListFilter): IssueRecord[] {
-  const limit = Math.min(filter?.limit ?? LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX);
-  return items
+  const matched = items
     .filter((issue) => (filter?.assigneeKind ? issue.assigneeKind === filter.assigneeKind : true))
     .filter((issue) =>
       filter?.assigneeAgentId ? issue.assigneeAgentId === filter.assigneeAgentId : true,
@@ -13,6 +21,6 @@ export function filterIssueList(items: IssueRecord[], filter?: IssueListFilter):
     .filter((issue) => (filter?.labelId ? issue.labels.includes(filter.labelId) : true))
     .filter((issue) => (filter?.priority ? issue.priority === filter.priority : true))
     .filter((issue) => (filter?.type ? issue.type === filter.type : true))
-    .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null))
-    .slice(0, limit);
+    .filter((issue) => (filter?.includeArchived ? true : issue.archivedAt === null));
+  return sortIssueRecords(matched, filter?.sort, filter?.dir);
 }
