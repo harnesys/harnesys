@@ -1,4 +1,5 @@
 import type { NotificationKind, NotificationRecord } from '@harnesys/contracts';
+import { isRunScopedApprovalKind } from '@harnesys/contracts';
 import type { EventsWatchApprovalRecord } from '@harnesys/studio-shared';
 import { useThreadStore } from '@/entities/thread';
 import {
@@ -115,22 +116,37 @@ export function toastApprovalRequested(
   approval: EventsWatchApprovalRecord,
   nav: RunToastNav,
 ): void {
-  const threadId = approval.threadId;
-  if (threadId && (nav.isViewing(threadId) || nav.isThreadMuted(threadId))) {
+  const surfaceThreadId = approvalToastThreadId(approval);
+  if (
+    surfaceThreadId !== null &&
+    (nav.isViewing(surfaceThreadId) || nav.isThreadMuted(surfaceThreadId))
+  ) {
     return;
   }
-  if (threadId && !shouldToast(`await:${threadId}:${approval.runId}`)) {
+  if (surfaceThreadId !== null && !shouldToast(`await:${surfaceThreadId}:${approval.runId}`)) {
     return;
   }
-  const open = () => (threadId ? nav.openThread(threadId) : nav.openApproval(approval.id));
+  const open = () =>
+    surfaceThreadId !== null ? nav.openThread(surfaceThreadId) : nav.openApproval(approval.id);
   toast.add({
     title: 'Approval needed',
-    description: approval.question || (threadId ? threadLabel(threadId) : undefined),
+    description:
+      approval.question || (surfaceThreadId !== null ? threadLabel(surfaceThreadId) : undefined),
     type: 'warning',
     timeout: TOAST_DEDUPE_WINDOW_MS,
-    actionProps: { children: threadId ? 'Open' : 'Review approval', onClick: open },
+    actionProps: {
+      children: surfaceThreadId !== null ? 'Open' : 'Review approval',
+      onClick: open,
+    },
     data: { onClick: open },
   });
+}
+
+export function approvalToastThreadId(approval: EventsWatchApprovalRecord): string | null {
+  if (approval.threadId === null) {
+    return null;
+  }
+  return isRunScopedApprovalKind(approval.kind) ? approval.threadId : null;
 }
 
 interface NotificationToastCopy {

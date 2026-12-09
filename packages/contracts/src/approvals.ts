@@ -23,6 +23,18 @@ export const ApprovalKindSchema = z.enum([
 ]);
 export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;
 
+export const RUN_SCOPED_APPROVAL_KINDS: ReadonlySet<ApprovalKind> = new Set([
+  'tool',
+  'spend',
+  'memory',
+  'question',
+  'file_access',
+]);
+
+export function isRunScopedApprovalKind(kind: ApprovalKind): boolean {
+  return RUN_SCOPED_APPROVAL_KINDS.has(kind);
+}
+
 export const ApprovalBudgetKindSchema = z.enum(['steps', 'tokens', 'deadline']);
 export type ApprovalBudgetKind = z.infer<typeof ApprovalBudgetKindSchema>;
 

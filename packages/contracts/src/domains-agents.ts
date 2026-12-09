@@ -83,10 +83,12 @@ export {
   FileApprovalContextSchema,
   type FileApprovalRule,
   FileApprovalRuleSchema,
+  isRunScopedApprovalKind,
   type ListApprovalsQuery,
   ListApprovalsQuerySchema,
   type ListApprovalsResponse,
   ListApprovalsResponseSchema,
+  RUN_SCOPED_APPROVAL_KINDS,
 } from './approvals.ts';
 export {
   type AgentCapabilitiesView,
