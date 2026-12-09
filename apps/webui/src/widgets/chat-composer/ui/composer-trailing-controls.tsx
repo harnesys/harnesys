@@ -27,6 +27,7 @@ export interface ComposerTrailingControlsProps {
   activeRunId: string | null;
   onSubmit: () => void;
   children?: ReactNode;
+  modelsButton?: ReactNode;
 }
 
 export function ComposerTrailingControls({
@@ -45,6 +46,7 @@ export function ComposerTrailingControls({
   activeRunId,
   onSubmit,
   children,
+  modelsButton,
 }: ComposerTrailingControlsProps) {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -58,6 +60,7 @@ export function ComposerTrailingControls({
         window={contextWindow}
         disabled={!agentReady}
       />
+      {modelsButton}
       {modelIncomplete ? (
         <UnverifiedModelCard
           modelName={findModelLabel(modelId, providers)}

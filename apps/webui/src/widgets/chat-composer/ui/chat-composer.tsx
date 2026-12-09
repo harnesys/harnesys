@@ -45,6 +45,7 @@ import {
   WorktreeBindingBanner,
 } from './composer-chrome';
 import { ComposerEditor, type ComposerEditorHandle } from './composer-editor';
+import { ComposerModelsButton } from './composer-models-button';
 import { ComposerReplyPreview } from './composer-reply-preview';
 import { ComposerStartControls } from './composer-start-controls';
 import { ComposerTrailingControls } from './composer-trailing-controls';
@@ -205,6 +206,7 @@ export function ChatComposer({
               threadId={thread?.id ?? null}
               activeRunId={activeRunId}
               onSubmit={submit}
+              modelsButton={<ComposerModelsButton agent={agent} />}
             >
               <AutoReadButton />
               <VoiceInputButton providers={providers} onInsertText={insertVoiceText} />

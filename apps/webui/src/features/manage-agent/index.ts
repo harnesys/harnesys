@@ -46,3 +46,4 @@ export { ModeChecklist } from './ui/agent-mode-editor';
 export { ConfigEntityCard, initialsFromLabel } from './ui/config-entity-card';
 export { effortLabel } from './ui/effort-label';
 export { ModelSelect } from './ui/model-select';
+export { NodeModelRow } from './ui/node-model-row';
