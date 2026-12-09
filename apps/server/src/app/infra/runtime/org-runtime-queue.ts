@@ -3,20 +3,16 @@ import type { RunAcceptedResponse } from '@harnesys/contracts';
 import {
   RUN_NON_TERMINAL,
   type RunLifecycleStore,
+  type SessionEvent,
   type SessionHandle,
   type SteerMessage,
 } from 'harnesys';
-import type {
-  EnqueueLocalThreadMessageInput,
-  EnqueueLocalThreadMessageResult,
-  ThreadQueueDrainResult,
-} from '../../domain/thread/local-executor.port.ts';
+import type { ThreadQueueDrainResult } from '../../domain/thread/local-executor.port.ts';
 import { APPROVAL_WAKE_ORIGIN } from '../../domain/thread/local-executor.port.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { queuedMessageClientEventId } from '../../domain/thread/thread-message-queue-identity.ts';
 import {
   clearThreadMessageDelivered,
-  enqueueThreadMessage,
   listQueuedThreadMessages,
   listUndeliveredQueueThreadIds,
   listUndeliveredRunMessages,
@@ -27,6 +23,7 @@ import {
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { type AgentChangeParkSweep, agentChangeParkSweepOf } from './agent-change-park-sweep.ts';
 import type { OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
+import { drainThreadQueueSoon, queueOpsOf, type RuntimeQueueOps } from './org-runtime-queue-ops.ts';
 import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 import { sendThreadMessage } from './org-runtime-runs.ts';
 import { isThreadBusyError } from './run-append-context.ts';
@@ -91,7 +88,18 @@ export async function wireOrgQueue(input: {
     logger: deps.logger,
   });
   await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, input.runControl.kick);
-  const queueOps = queueOpsOf(input.storeScope, drainMessageQueue, input.runControl.kick);
+  const publishThreadEvent =
+    deps.threadEvents === undefined
+      ? undefined
+      : (threadId: string, event: SessionEvent): void => {
+          deps.threadEvents?.emit(deps.orgId, { type: 'events', threadId, events: [event] });
+        };
+  const queueOps = queueOpsOf(
+    input.storeScope,
+    drainMessageQueue,
+    input.runControl.kick,
+    publishThreadEvent,
+  );
   const agentChangeParkSweep =
     deps.approvals === undefined
       ? undefined
@@ -144,20 +152,6 @@ export function createThreadQueueDrainer(
     inflight.set(threadId, pending);
     return pending;
   };
-}
-
-export function drainThreadQueueSoon(
-  drain: (threadId: string) => Promise<ThreadQueueDrainResult>,
-  kick: () => void,
-  threadId: string,
-): void {
-  void drain(threadId)
-    .then((result) => {
-      if (result.status === 'busy') {
-        kick();
-      }
-    })
-    .catch(() => {});
 }
 
 export async function sweepQueuedThreads(
@@ -327,23 +321,4 @@ function steerMessageOf(item: QueuedThreadMessage): SteerMessage {
   };
 }
 
-export interface RuntimeQueueOps {
-  enqueueMessage(input: EnqueueLocalThreadMessageInput): Promise<EnqueueLocalThreadMessageResult>;
-  listThreadQueue(threadId: string, limit?: number): Promise<QueuedThreadMessage[]>;
-}
-
-export function queueOpsOf(
-  { transactions, persistence, orgId }: OrgStoreScope,
-  drain: (threadId: string) => Promise<ThreadQueueDrainResult>,
-  kick: () => void,
-): RuntimeQueueOps {
-  return {
-    enqueueMessage: async (input) => {
-      const result = await enqueueThreadMessage(transactions, persistence, orgId, input);
-      drainThreadQueueSoon(drain, kick, input.threadId);
-      return result;
-    },
-    listThreadQueue: async (threadId, limit) =>
-      (await listQueuedThreadMessages(persistence, orgId, threadId)).slice(0, limit),
-  };
-}
+export { drainThreadQueueSoon } from './org-runtime-queue-ops.ts';
