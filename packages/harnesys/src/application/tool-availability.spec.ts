@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { ToolDefinition } from '../ports/tools.ts';
-import type { CapabilityBoundaries, ToolAvailability } from './tool-availability.ts';
+import type {
+  CapabilityBoundaries,
+  ModeBindingSource,
+  ToolAvailability,
+} from './tool-availability.ts';
 import {
   toolAvailabilityReason,
   toolUnavailableReason,
@@ -8,7 +12,13 @@ import {
 } from './tool-availability.ts';
 
 const MODE_TEXT =
-  'excluded by mode "scoped": switch modes with agent_change_set — the new toolset applies from the next run';
+  'excluded by mode "scoped": switch this thread with modes_switch (owner approval) or change your stored default with agent_change_set — the new toolset applies from the next run';
+const MODE_THREAD_TEXT =
+  'excluded by mode "scoped": this thread binds the mode; switch it with modes_switch (owner approval) — the new toolset applies from the next run';
+const MODE_DEFAULT_TEXT =
+  'excluded by mode "scoped": it is your stored default; change it with agent_change_set — the new toolset applies from the next run';
+const MODE_RUN_TEXT =
+  'excluded by mode "scoped": this run was started with it; change the mode on the automation or request that starts the next run — the new toolset applies from the next run';
 const OVERRIDE_TEXT =
   'excluded by a disabledTools override in its pack: a deliberate owner decision; ask the owner to remove the name from disabledTools';
 const AGENT_TEXT = 'not available for this agent; ask the owner if the task needs it';
@@ -36,12 +46,14 @@ function echoDef(name: string): ToolDefinition {
 function boundariesWith(
   tools: Record<string, ToolAvailability>,
   toolReasons?: Record<string, string>,
+  modeSource?: ModeBindingSource,
 ): CapabilityBoundaries {
   return {
     packs: new Map(),
     tools: new Map(Object.entries(tools)),
     skills: new Map(),
     ...(toolReasons === undefined ? {} : { toolReasons: new Map(Object.entries(toolReasons)) }),
+    ...(modeSource === undefined ? {} : { modeSource }),
   };
 }
 
@@ -52,7 +64,19 @@ describe('toolUnavailableReason', () => {
       MODE_TEXT,
     );
     expect(toolUnavailableReason('send', 'owner-disabled', 'mode:build')).toBe(
-      'excluded by mode "build": switch modes with agent_change_set — the new toolset applies from the next run',
+      'excluded by mode "build": switch this thread with modes_switch (owner approval) or change your stored default with agent_change_set — the new toolset applies from the next run',
+    );
+  });
+
+  test('the mode text names the layer that binds the run', () => {
+    expect(toolUnavailableReason('send', 'owner-disabled', 'mode:scoped tools', 'thread')).toBe(
+      MODE_THREAD_TEXT,
+    );
+    expect(
+      toolUnavailableReason('send', 'owner-disabled', 'mode:scoped tools', 'agent-default'),
+    ).toBe(MODE_DEFAULT_TEXT);
+    expect(toolUnavailableReason('send', 'owner-disabled', 'mode:scoped tools', 'run')).toBe(
+      MODE_RUN_TEXT,
     );
   });
 
@@ -102,6 +126,17 @@ describe('unavailableToolText with causes', () => {
     );
     expect(unavailableToolText('send', boundaries, registry)).toBe(
       `tool not found send: ${MODE_TEXT}. Do not report a bug, retry, or work around it.`,
+    );
+  });
+
+  test('a thread-bound mode names the thread switch instead of the stored default', () => {
+    const boundaries = boundariesWith(
+      { send: 'owner-disabled' },
+      { send: 'mode:scoped tools' },
+      'thread',
+    );
+    expect(unavailableToolText('send', boundaries, registry)).toBe(
+      `tool not found send: ${MODE_THREAD_TEXT}. Do not report a bug, retry, or work around it.`,
     );
   });
 

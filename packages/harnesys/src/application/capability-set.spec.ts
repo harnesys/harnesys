@@ -509,4 +509,40 @@ describe('boundaries tool reasons', () => {
     };
     expect(result.unavailableReasons.beta_a).toContain('excluded by mode "scoped"');
   });
+
+  test('a mode cannot hide modes_list, and its refusal names the binding layer', () => {
+    const modeSet = resolveCapabilitySet(defWith({ agents: true, core: true }), {
+      ...universe({ id: 'scoped', tools: ['modes_switch'], disabledTools: ['modes_list'] }),
+      registrations: [packOf('agents', ['modes_list', 'modes_switch', 'modes_create'])],
+      modeSource: 'thread',
+    });
+    expect(modeSet.registry.has('modes_list')).toBe(true);
+    expect(modeSet.registry.has('modes_switch')).toBe(true);
+    expect(modeSet.registry.has('modes_create')).toBe(false);
+    expect(modeSet.boundaries.toolReasons?.has('modes_list')).toBe(false);
+    expect(modeSet.boundaries.modeSource).toBe('thread');
+
+    const load = createLoadToolsTool(projectToolRegistry(modeSet.registry), {
+      boundaries: modeSet.boundaries,
+    });
+    const listing = load.execute({ exposure: 'none' }, {} as ToolContext) as {
+      tools: Array<{ name: string; reason?: string }>;
+    };
+    const hidden = listing.tools.find((row) => row.name === 'modes_create');
+    expect(hidden?.reason).toContain('this thread binds the mode');
+    expect(hidden?.reason).toContain('modes_switch');
+  });
+
+  test('an agent-level allowlist still hides modes_list', () => {
+    const allowlistSet = resolveCapabilitySet(
+      { ...defWith({ agents: true, core: true }), tools: ['modes_switch'] },
+      {
+        ...universe(undefined),
+        registrations: [packOf('agents', ['modes_list', 'modes_switch'])],
+      },
+    );
+    expect(allowlistSet.registry.has('modes_list')).toBe(false);
+    expect(allowlistSet.registry.has('modes_switch')).toBe(true);
+    expect(allowlistSet.boundaries.toolReasons?.get('modes_list')).toBe('agent tools allowlist');
+  });
 });

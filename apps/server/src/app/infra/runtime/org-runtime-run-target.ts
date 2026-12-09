@@ -103,6 +103,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       roster: agents.list(agentDef),
       fsSkills: skills,
       mode: prepared.mode,
+      modeSource: prepared.modeSource,
       permissions: prepared.permissions,
       makeLoadSkill: () => plugin.makeLoadSkill(skills),
       makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),

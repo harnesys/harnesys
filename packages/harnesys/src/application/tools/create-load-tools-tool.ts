@@ -186,7 +186,12 @@ function listingRows(
       name,
       exposure: availability === 'deferred' ? 'deferred' : null,
       state: toolStateOfBoundary(availability),
-      reason: toolUnavailableReason(name, availability, toolWithheldCause(boundaries, name)),
+      reason: toolUnavailableReason(
+        name,
+        availability,
+        toolWithheldCause(boundaries, name),
+        boundaries?.modeSource,
+      ),
     });
   }
   return rows;
@@ -438,6 +443,7 @@ export function createLoadToolsTool(
               request,
               availability,
               toolWithheldCause(boundaries, request),
+              boundaries?.modeSource,
             );
             continue;
           }

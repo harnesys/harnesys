@@ -167,6 +167,7 @@ export async function prepareTarget(
     agent,
     agentDef: await runAgentDef(agent, modeId, presetOf),
     mode: await runModeCapability(agent, modeId, presetOf),
+    ...(activeMode.source === 'none' ? {} : { modeSource: activeMode.source }),
     permissions: await runPermissions(agent, modeId, presetOf),
     paths,
     threadDir,

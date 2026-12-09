@@ -215,6 +215,7 @@ export { parseSkillFile } from './src/application/skills/parse-skill-file.ts';
 export { filterSkills, formatSkillsCatalog } from './src/application/skills/skills-catalog.ts';
 export type {
   CapabilityBoundaries,
+  ModeBindingSource,
   SkillAvailability,
   ToolAvailability,
 } from './src/application/tool-availability.ts';

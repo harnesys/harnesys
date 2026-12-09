@@ -32,6 +32,7 @@ import { buildPackRun } from './packs/pack-run.ts';
 import { resolveToolAlias } from './tool-aliases.ts';
 import type {
   CapabilityBoundaries,
+  ModeBindingSource,
   SkillAvailability,
   ToolAvailability,
 } from './tool-availability.ts';
@@ -39,6 +40,7 @@ import {
   COLLISION_REASON_PREFIX,
   CORE_SERVICE_TOOLS,
   DISALLOWED_TOOLS_REASON,
+  isModeDiscoveryTool,
   isToolAllowed,
   isToolAllowlistExempt,
   packAvailabilityReason,
@@ -68,6 +70,7 @@ export interface CapabilityUniverse {
   discoverTool?: (name: string) => ToolDefinition | undefined;
   makeLoadSkill?: (packOutputs: PackRunOutput[]) => ToolDefinition[];
   mode?: ModeCapabilityFields;
+  modeSource?: ModeBindingSource;
   sandbox?: boolean;
   permissions?: PermissionMap;
 }
@@ -381,7 +384,7 @@ function applyModeToolAllowlist(
     if (isToolAllowed(allowed, name)) {
       continue;
     }
-    if (isToolAllowlistExempt(name, entry.source, coreOn)) {
+    if (isModeDiscoveryTool(name) || isToolAllowlistExempt(name, entry.source, coreOn)) {
       continue;
     }
     removed.push({ name, source: entry.source });
@@ -417,6 +420,9 @@ function markModePreload(asm: Assembly, mode: ModeCapabilityFields): void {
 }
 function subtractModeLists(asm: Assembly, mode: ModeCapabilityFields): void {
   for (const name of (mode.disabledTools ?? []).map(resolveToolAlias)) {
+    if (isModeDiscoveryTool(name)) {
+      continue;
+    }
     const entry = asm.registry.get(name);
     if (entry === undefined) {
       continue;
@@ -596,6 +602,7 @@ function buildBoundaries(
     tools,
     skills: buildSkillBoundaries(def, universe, layer.enabled, packs, asm),
     toolReasons,
+    ...(universe.modeSource !== undefined ? { modeSource: universe.modeSource } : {}),
   };
 }
 function applyAllowlistToBoundaries(

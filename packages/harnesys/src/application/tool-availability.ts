@@ -1,10 +1,13 @@
 import type { PackAvailability } from '../domain/pack.ts';
+import type { ModeSource } from '../ports/agents-catalog.ts';
 import type { ToolDefinition, ToolState } from '../ports/tools.ts';
 import { isOverrideDisabledReason, PACK_PREFIX } from './capability-explain.ts';
 import { resolveToolAlias } from './tool-aliases.ts';
 import { nearestToolNames } from './tool-name-suggest.ts';
 
 export const CORE_SERVICE_TOOLS: readonly string[] = ['load_tools', 'load_skill', 'Skill'];
+export const MODE_DISCOVERY_TOOLS: readonly string[] = ['modes_list'];
+export type ModeBindingSource = 'run' | Exclude<ModeSource, 'none'>;
 const HOST_RUN_CONTEXT_TOOLS: readonly string[] = ['threads_history'];
 const CORE_PACK_TOOL_NAMES: readonly string[] = ['ask_user', 'map', 'wait', 'my_inbox'];
 
@@ -28,6 +31,7 @@ export interface CapabilityBoundaries {
   tools: ReadonlyMap<string, ToolAvailability>;
   skills: ReadonlyMap<string, SkillAvailability>;
   toolReasons?: ReadonlyMap<string, string>;
+  modeSource?: ModeBindingSource;
 }
 
 function isCorePackSource(source: string | undefined): boolean {
@@ -51,6 +55,10 @@ export function isToolAllowlistExempt(
   corePackOn: boolean,
 ): boolean {
   return isAutoGrantedService(name, source) || (corePackOn && isCorePackSource(source));
+}
+
+export function isModeDiscoveryTool(name: string): boolean {
+  return MODE_DISCOVERY_TOOLS.includes(resolveToolAlias(name));
 }
 
 export function toolAllowlistOf(tools: readonly string[]): ReadonlySet<string> {
@@ -163,23 +171,37 @@ export function toolWithheldCause(
   return reasons.get(name) ?? reasons.get(resolveToolAlias(name));
 }
 
-function modeUnavailableText(cause: string): string {
+function modeUnavailableText(cause: string, source: ModeBindingSource | undefined): string {
   const scoped = cause.slice('mode:'.length);
   const space = scoped.indexOf(' ');
   const modeId = space === -1 ? scoped : scoped.slice(0, space);
-  return `excluded by mode "${modeId}": switch modes with agent_change_set — the new toolset applies from the next run`;
+  return `excluded by mode "${modeId}": ${modeRouteText(source)} — the new toolset applies from the next run`;
+}
+
+function modeRouteText(source: ModeBindingSource | undefined): string {
+  switch (source) {
+    case 'thread':
+      return 'this thread binds the mode; switch it with modes_switch (owner approval)';
+    case 'agent-default':
+      return 'it is your stored default; change it with agent_change_set';
+    case 'run':
+      return 'this run was started with it; change the mode on the automation or request that starts the next run';
+    case undefined:
+      return 'switch this thread with modes_switch (owner approval) or change your stored default with agent_change_set';
+  }
 }
 
 export function toolUnavailableReason(
   _name: string,
   availability: ToolAvailability,
   cause?: string,
+  modeSource?: ModeBindingSource,
 ): string {
   if (cause === undefined) {
     return toolAvailabilityReason(availability);
   }
   if (cause.startsWith('mode:')) {
-    return modeUnavailableText(cause);
+    return modeUnavailableText(cause, modeSource);
   }
   if (cause === TOOLS_ALLOWLIST_REASON) {
     return AGENT_WITHHELD_TOOL_REASON;
@@ -206,7 +228,12 @@ export function unavailableToolText(
 ): string {
   const availability = toolAvailabilityOf(boundaries, name);
   if (availability !== undefined && availability !== 'available') {
-    return unavailableToolMessage(name, availability, toolWithheldCause(boundaries, name));
+    return unavailableToolMessage(
+      name,
+      availability,
+      toolWithheldCause(boundaries, name),
+      boundaries?.modeSource,
+    );
   }
   const suggest = nearestToolNames(name, registry.keys());
   return suggest.length === 0
@@ -218,9 +245,10 @@ function unavailableToolMessage(
   name: string,
   availability: ToolAvailability,
   cause?: string,
+  modeSource?: ModeBindingSource,
 ): string {
   if (cause !== undefined) {
-    const text = toolUnavailableReason(name, availability, cause);
+    const text = toolUnavailableReason(name, availability, cause, modeSource);
     if (text !== toolAvailabilityReason(availability)) {
       return `tool not found ${name}: ${text}. Do not report a bug, retry, or work around it.`;
     }
