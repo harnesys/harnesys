@@ -111,6 +111,7 @@ export interface AgentGrant {
   gate: 'allow' | 'ask' | 'deny';
   source: AgentGrantSource;
   state: ToolState;
+  group?: string;
 }
 
 export interface AgentDeadRef {

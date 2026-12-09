@@ -77,6 +77,7 @@ export interface ToolContext {
   runControl?: RunToolControl;
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
+  loadedTools?: readonly string[];
 }
 export type ToolExecute = (input: unknown, ctx: ToolContext) => Promise<unknown> | unknown;
 export type ToolCallGate =
@@ -96,17 +97,23 @@ export interface ToolGateContext {
   paths?: { threadDir?: string };
   fileAccess?: FileAccessPolicy;
 }
-export type ToolExposure = 'direct' | 'deferred';
-export type ToolState =
-  | 'available'
-  | 'granted-deferred'
-  | 'denied(override)'
-  | 'mcp-unavailable'
-  | 'owner-disabled'
-  | 'not-granted'
-  | 'permission-denied'
-  | 'runtime-unavailable'
-  | 'misconfigured';
+export const TOOL_EXPOSURES = ['direct', 'deferred'] as const;
+export type ToolExposure = (typeof TOOL_EXPOSURES)[number];
+export const TOOL_STATES = [
+  'available',
+  'granted-deferred',
+  'denied(override)',
+  'mcp-unavailable',
+  'owner-disabled',
+  'not-granted',
+  'permission-denied',
+  'runtime-unavailable',
+  'misconfigured',
+] as const;
+export type ToolState = (typeof TOOL_STATES)[number];
+export function isToolState(value: unknown): value is ToolState {
+  return (TOOL_STATES as readonly unknown[]).includes(value);
+}
 export type ToolGate = (
   input: unknown,
   ctx: ToolGateContext,

@@ -14,7 +14,7 @@ The tools below are the built-in surface, grouped by what grants them (the same 
 ## Exposure: direct, deferred, `load_tools`
 
 - Every tool defaults to `direct`: it appears in the agent's Tools section immediately.
-- `deferred` tools are hidden from the Tools section; the `tools` note lists every deferred tool with its state and source (full descriptions while they fit) and `load_tools(["name"])` loads the schemas for the rest of the run. `load_tools(["group:<name>"])` loads every tool of a group, for example `group:org-admin`. Call `load_tools` with no names to list every deferred tool with its state and source; unknown names and groups return the nearest matches.
+- `deferred` tools are hidden from the Tools section; the `tools` note carries a summary only (count, per-source breakdown, `load_tools` instructions) and never names tools. `load_tools` with no names lists the deferred rows for this run — compact `{ name, exposure, state, source?, group? }`, sorted, filtered by `query`/`exposure`/`state`/`source`/`group`, paginated (`count`/`total`/`offset`/`nextOffset`) — and `load_tools(["name"])` loads the schemas for the rest of the run. `load_tools(["group:<name>"])` loads every tool of a group, for example `group:org-admin`. Unknown names and groups return the nearest matches.
 - MCP server tools are created deferred by default (`packages/harnesys/src/application/mcp/create-mcp-tool.ts`), so an agent using MCP must call `load_tools` first. When the agent has a `tools` allowlist, its MCP tool names must be listed there too.
 - A mode preset can preload a subset (everything outside it becomes deferred for that mode) and override single tools' exposure.
 - `load_tools` is injected by the host only when the run has deferred tools; `load_skill` is injected for skill access. Neither appears in the tool tables below.
@@ -117,7 +117,7 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 
 | Tool | Does |
 |---|---|
-| `tools_catalog` | The live tool catalog for this deployment: default `{ tools: [names] }`, or `{ tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] }` with `detail: true`; `query` filters by name/description substring. |
+| `tools_catalog` | The live tool catalog: `scope` `deployment` (default, platform view) or `agent` (one agent's configured grants from the same source as `agents_get`, with `gate` and `verification`); default `{ tools: [names] }`, `detail: true` returns rows `{ name, description, sideEffect?, operations?, exposure?, source?, state?, group? }`; filters `query`/`exposure`/`state`/`source`/`group`; paginated `{ count, total, offset, nextOffset?, note? }` (`limit` default 100, max 500). The current run's loadable set comes from `load_tools`, not this tool. |
 | `agents_list` | List every agent in the project, including delegates of other agents, with id, name, role, `tools` (the agent's tool allowlist), skills, mcpServers, budget, permissions, model (`{ provider, model, effort? }`), level, parent. Rows omit instructions unless a filter isolates one agent or `verbose: true`. |
 | `modes_list` | Org mode presets and the local modes of one agent (`agentId` defaults to you): instructions, skills, exact `tools` allowlist. |
 | `modes_create` | Create a local execution mode on an agent from exact tool names (not packs). Self-narrowing applies immediately; another agent or an expansion becomes a pending owner approval. |

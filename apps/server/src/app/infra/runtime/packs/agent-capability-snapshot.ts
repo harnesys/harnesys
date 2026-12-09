@@ -8,17 +8,15 @@ import type {
   CapabilitySet,
   PackRegistration,
   PermissionMap,
-  ToolAvailability,
   ToolDefinition,
-  ToolState,
 } from 'harnesys';
 import {
   DEFAULT_PERMISSIONS,
-  isOverrideDisabledReason,
   PACK_PREFIX,
   resolveCapabilitySet,
   resolveToolAlias,
   toolExplainOf,
+  toolStateOfBoundary,
 } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type {
@@ -42,16 +40,6 @@ const STUB_LOAD_TOOLS: ToolDefinition = {
   description: 'snapshot placeholder (never exposed)',
   input: { type: 'object', properties: {} },
   execute: () => ({ error: 'snapshot-only' }),
-};
-
-const AVAILABILITY_STATES: Record<ToolAvailability, ToolState> = {
-  available: 'available',
-  deferred: 'granted-deferred',
-  'owner-disabled': 'owner-disabled',
-  'not-granted': 'not-granted',
-  'permission-denied': 'permission-denied',
-  'runtime-unavailable': 'runtime-unavailable',
-  misconfigured: 'misconfigured',
 };
 
 export async function agentCapabilitySnapshotOf(
@@ -170,12 +158,14 @@ function grantsOf(
   const seen = new Set<string>();
   for (const [name, entry] of set.registry) {
     seen.add(name);
+    const definition = tools.get(name);
     grants.push({
       name,
       exposure: entry.exposure,
-      gate: gateOf(tools.get(name), permissions),
+      gate: gateOf(definition, permissions),
       source: grantSourceOf(entry.source),
       state: entry.exposure === 'deferred' ? 'granted-deferred' : 'available',
+      ...(definition?.group !== undefined ? { group: definition.group } : {}),
     });
   }
   for (const [name, availability] of set.boundaries.tools) {
@@ -183,12 +173,14 @@ function grantsOf(
       continue;
     }
     const explain = toolExplainOf(set.explain, name);
+    const definition = tools.get(name);
     grants.push({
       name,
       exposure: null,
-      gate: gateOf(tools.get(name), permissions),
+      gate: gateOf(definition, permissions),
       source: grantSourceOf(explain?.source ?? toolPacks.get(name) ?? 'host'),
-      state: boundaryStateOf(availability, explain?.status, explain?.reason, explain?.source),
+      state: toolStateOfBoundary(availability, explain),
+      ...(definition?.group !== undefined ? { group: definition.group } : {}),
     });
   }
   return grants.sort((left, right) => left.name.localeCompare(right.name));
@@ -222,21 +214,6 @@ function grantSourceOf(source: string): AgentGrantSource {
     return 'mcp';
   }
   return 'host';
-}
-
-function boundaryStateOf(
-  availability: ToolAvailability,
-  status: string | undefined,
-  reason: string | undefined,
-  source: string | undefined,
-): ToolState {
-  if (status === 'disabled' && reason !== undefined && isOverrideDisabledReason(reason)) {
-    return 'denied(override)';
-  }
-  if (status === 'denied-by-universe' && source?.startsWith('mcp:')) {
-    return 'mcp-unavailable';
-  }
-  return AVAILABILITY_STATES[availability];
 }
 
 function toolPackSourcesOf(registrations: PackRegistration[]): Map<string, string> {

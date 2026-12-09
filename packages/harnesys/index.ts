@@ -222,6 +222,8 @@ export {
   isToolAllowlistExempt,
   packAvailabilityReason,
   toolAllowlistOf,
+  toolStateOfBoundary,
+  toolStateOfExplain,
   unavailableToolText,
 } from './src/application/tool-availability.ts';
 export type {

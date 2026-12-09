@@ -6,8 +6,9 @@ import type {
   PackRegistration,
   ToolDefinition,
 } from 'harnesys';
-import { definePack, registerPack } from 'harnesys';
+import { definePack, registerPack, resolveCapabilitySet } from 'harnesys';
 import { packInventoryOf } from './pack-inventory.ts';
+import { toolInfoOf } from './pack-inventory-tool-info.ts';
 
 function toolOf(name: string): ToolDefinition {
   return {
@@ -153,6 +154,48 @@ describe('packInventoryOf', () => {
     const host = groups.find((group) => group.source === 'host');
     expect(host?.tools.map((tool) => tool.name)).toContain('threads_history');
     expect(host?.availability).toBe('enabled');
+  });
+
+  test('a host tool with group surfaces PackToolInfo.group', async () => {
+    const groups = await packInventoryOf(
+      {
+        packRegistrations: () => [FILES],
+        baseRegistry: () => new Map([['host_grouped', toolOf('host_grouped')]]),
+      },
+      agentOf({ files: true }, { files: true }),
+    );
+    const host = groups.find((group) => group.source === 'host');
+    expect(host?.tools.find((tool) => tool.name === 'host_grouped')?.group).toBe('test');
+  });
+
+  test('state mapping parity: an override-disabled tool stays denied(override) on owner-disabled boundaries', () => {
+    const def: AgentDefinition = {
+      id: 'agent-1',
+      prompts: {},
+      packs: { files: { disabledTools: ['write_file'] } },
+      graph: {
+        nodes: { start: { type: 'core:start' }, end: { type: 'core:end' } },
+        edges: [{ from: 'start', to: 'end' }],
+      },
+    };
+    const set = resolveCapabilitySet(def, {
+      registrations: [FILES],
+      baseRegistry: new Map<string, ToolDefinition>(),
+      roster: [],
+      makeLoadTools: () => ({
+        name: 'load_tools',
+        description: 'stub',
+        input: { type: 'object', properties: {} },
+        execute: () => 'stub',
+      }),
+    });
+    expect(set.boundaries.tools.get('write_file')).toBe('owner-disabled');
+    const output = set.packOutputs.get('files');
+    const writeTool = output?.tools.find((tool) => tool.name === 'write_file');
+    if (writeTool === undefined) {
+      throw new Error('write_file missing from pack outputs');
+    }
+    expect(toolInfoOf(set, writeTool, 'pack:files').state).toBe('denied(override)');
   });
 
   test('invalid pack values are misconfigured, not owner-disabled', async () => {

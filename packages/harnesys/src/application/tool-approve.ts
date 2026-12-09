@@ -37,6 +37,7 @@ import {
 } from './tool-permission.ts';
 import { runBatchWorkerPool } from './tool-pool.ts';
 import { validateToolInput } from './tool-registry.ts';
+import { loadedToolsOf } from './tools/exposure.ts';
 export interface ToolCallBatchOutcome {
   results: ToolCallResult[];
   toolMessages: (ToolMessage | undefined)[];
@@ -260,6 +261,7 @@ export async function runSingleToolCall(
       runControl: ctx.runControl,
       process: ctx.process,
       fileAccess: ctx.fileAccess,
+      loadedTools: loadedToolsOf(ctx.state),
     };
     const value = await def.execute(execArgs, toolCtx);
     const post = await emitHook(ctx.hooks, 'PostToolUse', {

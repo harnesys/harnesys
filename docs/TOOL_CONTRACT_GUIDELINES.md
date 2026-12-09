@@ -49,13 +49,18 @@ When a tool, skill or pack cannot be offered, the surface must name the cause in
   around it; the owner or user changes the policy.
 - `deferred`: reachable after `load_tools` with the exact name or a `group:<name>` alias.
 
-`tools_catalog` returns `{ tools: [names] }` (or `{ tools: [{ name, description, sideEffect?, operations?, exposure?, source?, state? }] }`
-with `detail:true`); `load_tools` accepts `group:<name>` aliases, returns withheld names under `unavailable`
-as a flat name list, and its no-name listing carries `state` and `source` per deferred tool. Agents must
+`tools_catalog` defaults to `{ tools: [names] }` (`detail:true` returns `{ name, description, sideEffect?, operations?, exposure?, source?, state?, group? }`
+rows; `scope:"agent"` projects one agent's configured grants with `gate` and `verification`);
+`load_tools` accepts `group:<name>` aliases, returns withheld names under `unavailable`
+as a flat name list, and its listing defaults to compact deferred rows (`state`, `source`, boundary
+rows carry `reason`), filterable and paginated under the output budget (`count`/`total`/`offset`/
+`nextOffset`). The two listing tools share the same envelope keys, the same `invalid <field>
+"<value>"; valid: <set>` / `limit must be an integer 1..500` / `offset … beyond this listing` error
+strings, and the same row-budget rule (whole rows only, the transport clipper never fires on them).
+Agents must
 not report these states as bugs, retry the identical call, or substitute another tool; the owner-side causes
-are surfaced in the server log and the owner read model instead. The same distinction applies to
-`load_skill`. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool
-stays unavailable until it is listed.
+are surfaced in the server log and the owner read model instead. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool
+stays unavailable until it is listed. The same distinction applies to `load_skill`.
 
 ## Compact-by-default listings
 
@@ -64,8 +69,8 @@ the fields needed to decide (identity, enablement, assignments, limits), never f
 caller already carries in its system prompt. Full detail is opt-in and self-advertised:
 
 - the tool description states both shapes;
-- the compact result itself carries a `note` naming the exact flag (`tools_catalog`: `query:"<substr>"` /
-  `detail:true`; `agents_list`: single-agent filter or `verbose:true`).
+- the compact result itself carries a `note` naming the exact flags: `showing N of T; continue with offset=… or narrow with query/exposure/state/source/group`
+  (`tools_catalog`, `load_tools`), single-agent filter or `verbose:true` (`agents_list`).
 
 Hard budget: a default listing must stay under `DEFAULT_TOOL_OUTPUT_MAX_CHARS`
 (`packages/harnesys/src/constants.ts`) so the harness never clips the middle of an inventory.

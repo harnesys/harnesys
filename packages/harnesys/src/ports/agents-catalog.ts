@@ -104,6 +104,7 @@ export interface PackToolInfo {
   exposure?: ToolExposure;
   source?: string;
   state?: ToolState;
+  group?: string;
   schemaTokens?: number;
 }
 export interface PackDisabledToolInfo {

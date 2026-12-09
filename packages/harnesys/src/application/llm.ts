@@ -20,7 +20,6 @@ import {
   resolveThreadPath,
   attachmentReader as threadAttachmentReader,
 } from './attachment-reader.ts';
-import type { CapabilitySet } from './capability-set.ts';
 import { environmentLinesOf } from './environment-section.ts';
 import { evalExpr, substitutePrompt } from './expr-eval.ts';
 import { materializeMessageAttachments } from './fold-attachments.ts';
@@ -36,7 +35,7 @@ import {
   type MediaMarker,
   materializeToolMedia,
 } from './tool-message.ts';
-import { formatDeferredCatalog, loadedToolsOf, resolveProgressiveTools } from './tools/exposure.ts';
+import { formatDeferredSummary, loadedToolsOf, resolveProgressiveTools } from './tools/exposure.ts';
 export interface LlmNode {
   type: 'llm:generate';
   prompt: string;
@@ -52,7 +51,6 @@ export interface LlmContext {
   output?: unknown;
   modelBinding: ModelBinding;
   toolRegistry: Map<string, ToolDefinition>;
-  capabilitySet?: CapabilitySet;
   signal: AbortSignal;
   notes?: LlmNote[];
   notesErrors?: string[];
@@ -351,13 +349,9 @@ export async function* runLlmGenerate(
     .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
     .join('\n\n');
   const allNotes = ctx.notes ? [...ctx.notes] : [];
-  const deferredCatalog = formatDeferredCatalog(
-    progressive.deferredPending,
-    registry,
-    ctx.capabilitySet?.explain,
-  );
-  if (deferredCatalog.length > 0 && !(Array.isArray(node.tools) && node.tools.length === 0)) {
-    allNotes.push({ tag: 'tools', text: deferredCatalog });
+  const deferredSummary = formatDeferredSummary(progressive.deferredPending, registry);
+  if (deferredSummary.length > 0 && !(Array.isArray(node.tools) && node.tools.length === 0)) {
+    allNotes.push({ tag: 'tools', text: deferredSummary });
   }
   const tailText = allNotes.length > 0 ? assembleNotes(allNotes) : '';
   const reader = threadAttachmentReader({ paths: ctx.paths, fileAccess: ctx.fileAccess });

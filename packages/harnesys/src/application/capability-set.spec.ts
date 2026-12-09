@@ -298,11 +298,9 @@ describe('tools allowlist', () => {
     expect(set.registry.has('load_skill')).toBe(true);
     expect(set.registry.has('core_tool')).toBe(true);
     expect(set.registry.has('threads_history')).toBe(true);
-    expect(
-      set.explain.some(
-        (entry) => entry.kind === 'tool' && entry.item === 'alpha_b' && entry.status !== 'granted',
-      ),
-    ).toBe(false);
+    const alphaB = set.explain.filter((e) => e.kind === 'tool' && e.item === 'alpha_b').at(-1);
+    expect(alphaB?.status).toBe('disabled');
+    expect(alphaB?.reason).toBe('agent tools allowlist');
   });
 
   test('allowlisted agents do not gain a pack tool added later', () => {
@@ -319,6 +317,25 @@ describe('tools allowlist', () => {
     const open = resolveCapabilitySet(defWith({ alpha: true }), universe);
     expect(pinned.registry.has('alpha_new')).toBe(false);
     expect(open.registry.has('alpha_new')).toBe(true);
+  });
+
+  test('allowlist removal under a deferred exposure default explains the ghosts', () => {
+    const set = resolveCapabilitySet(
+      {
+        ...defWith({ alpha: true, beta: true, core: true }),
+        exposureDefault: 'deferred',
+        tools: ['alpha_a'],
+      },
+      universe(undefined),
+    );
+    expect(set.registry.has('alpha_a')).toBe(true);
+    for (const name of ['alpha_b', 'beta_a']) {
+      expect(set.registry.has(name)).toBe(false);
+      const entry = set.explain.filter((e) => e.kind === 'tool' && e.item === name).at(-1);
+      expect(entry?.status).toBe('disabled');
+      expect(entry?.reason).toBe('agent tools allowlist');
+      expect(set.boundaries.tools.get(name)).toBe('owner-disabled');
+    }
   });
 });
 

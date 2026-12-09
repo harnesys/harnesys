@@ -1,6 +1,6 @@
 import type { PackAvailability } from '../domain/pack.ts';
-import type { ToolDefinition } from '../ports/tools.ts';
-import { PACK_PREFIX } from './capability-explain.ts';
+import type { ToolDefinition, ToolState } from '../ports/tools.ts';
+import { isOverrideDisabledReason, PACK_PREFIX } from './capability-explain.ts';
 import { resolveToolAlias } from './tool-aliases.ts';
 import { nearestToolNames } from './tool-name-suggest.ts';
 
@@ -72,6 +72,43 @@ export function toolAvailabilityOf(
     return undefined;
   }
   return boundaries.tools.get(name) ?? boundaries.tools.get(resolveToolAlias(name));
+}
+
+const TOOL_AVAILABILITY_STATES: Record<ToolAvailability, ToolState> = {
+  available: 'available',
+  deferred: 'granted-deferred',
+  'owner-disabled': 'owner-disabled',
+  'not-granted': 'not-granted',
+  'permission-denied': 'permission-denied',
+  'runtime-unavailable': 'runtime-unavailable',
+  misconfigured: 'misconfigured',
+};
+
+export interface BoundaryExplainFields {
+  status: string;
+  reason?: string;
+  source?: string;
+}
+
+export function toolStateOfExplain(explain?: BoundaryExplainFields): ToolState | undefined {
+  if (
+    explain?.status === 'disabled' &&
+    explain.reason !== undefined &&
+    isOverrideDisabledReason(explain.reason)
+  ) {
+    return 'denied(override)';
+  }
+  if (explain?.status === 'denied-by-universe' && explain.source?.startsWith('mcp:')) {
+    return 'mcp-unavailable';
+  }
+  return undefined;
+}
+
+export function toolStateOfBoundary(
+  availability: ToolAvailability,
+  explain?: BoundaryExplainFields,
+): ToolState {
+  return toolStateOfExplain(explain) ?? TOOL_AVAILABILITY_STATES[availability];
 }
 
 export function packAvailabilityReason(pack: string, availability: PackAvailability): string {

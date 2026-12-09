@@ -454,7 +454,7 @@ function applyToolAllowlist(asm: Assembly, def: AgentDefinition): void {
   }
   const allowed = toolAllowlistOf(listed);
   const coreOn = isOn(def.packs?.[CORE_PACK]);
-  const removed: string[] = [];
+  const removed: { name: string; source: CapabilitySource }[] = [];
   for (const [name, entry] of asm.registry) {
     if (isToolAllowed(allowed, name)) {
       continue;
@@ -462,10 +462,11 @@ function applyToolAllowlist(asm: Assembly, def: AgentDefinition): void {
     if (isToolAllowlistExempt(name, entry.source, coreOn)) {
       continue;
     }
-    removed.push(name);
+    removed.push({ name, source: entry.source });
   }
-  for (const name of removed) {
+  for (const { name, source } of removed) {
     asm.registry.delete(name);
+    asm.ex.disabled(name, 'tool', source, 'agent tools allowlist');
   }
 }
 function grantCoreServices(

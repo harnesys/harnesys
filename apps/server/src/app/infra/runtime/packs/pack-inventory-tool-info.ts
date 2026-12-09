@@ -1,22 +1,11 @@
 import type {
   CapabilitySet,
   PackToolInfo,
-  ToolAvailability,
   ToolDefinition,
   ToolExposure,
   ToolState,
 } from 'harnesys';
-import { isOverrideDisabledReason, toolExplainOf } from 'harnesys';
-
-const AVAILABILITY_STATES: Record<ToolAvailability, ToolState> = {
-  available: 'available',
-  deferred: 'granted-deferred',
-  'owner-disabled': 'owner-disabled',
-  'not-granted': 'not-granted',
-  'permission-denied': 'permission-denied',
-  'runtime-unavailable': 'runtime-unavailable',
-  misconfigured: 'misconfigured',
-};
+import { toolExplainOf, toolStateOfBoundary, toolStateOfExplain } from 'harnesys';
 
 function toolInfo(
   tool: ToolDefinition,
@@ -34,6 +23,7 @@ function toolInfo(
     ...(exposure !== undefined ? { exposure } : {}),
     ...(source !== undefined ? { source } : {}),
     ...(state !== undefined ? { state } : {}),
+    ...(tool.group !== undefined ? { group: tool.group } : {}),
   };
 }
 
@@ -42,15 +32,12 @@ function stateOf(set: CapabilitySet, name: string): ToolState | undefined {
   if (entry !== undefined) {
     return entry.exposure === 'deferred' ? 'granted-deferred' : 'available';
   }
-  const explain = toolExplainOf(set.explain, name);
-  if (explain?.status === 'disabled' && isOverrideDisabledReason(explain.reason)) {
-    return 'denied(override)';
-  }
-  if (explain?.status === 'denied-by-universe' && explain.source.startsWith('mcp:')) {
-    return 'mcp-unavailable';
+  const fromExplain = toolStateOfExplain(toolExplainOf(set.explain, name));
+  if (fromExplain !== undefined) {
+    return fromExplain;
   }
   const availability = set.boundaries.tools.get(name);
-  return availability === undefined ? undefined : AVAILABILITY_STATES[availability];
+  return availability === undefined ? undefined : toolStateOfBoundary(availability);
 }
 
 export function metaInfo(
