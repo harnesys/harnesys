@@ -52,7 +52,7 @@ const NO_OP_MESSAGE = 'agent change set does not modify the agent';
 export const APPLIED_NOTE =
   "applied to the agent's stored configuration; this run keeps its current toolset; the change takes effect from the next run";
 const PENDING_NOTE =
-  'pending owner approval; nothing has been applied yet; once approved the change takes effect from the next run after approval';
+  'pending owner approval; nothing has been applied yet; once approved the change takes effect from the next run after approval, and the thread is woken with the decision';
 
 export interface AgentChangeSetDeps {
   orgId: string;

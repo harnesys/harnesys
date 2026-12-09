@@ -1,5 +1,9 @@
 import type { RunLifecycleStore, RunRecord, SessionEvent, SessionHandle } from 'harnesys';
-import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import {
+  type EnqueueLocalThreadMessageInput,
+  type EnqueueLocalThreadMessageResult,
+  LocalExecutorPort,
+} from '../../domain/thread/local-executor.port.ts';
 
 const RUN_RECORD: RunRecord = {
   runId: 'run-1',
@@ -56,6 +60,8 @@ class StubLifecycle implements RunLifecycleStore {
 }
 
 export class StubLocalExecutor extends LocalExecutorPort {
+  readonly enqueued: EnqueueLocalThreadMessageInput[] = [];
+
   lifecycle(): Promise<never> {
     return Promise.reject(new Error('no runtime'));
   }
@@ -72,8 +78,12 @@ export class StubLocalExecutor extends LocalExecutorPort {
     throw new Error('not used');
   }
 
-  enqueueThreadMessage(): never {
-    throw new Error('not used');
+  async enqueueThreadMessage(
+    _orgId: string,
+    input: EnqueueLocalThreadMessageInput,
+  ): Promise<EnqueueLocalThreadMessageResult> {
+    this.enqueued.push(input);
+    return { threadSeq: null, itemIds: [`item-${String(this.enqueued.length)}`], duplicate: false };
   }
 
   compact(): never {

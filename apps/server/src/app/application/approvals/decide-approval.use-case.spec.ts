@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { ApprovalValidationException } from '../../domain/approval/approval.error.ts';
 import type { ApprovalDecideInput, ApprovalRecord } from '../../domain/approval/approval.ts';
+import { ApprovalApplyPort } from '../../domain/approval/approval-apply.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import type { PermissionRuleRecord } from '../../domain/permissions/permission-rule-store.port.ts';
 import { APPROVAL_TEST_ACTING, StubApprovalAuthority } from './approval-authority.fakes.ts';
@@ -16,6 +17,7 @@ import {
   silentLogger,
 } from './approval-fakes.ts';
 import { AgentsStub, ModesStub } from './approval-registry-fakes.ts';
+import { ApprovalApplyRegistry } from './approval-apply.registry.ts';
 import { DecideApprovalUseCase } from './decide-approval.use-case.ts';
 import { StubFleetHub } from './fleet-hub-fakes.ts';
 import { StubLocalExecutor } from './local-executor-fakes.ts';
@@ -340,5 +342,130 @@ describe('DecideApprovalUseCase operation persistence', () => {
       body: { decision: 'approve_once', surface: 'web' },
     });
     expect(rules.rows).toHaveLength(0);
+  });
+});
+
+class StubAgentChangeApply extends ApprovalApplyPort {
+  readonly kind = 'agent_change' as const;
+  readonly approved: string[] = [];
+  readonly denied: string[] = [];
+  async assertDecidable(): Promise<void> {}
+  async applyApproved(_orgId: string, approval: ApprovalRecord): Promise<void> {
+    this.approved.push(approval.id);
+  }
+  async applyDenied(_orgId: string, approval: ApprovalRecord): Promise<void> {
+    this.denied.push(approval.id);
+  }
+}
+
+function buildAgentChange(): {
+  useCase: DecideApprovalUseCase;
+  store: StoreStub;
+  executor: StubLocalExecutor;
+  handler: StubAgentChangeApply;
+} {
+  const store = new StoreStub();
+  store.row = {
+    ...approvalRow(),
+    kind: 'agent_change',
+    threadId: 'thread-1',
+    question: 'Agent "Genie" requests a change to "Genie": need delegation',
+    context: {
+      source: 'agent_change',
+      change: {
+        changeId: 'change-1',
+        diff: {},
+        capabilityDelta: {
+          added: ['agents_spawn'],
+          removed: [],
+          directAdded: [],
+          permissionsEscalated: [],
+          skillsAdded: [],
+          budgetExpanded: [],
+          sourcesAdded: [],
+          sourceLevelsUpgraded: [],
+          secretsAdded: [],
+          pluginsEnabled: [],
+          mcpServersAdded: [],
+          modeChanged: false,
+        },
+        reason: 'need delegation',
+        requestedBy: { agentId: 'agent-requester', name: 'Genie' },
+        expiresAt: new Date(0).toISOString(),
+      },
+    },
+  };
+  const executor = new StubLocalExecutor();
+  const handler = new StubAgentChangeApply();
+  const registry = new ApprovalApplyRegistry();
+  registry.register(handler);
+  const useCase = new DecideApprovalUseCase(
+    store,
+    new MemoryApprovalEvents(),
+    new StubApprovalAuthority(),
+    new MemoryPermissionRules(),
+    executor,
+    new StubEventClaims(),
+    new StubNodeCommands(),
+    new StubFleetHub(),
+    new AgentsStub(),
+    new ModesStub(),
+    new StubFileRules(),
+    new StubMachineConfig(),
+    new StubSourceLocation(),
+    silentLogger(),
+    undefined,
+    registry,
+  );
+  return { useCase, store, executor, handler };
+}
+
+describe('DecideApprovalUseCase agent_change wake', () => {
+  test('approve applies the change and wakes the requesting thread with the outcome', async () => {
+    const { useCase, executor, handler } = buildAgentChange();
+    const result = await useCase.execute({
+      orgId: 'org-1',
+      approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
+      body: { decision: 'approve', surface: 'web' },
+    });
+    expect(result.winner).toBe(true);
+    expect(handler.approved).toEqual(['approval-1']);
+    expect(executor.enqueued).toHaveLength(1);
+    expect(executor.enqueued[0]).toMatchObject({
+      threadId: 'thread-1',
+      targetAgentIds: ['agent-requester'],
+      origin: 'approval',
+      clientEventId: 'approval-decision:approval-1',
+    });
+    expect(executor.enqueued[0]?.text).toContain('Approved your capability change change-1');
+    expect(executor.enqueued[0]?.text).toContain('takes effect from the next run');
+  });
+
+  test('deny applies the denial and wakes the thread with the denial outcome', async () => {
+    const { useCase, executor, handler } = buildAgentChange();
+    await useCase.execute({
+      orgId: 'org-1',
+      approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
+      body: { decision: 'deny', surface: 'web' },
+    });
+    expect(handler.denied).toEqual(['approval-1']);
+    expect(executor.enqueued[0]?.text).toContain('Denied your capability change change-1');
+    expect(executor.enqueued[0]?.text).toContain('Nothing was applied');
+  });
+
+  test('a threadless approval applies without a wake', async () => {
+    const { useCase, store, executor } = buildAgentChange();
+    if (store.row !== null) {
+      store.row = { ...store.row, threadId: null };
+    }
+    await useCase.execute({
+      orgId: 'org-1',
+      approvalId: 'approval-1',
+      acting: APPROVAL_TEST_ACTING,
+      body: { decision: 'approve', surface: 'web' },
+    });
+    expect(executor.enqueued).toHaveLength(0);
   });
 });

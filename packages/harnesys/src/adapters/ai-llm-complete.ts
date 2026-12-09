@@ -34,6 +34,9 @@ export async function completedChunk(
   state: StreamState,
 ): Promise<Extract<StreamChunk, { type: 'completed' }>> {
   let finishReason = state.finishReason;
+  if (finishReason === 'tool-calls' && state.toolCalls.length === 0) {
+    finishReason = 'stop';
+  }
   if (state.toolCalls.length > 0 && finishReason !== 'tool-calls' && finishReason !== 'length') {
     finishReason = 'tool-calls';
   }
