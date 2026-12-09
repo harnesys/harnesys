@@ -64,4 +64,19 @@ export function parksRun(approval: InboxApprovalRecord): boolean {
   );
 }
 
+export function pendingAgentChangeOf(
+  items: readonly InboxApprovalRecord[] | undefined,
+  threadId: string,
+): InboxApprovalRecord | null {
+  if (threadId === '' || items === undefined) {
+    return null;
+  }
+  return (
+    items.find(
+      (item) =>
+        item.status === 'pending' && item.kind === 'agent_change' && item.threadId === threadId,
+    ) ?? null
+  );
+}
+
 export type { InboxApprovalRecord };

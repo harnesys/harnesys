@@ -81,7 +81,7 @@ export type SessionEvent = SessionEventScope &
         type: 'ask';
         askId: string;
         schema: JsonSchema;
-        source: 'permission' | 'approve' | 'interrupt' | 'ask_user' | 'budget';
+        source: 'permission' | 'approve' | 'interrupt' | 'ask_user' | 'budget' | 'agent_change';
         prompt?: string;
         budget?: AskBudget;
         tool?: {

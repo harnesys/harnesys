@@ -29,7 +29,7 @@ import { PermissionRuleStorePort } from '../../domain/permissions/permission-rul
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
-import { wakeRequestingThread } from './agent-change-wake.ts';
+import { settleAgentChangeApproval } from './agent-change-park.ts';
 import { ApprovalApplyRegistry } from './approval-apply.registry.ts';
 import { type ApprovalPersistDeps, persistDecision } from './persist-decision.ts';
 import { shellRulePatternsOf } from './persist-shell-rule.ts';
@@ -156,6 +156,9 @@ export class DecideApprovalUseCase {
     if (decision === 'close') {
       throw new ValidationException('agent_change approvals support approve or deny only');
     }
+    if (decision === 'approve_once') {
+      throw new ValidationException('agent_change approvals support approve or deny only');
+    }
     const handler = this.applyRegistry.get('agent_change');
     if (handler === undefined) {
       throw new Error('agent change approval apply handler is not registered');
@@ -193,13 +196,21 @@ export class DecideApprovalUseCase {
         ? await work()
         : await this.transactions.runInTransaction(request.orgId, work, 'agent change decision');
     if (response.winner) {
-      await wakeRequestingThread({
-        orgId: request.orgId,
-        row,
-        decision,
-        executor: this.executor,
-        logger: this.log,
-      });
+      const decided = await this.store.get(request.orgId, request.approvalId);
+      if (decided !== null) {
+        const settled = await settleAgentChangeApproval({
+          orgId: request.orgId,
+          approval: decided,
+          executor: this.executor,
+          logger: this.log,
+        });
+        if (settled === 'pending') {
+          this.log.info(
+            { orgId: request.orgId, approvalId: request.approvalId, runId: decided.runId },
+            'agent change decision recorded; park settles on the next sweep',
+          );
+        }
+      }
     }
     return response;
   }

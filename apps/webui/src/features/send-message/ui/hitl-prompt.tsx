@@ -1,6 +1,10 @@
 import type { AskPayload } from '@harnesys/studio-shared';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { notifyApprovalRequested, useSelectedThread, useThreadEvents } from '@/features/desk';
+import { AgentChangeCard } from '@/features/manage-inbox/ui/agent-change-card';
+import { useOrgId } from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { InputGroupAddon, InputGroupTextarea } from '@/shared/ui/input-group';
@@ -20,6 +24,9 @@ export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = 
   const threadId = boundThreadId ?? thread?.id ?? '';
   const events = useThreadEvents(threadId || null);
   const pending = pendingHitl(events);
+  const orgId = useOrgId() ?? '';
+  const approvals = useQuery(approvalsQuery(orgId)).data?.items;
+  const pendingChange = pendingAgentChangeOf(approvals, threadId);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const askId = pending?.askId;
   useEffect(() => {
@@ -29,6 +36,13 @@ export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = 
     notifyApprovalRequested(`hitl-${askId}`);
     shellRef.current?.querySelector('textarea')?.focus();
   }, [askId]);
+  if (pendingChange !== null) {
+    return (
+      <div ref={shellRef} className="mx-auto w-full max-w-3xl px-4 pb-2" data-testid="hitl-prompt">
+        <AgentChangeCard approval={pendingChange} />
+      </div>
+    );
+  }
   if (!pending) {
     return null;
   }

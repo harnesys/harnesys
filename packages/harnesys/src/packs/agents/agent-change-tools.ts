@@ -2,6 +2,8 @@ import type {
   AgentChangeSetChanges,
   AgentChangeSetInput,
 } from '../../domain/agent-administration.ts';
+import { AskUserInterrupt } from '../../domain/errors.ts';
+import type { JsonSchema } from '../../domain/json-schema.ts';
 import { type ToolCallGate, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { budgetJsonSchema } from './budget-json-schema.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
@@ -92,6 +94,27 @@ async function applyChangeSet(
   return await changeSet.call(deps.agents, scope, request, ctx.runId ?? null, ctx.threadId ?? null);
 }
 
+const PENDING_RESUME_SCHEMA: JsonSchema = {
+  type: 'object',
+  properties: { approved: { type: 'boolean' } },
+};
+
+function pendingParkOf(result: unknown): AskUserInterrupt | null {
+  if (result === null || typeof result !== 'object') {
+    return null;
+  }
+  const value = result as { changeId?: unknown; status?: unknown };
+  if (value.status !== 'pending_approval' || typeof value.changeId !== 'string') {
+    return null;
+  }
+  return new AskUserInterrupt({
+    prompt: "A capability change is waiting for the owner's decision.",
+    source: 'agent_change',
+    interruptId: value.changeId,
+    resumeSchema: PENDING_RESUME_SCHEMA,
+  });
+}
+
 async function applyRevert(
   deps: CreateAgentsToolsParams,
   raw: unknown,
@@ -153,7 +176,7 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
       operations: ['agents'],
       sideEffect: 'write',
       description:
-        "Request a capability change on an agent as one recorded change-set. Self changes require self-administration enabled in your own settings; changing another agent is always allowed and becomes a pending approval for that agent's owner. Self changes that only narrow capability are written to the agent's stored configuration at once; an exact undo of your own most recent self-applied change is written the same way without approval; anything else that expands capability, or targets another agent in either direction, becomes a pending owner approval with the full diff. No change affects the current run: a written change takes effect from the next run, an approved one from the next run after approval. A pending approval wakes the requesting thread with the outcome when the owner decides (approved and applied, or denied) — do not poll for it. The generic agents ask gate is skipped (the change-set gate and approval are the control), but a deny permission still blocks. tools replaces the allowlist (null removes it); exposure {default, direct, deferred} tunes direct vs deferred tools; budget replaces the stored budget (null removes it); skills, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames replace those lists; modeId binds an agent-local or org preset mode (null clears); modes replaces the agent-local mode list. reason is required (1..1000 chars). Returns {changeId, status: applied|pending_approval, effectiveFrom: next-run|after-approval, note, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.",
+        "Request a capability change on an agent as one recorded change-set. Self changes require self-administration enabled in your own settings; changing another agent is always allowed and becomes a pending approval for that agent's owner. Self changes that only narrow capability are written to the agent's stored configuration at once; an exact undo of your own most recent self-applied change is written the same way without approval; anything else that expands capability, or targets another agent in either direction, becomes a pending owner approval with the full diff. A written change takes effect from the next run. A change that needs owner approval parks this run: the call returns no result, your turn ends there, and the owner's decision starts a new run that carries the outcome and the updated capabilities. Finish any work that must happen in this run before you request an approval; do not poll for the decision and do not try to continue in the parked run. The generic agents ask gate is skipped (the change-set gate and approval are the control), but a deny permission still blocks. tools replaces the allowlist (null removes it); exposure {default, direct, deferred} tunes direct vs deferred tools; budget replaces the stored budget (null removes it); skills, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames replace those lists; modeId binds an agent-local or org preset mode (null clears); modes replaces the agent-local mode list. reason is required (1..1000 chars). Returns {changeId, status: applied, effectiveFrom: next-run, note, capabilityDelta, diff}; when approval is required the run parks instead of returning. Read agents_get before and after.",
       input: {
         type: 'object',
         properties: {
@@ -226,7 +249,14 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
         required: ['agentId', 'changes', 'reason'],
       },
       gate: allowGate,
-      execute: (raw, ctx) => runGuard(() => applyChangeSet(deps, raw, ctx)),
+      execute: async (raw, ctx) => {
+        const result = await runGuard(() => applyChangeSet(deps, raw, ctx));
+        const park = pendingParkOf(result);
+        if (park !== null) {
+          throw park;
+        }
+        return result;
+      },
     }),
     tool('agent_change_revert', {
       group: 'agents',

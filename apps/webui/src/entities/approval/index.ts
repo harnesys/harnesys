@@ -11,6 +11,7 @@ export {
   deciderLabel,
   kindLabel,
   parksRun,
+  pendingAgentChangeOf,
   statusLabel,
   statusTone,
 } from './model/approval';

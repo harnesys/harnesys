@@ -25,10 +25,11 @@ import {
 } from '@/entities/approval';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { useOrgId } from '@/shared/config/location';
-import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import { confirmDecision } from '../model/approval-confirm';
 import { useApprovalDecide } from '../model/use-approvals';
+import { AgentChangeCard } from './agent-change-card';
 import { FileInboxCard } from './file-inbox-card';
 import {
   AgeBadge,
@@ -75,29 +76,6 @@ function isOldPendingAction(approval: InboxApprovalRecord): boolean {
     return false;
   }
   return Date.now() - Date.parse(approval.createdAt) >= ONE_HOUR_MS;
-}
-
-const DECISION_LABELS: Record<ApprovalOption, string> = {
-  approve: 'Approve',
-  approve_once: 'Approve once',
-  deny: 'Deny',
-  block_path: 'Block path',
-  close: 'Close now',
-};
-
-function confirmDecision(
-  approval: InboxApprovalRecord,
-  decision: ApprovalOption,
-): Promise<boolean> {
-  const label = DECISION_LABELS[decision];
-  const destructive = decision === 'deny' || decision === 'block_path';
-  return alert.confirm({
-    title: `${label} this request?`,
-    description: approval.question,
-    confirmText: label,
-    variant: destructive ? 'destructive' : 'default',
-    testId: 'inbox-decide-confirm',
-  });
 }
 
 export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
@@ -160,6 +138,9 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
         onDecide={decideWith}
       />
     );
+  }
+  if (approval.kind === 'agent_change') {
+    return <AgentChangeCard approval={approval} />;
   }
   if (approval.kind === 'spend') {
     return (

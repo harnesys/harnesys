@@ -18,6 +18,9 @@ export function AskLine({
   if (event.source === 'budget') {
     label = 'Budget limit reached';
   }
+  if (event.source === 'agent_change') {
+    label = 'Capability change awaiting approval';
+  }
   return (
     <ActivityLine
       icon={MessageCircleQuestionIcon}

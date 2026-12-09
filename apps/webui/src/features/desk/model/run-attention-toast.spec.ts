@@ -25,8 +25,8 @@ function approval(over: Partial<EventsWatchApprovalRecord>): EventsWatchApproval
 }
 
 describe('approval toast surface', () => {
-  test('an agent_change approval opens the approval, not the thread it came from', () => {
-    expect(approvalToastThreadId(approval({ kind: 'agent_change' }))).toBeNull();
+  test('an agent_change approval opens its thread, where the decision card lives', () => {
+    expect(approvalToastThreadId(approval({ kind: 'agent_change' }))).toBe('thread-1');
   });
 
   test('a run-scoped approval stays a thread-surface toast', () => {

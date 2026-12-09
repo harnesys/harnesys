@@ -58,13 +58,13 @@ export interface PermissionAskTool {
 }
 export class AskUserInterrupt extends Error {
   readonly prompt: string;
-  readonly source?: 'ask_user' | 'approve' | 'permission';
+  readonly source?: 'ask_user' | 'approve' | 'permission' | 'agent_change';
   readonly tool?: PermissionAskTool;
   interruptId?: string;
   readonly resumeSchema?: JsonSchema;
   constructor(input: {
     prompt: string;
-    source?: 'ask_user' | 'approve' | 'permission';
+    source?: 'ask_user' | 'approve' | 'permission' | 'agent_change';
     tool?: PermissionAskTool;
     interruptId?: string;
     resumeSchema?: JsonSchema;

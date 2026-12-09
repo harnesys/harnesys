@@ -1,4 +1,5 @@
 import type { ThreadActiveRun } from '@harnesys/studio-shared';
+import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircleIcon,
   CircleCheckIcon,
@@ -9,6 +10,7 @@ import {
   SquareIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { useSessionStore, useThreadFeed } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { type RunPhase, rerunIssueTask, retryRun, useRunPhase } from '@/features/send-message';
@@ -102,7 +104,7 @@ function lastRunLabel(terminal: string): string {
   return 'Last run completed';
 }
 
-function runningLabel(showRetry: boolean, phase: RunPhase): string {
+function runningLabel(showRetry: boolean, phase: RunPhase, waitingApproval: boolean): string {
   if (showRetry) {
     return 'Waiting to retry the model call';
   }
@@ -110,7 +112,9 @@ function runningLabel(showRetry: boolean, phase: RunPhase): string {
     return 'Run is waiting for placement';
   }
   if (phase === 'parked') {
-    return 'Run is parked — waiting for your answer';
+    return waitingApproval
+      ? 'Waiting for your decision on the capability change'
+      : 'Run is parked — waiting for your answer';
   }
   return 'Agent is working';
 }
@@ -133,6 +137,8 @@ export function ThreadRunStatusBar({ threadId, issueId }: ThreadRunStatusBarProp
   const retry = useRetrySignal(threadId);
   const bar = useBarState(threadId);
   const orgId = useOrgId();
+  const approvals = useQuery(approvalsQuery(orgId ?? '')).data?.items;
+  const waitingApproval = pendingAgentChangeOf(approvals, threadId) !== null;
   const [busy, setBusy] = useState<BusyAction>(null);
   const actions = { threadId, orgId, issueId, setBusy, busy };
   return (
@@ -143,6 +149,7 @@ export function ThreadRunStatusBar({ threadId, issueId }: ThreadRunStatusBarProp
           runId={bar.runId}
           phase={bar.phase}
           showRetry={Boolean(retry)}
+          waitingApproval={waitingApproval}
           attribution={bar.attribution}
           {...actions}
         />
@@ -174,12 +181,14 @@ function RunningBar({
   runId,
   phase,
   showRetry,
+  waitingApproval,
   attribution,
   ...actions
 }: BarActions & {
   runId: string;
   phase: RunPhase;
   showRetry: boolean;
+  waitingApproval: boolean;
   attribution: ThreadActiveRun | null;
 }) {
   const { threadId, issueId, orgId, busy, setBusy } = actions;
@@ -192,7 +201,7 @@ function RunningBar({
         ) : (
           <LoaderCircleIcon className="size-3 shrink-0 animate-spin" />
         )}
-        <span className="truncate">{runningLabel(showRetry, phase)}</span>
+        <span className="truncate">{runningLabel(showRetry, phase, waitingApproval)}</span>
         <RunAttributionBadge run={attribution} />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { agentCompactionMarks, primaryModelIdOf, useAgentStore } from '@/entities/agent';
+import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
@@ -67,6 +68,8 @@ export function ChatComposer({
   const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
   const modelId = primaryModelIdOf(agent?.primaryModel, providers);
   const phase = useRunPhase(thread?.id ?? null);
+  const approvals = useQuery(approvalsQuery(orgId ?? '')).data?.items;
+  const waitingApproval = pendingAgentChangeOf(approvals, thread?.id ?? '') !== null;
   const streaming = phase === 'live' || phase === 'queued';
   const streamLabel = streamStatusLabel(phase);
   const retrying = useRetrySignal(thread?.id ?? null) !== null;
@@ -101,6 +104,7 @@ export function ChatComposer({
     hitl,
     streaming,
     parked: phase === 'parked',
+    waitingApproval,
     agentName: agent?.name ?? null,
     isGroup: Boolean(isGroupThread),
   });

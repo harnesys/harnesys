@@ -252,6 +252,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
       .where('org_id', '=', orgId)
       .where('resume_state', '=', 'decided')
       .where('status', 'in', ['approved', 'denied'])
+      .where('kind', 'in', [...RUN_SCOPED_APPROVAL_KINDS])
       .where('decided_at', '<=', olderThan);
     if (after !== undefined) {
       query = query.where((eb) =>

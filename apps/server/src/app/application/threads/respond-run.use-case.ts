@@ -93,6 +93,7 @@ export class RespondRunUseCase {
     const asserted = await this.assertRun(request);
     const agentId = requireRunAgent(asserted.rec);
     const decision = await this.authorizeApproval(request);
+    assertResumableApproval(decision);
     await this.persistApprovedRule(agentId, request, decision?.row ?? null);
     if (
       await this.routeRemote(request.orgId, request.runId, asserted.rec, {
@@ -133,6 +134,7 @@ export class RespondRunUseCase {
     const asserted = await this.assertRun(request);
     const agentId = requireRunAgent(asserted.rec);
     const decision = await this.authorizeApproval(request);
+    assertResumableApproval(decision);
     if (
       await this.routeRemote(request.orgId, request.runId, asserted.rec, {
         askId: request.body.askId,
@@ -290,6 +292,16 @@ function requireRunAgent(rec: RunRecord): string {
     throw new RunConflictException('run has no agent', { runId: rec.runId });
   }
   return rec.agentId;
+}
+
+function assertResumableApproval(
+  decision: { row: ApprovalRecord; actor: ActorRecord } | null,
+): void {
+  if (decision?.row.kind === 'agent_change') {
+    throw new ThreadValidationException(
+      'this run is parked for a capability change decision; decide it from the approval card',
+    );
+  }
 }
 
 const DECISION_SCOPES: ReadonlySet<string> = new Set(['once', 'run', 'always']);

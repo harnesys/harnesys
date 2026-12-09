@@ -30,6 +30,13 @@ export type {
   AgentRecord,
   BudgetPolicy,
 } from './src/agent.ts';
+export {
+  type AgentChangeSummaryLine,
+  type AgentChangeWakeInput,
+  type AgentChangeWakeOutcome,
+  agentChangeSummaryLines,
+  agentChangeWakeText,
+} from './src/agent-change-event.ts';
 export { defaultAgentCompaction } from './src/agent-runtime-defaults.ts';
 export * from './src/artifacts.ts';
 export { BACKGROUND_AGENT_ORIGIN } from './src/background-report.ts';

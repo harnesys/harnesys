@@ -1,8 +1,16 @@
-import type { RunLifecycleStore, RunRecord, SessionEvent, SessionHandle } from 'harnesys';
+import type {
+  RunLifecycleStatus,
+  RunLifecycleStore,
+  RunRecord,
+  RunTransitionPatch,
+  SessionEvent,
+  SessionHandle,
+} from 'harnesys';
 import {
   type EnqueueLocalThreadMessageInput,
   type EnqueueLocalThreadMessageResult,
   LocalExecutorPort,
+  type ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
 
 const RUN_RECORD: RunRecord = {
@@ -17,9 +25,16 @@ const RUN_RECORD: RunRecord = {
   updatedAt: new Date(0).toISOString(),
 };
 
+class StubLifecycleState {
+  status: RunLifecycleStatus = 'needs_input';
+  readonly transitions: RunTransitionPatch[] = [];
+}
+
 class StubLifecycle implements RunLifecycleStore {
+  constructor(private readonly state: StubLifecycleState) {}
+
   async get(runId: string): Promise<RunRecord | null> {
-    return runId === RUN_RECORD.runId ? RUN_RECORD : null;
+    return runId === RUN_RECORD.runId ? { ...RUN_RECORD, status: this.state.status } : null;
   }
   create(): Promise<RunRecord> {
     return Promise.resolve(RUN_RECORD);
@@ -39,8 +54,10 @@ class StubLifecycle implements RunLifecycleStore {
   claim(): Promise<RunRecord | null> {
     return Promise.resolve(null);
   }
-  transition(): Promise<RunRecord> {
-    return Promise.resolve(RUN_RECORD);
+  async transition(_runId: string, _epoch: number, patch: RunTransitionPatch): Promise<RunRecord> {
+    this.state.transitions.push(patch);
+    this.state.status = patch.to;
+    return { ...RUN_RECORD, status: patch.to };
   }
   renewLease(): Promise<boolean> {
     return Promise.resolve(false);
@@ -61,9 +78,11 @@ class StubLifecycle implements RunLifecycleStore {
 
 export class StubLocalExecutor extends LocalExecutorPort {
   readonly enqueued: EnqueueLocalThreadMessageInput[] = [];
+  readonly drained: string[] = [];
+  readonly lifecycleState = new StubLifecycleState();
 
-  lifecycle(): Promise<never> {
-    return Promise.reject(new Error('no runtime'));
+  lifecycle(): Promise<RunLifecycleStore> {
+    return Promise.resolve(new StubLifecycle(this.lifecycleState));
   }
 
   events(): never {
@@ -94,8 +113,9 @@ export class StubLocalExecutor extends LocalExecutorPort {
     return Promise.reject(new Error('not used'));
   }
 
-  drainMessageQueue(): never {
-    throw new Error('not used');
+  async drainMessageQueue(_orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
+    this.drained.push(threadId);
+    return { status: 'empty' };
   }
 
   steerMessageQueue(): Promise<never> {
@@ -149,7 +169,7 @@ export class RecordingExecutor extends LocalExecutorPort {
   readonly responded: string[] = [];
 
   lifecycle(): Promise<RunLifecycleStore> {
-    return Promise.resolve(new StubLifecycle());
+    return Promise.resolve(new StubLifecycle(new StubLifecycleState()));
   }
 
   events(): never {

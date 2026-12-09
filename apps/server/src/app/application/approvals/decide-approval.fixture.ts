@@ -87,12 +87,13 @@ export class StoreStub extends ApprovalStorePort {
     if (this.row) {
       this.row = {
         ...this.row,
-        status: 'approved',
+        status:
+          input.decision === 'deny' || input.decision === 'block_path' ? 'denied' : 'approved',
         decidedBy: input.surface,
         decidedAt: new Date(0).toISOString(),
       };
     }
-    return { winner: true, status: 'approved' };
+    return { winner: true, status: this.row?.status === 'denied' ? 'denied' : 'approved' };
   }
   async list(): Promise<ApprovalRecord[]> {
     return [];
@@ -183,7 +184,7 @@ export function buildAgentChange(): {
       source: 'agent_change',
       change: {
         changeId: 'change-1',
-        diff: {},
+        diff: { tools: { before: [], after: ['agents_spawn'] } },
         capabilityDelta: {
           added: ['agents_spawn'],
           removed: [],

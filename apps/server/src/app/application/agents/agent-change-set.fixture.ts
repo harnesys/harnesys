@@ -21,7 +21,7 @@ export const ORG = 'org-1';
 export const APPLIED_NOTE =
   "applied to the agent's stored configuration; this run keeps its current toolset; the change takes effect from the next run";
 export const PENDING_NOTE =
-  'pending owner approval; nothing has been applied yet; once approved the change takes effect from the next run after approval';
+  'pending owner approval; nothing has been applied yet; the run is parked and the decision starts a new run with the outcome';
 export const MODE_TOOLS: Record<string, string[]> = {
   narrow: ['a'],
   other: [],

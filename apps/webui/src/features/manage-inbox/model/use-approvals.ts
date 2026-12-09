@@ -83,7 +83,7 @@ export function useApprovalDecide() {
         type: 'error',
       });
     },
-    onSuccess: (response) => {
+    onSuccess: (response, { approval }) => {
       if (!response.winner) {
         toast.add({
           title: 'Already decided',
@@ -91,7 +91,7 @@ export function useApprovalDecide() {
         });
         return;
       }
-      if (response.resumeState === 'decided') {
+      if (response.resumeState === 'decided' && approval.kind !== 'agent_change') {
         toast.add({
           title: 'Decision saved, applying…',
           description: 'The run will pick the decision up shortly.',

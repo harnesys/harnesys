@@ -9,7 +9,13 @@ import {
 
 export type ThreadEventField = PromptField;
 
-export type ThreadEventKind = 'issue' | 'trigger' | 'background' | 'schedule' | 'webhook';
+export type ThreadEventKind =
+  | 'issue'
+  | 'trigger'
+  | 'background'
+  | 'schedule'
+  | 'webhook'
+  | 'approval';
 
 export const THREAD_EVENT_KINDS: readonly ThreadEventKind[] = [
   'issue',
@@ -17,6 +23,7 @@ export const THREAD_EVENT_KINDS: readonly ThreadEventKind[] = [
   'background',
   'schedule',
   'webhook',
+  'approval',
 ];
 
 export interface ThreadEventNote {

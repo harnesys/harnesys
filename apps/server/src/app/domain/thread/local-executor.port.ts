@@ -61,6 +61,8 @@ export interface EnqueueLocalThreadMessageAuthor {
   actorId?: string;
 }
 
+export const APPROVAL_WAKE_ORIGIN = 'approval';
+
 export interface EnqueueLocalThreadMessageInput {
   threadId: string;
   threadSeq?: number | null;

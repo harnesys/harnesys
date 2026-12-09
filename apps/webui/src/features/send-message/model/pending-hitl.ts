@@ -47,14 +47,25 @@ export function pendingHitl(events: SessionEvent[]): PendingHitl | null {
       continue;
     }
     if (ev.type === 'ask') {
-      if (ev.runId !== undefined && childRunIds.has(ev.runId)) {
-        continue;
-      }
-      if (ev.runId !== undefined && closedRunIds.has(ev.runId)) {
+      if (skipAsk(ev, childRunIds, closedRunIds)) {
         continue;
       }
       return ev;
     }
   }
   return null;
+}
+
+function skipAsk(
+  event: { source: string; runId?: string },
+  childRunIds: ReadonlySet<string>,
+  closedRunIds: ReadonlySet<string>,
+): boolean {
+  if (event.source === 'agent_change') {
+    return true;
+  }
+  if (event.runId === undefined) {
+    return false;
+  }
+  return childRunIds.has(event.runId) || closedRunIds.has(event.runId);
 }

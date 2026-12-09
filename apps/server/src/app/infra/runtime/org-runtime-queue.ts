@@ -11,6 +11,7 @@ import type {
   EnqueueLocalThreadMessageResult,
   ThreadQueueDrainResult,
 } from '../../domain/thread/local-executor.port.ts';
+import { APPROVAL_WAKE_ORIGIN } from '../../domain/thread/local-executor.port.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { queuedMessageClientEventId } from '../../domain/thread/thread-message-queue-identity.ts';
 import {
@@ -24,6 +25,7 @@ import {
   type QueuedThreadMessage,
 } from '../org-sqlite/thread-message-queue.store.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { type AgentChangeParkSweep, agentChangeParkSweepOf } from './agent-change-park-sweep.ts';
 import type { OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
 import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 import { sendThreadMessage } from './org-runtime-runs.ts';
@@ -57,6 +59,55 @@ export function canStartRunOf(
 ): ((threadId: string) => Promise<boolean>) | undefined {
   const gate = deps.issueThreadGate;
   return gate === undefined ? undefined : (threadId) => gate.canStartRun(deps.orgId, threadId);
+}
+
+export interface OrgRunControl {
+  lifecycle: RunLifecycleStore;
+  requestedSkills: Map<string, string[]>;
+  requestedModes: Map<string, string | undefined>;
+  sessionFor: (threadId: string, agentId: string) => Promise<SessionHandle>;
+  kick: () => void;
+}
+
+export interface OrgRuntimeQueueWiring {
+  drainMessageQueue: (threadId: string) => Promise<ThreadQueueDrainResult>;
+  queueOps: RuntimeQueueOps;
+  agentChangeParkSweep?: AgentChangeParkSweep;
+}
+
+export async function wireOrgQueue(input: {
+  deps: OrgRuntimeDeps;
+  storeScope: OrgStoreScope;
+  runControl: OrgRunControl;
+}): Promise<OrgRuntimeQueueWiring> {
+  const { deps } = input;
+  const drainMessageQueue = createThreadQueueDrainer({
+    persistence: deps.persistence,
+    orgId: deps.orgId,
+    ...input.runControl,
+    onDelivered: (item, runId) =>
+      deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
+    canStartRun: canStartRunOf(deps),
+    logger: deps.logger,
+  });
+  await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, input.runControl.kick);
+  const queueOps = queueOpsOf(input.storeScope, drainMessageQueue, input.runControl.kick);
+  const agentChangeParkSweep =
+    deps.approvals === undefined
+      ? undefined
+      : agentChangeParkSweepOf({
+          orgId: deps.orgId,
+          persistence: deps.persistence,
+          lifecycle: input.runControl.lifecycle,
+          enqueueMessage: (message) => queueOps.enqueueMessage(message),
+          drainMessageQueue,
+          ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+        });
+  return {
+    drainMessageQueue,
+    queueOps,
+    ...(agentChangeParkSweep === undefined ? {} : { agentChangeParkSweep }),
+  };
 }
 
 export function createThreadQueueDrainer(
@@ -249,7 +300,7 @@ export function createSteeringChannel(
   return {
     steer: async (threadId) => {
       const items = await listUndeliveredThreadMessages(persistence, orgId, threadId);
-      return items.map(steerMessageOf);
+      return items.filter((item) => item.origin !== APPROVAL_WAKE_ORIGIN).map(steerMessageOf);
     },
     steerRun: async (threadId, runId) => {
       const items = await listUndeliveredRunMessages(persistence, orgId, threadId, runId);

@@ -24,14 +24,7 @@ import { compactRequestDepsOf, requestThreadCompact } from './org-runtime-compac
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
 import { createOrgRuntimeModelsPort } from './org-runtime-models.ts';
 import { createOrgEventPublisher } from './org-runtime-publish.ts';
-import {
-  canStartRunOf,
-  createSteeringChannel,
-  createThreadQueueDrainer,
-  drainThreadQueueSoon,
-  queueOpsOf,
-  sweepQueuedThreads,
-} from './org-runtime-queue.ts';
+import { createSteeringChannel, drainThreadQueueSoon, wireOrgQueue } from './org-runtime-queue.ts';
 import {
   createBackgroundReportFn,
   createOrgRunControl,
@@ -197,6 +190,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   });
   let sessionFor!: (threadId: string, agentId: string) => Promise<SessionHandle>;
   let resumeSweep: ApprovalResumeSweep | undefined;
+  let sweepAgentChangeParks: (() => Promise<void>) | undefined;
   claimer = createRunClaimer({
     lifecycle: runLifecycle,
     engine,
@@ -216,6 +210,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     onSweep: () => {
       void reconcileApprovals();
       void resumeSweep?.sweep();
+      void sweepAgentChangeParks?.();
     },
     shouldReap,
   });
@@ -278,17 +273,9 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     kick: () => claimer?.kick(),
   };
 
-  const drainMessageQueue = createThreadQueueDrainer({
-    persistence: deps.persistence,
-    orgId: deps.orgId,
-    ...runControl,
-    onDelivered: (item, runId) =>
-      deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
-    canStartRun: canStartRunOf(deps),
-    logger: deps.logger,
-  });
-  await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, runControl.kick);
-  const queueOps = queueOpsOf(storeScope, drainMessageQueue, runControl.kick);
+  const queueWiring = await wireOrgQueue({ deps, storeScope, runControl });
+  const { drainMessageQueue, queueOps } = queueWiring;
+  sweepAgentChangeParks = queueWiring.agentChangeParkSweep?.sweep;
   const compactGuard = createOrgCompactGuard({
     runCompact: (threadId, guardSignal, onRun) =>
       requestThreadCompact(

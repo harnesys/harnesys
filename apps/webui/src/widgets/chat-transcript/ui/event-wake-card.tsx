@@ -4,6 +4,7 @@ import {
   CalendarClockIcon,
   ClockIcon,
   MessageSquareTextIcon,
+  ShieldCheckIcon,
   SquareKanbanIcon,
   WebhookIcon,
   WorkflowIcon,
@@ -32,6 +33,7 @@ const KIND_TONE: Record<ThreadEventKind, FeedNoticeTone> = {
   background: 'neutral',
   schedule: 'violet',
   webhook: 'success',
+  approval: 'info',
 };
 const KIND_ICON: Record<ThreadEventKind, LucideIcon> = {
   issue: SquareKanbanIcon,
@@ -39,6 +41,7 @@ const KIND_ICON: Record<ThreadEventKind, LucideIcon> = {
   background: WorkflowIcon,
   schedule: CalendarClockIcon,
   webhook: WebhookIcon,
+  approval: ShieldCheckIcon,
 };
 const KIND_LABEL: Record<ThreadEventKind, string> = {
   issue: 'Issue',
@@ -46,6 +49,7 @@ const KIND_LABEL: Record<ThreadEventKind, string> = {
   background: 'Background',
   schedule: 'Schedule',
   webhook: 'Webhook',
+  approval: 'Approval',
 };
 
 export function EventWakeCard({

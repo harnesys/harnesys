@@ -392,8 +392,13 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
       askId: String(m?.interruptId ?? ''),
       schema,
       source:
-        (m?.source as 'permission' | 'approve' | 'interrupt' | 'ask_user' | 'budget') ??
-        'interrupt',
+        (m?.source as
+          | 'permission'
+          | 'approve'
+          | 'interrupt'
+          | 'ask_user'
+          | 'budget'
+          | 'agent_change') ?? 'interrupt',
       prompt: typeof m?.reason === 'string' ? m.reason : undefined,
       ...(budget === undefined ? {} : { budget }),
       tool: m?.tool as

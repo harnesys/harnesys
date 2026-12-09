@@ -1,0 +1,193 @@
+import type { AgentChangeDiff, AgentChangeDiffEntry } from 'harnesys';
+import { threadEventText } from './event-prompt.ts';
+
+export type AgentChangeWakeOutcome = 'approved' | 'denied' | 'expired';
+
+export interface AgentChangeSummaryLine {
+  label: string;
+  value: string;
+}
+
+const MAX_VALUE_CHARS = 240;
+const MAX_LIST_ITEMS = 12;
+
+const FIELD_LABELS: Record<string, string> = {
+  tools: 'Tools',
+  exposure: 'Exposure',
+  budget: 'Budget',
+  skills: 'Skills',
+  permissions: 'Permissions',
+  modeId: 'Mode',
+  modes: 'Modes',
+  mcpServers: 'MCP servers',
+  enabledPlugins: 'Plugins',
+  sharedSourceIds: 'Shared sources',
+  sourceLevels: 'Source levels',
+  secretNames: 'Secrets',
+  name: 'Name',
+  description: 'Description',
+};
+
+const LIST_FIELDS: ReadonlySet<string> = new Set([
+  'tools',
+  'skills',
+  'modes',
+  'mcpServers',
+  'sharedSourceIds',
+  'secretNames',
+]);
+
+const MAP_FIELDS: ReadonlySet<string> = new Set(['permissions', 'enabledPlugins', 'sourceLevels']);
+
+export function agentChangeSummaryLines(diff: AgentChangeDiff): AgentChangeSummaryLine[] {
+  const lines: AgentChangeSummaryLine[] = [];
+  for (const key of Object.keys(diff)) {
+    const entry = diff[key];
+    if (entry === undefined) {
+      continue;
+    }
+    lines.push({ label: FIELD_LABELS[key] ?? key, value: changeValueOf(key, entry) });
+  }
+  return lines;
+}
+
+function changeValueOf(key: string, entry: AgentChangeDiffEntry): string {
+  if (LIST_FIELDS.has(key)) {
+    return listChangeOf(entry.before, entry.after);
+  }
+  if (MAP_FIELDS.has(key)) {
+    return mapChangeOf(entry.before, entry.after);
+  }
+  if (key === 'exposure') {
+    return exposureChangeOf(entry.before, entry.after);
+  }
+  return truncate(`${compact(entry.before)} → ${compact(entry.after)}`);
+}
+
+function listChangeOf(before: unknown, after: unknown): string {
+  const beforeList = stringList(before);
+  const afterList = stringList(after);
+  const added = afterList.filter((item) => !beforeList.includes(item));
+  const removed = beforeList.filter((item) => !afterList.includes(item));
+  const parts: string[] = [];
+  if (added.length > 0) {
+    parts.push(`+${joinItems(added)}`);
+  }
+  if (removed.length > 0) {
+    parts.push(`−${joinItems(removed)}`);
+  }
+  return truncate(parts.join(' · ') || 'unchanged');
+}
+
+function mapChangeOf(before: unknown, after: unknown): string {
+  const beforeMap = recordOf(before);
+  const afterMap = recordOf(after);
+  const keys = [...new Set([...Object.keys(beforeMap), ...Object.keys(afterMap)])].sort();
+  const changed = keys
+    .filter((key) => compact(beforeMap[key]) !== compact(afterMap[key]))
+    .map(
+      (key) => `${key}: ${compact(beforeMap[key] ?? 'none')} → ${compact(afterMap[key] ?? 'none')}`,
+    );
+  return truncate(changed.join(' · ') || 'unchanged');
+}
+
+function exposureChangeOf(before: unknown, after: unknown): string {
+  const beforeExposure = recordOf(before);
+  const afterExposure = recordOf(after);
+  const parts: string[] = [];
+  const defaultMode = compact(afterExposure.default);
+  if (beforeExposure.default !== afterExposure.default && defaultMode !== 'none') {
+    parts.push(`default: ${defaultMode}`);
+  }
+  const direct = listChangeOf(beforeExposure.direct, afterExposure.direct);
+  if (direct !== 'unchanged') {
+    parts.push(`direct ${direct}`);
+  }
+  const deferred = listChangeOf(beforeExposure.deferred, afterExposure.deferred);
+  if (deferred !== 'unchanged') {
+    parts.push(`deferred ${deferred}`);
+  }
+  return truncate(parts.join(' · ') || 'unchanged');
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+function recordOf(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function joinItems(items: readonly string[]): string {
+  const shown = items.slice(0, MAX_LIST_ITEMS);
+  const suffix = items.length > shown.length ? ` +${items.length - shown.length} more` : '';
+  return `${shown.join(', ')}${suffix}`;
+}
+
+function compact(value: unknown): string {
+  if (value === null || value === undefined) {
+    return 'none';
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function truncate(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length <= MAX_VALUE_CHARS) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, MAX_VALUE_CHARS - 1)}…`;
+}
+
+export interface AgentChangeWakeInput {
+  outcome: AgentChangeWakeOutcome;
+  changeId: string;
+  requestedBy: string;
+  reason: string;
+  diff: AgentChangeDiff;
+  at?: string;
+}
+
+export function agentChangeWakeText(input: AgentChangeWakeInput): string {
+  return threadEventText({
+    kind: 'approval',
+    source: 'agent_change',
+    code: input.changeId,
+    status: input.outcome,
+    badge: input.requestedBy,
+    ...(input.at === undefined ? {} : { at: input.at }),
+    title: TITLES[input.outcome],
+    fields: agentChangeSummaryLines(input.diff),
+    body: input.reason,
+    instructions: INSTRUCTIONS[input.outcome],
+  });
+}
+
+const TITLES: Record<AgentChangeWakeOutcome, string> = {
+  approved: 'Capability change approved',
+  denied: 'Capability change denied',
+  expired: 'Capability change expired',
+};
+
+const INSTRUCTIONS: Record<AgentChangeWakeOutcome, string> = {
+  approved:
+    'The change is applied and in effect from this run. Continue the task you were working on; do not repeat work that is already done.',
+  denied:
+    'The owner denied the change, so nothing was applied. Continue without those capabilities and do not repeat the same request unless the owner asks for it.',
+  expired:
+    'The change expired without a decision, so nothing was applied. Continue without those capabilities; ask the owner before requesting it again.',
+};

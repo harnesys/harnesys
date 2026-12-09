@@ -82,6 +82,7 @@ interface ComposerPlaceholderArgs {
   hitl: PendingHitl | null;
   streaming: boolean;
   parked: boolean;
+  waitingApproval: boolean;
   agentName: string | null;
   isGroup: boolean;
 }
@@ -90,6 +91,7 @@ export function composerPlaceholder({
   hitl,
   streaming,
   parked,
+  waitingApproval,
   agentName,
   isGroup,
 }: ComposerPlaceholderArgs): string {
@@ -97,6 +99,9 @@ export function composerPlaceholder({
     return hitl.source === 'ask_user'
       ? 'Answer the prompt above…'
       : 'Allow or deny the tool above…';
+  }
+  if (waitingApproval) {
+    return 'Waiting for your decision on the capability change…';
   }
   if (parked) {
     return 'Waiting for your answer…';

@@ -146,6 +146,9 @@ export function approvalToastThreadId(approval: EventsWatchApprovalRecord): stri
   if (approval.threadId === null) {
     return null;
   }
+  if (approval.kind === 'agent_change') {
+    return approval.threadId;
+  }
   return isRunScopedApprovalKind(approval.kind) ? approval.threadId : null;
 }
 
