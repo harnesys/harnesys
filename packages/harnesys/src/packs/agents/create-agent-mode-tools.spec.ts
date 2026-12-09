@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { AskUserInterrupt } from '../../domain/errors.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { AgentLocalModes, AgentsCatalogPort } from '../../ports/agents-catalog.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
@@ -78,5 +79,67 @@ describe('modes_list', () => {
     }
     expect(description).not.toContain('"run"');
     expect(description).toContain('active is omitted');
+  });
+});
+
+describe('mode changes that need approval', () => {
+  const delta = {
+    added: ['agents_spawn'],
+    removed: [],
+    directAdded: [],
+    permissionsEscalated: [],
+    skillsAdded: [],
+    budgetExpanded: [],
+    sourcesAdded: [],
+    sourceLevelsUpgraded: [],
+    secretsAdded: [],
+    pluginsEnabled: [],
+    mcpServersAdded: [],
+    modeChanged: false,
+  };
+
+  function updateTool(): ToolDefinition {
+    const agents: AgentsCatalogPort = {
+      list: async () => [],
+      get: async () => null,
+      create: async () => {
+        throw new Error('not used');
+      },
+      listLocalModes: async () => ({
+        modes: [{ id: 'genie-issue', name: 'Issue', tools: ['issue_list'] }],
+        modeId: 'genie-issue',
+      }),
+      changeSet: async () => ({
+        changeId: 'change-1',
+        status: 'pending_approval',
+        effectiveFrom: 'after-approval',
+        note: 'pending',
+        capabilityDelta: delta,
+        diff: {},
+        approvalId: 'approval-1',
+        expiresAt: new Date(0).toISOString(),
+      }),
+    };
+    const found = createAgentModeTools({ agents, resolveScope: () => scope }).find(
+      (tool) => tool.name === 'modes_update',
+    );
+    if (found === undefined) {
+      throw new Error('modes_update is not registered');
+    }
+    return found;
+  }
+
+  test('parks the run when a mode expansion needs owner approval', async () => {
+    let thrown: unknown;
+    try {
+      await updateTool().execute(
+        { id: 'genie-issue', tools: ['issue_list', 'agents_spawn'], reason: 'delegate' },
+        ctx,
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(AskUserInterrupt);
+    expect((thrown as AskUserInterrupt).interruptId).toBe('change-1');
   });
 });

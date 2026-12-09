@@ -9,11 +9,11 @@ import type {
   PackRegistration,
   PermissionMap,
   ToolDefinition,
+  ToolExposure,
 } from 'harnesys';
 import {
   DEFAULT_PERMISSIONS,
   PACK_PREFIX,
-  resolveCapabilitySet,
   resolveToolAlias,
   toolExplainOf,
   toolStateOfBoundary,
@@ -26,7 +26,9 @@ import type {
 import { toolsFromConfig } from '../../../domain/agent/agent-pack-config.ts';
 import type { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
 import { modesFromConfig } from '../agent-definition.mapper.ts';
-import { presetLookup, runAgentDef } from '../prepare-org-target.presets.ts';
+import { presetLookup } from '../prepare-org-target.presets.ts';
+import { modeProfilesOf, resolvedCapabilities } from './agent-mode-profiles.ts';
+import { effectiveSkillsOf } from './agent-snapshot-skills.ts';
 
 export interface AgentCapabilitySnapshotDeps {
   orgId: string;
@@ -35,28 +37,19 @@ export interface AgentCapabilitySnapshotDeps {
   baseRegistry: () => Map<string, ToolDefinition>;
 }
 
-const STUB_LOAD_TOOLS: ToolDefinition = {
-  name: 'load_tools',
-  description: 'snapshot placeholder (never exposed)',
-  input: { type: 'object', properties: {} },
-  execute: () => ({ error: 'snapshot-only' }),
-};
-
 export async function agentCapabilitySnapshotOf(
   deps: AgentCapabilitySnapshotDeps,
   agent: AgentRecord,
 ): Promise<AgentCapabilitySnapshot> {
   const presetOf = presetLookup({ orgId: deps.orgId, modes: deps.modes });
-  const definition = await runAgentDef(agent, agent.defaultModeId ?? undefined, presetOf);
   const registrations = deps.packRegistrations();
   const baseRegistry = deps.baseRegistry();
-  const set = resolveCapabilitySet(definition, {
+  const resolved = await resolvedCapabilities(agent, agent.defaultModeId ?? undefined, {
+    presetOf,
     registrations,
     baseRegistry,
-    roster: [],
-    makeLoadTools: () => STUB_LOAD_TOOLS,
-    ...(definition.permissions !== undefined ? { permissions: definition.permissions } : {}),
   });
+  const { definition, set } = resolved;
   const permissions = definition.permissions ?? {};
   const tools = toolDefinitionsOf(set, baseRegistry);
   const mode = await modeOf(agent, presetOf);
@@ -80,22 +73,23 @@ export async function agentCapabilitySnapshotOf(
     enabledPlugins: agent.enabledPlugins,
     modeId: mode?.id ?? null,
     mode,
-    exposureDefault:
-      definition.exposureDefault === 'deferred' || definition.mode?.exposureDefault === 'deferred'
-        ? 'deferred'
-        : 'direct',
+    exposureDefault: exposureDefaultOf(definition),
     grants: grantsOf(set, tools, permissions, registrations),
     deadRefs,
     unverifiedTools: unverifiedToolsOf(definition.tools, set),
+    modeProfiles: await modeProfilesOf(agent, resolved, {
+      presetOf,
+      registrations,
+      baseRegistry,
+    }),
   };
 }
 
-function effectiveSkillsOf(definition: AgentDefinition, set: CapabilitySet): string[] {
-  const skills = new Set(definition.skills ?? []);
-  for (const name of set.skills) {
-    skills.add(name);
-  }
-  return [...skills].sort();
+function exposureDefaultOf(definition: AgentDefinition): ToolExposure {
+  return definition.exposureDefault === 'deferred' ||
+    definition.mode?.exposureDefault === 'deferred'
+    ? 'deferred'
+    : 'direct';
 }
 
 export function agentDetailsOf(

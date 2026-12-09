@@ -18,6 +18,7 @@ function snapshot(overrides: Partial<AgentCapabilitySnapshot>): AgentCapabilityS
     enabledPlugins: {},
     modeId: null,
     mode: null,
+    modeProfiles: [],
     exposureDefault: 'direct',
     grants: [],
     deadRefs: [],
@@ -195,5 +196,46 @@ describe('selfRevertOf', () => {
   test('rejects when the candidate does not restore the recorded before value', () => {
     const candidate: AgentChangeDiff = { defaultModeId: { before: 'narrow', after: 'wide' } };
     expect(selfRevertOf(lastApplied, candidate, { defaultModeId: 'narrow' }, equals)).toBeNull();
+  });
+});
+
+describe('capabilityDeltaOf across agent modes', () => {
+  const profile = (id: string, tools: string[]) => ({
+    id,
+    tools: tools.map((name) => ({ name, exposure: 'direct' as const })),
+    skills: [],
+    permissions: {},
+  });
+
+  test('a tool added to a non-default mode is an expansion even when the default mode is unchanged', () => {
+    const before = snapshot({
+      modeId: 'wide',
+      modeProfiles: [profile('wide', ['a']), profile('narrow', ['a']), profile('default', ['a'])],
+    });
+    const after = snapshot({
+      modeId: 'wide',
+      modeProfiles: [
+        profile('wide', ['a']),
+        profile('narrow', ['a', 'b']),
+        profile('default', ['a']),
+      ],
+    });
+    const delta = capabilityDeltaOf(before, after);
+    expect(delta.added).toEqual(['b']);
+    expect(delta.removed).toEqual([]);
+    expect(isExpansion(delta)).toBe(true);
+  });
+
+  test('a tool removed from one mode stays a narrowing', () => {
+    const before = snapshot({
+      modeProfiles: [profile('wide', ['a', 'b']), profile('default', ['a', 'b'])],
+    });
+    const after = snapshot({
+      modeProfiles: [profile('wide', ['a']), profile('default', ['a', 'b'])],
+    });
+    const delta = capabilityDeltaOf(before, after);
+    expect(delta.added).toEqual([]);
+    expect(delta.removed).toEqual(['b']);
+    expect(isExpansion(delta)).toBe(false);
   });
 });

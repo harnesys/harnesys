@@ -8,9 +8,10 @@ import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
 import { useThreadEvents } from '@/features/desk';
+import { mutateThread } from '@/features/manage-thread-members';
 import { ThreadQueueStack } from '@/features/message-queue';
 import { pendingHitl, useRunPhase } from '@/features/send-message';
-import { providersQuery } from '@/shared/api';
+import { providersQuery, updateThreadMeta } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { useStudioLocation } from '@/shared/config/location';
@@ -100,6 +101,13 @@ export function ChatComposer({
   const agents = useAgentStore((state) => state.items);
   const mentionOptions = threadMentionOptions(thread, agents);
   const { options: replyOptions } = useReplyQuote(thread);
+  const persistMode = (next: ComposerMode) => {
+    setMode(next);
+    if (next === thread.runMode) {
+      return;
+    }
+    void mutateThread(() => updateThreadMeta(thread.id, { runMode: next }));
+  };
   const placeholder = composerPlaceholder({
     hitl,
     streaming,
@@ -177,7 +185,7 @@ export function ChatComposer({
                 disabled={disabled}
                 modeItems={composerModeItems(agentModes)}
                 mode={mode}
-                onModeChange={setMode}
+                onModeChange={persistMode}
                 onPick={addFiles}
                 assistant={assistant}
               />

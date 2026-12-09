@@ -92,6 +92,7 @@ export function snapshotOf(agent: AgentRecord): Promise<AgentCapabilitySnapshot>
     grants: [],
     deadRefs: [],
     unverifiedTools: [],
+    modeProfiles: [],
   });
 }
 

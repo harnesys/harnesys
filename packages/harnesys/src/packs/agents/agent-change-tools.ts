@@ -2,10 +2,9 @@ import type {
   AgentChangeSetChanges,
   AgentChangeSetInput,
 } from '../../domain/agent-administration.ts';
-import { AskUserInterrupt } from '../../domain/errors.ts';
-import type { JsonSchema } from '../../domain/json-schema.ts';
 import { type ToolCallGate, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { budgetJsonSchema } from './budget-json-schema.ts';
+import { runChangeSetTool } from './change-set-park.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
@@ -92,27 +91,6 @@ async function applyChangeSet(
     reason: reason.reason,
   };
   return await changeSet.call(deps.agents, scope, request, ctx.runId ?? null, ctx.threadId ?? null);
-}
-
-const PENDING_RESUME_SCHEMA: JsonSchema = {
-  type: 'object',
-  properties: { approved: { type: 'boolean' } },
-};
-
-function pendingParkOf(result: unknown): AskUserInterrupt | null {
-  if (result === null || typeof result !== 'object') {
-    return null;
-  }
-  const value = result as { changeId?: unknown; status?: unknown };
-  if (value.status !== 'pending_approval' || typeof value.changeId !== 'string') {
-    return null;
-  }
-  return new AskUserInterrupt({
-    prompt: "A capability change is waiting for the owner's decision.",
-    source: 'agent_change',
-    interruptId: value.changeId,
-    resumeSchema: PENDING_RESUME_SCHEMA,
-  });
 }
 
 async function applyRevert(
@@ -249,14 +227,7 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
         required: ['agentId', 'changes', 'reason'],
       },
       gate: allowGate,
-      execute: async (raw, ctx) => {
-        const result = await runGuard(() => applyChangeSet(deps, raw, ctx));
-        const park = pendingParkOf(result);
-        if (park !== null) {
-          throw park;
-        }
-        return result;
-      },
+      execute: (raw, ctx) => runChangeSetTool(() => applyChangeSet(deps, raw, ctx)),
     }),
     tool('agent_change_revert', {
       group: 'agents',

@@ -253,11 +253,16 @@ export const UpdateThreadMetaBodySchema = z
       .regex(/^#[0-9a-fA-F]{6}$/)
       .nullable()
       .optional(),
+    runMode: z.string().trim().min(1).max(48).optional(),
   })
   .refine(
-    (body) => body.title !== undefined || body.icon !== undefined || body.color !== undefined,
+    (body) =>
+      body.title !== undefined ||
+      body.icon !== undefined ||
+      body.color !== undefined ||
+      body.runMode !== undefined,
     {
-      message: 'at least one of title, icon or color is required',
+      message: 'at least one of title, icon, color or runMode is required',
     },
   );
 export type UpdateThreadMetaBody = z.infer<typeof UpdateThreadMetaBodySchema>;

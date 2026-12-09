@@ -32,6 +32,9 @@ function applyMetadataUpdate(
       metadata.color = body.color;
     }
   }
+  if (body.runMode !== undefined) {
+    metadata.runMode = body.runMode;
+  }
   return metadata;
 }
 
@@ -52,7 +55,10 @@ export class UpdateThreadMetaUseCase {
       await this.access.assertWrite(request.orgId, thread, request.principal);
     }
     const { title } = request.body;
-    const touchesMeta = request.body.icon !== undefined || request.body.color !== undefined;
+    const touchesMeta =
+      request.body.icon !== undefined ||
+      request.body.color !== undefined ||
+      request.body.runMode !== undefined;
     const _updated = await this.threads.patch(request.orgId, thread.id, {
       ...(title !== undefined ? { title } : {}),
       ...(touchesMeta ? { metadata: applyMetadataUpdate(thread.metadata, request.body) } : {}),

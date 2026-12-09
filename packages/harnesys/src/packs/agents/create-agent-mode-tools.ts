@@ -2,6 +2,7 @@ import type { AgentModeDefinition } from '../../domain/agent-definition.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { runChangeSetTool } from './change-set-park.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import {
   createMode,
@@ -222,7 +223,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
         required: ['id', 'name', 'reason'],
         additionalProperties: false,
       },
-      execute: (raw, ctx) => runGuard(async () => await createHandler(deps, raw, ctx)),
+      execute: (raw, ctx) => runChangeSetTool(async () => await createHandler(deps, raw, ctx)),
     }),
     tool('modes_update', {
       group: 'agents',
@@ -241,7 +242,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
         required: ['id', 'reason'],
         additionalProperties: false,
       },
-      execute: (raw, ctx) => runGuard(async () => await updateHandler(deps, raw, ctx)),
+      execute: (raw, ctx) => runChangeSetTool(async () => await updateHandler(deps, raw, ctx)),
     }),
     tool('modes_delete', {
       group: 'agents',
@@ -258,7 +259,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
         required: ['id', 'reason'],
         additionalProperties: false,
       },
-      execute: (raw, ctx) => runGuard(async () => await deleteHandler(deps, raw, ctx)),
+      execute: (raw, ctx) => runChangeSetTool(async () => await deleteHandler(deps, raw, ctx)),
     }),
   ];
 }

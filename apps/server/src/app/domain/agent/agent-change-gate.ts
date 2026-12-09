@@ -21,6 +21,13 @@ export interface AgentSnapshotMode {
   source: 'agent' | 'preset';
 }
 
+export interface AgentSnapshotModeProfile {
+  id: string;
+  tools: readonly AgentSnapshotTool[];
+  skills: readonly string[];
+  permissions: PermissionMap;
+}
+
 export interface AgentCapabilitySnapshot {
   tools: readonly AgentSnapshotTool[];
   permissions: PermissionMap;
@@ -37,6 +44,7 @@ export interface AgentCapabilitySnapshot {
   grants: readonly AgentGrant[];
   deadRefs: readonly AgentDeadRef[];
   unverifiedTools: readonly string[];
+  modeProfiles: readonly AgentSnapshotModeProfile[];
 }
 
 const PERMISSION_SEVERITY: Record<PermissionGate, number> = {
@@ -115,10 +123,42 @@ function pluginsEnabledOf(
   return enabledPluginNamesOf(after).filter((name) => before[name] !== true);
 }
 
+interface CapabilityView {
+  tools: readonly AgentSnapshotTool[];
+  permissions: PermissionMap;
+  skills: readonly string[];
+}
+
+const EMPTY_CAPABILITY_VIEW: CapabilityView = { tools: [], permissions: {}, skills: [] };
+
 export function capabilityDeltaOf(
   before: AgentCapabilitySnapshot,
   after: AgentCapabilitySnapshot,
 ): CapabilityDelta {
+  const deltas: CapabilityDelta[] = [agentCapabilityDeltaOf(before, after)];
+  for (const modeId of modeProfileIdsOf(before, after)) {
+    deltas.push(modeDeltaOf(profileViewOf(before, modeId), profileViewOf(after, modeId)));
+  }
+  return mergeCapabilityDeltas(deltas, before.modeId !== after.modeId);
+}
+
+function agentCapabilityDeltaOf(
+  before: AgentCapabilitySnapshot,
+  after: AgentCapabilitySnapshot,
+): CapabilityDelta {
+  return {
+    ...modeDeltaOf(before, after),
+    budgetExpanded: expandedBudgetFieldsOf(before.budget, after.budget),
+    sourcesAdded: setDifference(after.sourceIds, before.sourceIds).sort(),
+    sourceLevelsUpgraded: upgradedSourceLevelsOf(before.sourceLevels, after.sourceLevels),
+    secretsAdded: setDifference(after.secretNames, before.secretNames).sort(),
+    pluginsEnabled: pluginsEnabledOf(before.enabledPlugins, after.enabledPlugins),
+    mcpServersAdded: setDifference(after.mcpServers, before.mcpServers).sort(),
+    modeChanged: before.modeId !== after.modeId,
+  };
+}
+
+function modeDeltaOf(before: CapabilityView, after: CapabilityView): CapabilityDelta {
   const beforeTools = new Map(before.tools.map((tool) => [tool.name, tool.exposure]));
   const afterTools = new Map(after.tools.map((tool) => [tool.name, tool.exposure]));
   const directAdded: string[] = [];
@@ -137,13 +177,52 @@ export function capabilityDeltaOf(
     directAdded: directAdded.sort(),
     permissionsEscalated: escalatedPermissionsOf(before.permissions, after.permissions),
     skillsAdded: setDifference(after.skills, before.skills).sort(),
-    budgetExpanded: expandedBudgetFieldsOf(before.budget, after.budget),
-    sourcesAdded: setDifference(after.sourceIds, before.sourceIds).sort(),
-    sourceLevelsUpgraded: upgradedSourceLevelsOf(before.sourceLevels, after.sourceLevels),
-    secretsAdded: setDifference(after.secretNames, before.secretNames).sort(),
-    pluginsEnabled: pluginsEnabledOf(before.enabledPlugins, after.enabledPlugins),
-    mcpServersAdded: setDifference(after.mcpServers, before.mcpServers).sort(),
-    modeChanged: before.modeId !== after.modeId,
+    budgetExpanded: [],
+    sourcesAdded: [],
+    sourceLevelsUpgraded: [],
+    secretsAdded: [],
+    pluginsEnabled: [],
+    mcpServersAdded: [],
+    modeChanged: false,
+  };
+}
+
+function modeProfileIdsOf(
+  before: AgentCapabilitySnapshot,
+  after: AgentCapabilitySnapshot,
+): string[] {
+  return [
+    ...new Set([
+      ...before.modeProfiles.map((profile) => profile.id),
+      ...after.modeProfiles.map((profile) => profile.id),
+    ]),
+  ].sort();
+}
+
+function profileViewOf(snapshot: AgentCapabilitySnapshot, modeId: string): CapabilityView {
+  return snapshot.modeProfiles.find((profile) => profile.id === modeId) ?? EMPTY_CAPABILITY_VIEW;
+}
+
+function mergeCapabilityDeltas(
+  deltas: readonly CapabilityDelta[],
+  modeChanged: boolean,
+): CapabilityDelta {
+  const union = (pick: (delta: CapabilityDelta) => readonly string[]): string[] => [
+    ...new Set(deltas.flatMap(pick)),
+  ];
+  return {
+    added: union((delta) => delta.added),
+    removed: union((delta) => delta.removed),
+    directAdded: union((delta) => delta.directAdded),
+    permissionsEscalated: union((delta) => delta.permissionsEscalated),
+    skillsAdded: union((delta) => delta.skillsAdded),
+    budgetExpanded: union((delta) => delta.budgetExpanded),
+    sourcesAdded: union((delta) => delta.sourcesAdded),
+    sourceLevelsUpgraded: union((delta) => delta.sourceLevelsUpgraded),
+    secretsAdded: union((delta) => delta.secretsAdded),
+    pluginsEnabled: union((delta) => delta.pluginsEnabled),
+    mcpServersAdded: union((delta) => delta.mcpServersAdded),
+    modeChanged,
   };
 }
 

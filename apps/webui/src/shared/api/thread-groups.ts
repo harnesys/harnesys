@@ -50,6 +50,7 @@ export interface UpdateThreadMetaInput {
   title?: string;
   icon?: string | null;
   color?: string | null;
+  runMode?: string;
 }
 
 export function updateThreadMeta(
