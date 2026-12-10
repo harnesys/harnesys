@@ -60,7 +60,7 @@ Thread shell, terminals, SSH. Gate: `process` on every tool.
 
 | Tool | Does |
 |---|---|
-| `shell` | Run a shell command; optional background, terminal or remote target. |
+| `shell` | Run a shell command: bash when installed, POSIX sh otherwise, no login rc files; optional background, terminal or remote target (a remote target runs under the host's `/bin/sh`). |
 | `shell_check` | Check a command against the shell security rules without running it: parsed segments, nested payloads, argv suffixes and the verdict (`allow`/`deny`/`ask`) with the matched pattern and reason. Pass the same `allowlist`/`blocklist` as `shell` to preview exactly how a command will be gated. |
 | `terminal_spawn` | Start a named terminal session (host, ssh or REPL) kept across calls and shared in the sidebar. |
 | `terminal_write` | Write to a session stdin; `0x03` = Ctrl+C, `0x04` = EOF. |

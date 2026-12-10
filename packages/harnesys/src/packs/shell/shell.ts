@@ -97,7 +97,8 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
   const blocklist = options.blocklist ?? [];
   return tool('shell', {
     group: 'core',
-    description: 'Run a shell command with cwd fixed to the thread workdir.',
+    description:
+      'Run a shell command with cwd fixed to the thread workdir. Uses bash when installed, POSIX sh otherwise; no login rc files are sourced.',
     operations: ['process'],
     sideEffect: 'write',
     input: {

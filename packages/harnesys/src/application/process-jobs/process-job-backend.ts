@@ -10,6 +10,7 @@ export interface ProcessSpawnBackend {
   kill(record: ProcessJobRecord, proc: Bun.Subprocess): void;
 }
 const UNIX_SHELL_CANDIDATES = ['/bin/zsh', '/usr/bin/zsh', '/bin/bash', '/usr/bin/bash', '/bin/sh'];
+const BASH_CANDIDATES = ['/bin/bash', '/usr/bin/bash', '/usr/local/bin/bash'];
 
 export function defaultShell(): string {
   if (process.platform === 'win32') {
@@ -21,6 +22,17 @@ export function defaultShell(): string {
     return fromEnv;
   }
   return UNIX_SHELL_CANDIDATES.find((candidate) => existsSync(candidate)) ?? 'sh';
+}
+
+export function commandShell(): string {
+  if (process.platform === 'win32') {
+    return defaultShell();
+  }
+  return (
+    Bun.which('bash') ??
+    BASH_CANDIDATES.find((candidate) => existsSync(candidate)) ??
+    defaultShell()
+  );
 }
 function killProcessGroup(pid: number): void {
   try {
@@ -102,7 +114,7 @@ function spawnHostPty(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
   });
 }
 function spawnHostPipes(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
-  const proc = Bun.spawn(['/bin/sh', '-c', input.command], {
+  const proc = Bun.spawn([commandShell(), '-c', input.command], {
     cwd: input.record.cwd,
     env: {
       ...process.env,

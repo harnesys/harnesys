@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { commandShell } from '../../application/process-jobs/process-job-backend.ts';
 export async function runOnHost(
   command: string,
   timeoutMs: number,
@@ -10,7 +11,7 @@ export async function runOnHost(
 ) {
   const { signal, env } = opts;
   const started = performance.now();
-  const proc = Bun.spawn(['/bin/sh', '-c', command], {
+  const proc = Bun.spawn([commandShell(), '-c', command], {
     cwd: path.resolve(cwd),
     env,
     stdout: 'pipe',
