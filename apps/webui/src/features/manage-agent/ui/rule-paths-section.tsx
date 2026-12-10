@@ -64,7 +64,7 @@ export function RulePathsSection({ rules, nodeNames, onAdd, onRevoke }: RulePath
                       )
                     }
                     title={rule.pattern}
-                    summary={rule.effect === 'allow' ? 'Allowed without asking' : 'Denied'}
+                    summary={shellRuleSummary(rule)}
                     actions={
                       <Button
                         variant="ghost"
@@ -87,6 +87,13 @@ export function RulePathsSection({ rules, nodeNames, onAdd, onRevoke }: RulePath
       )}
     </section>
   );
+}
+
+function shellRuleSummary(rule: PermissionRulePublic): string {
+  if (rule.agentId === null) {
+    return `${rule.effect === 'allow' ? 'Allowed' : 'Denied'} for all agents in org`;
+  }
+  return rule.effect === 'allow' ? 'Allowed without asking' : 'Denied';
 }
 
 function fileRuleGroupsOf(

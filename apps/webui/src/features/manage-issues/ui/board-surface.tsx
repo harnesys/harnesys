@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { DownloadIcon, KanbanIcon, ListIcon, PlusIcon } from 'lucide-react';
+import { DownloadIcon, KanbanIcon, ListIcon, NetworkIcon, PlusIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
@@ -18,6 +18,7 @@ import type { IssueViewMode } from '../model/issue-view.store';
 import { useBoardViewSettings, useIssueViewStore } from '../model/issue-view.store';
 import { startCreateIssue } from '../model/issues';
 import { BoardColumnsPopover } from './board-columns-popover';
+import { BoardDiagram } from './board-diagram';
 import { BoardFilterPopover } from './board-filter-popover';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
@@ -81,7 +82,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               value={[settings.mode]}
               onValueChange={(value) => {
                 const next = value[0];
-                if (next === 'kanban' || next === 'list') {
+                if (next === 'kanban' || next === 'list' || next === 'diagram') {
                   setViewMode(next);
                 }
               }}
@@ -92,6 +93,9 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               </ToggleGroupItem>
               <ToggleGroupItem value="list" data-testid="issue-view-list">
                 <ListIcon className="size-3.5" />
+              </ToggleGroupItem>
+              <ToggleGroupItem value="diagram" data-testid="issue-view-diagram">
+                <NetworkIcon className="size-3.5" />
               </ToggleGroupItem>
             </ToggleGroup>
             <BoardSortPopover
@@ -160,7 +164,17 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           orgId={orgId}
           hiddenStatuses={settings.hiddenStatuses}
         />
-      ) : (
+      ) : null}
+      {settings.mode === 'diagram' ? (
+        <BoardDiagram
+          boardId={boardId}
+          orgId={orgId}
+          agents={agents}
+          actors={actors}
+          departments={departments}
+        />
+      ) : null}
+      {settings.mode === 'list' ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <BoardList
             issues={sortIssues(
@@ -176,7 +190,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
             onToggleSort={(field) => useIssueViewStore.getState().setSort(boardId, field)}
           />
         </div>
-      )}
+      ) : null}
       <IssueDrawer orgId={orgId} />
     </div>
   );

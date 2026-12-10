@@ -40,18 +40,20 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
   const patternIssue =
     kind === 'fs-path' && trimmedPattern !== '' ? fileRulePatternIssue(trimmedPattern) : undefined;
   const previewPattern = trimmedPattern === '' ? '—' : trimmedPattern;
+  const scopeLabel = scope === 'org' ? 'all agents in org' : 'this agent';
   const preview =
     kind === 'fs-path'
-      ? `${previewPattern} · ${action} · ${effect} · ${scope === 'org' ? 'all agents in org' : 'this agent'}`
-      : `${previewPattern} · ${effect}`;
+      ? `${previewPattern} · ${action} · ${effect} · ${scopeLabel}`
+      : `${previewPattern} · ${effect} · ${scopeLabel}`;
 
   function submit() {
     if (trimmedPattern === '' || patternIssue !== undefined) {
       return;
     }
+    const effectiveAgentId = scope === 'org' ? null : agentId;
     if (kind === 'fs-path') {
       onSubmit({
-        agentId: scope === 'org' ? null : agentId,
+        agentId: effectiveAgentId,
         kind,
         pattern: trimmedPattern,
         action,
@@ -59,7 +61,7 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
       });
       return;
     }
-    onSubmit({ agentId, kind, pattern: trimmedPattern, effect });
+    onSubmit({ agentId: effectiveAgentId, kind, pattern: trimmedPattern, effect });
   }
 
   return (
@@ -111,43 +113,41 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
           />
         </Field>
         {kind === 'fs-path' ? (
-          <>
-            <Field>
-              <FieldLabel>Action</FieldLabel>
-              <ToggleGroup
-                variant="segment"
-                value={[action]}
-                onValueChange={(next) => {
-                  const picked = next[0];
-                  if (picked === 'read' || picked === 'edit') {
-                    setAction(picked);
-                  }
-                }}
-              >
-                <ToggleGroupItem value="read">Read</ToggleGroupItem>
-                <ToggleGroupItem value="edit">Edit</ToggleGroupItem>
-              </ToggleGroup>
-            </Field>
-            <Field>
-              <FieldLabel>Scope</FieldLabel>
-              <ToggleGroup
-                variant="segment"
-                value={[scope]}
-                onValueChange={(next) => {
-                  const picked = next[0];
-                  if (picked === 'agent' || picked === 'org') {
-                    setScope(picked);
-                  }
-                }}
-              >
-                <ToggleGroupItem value="agent" disabled={agentId === null}>
-                  This agent
-                </ToggleGroupItem>
-                <ToggleGroupItem value="org">All agents in org</ToggleGroupItem>
-              </ToggleGroup>
-            </Field>
-          </>
+          <Field>
+            <FieldLabel>Action</FieldLabel>
+            <ToggleGroup
+              variant="segment"
+              value={[action]}
+              onValueChange={(next) => {
+                const picked = next[0];
+                if (picked === 'read' || picked === 'edit') {
+                  setAction(picked);
+                }
+              }}
+            >
+              <ToggleGroupItem value="read">Read</ToggleGroupItem>
+              <ToggleGroupItem value="edit">Edit</ToggleGroupItem>
+            </ToggleGroup>
+          </Field>
         ) : null}
+        <Field>
+          <FieldLabel>Scope</FieldLabel>
+          <ToggleGroup
+            variant="segment"
+            value={[scope]}
+            onValueChange={(next) => {
+              const picked = next[0];
+              if (picked === 'agent' || picked === 'org') {
+                setScope(picked);
+              }
+            }}
+          >
+            <ToggleGroupItem value="agent" disabled={agentId === null}>
+              This agent
+            </ToggleGroupItem>
+            <ToggleGroupItem value="org">All agents in org</ToggleGroupItem>
+          </ToggleGroup>
+        </Field>
         <Field>
           <FieldLabel>Effect</FieldLabel>
           <ToggleGroup

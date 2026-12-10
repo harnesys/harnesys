@@ -4,6 +4,8 @@ import type {
   BoardRule,
   BoardStatus,
   RuleAction,
+  RuleAttemptsOp,
+  RuleAttemptsScope,
   RuleCondition,
   RuleTrigger,
 } from '@harnesys/contracts';
@@ -13,6 +15,7 @@ import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { ISSUE_PRIORITY_META, ISSUE_TYPE_LABELS } from './issue-meta';
 import { assignTargetLabel, notificationTargetLabel } from './rule-targets';
+import { RUN_SETTLED_OUTCOME_LABELS } from './run-settled-outcomes';
 
 export interface RuleSummaryInput {
   rule: BoardRule;
@@ -60,7 +63,14 @@ function describeTrigger(trigger: RuleTrigger, statuses: BoardStatus[]): ReactNo
     return <>When created</>;
   }
   if (trigger.type === 'run_settled') {
-    return <>When a run settles</>;
+    const outcomes = trigger.outcomes
+      .map((outcome) => RUN_SETTLED_OUTCOME_LABELS[outcome].toLowerCase())
+      .join(', ');
+    return (
+      <>
+        When a run settles <Muted>({outcomes})</Muted>
+      </>
+    );
   }
   return (
     <>
@@ -101,6 +111,13 @@ export function describeCondition(condition: RuleCondition, labels: IssueLabelRe
       return (
         <>
           Assignee kind is <Value>{assigneeKindText(condition.value)}</Value>
+        </>
+      );
+    case 'attempts':
+      return (
+        <>
+          Runs {ATTEMPTS_SCOPE_TEXT[condition.scope]}: {ATTEMPTS_OP_TEXT[condition.op]}{' '}
+          <Value>{condition.value}</Value>
         </>
       );
     default:
@@ -164,10 +181,30 @@ export function describeAction(action: RuleAction, context: ActionContext): Reac
       );
     case 'stop':
       return <>Stop here</>;
+    case 'redispatch':
+      return action.agentId ? (
+        <>
+          Redispatch to <Value>{agentName(action.agentId, agents)}</Value>
+        </>
+      ) : (
+        <>Redispatch to the current assignee</>
+      );
     default:
       return null;
   }
 }
+
+const ATTEMPTS_SCOPE_TEXT: Record<RuleAttemptsScope, string> = {
+  status: 'in this status',
+  assignee: 'for the assignee',
+  rule: 'from this rule',
+};
+
+const ATTEMPTS_OP_TEXT: Record<RuleAttemptsOp, string> = {
+  gte: 'at least',
+  eq: 'exactly',
+  lt: 'fewer than',
+};
 
 function assigneeKindText(kind: AssigneeKind): string {
   if (kind === 'user') {

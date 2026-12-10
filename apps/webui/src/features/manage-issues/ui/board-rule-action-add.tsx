@@ -9,6 +9,7 @@ import { sortedStatuses } from '../model/board-columns';
 const ACTION_TYPE_ITEMS = [
   { value: 'assign', label: 'Assign to' },
   { value: 'wake_agent', label: 'Wake agent' },
+  { value: 'redispatch', label: 'Redispatch' },
   { value: 'set_status', label: 'Move to' },
   { value: 'add_label', label: 'Add label' },
   { value: 'remove_label', label: 'Remove label' },
@@ -35,10 +36,9 @@ export function ActionAdd({
   const [open, setOpen] = useState(false);
   const assignableAgents = agents.filter((agent) => !agent.parentId);
   const statusItems = sortedStatuses(statuses);
-  const actionItems =
-    triggerType === 'run_settled'
-      ? ACTION_TYPE_ITEMS.filter((item) => item.value !== 'assign')
-      : ACTION_TYPE_ITEMS;
+  const actionItems = ACTION_TYPE_ITEMS.filter(
+    (item) => triggerType === 'run_settled' || item.value !== 'redispatch',
+  );
   const disabled = new Set<string>();
   if (assignableAgents.length === 0) {
     disabled.add('wake_agent');
@@ -100,6 +100,9 @@ export function switchActionType(
   if (type === 'wake_agent') {
     const agent = agents[0];
     return agent ? { type, agentId: agent.id } : null;
+  }
+  if (type === 'redispatch') {
+    return { type };
   }
   if (type === 'set_status') {
     const status = statuses[0];

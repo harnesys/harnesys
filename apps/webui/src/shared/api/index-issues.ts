@@ -24,6 +24,12 @@ export {
   updateIssueLabel,
 } from './issue-labels';
 export {
+  getIssueRoute,
+  type IssueRouteEntry,
+  type IssueRouteResponse,
+  type IssueRouteTotals,
+} from './issue-route';
+export {
   addBoardStatus,
   commitIssueRecord,
   createIssueBoard,

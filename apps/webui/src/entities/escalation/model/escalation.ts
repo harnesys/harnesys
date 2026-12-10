@@ -35,6 +35,7 @@ const EVENT_LABELS: Record<EscalationEventKind, string> = {
   'issue.stalled': 'Issue stalled',
   'issue.overdue': 'Issue overdue',
   'approval.pending': 'Approval pending',
+  'issue.status_aged': 'Issue aged in status',
 };
 
 export function escalationEventLabel(event: EscalationEventKind): string {

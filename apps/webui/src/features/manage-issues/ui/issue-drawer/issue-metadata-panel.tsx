@@ -26,13 +26,18 @@ import { IssueLabelField } from './issue-label-input';
 import { IssueRedispatchButton } from './issue-redispatch-button';
 import { IssueThreadField } from './issue-thread-field';
 
+export type MetadataBoardOption = Pick<
+  IssueBoardRecord,
+  'id' | 'name' | 'icon' | 'color' | 'rules'
+>;
+
 export interface MetadataPanelProps {
   orgId: string;
   draft: IssueFormDraft;
   issue: IssueRecord;
   publicIssue: IssuePublic | null;
   agents: Agent[];
-  boards: IssueBoardRecord[];
+  boards: MetadataBoardOption[];
   statuses: BoardStatus[];
   readOnly: boolean;
   onDraftChange: (draft: IssueFormDraft) => void;

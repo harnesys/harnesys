@@ -16,6 +16,7 @@ import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { sortedStatuses } from '../model/board-columns';
 import { switchActionType } from './board-rule-action-add';
+import { AgentSelect } from './board-rule-agent-select';
 import { AssignTargetEditor, NotifyTargetsEditor } from './board-rule-target-editor';
 import { LabelPickerPopover, RuleLabelTriggerLabel } from './label-editor/label-picker';
 
@@ -24,6 +25,7 @@ const INHERIT_PROFILE = '__inherit__';
 const ACTION_TYPE_ITEMS = [
   { value: 'assign', label: 'Assign to' },
   { value: 'wake_agent', label: 'Wake agent' },
+  { value: 'redispatch', label: 'Redispatch' },
   { value: 'set_status', label: 'Move to' },
   { value: 'add_label', label: 'Add label' },
   { value: 'remove_label', label: 'Remove label' },
@@ -65,10 +67,10 @@ export function ActionRow({
 }) {
   const statusItems = sortedStatuses(statuses);
   const assignableAgents = agents.filter((agent) => !agent.parentId);
-  const actionItems =
-    triggerType === 'run_settled'
-      ? ACTION_TYPE_ITEMS.filter((item) => item.value !== 'assign' || item.value === action.type)
-      : ACTION_TYPE_ITEMS;
+  const showRedispatch = triggerType === 'run_settled' || action.type === 'redispatch';
+  const actionItems = ACTION_TYPE_ITEMS.filter(
+    (item) => item.value !== 'redispatch' || showRedispatch,
+  );
   const agent =
     action.type === 'wake_agent'
       ? assignableAgents.find((item) => item.id === action.agentId)
@@ -117,7 +119,17 @@ export function ActionRow({
           <AgentSelect
             agents={assignableAgents}
             value={action.agentId}
-            onChange={(agentId) => onPatch({ type: 'wake_agent', agentId })}
+            onChange={(agentId) => agentId && onPatch({ type: 'wake_agent', agentId })}
+          />
+        ) : null}
+        {action.type === 'redispatch' ? (
+          <AgentSelect
+            agents={assignableAgents}
+            value={action.agentId ?? ''}
+            emptyLabel="Current assignee"
+            onChange={(agentId) =>
+              onPatch(agentId ? { type: 'redispatch', agentId } : { type: 'redispatch' })
+            }
           />
         ) : null}
         {action.type === 'set_status' ? (
@@ -191,43 +203,6 @@ export function ActionRow({
         <TrashIcon className="size-3.5" />
       </Button>
     </div>
-  );
-}
-
-function AgentSelect({
-  agents,
-  value,
-  onChange,
-}: {
-  agents: Agent[];
-  value: string;
-  onChange: (agentId: string) => void;
-}) {
-  return (
-    <Select
-      items={agents.map((item) => ({ value: item.id, label: item.name }))}
-      value={value}
-      onValueChange={(next) => next && onChange(String(next))}
-    >
-      <SelectTrigger size="sm" className={FIELD_CLASS}>
-        <SelectValue placeholder="Agent">
-          {(selectedValue: unknown) => {
-            const selected = agents.find((item) => item.id === selectedValue);
-            if (!selected) {
-              return 'Select an agent';
-            }
-            return <span className="truncate">{selected.name}</span>;
-          }}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {agents.map((item) => (
-          <SelectItem key={item.id} value={item.id}>
-            {item.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
 

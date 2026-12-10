@@ -1,7 +1,7 @@
 import type { AssigneeKind, IssueType } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 
-export type IssueViewMode = 'kanban' | 'list';
+export type IssueViewMode = 'kanban' | 'list' | 'diagram';
 
 export interface IssueFilters {
   statuses: string[];

@@ -17,9 +17,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/shared/ui/switch';
 import { sortedStatuses } from '../model/board-columns';
 import { ruleSummary } from '../model/rule-summary';
+import { DEFAULT_RUN_SETTLED_OUTCOMES } from '../model/run-settled-outcomes';
 import { ActionAdd } from './board-rule-action-add';
 import { ActionRow } from './board-rule-action-row';
-import { ConditionAdd, ConditionRow } from './board-rule-condition-row';
+import { ConditionAdd } from './board-rule-condition-add';
+import { ConditionRow } from './board-rule-condition-row';
+import { OutcomesField } from './board-rule-outcomes-field';
 
 const EVENT_ITEMS = [
   { value: 'status_entered', label: 'Entering a status' },
@@ -157,7 +160,12 @@ export function RuleRow({
                     if (value === 'issue_created') {
                       onPatch({ trigger: { type: 'issue_created' } });
                     } else if (value === 'run_settled') {
-                      onPatch({ trigger: { type: 'run_settled' } });
+                      onPatch({
+                        trigger: {
+                          type: 'run_settled',
+                          outcomes: [...DEFAULT_RUN_SETTLED_OUTCOMES],
+                        },
+                      });
                     } else if (statusItems[0]) {
                       onPatch({
                         trigger: { type: 'status_entered', statusKey: statusItems[0].key },
@@ -198,6 +206,13 @@ export function RuleRow({
                   </Select>
                 ) : null}
               </div>
+              {rule.trigger.type === 'run_settled' ? (
+                <OutcomesField
+                  ruleId={rule.id}
+                  outcomes={rule.trigger.outcomes}
+                  onChange={(outcomes) => onPatch({ trigger: { type: 'run_settled', outcomes } })}
+                />
+              ) : null}
             </Section>
           ) : null}
           <Section label="Only if" hint="all must match" divider={showTrigger}>
