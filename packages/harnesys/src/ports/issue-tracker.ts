@@ -11,6 +11,7 @@ import type {
   EscalationPolicySummary,
   EscalationStepPublic,
   IssueCap,
+  IssueDependencyPublic,
   IssueDispatchState,
   IssueFireSuppression,
   IssueInactiveReason,
@@ -86,6 +87,7 @@ export type {
   EscalationPolicySummary,
   EscalationStepPublic,
   IssueCap,
+  IssueDependencyPublic,
   IssueDispatchState,
   IssueFireSuppression,
   IssueInactiveReason,
@@ -152,6 +154,7 @@ export interface IssueRecord {
   attemptsByStatus?: Record<string, number>;
   attemptsByAssignee?: Record<string, number>;
   lastRun?: IssueLastRun | null;
+  dependencies?: IssueDependencyPublic[];
 }
 export interface IssueDetail {
   issue: IssueRecord;

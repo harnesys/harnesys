@@ -1,4 +1,4 @@
-import type { IssuePublic, RuleTrace } from '@harnesys/contracts';
+import type { IssueDependencyPublic, IssuePublic, RuleTrace } from '@harnesys/contracts';
 import {
   type IssueFireSuppression,
   type IssueToolRow,
@@ -6,7 +6,9 @@ import {
   toIssueToolRow,
 } from 'harnesys';
 
-export function toToolIssue(issue: IssuePublic): IssueToolRow {
+export function toToolIssue(
+  issue: IssuePublic & { dependencies?: IssueDependencyPublic[] },
+): IssueToolRow {
   return toIssueToolRow({
     ...issue,
     assigneeAgentId:

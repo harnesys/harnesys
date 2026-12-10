@@ -80,6 +80,8 @@ The `dev` template (the starter board) marks `todo` as `started`, so a rule on T
 
 `blockedReason` is longer free text for the same situation; `issue_get.next` shows what would fire on settlement or status entry, so the code and the next step can be reported together.
 
+`issue_list` rows also carry their outgoing dependency edges as `dependencies` when the card has any (`dependsOnIssueId`, `type` `blocks`/`relates`/`duplicate`, `createdAt`), so one list call over a board returns the whole dependency graph — who blocks whom and which cards relate or duplicate — without a per-card `issue_get`. A card waiting on `waiting-blockers` names its blocker through that edge.
+
 ## Nudge outcomes
 
 `issue_nudge` never throws for a busy card; it returns `{ issue, outcome, retryAt, message }`:
@@ -188,7 +190,7 @@ recorded entry time never ages.
 | `issue_nudge` | Re-fire the assignee and report `outcome` (`fired`/`thread-busy`/`waiting`/`failed`); a guard-blocked card returns `failed` with the reason (use `issue_redispatch` only to force a retryable block); the run cap applies (nudge is not a cap lift) |
 | `issue_redispatch` | Retry dispatch on a started-status card without moving it; as an explicit action it lifts the per-status run cap once |
 | `issue_get` | Read one issue; `assignee` is `{id, kind, displayName}`, `dispatch` is explicit (`agent`/`human`/`none`), `attemptsByStatus`/`attemptsByAssignee`/`lastRun`/`inStatusSince` describe run history, `escalation` names the applicable `issue.status_aged` watchdog with `inStatusSince` and the next step, and `reason` is the closed inactivity code; `next` projects what would happen next — `onSettle` per outcome, `onStatusEntry` (for the current status, or a chosen one via `statusKey`) with `onStatusEntryStatusKey`, `watchdog`, `cap` and the current `reason` |
-| `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind`; `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true`; rows may carry `reason` (why the card stands) and `inStatusSince` |
+| `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind`; `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true`; rows may carry `reason` (why the card stands), `inStatusSince`, and their outgoing `dependencies` (`dependsOnIssueId` + `type` `blocks`/`relates`/`duplicate`) |
 | `issue_comment` | Add a comment |
 | `issue_dependency` | Manage blockers/dependencies |
 | `issue_attachment_add` | Attach a file |

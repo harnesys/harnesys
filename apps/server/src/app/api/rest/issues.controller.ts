@@ -27,6 +27,7 @@ import type {
   IssueRouteResponse,
   ListIssueCommentsResponse,
   ListIssuesQuery,
+  ListIssuesResponse,
   RepositoryWorktree,
   UpdateIssueBody,
   UpdateIssueStatusBody,
@@ -99,7 +100,7 @@ export class IssuesController {
   async list(
     @Param('orgId') orgId: string,
     @Query(ListIssuesQuerySchema) query: ListIssuesQuery,
-  ): Promise<{ items: IssuePublic[] }> {
+  ): Promise<ListIssuesResponse> {
     return this.listIssues.execute({
       orgId,
       boardId: query.boardId ?? null,

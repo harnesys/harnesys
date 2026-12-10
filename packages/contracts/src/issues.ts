@@ -298,6 +298,7 @@ export type ListIssuesQuery = z.infer<typeof ListIssuesQuerySchema>;
 export const IssueListItemSchema = IssuePublicSchema.extend({
   attachmentCount: z.number().int().min(0),
   commentCount: z.number().int().min(0),
+  dependencies: z.array(IssueDependencyPublicSchema).optional(),
 });
 export type IssueListItem = z.infer<typeof IssueListItemSchema>;
 

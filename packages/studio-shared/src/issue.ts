@@ -2,6 +2,7 @@ import type {
   ActorRef,
   BoardRule as BoardRuleRecord,
   BoardStatus,
+  IssueDependencyPublic,
   IssueDispatchState,
   RuleAction,
   RuleCondition,
@@ -116,6 +117,7 @@ export interface IssueRecord {
   updatedAt: string;
   attachmentCount?: number;
   commentCount?: number;
+  dependencies?: IssueDependencyPublic[];
 }
 
 export interface IssueCommentRecord {

@@ -14,6 +14,7 @@ import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { toDependencyPublic } from './issue-mappers.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { buildIssueReasons, issueJournalFacts } from './issue-reason.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
@@ -26,6 +27,15 @@ export interface ListIssuesRequest {
   includeArchived?: boolean;
   assigneeActorId?: string;
   assigneeKind?: 'user' | 'agent' | 'none';
+}
+
+interface IssueReasonContext {
+  request: ListIssuesRequest;
+  filtered: IssueRecord[];
+  issues: IssueRecord[];
+  boards: IssueBoardRecord[];
+  boardMap: ReadonlyMap<string, IssueBoardRecord>;
+  dependenciesByIssue: ReadonlyMap<string, IssueDependencyRecord[]>;
 }
 
 @Injectable()
@@ -44,11 +54,12 @@ export class ListIssuesUseCase {
   ) {}
 
   async execute(request: ListIssuesRequest): Promise<ListIssuesResponse> {
-    const [attachmentCounts, commentCounts, issues, boards] = await Promise.all([
+    const [attachmentCounts, commentCounts, issues, boards, dependencyRows] = await Promise.all([
       this.attachments.countsByIssue(request.orgId),
       this.comments.countsByIssue(request.orgId),
       this.issues.listByOrg(request.orgId),
       this.boards.listByOrg(request.orgId),
+      this.dependencies.listAll(request.orgId),
     ]);
     const boardId = request.boardId ?? undefined;
     const board = boardId === undefined ? undefined : boards.find((item) => item.id === boardId);
@@ -89,34 +100,40 @@ export class ListIssuesUseCase {
         return issue.assignee?.kind === request.assigneeKind;
       });
     const boardMap = new Map(boards.map((board) => [board.id, board]));
+    const dependenciesByIssue = dependenciesByIssueMap(dependencyRows);
     const [publics, reasonById] = await Promise.all([
       this.publics.many(request.orgId, filtered, boardMap),
-      this.reasonsById(request, filtered, issues, boards, boardMap),
+      this.reasonsById({
+        request,
+        filtered,
+        issues,
+        boards,
+        boardMap,
+        dependenciesByIssue,
+      }),
     ]);
     return {
       items: publics.map((issue) => {
         const reason = reasonById.get(issue.id);
+        const dependencies = dependenciesByIssue.get(issue.id) ?? [];
         return {
           ...issue,
           attachmentCount: counts.get(issue.id) ?? 0,
           commentCount: commentsByIssue.get(issue.id) ?? 0,
           ...(reason === undefined || reason === null ? {} : { reason }),
+          ...(dependencies.length === 0
+            ? {}
+            : { dependencies: dependencies.map(toDependencyPublic) }),
         };
       }),
     };
   }
 
-  private async reasonsById(
-    request: ListIssuesRequest,
-    filtered: IssueRecord[],
-    issues: IssueRecord[],
-    boards: IssueBoardRecord[],
-    boardMap: ReadonlyMap<string, IssueBoardRecord>,
-  ): Promise<Map<string, IssueReason | null>> {
+  private async reasonsById(context: IssueReasonContext): Promise<Map<string, IssueReason | null>> {
+    const { request, filtered, issues, boards, boardMap, dependenciesByIssue } = context;
     if (filtered.length === 0) {
       return new Map();
     }
-    const dependencyRows = await this.dependencies.listAll(request.orgId);
     const [executions, snapshot] = await Promise.all([
       this.journal.listByIssues(
         request.orgId,
@@ -129,15 +146,6 @@ export class ListIssuesUseCase {
       const rows = executionsByIssue.get(row.issueId);
       if (rows === undefined) {
         executionsByIssue.set(row.issueId, [row]);
-      } else {
-        rows.push(row);
-      }
-    }
-    const dependenciesByIssue = new Map<string, IssueDependencyRecord[]>();
-    for (const row of dependencyRows) {
-      const rows = dependenciesByIssue.get(row.issueId);
-      if (rows === undefined) {
-        dependenciesByIssue.set(row.issueId, [row]);
       } else {
         rows.push(row);
       }
@@ -165,6 +173,21 @@ export class ListIssuesUseCase {
     );
     return new Map(filtered.map((issue, index) => [issue.id, reasons[index] ?? null]));
   }
+}
+
+function dependenciesByIssueMap(
+  rows: readonly IssueDependencyRecord[],
+): Map<string, IssueDependencyRecord[]> {
+  const byIssue = new Map<string, IssueDependencyRecord[]>();
+  for (const row of rows) {
+    const existing = byIssue.get(row.issueId);
+    if (existing === undefined) {
+      byIssue.set(row.issueId, [row]);
+    } else {
+      existing.push(row);
+    }
+  }
+  return byIssue;
 }
 
 function dependencyClosureChecker(
