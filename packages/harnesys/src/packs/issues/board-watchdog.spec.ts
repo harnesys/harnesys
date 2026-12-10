@@ -64,7 +64,7 @@ describe('board_watchdog_set tool surface', () => {
         resolveScope: () => scope,
       }),
     );
-    const result = (await tool.execute({ ...VALID_INPUT })) as {
+    const result = (await tool.execute({ ...VALID_INPUT }, {} as never)) as {
       boardId: string;
       policy: { id: string; boardId: string };
     };
@@ -81,15 +81,17 @@ describe('board_watchdog_set tool surface', () => {
     const tool = watchdogTool(
       createBoardWatchdogTools({ watchdog: {} as never, resolveScope: () => scope }),
     );
-    expect(await tool.execute({ statuses: ['blocked'], steps: VALID_INPUT.steps })).toMatchObject({
+    expect(
+      await tool.execute({ statuses: ['blocked'], steps: VALID_INPUT.steps }, {} as never),
+    ).toMatchObject({
       error: expect.stringContaining('boardId'),
     });
     expect(
-      await tool.execute({ boardId: VALID_INPUT.boardId, steps: VALID_INPUT.steps }),
+      await tool.execute({ boardId: VALID_INPUT.boardId, steps: VALID_INPUT.steps }, {} as never),
     ).toMatchObject({
       error: expect.stringContaining('statuses'),
     });
-    expect(await tool.execute({ ...VALID_INPUT, statuses: [] })).toMatchObject({
+    expect(await tool.execute({ ...VALID_INPUT, statuses: [] }, {} as never)).toMatchObject({
       error: expect.stringContaining('statuses'),
     });
   });
@@ -119,7 +121,10 @@ describe('board_watchdog_set tool surface', () => {
         resolveScope: () => scope,
       }),
     );
-    await tool.execute({ ...VALID_INPUT, policyId: '9f1c2b3e-2222-4222-8222-222222222222' });
+    await tool.execute(
+      { ...VALID_INPUT, policyId: '9f1c2b3e-2222-4222-8222-222222222222' },
+      {} as never,
+    );
     expect(seenPolicyId).toBe('9f1c2b3e-2222-4222-8222-222222222222');
   });
 });

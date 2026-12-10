@@ -56,8 +56,10 @@ describe('gateShellCommand', () => {
       [],
       ['node script.js --publish'],
     );
-    expect(gate?.decision).toBe('deny');
-    expect(gate?.reason).toContain('node script.js --publish');
+    expect(gate).toMatchObject({
+      decision: 'deny',
+      reason: expect.stringContaining('node script.js --publish'),
+    });
   });
   test('env wrapper is caught by argv-suffix deny', () => {
     expect(

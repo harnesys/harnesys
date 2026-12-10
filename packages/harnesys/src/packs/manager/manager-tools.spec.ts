@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { IssueExportResponse } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import { ManagerObservationPort } from '../../ports/manager-observation.ts';
 import { createManagerTools } from './create-manager-tools.ts';
@@ -99,7 +100,7 @@ class FakeObservation extends ManagerObservationPort {
       limit?: number;
       offset?: number;
     },
-  ) {
+  ): Promise<IssueExportResponse> {
     this.exportCalls.push({ scope, query });
     if (this.failure) {
       throw this.failure;
@@ -111,7 +112,7 @@ class FakeObservation extends ManagerObservationPort {
           boardId: query.boardId,
           title: 'Ship it',
           statusKey: 'todo',
-          priority: 'p2',
+          priority: 2,
           type: 'task',
           labels: [],
           assigneeAgentId: null,

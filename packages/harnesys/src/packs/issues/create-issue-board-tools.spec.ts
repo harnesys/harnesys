@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BoardRulePreview } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
+import type { BoardRuleInput, IssueTrackerPort } from '../../ports/issue-tracker.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { createBoardStatusTools } from './create-board-status-tools.ts';
 import { createIssueMetaTools } from './create-issue-meta-tools.ts';
@@ -59,11 +59,17 @@ function rulePortFake(captured: { saved: unknown[]; previews: unknown[] }): Issu
         rules: [],
       },
     ],
-    saveBoardRule: async (_scope, _boardId, rule) => {
+    saveBoardRule: async (_scope: CapabilityScope, _boardId: string, rule: BoardRuleInput) => {
       captured.saved.push(rule);
       return {} as never;
     },
-    previewBoardRule: async (_scope, _boardId, _issueId, rule, ruleId) => {
+    previewBoardRule: async (
+      _scope: CapabilityScope,
+      _boardId: string,
+      _issueId: string,
+      rule: BoardRuleInput,
+      ruleId?: string,
+    ) => {
       captured.previews.push({ rule, ruleId });
       return preview;
     },
@@ -124,7 +130,7 @@ describe('board_rule_save preview', () => {
 
   function execute(issues: IssueTrackerPort, input: Record<string, unknown>) {
     const tools = createIssueRuleTools({ issues, resolveScope: () => scope });
-    return toolOf(tools, 'board_rule_save').execute(input) as Promise<unknown>;
+    return toolOf(tools, 'board_rule_save').execute(input, {} as never) as Promise<unknown>;
   }
 
   test('preview requires issueId', async () => {
