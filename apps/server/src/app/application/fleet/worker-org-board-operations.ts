@@ -13,6 +13,7 @@ export const BOARD_WRITE_KINDS: ReadonlySet<string> = new Set([
   'issue.archiveBoard',
   'issue.saveBoardRule',
   'issue.deleteBoardRule',
+  'issue.setBoardWatchdog',
 ]);
 
 export async function dispatchWorkerBoardOperation(
@@ -74,6 +75,13 @@ export async function dispatchWorkerBoardOperation(
         orgId,
         boardId: operation.boardId,
         ruleId: operation.ruleId,
+      });
+    case 'issue.setBoardWatchdog':
+      return issues.setBoardWatchdog.execute({
+        orgId,
+        boardId: operation.boardId,
+        ...(operation.policyId !== undefined ? { policyId: operation.policyId } : {}),
+        body: operation.body,
       });
     default:
       throw new HttpException(400, 'ORG_OPERATION_UNKNOWN', 'unsupported operation');

@@ -6,10 +6,15 @@ import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import { WORK_CLAIM_LEASE_SEC } from '../../domain/fleet/work-claim.constants.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ApprovalRequestService } from '../approvals/approval-request.service.ts';
-import { type IssueRunOutcome, issueRunOutcomeOf } from '../issues/issue-run-outcome.ts';
+import {
+  type IssueRunOutcome,
+  issueRunOutcomeOf,
+  issueRunStopReasonOf,
+} from '../issues/issue-run-outcome.ts';
 import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
 export interface IngestRunEventInput {
   orgId: string;
@@ -37,6 +42,7 @@ export class IngestRunEventUseCase {
     private readonly worktrees: RepositoryWorktreePort,
     private readonly issueExecutions: IssueExecutionPort,
     private readonly issueEvents: IssueEventsPort,
+    private readonly executionJournal: IssueExecutionJournalPort,
     logger: Logger,
   ) {
     this.log = logger.child('ingest-run-event');
@@ -102,6 +108,7 @@ export class IngestRunEventUseCase {
         {
           orgId: input.orgId,
           issueExecutions: this.issueExecutions,
+          journal: this.executionJournal,
           events: this.issueEvents,
           worktrees: this.worktrees,
         },
@@ -201,9 +208,10 @@ function cancellationOf(outcome: IssueRunOutcome): {
   if (outcome.kind !== 'cancelled') {
     return { fromCancellation: false };
   }
+  const stopReason = issueRunStopReasonOf(outcome);
   return {
     fromCancellation: true,
-    ...(outcome.message === undefined ? {} : { stopReason: outcome.message }),
+    ...(stopReason === null ? {} : { stopReason }),
   };
 }
 

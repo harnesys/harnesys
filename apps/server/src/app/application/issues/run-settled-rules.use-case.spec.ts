@@ -1,0 +1,226 @@
+import { describe, expect, test } from 'bun:test';
+import type { BoardRuleRecord } from '../../domain/issue/board.ts';
+import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
+import {
+  harness,
+  insertIssue,
+  NOW,
+  ORG,
+  rulesFor,
+  settledEvent,
+} from './run-settled-rules.fixtures.ts';
+
+describe('RunSettledRulesUseCase', () => {
+  test('a completed run triggers an assign rule: different agent in a started column starts a run', async () => {
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [
+        { type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } },
+      ]),
+    );
+    await insertIssue(h.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await h.useCase.handle(ORG, settledEvent());
+    expect(h.fire.requests).toHaveLength(1);
+    expect(h.executions.single()?.agentId).toBe('agent-1');
+  });
+
+  test('assigning the same actor is a no-op: no run starts', async () => {
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [
+        { type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } },
+      ]),
+    );
+    await insertIssue(h.issues, {
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.useCase.handle(ORG, settledEvent());
+    expect(h.fire.requests).toHaveLength(0);
+    expect(h.executions.single()).toBeNull();
+  });
+
+  test('assign in a non-started column changes the owner only', async () => {
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [
+        { type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } },
+      ]),
+    );
+    await insertIssue(h.issues, {
+      statusKey: 'todo',
+      assigneeAgentId: null,
+      assigneeActorId: null,
+    });
+    await h.useCase.handle(ORG, settledEvent());
+    expect(h.fire.requests).toHaveLength(0);
+    expect(h.executions.single()).toBeNull();
+    expect((await h.issues.findById(ORG, 'issue-1'))?.assigneeActorId).toBe('actor-agent-1');
+  });
+
+  test('a listed cancelled outcome fires the rule; an unlisted one does not', async () => {
+    const listed = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed', 'cancelled'] }, [
+        { type: 'add_label', labelId: 'label-frontend' },
+      ]),
+    );
+    await insertIssue(listed.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await listed.useCase.handle(ORG, settledEvent('cancelled'));
+    expect((await listed.issues.findById(ORG, 'issue-1'))?.labels.includes('label-frontend')).toBe(
+      true,
+    );
+
+    const unlisted = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [
+        { type: 'add_label', labelId: 'label-frontend' },
+      ]),
+    );
+    await insertIssue(unlisted.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await unlisted.useCase.handle(ORG, settledEvent('cancelled'));
+    expect(
+      (await unlisted.issues.findById(ORG, 'issue-1'))?.labels.includes('label-frontend'),
+    ).toBe(false);
+  });
+
+  test('an attempts rule reads the current status snapshot of the settled run', async () => {
+    const rules: BoardRuleRecord[] = [
+      {
+        id: 'rule-attempts',
+        trigger: { type: 'run_settled', outcomes: ['completed'] },
+        conditions: [{ type: 'attempts', scope: 'status', op: 'gte', value: 1 }],
+        guards: [],
+        actions: [{ type: 'add_label', labelId: 'label-frontend' }],
+        position: 0,
+        enabled: true,
+        createdByUserId: null,
+        createdByActorId: null,
+        createdAt: NOW,
+      },
+    ];
+    const withoutHistory = harness(rules);
+    await insertIssue(withoutHistory.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await withoutHistory.useCase.handle(ORG, settledEvent());
+    expect(
+      (await withoutHistory.issues.findById(ORG, 'issue-1'))?.labels.includes('label-frontend'),
+    ).toBe(false);
+
+    const withHistory = harness(
+      rules,
+      new MemoryIssueExecutionJournal([
+        {
+          id: 'exec-1',
+          orgId: ORG,
+          issueId: 'issue-1',
+          runId: 'run-1',
+          agentId: 'agent-1',
+          worktreeId: null,
+          correlationId: 'corr-1',
+          leaseEpoch: 1,
+          state: 'released',
+          requestedStatus: 'doing',
+          ruleId: null,
+          profileId: null,
+          outcome: 'completed',
+          stopReason: null,
+          settledAt: NOW,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ]),
+    );
+    await insertIssue(withHistory.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await withHistory.useCase.handle(ORG, settledEvent());
+    expect(
+      (await withHistory.issues.findById(ORG, 'issue-1'))?.labels.includes('label-frontend'),
+    ).toBe(true);
+  });
+
+  test('a card stop marks the run cancelled: a rule listing cancelled still runs', async () => {
+    const listed = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed', 'cancelled'] }, [
+        { type: 'add_label', labelId: 'label-frontend' },
+      ]),
+    );
+    await insertIssue(listed.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await listed.useCase.handle(ORG, settledEvent('cancelled', { fromCancellation: true }));
+    expect((await listed.issues.findById(ORG, 'issue-1'))?.labels.includes('label-frontend')).toBe(
+      true,
+    );
+
+    const unlisted = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [
+        { type: 'add_label', labelId: 'label-frontend' },
+      ]),
+    );
+    await insertIssue(unlisted.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await unlisted.useCase.handle(ORG, settledEvent('cancelled', { fromCancellation: true }));
+    expect(
+      (await unlisted.issues.findById(ORG, 'issue-1'))?.labels.includes('label-frontend'),
+    ).toBe(false);
+  });
+
+  test('a cancelled rule does not resurrect a closed card: it may react, not assign or dispatch', async () => {
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['cancelled'] }, [
+        { type: 'add_label', labelId: 'label-frontend' },
+        { type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-2' } },
+      ]),
+    );
+    await insertIssue(h.issues, {
+      statusKey: 'done',
+      closedAt: NOW,
+      assigneeAgentId: null,
+      assigneeActorId: null,
+    });
+    await h.useCase.handle(ORG, settledEvent('cancelled', { fromCancellation: true }));
+    const stored = await h.issues.findById(ORG, 'issue-1');
+    expect(stored?.labels.includes('label-frontend')).toBe(true);
+    expect(stored?.assigneeAgentId).toBeNull();
+    expect(stored?.statusKey).toBe('done');
+    expect(stored?.closedAt).toBe(NOW);
+    expect(h.fire.requests).toHaveLength(0);
+  });
+
+  test('redispatch on a non-started status writes a suppressed entry instead of a run', async () => {
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [{ type: 'redispatch' }]),
+    );
+    await insertIssue(h.issues, {
+      statusKey: 'todo',
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.useCase.handle(ORG, settledEvent());
+    expect(h.fire.requests).toHaveLength(0);
+    expect(h.executions.single()).toBeNull();
+    expect((await h.issues.findById(ORG, 'issue-1'))?.fireTrail.at(-1)).toMatchObject({
+      outcome: 'suppressed',
+      reasonCode: 'status-not-started',
+      ruleId: 'rule-1',
+      error: 'redispatch only starts runs in started statuses: todo',
+    });
+  });
+
+  test('redispatch starts a run for the current assignee with the rule recorded', async () => {
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [{ type: 'redispatch' }]),
+    );
+    await insertIssue(h.issues, {
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.useCase.handle(ORG, settledEvent());
+    expect(h.fire.requests).toHaveLength(1);
+    expect(h.fire.requests[0]?.agentId).toBe('agent-1');
+    expect(h.fire.requests[0]?.ruleId).toBe('rule-1');
+    expect(h.fire.requests[0]?.reason).toBe('rule');
+    expect(h.executions.single()?.agentId).toBe('agent-1');
+  });
+
+  test('redispatch for an unassigned issue starts no run', async () => {
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [{ type: 'redispatch' }]),
+    );
+    await insertIssue(h.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await h.useCase.handle(ORG, settledEvent());
+    expect(h.fire.requests).toHaveLength(0);
+    expect(h.executions.single()).toBeNull();
+  });
+});

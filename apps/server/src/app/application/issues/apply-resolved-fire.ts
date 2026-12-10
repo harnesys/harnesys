@@ -144,6 +144,7 @@ export async function applyResolvedFire(
     ruleId: assignment.ruleId,
     issueRuleProfileId: assignment.executionProfileId,
     profileId: effective.profileId,
+    explicit: true,
     onReserved: async () => {
       updated = await persistIssueStatus({
         issues: deps.issues,

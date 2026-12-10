@@ -147,10 +147,12 @@ function useCase(
     dependencies?: IssueRecord[];
     activeExecution?: IssueExecution | null;
     updates?: IssueRecord[];
+    boardRecord?: IssueBoardRecord;
+    attempts?: number;
   } = {},
 ): PreviewBoardRulesUseCase {
   const rows = new Map(Object.entries(parts.issues ?? { 'issue-1': issue() }));
-  const boardRecord = board();
+  const boardRecord = parts.boardRecord ?? board();
   return new PreviewBoardRulesUseCase(
     { findById: async () => boardRecord } as never,
     {
@@ -184,6 +186,13 @@ function useCase(
     } as never,
     { resolveTargetActor: async () => CODER } as never,
     { findActiveByIssue: async () => parts.activeExecution ?? null } as never,
+    {
+      getAttemptsSnapshot: async () => ({
+        status: parts.attempts ?? 0,
+        assignee: 0,
+        byRule: {},
+      }),
+    } as never,
     {} as never,
     { get: () => ({ id: 'host-1', name: 'local', listen: '127.0.0.1:0', token: 't' }) } as never,
     {} as never,
@@ -264,6 +273,50 @@ describe('PreviewBoardRulesUseCase', () => {
     expect(
       (await preview.execute({ ...request, actorAgentId: CODER.refId })).preview.dispatch,
     ).toBe('fire');
+  });
+
+  test('an attempts condition previews with the same snapshot the real fire reads', async () => {
+    const ruleId = '99999999-9999-4999-8999-999999999999';
+    const attemptsBoard = board();
+    attemptsBoard.rules = [
+      {
+        id: ruleId,
+        trigger: { type: 'status_entered', statusKey: 'review' },
+        conditions: [{ type: 'attempts', scope: 'status', op: 'gte', value: 1 }],
+        guards: [],
+        actions: [{ type: 'assign', target: { kind: 'actor', actorId: CODER.id } }],
+        position: 0,
+        enabled: true,
+        createdByUserId: null,
+        createdByActorId: null,
+        createdAt: NOW,
+      },
+    ];
+    const request = { orgId: ORG, boardId: 'board-1', issueId: 'issue-1', statusKey: 'review' };
+    const matched = await useCase({ boardRecord: attemptsBoard, attempts: 1 }).execute(request);
+    expect(matched.preview.matchedRuleIds).toEqual([ruleId]);
+    expect(matched.preview.dispatch).toBe('fire');
+
+    const unmatched = await useCase({ boardRecord: attemptsBoard, attempts: 0 }).execute(request);
+    expect(unmatched.preview.matchedRuleIds).toEqual([]);
+    expect(unmatched.preview.dispatch).toBe('none');
+  });
+
+  test('a rule dispatch at the run cap previews as blocked, matching the real fire', async () => {
+    const capped = await useCase({ attempts: 10 }).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      issueId: 'issue-1',
+    });
+    expect(capped.preview.matchedRuleIds).toEqual(['11111111-1111-4111-8111-111111111111']);
+    expect(capped.preview.dispatch).toBe('blocked');
+
+    const below = await useCase({ attempts: 9 }).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      issueId: 'issue-1',
+    });
+    expect(below.preview.dispatch).toBe('fire');
   });
 
   test('an active execution makes dispatch waiting', async () => {

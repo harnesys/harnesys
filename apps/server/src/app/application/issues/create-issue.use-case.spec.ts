@@ -1,183 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { Logger } from '@harnesys/brix';
 import type { CreateIssueBody } from '@harnesys/contracts';
-import type { AgentRecord } from '../../domain/agent/agent.ts';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
-import type { IssueLabelRecord } from '../../domain/issue/label.ts';
-import { type SourceRecord } from '../../domain/source/source-registry.port.ts';
+import type { BoardRuleRecord } from '../../domain/issue/board.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
+import { MemoryBoards, MemoryIssues, MemoryLabels } from './create-issue.use-case.fakes.ts';
 import {
-  stubActingActors,
-  stubActorDirectory,
-  stubAssignments,
-  stubPublics,
-  stubRuleDirectory,
-  stubRuleNotifier,
-} from './assignment.test-fakes.ts';
-import {
-  MemoryAgents,
-  MemoryBoards,
-  MemoryDependencies,
-  MemoryIssues,
-  MemoryLabels,
-  MemorySources,
-  StubProfiles,
-} from './create-issue.use-case.fakes.ts';
-import { CreateIssueUseCase } from './create-issue.use-case.ts';
-import {
-  createDriver,
-  createLayout,
-  createMaterializations,
-  createWorktrees,
-  MemoryIssueExecutions,
-  StubEvents,
-  StubIssueFire,
-  StubMachineConfig,
-  StubWake,
-} from './create-issue.use-case.work-fakes.ts';
-
-const NOW = new Date(0).toISOString();
-const ORG_ID = 'org-1';
-const SOURCE_ID = 'src-1';
-
-function boardRecord(): IssueBoardRecord {
-  return {
-    id: 'board-1',
-    orgId: ORG_ID,
-    name: 'Board',
-    description: '',
-    color: '#000000',
-    icon: 'box',
-    status: 'active',
-    archivedAt: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    statuses: [
-      { key: 'backlog', label: 'Backlog', category: 'backlog', order: 0, isEntry: true },
-      { key: 'todo', label: 'Todo', category: 'started', order: 1, isEntry: false },
-      { key: 'in_progress', label: 'In Progress', category: 'started', order: 2, isEntry: false },
-      { key: 'done', label: 'Done', category: 'finished', order: 3, isEntry: false },
-    ],
-    rules: [],
-  };
-}
-
-function agentRecord(): AgentRecord {
-  return {
-    id: 'agent-1',
-    orgId: ORG_ID,
-    name: 'Coder',
-    role: 'coder',
-    instructions: '',
-    budgetUsdDaily: null,
-    level: 'top',
-    parentId: null,
-    departmentId: null,
-    ownerActorId: null,
-    executionProfileId: null,
-    status: 'active',
-    acl: [],
-    sharedSourceIds: [],
-    sourceLevels: {},
-    secretNames: [],
-    skills: [],
-    mcpServers: [],
-    enabledPlugins: {},
-    defaultModeId: null,
-    defaultRunDirectory: null,
-    config: {},
-    hooks: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  } as AgentRecord;
-}
-
-function sourceRecord(): SourceRecord {
-  return {
-    id: SOURCE_ID,
-    orgId: ORG_ID,
-    name: 'Workspace',
-    description: null,
-    distribution: { kind: 'host-bound', hostId: 'host-1' },
-    uiVisibility: 'host',
-    managed: true,
-    vcs: null,
-    availability: { hostIds: [] },
-    lspJson: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
-}
-
-function labelRecord(partial: Partial<IssueLabelRecord>): IssueLabelRecord {
-  return {
-    id: 'label-1',
-    orgId: ORG_ID,
-    title: 'backend',
-    color: '#33aa33',
-    createdAt: NOW,
-    updatedAt: NOW,
-    ...partial,
-  };
-}
-
-class SilentLogger extends Logger {
-  child(): Logger {
-    return this;
-  }
-
-  info(): void {}
-
-  debug(): void {}
-
-  warn(): void {}
-
-  error(): void {}
-}
-
-function buildUseCase(parts: {
-  fire: StubIssueFire;
-  executions: MemoryIssueExecutions;
-  source: SourceRecord | null;
-  labels?: MemoryLabels;
-}): CreateIssueUseCase {
-  const issues = new MemoryIssues();
-  return new CreateIssueUseCase(
-    issues,
-    new MemoryBoards(boardRecord()),
-    new MemoryDependencies(),
-    new MemoryAgents(agentRecord()),
-    parts.labels ?? new MemoryLabels(),
-    parts.executions,
-    parts.fire,
-    new StubEvents(),
-    new StubWake(),
-    new MemorySources(parts.source),
-    new StubProfiles(),
-    createWorktrees(),
-    new StubMachineConfig(),
-    createLayout(),
-    createDriver(),
-    createMaterializations(),
-    stubAssignments(issues),
-    stubActorDirectory(),
-    stubActingActors(),
-    stubPublics(),
-    stubRuleDirectory(),
-    stubRuleNotifier(),
-    new SilentLogger(),
-  );
-}
-
-function createBody(partial: Partial<CreateIssueBody>): CreateIssueBody {
-  return {
-    boardId: 'board-1',
-    title: 'Fix the loop',
-    statusKey: 'in_progress',
-    assigneeAgentId: 'agent-1',
-    sourceId: SOURCE_ID,
-    ...partial,
-  };
-}
+  boardRecord,
+  buildUseCase,
+  createBody,
+  labelRecord,
+  NOW,
+  ORG_ID,
+  SOURCE_ID,
+  sourceRecord,
+} from './create-issue.use-case.spec-support.ts';
+import { MemoryIssueExecutions, StubIssueFire } from './create-issue.use-case.work-fakes.ts';
+import { issueRecord } from './dispatch-issue-execution.fakes.ts';
+import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 
 describe('CreateIssueUseCase fire binding', () => {
   test('the issue subfolder reaches the fire request', async () => {
@@ -277,5 +115,65 @@ describe('CreateIssueUseCase label resolution', () => {
     expect(useCase.execute({ orgId: ORG_ID, body: labelBody(['nope']) })).rejects.toThrow(
       'unknown label: nope (no label with this id or title; create it first with label_create)',
     );
+  });
+});
+
+describe('CreateIssueUseCase rule-assign run cap', () => {
+  function executionRow(parts: Partial<IssueExecution> & { id: string }): IssueExecution {
+    return {
+      orgId: ORG_ID,
+      issueId: 'issue-1',
+      runId: 'run-1',
+      agentId: 'agent-1',
+      worktreeId: null,
+      correlationId: 'issue:issue-1:in_progress:agent-1',
+      leaseEpoch: 1,
+      state: 'released',
+      requestedStatus: 'in_progress',
+      ruleId: null,
+      profileId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      ...parts,
+    };
+  }
+
+  test('a rule assign is automatic: the run cap on the journal suppresses the create dispatch', async () => {
+    const fire = new StubIssueFire();
+    const executions = new MemoryIssueExecutions();
+    const issues = new MemoryIssues();
+    await issues.insert(issueRecord({ statusKey: 'in_progress', sourceId: null, branch: null }));
+    const assignRule: BoardRuleRecord = {
+      id: 'rule-assign',
+      trigger: { type: 'status_entered', statusKey: 'in_progress' },
+      conditions: [],
+      guards: [],
+      actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } }],
+      position: 0,
+      enabled: true,
+      createdByUserId: null,
+      createdByActorId: null,
+      createdAt: NOW,
+    };
+    const useCase = buildUseCase({
+      fire,
+      executions,
+      source: null,
+      issues,
+      boards: new MemoryBoards({
+        ...boardRecord(),
+        maxRunsPerStatus: 2,
+        rules: [assignRule],
+      }),
+      journal: new MemoryIssueExecutionJournal([
+        executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
+        executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
+      ]),
+    });
+
+    const response = await useCase.commit({ orgId: ORG_ID, issueId: 'issue-1' });
+
+    expect(fire.requests).toHaveLength(0);
+    expect(response.issue.blockedReason).toBe('run cap reached: 2 runs in in_progress');
   });
 });

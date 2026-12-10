@@ -10,6 +10,7 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
@@ -28,13 +29,15 @@ import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { autoCreateIssueWorktree } from './auto-create-issue-worktree.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
+import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
 import { IssuePublicService } from './issue-public.service.ts';
-import { fireSuppressionForBlockers, openBlockerRefs } from './issue-rule-fire.ts';
 import {
+  engineAttempts,
   engineRefs,
   issueStatusChangeKind,
   ruleTraceOf,
+  toEngineIssue,
   warnResolvedOutcome,
 } from './issue-rule-support.ts';
 import { resolveExplicitAssignment } from './issue-status-assignment.ts';
@@ -81,6 +84,7 @@ export class UpdateIssueStatusUseCase {
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
     private readonly runControl: IssueRunControlPort,
+    private readonly journal: IssueExecutionJournalPort,
     logger: Logger,
   ) {
     this.log = logger.child('update-issue-status');
@@ -112,17 +116,16 @@ export class UpdateIssueStatusUseCase {
       issueId: issue.id,
       ports: { issues: this.issues, dependencies: this.dependencies, boards: this.boards },
     });
+    const attempts = await engineAttempts({
+      journal: this.journal,
+      orgId,
+      issue,
+      statusKey: body.statusKey,
+    });
     const resolved = resolveFire({
       rules: board.rules,
       event: { type: 'status_entered', statusKey: body.statusKey },
-      issue: {
-        statusKey: issue.statusKey,
-        assigneeActorId: issue.assigneeActorId,
-        labels: issue.labels,
-        priority: issue.priority,
-        type: issue.type,
-        hasOpenBlockers: blockers.length > 0,
-      },
+      issue: toEngineIssue(issue, blockers.length > 0, attempts),
       refs: await engineRefs({
         board,
         labels: this.labels,

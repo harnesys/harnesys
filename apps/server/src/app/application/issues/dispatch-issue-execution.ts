@@ -15,6 +15,7 @@ import {
   isOwnIssueExecutionTransition,
   issueExecutionCorrelationId,
 } from '../../domain/issue/issue-execution.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -25,6 +26,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { activateFiredRun } from './dispatch-issue-activation.ts';
 import { resolveObservation } from './dispatch-issue-observation.ts';
+import { enforceRunCap } from './dispatch-run-cap.ts';
 import {
   blockedWorktreeNotificationText,
   checkoutSiblingNotificationText,
@@ -48,6 +50,8 @@ export interface DispatchIssueExecutionInput {
   ruleId?: string | null;
   issueRuleProfileId?: string | null;
   profileId?: string | null;
+  explicit?: boolean;
+  journal?: IssueExecutionJournalPort;
   onReserved?: () => void | Promise<void>;
   executions: IssueExecutionPort;
   fire: IssueFirePort;
@@ -65,6 +69,7 @@ export interface DispatchIssueExecutionInput {
 export type DispatchIssueExecutionResult =
   | { kind: 'blocked'; notification: string }
   | { kind: 'worktree-failed'; notification: string }
+  | { kind: 'cap-blocked'; notification: string }
   | { kind: 'idempotent' }
   | { kind: 'pending' }
   | { kind: 'dispatched'; runId: string | null; outcome: string; error?: string };
@@ -193,6 +198,10 @@ export function previewIssueDispatch(evaluation: IssueDispatchEvaluation): Issue
 export async function dispatchIssueExecution(
   input: DispatchIssueExecutionInput,
 ): Promise<DispatchIssueExecutionResult> {
+  const capBlock = await enforceRunCap(input);
+  if (capBlock !== null) {
+    return capBlock;
+  }
   const evaluation = await evaluateIssueDispatch(input);
   if (evaluation.kind === 'worktree-failed') {
     return { kind: 'worktree-failed', notification: evaluation.notification };

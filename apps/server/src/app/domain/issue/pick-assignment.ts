@@ -63,7 +63,7 @@ function pickFromRule(
 function ruleMatches(rule: BoardRuleRecord, event: RuleEvent, input: PickAssignmentInput): boolean {
   return (
     triggerMatches(rule.trigger, event) &&
-    evaluateConditions(rule.conditions, input.issue, input.refs) === 'matched'
+    evaluateConditions(rule.conditions, input.issue, input.refs, rule.id) === 'matched'
   );
 }
 

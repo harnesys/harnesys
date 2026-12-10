@@ -3,9 +3,10 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueFireReason, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -33,12 +34,16 @@ export class IssueAssignmentDispatchService {
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
+    private readonly journal?: IssueExecutionJournalPort,
   ) {}
 
   async dispatchIfStarted(input: {
     orgId: string;
     issue: IssueRecord;
     actorAgentId?: string | null;
+    explicit?: boolean;
+    ruleId?: string | null;
+    reason?: IssueFireReason;
   }): Promise<IssueRecord> {
     const { orgId, issue } = input;
     if (issue.archivedAt !== null || issue.assigneeAgentId === null) {
@@ -70,12 +75,14 @@ export class IssueAssignmentDispatchService {
       statusKey: issue.statusKey,
       agentId: agent.id,
       actorAgentId: input.actorAgentId ?? null,
-      reason: 'override',
+      reason: input.reason ?? 'override',
       matchedLabelId: null,
       ownerUserId: null,
-      ruleId: null,
+      ruleId: input.ruleId ?? null,
       issueRuleProfileId: null,
       profileId: effective.profileId,
+      ...(input.explicit === true ? { explicit: true } : {}),
+      ...(this.journal !== undefined ? { journal: this.journal } : {}),
       executions: this.executions,
       fire: this.fire,
       issues: this.issues,

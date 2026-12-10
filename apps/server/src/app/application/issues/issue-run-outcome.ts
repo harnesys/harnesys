@@ -39,6 +39,10 @@ export function issueRunOutcomeOf(events: readonly SessionEvent[]): IssueRunOutc
   return budgetExhausted ?? failed ?? cancelled ?? completed;
 }
 
+export function issueRunStopReasonOf(outcome: IssueRunOutcome): string | null {
+  return outcome.kind === 'cancelled' ? (outcome.message ?? null) : null;
+}
+
 function runOutcome(kind: IssueRunOutcomeKind, message?: string, code?: string): IssueRunOutcome {
   return {
     kind,

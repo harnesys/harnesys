@@ -19,6 +19,7 @@ import {
 import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
@@ -71,6 +72,7 @@ export class UpdateIssueUseCase {
     private readonly actingActors: CollaborationActorResolver,
     private readonly publics: IssuePublicService,
     private readonly runControl: IssueRunControlPort,
+    private readonly journal: IssueExecutionJournalPort,
     private readonly contentProxy?: FleetContentProxyPort,
   ) {}
 
@@ -230,6 +232,8 @@ export class UpdateIssueUseCase {
       ruleId: null,
       issueRuleProfileId,
       profileId: effective.profileId,
+      explicit: true,
+      journal: this.journal,
       executions: this.executions,
       fire: this.fire,
       issues: this.issues,

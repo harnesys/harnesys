@@ -9,6 +9,8 @@ import type {
   RuleTrigger,
 } from '@harnesys/contracts';
 
+export type BoardStatusRecord = BoardStatus & { maxRunsPerStatus?: number | null };
+
 export interface IssueBoardRecord {
   id: string;
   orgId: string;
@@ -21,8 +23,9 @@ export interface IssueBoardRecord {
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  statuses: BoardStatus[];
+  statuses: BoardStatusRecord[];
   rules: BoardRuleRecord[];
+  maxRunsPerStatus?: number;
 }
 
 export interface IssueBoardInsert {
@@ -38,6 +41,7 @@ export interface IssueBoardInsert {
   createdAt: string;
   updatedAt: string;
   statuses: BoardStatus[];
+  maxRunsPerStatus?: number;
 }
 
 export type IssueBoardPatch = Partial<{
@@ -48,6 +52,7 @@ export type IssueBoardPatch = Partial<{
   status: IssueBoardStatus;
   archivedAt: string | null;
   departmentId: string | null;
+  maxRunsPerStatus: number | null;
   updatedAt: string;
 }>;
 

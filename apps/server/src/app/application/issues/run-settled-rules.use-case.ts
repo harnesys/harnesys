@@ -1,21 +1,34 @@
-import { Injectable } from '@harnesys/brix';
+import { Injectable, Logger } from '@harnesys/brix';
 import { SignalWakePort } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
+import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
+import { runResolvedRedispatches } from './issue-rule-redispatch.ts';
 import {
+  engineAttempts,
   engineRefs,
   hasOpenBlockersAsync,
+  issueCardIsClosed,
   issueClosedChecker,
   toEngineIssue,
 } from './issue-rule-support.ts';
@@ -39,14 +52,27 @@ export class RunSettledRulesUseCase {
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
     private readonly executions: IssueExecutionPort,
+    private readonly journal: IssueExecutionJournalPort,
     private readonly runControl: IssueRunControlPort,
     private readonly actorDirectory: ActorDirectoryPort,
-  ) {}
+    private readonly dispatch: IssueAssignmentDispatchService,
+    private readonly agents: AgentRegistryPort,
+    private readonly profiles: ExecutionProfilePort,
+    private readonly fire: IssueFirePort,
+    private readonly sources: SourceRegistryPort,
+    private readonly materializations: SourceMaterializationPort,
+    private readonly worktrees: RepositoryWorktreePort,
+    private readonly machineConfig: MachineConfigPort,
+    private readonly layout: HostFsLayoutPort,
+    private readonly driver: SourceDriverPort,
+    logger: Logger,
+  ) {
+    this.log = logger.child('run-settled-rules');
+  }
+
+  private readonly log: Logger;
 
   async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
-    if (event.fromCancellation === true) {
-      return;
-    }
     const issue = await this.issues.findById(orgId, event.issueId);
     if (!issue) {
       return;
@@ -65,10 +91,11 @@ export class RunSettledRulesUseCase {
       issue.id,
       isClosed,
     );
+    const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
     const resolved = resolveFire({
       rules: board.rules,
-      event: { type: 'run_settled' },
-      issue: toEngineIssue(issue, openBlockers),
+      event: { type: 'run_settled', outcome: event.outcome },
+      issue: toEngineIssue(issue, openBlockers, attempts),
       refs: await engineRefs({
         board,
         labels: this.labels,
@@ -81,12 +108,14 @@ export class RunSettledRulesUseCase {
     if (resolved.matchedRuleIds.length === 0) {
       return;
     }
+    const closedCard = issueCardIsClosed(issue, board);
+    const finalStatusKey = closedCard ? issue.statusKey : resolved.finalStatusKey;
     await stopIssueRunOnClose({
       orgId,
       issue,
       previousBoard: board,
       nextBoard: board,
-      nextStatusKey: resolved.finalStatusKey,
+      nextStatusKey: finalStatusKey,
       actorAgentId: null,
       byActorId: null,
       deps: {
@@ -96,22 +125,38 @@ export class RunSettledRulesUseCase {
       },
     });
     const assignment =
-      resolved.assignment === null
+      closedCard || resolved.assignment === null
         ? undefined
         : { target: resolved.assignment.target, actorId: resolved.assignment.actorId };
-    const finalIssue = await persistRuleOutcome(
+    let finalIssue = await persistRuleOutcome(
       { issues: this.issues, boards: this.boards, assignments: this.assignments },
       {
         orgId,
         issue,
-        finalStatusKey: resolved.finalStatusKey,
+        finalStatusKey,
         ...(assignment === undefined ? {} : { assignment }),
         labelIds: applyLabelMutations(issue.labels, resolved),
-        unassign: resolved.unassign,
+        unassign: closedCard ? false : resolved.unassign,
         byActorId: null,
         reason: 'rule',
       },
     );
+    if (!closedCard && finalIssue.assigneeActorId !== issue.assigneeActorId) {
+      finalIssue = await this.dispatch.dispatchIfStarted({
+        orgId,
+        issue: finalIssue,
+        ruleId: resolved.assignment?.ruleId ?? null,
+        reason: 'rule',
+      });
+    }
+    if (!closedCard) {
+      finalIssue = await runResolvedRedispatches(this.redispatchDeps(), {
+        orgId,
+        issue: finalIssue,
+        board,
+        resolved,
+      });
+    }
     this.events.emit(orgId, { type: 'issue', issue: finalIssue });
     for (const notification of resolved.notifications) {
       this.events.emit(orgId, {
@@ -125,5 +170,24 @@ export class RunSettledRulesUseCase {
       await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
     }
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
+  }
+
+  private redispatchDeps() {
+    return {
+      issues: this.issues,
+      agents: this.agents,
+      profiles: this.profiles,
+      executions: this.executions,
+      journal: this.journal,
+      fire: this.fire,
+      events: this.events,
+      sources: this.sources,
+      materializations: this.materializations,
+      worktrees: this.worktrees,
+      machineConfig: this.machineConfig,
+      layout: this.layout,
+      driver: this.driver,
+      log: this.log,
+    };
   }
 }

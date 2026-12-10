@@ -40,6 +40,8 @@ export interface IssueRecord {
   branch: string | null;
   worktreeOnStatus: string | null;
   archivedAt: string | null;
+  statusEnteredAt?: string | null;
+  clientKey?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -66,8 +68,39 @@ export interface IssueInsert {
   branch: string | null;
   worktreeOnStatus: string | null;
   archivedAt: string | null;
+  clientKey?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface IssueBoardWindowQuery {
+  boardId: string;
+  from: string;
+  to: string;
+  statusKey?: string;
+  limit: number;
+  offset: number;
+}
+
+export interface IssueBoardWindowPage {
+  items: IssueRecord[];
+  total: number;
+}
+
+export function issueBoardWindowPage(
+  rows: readonly IssueRecord[],
+  orgId: string,
+  query: IssueBoardWindowQuery,
+): IssueBoardWindowPage {
+  const matched = rows
+    .filter((row) => row.orgId === orgId && row.boardId === query.boardId)
+    .filter((row) => row.createdAt >= query.from && row.createdAt <= query.to)
+    .filter((row) => query.statusKey === undefined || row.statusKey === query.statusKey)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  return {
+    items: matched.slice(query.offset, query.offset + query.limit),
+    total: matched.length,
+  };
 }
 
 export type IssuePatch = Partial<{
@@ -179,4 +212,15 @@ export function appendFireTrail(
   entry: IssueFireTrailEntry,
 ): IssueFireTrailEntry[] {
   return [...trail, entry].slice(-ISSUE_FIRE_TRAIL_LIMIT);
+}
+
+export function statusEnteredAtForPatch(
+  patch: IssuePatch,
+  currentStatusKey: string,
+  at: string,
+): string | undefined {
+  if (patch.statusKey === undefined || patch.statusKey === currentStatusKey) {
+    return undefined;
+  }
+  return at;
 }

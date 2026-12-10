@@ -44,6 +44,7 @@ export type IssueDomainEvent =
       runId: string;
       agentId: string;
       outcome: IssueRunOutcomeKind;
+      stopReason?: string | null;
       message?: string;
       code?: string;
       startedAt: string;

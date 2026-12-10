@@ -23,6 +23,7 @@ import { issueToolsDeps } from '../../infra/runtime/packs/issue-tools.holder.ts'
 import type { OrgIssueDeps } from '../../infra/runtime/packs/org-issue.port.ts';
 import { hashNodeToken } from './hash-node-token.ts';
 import { BOARD_WRITE_KINDS, dispatchWorkerBoardOperation } from './worker-org-board-operations.ts';
+import { dispatchWorkerIssueReadOperation } from './worker-org-issue-read-operations.ts';
 
 export interface ExecuteWorkerOrgOperationInput {
   orgId: string;
@@ -36,6 +37,7 @@ const READ_OPERATIONS: ReadonlySet<string> = new Set([
   'issue.list',
   'issue.get',
   'issue.previewMove',
+  'issue.previewBoardRule',
   'issue.listLabels',
 ]);
 
@@ -108,20 +110,6 @@ export class ExecuteWorkerOrgOperationUseCase {
     return { actorAgentId: run.agentId, threadId: run.threadId };
   }
 
-  private async listAssigneeActorId(
-    orgId: string,
-    operation: Extract<WorkerOrgOperation, { kind: 'issue.list' }>,
-  ): Promise<string | null | undefined> {
-    if (operation.assigneeActorId !== undefined) {
-      return operation.assigneeActorId;
-    }
-    if (operation.assigneeAgentId === undefined) {
-      return undefined;
-    }
-    const actor = await this.actors.findByRef(orgId, 'agent', operation.assigneeAgentId);
-    return actor?.id ?? null;
-  }
-
   private async translateAssignee(
     orgId: string,
     body: CreateIssueBody | UpdateIssueBody | UpdateIssueStatusBody,
@@ -176,48 +164,7 @@ export class ExecuteWorkerOrgOperationUseCase {
     operation: WorkerOrgOperation,
     issues: OrgIssueDeps,
   ): Promise<unknown> {
-    switch (operation.kind) {
-      case 'issue.listBoards':
-        return issues.listBoards.execute(orgId);
-      case 'issue.listSources':
-        return issues.listSources.execute({ orgId, surfaceHostId: null });
-      case 'issue.list': {
-        const assigneeActorId = await this.listAssigneeActorId(orgId, operation);
-        if (assigneeActorId === null) {
-          return { items: [] };
-        }
-        return issues.listIssues.execute({
-          orgId,
-          ...(operation.boardId ? { boardId: operation.boardId } : {}),
-          ...(assigneeActorId !== undefined ? { assigneeActorId } : {}),
-          ...(operation.assigneeKind !== undefined ? { assigneeKind: operation.assigneeKind } : {}),
-          includeArchived: operation.includeArchived === true,
-        });
-      }
-      case 'issue.get':
-        return issues.getIssue.execute({ orgId, issueId: operation.issueId });
-      case 'issue.previewMove': {
-        const preview = await issues.previewBoardRules.execute({
-          orgId,
-          issueId: operation.issueId,
-          actorAgentId: context.actorAgentId,
-          ...(operation.body.statusKey !== undefined
-            ? { statusKey: operation.body.statusKey }
-            : {}),
-          ...(operation.body.assigneeActorId !== undefined
-            ? { assigneeActorId: operation.body.assigneeActorId }
-            : {}),
-          ...(operation.body.assigneeAgentId !== undefined
-            ? { assigneeAgentId: operation.body.assigneeAgentId }
-            : {}),
-        });
-        return preview.preview;
-      }
-      case 'issue.listLabels':
-        return issues.listLabels.execute(orgId);
-      default:
-        throw new HttpException(400, 'ORG_OPERATION_UNKNOWN', 'unsupported operation');
-    }
+    return dispatchWorkerIssueReadOperation(orgId, context, operation, this.actors, issues);
   }
 
   private async dispatchIssueWrite(
@@ -283,6 +230,7 @@ export class ExecuteWorkerOrgOperationUseCase {
         return issues.redispatchIssue.execute({
           orgId,
           issueId: operation.issueId,
+          actorAgentId,
           body: operation.agentId ? { agentId: operation.agentId } : {},
         });
       case 'issue.comment':

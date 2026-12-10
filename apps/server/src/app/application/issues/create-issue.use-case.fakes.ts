@@ -3,7 +3,15 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueInsert, IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
+import { IssueClientKeyDuplicateException } from '../../domain/issue/issue.error.ts';
+import {
+  type IssueBoardWindowPage,
+  type IssueBoardWindowQuery,
+  type IssueInsert,
+  type IssuePatch,
+  type IssueRecord,
+  issueBoardWindowPage,
+} from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
@@ -17,9 +25,28 @@ export class MemoryIssues extends IssueRepositoryPort {
     return [...this.rows.values()].filter((row) => row.orgId === orgId);
   }
 
+  async listByBoardWindow(
+    orgId: string,
+    input: IssueBoardWindowQuery,
+  ): Promise<IssueBoardWindowPage> {
+    return issueBoardWindowPage([...this.rows.values()], orgId, input);
+  }
+
   async findById(orgId: string, id: string): Promise<IssueRecord | undefined> {
     const row = this.rows.get(id);
     return row && row.orgId === orgId ? { ...row } : undefined;
+  }
+
+  async findByBoardAndClientKey(
+    orgId: string,
+    boardId: string,
+    clientKey: string,
+  ): Promise<IssueRecord | undefined> {
+    return (
+      [...this.rows.values()].find(
+        (row) => row.orgId === orgId && row.boardId === boardId && row.clientKey === clientKey,
+      ) ?? undefined
+    );
   }
 
   listChildren(): never {
@@ -27,6 +54,15 @@ export class MemoryIssues extends IssueRepositoryPort {
   }
 
   async insert(rec: IssueInsert): Promise<IssueRecord> {
+    if (rec.clientKey !== undefined && rec.clientKey !== null) {
+      const duplicate = [...this.rows.values()].find(
+        (row) =>
+          row.orgId === rec.orgId && row.boardId === rec.boardId && row.clientKey === rec.clientKey,
+      );
+      if (duplicate) {
+        throw new IssueClientKeyDuplicateException(rec.boardId, rec.clientKey);
+      }
+    }
     const row: IssueRecord = {
       ...rec,
       assigneeAgentId: null,
@@ -39,6 +75,8 @@ export class MemoryIssues extends IssueRepositoryPort {
       createdBy: null,
       blockedReason: rec.blockedReason ?? null,
       retryAt: rec.retryAt ?? null,
+      statusEnteredAt: rec.createdAt,
+      clientKey: rec.clientKey ?? null,
     };
     this.rows.set(row.id, row);
     return { ...row };

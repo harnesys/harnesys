@@ -67,7 +67,10 @@ const UNITS: DepartmentRecord[] = [
   },
 ];
 
-function build(writes: BoardRuleWrite[]): SaveBoardRuleUseCase {
+function build(
+  writes: BoardRuleWrite[],
+  knownAgentIds: string[] | null = null,
+): SaveBoardRuleUseCase {
   const boards = {
     findById: async () => board(),
     saveRule: async (_orgId: string, _boardId: string, input: BoardRuleWrite) => {
@@ -83,11 +86,13 @@ function build(writes: BoardRuleWrite[]): SaveBoardRuleUseCase {
   };
   const agents = {
     findById: async (_orgId: string, agentId: string) =>
-      ({
-        id: agentId,
-        orgId: ORG,
-        status: 'active',
-      }) as AgentRecord,
+      knownAgentIds === null || knownAgentIds.includes(agentId)
+        ? ({
+            id: agentId,
+            orgId: ORG,
+            status: 'active',
+          } as AgentRecord)
+        : undefined,
   };
   const departments = {
     findById: async (_orgId: string, departmentId: string) =>
@@ -177,9 +182,71 @@ describe('SaveBoardRuleUseCase target validation', () => {
         input: {
           ...rule([{ type: 'assign', target: { kind: 'actor', actorId: ACTIVE_USER.id } }]),
           trigger: { type: 'run_settled' },
+        } as BoardRuleInput,
+      }),
+    ).rejects.toThrow(/must list the settled outcomes/);
+    await expect(
+      useCase.execute({
+        orgId: ORG,
+        boardId: 'board-1',
+        input: {
+          ...rule([{ type: 'assign', target: { kind: 'actor', actorId: ACTIVE_USER.id } }]),
+          trigger: { type: 'run_settled', outcomes: [] },
         },
       }),
-    ).rejects.toBeInstanceOf(RuleValidationException);
+    ).rejects.toThrow(/must list the settled outcomes/);
+  });
+
+  test('accepts assign on run_settled when outcomes are listed', async () => {
+    const writes: BoardRuleWrite[] = [];
+    await build(writes).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      input: {
+        ...rule([{ type: 'assign', target: { kind: 'actor', actorId: ACTIVE_AGENT.id } }]),
+        trigger: { type: 'run_settled', outcomes: ['completed'] },
+      },
+    });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.trigger).toEqual({ type: 'run_settled', outcomes: ['completed'] });
+  });
+
+  test('redispatch is accepted only on run_settled triggers and validates its agent reference', async () => {
+    const writes: BoardRuleWrite[] = [];
+    const useCase = build(writes, []);
+    await useCase.execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      input: {
+        ...rule([{ type: 'redispatch' }]),
+        trigger: { type: 'run_settled', outcomes: ['completed'] },
+      },
+    });
+    expect(writes).toHaveLength(1);
+    await expect(
+      useCase.execute({
+        orgId: ORG,
+        boardId: 'board-1',
+        input: rule([{ type: 'redispatch' }]),
+      }),
+    ).rejects.toThrow(/only run on run_settled/);
+    await expect(
+      useCase.execute({
+        orgId: ORG,
+        boardId: 'board-1',
+        input: { ...rule([{ type: 'redispatch' }]), trigger: { type: 'issue_created' } },
+      }),
+    ).rejects.toThrow(/only run on run_settled/);
+    await expect(
+      useCase.execute({
+        orgId: ORG,
+        boardId: 'board-1',
+        input: {
+          ...rule([{ type: 'redispatch', agentId: 'deadbeef-0000-4000-8000-00000000000a' }]),
+          trigger: { type: 'run_settled', outcomes: ['completed'] },
+        },
+      }),
+    ).rejects.toThrow('unknown rule agent: deadbeef-0000-4000-8000-00000000000a');
   });
 
   test('accepts notify targets including assignee and author, and rejects unknown units', async () => {

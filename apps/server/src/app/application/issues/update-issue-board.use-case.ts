@@ -49,6 +49,9 @@ export class UpdateIssueBoardUseCase {
     if (request.body.departmentId !== undefined) {
       patch.departmentId = await this.resolveDepartment(request.orgId, request.body.departmentId);
     }
+    if (request.body.maxRunsPerStatus !== undefined) {
+      patch.maxRunsPerStatus = request.body.maxRunsPerStatus;
+    }
     const updated = await this.boards.update(request.orgId, board.id, patch);
     this.events.emit(request.orgId, { type: 'board', board: updated });
     return { board: toBoardPublic(updated) };

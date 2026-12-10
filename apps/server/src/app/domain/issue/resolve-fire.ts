@@ -4,6 +4,7 @@ import type { IssueFireReason } from './issue.ts';
 import {
   type EngineIssue,
   type EngineOutcome,
+  type EngineRedispatch,
   type EngineRefs,
   type EngineStop,
   type RuleEvent,
@@ -41,6 +42,7 @@ export interface ResolvedFire {
   unassign: boolean;
   notifications: ResolvedNotification[];
   wakes: string[];
+  redispatches: EngineRedispatch[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   stop: EngineStop | null;
@@ -90,6 +92,7 @@ function toResolvedFire(outcome: EngineOutcome, input: ResolveFireInput): Resolv
     unassign: outcome.unassign,
     notifications: outcome.notifications,
     wakes: outcome.wakes.map((wake) => wake.agentId),
+    redispatches: outcome.redispatches,
     matchedRuleIds: outcome.matchedRuleIds,
     skippedRules: outcome.skippedRules,
     stop: outcome.stop,

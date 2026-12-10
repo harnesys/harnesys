@@ -54,6 +54,7 @@ export async function persistSuppressedGuardFire(
       ...(ruleId ? { ruleId } : {}),
       reason,
       outcome: 'suppressed',
+      ...(blockedReason === null ? {} : { reasonCode: 'blocked-by-guard' }),
       at: now,
     }),
     updatedAt: now,

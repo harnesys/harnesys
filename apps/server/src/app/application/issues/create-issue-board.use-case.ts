@@ -41,6 +41,9 @@ export class CreateIssueBoardUseCase {
         status: 'active',
         archivedAt: null,
         departmentId,
+        ...(request.body.maxRunsPerStatus !== undefined
+          ? { maxRunsPerStatus: request.body.maxRunsPerStatus }
+          : {}),
         createdAt: now,
         updatedAt: now,
         statuses,

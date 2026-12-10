@@ -1,14 +1,28 @@
 import type { Logger } from '@harnesys/brix';
-import type { RuleAction, RuleCondition, RuleTrace, StatusCategory } from '@harnesys/contracts';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import type {
+  RuleAction,
+  RuleCondition,
+  RuleTrace,
+  RunSettledOutcome,
+  StatusCategory,
+} from '@harnesys/contracts';
+import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueChangeKind } from '../../domain/issue/issue-events.port.ts';
+import type {
+  IssueAttemptsSnapshot,
+  IssueExecutionJournalPort,
+} from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
-import type { EngineIssue, EngineRefs } from '../../domain/issue/rule-engine.ts';
-import { triggerMatches } from '../../domain/issue/rule-engine.ts';
+import {
+  type EngineIssue,
+  type EngineRefs,
+  evaluateConditions,
+  triggerMatches,
+} from '../../domain/issue/rule-engine.ts';
 import {
   assigneeKindOf,
   type RuleDirectorySnapshot,
@@ -85,7 +99,25 @@ async function knownLabelIds(
   return known;
 }
 
-export function toEngineIssue(issue: IssueRecord, hasOpenBlockers: boolean): EngineIssue {
+export async function engineAttempts(input: {
+  journal: IssueExecutionJournalPort;
+  orgId: string;
+  issue: Pick<IssueRecord, 'id' | 'statusKey' | 'assigneeAgentId'>;
+  statusKey?: string;
+}): Promise<IssueAttemptsSnapshot> {
+  return await input.journal.getAttemptsSnapshot(
+    input.orgId,
+    input.issue.id,
+    input.statusKey ?? input.issue.statusKey,
+    input.issue.assigneeAgentId,
+  );
+}
+
+export function toEngineIssue(
+  issue: IssueRecord,
+  hasOpenBlockers: boolean,
+  attempts: IssueAttemptsSnapshot | undefined,
+): EngineIssue {
   return {
     statusKey: issue.statusKey,
     assigneeActorId: issue.assigneeActorId,
@@ -93,7 +125,31 @@ export function toEngineIssue(issue: IssueRecord, hasOpenBlockers: boolean): Eng
     priority: issue.priority,
     type: issue.type,
     hasOpenBlockers,
+    ...(attempts === undefined ? {} : { attempts }),
   };
+}
+
+export function rulesMatchingSettled(input: {
+  board: IssueBoardRecord;
+  issue: EngineIssue;
+  refs: EngineRefs;
+  outcome: RunSettledOutcome;
+}): BoardRuleRecord[] {
+  const event = { type: 'run_settled', outcome: input.outcome } as const;
+  return input.board.rules.filter(
+    (rule) =>
+      rule.enabled &&
+      triggerMatches(rule.trigger, event) &&
+      evaluateConditions(rule.conditions, input.issue, input.refs, rule.id) === 'matched',
+  );
+}
+
+export function issueCardIsClosed(issue: IssueRecord, board: IssueBoardRecord): boolean {
+  return (
+    issue.closedAt !== null ||
+    issue.archivedAt !== null ||
+    boardStatusIsClosed(board, issue.statusKey)
+  );
 }
 
 export function issueClosedChecker(input: {

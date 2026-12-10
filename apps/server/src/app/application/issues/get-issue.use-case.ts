@@ -3,10 +3,17 @@ import type {
   GetIssueResponse,
   IssueExecutionPublic,
   IssueLaunchPreview,
-  IssuePlacementCandidate,
-  IssuePlacementDiagnosis,
+  IssueNext,
+  IssuePublic,
+  IssueReason,
 } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { DepartmentMembershipPort } from '../../domain/department/department-membership.port.ts';
+import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
+import {
+  EscalationEventRepositoryPort,
+  EscalationPolicyRepositoryPort,
+} from '../../domain/escalation/escalation.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.ts';
@@ -14,24 +21,31 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
 import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-repository.port.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
+import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
+import type { EngineRefs } from '../../domain/issue/rule-engine.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { issueEscalationWatch } from '../escalation/escalation-issue-context.watch.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { toPublicWorktree } from '../source/to-public-worktree.ts';
 import {
+  issueReliabilityFields,
   toAttachmentPublic,
   toCommentPublic,
   toDependencyPublic,
   toRulePublic,
 } from './issue-mappers.ts';
+import { buildIssueProjections } from './issue-next.ts';
+import { issuePlacementDiagnosis } from './issue-placement-diagnosis.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import {
   engineRefs,
@@ -39,11 +53,13 @@ import {
   issueClosedChecker,
   toEngineIssue,
 } from './issue-rule-support.ts';
+import { assertStatusOnBoard } from './issue-status-guards.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface GetIssueRequest {
   orgId: string;
   issueId: string;
+  statusKey?: string;
 }
 
 @Injectable()
@@ -62,6 +78,11 @@ export class GetIssueUseCase {
     private readonly pending: PendingPlacementPort,
     private readonly publics: IssuePublicService,
     private readonly ruleDirectory: RuleDirectoryService,
+    private readonly journal: IssueExecutionJournalPort,
+    private readonly escalationPolicies: EscalationPolicyRepositoryPort,
+    private readonly escalationEvents: EscalationEventRepositoryPort,
+    private readonly departments: DepartmentRegistryPort,
+    private readonly memberships: DepartmentMembershipPort,
   ) {}
 
   async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
@@ -71,6 +92,9 @@ export class GetIssueUseCase {
       throw new IssueNotFoundException(issueId);
     }
     const board = await this.boards.findById(orgId, issue.boardId);
+    if (request.statusKey !== undefined && board !== undefined) {
+      assertStatusOnBoard(board, request.statusKey);
+    }
     const execution = await this.executions.findActiveByIssue(orgId, issueId);
     const worktreeRow =
       (await this.pickWorktree(orgId, issueId, execution?.worktreeId ?? null)) ??
@@ -83,8 +107,60 @@ export class GetIssueUseCase {
       this.dependencies.listDependents(orgId, issueId),
       this.attachments.listByIssue(orgId, issueId),
     ]);
+    const directorySnapshot = await this.ruleDirectory.snapshot(orgId);
+    const { isDependencyClosed, openBlockers } = await this.dependencyClosure(
+      orgId,
+      issue,
+      dependencies,
+    );
+    const refs =
+      board === undefined
+        ? null
+        : await engineRefs({ board, labels: this.labels, snapshot: directorySnapshot, orgId });
+    const [attemptsSnapshot, lastSettled, issuePublic, escalation] = await Promise.all([
+      this.journal.getAttemptsSnapshot(orgId, issue.id, issue.statusKey, issue.assigneeAgentId),
+      this.journal.findLatestSettled(orgId, issue.id),
+      this.publics.one(orgId, issue),
+      issueEscalationWatch(
+        {
+          policies: this.escalationPolicies,
+          departments: this.departments,
+          memberships: this.memberships,
+          events: this.escalationEvents,
+        },
+        { orgId, issue, boardDepartmentId: board?.departmentId ?? null },
+      ),
+    ]);
+    const { reason, next } = await buildIssueProjections(
+      {
+        journal: this.journal,
+        labels: this.labels,
+        directory: { snapshot: async () => directorySnapshot },
+      },
+      {
+        orgId,
+        issue,
+        board: board ?? null,
+        activeExecution: execution,
+        attempts: attemptsSnapshot,
+        dependencies,
+        lastSettled,
+        isDependencyClosed,
+        refs,
+        openBlockers,
+        escalation,
+        statusEntryStatusKey: request.statusKey ?? null,
+      },
+    );
     return {
-      issue: await this.publics.one(orgId, issue),
+      issue: this.issueSection({
+        issue,
+        issuePublic,
+        attemptsSnapshot,
+        lastSettled,
+        reason,
+        next,
+      }),
       comments: comments.map(toCommentPublic),
       subtasks: await this.publics.many(
         orgId,
@@ -97,15 +173,82 @@ export class GetIssueUseCase {
       rules: board?.rules.map(toRulePublic) ?? [],
       execution: execution ? toExecutionPublic(execution) : null,
       worktree: worktreeRow ? toPublicWorktree(worktreeRow, null) : null,
-      placement: await this.placementDiagnosis(orgId, execution),
-      launchPreview:
-        board !== undefined
-          ? await this.launchPreview({
-              orgId,
-              board,
-              issue,
-            })
-          : { agentId: null, ruleId: null, profileId: null, profileSource: null },
+      placement: await issuePlacementDiagnosis(orgId, execution, this.pending),
+      escalation,
+      launchPreview: await this.launchPreviewSection({
+        orgId,
+        board,
+        issue,
+        refs,
+        openBlockers,
+        attempts: attemptsSnapshot,
+      }),
+    };
+  }
+
+  private issueSection(input: {
+    issue: IssueRecord;
+    issuePublic: IssuePublic;
+    attemptsSnapshot: IssueAttemptsSnapshot;
+    lastSettled: IssueExecution | null;
+    reason: IssueReason | null;
+    next: IssueNext;
+  }): IssuePublic {
+    return {
+      ...input.issuePublic,
+      ...issueReliabilityFields(input.issue, input.attemptsSnapshot, input.lastSettled),
+      ...(input.reason === null ? {} : { reason: input.reason }),
+      ...(Object.keys(input.next).length > 0 ? { next: input.next } : {}),
+    };
+  }
+
+  private async launchPreviewSection(input: {
+    orgId: string;
+    board: IssueBoardRecord | undefined;
+    issue: IssueRecord;
+    refs: EngineRefs | null;
+    openBlockers: boolean;
+    attempts: IssueAttemptsSnapshot;
+  }): Promise<IssueLaunchPreview> {
+    const { board, refs } = input;
+    if (board === undefined || refs === null) {
+      return { agentId: null, ruleId: null, profileId: null, profileSource: null };
+    }
+    return await this.launchPreview({
+      orgId: input.orgId,
+      board,
+      issue: input.issue,
+      refs,
+      openBlockers: input.openBlockers,
+      attempts: input.attempts,
+    });
+  }
+
+  private async dependencyClosure(
+    orgId: string,
+    issue: IssueRecord,
+    dependencies: IssueDependencyRecord[],
+  ): Promise<{
+    isDependencyClosed: (issueId: string) => Promise<boolean>;
+    openBlockers: boolean;
+  }> {
+    const memo = new Map<string, boolean>();
+    const isDependencyClosed = async (depIssueId: string): Promise<boolean> => {
+      const known = memo.get(depIssueId);
+      if (known !== undefined) {
+        return known;
+      }
+      const closed = await issueClosedChecker({
+        orgId,
+        issues: this.issues,
+        boards: this.boards,
+      })(depIssueId);
+      memo.set(depIssueId, closed);
+      return closed;
+    };
+    return {
+      isDependencyClosed,
+      openBlockers: await hasOpenBlockersAsync(dependencies, issue.id, isDependencyClosed),
     };
   }
 
@@ -120,79 +263,22 @@ export class GetIssueUseCase {
     );
   }
 
-  private async placementDiagnosis(
-    orgId: string,
-    execution: IssueExecution | null,
-  ): Promise<IssuePlacementDiagnosis | null> {
-    if (!execution?.runId) {
-      return null;
-    }
-    const pending = await this.pending.findByRun(orgId, execution.runId);
-    if (!pending) {
-      return {
-        summary:
-          execution.state === 'active' ? 'Run placed and active' : `Execution ${execution.state}`,
-        profileId: execution.profileId,
-        profileSource: null,
-        selectedNodeId: null,
-        unavailableReason: null,
-        waiting: false,
-        candidates: [],
-      };
-    }
-    let candidates: IssuePlacementCandidate[] = [];
-    try {
-      const parsed = JSON.parse(pending.lastCandidatesJson) as IssuePlacementCandidate[];
-      if (Array.isArray(parsed)) {
-        candidates = parsed.map((item) => ({
-          nodeId: String(item.nodeId),
-          eligible: Boolean(item.eligible),
-          reasons: Array.isArray(item.reasons) ? item.reasons.map(String) : [],
-          activeClaims: typeof item.activeClaims === 'number' ? item.activeClaims : 0,
-        }));
-      }
-    } catch {
-      candidates = [];
-    }
-    return {
-      summary: pending.lastReason,
-      profileId: pending.profileId,
-      profileSource: null,
-      selectedNodeId: null,
-      unavailableReason: pending.lastReason,
-      waiting: true,
-      candidates,
-    };
-  }
-
   private async launchPreview(input: {
     orgId: string;
     board: IssueBoardRecord;
     issue: IssueRecord;
+    refs: EngineRefs;
+    openBlockers: boolean;
+    attempts: IssueAttemptsSnapshot;
   }): Promise<IssueLaunchPreview> {
-    const { orgId, board, issue } = input;
-    const isClosed = issueClosedChecker({
-      orgId,
-      issues: this.issues,
-      boards: this.boards,
-    });
-    const openBlockers = await hasOpenBlockersAsync(
-      await this.dependencies.listAll(orgId),
-      issue.id,
-      isClosed,
-    );
+    const { orgId, board, issue, refs, openBlockers, attempts } = input;
     const picked =
       issue.assignee?.kind === 'user'
         ? null
         : pickAssignment({
             rules: board.rules,
-            issue: toEngineIssue(issue, openBlockers),
-            refs: await engineRefs({
-              board,
-              labels: this.labels,
-              snapshot: await this.ruleDirectory.snapshot(orgId),
-              orgId,
-            }),
+            issue: toEngineIssue(issue, openBlockers, attempts),
+            refs,
           });
     const agentPicked = picked?.actorKind === 'agent' ? picked : null;
     const ruleDriven =

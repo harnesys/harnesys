@@ -13,6 +13,7 @@ interface Captured {
   createBodies: unknown[];
   assignBodies: unknown[];
   escalateBodies: unknown[];
+  redispatchRequests: { actorAgentId?: string | null; body: unknown }[];
 }
 
 function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
@@ -30,6 +31,15 @@ function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
             assigneeAgentId: actorId.includes('user') ? null : 'agent-1',
           },
         };
+      },
+    },
+    redispatchIssue: {
+      execute: async (request: { actorAgentId?: string | null; body: unknown }) => {
+        captured.redispatchRequests.push({
+          actorAgentId: request.actorAgentId,
+          body: request.body,
+        });
+        return { id: 'issue-1' };
       },
     },
     assignIssue: {
@@ -121,7 +131,12 @@ afterEach(() => {
 
 describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
   test('translates an old-shape issue.create assigneeAgentId to an actor target', async () => {
-    const captured: Captured = { createBodies: [], assignBodies: [], escalateBodies: [] };
+    const captured: Captured = {
+      createBodies: [],
+      assignBodies: [],
+      escalateBodies: [],
+      redispatchRequests: [],
+    };
     await build(captured).execute(
       operation({
         kind: 'issue.create',
@@ -140,7 +155,12 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
   });
 
   test('keeps the canonical actor shape and dispatches issue.assign', async () => {
-    const captured: Captured = { createBodies: [], assignBodies: [], escalateBodies: [] };
+    const captured: Captured = {
+      createBodies: [],
+      assignBodies: [],
+      escalateBodies: [],
+      redispatchRequests: [],
+    };
     const useCase = build(captured);
     const created = await useCase.execute(
       operation({
@@ -175,7 +195,12 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
   });
 
   test('dispatches issue.escalate as a write and returns skipped events', async () => {
-    const captured: Captured = { createBodies: [], assignBodies: [], escalateBodies: [] };
+    const captured: Captured = {
+      createBodies: [],
+      assignBodies: [],
+      escalateBodies: [],
+      redispatchRequests: [],
+    };
     const result = await build(captured).execute(
       operation({
         kind: 'issue.escalate',
@@ -189,5 +214,24 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
       event: { id: 'event-1', state: 'done' },
       skipped: [{ id: 'event-0', state: 'skipped' }],
     });
+  });
+
+  test('dispatches issue.redispatch with the worker run acting agent', async () => {
+    const captured: Captured = {
+      createBodies: [],
+      assignBodies: [],
+      escalateBodies: [],
+      redispatchRequests: [],
+    };
+    await build(captured).execute(
+      operation({
+        kind: 'issue.redispatch',
+        issueId: '44444444-4444-4444-8444-444444444444',
+        agentId: '55555555-5555-4555-8555-555555555555',
+      }),
+    );
+    expect(captured.redispatchRequests).toEqual([
+      { actorAgentId: 'agent-1', body: { agentId: '55555555-5555-4555-8555-555555555555' } },
+    ]);
   });
 });

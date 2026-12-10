@@ -15,6 +15,7 @@ import {
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueReconcilerPort } from '../../domain/issue/issue-reconciler.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
@@ -32,7 +33,7 @@ import { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
 import { IssuePublicService } from './issue-public.service.ts';
-import { engineRefs, toEngineIssue } from './issue-rule-support.ts';
+import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface RedispatchIssueRequest {
@@ -61,6 +62,7 @@ export class RedispatchIssueUseCase {
     private readonly labels: IssueLabelRepositoryPort,
     private readonly profiles: ExecutionProfilePort,
     private readonly executions: IssueExecutionPort,
+    private readonly journal: IssueExecutionJournalPort,
     private readonly fire: IssueFirePort,
     private readonly events: IssueEventsPort,
     private readonly worktrees: RepositoryWorktreePort,
@@ -135,6 +137,8 @@ export class RedispatchIssueUseCase {
       ruleId: target.ruleId,
       issueRuleProfileId: target.executionProfileId,
       profileId: effective.profileId,
+      explicit: true,
+      journal: this.journal,
       executions: this.executions,
       fire: this.fire,
       issues: this.issues,
@@ -192,7 +196,11 @@ export class RedispatchIssueUseCase {
     }
     const picked = pickAssignment({
       rules: board.rules,
-      issue: toEngineIssue(issue, false),
+      issue: toEngineIssue(
+        issue,
+        false,
+        await engineAttempts({ journal: this.journal, orgId, issue }),
+      ),
       refs: await engineRefs({
         board,
         labels: this.labels,

@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { setIssueToolsDeps } from '../../infra/runtime/packs/issue-tools.holder.ts';
 import type { OrgIssueDeps } from '../../infra/runtime/packs/org-issue.port.ts';
+import { SetBoardWatchdogUseCase } from '../escalation/board-watchdog-set.use-case.ts';
 import { EscalateIssueUseCase } from '../escalation/escalate-issue.use-case.ts';
 import { ListSourcesUseCase } from '../source/list-sources.use-case.ts';
 import { AddBoardStatusUseCase } from './add-board-status.use-case.ts';
@@ -65,6 +66,7 @@ export class IssueToolsProvider {
     private readonly deleteLabel: DeleteIssueLabelUseCase,
     private readonly saveBoardRule: SaveBoardRuleUseCase,
     private readonly removeBoardRule: RemoveBoardRuleUseCase,
+    private readonly setBoardWatchdog: SetBoardWatchdogUseCase,
   ) {
     const deps: OrgIssueDeps = {
       listBoards: this.listBoards,
@@ -97,6 +99,7 @@ export class IssueToolsProvider {
       deleteLabel: this.deleteLabel,
       saveBoardRule: this.saveBoardRule,
       removeBoardRule: this.removeBoardRule,
+      setBoardWatchdog: this.setBoardWatchdog,
     };
     setIssueToolsDeps(deps);
   }

@@ -1,13 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
 import type {
   ActorRef,
+  BoardRuleInput,
   IssueDispatchPreview,
   PreviewBoardRulesResponse,
+  RuleTrigger,
 } from '@harnesys/contracts';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import {
@@ -17,6 +20,8 @@ import {
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import {
@@ -24,6 +29,7 @@ import {
   type ResolvedFire,
   resolveFire,
 } from '../../domain/issue/resolve-fire.ts';
+import type { RuleEvent } from '../../domain/issue/rule-engine.types.ts';
 import { type RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -34,8 +40,10 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { evaluateIssueDispatch, previewIssueDispatch } from './dispatch-issue-execution.ts';
+import { effectiveMaxRunsPerStatus } from './dispatch-run-cap.ts';
 import { resolveGuardSuppression } from './issue-guard-suppression.ts';
 import {
+  engineAttempts,
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
@@ -53,6 +61,8 @@ export interface PreviewBoardRulesRequest {
   assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
   actorAgentId?: string | null;
+  rule?: BoardRuleInput;
+  ruleId?: string;
 }
 
 @Injectable()
@@ -66,6 +76,7 @@ export class PreviewBoardRulesUseCase {
     private readonly actors: ActorDirectoryPort,
     private readonly assignments: AssignmentService,
     private readonly executions: IssueExecutionPort,
+    private readonly journal: IssueExecutionJournalPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
@@ -82,7 +93,11 @@ export class PreviewBoardRulesUseCase {
       throw new IssueNotFoundException(request.issueId);
     }
     const board = await this.loadBoard(orgId, request.boardId ?? issue.boardId, issue);
-    const targetStatusKey = request.statusKey ?? issue.statusKey;
+    const targetStatusKey =
+      request.statusKey ??
+      (request.rule?.trigger.type === 'status_entered'
+        ? request.rule.trigger.statusKey
+        : issue.statusKey);
     assertStatusOnBoard(board, targetStatusKey);
     const explicitTarget = await assignmentTargetFromInput(request, this.actors, orgId);
     const explicit = await resolveExplicitAssignment({
@@ -93,12 +108,28 @@ export class PreviewBoardRulesUseCase {
     });
     const openBlockers = await this.hasOpenBlockers(orgId, issue);
     const snapshot = await this.ruleDirectory.snapshot(orgId);
+    const rules =
+      request.rule === undefined
+        ? board.rules
+        : rulesWithHypothetical(board, request.rule, request.ruleId ?? randomUUID());
+    const fireBoard = request.rule === undefined ? board : { ...board, rules };
+    const event =
+      request.rule === undefined
+        ? ({ type: 'status_entered', statusKey: targetStatusKey } as const)
+        : ruleTriggerEvent(request.rule.trigger);
+    const attemptsStatusKey = engineAttemptsStatusKey(event, issue.statusKey);
+    const attempts = await engineAttempts({
+      journal: this.journal,
+      orgId,
+      issue,
+      statusKey: attemptsStatusKey,
+    });
     const resolved = resolveFire({
-      rules: board.rules,
-      event: { type: 'status_entered', statusKey: targetStatusKey },
-      issue: toEngineIssue(issue, openBlockers),
+      rules,
+      event,
+      issue: toEngineIssue(issue, openBlockers, attempts),
       refs: await engineRefs({
-        board,
+        board: fireBoard,
         labels: this.labels,
         snapshot,
         orgId,
@@ -110,11 +141,13 @@ export class PreviewBoardRulesUseCase {
     const dispatch = await this.previewDispatch({
       orgId,
       issue,
-      board,
+      board: fireBoard,
       assignment,
       resolved,
       openBlockers,
       actorAgentId: request.actorAgentId ?? null,
+      attempts,
+      attemptsStatusKey,
     });
     return {
       preview: {
@@ -172,8 +205,20 @@ export class PreviewBoardRulesUseCase {
     resolved: ResolvedFire;
     openBlockers: boolean;
     actorAgentId: string | null;
+    attempts: IssueAttemptsSnapshot;
+    attemptsStatusKey: string;
   }): Promise<IssueDispatchPreview> {
-    const { orgId, issue, board, assignment, resolved, openBlockers, actorAgentId } = input;
+    const {
+      orgId,
+      issue,
+      board,
+      assignment,
+      resolved,
+      openBlockers,
+      actorAgentId,
+      attempts,
+      attemptsStatusKey,
+    } = input;
     const finalCategory = board.statuses.find(
       (status) => status.key === resolved.finalStatusKey,
     )?.category;
@@ -203,6 +248,13 @@ export class PreviewBoardRulesUseCase {
     if (suppression !== null) {
       return suppression.blockedReason === null ? 'none' : 'blocked';
     }
+    if (
+      assignment.ruleId !== null &&
+      (await this.capAttempts(orgId, issue, resolved.finalStatusKey, attempts, attemptsStatusKey))
+        .status >= effectiveMaxRunsPerStatus(board, resolved.finalStatusKey)
+    ) {
+      return 'blocked';
+    }
     const evaluation = await evaluateIssueDispatch({
       orgId,
       issue,
@@ -220,9 +272,57 @@ export class PreviewBoardRulesUseCase {
     });
     return previewIssueDispatch(evaluation);
   }
+
+  private async capAttempts(
+    orgId: string,
+    issue: IssueRecord,
+    statusKey: string,
+    attempts: IssueAttemptsSnapshot,
+    attemptsStatusKey: string,
+  ): Promise<IssueAttemptsSnapshot> {
+    if (statusKey === attemptsStatusKey) {
+      return attempts;
+    }
+    return await engineAttempts({ journal: this.journal, orgId, issue, statusKey });
+  }
+}
+
+function engineAttemptsStatusKey(event: RuleEvent | RuleEvent[], issueStatusKey: string): string {
+  const events = Array.isArray(event) ? event : [event];
+  const entered = events.find((row) => row.type === 'status_entered');
+  return entered?.type === 'status_entered' ? entered.statusKey : issueStatusKey;
 }
 
 function actorRefOf(snapshot: RuleDirectorySnapshot, actorId: string): ActorRef | null {
   const actor = snapshot.actors.find((row) => row.id === actorId);
   return actor === undefined ? null : toActorRef(actor);
+}
+
+function rulesWithHypothetical(
+  board: IssueBoardRecord,
+  rule: BoardRuleInput,
+  ruleId: string,
+): BoardRuleRecord[] {
+  const record: BoardRuleRecord = {
+    ...rule,
+    id: ruleId,
+    createdByUserId: null,
+    createdByActorId: null,
+    createdAt: new Date().toISOString(),
+  };
+  const existing = board.rules.findIndex((row) => row.id === ruleId);
+  if (existing === -1) {
+    return [...board.rules, record];
+  }
+  return board.rules.map((row) => (row.id === ruleId ? record : row));
+}
+
+function ruleTriggerEvent(trigger: RuleTrigger): RuleEvent | RuleEvent[] {
+  if (trigger.type === 'run_settled') {
+    return trigger.outcomes.map((outcome) => ({ type: 'run_settled', outcome }) as const);
+  }
+  if (trigger.type === 'issue_created') {
+    return { type: 'issue_created' } as const;
+  }
+  return { type: 'status_entered', statusKey: trigger.statusKey } as const;
 }

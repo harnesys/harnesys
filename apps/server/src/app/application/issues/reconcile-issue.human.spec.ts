@@ -23,6 +23,7 @@ import {
   StubIssueFire,
   StubMachineConfig,
 } from './dispatch-issue-execution.fakes.ts';
+import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 import { ReconcileIssueUseCase } from './reconcile-issue.use-case.ts';
 
 const ORG = 'org-1';
@@ -128,6 +129,7 @@ describe('ReconcileIssueUseCase human assignment', () => {
       stubAssignments(issues),
       stubRuleDirectory(),
       new SilentLogger(),
+      new MemoryIssueExecutionJournal([]),
     );
     await useCase.execute({ orgId: ORG, issueId: 'issue-1' });
     const current = await issues.findById(ORG, 'issue-1');

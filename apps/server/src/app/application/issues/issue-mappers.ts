@@ -6,6 +6,7 @@ import type {
   IssueDependencyPublic,
   IssueDispatchState,
   IssueLabelPublic,
+  IssueLastRun,
   IssuePublic,
   IssueWorktreeRef,
 } from '@harnesys/contracts';
@@ -16,6 +17,8 @@ import type {
   IssueDependencyRecord,
   IssueRecord,
 } from '../../domain/issue/issue.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
+import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { gitWorktreePath } from '../../domain/source/git-repository-layout.ts';
@@ -59,9 +62,42 @@ export async function toIssuePublic(
     branch: record.branch,
     worktreeOnStatus: record.worktreeOnStatus,
     archivedAt: record.archivedAt,
+    statusEnteredAt: record.statusEnteredAt ?? null,
+    clientKey: record.clientKey ?? null,
+    inStatusSince: issueInStatusSince(record),
     worktree: await issueWorktreeRef(record, deps),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+  };
+}
+
+export function issueInStatusSince(record: IssueRecord): string | null {
+  const open = record.closedAt === null && record.archivedAt === null;
+  return open ? (record.statusEnteredAt ?? null) : null;
+}
+
+export function issueReliabilityFields(
+  issue: IssueRecord,
+  snapshot: IssueAttemptsSnapshot,
+  lastSettled: IssueExecution | null,
+): Pick<IssuePublic, 'attemptsByStatus' | 'attemptsByAssignee' | 'lastRun'> {
+  return {
+    attemptsByStatus: { [issue.statusKey]: snapshot.status },
+    attemptsByAssignee:
+      issue.assigneeAgentId === null ? {} : { [issue.assigneeAgentId]: snapshot.assignee },
+    lastRun: lastSettled === null ? null : toIssueLastRun(lastSettled),
+  };
+}
+
+function toIssueLastRun(execution: IssueExecution): IssueLastRun {
+  return {
+    runId: execution.runId,
+    agentId: execution.agentId,
+    requestedStatus: execution.requestedStatus,
+    outcome: execution.outcome ?? null,
+    stopReason: execution.stopReason ?? null,
+    settledAt: execution.settledAt ?? null,
+    ruleId: execution.ruleId,
   };
 }
 
@@ -107,6 +143,7 @@ export function toBoardPublic(record: IssueBoardRecord): IssueBoardPublic {
     archivedAt: record.archivedAt,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+    maxRunsPerStatus: record.maxRunsPerStatus ?? 10,
     statuses: record.statuses,
     rules: record.rules.map(toRulePublic),
   };

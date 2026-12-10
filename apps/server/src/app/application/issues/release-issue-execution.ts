@@ -1,12 +1,14 @@
-import type { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
+import type { IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
+import type { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import type { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
-import type { IssueRunOutcome } from './issue-run-outcome.ts';
+import { type IssueRunOutcome, issueRunStopReasonOf } from './issue-run-outcome.ts';
 
 export interface ReleaseIssueExecutionDeps {
   orgId: string;
   issueExecutions?: IssueExecutionPort;
+  journal?: IssueExecutionJournalPort;
   events?: IssueEventsPort;
   worktrees?: RepositoryWorktreePort;
 }
@@ -22,24 +24,83 @@ export async function releaseIssueExecution(
   outcome: IssueRunOutcome,
   options: ReleaseIssueExecutionOptions = {},
 ): Promise<IssueExecution | null> {
+  const settled = await settleJournal(deps.journal, deps.orgId, runId, at, outcome);
   const released = (await deps.issueExecutions?.releaseByRunId(deps.orgId, runId, at)) ?? null;
   await deps.worktrees?.clearActiveRun(deps.orgId, runId, at);
-  if (released !== null) {
-    deps.events?.emit(deps.orgId, {
-      type: 'issue-execution-settled',
-      issueId: released.issueId,
-      runId,
-      agentId: released.agentId,
-      outcome: outcome.kind,
-      ...(outcome.message === undefined ? {} : { message: outcome.message }),
-      ...(outcome.code === undefined ? {} : { code: outcome.code }),
-      startedAt: released.createdAt,
-      settledAt: at,
-      ...(options.fromCancellation === true ? { fromCancellation: true } : {}),
-      ...(outcome.kind === 'budget-exhausted'
-        ? { budgetExhaustion: { message: outcome.message ?? 'budget exhausted' } }
-        : {}),
-    });
+  if (released === null) {
+    return null;
   }
+  const journalRow =
+    settled ?? (await settledRowOf(deps.journal, deps.orgId, released.issueId, runId));
+  deps.events?.emit(
+    deps.orgId,
+    settledEventOf({
+      released,
+      runId,
+      outcome,
+      journalRow,
+      settledAt: at,
+      fromCancellation: options.fromCancellation === true,
+    }),
+  );
   return released;
+}
+
+async function settleJournal(
+  journal: IssueExecutionJournalPort | undefined,
+  orgId: string,
+  runId: string,
+  at: string,
+  outcome: IssueRunOutcome,
+): Promise<IssueExecution | null> {
+  if (journal === undefined) {
+    return null;
+  }
+  return await journal.settleByRunId(orgId, runId, {
+    outcome: outcome.kind,
+    stopReason: issueRunStopReasonOf(outcome),
+    settledAt: at,
+  });
+}
+
+async function settledRowOf(
+  journal: IssueExecutionJournalPort | undefined,
+  orgId: string,
+  issueId: string,
+  runId: string,
+): Promise<IssueExecution | null> {
+  if (journal === undefined) {
+    return null;
+  }
+  const rows = await journal.listByIssue(orgId, issueId);
+  return rows.find((row) => row.runId === runId && row.outcome !== null) ?? null;
+}
+
+function settledEventOf(input: {
+  released: IssueExecution;
+  runId: string;
+  outcome: IssueRunOutcome;
+  journalRow: IssueExecution | null;
+  settledAt: string;
+  fromCancellation: boolean;
+}): IssueDomainEvent {
+  const outcome = input.journalRow?.outcome ?? input.outcome.kind;
+  const stopReason =
+    input.journalRow === null ? issueRunStopReasonOf(input.outcome) : input.journalRow.stopReason;
+  return {
+    type: 'issue-execution-settled',
+    issueId: input.released.issueId,
+    runId: input.runId,
+    agentId: input.released.agentId,
+    outcome,
+    ...(stopReason === null ? {} : { stopReason }),
+    ...(input.outcome.message === undefined ? {} : { message: input.outcome.message }),
+    ...(input.outcome.code === undefined ? {} : { code: input.outcome.code }),
+    startedAt: input.released.createdAt,
+    settledAt: input.settledAt,
+    ...(input.fromCancellation ? { fromCancellation: true } : {}),
+    ...(outcome === 'budget-exhausted'
+      ? { budgetExhaustion: { message: input.outcome.message ?? 'budget exhausted' } }
+      : {}),
+  };
 }

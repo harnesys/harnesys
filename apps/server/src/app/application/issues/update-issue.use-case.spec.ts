@@ -3,6 +3,7 @@ import type { UpdateIssueBody } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import {
@@ -29,6 +30,7 @@ import {
   StubIssueFire,
   StubMachineConfig,
 } from './create-issue.use-case.work-fakes.ts';
+import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 import { UpdateIssueUseCase } from './update-issue.use-case.ts';
 
 const NOW = new Date(0).toISOString();
@@ -96,7 +98,7 @@ function labelRecord(partial: Partial<IssueLabelRecord>): IssueLabelRecord {
   };
 }
 
-function issueRecord(): IssueRecord {
+function issueRecord(parts: Partial<IssueRecord> = {}): IssueRecord {
   return {
     id: 'issue-1',
     orgId: ORG_ID,
@@ -128,6 +130,7 @@ function issueRecord(): IssueRecord {
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
+    ...parts,
   };
 }
 
@@ -135,19 +138,56 @@ function updateBody(partial: Partial<UpdateIssueBody>): UpdateIssueBody {
   return { ...partial };
 }
 
-async function buildHarness(labels: MemoryLabels): Promise<{
+function startedBoardRecord(): IssueBoardRecord {
+  return {
+    ...boardRecord(),
+    maxRunsPerStatus: 2,
+    statuses: [
+      { key: 'backlog', label: 'Backlog', category: 'backlog', order: 0, isEntry: true },
+      { key: 'in_progress', label: 'In Progress', category: 'started', order: 1, isEntry: false },
+      { key: 'done', label: 'Done', category: 'finished', order: 2, isEntry: false },
+    ],
+  };
+}
+
+function executionRow(parts: Partial<IssueExecution> & { id: string }): IssueExecution {
+  return {
+    orgId: ORG_ID,
+    issueId: 'issue-1',
+    runId: 'run-1',
+    agentId: 'agent-1',
+    worktreeId: null,
+    correlationId: 'issue:issue-1:in_progress:agent-1',
+    leaseEpoch: 1,
+    state: 'released',
+    requestedStatus: 'in_progress',
+    ruleId: null,
+    profileId: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...parts,
+  };
+}
+
+async function buildHarness(
+  labels: MemoryLabels,
+  board: IssueBoardRecord = boardRecord(),
+  journal = new MemoryIssueExecutionJournal([]),
+): Promise<{
   useCase: UpdateIssueUseCase;
   issues: MemoryIssues;
+  fire: StubIssueFire;
 }> {
   const issues = new MemoryIssues();
   await issues.insert(issueRecord());
+  const fire = new StubIssueFire();
   const useCase = new UpdateIssueUseCase(
     issues,
-    new MemoryBoards(boardRecord()),
+    new MemoryBoards(board),
     new MemoryAgents(agentRecord()),
     labels,
     new MemoryIssueExecutions(),
-    new StubIssueFire(),
+    fire,
     new StubEvents(),
     new MemorySources(null),
     createWorktrees(),
@@ -161,8 +201,9 @@ async function buildHarness(labels: MemoryLabels): Promise<{
     stubActingActors(),
     stubPublics(),
     new StubRunControl(),
+    journal,
   );
-  return { useCase, issues };
+  return { useCase, issues, fire };
 }
 
 class StubRunControl extends IssueRunControlPort {
@@ -209,5 +250,51 @@ describe('UpdateIssueUseCase label resolution', () => {
     ).rejects.toThrow(
       'unknown label: nope (no label with this id or title; create it first with label_create)',
     );
+  });
+});
+
+describe('UpdateIssueUseCase manual reassign dispatch', () => {
+  test('a manual reassign is explicit: the run cap is lifted once and the run starts', async () => {
+    const journal = new MemoryIssueExecutionJournal([
+      executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
+      executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
+    ]);
+    const issues = new MemoryIssues();
+    await issues.insert(issueRecord({ statusKey: 'in_progress' }));
+    const fire = new StubIssueFire();
+    const useCase = new UpdateIssueUseCase(
+      issues,
+      new MemoryBoards(startedBoardRecord()),
+      new MemoryAgents(agentRecord()),
+      new MemoryLabels(),
+      new MemoryIssueExecutions(),
+      fire,
+      new StubEvents(),
+      new MemorySources(null),
+      createWorktrees(),
+      new StubMachineConfig(),
+      createLayout(),
+      new StubProfiles(),
+      createMaterializations(),
+      createDriver(),
+      stubAssignments(issues),
+      stubActorDirectory(),
+      stubActingActors(),
+      stubPublics(),
+      new StubRunControl(),
+      journal,
+    );
+
+    const result = await useCase.execute({
+      orgId: ORG_ID,
+      issueId: 'issue-1',
+      body: updateBody({ assigneeAgentId: 'agent-1' }),
+    });
+
+    expect(fire.requests).toHaveLength(1);
+    expect(fire.requests[0]?.agentId).toBe('agent-1');
+    expect(fire.requests[0]?.reason).toBe('override');
+    expect(result.blockedReason).toBeNull();
+    expect(result.assigneeActorId).not.toBeNull();
   });
 });

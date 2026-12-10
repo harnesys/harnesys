@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import {
   MemoryAgents,
   MemoryBoards,
@@ -21,11 +22,12 @@ import {
   StubIssueFire,
   StubMachineConfig,
 } from './dispatch-issue-execution.fakes.ts';
+import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 
 const ORG = 'org-1';
 const NOW = '2026-01-01T00:00:00.000Z';
 
-function board(): IssueBoardRecord {
+function board(maxRunsPerStatus?: number): IssueBoardRecord {
   return {
     id: 'board-1',
     orgId: ORG,
@@ -39,6 +41,7 @@ function board(): IssueBoardRecord {
     updatedAt: NOW,
     statuses: BOARD_TEMPLATES.dev.statuses.map((status) => ({ ...status })),
     rules: [],
+    ...(maxRunsPerStatus === undefined ? {} : { maxRunsPerStatus }),
   } as IssueBoardRecord;
 }
 
@@ -75,10 +78,12 @@ function service(parts: {
   issues: MemoryIssues;
   fire: StubIssueFire;
   executions: MemoryIssueExecutions;
+  journal?: MemoryIssueExecutionJournal;
+  maxRunsPerStatus?: number;
 }): IssueAssignmentDispatchService {
   return new IssueAssignmentDispatchService(
     parts.issues,
-    new MemoryBoards(board()),
+    new MemoryBoards(board(parts.maxRunsPerStatus)),
     new MemoryAgents(agent()),
     new StubProfiles(),
     parts.executions,
@@ -90,6 +95,7 @@ function service(parts: {
     new StubMachineConfig(),
     createLayout(),
     createDriver(null),
+    parts.journal,
   );
 }
 
@@ -159,4 +165,63 @@ describe('IssueAssignmentDispatchService', () => {
     expect(fire.requests).toHaveLength(0);
     expect(executions.single()).toBeNull();
   });
+
+  test('the run cap suppresses an automatic dispatchIfStarted but not an explicit one', async () => {
+    const journal = new MemoryIssueExecutionJournal([
+      executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
+      executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
+    ]);
+    const issues = new MemoryIssues();
+    const assigned = issueRecord({
+      statusKey: 'todo',
+      sourceId: null,
+      branch: null,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    issues.rows.set('issue-1', assigned);
+
+    const automaticFire = new StubIssueFire();
+    await service({
+      issues,
+      fire: automaticFire,
+      executions: new MemoryIssueExecutions(),
+      journal,
+      maxRunsPerStatus: 2,
+    }).dispatchIfStarted({ orgId: ORG, issue: assigned });
+    expect(automaticFire.requests).toHaveLength(0);
+    expect(issues.rows.get('issue-1')?.blockedReason).toBe('run cap reached: 2 runs in todo');
+
+    const explicitFire = new StubIssueFire();
+    const explicitIssues = new MemoryIssues();
+    explicitIssues.rows.set('issue-1', assigned);
+    await service({
+      issues: explicitIssues,
+      fire: explicitFire,
+      executions: new MemoryIssueExecutions(),
+      journal,
+      maxRunsPerStatus: 2,
+    }).dispatchIfStarted({ orgId: ORG, issue: assigned, explicit: true });
+    expect(explicitFire.requests).toHaveLength(1);
+    expect(explicitIssues.rows.get('issue-1')?.blockedReason).toBeNull();
+  });
 });
+
+function executionRow(parts: Partial<IssueExecution> & { id: string }): IssueExecution {
+  return {
+    orgId: ORG,
+    issueId: 'issue-1',
+    runId: 'run-1',
+    agentId: 'agent-1',
+    worktreeId: null,
+    correlationId: 'issue:issue-1:todo:agent-1',
+    leaseEpoch: 1,
+    state: 'released',
+    requestedStatus: 'todo',
+    ruleId: null,
+    profileId: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    ...parts,
+  };
+}

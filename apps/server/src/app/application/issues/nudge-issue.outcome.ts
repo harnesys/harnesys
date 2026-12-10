@@ -42,7 +42,11 @@ function mapDispatchResult(
   result: DispatchIssueExecutionResult,
   retryAt: string | null,
 ): NudgeOutcome {
-  if (result.kind === 'blocked' || result.kind === 'worktree-failed') {
+  if (
+    result.kind === 'blocked' ||
+    result.kind === 'worktree-failed' ||
+    result.kind === 'cap-blocked'
+  ) {
     return { outcome: 'failed', retryAt: null, message: result.notification };
   }
   if (result.kind === 'pending') {

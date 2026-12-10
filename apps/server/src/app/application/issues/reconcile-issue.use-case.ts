@@ -6,11 +6,12 @@ import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.po
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
-import { type DispatchDecision, decideDispatch } from '../../domain/issue/dispatch-decision.ts';
+import { decideDispatch } from '../../domain/issue/dispatch-decision.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
@@ -26,6 +27,7 @@ import { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
 import {
+  engineAttempts,
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
@@ -33,26 +35,22 @@ import {
   toEngineIssue,
 } from './issue-rule-support.ts';
 import {
-  clearReconcileBlock,
   clearReconcileState,
   type ReconcileStatePorts,
   recordBlockedAttempt,
-  recordGuardBlock,
-  recordGuardSkip,
 } from './reconcile-issue-state.ts';
+import {
+  applyLegacyDecision,
+  applyOccupancyDecision,
+  currentDispatchable,
+  type DesiredDispatch,
+  resolveOccupancy,
+} from './reconcile-occupancy.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface ReconcileIssueRequest {
   orgId: string;
   issueId: string;
-}
-
-interface DesiredDispatch {
-  agentId: string;
-  actorId: string;
-  ruleId: string | null;
-  executionProfileId: string | null;
-  ownerUserId: string | null;
 }
 
 @Injectable()
@@ -79,6 +77,7 @@ export class ReconcileIssueUseCase {
     private readonly assignments: AssignmentService,
     private readonly ruleDirectory: RuleDirectoryService,
     logger: Logger,
+    private readonly journal?: IssueExecutionJournalPort,
   ) {
     this.log = logger.child('reconcile-issue');
   }
@@ -117,55 +116,42 @@ export class ReconcileIssueUseCase {
               dependencies: this.dependencies,
             },
           });
+    const activeExecution = await this.executions.findActiveByIssue(orgId, issueId);
+    const occupancy =
+      this.journal === undefined
+        ? ({ kind: 'legacy' } as const)
+        : resolveOccupancy({
+            issue,
+            activeExecution,
+            executions: await this.journal.listByIssue(orgId, issueId),
+          });
+    if (occupancy.kind !== 'legacy') {
+      await applyOccupancyDecision({
+        state,
+        orgId,
+        issue,
+        desired,
+        guards,
+        occupancy,
+        now,
+        dispatch: (target) => this.dispatch(state, orgId, issue, target),
+      });
+      return;
+    }
     const decision = decideDispatch({
       issueId,
       statusKey: issue.statusKey,
       desiredAgentId: desired?.agentId ?? null,
       guards,
-      activeExecution: await this.executions.findActiveByIssue(orgId, issueId),
+      activeExecution,
       latestExecution: await this.executions.findLatestByIssue(orgId, issueId),
       lastOutcome: issue.fireTrail.at(-1)?.outcome ?? null,
       retryAt: issue.retryAt,
       now,
     });
-    await this.applyDecision(state, { orgId, issue, desired, now }, decision);
-  }
-
-  private async applyDecision(
-    state: ReconcileStatePorts,
-    ctx: { orgId: string; issue: IssueRecord; desired: DesiredDispatch | null; now: string },
-    decision: DispatchDecision,
-  ): Promise<void> {
-    const { orgId, issue, desired, now } = ctx;
-    if (decision.kind === 'dispatch' && desired !== null) {
-      await this.dispatch(state, orgId, issue, desired);
-      return;
-    }
-    if (decision.kind === 'blocked' && desired !== null) {
-      await recordGuardBlock(
-        { ports: state, orgId, issue, agentId: desired.agentId, ruleId: desired.ruleId, now },
-        decision.reason,
-      );
-      return;
-    }
-    if (decision.kind === 'suppressed' && desired !== null) {
-      await recordGuardSkip({
-        ports: state,
-        orgId,
-        issue,
-        agentId: desired.agentId,
-        ruleId: desired.ruleId,
-        now,
-      });
-      return;
-    }
-    if (decision.kind === 'wait') {
-      await clearReconcileBlock(state, orgId, issue, now);
-      return;
-    }
-    if (decision.kind === 'running' || decision.kind === 'idle' || decision.kind === 'done') {
-      await clearReconcileState(state, orgId, issue, now);
-    }
+    await applyLegacyDecision(state, { orgId, issue, desired, now }, decision, (target) =>
+      this.dispatch(state, orgId, issue, target),
+    );
   }
 
   private async dispatch(
@@ -184,7 +170,12 @@ export class ReconcileIssueUseCase {
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
     const now = new Date().toISOString();
-    const current = await this.currentDispatchable(orgId, issue, target);
+    const current = await currentDispatchable(
+      { issues: this.issues, boards: this.boards },
+      orgId,
+      issue,
+      target,
+    );
     if (current === null) {
       return;
     }
@@ -201,6 +192,7 @@ export class ReconcileIssueUseCase {
         ruleId: target.ruleId,
         issueRuleProfileId: target.executionProfileId,
         profileId: effective.profileId,
+        ...(this.journal !== undefined ? { journal: this.journal } : {}),
         onReserved: async () => {
           await this.assignments.assign({
             orgId,
@@ -259,29 +251,6 @@ export class ReconcileIssueUseCase {
     }
   }
 
-  private async currentDispatchable(
-    orgId: string,
-    issue: IssueRecord,
-    target: DesiredDispatch,
-  ): Promise<{ issue: IssueRecord; board: IssueBoardRecord } | null> {
-    const fresh = await this.issues.findById(orgId, issue.id);
-    if (!fresh || fresh.statusKey !== issue.statusKey || fresh.boardId !== issue.boardId) {
-      return null;
-    }
-    if (fresh.assignee?.kind === 'user') {
-      return null;
-    }
-    if (fresh.assigneeActorId !== null && fresh.assigneeActorId !== target.actorId) {
-      return null;
-    }
-    const board = await this.boards.findById(orgId, fresh.boardId);
-    if (!board || board.status === 'archived') {
-      return null;
-    }
-    const category = board.statuses.find((status) => status.key === fresh.statusKey)?.category;
-    return category === 'started' ? { issue: fresh, board } : null;
-  }
-
   private async resolveDesired(
     orgId: string,
     board: IssueBoardRecord,
@@ -306,10 +275,14 @@ export class ReconcileIssueUseCase {
       snapshot: await this.ruleDirectory.snapshot(orgId),
       orgId,
     });
+    const attempts =
+      this.journal === undefined
+        ? undefined
+        : await engineAttempts({ journal: this.journal, orgId, issue });
     const resolved = resolveFire({
       rules: board.rules,
       event: { type: 'status_entered', statusKey: issue.statusKey },
-      issue: toEngineIssue(issue, blocked),
+      issue: toEngineIssue(issue, blocked, attempts),
       refs,
       explicitAssignee: null,
       hasOpenBlockers: blocked,

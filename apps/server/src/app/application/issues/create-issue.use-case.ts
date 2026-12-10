@@ -14,11 +14,10 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { UnknownBoardStatusException } from '../../domain/issue/board.error.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { createsBlocksCycle } from '../../domain/issue/dependency-cycle.ts';
 import {
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
-  IssueDependencyCycleException,
+  IssueClientKeyDuplicateException,
   IssueDepthException,
   IssueNotFoundException,
   IssueValidationException,
@@ -27,6 +26,7 @@ import type { IssueInsert, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
@@ -39,6 +39,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
+import { insertIssueDependencies } from './insert-issue-dependencies.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { fireIssueRules, type IssueFireResult } from './issue-rule-fire.ts';
 import { validateWorkspaceSubpath } from './issue-subpath.ts';
@@ -70,6 +71,7 @@ export class CreateIssueUseCase {
     private readonly agents: AgentRegistryPort,
     private readonly labels: IssueLabelRepositoryPort,
     private readonly executions: IssueExecutionPort,
+    private readonly journal: IssueExecutionJournalPort,
     private readonly fire: IssueFirePort,
     private readonly events: IssueEventsPort,
     private readonly wake: SignalWakePort,
@@ -100,14 +102,47 @@ export class CreateIssueUseCase {
     }
     const { orgId, body } = request;
     const { board, labels, assignmentTarget } = await this.validateCreate(request);
+    if (body.clientKey !== undefined) {
+      const existing = await this.issues.findByBoardAndClientKey(
+        orgId,
+        body.boardId,
+        body.clientKey,
+      );
+      if (existing) {
+        return await this.duplicateIssue(orgId, existing);
+      }
+    }
     const byActorId = await this.actingActorId(request);
-    const issue = await this.insertIssue(request, board, labels, byActorId, assignmentTarget);
+    let issue: IssueRecord;
+    try {
+      issue = await this.insertIssue(request, board, labels, byActorId, assignmentTarget);
+    } catch (error) {
+      if (error instanceof IssueClientKeyDuplicateException && body.clientKey !== undefined) {
+        const raced = await this.issues.findByBoardAndClientKey(
+          orgId,
+          body.boardId,
+          body.clientKey,
+        );
+        if (raced) {
+          return await this.duplicateIssue(orgId, raced);
+        }
+      }
+      throw error;
+    }
     if (body.deferRules === true) {
       return await this.publicIssue(orgId, issue);
     }
     const fired = await this.fireRules(orgId, issue, board, assignmentTarget, byActorId);
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
     return await this.publicIssue(orgId, fired.issue, fired.fireSuppressed);
+  }
+
+  private async duplicateIssue(orgId: string, issue: IssueRecord): Promise<CreateIssueResponse> {
+    this.log.info(
+      { orgId, issueId: issue.id },
+      'clientKey duplicate: returning existing issue without side effects',
+    );
+    return { issue: await this.publics.one(orgId, issue), created: false };
   }
 
   private async insertIssue(
@@ -144,12 +179,14 @@ export class CreateIssueUseCase {
           : validateWorkspaceSubpath(body.workspaceSubpath),
       branch: body.branch ?? null,
       worktreeOnStatus: body.worktreeOnStatus ?? null,
+      clientKey: body.clientKey ?? null,
       archivedAt: null,
       createdAt: now,
       updatedAt: now,
     };
     let issue = await this.issues.insert(record);
-    await this.insertDependencies(request, issue);
+    const dependencyEntries = body.dependencies ?? [];
+    await insertIssueDependencies(this.issues, this.dependencies, orgId, issue, dependencyEntries);
     if (assignmentTarget !== undefined && assignmentTarget !== null) {
       const assigned = await this.assignments.assign({
         orgId,
@@ -224,6 +261,7 @@ export class CreateIssueUseCase {
   ): Promise<CreateIssueResponse> {
     return {
       issue: await this.publics.one(orgId, issue),
+      created: true,
       ...(fireSuppressed !== null ? { fireSuppressed } : {}),
     };
   }
@@ -290,6 +328,7 @@ export class CreateIssueUseCase {
         agents: this.agents,
         labels: this.labels,
         executions: this.executions,
+        journal: this.journal,
         fire: this.fire,
         events: this.events,
         sources: this.sources,
@@ -307,31 +346,5 @@ export class CreateIssueUseCase {
       },
       { orgId, issue, board, explicitAssignment, byActorId },
     );
-  }
-
-  private async insertDependencies(request: CreateIssueRequest, issue: IssueRecord): Promise<void> {
-    for (const dep of request.body.dependencies ?? []) {
-      if (dep.dependsOnIssueId === issue.id) {
-        throw new IssueValidationException('issue cannot depend on itself');
-      }
-      const target = await this.issues.findById(request.orgId, dep.dependsOnIssueId);
-      if (!target) {
-        throw new IssueNotFoundException(dep.dependsOnIssueId);
-      }
-      const type = dep.type ?? 'blocks';
-      if (
-        type === 'blocks' &&
-        createsBlocksCycle(await this.dependencies.listAll(request.orgId), issue.id, target.id)
-      ) {
-        throw new IssueDependencyCycleException();
-      }
-      await this.dependencies.insert({
-        orgId: request.orgId,
-        issueId: issue.id,
-        dependsOnIssueId: target.id,
-        type,
-        createdAt: new Date().toISOString(),
-      });
-    }
   }
 }

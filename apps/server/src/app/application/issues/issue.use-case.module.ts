@@ -25,6 +25,7 @@ import { GetIssueBoardUseCase } from './get-issue-board.use-case.ts';
 import { IssueAssignmentUseCaseModule } from './issue-assignment.use-case.module.ts';
 import { IssueExecutionSettledCoordinator } from './issue-execution-settled.coordinator.ts';
 import { IssueFireBinding } from './issue-fire.binding.ts';
+import { IssueRouteUseCase } from './issue-route.use-case.ts';
 import { IssueRunNoticeUseCase } from './issue-run-notice.use-case.ts';
 import { ListIssueAssignmentsUseCase } from './list-issue-assignments.use-case.ts';
 import { ListIssueBoardsUseCase } from './list-issue-boards.use-case.ts';
@@ -70,6 +71,7 @@ const useCases = [
   CreateIssueUseCase,
   ListIssuesUseCase,
   GetIssueUseCase,
+  IssueRouteUseCase,
   UpdateIssueUseCase,
   UpdateIssueStatusUseCase,
   SetIssueArchiveUseCase,

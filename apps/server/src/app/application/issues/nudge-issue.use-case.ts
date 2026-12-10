@@ -20,6 +20,8 @@ import {
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
@@ -35,7 +37,7 @@ import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-
 import { AssignmentService } from './assignment.service.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
-import { engineRefs, toEngineIssue } from './issue-rule-support.ts';
+import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
 import { mapNudgeSignal, type NudgeOutcome } from './nudge-issue.outcome.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
@@ -65,6 +67,7 @@ export class NudgeIssueUseCase {
     private readonly labels: IssueLabelRepositoryPort,
     private readonly profiles: ExecutionProfilePort,
     private readonly executions: IssueExecutionPort,
+    private readonly journal: IssueExecutionJournalPort,
     private readonly fire: IssueFirePort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
@@ -94,14 +97,15 @@ export class NudgeIssueUseCase {
         mapNudgeSignal({ kind: 'active', state: active.state, runId: active.runId }, null),
       );
     }
-    if (issue.blockedReason !== null) {
+    const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
+    if (this.blockedByGuard(issue)) {
       return await this.response(
         orgId,
         issue,
         mapNudgeSignal({ kind: 'guard-blocked', reason: this.guardBlockedMessage(issue) }, null),
       );
     }
-    const prepared = await this.assignTarget(orgId, board, issue, request);
+    const prepared = await this.assignTarget(orgId, board, issue, request, attempts);
     return await this.dispatch(request, board, prepared);
   }
 
@@ -110,8 +114,9 @@ export class NudgeIssueUseCase {
     board: IssueBoardRecord,
     issue: IssueRecord,
     request: NudgeIssueRequest,
+    attempts: IssueAttemptsSnapshot,
   ): Promise<NudgePreparation> {
-    const target = await this.resolveTarget(orgId, board, issue);
+    const target = await this.resolveTarget(orgId, board, issue, attempts);
     const byActorId = await this.actingActors.resolve({
       orgId,
       ...(request.principal === undefined ? {} : { principal: request.principal }),
@@ -145,12 +150,20 @@ export class NudgeIssueUseCase {
       agentProfileId: agent?.executionProfileId ?? null,
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
+    const cleared =
+      issue.blockedReason === null
+        ? issue
+        : await this.issues.update(orgId, issue.id, {
+            blockedReason: null,
+            retryAt: null,
+            updatedAt: new Date().toISOString(),
+          });
     try {
       const result = await dispatchIssueExecution({
         orgId,
-        issue,
+        issue: cleared,
         board,
-        statusKey: issue.statusKey,
+        statusKey: cleared.statusKey,
         agentId: target.agentId,
         reason: 'override',
         matchedLabelId: null,
@@ -158,6 +171,7 @@ export class NudgeIssueUseCase {
         ruleId: target.assigned?.ruleId ?? null,
         issueRuleProfileId,
         profileId: effective.profileId,
+        journal: this.journal,
         executions: this.executions,
         fire: this.fire,
         issues: this.issues,
@@ -244,17 +258,27 @@ export class NudgeIssueUseCase {
     return `issue is blocked by a rule guard: ${issue.blockedReason}; satisfy the guard or use issue_redispatch to force a run`;
   }
 
+  private blockedByGuard(issue: IssueRecord): boolean {
+    if (issue.blockedReason === null) {
+      return false;
+    }
+    const last = issue.fireTrail.at(-1);
+    const capped = last?.reasonCode === 'cap-reached' && last.error === issue.blockedReason;
+    return !capped;
+  }
+
   private async resolveTarget(
     orgId: string,
     board: IssueBoardRecord,
     issue: IssueRecord,
+    attempts: IssueAttemptsSnapshot,
   ): Promise<NudgeTarget> {
     if (issue.assigneeAgentId !== null) {
       return { agentId: issue.assigneeAgentId, assigned: null };
     }
     const assigned = pickAssignment({
       rules: board.rules,
-      issue: toEngineIssue(issue, false),
+      issue: toEngineIssue(issue, false, attempts),
       refs: await engineRefs({
         board,
         labels: this.labels,

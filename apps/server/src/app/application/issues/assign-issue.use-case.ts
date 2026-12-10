@@ -2,6 +2,8 @@ import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { AssignIssueBody, AssignIssueResponse } from '@harnesys/contracts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
+import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
@@ -22,6 +24,7 @@ export class AssignIssueUseCase {
     private readonly dispatch: IssueAssignmentDispatchService,
     private readonly publics: IssuePublicService,
     private readonly actingActors: CollaborationActorResolver,
+    private readonly issues: IssueRepositoryPort,
   ) {}
 
   async execute(request: AssignIssueRequest): Promise<AssignIssueResponse> {
@@ -47,9 +50,24 @@ export class AssignIssueUseCase {
     });
     const issue = await this.dispatch.dispatchIfStarted({
       orgId: request.orgId,
-      issue: result.issue,
+      issue: await this.clearStaleBlock(result.issue),
+      explicit: true,
       ...(request.actorAgentId === undefined ? {} : { actorAgentId: request.actorAgentId }),
     });
     return { issue: await this.publics.one(request.orgId, issue) };
+  }
+
+  private async clearStaleBlock(issue: IssueRecord): Promise<IssueRecord> {
+    if (
+      issue.assigneeAgentId === null ||
+      (issue.blockedReason === null && issue.retryAt === null)
+    ) {
+      return issue;
+    }
+    return await this.issues.update(issue.orgId, issue.id, {
+      blockedReason: null,
+      retryAt: null,
+      updatedAt: new Date().toISOString(),
+    });
   }
 }

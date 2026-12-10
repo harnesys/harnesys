@@ -36,6 +36,7 @@ import {
   StubMachineConfig,
   StubWake,
 } from './create-issue.use-case.work-fakes.ts';
+import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 
 const NOW = new Date(0).toISOString();
 const ORG_ID = 'org-1';
@@ -149,6 +150,7 @@ function buildUseCase(issues: MemoryIssues, dependencies: IssueDependencyReposit
     } as AgentRecord),
     new MemoryLabels(),
     new MemoryIssueExecutions(),
+    new MemoryIssueExecutionJournal([]),
     fire,
     new StubEvents(),
     new StubWake(),

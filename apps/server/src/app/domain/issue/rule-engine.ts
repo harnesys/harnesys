@@ -1,5 +1,6 @@
 import type {
   AssignAction,
+  RedispatchAction,
   RuleAction,
   RuleNotifyAction,
   RuleTrigger,
@@ -13,6 +14,7 @@ import {
   type EngineIssue,
   type EngineNotification,
   type EngineOutcome,
+  type EngineRedispatch,
   type EngineRefs,
   type EngineStop,
   type EngineWake,
@@ -39,6 +41,7 @@ interface EngineState {
   removeLabelIds: string[];
   notifications: EngineNotification[];
   wakes: EngineWake[];
+  redispatches: EngineRedispatch[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   visited: Set<string>;
@@ -52,10 +55,12 @@ export type {
   EngineIssue,
   EngineNotification,
   EngineOutcome,
+  EngineRedispatch,
   EngineRefs,
   EngineStop,
   EngineStopReason,
   EngineWake,
+  RuleAttemptsContext,
   RuleEvent,
   RunRulesInput,
   SkippedRule,
@@ -68,7 +73,7 @@ export function triggerMatches(trigger: RuleTrigger, event: RuleEvent): boolean 
     return event.type === 'issue_created';
   }
   if (trigger.type === 'run_settled') {
-    return event.type === 'run_settled';
+    return event.type === 'run_settled' && trigger.outcomes.includes(event.outcome);
   }
   return event.type === 'status_entered' && trigger.statusKey === event.statusKey;
 }
@@ -97,6 +102,7 @@ export function runRules(input: RunRulesInput): EngineOutcome {
     removeLabelIds: state.removeLabelIds,
     notifications: state.notifications,
     wakes: state.wakes,
+    redispatches: state.redispatches,
     matchedRuleIds: state.matchedRuleIds,
     skippedRules: state.skippedRules,
     stop: state.stop,
@@ -122,6 +128,7 @@ function createState(input: RunRulesInput, events: RuleEvent[]): EngineState {
     removeLabelIds: [],
     notifications: [],
     wakes: [],
+    redispatches: [],
     matchedRuleIds: [],
     skippedRules: [],
     visited,
@@ -140,7 +147,7 @@ function applyRule(context: EngineContext, rule: BoardRuleRecord, event: RuleEve
   if (!triggerMatches(rule.trigger, event)) {
     return;
   }
-  const conditions = evaluateConditions(rule.conditions, context.issue, context.refs);
+  const conditions = evaluateConditions(rule.conditions, context.issue, context.refs, rule.id);
   if (conditions === 'dead-ref') {
     markSkipped(context.state, rule.id, 'dead-ref');
     return;
@@ -185,6 +192,9 @@ function applyAction(context: EngineContext, rule: BoardRuleRecord, action: Rule
       return;
     case 'wake_agent':
       applyWake(context, rule, action);
+      return;
+    case 'redispatch':
+      applyRedispatch(context, rule, action);
       return;
     case 'stop':
       context.state.stopped = true;
@@ -282,6 +292,22 @@ function applyWake(context: EngineContext, rule: BoardRuleRecord, action: WakeAg
   }
   if (!state.wakes.some((wake) => wake.agentId === action.agentId)) {
     state.wakes.push({ agentId: action.agentId });
+  }
+}
+
+function applyRedispatch(
+  context: EngineContext,
+  rule: BoardRuleRecord,
+  action: RedispatchAction,
+): void {
+  const { state, refs } = context;
+  if (action.agentId !== undefined && !refs.agentExists(action.agentId)) {
+    markSkipped(state, rule.id, 'dead-ref');
+    return;
+  }
+  const agentId = action.agentId ?? null;
+  if (!state.redispatches.some((entry) => entry.ruleId === rule.id && entry.agentId === agentId)) {
+    state.redispatches.push({ ruleId: rule.id, agentId });
   }
 }
 

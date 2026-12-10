@@ -35,6 +35,7 @@ describe('runRules', () => {
     });
     expect(outcome.assigns).toHaveLength(0);
     expect(outcome.skippedRules).toEqual([{ ruleId: 'r1', reason: 'dead-ref' }]);
+    expect(outcome.skippedRules[0]?.reasonCode).toBeUndefined();
   });
 
   test('conditions gate the rule', () => {
@@ -277,6 +278,7 @@ describe('runRules', () => {
     });
     expect(outcome.assigns).toHaveLength(0);
     expect(outcome.skippedRules).toEqual([{ ruleId: 'r-off', reason: 'disabled' }]);
+    expect(outcome.skippedRules[0]?.reasonCode).toBeUndefined();
   });
 
   test('issue_created trigger fires on create event only', () => {

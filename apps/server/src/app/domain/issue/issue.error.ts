@@ -110,3 +110,12 @@ export class AssignmentTargetUnresolvedException extends DomainException {
     super('ASSIGNMENT_TARGET_UNRESOLVED', message, details, 422);
   }
 }
+
+export class IssueClientKeyDuplicateException extends ConflictException {
+  constructor(boardId: string, clientKey: string) {
+    super(
+      `An issue with clientKey "${clientKey}" already exists on board ${boardId}; reuse the existing issue instead of creating a duplicate`,
+      { boardId, clientKey },
+    );
+  }
+}

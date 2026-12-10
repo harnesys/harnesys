@@ -7,6 +7,7 @@ import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port
 import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { RunConflictException, RunNotFoundException } from '../../domain/thread/thread.error.ts';
@@ -31,6 +32,7 @@ export class RunCancellationService {
     private readonly issueEvents: IssueEventsPort,
     private readonly worktrees: RepositoryWorktreePort,
     logger: Logger,
+    private readonly executionJournal?: IssueExecutionJournalPort,
   ) {
     this.log = logger.child('run-cancellation');
   }
@@ -69,6 +71,7 @@ export class RunCancellationService {
       {
         orgId,
         issueExecutions: this.issueExecutions,
+        ...(this.executionJournal === undefined ? {} : { journal: this.executionJournal }),
         events: this.issueEvents,
         worktrees: this.worktrees,
       },

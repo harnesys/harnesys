@@ -1,3 +1,4 @@
+import type { SetBoardWatchdogUseCase } from '../escalation/board-watchdog-set.use-case.ts';
 import type { AddBoardStatusUseCase } from './add-board-status.use-case.ts';
 import type { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import type { DeleteIssueBoardUseCase } from './delete-issue-board.use-case.ts';
@@ -20,4 +21,5 @@ export interface BoardOperationsDeps {
   deleteBoard: Pick<DeleteIssueBoardUseCase, 'execute'>;
   saveBoardRule: Pick<SaveBoardRuleUseCase, 'execute'>;
   removeBoardRule: Pick<RemoveBoardRuleUseCase, 'execute'>;
+  setBoardWatchdog: Pick<SetBoardWatchdogUseCase, 'execute'>;
 }

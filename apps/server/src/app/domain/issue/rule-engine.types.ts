@@ -2,10 +2,12 @@ import type {
   ActorKind,
   AssigneeKind,
   AssignmentTarget,
+  IssueInactiveReason,
   IssuePriority,
   IssueType,
   RuleNotificationTarget,
   RuleSkipReason,
+  RunSettledOutcome,
 } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
 import type {
@@ -19,7 +21,13 @@ export const MAX_CASCADE_TRANSITIONS = 5;
 export type RuleEvent =
   | { type: 'issue_created' }
   | { type: 'status_entered'; statusKey: string }
-  | { type: 'run_settled' };
+  | { type: 'run_settled'; outcome: RunSettledOutcome };
+
+export interface RuleAttemptsContext {
+  status: number;
+  assignee: number;
+  byRule: Record<string, number>;
+}
 
 export interface EngineRefs {
   statusExists(statusKey: string): boolean;
@@ -44,6 +52,12 @@ export interface EngineIssue {
   priority: IssuePriority;
   type: IssueType;
   hasOpenBlockers: boolean;
+  attempts?: RuleAttemptsContext;
+}
+
+export interface EngineRedispatch {
+  ruleId: string;
+  agentId: string | null;
 }
 
 export interface EngineAssign {
@@ -72,6 +86,7 @@ export type SkipReason = RuleSkipReason;
 export interface SkippedRule {
   ruleId: string;
   reason: SkipReason;
+  reasonCode?: IssueInactiveReason;
 }
 
 export type EngineStopReason = 'cascade-cap' | 'status-repeat';
@@ -89,6 +104,7 @@ export interface EngineOutcome {
   removeLabelIds: string[];
   notifications: EngineNotification[];
   wakes: EngineWake[];
+  redispatches: EngineRedispatch[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   stop: EngineStop | null;

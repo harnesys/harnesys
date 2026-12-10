@@ -7,6 +7,7 @@ import {
 import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
@@ -28,6 +29,7 @@ export class ReapExpiredRunClaimsUseCase {
     private readonly worktrees: RepositoryWorktreePort,
     private readonly issueExecutions: IssueExecutionPort,
     private readonly issueEvents: IssueEventsPort,
+    private readonly executionJournal?: IssueExecutionJournalPort,
   ) {}
 
   async execute(input: ReapExpiredRunClaimsInput): Promise<ReapExpiredRunClaimsResult> {
@@ -71,6 +73,7 @@ export class ReapExpiredRunClaimsUseCase {
       {
         orgId,
         issueExecutions: this.issueExecutions,
+        ...(this.executionJournal === undefined ? {} : { journal: this.executionJournal }),
         events: this.issueEvents,
         worktrees: this.worktrees,
       },

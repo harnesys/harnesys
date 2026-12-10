@@ -40,6 +40,7 @@ export interface SaveBoardRuleRequest {
 interface RuleValidationContext {
   orgId: string;
   statusKeys: Set<string>;
+  trigger: RuleTrigger;
 }
 
 @Injectable()
@@ -66,7 +67,11 @@ export class SaveBoardRuleUseCase {
     const board = await loadEditableBoard(this.boards, orgId, request.boardId);
     const createdByActorId = await this.actingActorId(orgId, request);
     await this.validateReferences(
-      { orgId, statusKeys: new Set(board.statuses.map((s) => s.key)) },
+      {
+        orgId,
+        statusKeys: new Set(board.statuses.map((s) => s.key)),
+        trigger: input.trigger,
+      },
       input,
     );
     const write: BoardRuleWrite = {
@@ -104,7 +109,6 @@ export class SaveBoardRuleUseCase {
     input: BoardRuleInput,
   ): Promise<void> {
     this.validateTrigger(context.statusKeys, input.trigger);
-    this.validateRunSettledActions(input.trigger, input.actions);
     await this.validateConditions(context.orgId, input.conditions);
     await this.validateActions(context, input.actions);
   }
@@ -112,15 +116,6 @@ export class SaveBoardRuleUseCase {
   private validateTrigger(statusKeys: Set<string>, trigger: RuleTrigger): void {
     if (trigger.type === 'status_entered' && !statusKeys.has(trigger.statusKey)) {
       throw new RuleValidationException(`unknown rule status: ${trigger.statusKey}`);
-    }
-  }
-
-  private validateRunSettledActions(trigger: RuleTrigger, actions: RuleAction[]): void {
-    if (trigger.type !== 'run_settled') {
-      return;
-    }
-    if (actions.some((action) => action.type === 'assign')) {
-      throw new RuleValidationException('run_settled rules cannot assign a teammate');
     }
   }
 
@@ -159,6 +154,10 @@ export class SaveBoardRuleUseCase {
       }
       return;
     }
+    if (action.type === 'redispatch') {
+      await this.validateRedispatchAction(context, action);
+      return;
+    }
     if (action.type === 'set_status' && !context.statusKeys.has(action.statusKey)) {
       throw new RuleValidationException(`unknown rule status: ${action.statusKey}`);
     }
@@ -167,6 +166,23 @@ export class SaveBoardRuleUseCase {
       !(await this.labels.findById(context.orgId, action.labelId))
     ) {
       throw new RuleValidationException(`unknown rule label: ${action.labelId}`);
+    }
+  }
+
+  private async validateRedispatchAction(
+    context: RuleValidationContext,
+    action: Extract<RuleAction, { type: 'redispatch' }>,
+  ): Promise<void> {
+    if (context.trigger.type !== 'run_settled') {
+      throw new RuleValidationException(
+        `redispatch actions only run on run_settled rules; trigger ${context.trigger.type} needs assign to start a run, or switch the trigger to run_settled`,
+      );
+    }
+    if (
+      action.agentId !== undefined &&
+      !(await this.agents.findById(context.orgId, action.agentId))
+    ) {
+      throw new RuleValidationException(`unknown rule agent: ${action.agentId}`);
     }
   }
 

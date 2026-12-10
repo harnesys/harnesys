@@ -1,3 +1,5 @@
+import type { IssueRunOutcomeKind } from './issue-events.port.ts';
+
 export type IssueExecutionState = 'reserved' | 'active' | 'handoff' | 'released';
 
 export const ISSUE_EXECUTION_ACTIVE_STATES: readonly IssueExecutionState[] = [
@@ -19,6 +21,9 @@ export interface IssueExecution {
   requestedStatus: string;
   ruleId: string | null;
   profileId: string | null;
+  outcome?: IssueRunOutcomeKind | null;
+  stopReason?: string | null;
+  settledAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

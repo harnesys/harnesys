@@ -1,207 +1,25 @@
 import { describe, expect, test } from 'bun:test';
-import { Logger } from '@harnesys/brix';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
-import { type IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
-import { stubAssignments, stubRuleDirectory } from './assignment.test-fakes.ts';
+import { MemoryIssues } from './create-issue.use-case.fakes.ts';
+import { StubIssueFire } from './create-issue.use-case.work-fakes.ts';
+import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 import {
-  MemoryAgents,
-  MemoryBoards,
-  MemoryDependencies,
-  MemoryIssues,
-  MemoryLabels,
-  MemorySources,
-  StubProfiles,
-} from './create-issue.use-case.fakes.ts';
-import {
-  createDriver,
-  createLayout,
-  createMaterializations,
-  createWorktrees,
-  MemoryIssueExecutions,
-  StubIssueFire,
-  StubMachineConfig,
-  StubWake,
-} from './create-issue.use-case.work-fakes.ts';
-import { fireIssueRules, type IssueRuleFireDeps } from './issue-rule-fire.ts';
-import { RuleNotifier } from './rule-notifier.ts';
-
-const ORG = 'org-1';
-const NOW = '2026-12-03T00:00:00.000Z';
-
-function board(): IssueBoardRecord {
-  return {
-    id: 'board-1',
-    orgId: ORG,
-    name: 'Board',
-    description: '',
-    color: '#000000',
-    icon: 'box',
-    status: 'active',
-    archivedAt: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    statuses: [
-      { key: 'doing', label: 'Doing', category: 'started', order: 0, isEntry: true },
-      { key: 'done', label: 'Done', category: 'finished', order: 1, isEntry: false },
-    ],
-    rules: [
-      {
-        id: 'rule-1',
-        trigger: { type: 'status_entered', statusKey: 'doing' },
-        conditions: [],
-        guards: [],
-        actions: [
-          {
-            type: 'notify',
-            targets: [{ targetKind: 'org-role', role: 'owner' }],
-            text: 'moved to done',
-          },
-          { type: 'set_status', statusKey: 'done' },
-        ],
-        position: 0,
-        enabled: true,
-        createdByUserId: null,
-        createdByActorId: null,
-        createdAt: NOW,
-      },
-    ],
-  };
-}
-
-function issue(): IssueRecord {
-  return {
-    id: 'issue-1',
-    orgId: ORG,
-    boardId: 'board-1',
-    title: 'Fix',
-    description: '',
-    statusKey: 'doing',
-    priority: 2,
-    type: 'task',
-    assigneeAgentId: null,
-    assigneeActorId: null,
-    assignee: null,
-    assignedByActorId: null,
-    assignedBy: null,
-    assignedAt: null,
-    createdByActorId: null,
-    createdBy: null,
-    labels: [],
-    parentIssueId: null,
-    dueDate: null,
-    closedAt: null,
-    fireTrail: [],
-    blockedReason: null,
-    retryAt: null,
-    sourceId: null,
-    workspaceSubpath: null,
-    branch: null,
-    worktreeOnStatus: null,
-    archivedAt: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
-}
+  board,
+  deps,
+  executionRow,
+  issue,
+  NOW,
+  ORG,
+  RecordingEvents,
+  ruleRecord,
+  SpyRuleNotifier,
+} from './issue-rule-fire.fixtures.ts';
+import { fireIssueRules } from './issue-rule-fire.ts';
 
 class FailingIssues extends MemoryIssues {
   override async update(): Promise<IssueRecord> {
     throw new Error('persist failed');
   }
-}
-
-class RecordingEvents extends IssueEventsPort {
-  readonly events: IssueDomainEvent[] = [];
-
-  subscribe(): () => void {
-    return () => {};
-  }
-
-  emit(_orgId: string, event: IssueDomainEvent): void {
-    this.events.push(event);
-  }
-}
-
-class SpyRuleNotifier extends RuleNotifier {
-  calls = 0;
-  persistedStatus: string | null = null;
-
-  constructor(private readonly issues: MemoryIssues) {
-    super(null as never, new SilentLogger());
-  }
-
-  override async deliver(_orgId: string, issue: IssueRecord): Promise<void> {
-    this.calls += 1;
-    this.persistedStatus = this.issues.rows.get(issue.id)?.statusKey ?? null;
-  }
-}
-
-class SilentLogger extends Logger {
-  child(): Logger {
-    return this;
-  }
-
-  info(): void {}
-
-  debug(): void {}
-
-  warn(): void {}
-
-  error(): void {}
-}
-
-function deps(
-  issues: MemoryIssues,
-  events: RecordingEvents,
-  notifier: SpyRuleNotifier,
-): IssueRuleFireDeps {
-  return {
-    issues,
-    boards: new MemoryBoards(board()),
-    dependencies: new MemoryDependencies(),
-    agents: new MemoryAgents({
-      id: 'agent-1',
-      orgId: ORG,
-      name: 'Coder',
-      role: 'coder',
-      instructions: '',
-      budgetUsdDaily: null,
-      level: 'top',
-      parentId: null,
-      departmentId: null,
-      ownerActorId: null,
-      executionProfileId: null,
-      status: 'active',
-      sharedSourceIds: [],
-      sourceLevels: {},
-      secretNames: [],
-      skills: [],
-      mcpServers: [],
-      enabledPlugins: {},
-      defaultModeId: null,
-      defaultRunDirectory: null,
-      config: {},
-      hooks: [],
-      createdAt: NOW,
-      updatedAt: NOW,
-    }),
-    labels: new MemoryLabels(),
-    executions: new MemoryIssueExecutions(),
-    fire: new StubIssueFire(),
-    events,
-    sources: new MemorySources(null),
-    profiles: new StubProfiles(),
-    worktrees: createWorktrees(),
-    machineConfig: new StubMachineConfig(),
-    layout: createLayout(),
-    driver: createDriver(),
-    materializations: createMaterializations(),
-    wake: new StubWake(),
-    assignments: stubAssignments(issues),
-    ruleDirectory: stubRuleDirectory(),
-    ruleNotifier: notifier,
-    log: new SilentLogger(),
-  };
 }
 
 describe('fireIssueRules notifications', () => {
@@ -239,5 +57,70 @@ describe('fireIssueRules notifications', () => {
     expect(notifier.calls).toBe(1);
     expect(notifier.persistedStatus).toBe('done');
     expect(events.events.some((event) => event.type === 'rule-notification')).toBe(true);
+  });
+});
+
+describe('fireIssueRules attempts and run cap', () => {
+  test('an attempts rule reads the journal snapshot in the create path', async () => {
+    const rules = [
+      ruleRecord(
+        'rule-attempts',
+        [{ type: 'set_status', statusKey: 'done' }],
+        [{ type: 'attempts', scope: 'status', op: 'gte', value: 1 }],
+      ),
+    ];
+    const run = async (journal?: MemoryIssueExecutionJournal) => {
+      const issues = new MemoryIssues();
+      await issues.insert(issue());
+      const result = await fireIssueRules(
+        deps(issues, new RecordingEvents(), new SpyRuleNotifier(issues), { journal, rules }),
+        {
+          orgId: ORG,
+          issue: issue(),
+          board: { ...board(), rules },
+          explicitAssignment: null,
+          byActorId: null,
+        },
+      );
+      return result.issue.statusKey;
+    };
+    expect(await run()).toBe('doing');
+    const withHistory = await run(
+      new MemoryIssueExecutionJournal([
+        executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
+      ]),
+    );
+    expect(withHistory).toBe('done');
+  });
+
+  test('a rule assign is automatic: the run cap suppresses the dispatch', async () => {
+    const issues = new MemoryIssues();
+    await issues.insert(issue());
+    const events = new RecordingEvents();
+    const notifier = new SpyRuleNotifier(issues);
+    const fire = new StubIssueFire();
+    const rules = [
+      ruleRecord('rule-assign', [
+        { type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } },
+      ]),
+    ];
+    const journal = new MemoryIssueExecutionJournal([
+      executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
+      executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
+    ]);
+    const result = await fireIssueRules(
+      deps(issues, events, notifier, { journal, rules, maxRunsPerStatus: 2, fire }),
+      {
+        orgId: ORG,
+        issue: issue(),
+        board: { ...board(), maxRunsPerStatus: 2, rules },
+        explicitAssignment: null,
+        byActorId: null,
+      },
+    );
+    expect(fire.requests).toHaveLength(0);
+    expect(result.issue.statusKey).toBe('doing');
+    expect(issues.rows.get('issue-1')?.blockedReason).toBe('run cap reached: 2 runs in doing');
+    expect(issues.rows.get('issue-1')?.fireTrail.at(-1)?.outcome).toBe('suppressed');
   });
 });
