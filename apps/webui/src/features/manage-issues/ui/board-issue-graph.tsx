@@ -4,7 +4,6 @@ import type { BoardStatus } from '@harnesys/studio-shared';
 import {
   applyNodeChanges,
   Background,
-  Controls,
   type Edge,
   MarkerType,
   type NodeChange,
@@ -182,7 +181,6 @@ export function BoardIssueGraph({
           proOptions={{ hideAttribution: true }}
         >
           <Background gap={16} size={1} />
-          <Controls showInteractive={false} />
         </ReactFlow>
       </div>
       <footer
