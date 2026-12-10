@@ -18,6 +18,8 @@ export * from './hosts-http.ts';
 export * from './identity-links.ts';
 export * from './inbox.ts';
 export * from './issue-dispatch.ts';
+export * from './issue-export.ts';
+export * from './issue-route.ts';
 export * from './memory-policy.ts';
 export * from './notifications.ts';
 export * from './permission-rules.ts';

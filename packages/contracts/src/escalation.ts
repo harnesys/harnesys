@@ -7,6 +7,7 @@ export const EscalationEventKindSchema = z.enum([
   'issue.stalled',
   'issue.overdue',
   'approval.pending',
+  'issue.status_aged',
 ]);
 export type EscalationEventKind = z.infer<typeof EscalationEventKindSchema>;
 
@@ -45,6 +46,14 @@ export type EscalationTarget = z.infer<typeof EscalationTargetSchema>;
 export const EscalationActionKindSchema = z.enum(['notify', 'assign', 'set_status']);
 export type EscalationActionKind = z.infer<typeof EscalationActionKindSchema>;
 
+export const EscalationPolicyStatusesSchema = z
+  .array(z.string().trim().min(1))
+  .min(1)
+  .refine((items) => new Set(items).size === items.length, {
+    message: 'statuses must not contain duplicates',
+  });
+export type EscalationPolicyStatuses = z.infer<typeof EscalationPolicyStatusesSchema>;
+
 export const EscalationActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('notify') }).strict(),
   z.object({ kind: z.literal('assign') }).strict(),
@@ -70,8 +79,10 @@ export const EscalationPolicyPublicSchema = z.object({
   id: z.string().uuid(),
   orgId: OrgIdSchema,
   departmentId: z.string().uuid().nullable(),
+  boardId: z.string().uuid().nullable().optional(),
   name: z.string().min(1),
   event: EscalationEventKindSchema,
+  statuses: EscalationPolicyStatusesSchema.nullable().optional(),
   enabled: z.boolean(),
   effectiveFrom: z.string().min(1),
   createdAt: z.string().min(1),
@@ -85,13 +96,17 @@ export const EscalationPolicySummarySchema = EscalationPolicyPublicSchema.pick({
   name: true,
   event: true,
   departmentId: true,
+  boardId: true,
+  statuses: true,
 });
 export type EscalationPolicySummary = z.infer<typeof EscalationPolicySummarySchema>;
 
 export const CreateEscalationPolicyBodySchema = z.object({
   name: z.string().trim().min(1),
   departmentId: z.string().uuid().nullable().optional(),
+  boardId: z.string().uuid().nullable().optional(),
   event: EscalationEventKindSchema,
+  statuses: EscalationPolicyStatusesSchema.optional(),
   enabled: z.boolean().optional().default(true),
   steps: z.array(EscalationStepInputSchema).min(1).max(10),
 });
@@ -99,6 +114,7 @@ export type CreateEscalationPolicyBody = z.infer<typeof CreateEscalationPolicyBo
 
 export const UpdateEscalationPolicyBodySchema = z.object({
   name: z.string().trim().min(1).optional(),
+  statuses: EscalationPolicyStatusesSchema.optional(),
   enabled: z.boolean().optional(),
   steps: z.array(EscalationStepInputSchema).min(1).max(10).optional(),
 });
@@ -200,6 +216,7 @@ export const EscalationIssuePreviewSchema = z.object({
   event: EscalationEventKindSchema.nullable(),
   policy: EscalationPolicySummarySchema.nullable(),
   anchorAt: z.string().nullable(),
+  inStatusSince: z.string().nullable().optional(),
   step: EscalationStepPublicSchema.nullable(),
   targets: z.array(ActorRefSchema),
   reason: z.string().nullable(),
@@ -214,3 +231,26 @@ export const EscalateIssueResponseSchema = z.object({
   skipped: z.array(EscalationEventPublicSchema),
 });
 export type EscalateIssueResponse = z.infer<typeof EscalateIssueResponseSchema>;
+
+export const IssueEscalationWatchSchema = z.object({
+  policyId: z.string().uuid(),
+  policyName: z.string().min(1),
+  scope: z.enum(['board', 'unit', 'org']),
+  departmentId: z.string().uuid().nullable(),
+  boardId: z.string().uuid().nullable(),
+  statuses: EscalationPolicyStatusesSchema,
+  inStatusSince: z.string().min(1),
+  nextStepPosition: z.number().int().nonnegative().nullable(),
+  nextAfterMinutes: z.number().int().nullable(),
+  nextStepAt: z.string().min(1).nullable(),
+  nextActionKind: EscalationActionKindSchema.nullable(),
+});
+export type IssueEscalationWatch = z.infer<typeof IssueEscalationWatchSchema>;
+
+export const BoardWatchdogSetBodySchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  statuses: EscalationPolicyStatusesSchema,
+  enabled: z.boolean().optional().default(true),
+  steps: z.array(EscalationStepInputSchema).min(1).max(10),
+});
+export type BoardWatchdogSetBody = z.infer<typeof BoardWatchdogSetBodySchema>;

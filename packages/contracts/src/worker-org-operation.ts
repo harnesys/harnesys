@@ -6,7 +6,7 @@ import {
   IssuePreviewBodySchema,
   ReorderBoardStatusesBodySchema,
 } from './boards.ts';
-import { EscalateIssueBodySchema } from './escalation.ts';
+import { BoardWatchdogSetBodySchema, EscalateIssueBodySchema } from './escalation.ts';
 import { AssignIssueBodySchema } from './issue-assignment.ts';
 import {
   AddIssueCommentBodySchema,
@@ -31,11 +31,24 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     assigneeAgentId: z.string().uuid().optional(),
     includeArchived: z.boolean().optional(),
   }),
-  z.object({ kind: z.literal('issue.get'), issueId: z.string().uuid() }),
+  z.object({
+    kind: z.literal('issue.get'),
+    issueId: z.string().uuid(),
+    statusKey: z.string().min(1).optional(),
+  }),
   z.object({
     kind: z.literal('issue.previewMove'),
     issueId: z.string().uuid(),
     body: IssuePreviewBodySchema,
+  }),
+  z.object({
+    kind: z.literal('issue.previewBoardRule'),
+    issueId: z.string().uuid(),
+    boardId: z.string().uuid().optional(),
+    body: z.object({
+      rule: BoardRuleInputSchema,
+      ruleId: z.string().uuid().optional(),
+    }),
   }),
   z.object({ kind: z.literal('issue.create'), body: CreateIssueBodySchema }),
   z.object({
@@ -135,6 +148,12 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('issue.deleteBoardRule'),
     boardId: z.string().uuid(),
     ruleId: z.string().uuid(),
+  }),
+  z.object({
+    kind: z.literal('issue.setBoardWatchdog'),
+    boardId: z.string().uuid(),
+    policyId: z.string().uuid().optional(),
+    body: BoardWatchdogSetBodySchema,
   }),
 ]);
 export type WorkerOrgOperation = z.infer<typeof WorkerOrgOperationSchema>;

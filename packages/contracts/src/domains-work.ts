@@ -107,6 +107,7 @@ export {
   IssuePlacementCandidateSchema,
   IssuePlacementDiagnosisSchema,
 } from './issue-board-ux.ts';
+export * from './issue-reliability.ts';
 export type {
   AddIssueCommentBody,
   AddIssueDependencyBody,

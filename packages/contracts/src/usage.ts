@@ -4,7 +4,16 @@ const IsoDateSchema = z
   .string()
   .refine((value) => !Number.isNaN(Date.parse(value)), 'expected an ISO date');
 
-export const UsageGroupBySchema = z.enum(['day', 'hour', 'minute', 'agent', 'model', 'thread']);
+export const UsageGroupBySchema = z.enum([
+  'day',
+  'hour',
+  'minute',
+  'agent',
+  'model',
+  'thread',
+  'issue',
+  'run',
+]);
 export type UsageGroupBy = z.infer<typeof UsageGroupBySchema>;
 
 export const UsageQuerySchema = z.object({
@@ -52,6 +61,10 @@ export const UsageGroupRowSchema = z.object({
   zeroPriced: z.number(),
   calls: z.number(),
   runs: z.number(),
+  statusKey: z.string().nullable().optional(),
+  nodeId: z.string().nullable().optional(),
+  outcome: z.string().nullable().optional(),
+  stopReason: z.string().nullable().optional(),
 });
 export type UsageGroupRow = z.infer<typeof UsageGroupRowSchema>;
 

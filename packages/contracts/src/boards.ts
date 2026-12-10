@@ -7,7 +7,7 @@ import {
 } from './actor.ts';
 import { RuleGuardSchema } from './board-guards.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
-import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
+import { IssueInactiveReasonSchema, IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
 
 export const StatusCategorySchema = z.enum(['backlog', 'started', 'finished', 'cancelled']);
 export type StatusCategory = z.infer<typeof StatusCategorySchema>;
@@ -21,6 +21,7 @@ export const BoardStatusSchema = z.object({
   order: z.number().int().nonnegative(),
   color: z.string().optional(),
   isEntry: z.boolean(),
+  maxRunsPerStatus: z.number().int().positive().nullable().optional(),
 });
 export type BoardStatus = z.infer<typeof BoardStatusSchema>;
 
@@ -31,6 +32,7 @@ export const BoardStatusInputSchema = z.object({
   order: z.number().int().nonnegative().optional(),
   color: z.string().optional(),
   isEntry: z.boolean().optional(),
+  maxRunsPerStatus: z.number().int().positive().nullable().optional(),
 });
 export type BoardStatusInput = z.infer<typeof BoardStatusInputSchema>;
 
@@ -44,6 +46,7 @@ export const RULE_CONDITION_TYPES = [
   'has_type',
   'has_open_blockers',
   'assignee_kind',
+  'attempts',
 ] as const;
 export type RuleConditionType = (typeof RULE_CONDITION_TYPES)[number];
 
@@ -56,6 +59,7 @@ export const RULE_ACTION_TYPES = [
   'unassign',
   'stop',
   'wake_agent',
+  'redispatch',
 ] as const;
 export type RuleActionType = (typeof RULE_ACTION_TYPES)[number];
 
@@ -68,7 +72,24 @@ export type StatusEnteredTrigger = z.infer<typeof StatusEnteredTriggerSchema>;
 export const IssueCreatedTriggerSchema = z.object({ type: z.literal(RULE_TRIGGER_TYPES[1]) });
 export type IssueCreatedTrigger = z.infer<typeof IssueCreatedTriggerSchema>;
 
-export const RunSettledTriggerSchema = z.object({ type: z.literal(RULE_TRIGGER_TYPES[2]) });
+export const RUN_SETTLED_OUTCOMES = [
+  'completed',
+  'failed',
+  'budget-exhausted',
+  'cancelled',
+] as const;
+export type RunSettledOutcome = (typeof RUN_SETTLED_OUTCOMES)[number];
+export const RunSettledOutcomeSchema = z.enum(RUN_SETTLED_OUTCOMES);
+
+export const RUN_SETTLED_OUTCOME_ERROR =
+  'run_settled rules must list the settled outcomes they react to: completed, failed, budget-exhausted, cancelled (include cancelled explicitly to react to cancelled runs)';
+
+export const RunSettledTriggerSchema = z.object({
+  type: z.literal(RULE_TRIGGER_TYPES[2]),
+  outcomes: z
+    .array(RunSettledOutcomeSchema, { error: RUN_SETTLED_OUTCOME_ERROR })
+    .min(1, { message: RUN_SETTLED_OUTCOME_ERROR }),
+});
 export type RunSettledTrigger = z.infer<typeof RunSettledTriggerSchema>;
 
 export const RuleTriggerSchema = z.discriminatedUnion('type', [
@@ -114,6 +135,20 @@ export const HasAssigneeKindConditionSchema = z.object({
 });
 export type HasAssigneeKindCondition = z.infer<typeof HasAssigneeKindConditionSchema>;
 
+export const RuleAttemptsScopeSchema = z.enum(['status', 'assignee', 'rule']);
+export type RuleAttemptsScope = z.infer<typeof RuleAttemptsScopeSchema>;
+
+export const RuleAttemptsOpSchema = z.enum(['gte', 'eq', 'lt']);
+export type RuleAttemptsOp = z.infer<typeof RuleAttemptsOpSchema>;
+
+export const AttemptsConditionSchema = z.object({
+  type: z.literal(RULE_CONDITION_TYPES[6]),
+  scope: RuleAttemptsScopeSchema,
+  op: RuleAttemptsOpSchema,
+  value: z.number().int().nonnegative(),
+});
+export type AttemptsCondition = z.infer<typeof AttemptsConditionSchema>;
+
 export const RuleConditionSchema = z.discriminatedUnion('type', [
   HasLabelConditionSchema,
   HasNotLabelConditionSchema,
@@ -121,6 +156,7 @@ export const RuleConditionSchema = z.discriminatedUnion('type', [
   HasTypeConditionSchema,
   HasOpenBlockersConditionSchema,
   HasAssigneeKindConditionSchema,
+  AttemptsConditionSchema,
 ]);
 export type RuleCondition = z.infer<typeof RuleConditionSchema>;
 
@@ -189,6 +225,12 @@ export const WakeAgentActionSchema = z.object({
 });
 export type WakeAgentAction = z.infer<typeof WakeAgentActionSchema>;
 
+export const RedispatchActionSchema = z.object({
+  type: z.literal(RULE_ACTION_TYPES[8]),
+  agentId: z.string().uuid().optional(),
+});
+export type RedispatchAction = z.infer<typeof RedispatchActionSchema>;
+
 export const RuleActionSchema = z.discriminatedUnion('type', [
   AssignActionSchema,
   SetStatusActionSchema,
@@ -198,6 +240,7 @@ export const RuleActionSchema = z.discriminatedUnion('type', [
   UnassignActionSchema,
   StopActionSchema,
   WakeAgentActionSchema,
+  RedispatchActionSchema,
 ]);
 export type RuleAction = z.infer<typeof RuleActionSchema>;
 
@@ -229,6 +272,7 @@ export type RuleSkipReason = z.infer<typeof RuleSkipReasonSchema>;
 export const RuleSkippedSchema = z.object({
   ruleId: z.string().uuid(),
   reason: RuleSkipReasonSchema,
+  reasonCode: IssueInactiveReasonSchema.optional(),
 });
 export type RuleSkipped = z.infer<typeof RuleSkippedSchema>;
 

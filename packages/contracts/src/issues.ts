@@ -9,10 +9,24 @@ import {
 import { HexColorSchema } from './entity-colors.ts';
 import { IssueDispatchStateSchema } from './issue-assignment.ts';
 import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
+import {
+  IssueBoardMaxRunsPerStatusSchema,
+  IssueFireSuppressionSchema,
+  IssueFireTrailEntrySchema,
+  IssueLastRunSchema,
+  IssueNextSchema,
+  IssueReasonSchema,
+  IssueWorktreeRefSchema,
+} from './issue-reliability.ts';
 
 export { ExecutionProfileIdSchema } from './execution-profile.ts';
 export type { IssuePriority, IssueType } from './issue-fields.ts';
 export { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
+
+export const IssueAttachmentKindSchema = z.enum(['file', 'source']);
+export type IssueAttachmentKind = z.infer<typeof IssueAttachmentKindSchema>;
+
+export * from './issue-reliability.ts';
 
 export const IssueBoardStatusSchema = z.enum(['active', 'archived']);
 export type IssueBoardStatus = z.infer<typeof IssueBoardStatusSchema>;
@@ -23,8 +37,10 @@ export type IssueDependencyType = z.infer<typeof IssueDependencyTypeSchema>;
 export const IssueCommentAuthorTypeSchema = z.enum(['human', 'agent']);
 export type IssueCommentAuthorType = z.infer<typeof IssueCommentAuthorTypeSchema>;
 
-export const IssueAttachmentKindSchema = z.enum(['file', 'source']);
-export type IssueAttachmentKind = z.infer<typeof IssueAttachmentKindSchema>;
+export const IssueBoardStatusPublicSchema = BoardStatusSchema.extend({
+  attempts: z.number().int().nonnegative().optional(),
+});
+export type IssueBoardStatusPublic = z.infer<typeof IssueBoardStatusPublicSchema>;
 
 export const IssueBoardPublicSchema = z.object({
   id: z.string().uuid(),
@@ -37,35 +53,11 @@ export const IssueBoardPublicSchema = z.object({
   archivedAt: z.string().nullable(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
-  statuses: z.array(BoardStatusSchema),
+  statuses: z.array(IssueBoardStatusPublicSchema),
   rules: z.array(BoardRuleSchema),
+  maxRunsPerStatus: IssueBoardMaxRunsPerStatusSchema,
 });
 export type IssueBoardPublic = z.infer<typeof IssueBoardPublicSchema>;
-
-export const IssueFireReasonSchema = z.enum(['rule', 'override']);
-export type IssueFireReason = z.infer<typeof IssueFireReasonSchema>;
-
-export const IssueFireOutcomeSchema = z.enum(['fired', 'thread-busy', 'failed', 'suppressed']);
-export type IssueFireOutcome = z.infer<typeof IssueFireOutcomeSchema>;
-
-export const IssueWorktreeRefSchema = z.object({
-  id: z.string().uuid(),
-  branch: z.string().min(1),
-  path: z.string().min(1),
-});
-export type IssueWorktreeRef = z.infer<typeof IssueWorktreeRefSchema>;
-
-export const IssueFireTrailEntrySchema = z.object({
-  agentId: z.string().uuid(),
-  statusKey: z.string().min(1),
-  ruleId: z.string().uuid().optional(),
-  reason: IssueFireReasonSchema,
-  outcome: IssueFireOutcomeSchema.optional(),
-  error: z.string().optional(),
-  retryAt: z.string().optional(),
-  at: z.string().min(1),
-});
-export type IssueFireTrailEntry = z.infer<typeof IssueFireTrailEntrySchema>;
 
 export const IssuePublicSchema = z.object({
   id: z.string().uuid(),
@@ -97,6 +89,14 @@ export const IssuePublicSchema = z.object({
   worktree: IssueWorktreeRefSchema.nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
+  statusEnteredAt: z.string().min(1).nullable().optional(),
+  clientKey: z.string().trim().min(1).max(128).nullable().optional(),
+  inStatusSince: z.string().min(1).nullable().optional(),
+  reason: IssueReasonSchema.nullable().optional(),
+  next: IssueNextSchema.optional(),
+  attemptsByStatus: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  attemptsByAssignee: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  lastRun: IssueLastRunSchema.nullable().optional(),
 });
 export type IssuePublic = z.infer<typeof IssuePublicSchema>;
 
@@ -110,18 +110,6 @@ export const IssueNudgeResponseSchema = z.object({
   message: z.string().min(1).nullable(),
 });
 export type IssueNudgeResponse = z.infer<typeof IssueNudgeResponseSchema>;
-
-export const IssueBlockerRefSchema = z.object({
-  id: z.string().uuid(),
-  title: z.string().min(1),
-});
-export type IssueBlockerRef = z.infer<typeof IssueBlockerRefSchema>;
-
-export const IssueFireSuppressionSchema = z.object({
-  blockers: z.array(IssueBlockerRefSchema).min(1),
-  message: z.string().min(1),
-});
-export type IssueFireSuppression = z.infer<typeof IssueFireSuppressionSchema>;
 
 export const IssueCommentPublicSchema = z.object({
   id: z.string().uuid(),
@@ -175,6 +163,7 @@ export const CreateIssueBoardBodySchema = z
     template: BoardTemplateKeySchema.optional(),
     statuses: z.array(BoardStatusSchema).min(2).optional(),
     departmentId: z.string().uuid().nullable().optional(),
+    maxRunsPerStatus: IssueBoardMaxRunsPerStatusSchema.optional(),
   })
   .refine((body) => (body.template === undefined) !== (body.statuses === undefined), {
     message: 'provide either template or statuses',
@@ -188,6 +177,7 @@ export const UpdateIssueBoardBodySchema = z.object({
   color: z.string().trim().optional(),
   icon: z.string().trim().optional(),
   departmentId: z.string().uuid().nullable().optional(),
+  maxRunsPerStatus: IssueBoardMaxRunsPerStatusSchema.optional(),
 });
 export type UpdateIssueBoardBody = z.infer<typeof UpdateIssueBoardBodySchema>;
 
@@ -215,6 +205,7 @@ export const CreateIssueBodySchema = z.object({
   workspaceSubpath: z.string().trim().min(1).optional(),
   branch: z.string().trim().min(1).optional(),
   worktreeOnStatus: z.string().trim().min(1).optional(),
+  clientKey: z.string().trim().min(1).max(128).optional(),
   deferRules: z.boolean().optional(),
 });
 export type CreateIssueBody = z.infer<typeof CreateIssueBodySchema>;
@@ -317,6 +308,7 @@ export type ListIssuesResponse = z.infer<typeof ListIssuesResponseSchema>;
 
 export const CreateIssueResponseSchema = z.object({
   issue: IssuePublicSchema,
+  created: z.boolean(),
   fireSuppressed: IssueFireSuppressionSchema.optional(),
 });
 export type CreateIssueResponse = z.infer<typeof CreateIssueResponseSchema>;
