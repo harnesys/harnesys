@@ -1,0 +1,44 @@
+import type { EscalateIssueUseCase } from '../../../application/escalation/escalate-issue.use-case.ts';
+import type { AddIssueCommentUseCase } from '../../../application/issues/add-issue-comment.use-case.ts';
+import type { AddIssueDependencyUseCase } from '../../../application/issues/add-issue-dependency.use-case.ts';
+import type { AddIssueSourceAttachmentUseCase } from '../../../application/issues/add-issue-source-attachment.use-case.ts';
+import type { AssignIssueUseCase } from '../../../application/issues/assign-issue.use-case.ts';
+import type { BoardOperationsDeps } from '../../../application/issues/board-operations.deps.ts';
+import type { CreateIssueUseCase } from '../../../application/issues/create-issue.use-case.ts';
+import type { CreateIssueLabelUseCase } from '../../../application/issues/create-issue-label.use-case.ts';
+import type { DeleteIssueLabelUseCase } from '../../../application/issues/delete-issue-label.use-case.ts';
+import type { GetIssueUseCase } from '../../../application/issues/get-issue.use-case.ts';
+import type { ListIssueBoardsUseCase } from '../../../application/issues/list-issue-boards.use-case.ts';
+import type { ListIssueLabelsUseCase } from '../../../application/issues/list-issue-labels.use-case.ts';
+import type { ListIssuesUseCase } from '../../../application/issues/list-issues.use-case.ts';
+import type { NudgeIssueUseCase } from '../../../application/issues/nudge-issue.use-case.ts';
+import type { PreviewBoardRulesUseCase } from '../../../application/issues/preview-board-rules.use-case.ts';
+import type { RedispatchIssueUseCase } from '../../../application/issues/redispatch-issue.use-case.ts';
+import type { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
+import type { SetIssueArchiveUseCase } from '../../../application/issues/set-issue-archive.use-case.ts';
+import type { UpdateIssueUseCase } from '../../../application/issues/update-issue.use-case.ts';
+import type { UpdateIssueStatusUseCase } from '../../../application/issues/update-issue-status.use-case.ts';
+import type { ListSourcesUseCase } from '../../../application/source/list-sources.use-case.ts';
+
+export interface OrgIssueDeps extends BoardOperationsDeps {
+  listBoards: Pick<ListIssueBoardsUseCase, 'execute'>;
+  listSources: Pick<ListSourcesUseCase, 'execute'>;
+  listIssues: Pick<ListIssuesUseCase, 'execute'>;
+  getIssue: Pick<GetIssueUseCase, 'execute'>;
+  createIssue: Pick<CreateIssueUseCase, 'execute'>;
+  updateIssue: Pick<UpdateIssueUseCase, 'execute'>;
+  setIssueArchive: Pick<SetIssueArchiveUseCase, 'execute'>;
+  updateStatus: Pick<UpdateIssueStatusUseCase, 'execute'>;
+  assignIssue: Pick<AssignIssueUseCase, 'execute'>;
+  escalateIssue: Pick<EscalateIssueUseCase, 'execute'>;
+  nudgeIssue: Pick<NudgeIssueUseCase, 'execute'>;
+  previewBoardRules: Pick<PreviewBoardRulesUseCase, 'execute'>;
+  redispatchIssue: Pick<RedispatchIssueUseCase, 'execute'>;
+  addComment: Pick<AddIssueCommentUseCase, 'execute'>;
+  addDependency: Pick<AddIssueDependencyUseCase, 'execute'>;
+  removeDependency: Pick<RemoveIssueDependencyUseCase, 'execute'>;
+  addSourceAttachment: Pick<AddIssueSourceAttachmentUseCase, 'execute'>;
+  listLabels: Pick<ListIssueLabelsUseCase, 'execute'>;
+  createLabel: Pick<CreateIssueLabelUseCase, 'execute'>;
+  deleteLabel: Pick<DeleteIssueLabelUseCase, 'execute'>;
+}

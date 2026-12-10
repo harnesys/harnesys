@@ -1,5 +1,7 @@
 import type {
   CapabilityScope,
+  IssueExportQuery,
+  IssueExportResponse,
   ManagerPulse,
   ManagerUsageQuery,
   ManagerUsageReport,
@@ -7,6 +9,7 @@ import type {
 } from 'harnesys';
 import { ManagerObservationPort } from 'harnesys';
 import { loadThreadRosters } from '../../../application/threads/thread-roster.helpers.ts';
+import type { ExportIssuesUseCase } from '../../../application/usage/export-issues.use-case.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ApprovalStorePort } from '../../../domain/approval/approval-store.port.ts';
@@ -33,6 +36,7 @@ export interface OrgManagerDeps {
   boards: IssueBoardRepositoryPort;
   tail: ManagerTailPort;
   orgSettings: OrgSettingsPort;
+  exportIssues: Pick<ExportIssuesUseCase, 'execute'>;
 }
 
 function closedStatusKeysByBoard(boards: IssueBoardRecord[]): Map<string, Set<string>> {
@@ -136,6 +140,15 @@ export class OrgManagerPort extends ManagerObservationPort {
             level: agentNames.get(row.key)?.level,
           }
         : {}),
+      ...(query.groupBy === 'issue' && row.label !== null ? { name: row.label } : {}),
+      ...(query.groupBy === 'run'
+        ? {
+            statusKey: row.statusKey ?? null,
+            nodeId: row.nodeId ?? null,
+            outcome: row.outcome ?? null,
+            stopReason: row.stopReason ?? null,
+          }
+        : {}),
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
       costUsd: row.costUsd,
@@ -148,5 +161,20 @@ export class OrgManagerPort extends ManagerObservationPort {
       totalCostUsd: report.totals.costUsd,
       totalRuns: report.totals.runs,
     };
+  }
+
+  async exportIssues(
+    scope: CapabilityScope,
+    query: IssueExportQuery,
+  ): Promise<IssueExportResponse> {
+    return await this.deps.exportIssues.execute({
+      orgId: scope.orgId,
+      boardId: query.boardId,
+      from: query.from,
+      to: query.to,
+      ...(query.statusKey === undefined ? {} : { statusKey: query.statusKey }),
+      ...(query.limit === undefined ? {} : { limit: query.limit }),
+      ...(query.offset === undefined ? {} : { offset: query.offset }),
+    });
   }
 }

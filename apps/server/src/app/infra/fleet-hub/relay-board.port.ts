@@ -1,15 +1,23 @@
-import type { WorkerOrgOperation } from '@harnesys/contracts';
+import type {
+  BoardRulePreview,
+  EscalationPolicySummary,
+  WorkerOrgOperation,
+} from '@harnesys/contracts';
 import type {
   BoardRuleInput,
   BoardStatusInput,
+  BoardWatchdogPort,
+  BoardWatchdogSetInput,
+  CapabilityScope,
   IssueBoardCreateInput,
   IssueBoardRecord,
   IssueBoardUpdateInput,
 } from 'harnesys';
+import { DEFAULT_MAX_RUNS_PER_STATUS } from '../../application/issues/dispatch-run-cap.ts';
 
 type PostOperation = (operation: WorkerOrgOperation) => Promise<unknown>;
 
-export class RelayBoardPort {
+export class RelayBoardPort implements BoardWatchdogPort {
   constructor(private readonly post: PostOperation) {}
 
   async createBoard(input: IssueBoardCreateInput): Promise<IssueBoardRecord> {
@@ -21,6 +29,9 @@ export class RelayBoardPort {
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.color !== undefined ? { color: input.color } : {}),
         ...(input.icon !== undefined ? { icon: input.icon } : {}),
+        ...(input.maxRunsPerStatus !== undefined
+          ? { maxRunsPerStatus: input.maxRunsPerStatus }
+          : {}),
       },
     })) as { board: IssueBoardRecord };
     return res.board;
@@ -36,6 +47,9 @@ export class RelayBoardPort {
         ...(patch.color !== undefined ? { color: patch.color } : {}),
         ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
         ...(patch.departmentId !== undefined ? { departmentId: patch.departmentId } : {}),
+        ...(patch.maxRunsPerStatus !== undefined
+          ? { maxRunsPerStatus: patch.maxRunsPerStatus ?? DEFAULT_MAX_RUNS_PER_STATUS }
+          : {}),
       },
     })) as { board: IssueBoardRecord };
     return res.board;
@@ -109,7 +123,44 @@ export class RelayBoardPort {
     return res.board;
   }
 
+  previewBoardRule(
+    boardId: string,
+    issueId: string,
+    input: BoardRuleInput,
+    ruleId?: string,
+  ): Promise<BoardRulePreview> {
+    return this.post({
+      kind: 'issue.previewBoardRule',
+      issueId,
+      boardId,
+      body: {
+        rule: input,
+        ...(ruleId !== undefined ? { ruleId } : {}),
+      },
+    }) as Promise<BoardRulePreview>;
+  }
+
   async deleteBoardRule(boardId: string, ruleId: string): Promise<void> {
     await this.post({ kind: 'issue.deleteBoardRule', boardId, ruleId });
+  }
+
+  async setBoardWatchdog(
+    _scope: CapabilityScope,
+    boardId: string,
+    input: BoardWatchdogSetInput,
+    policyId?: string,
+  ): Promise<EscalationPolicySummary> {
+    const res = (await this.post({
+      kind: 'issue.setBoardWatchdog',
+      boardId,
+      ...(policyId !== undefined ? { policyId } : {}),
+      body: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        statuses: input.statuses,
+        enabled: input.enabled ?? true,
+        steps: input.steps,
+      },
+    })) as EscalationPolicySummary;
+    return res;
   }
 }

@@ -2,6 +2,7 @@ import type { BoardStatus, IssueBoardStatus } from '@harnesys/contracts';
 import type { Kysely, Transaction } from 'kysely';
 import type {
   BoardRuleRecord,
+  BoardStatusRecord,
   IssueBoardInsert,
   IssueBoardRecord,
 } from '../../domain/issue/board.ts';
@@ -32,7 +33,7 @@ export async function loadStatuses(
   executor: OrgExecutor,
   orgId: string,
   boardId: string,
-): Promise<BoardStatus[]> {
+): Promise<BoardStatusRecord[]> {
   const rows = await executor
     .selectFrom('board_statuses')
     .selectAll()
@@ -92,7 +93,7 @@ export async function hydrateBoardRows(
   );
 }
 
-function statusesFor(rows: BoardStatusesTable[], boardId: string): BoardStatus[] {
+function statusesFor(rows: BoardStatusesTable[], boardId: string): BoardStatusRecord[] {
   return rows.filter((row) => row.board_id === boardId).map(toStatus);
 }
 
@@ -119,7 +120,7 @@ export async function persistEntrySwaps(
 
 export function toBoardRecord(
   row: IssueBoardsTable,
-  statuses: BoardStatus[],
+  statuses: BoardStatusRecord[],
   rules: BoardRuleRecord[],
 ): IssueBoardRecord {
   return {
@@ -136,6 +137,7 @@ export function toBoardRecord(
     updatedAt: row.updated_at,
     statuses,
     rules,
+    maxRunsPerStatus: row.max_runs_per_status ?? 10,
   };
 }
 
@@ -150,6 +152,7 @@ export function toBoardRow(rec: IssueBoardInsert): IssueBoardsTable {
     status: rec.status,
     archived_at: rec.archivedAt,
     department_id: rec.departmentId ?? null,
+    max_runs_per_status: rec.maxRunsPerStatus ?? 10,
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };

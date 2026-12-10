@@ -103,6 +103,66 @@ for (const [dialect, makeHarness, tracksOrgs] of suites) {
       expect(await h.issues.findById(owner, parent.id)).toBeDefined();
     });
 
+    test('board window query filters status, bounds createdAt inclusively and paginates with total', async () => {
+      const owner = org('window');
+      const { boardId } = await createBoard(h, owner, false);
+      const other = await createBoard(h, owner, false);
+      const insert = async (board: string, id: string, createdAt: string, statusKey: string) => {
+        await h.issues.insert({
+          id,
+          orgId: owner,
+          boardId: board,
+          title: id,
+          description: '',
+          statusKey,
+          priority: 3,
+          type: 'task',
+          createdByActorId: null,
+          labels: [],
+          parentIssueId: null,
+          dueDate: null,
+          closedAt: null,
+          fireTrail: [],
+          sourceId: null,
+          workspaceSubpath: null,
+          branch: null,
+          worktreeOnStatus: null,
+          archivedAt: null,
+          createdAt,
+          updatedAt: createdAt,
+        });
+      };
+      await insert(boardId, 'window-a', '2025-05-01T00:59:59.999Z', 'todo');
+      await insert(boardId, 'window-b', '2025-05-01T01:00:00.000Z', 'todo');
+      await insert(boardId, 'window-c', '2025-05-01T01:30:00.000Z', 'doing');
+      await insert(boardId, 'window-d', '2025-05-01T02:00:00.000Z', 'todo');
+      await insert(boardId, 'window-e', '2025-05-01T02:00:00.001Z', 'todo');
+      await insert(other.boardId, 'window-other', '2025-05-01T01:30:00.000Z', 'todo');
+
+      const window = { boardId, from: '2025-05-01T01:00:00.000Z', to: '2025-05-01T02:00:00.000Z' };
+
+      const bounded = await h.issues.listByBoardWindow(owner, { ...window, limit: 10, offset: 0 });
+      expect(bounded.items.map((row) => row.id)).toEqual(['window-b', 'window-c', 'window-d']);
+      expect(bounded.total).toBe(3);
+
+      const filtered = await h.issues.listByBoardWindow(owner, {
+        ...window,
+        statusKey: 'todo',
+        limit: 10,
+        offset: 0,
+      });
+      expect(filtered.items.map((row) => row.id)).toEqual(['window-b', 'window-d']);
+      expect(filtered.total).toBe(2);
+
+      const page = await h.issues.listByBoardWindow(owner, { ...window, limit: 1, offset: 1 });
+      expect(page.items.map((row) => row.id)).toEqual(['window-c']);
+      expect(page.total).toBe(3);
+
+      const beyond = await h.issues.listByBoardWindow(owner, { ...window, limit: 10, offset: 9 });
+      expect(beyond.items).toEqual([]);
+      expect(beyond.total).toBe(3);
+    });
+
     test('board CRUD, statuses, rules and removal guards', async () => {
       const owner = org('board');
       const { boardId, issueId } = await createBoard(h, owner, true);

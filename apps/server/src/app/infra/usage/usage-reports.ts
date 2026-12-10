@@ -11,6 +11,7 @@ import { byMemberOf } from '../../domain/usage/usage-port.ts';
 import type { OrgExecutor } from '../org-sqlite/org-executor.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { keyExpressionOf } from '../persistence/usage/usage-report.helpers.ts';
+import { selectUsageIssueGroupRows, selectUsageRunGroupRows } from './usage-groups.report.ts';
 import {
   selectMemberAggregate,
   selectUsageReportRows,
@@ -35,6 +36,16 @@ export async function buildUsageReport(deps: UsageReportDeps): Promise<UsageRepo
   const timezone = deps.request.timezone ?? 'UTC';
   const agents = deps.request.agents;
   const models = deps.request.models;
+  if (groupBy === 'issue' || groupBy === 'run') {
+    return await buildGroupedUsageReport(deps, {
+      groupBy,
+      from,
+      to,
+      timezone,
+      agents,
+      models,
+    });
+  }
   const keyExpr = keyExpressionOf(groupBy, deps.session, { from, to, timezone });
   const rows = await selectUsageReportRows({
     orgId: deps.orgId,
@@ -82,6 +93,56 @@ export async function buildUsageReport(deps: UsageReportDeps): Promise<UsageRepo
     byModel,
     pricing: totals.pricing,
     range: { from, to, timezone, groupBy },
+  };
+}
+
+async function buildGroupedUsageReport(
+  deps: UsageReportDeps,
+  range: {
+    groupBy: 'issue' | 'run';
+    from: string;
+    to: string;
+    timezone: string;
+    agents?: string[];
+    models?: string[];
+  },
+): Promise<UsageReport> {
+  const query = {
+    orgId: deps.orgId,
+    executor: deps.executor,
+    from: range.from,
+    to: range.to,
+    ...(range.agents === undefined ? {} : { agents: range.agents }),
+    ...(range.models === undefined ? {} : { models: range.models }),
+  };
+  const rows =
+    range.groupBy === 'issue'
+      ? await selectUsageIssueGroupRows(query)
+      : await selectUsageRunGroupRows(query);
+  const totals = await selectUsageTotals(query);
+  const memberRows = await selectMemberAggregate(query);
+  const byMember = byMemberOf(memberRows, await memberNames(deps));
+  const byModel = await selectUsageReportRows({
+    orgId: deps.orgId,
+    executor: deps.executor,
+    keyExpr: sql<string>`usage.model`,
+    from: range.from,
+    to: range.to,
+    ...(range.agents === undefined ? {} : { agents: range.agents }),
+    ...(range.models === undefined ? {} : { models: range.models }),
+  });
+  return {
+    rows,
+    totals: totals.totals,
+    byMember,
+    byModel,
+    pricing: totals.pricing,
+    range: {
+      from: range.from,
+      to: range.to,
+      timezone: range.timezone,
+      groupBy: range.groupBy,
+    },
   };
 }
 

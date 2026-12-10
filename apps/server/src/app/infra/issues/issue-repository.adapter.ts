@@ -1,12 +1,23 @@
 import { Injectable } from '@harnesys/brix';
 import type { ActorKind, ActorStatus } from '@harnesys/contracts';
 import type { Kysely, Transaction } from 'kysely';
-import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
-import type { IssueInsert, IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
+import {
+  IssueClientKeyDuplicateException,
+  IssueNotFoundException,
+} from '../../domain/issue/issue.error.ts';
+import type {
+  IssueBoardWindowPage,
+  IssueBoardWindowQuery,
+  IssueInsert,
+  IssuePatch,
+  IssueRecord,
+} from '../../domain/issue/issue.ts';
+import { statusEnteredAtForPatch } from '../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
@@ -41,6 +52,43 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     return await this.mapRows(orgId, rows, executor);
   }
 
+  async listByBoardWindow(
+    orgId: string,
+    input: IssueBoardWindowQuery,
+  ): Promise<IssueBoardWindowPage> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    let rowsQuery = executor
+      .selectFrom('issues')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('board_id', '=', input.boardId)
+      .where('created_at', '>=', input.from)
+      .where('created_at', '<=', input.to);
+    let countQuery = executor
+      .selectFrom('issues')
+      .select((eb) => eb.fn.countAll<number>().as('count'))
+      .where('org_id', '=', orgId)
+      .where('board_id', '=', input.boardId)
+      .where('created_at', '>=', input.from)
+      .where('created_at', '<=', input.to);
+    if (input.statusKey !== undefined) {
+      rowsQuery = rowsQuery.where('status_key', '=', input.statusKey);
+      countQuery = countQuery.where('status_key', '=', input.statusKey);
+    }
+    const rows = await rowsQuery
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .limit(input.limit)
+      .offset(input.offset)
+      .execute();
+    const count = await countQuery.executeTakeFirst();
+    return {
+      items: await this.mapRows(orgId, rows, executor),
+      total: Number(count?.count ?? 0),
+    };
+  }
+
   async findById(orgId: string, id: string): Promise<IssueRecord | undefined> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readExecutor(orgId, session);
@@ -72,17 +120,49 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     return await this.mapRows(orgId, rows, executor);
   }
 
+  async findByBoardAndClientKey(
+    orgId: string,
+    boardId: string,
+    clientKey: string,
+  ): Promise<IssueRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const row = await executor
+      .selectFrom('issues')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('board_id', '=', boardId)
+      .where('client_key', '=', clientKey)
+      .executeTakeFirst();
+    if (row === undefined) {
+      return undefined;
+    }
+    const [issue] = await this.mapRows(orgId, [row], executor);
+    if (issue === undefined) {
+      throw new Error('issue was not read back');
+    }
+    return issue;
+  }
+
   async insert(rec: IssueInsert): Promise<IssueRecord> {
     return await this.transactions.runInTransaction(
       rec.orgId,
       async () => {
         await this.provider.openOrg(rec.orgId);
         const executor = this.writeExecutor(rec.orgId);
-        const row = await executor
-          .insertInto('issues')
-          .values(toRow(rec))
-          .returningAll()
-          .executeTakeFirst();
+        let row: IssueRow | undefined;
+        try {
+          row = await executor
+            .insertInto('issues')
+            .values(toRow(rec))
+            .returningAll()
+            .executeTakeFirst();
+        } catch (error) {
+          if (rec.clientKey != null && isUniqueViolation(error)) {
+            throw new IssueClientKeyDuplicateException(rec.boardId, rec.clientKey);
+          }
+          throw error;
+        }
         if (row === undefined) {
           throw new Error(`issue ${rec.id} was not stored`);
         }
@@ -102,9 +182,23 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
       async () => {
         await this.provider.openOrg(orgId);
         const executor = this.writeExecutor(orgId);
+        const current = await executor
+          .selectFrom('issues')
+          .select('status_key')
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .executeTakeFirst();
+        const updates = issuePatchUpdates(patch);
+        const enteredAt =
+          current === undefined
+            ? undefined
+            : statusEnteredAtForPatch(patch, current.status_key, patch.updatedAt ?? now());
+        if (enteredAt !== undefined) {
+          updates.status_entered_at = enteredAt;
+        }
         const row = await executor
           .updateTable('issues')
-          .set(issuePatchUpdates(patch))
+          .set(updates)
           .where('org_id', '=', orgId)
           .where('id', '=', id)
           .returningAll()
@@ -207,4 +301,8 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     }
     return rows.map((row) => toIssue(row, actors));
   }
+}
+
+function now(): string {
+  return new Date().toISOString();
 }

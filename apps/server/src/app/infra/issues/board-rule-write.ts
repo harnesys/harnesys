@@ -111,6 +111,9 @@ export function boardPatchUpdates(patch: IssueBoardPatch): BoardUpdate {
   if (patch.departmentId !== undefined) {
     updates.department_id = patch.departmentId;
   }
+  if (patch.maxRunsPerStatus !== undefined) {
+    updates.max_runs_per_status = patch.maxRunsPerStatus ?? 10;
+  }
   if (patch.updatedAt !== undefined) {
     updates.updated_at = patch.updatedAt;
   }

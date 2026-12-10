@@ -1,13 +1,16 @@
 import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
-import type { ManagerThreadTailItem } from 'harnesys';
 import type { ApprovalListFilter, ApprovalRecord } from '../../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../../domain/approval/approval-store.port.ts';
 import type { IssueBoardRecord } from '../../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../../domain/issue/board-repository.port.ts';
-import type { IssueInsert, IssueRecord } from '../../../domain/issue/issue.ts';
+import {
+  type IssueBoardWindowQuery,
+  type IssueInsert,
+  type IssueRecord,
+  issueBoardWindowPage,
+} from '../../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../../domain/issue/issue-repository.port.ts';
-import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import type {
   NewUsageRecord,
@@ -15,6 +18,7 @@ import type {
   UsageReport,
   UsageRepriceRequest,
   UsageRepriceResult,
+  UsageRunCost,
   UsageRunsReport,
   UsageRunsTotals,
   UsageSummary,
@@ -22,6 +26,7 @@ import type {
 } from '../../../domain/usage/usage-port.ts';
 import { UsagePort } from '../../../domain/usage/usage-port.ts';
 import { OrgManagerPort } from './org-manager.port.ts';
+import { FakeTail } from './org-manager.tail.fake.ts';
 import {
   MemoryActorStore,
   MemoryAgents,
@@ -46,6 +51,9 @@ export class FakeUsage extends UsagePort {
   }
   async sumCostUsdByRunIds(_orgId: string, _runIds: string[]): Promise<number> {
     return 0;
+  }
+  async runCostsByRunIds(_orgId: string, _runIds: string[]): Promise<UsageRunCost[]> {
+    return [];
   }
   async sumAgentDayCostUsd(
     _orgId: string,
@@ -184,11 +192,21 @@ export class FakeIssues extends IssueRepositoryPort {
   async listByOrg(_orgId: string): Promise<IssueRecord[]> {
     return this.rows;
   }
+  async listByBoardWindow(orgId: string, input: IssueBoardWindowQuery) {
+    return issueBoardWindowPage(this.rows, orgId, input);
+  }
   async findById(): Promise<undefined> {
     return undefined;
   }
   async listChildren(): Promise<IssueRecord[]> {
     return [];
+  }
+  async findByBoardAndClientKey(
+    _orgId: string,
+    boardId: string,
+    clientKey: string,
+  ): Promise<IssueRecord | undefined> {
+    return this.rows.find((row) => row.boardId === boardId && row.clientKey === clientKey);
   }
   async insert(rec: IssueInsert): Promise<IssueRecord> {
     const row: IssueRecord = {
@@ -202,6 +220,8 @@ export class FakeIssues extends IssueRepositoryPort {
       createdBy: null,
       blockedReason: rec.blockedReason ?? null,
       retryAt: rec.retryAt ?? null,
+      statusEnteredAt: rec.createdAt,
+      clientKey: rec.clientKey ?? null,
     };
     this.rows.push(row);
     return row;
@@ -245,17 +265,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
   async reorderRules(): Promise<void> {}
 }
 
-export class FakeTail extends ManagerTailPort {
-  calls: Array<{ orgId: string; threadId: string; limit: number }> = [];
-
-  async tail(orgId: string, threadId: string, limit: number): Promise<ManagerThreadTailItem[]> {
-    this.calls.push({ orgId, threadId, limit });
-    return [
-      { seq: 2, runId: 'r1', kind: 'text-delta', at: '2026-10-18T12:00:02.000Z', preview: 'b' },
-      { seq: 1, runId: 'r1', kind: 'user', at: '2026-10-18T12:00:01.000Z', preview: 'a' },
-    ];
-  }
-}
+export { FakeTail };
 
 export class FakeOrgSettings extends OrgSettingsPort {
   timezone = 'UTC';
@@ -320,6 +330,9 @@ export function managerPort(parts?: {
     boards,
     tail,
     orgSettings,
+    exportIssues: {
+      execute: () => Promise.reject(new Error('exportIssues not stubbed in manager port fixture')),
+    },
   });
   return {
     port,

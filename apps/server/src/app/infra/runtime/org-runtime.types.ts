@@ -3,6 +3,7 @@ import type { RunAcceptedResponse, RunEnvironment } from '@harnesys/contracts';
 import type {
   Attachment,
   AutomationAdminPort,
+  BoardWatchdogPort,
   DirectoryPort,
   HostEngineEntry,
   InboxToolPort,
@@ -48,6 +49,7 @@ import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-
 import { SshMasterPort } from '../../domain/host/ssh-master.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -209,6 +211,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   issueExecutions?: IssueExecutionPort;
   signals?: SignalToolsDeps;
   issueEvents?: IssueEventsPort;
+  journal?: IssueExecutionJournalPort;
   issueThreadGate?: IssueThreadRunGatePort;
   manager?: OrgManagerDeps;
   skills?: OrgSkillsDeps;
@@ -216,6 +219,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   waitGate?: WaitTickerGatePort;
   modelQuotaFactory?: ModelQuotaFactoryPort;
   browserLogin?: BrowserLoginRuntimeDeps;
+  boardWatchdog?: BoardWatchdogPort;
 }
 
 export interface BrowserLoginRuntimeDeps {

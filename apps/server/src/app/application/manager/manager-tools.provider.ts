@@ -11,6 +11,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { UsagePort } from '../../domain/usage/usage-port.ts';
 import { setManagerToolsDeps } from '../../infra/runtime/packs/manager-tools.holder.ts';
 import type { OrgManagerDeps } from '../../infra/runtime/packs/org-manager.port.ts';
+import { ExportIssuesUseCase } from '../usage/export-issues.use-case.ts';
 
 @Injectable()
 export class ManagerToolsProvider {
@@ -25,6 +26,7 @@ export class ManagerToolsProvider {
     private readonly boards: IssueBoardRepositoryPort,
     private readonly tail: ManagerTailPort,
     private readonly orgSettings: OrgSettingsPort,
+    private readonly exportIssues: ExportIssuesUseCase,
   ) {
     const deps: OrgManagerDeps = {
       agents: this.agents,
@@ -37,6 +39,7 @@ export class ManagerToolsProvider {
       boards: this.boards,
       tail: this.tail,
       orgSettings: this.orgSettings,
+      exportIssues: this.exportIssues,
     };
     setManagerToolsDeps(deps);
   }

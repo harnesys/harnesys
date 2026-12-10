@@ -33,6 +33,7 @@ import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-
 import { SshMasterPort } from '../../domain/host/ssh-master.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { KnowledgeSearchPort } from '../../domain/knowledge/knowledge-search.port.ts';
 import { KnowledgeStorePort } from '../../domain/knowledge/knowledge-store.port.ts';
@@ -141,6 +142,7 @@ export class LocalExecutorAdapter
     private readonly waitGate: WaitTickerGatePort,
     private readonly issueExecutions: IssueExecutionPort,
     private readonly issueEvents: IssueEventsPort,
+    private readonly executionJournal: IssueExecutionJournalPort,
     private readonly issueThreadGate: IssueThreadRunGatePort,
     private readonly worktreeEvents: WorktreeEventsPort,
     private readonly containers: WorkspaceContainerPort,
@@ -276,6 +278,7 @@ export class LocalExecutorAdapter
       waitGate: this.waitGate,
       issueExecutions: this.issueExecutions,
       issueEvents: this.issueEvents,
+      journal: this.executionJournal,
       worktreeEvents: this.worktreeEvents,
       ...packToolsDeps(this),
       ...(this.lsp ? { lsp: this.lsp } : {}),

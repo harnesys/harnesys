@@ -26,27 +26,6 @@ import {
   type IssueUpdateInput,
   issueSourceSummaryOf,
 } from 'harnesys';
-import { EscalateIssueUseCase } from '../../../application/escalation/escalate-issue.use-case.ts';
-import { AddIssueCommentUseCase } from '../../../application/issues/add-issue-comment.use-case.ts';
-import { AddIssueDependencyUseCase } from '../../../application/issues/add-issue-dependency.use-case.ts';
-import { AddIssueSourceAttachmentUseCase } from '../../../application/issues/add-issue-source-attachment.use-case.ts';
-import { AssignIssueUseCase } from '../../../application/issues/assign-issue.use-case.ts';
-import type { BoardOperationsDeps } from '../../../application/issues/board-operations.deps.ts';
-import { CreateIssueUseCase } from '../../../application/issues/create-issue.use-case.ts';
-import { CreateIssueLabelUseCase } from '../../../application/issues/create-issue-label.use-case.ts';
-import { DeleteIssueLabelUseCase } from '../../../application/issues/delete-issue-label.use-case.ts';
-import { GetIssueUseCase } from '../../../application/issues/get-issue.use-case.ts';
-import { ListIssueBoardsUseCase } from '../../../application/issues/list-issue-boards.use-case.ts';
-import { ListIssueLabelsUseCase } from '../../../application/issues/list-issue-labels.use-case.ts';
-import { ListIssuesUseCase } from '../../../application/issues/list-issues.use-case.ts';
-import { NudgeIssueUseCase } from '../../../application/issues/nudge-issue.use-case.ts';
-import { PreviewBoardRulesUseCase } from '../../../application/issues/preview-board-rules.use-case.ts';
-import { RedispatchIssueUseCase } from '../../../application/issues/redispatch-issue.use-case.ts';
-import { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
-import { SetIssueArchiveUseCase } from '../../../application/issues/set-issue-archive.use-case.ts';
-import { UpdateIssueUseCase } from '../../../application/issues/update-issue.use-case.ts';
-import { UpdateIssueStatusUseCase } from '../../../application/issues/update-issue-status.use-case.ts';
-import { ListSourcesUseCase } from '../../../application/source/list-sources.use-case.ts';
 import { OrgBoardPort } from './org-board.port.ts';
 import { addIssueCommentAsAgent } from './org-issue-comment.ts';
 import { OrgIssueEscalation } from './org-issue-escalation.ts';
@@ -54,28 +33,9 @@ import { filterIssueList, issueListRequest } from './org-issue-list.ts';
 import { issueCreateBody, issueMoveBody, issueUpdateBody } from './org-issue-payload.ts';
 import { toToolIssue, toToolTransition } from './org-issue-tool-mappers.ts';
 
-export interface OrgIssueDeps extends BoardOperationsDeps {
-  listBoards: Pick<ListIssueBoardsUseCase, 'execute'>;
-  listSources: Pick<ListSourcesUseCase, 'execute'>;
-  listIssues: Pick<ListIssuesUseCase, 'execute'>;
-  getIssue: Pick<GetIssueUseCase, 'execute'>;
-  createIssue: Pick<CreateIssueUseCase, 'execute'>;
-  updateIssue: Pick<UpdateIssueUseCase, 'execute'>;
-  setIssueArchive: Pick<SetIssueArchiveUseCase, 'execute'>;
-  updateStatus: Pick<UpdateIssueStatusUseCase, 'execute'>;
-  assignIssue: Pick<AssignIssueUseCase, 'execute'>;
-  escalateIssue: Pick<EscalateIssueUseCase, 'execute'>;
-  nudgeIssue: Pick<NudgeIssueUseCase, 'execute'>;
-  previewBoardRules: Pick<PreviewBoardRulesUseCase, 'execute'>;
-  redispatchIssue: Pick<RedispatchIssueUseCase, 'execute'>;
-  addComment: Pick<AddIssueCommentUseCase, 'execute'>;
-  addDependency: Pick<AddIssueDependencyUseCase, 'execute'>;
-  removeDependency: Pick<RemoveIssueDependencyUseCase, 'execute'>;
-  addSourceAttachment: Pick<AddIssueSourceAttachmentUseCase, 'execute'>;
-  listLabels: Pick<ListIssueLabelsUseCase, 'execute'>;
-  createLabel: Pick<CreateIssueLabelUseCase, 'execute'>;
-  deleteLabel: Pick<DeleteIssueLabelUseCase, 'execute'>;
-}
+export type { OrgIssueDeps } from './org-issue.deps.ts';
+
+import type { OrgIssueDeps } from './org-issue.deps.ts';
 
 export class OrgIssuePort implements IssueTrackerPort {
   private readonly escalation: OrgIssueEscalation;
@@ -100,13 +60,17 @@ export class OrgIssuePort implements IssueTrackerPort {
     return filterIssueList(res.items.map(toToolIssue), filter);
   }
 
-  async get(scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
-    const res = await this.deps.getIssue.execute({ orgId: scope.orgId, issueId });
-    return {
-      ...res,
-      issue: toToolIssue(res.issue),
-      subtasks: res.subtasks.map(toToolIssue),
-    };
+  async get(
+    scope: CapabilityScope,
+    issueId: string,
+    options?: { statusKey?: string },
+  ): Promise<IssueDetail> {
+    const res = await this.deps.getIssue.execute({
+      orgId: scope.orgId,
+      issueId,
+      statusKey: options?.statusKey,
+    });
+    return { ...res, issue: toToolIssue(res.issue), subtasks: res.subtasks.map(toToolIssue) };
   }
   async create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
     const res = await this.deps.createIssue.execute({
@@ -116,6 +80,7 @@ export class OrgIssuePort implements IssueTrackerPort {
     });
     return {
       ...toToolIssue(res.issue),
+      created: res.created,
       ...(res.fireSuppressed !== undefined ? { fireSuppressed: res.fireSuppressed } : {}),
     };
   }
@@ -124,14 +89,13 @@ export class OrgIssuePort implements IssueTrackerPort {
     issueId: string,
     patch: IssueUpdateInput,
   ): Promise<IssueRecord> {
-    return this.deps.updateIssue
-      .execute({
-        orgId: scope.orgId,
-        issueId,
-        actorAgentId: scope.agentId,
-        body: issueUpdateBody(patch),
-      })
-      .then(toToolIssue);
+    const res = await this.deps.updateIssue.execute({
+      orgId: scope.orgId,
+      issueId,
+      actorAgentId: scope.agentId,
+      body: issueUpdateBody(patch),
+    });
+    return toToolIssue(res);
   }
   async archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
     return toToolIssue(
@@ -166,6 +130,25 @@ export class OrgIssuePort implements IssueTrackerPort {
       ...issueMoveBody(input),
     });
     return res.preview;
+  }
+
+  previewBoardRule(
+    scope: CapabilityScope,
+    boardId: string,
+    issueId: string,
+    input: BoardRuleInput,
+    ruleId?: string,
+  ): Promise<BoardRulePreview> {
+    return this.deps.previewBoardRules
+      .execute({
+        orgId: scope.orgId,
+        boardId,
+        issueId,
+        actorAgentId: scope.agentId,
+        rule: input,
+        ...(ruleId !== undefined ? { ruleId } : {}),
+      })
+      .then((res) => res.preview);
   }
   async assign(
     scope: CapabilityScope,

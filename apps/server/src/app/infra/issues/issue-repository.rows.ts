@@ -86,6 +86,8 @@ export function toIssue(
     }),
     worktreeOnStatus: row.worktree_on_status ?? null,
     archivedAt: row.archived_at ?? null,
+    statusEnteredAt: row.status_entered_at ?? null,
+    clientKey: row.client_key ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -118,6 +120,8 @@ export function toRow(rec: IssueInsert): IssueRow {
     branch: rec.branch,
     worktree_on_status: rec.worktreeOnStatus,
     archived_at: rec.archivedAt,
+    status_entered_at: rec.createdAt,
+    client_key: rec.clientKey ?? null,
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };

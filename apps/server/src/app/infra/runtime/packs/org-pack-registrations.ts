@@ -27,6 +27,7 @@ import { OrgMemorySettingsStore } from '../../memory/org-memory-settings.store.t
 import { ThreadPlanStoreAdapter } from '../../thread/thread-plan-store.adapter.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
+import { OrgBoardPort } from './org-board.port.ts';
 import { OrgDashboardsPackPort } from './org-dashboards.pack.port.ts';
 import { OrgDecisionPort } from './org-decision.port.ts';
 import { OrgImageGenerationPort } from './org-image.port.ts';
@@ -241,11 +242,13 @@ function planRegistration(ctx: WireOrgPackContext) {
 function issuesRegistration(ctx: WireOrgPackContext) {
   const tracker =
     ctx.deps.issueTracker ?? (ctx.deps.issues ? new OrgIssuePort(ctx.deps.issues) : null);
-  if (!tracker) {
+  const watchdog =
+    ctx.deps.boardWatchdog ?? (ctx.deps.issues ? new OrgBoardPort(ctx.deps.issues) : null);
+  if (!tracker || !watchdog) {
     return undefined;
   }
   return registerPack(issuesCapability, {
-    ports: { issues: tracker },
+    ports: { issues: tracker, watchdog },
     resolveScope: ctx.liveScope,
   });
 }

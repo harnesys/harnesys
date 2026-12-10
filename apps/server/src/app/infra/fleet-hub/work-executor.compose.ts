@@ -4,6 +4,7 @@ import {
   type AgentDefinition,
   type AgentsResolve,
   type Attachment,
+  type BoardWatchdogPort,
   type CreateRuntimeOptions,
   type DirectoryPort,
   type InboxToolPort,
@@ -72,6 +73,7 @@ export interface WorkExecutorDeps {
   sourceSkills?: SourceSkillsPort;
   orgSettings?: OrgSettingsPort;
   issueTracker?: IssueTrackerPort;
+  boardWatchdog?: BoardWatchdogPort;
   directory?: DirectoryPort;
   inbox?: InboxToolPort;
   modelQuotaFactory?: ModelQuotaFactoryPort;
@@ -126,6 +128,7 @@ export function placedWireDeps(
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
     ...(deps.plugins ? { plugins: deps.plugins } : {}),
     ...(deps.issueTracker ? { issueTracker: deps.issueTracker } : {}),
+    ...(deps.boardWatchdog ? { boardWatchdog: deps.boardWatchdog } : {}),
     ...(deps.directory ? { directory: deps.directory } : {}),
     ...(deps.inbox ? { inbox: deps.inbox } : {}),
   };

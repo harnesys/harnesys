@@ -48,6 +48,9 @@ export function triggerPayload(trigger: RuleTrigger): Record<string, unknown> {
   if (trigger.type === 'status_entered') {
     return { statusKey: trigger.statusKey };
   }
+  if (trigger.type === 'run_settled') {
+    return { outcomes: trigger.outcomes };
+  }
   return {};
 }
 

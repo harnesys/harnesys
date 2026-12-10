@@ -3,11 +3,13 @@ import { issueRunOutcomeOf } from '../../application/issues/issue-run-outcome.ts
 import { releaseIssueExecution } from '../../application/issues/release-issue-execution.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 
 export interface ObserveRunTerminalDeps {
   orgId: string;
   issueExecutions?: IssueExecutionPort;
+  journal?: IssueExecutionJournalPort;
   events?: IssueEventsPort;
   worktrees?: RepositoryWorktreePort;
   logger?: Logger;

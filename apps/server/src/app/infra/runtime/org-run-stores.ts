@@ -52,6 +52,7 @@ export type OrgRunStoreDeps = Pick<
   | 'approvalEvents'
   | 'issueEvents'
   | 'issueExecutions'
+  | 'journal'
   | 'worktrees'
   | 'waitGate'
   | 'modelQuotaFactory'
@@ -157,6 +158,7 @@ export function createOrgRunStores(
             logger: CONSOLE_LOGGER,
             ...(deps.issueEvents ? { events: deps.issueEvents } : {}),
             ...(deps.issueExecutions ? { issueExecutions: deps.issueExecutions } : {}),
+            ...(deps.journal ? { journal: deps.journal } : {}),
             ...(deps.worktrees ? { worktrees: deps.worktrees } : {}),
           },
           runId,

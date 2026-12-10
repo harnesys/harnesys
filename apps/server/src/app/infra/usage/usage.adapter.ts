@@ -16,6 +16,7 @@ import type {
   UsageReportRequest,
   UsageRepriceRequest,
   UsageRepriceResult,
+  UsageRunCost,
   UsageRunsReport,
   UsageRunsReportRequest,
   UsageSummary,
@@ -31,6 +32,7 @@ import { selectRunsReport } from '../persistence/usage/usage-runs.report.ts';
 import { selectIssuesReport } from './usage-issues.report.ts';
 import { buildUsageReport } from './usage-reports.ts';
 import { repriceUsage } from './usage-reprice.ts';
+import { selectRunCosts, selectRunTokens, selectSumCostUsd } from './usage-run-costs.ts';
 import { selectUsageSummary } from './usage-summary.report.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -80,15 +82,7 @@ export class UsageAdapter implements UsagePort {
 
   async sumRunTokens(orgId: string, runId: string): Promise<number> {
     const session = await this.provider.openOrg(orgId);
-    const result = await this.readerOf(orgId, session)
-      .selectFrom('usage')
-      .select(
-        sql<number | string | null>`sum(usage.input_tokens + usage.output_tokens)`.as('total'),
-      )
-      .where('org_id', '=', orgId)
-      .where('run_id', '=', runId)
-      .executeTakeFirst();
-    return Number(result?.total ?? 0);
+    return await selectRunTokens({ orgId, executor: this.readerOf(orgId, session), runId });
   }
 
   async sumCostUsdByRunIds(orgId: string, runIds: string[]): Promise<number> {
@@ -96,13 +90,15 @@ export class UsageAdapter implements UsagePort {
       return 0;
     }
     const session = await this.provider.openOrg(orgId);
-    const result = await this.readerOf(orgId, session)
-      .selectFrom('usage')
-      .select(sql<number | string | null>`sum(usage.cost_usd)`.as('total'))
-      .where('org_id', '=', orgId)
-      .where('run_id', 'in', runIds)
-      .executeTakeFirst();
-    return Number(result?.total ?? 0);
+    return await selectSumCostUsd({ orgId, executor: this.readerOf(orgId, session), runIds });
+  }
+
+  async runCostsByRunIds(orgId: string, runIds: string[]): Promise<UsageRunCost[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+    const session = await this.provider.openOrg(orgId);
+    return await selectRunCosts({ orgId, executor: this.readerOf(orgId, session), runIds });
   }
 
   async sumAgentDayCostUsd(

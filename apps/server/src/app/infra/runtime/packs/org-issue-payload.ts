@@ -19,6 +19,7 @@ export function issueCreateBody(input: IssueCreateInput): CreateIssueBody {
     ...(input.workspaceSubpath !== undefined ? { workspaceSubpath: input.workspaceSubpath } : {}),
     ...(input.branch !== undefined ? { branch: input.branch } : {}),
     ...(input.worktreeOnStatus !== undefined ? { worktreeOnStatus: input.worktreeOnStatus } : {}),
+    ...(input.clientKey !== undefined ? { clientKey: input.clientKey } : {}),
   };
 }
 

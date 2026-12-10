@@ -189,6 +189,12 @@ export class WorkerWorkExecutor {
       this.layout,
     );
     const orgSettings = createSnapshotOrgSettings(snapshot);
+    const tracker = new RelayIssueTrackerPort({
+      relayUrl: identity.relayUrl,
+      orgId: identity.orgId,
+      token: identity.token,
+      runId: envelope.runId,
+    });
     return {
       agents,
       providers,
@@ -211,12 +217,8 @@ export class WorkerWorkExecutor {
       orgSettings,
       directory: this.directory,
       inbox: this.inbox,
-      issueTracker: new RelayIssueTrackerPort({
-        relayUrl: identity.relayUrl,
-        orgId: identity.orgId,
-        token: identity.token,
-        runId: envelope.runId,
-      }),
+      issueTracker: tracker,
+      boardWatchdog: tracker.board,
       ...(this.modelQuotaFactory ? { modelQuotaFactory: this.modelQuotaFactory } : {}),
       logger: this.log,
     };

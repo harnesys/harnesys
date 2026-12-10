@@ -1,14 +1,18 @@
+import type { EscalationPolicySummary } from '@harnesys/contracts';
 import type {
   BoardRuleInput,
   BoardStatusInput,
+  BoardWatchdogPort,
+  BoardWatchdogSetInput,
   CapabilityScope,
   IssueBoardCreateInput,
   IssueBoardRecord,
   IssueBoardUpdateInput,
 } from 'harnesys';
 import type { BoardOperationsDeps } from '../../../application/issues/board-operations.deps.ts';
+import { DEFAULT_MAX_RUNS_PER_STATUS } from '../../../application/issues/dispatch-run-cap.ts';
 
-export class OrgBoardPort {
+export class OrgBoardPort implements BoardWatchdogPort {
   constructor(private readonly deps: BoardOperationsDeps) {}
 
   async createBoard(
@@ -23,6 +27,9 @@ export class OrgBoardPort {
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.color !== undefined ? { color: input.color } : {}),
         ...(input.icon !== undefined ? { icon: input.icon } : {}),
+        ...(input.maxRunsPerStatus !== undefined
+          ? { maxRunsPerStatus: input.maxRunsPerStatus }
+          : {}),
       },
     });
     return res.board;
@@ -42,6 +49,9 @@ export class OrgBoardPort {
         ...(patch.color !== undefined ? { color: patch.color } : {}),
         ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
         ...(patch.departmentId !== undefined ? { departmentId: patch.departmentId } : {}),
+        ...(patch.maxRunsPerStatus !== undefined
+          ? { maxRunsPerStatus: patch.maxRunsPerStatus ?? DEFAULT_MAX_RUNS_PER_STATUS }
+          : {}),
       },
     });
     return res.board;
@@ -136,5 +146,25 @@ export class OrgBoardPort {
 
   async deleteBoardRule(scope: CapabilityScope, boardId: string, ruleId: string): Promise<void> {
     await this.deps.removeBoardRule.execute({ orgId: scope.orgId, boardId, ruleId });
+  }
+
+  setBoardWatchdog(
+    scope: CapabilityScope,
+    boardId: string,
+    input: BoardWatchdogSetInput,
+    policyId?: string,
+  ): Promise<EscalationPolicySummary> {
+    return this.deps.setBoardWatchdog.execute({
+      orgId: scope.orgId,
+      boardId,
+      actorAgentId: scope.agentId,
+      ...(policyId === undefined ? {} : { policyId }),
+      body: {
+        ...(input.name === undefined ? {} : { name: input.name }),
+        statuses: input.statuses,
+        enabled: input.enabled ?? true,
+        steps: input.steps,
+      },
+    });
   }
 }

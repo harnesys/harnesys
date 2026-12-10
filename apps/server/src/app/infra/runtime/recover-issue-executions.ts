@@ -3,11 +3,13 @@ import { releaseIssueExecution } from '../../application/issues/release-issue-ex
 import type { IssueEventsPort, IssueRunOutcomeKind } from '../../domain/issue/issue-events.port.ts';
 import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { reconcileIssueExecution } from '../../domain/issue/issue-execution.ts';
+import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 
 export interface RecoverIssueExecutionsDeps {
   orgId: string;
   executions: IssueExecutionPort;
   lifecycle: RunLifecycleStore;
+  journal?: IssueExecutionJournalPort;
   events?: IssueEventsPort;
 }
 
@@ -15,6 +17,7 @@ export async function recoverIssueExecutionsIfPresent(input: {
   orgId: string;
   executions: IssueExecutionPort | undefined;
   lifecycle: RunLifecycleStore;
+  journal?: IssueExecutionJournalPort;
   events?: IssueEventsPort;
 }): Promise<number> {
   if (!input.executions) {
@@ -24,6 +27,7 @@ export async function recoverIssueExecutionsIfPresent(input: {
     orgId: input.orgId,
     executions: input.executions,
     lifecycle: input.lifecycle,
+    ...(input.journal === undefined ? {} : { journal: input.journal }),
     ...(input.events === undefined ? {} : { events: input.events }),
   });
 }
@@ -55,6 +59,7 @@ export async function recoverIssueExecutions(deps: RecoverIssueExecutionsDeps): 
       {
         orgId: deps.orgId,
         issueExecutions: deps.executions,
+        ...(deps.journal === undefined ? {} : { journal: deps.journal }),
         ...(deps.events === undefined ? {} : { events: deps.events }),
       },
       execution.runId,

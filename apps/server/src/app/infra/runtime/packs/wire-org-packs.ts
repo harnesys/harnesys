@@ -1,5 +1,6 @@
 import type {
   AutomationAdminPort,
+  BoardWatchdogPort,
   CapabilityScope,
   DirectoryPort,
   HostEngineEntry,
@@ -92,6 +93,7 @@ export interface WireOrgPacksDeps {
   };
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
+  boardWatchdog?: BoardWatchdogPort;
   directory?: DirectoryPort;
   orgAdmin?: OrgAdminPort;
   inbox?: InboxToolPort;
@@ -139,6 +141,7 @@ export interface WireOrgPackFilter {
   deskEvents?: DeskEventsPort;
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
+  boardWatchdog?: BoardWatchdogPort;
   directory?: DirectoryPort;
   orgAdmin?: OrgAdminPort;
   inbox?: InboxToolPort;
@@ -229,6 +232,7 @@ function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
     ...(deps.secrets ? { secrets: deps.secrets } : {}),
     ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
     ...(deps.issues ? { issues: deps.issues } : {}),
+    ...(deps.boardWatchdog ? { boardWatchdog: deps.boardWatchdog } : {}),
     directory: deps.directory,
     orgAdmin: deps.orgAdmin,
     inbox: deps.inbox,

@@ -34,7 +34,11 @@ import {
   issueSourceSummaryOf,
   toIssueToolRow,
 } from 'harnesys';
-import { issueMoveBody } from '../runtime/packs/org-issue-payload.ts';
+import {
+  issueCreateBody,
+  issueMoveBody,
+  issueUpdateBody,
+} from '../runtime/packs/org-issue-payload.ts';
 import { RelayBoardPort } from './relay-board.port.ts';
 import { RelayIssueEscalation } from './relay-issue-escalation.ts';
 import { filterRelayIssueList } from './relay-issue-list.ts';
@@ -49,7 +53,7 @@ export type RelayIssueTrackerDeps = RelayOperationClientDeps;
 
 export class RelayIssueTrackerPort implements IssueTrackerPort {
   private readonly escalation: RelayIssueEscalation;
-  private readonly board: RelayBoardPort;
+  readonly board: RelayBoardPort;
   private readonly label: RelayLabelPort;
   private readonly ops: RelayIssueOpsPort;
 
@@ -82,65 +86,33 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     return filterRelayIssueList(res.items.map(toIssueToolRow), filter);
   }
 
-  async get(_scope: CapabilityScope, issueId: string): Promise<IssueDetail> {
-    const res = (await this.post({ kind: 'issue.get', issueId })) as IssueDetail;
-    return {
-      ...res,
-      issue: toIssueToolRow(res.issue),
-      subtasks: res.subtasks.map(toIssueToolRow),
-    };
+  async get(
+    _scope: CapabilityScope,
+    issueId: string,
+    options?: { statusKey?: string },
+  ): Promise<IssueDetail> {
+    const res = (await this.post({
+      kind: 'issue.get',
+      issueId,
+      statusKey: options?.statusKey,
+    })) as IssueDetail;
+    return { ...res, issue: toIssueToolRow(res.issue), subtasks: res.subtasks.map(toIssueToolRow) };
   }
 
   async create(_scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
     const res = (await this.post({
       kind: 'issue.create',
-      body: {
-        boardId: input.boardId,
-        title: input.title,
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.statusKey ? { statusKey: input.statusKey } : {}),
-        ...(input.priority ? { priority: input.priority } : {}),
-        ...(input.type ? { type: input.type } : {}),
-        ...(input.labels ? { labels: input.labels } : {}),
-        ...(input.assigneeActorId !== undefined ? { assigneeActorId: input.assigneeActorId } : {}),
-        ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
-        ...(input.parentIssueId ? { parentIssueId: input.parentIssueId } : {}),
-        ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
-        ...(input.dependencies ? { dependencies: input.dependencies } : {}),
-        ...(input.sourceId !== undefined ? { sourceId: input.sourceId } : {}),
-        ...(input.branch !== undefined ? { branch: input.branch } : {}),
-        ...(input.worktreeOnStatus !== undefined
-          ? { worktreeOnStatus: input.worktreeOnStatus }
-          : {}),
-      },
-    })) as { issue: IssueRecord; fireSuppressed?: IssueFireSuppression };
+      body: issueCreateBody(input),
+    })) as { issue: IssueRecord; created?: boolean; fireSuppressed?: IssueFireSuppression };
     return {
       ...toIssueToolRow(res.issue),
+      ...(res.created !== undefined ? { created: res.created } : {}),
       ...(res.fireSuppressed !== undefined ? { fireSuppressed: res.fireSuppressed } : {}),
     };
   }
 
   update(_scope: CapabilityScope, issueId: string, patch: IssueUpdateInput): Promise<IssueRecord> {
-    return this.postRow({
-      kind: 'issue.update',
-      issueId,
-      body: {
-        ...(patch.boardId ? { boardId: patch.boardId } : {}),
-        ...(patch.title !== undefined ? { title: patch.title } : {}),
-        ...(patch.description !== undefined ? { description: patch.description } : {}),
-        ...(patch.priority ? { priority: patch.priority } : {}),
-        ...(patch.type ? { type: patch.type } : {}),
-        ...(patch.labels ? { labels: patch.labels } : {}),
-        ...(patch.assigneeActorId !== undefined ? { assigneeActorId: patch.assigneeActorId } : {}),
-        ...(patch.assigneeAgentId !== undefined ? { assigneeAgentId: patch.assigneeAgentId } : {}),
-        ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
-        ...(patch.sourceId !== undefined ? { sourceId: patch.sourceId } : {}),
-        ...(patch.branch !== undefined ? { branch: patch.branch } : {}),
-        ...(patch.worktreeOnStatus !== undefined
-          ? { worktreeOnStatus: patch.worktreeOnStatus }
-          : {}),
-      },
-    });
+    return this.postRow({ kind: 'issue.update', issueId, body: issueUpdateBody(patch) });
   }
 
   archive(_scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
@@ -173,6 +145,16 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       issueId,
       body: issueMoveBody(input),
     }) as Promise<BoardRulePreview>;
+  }
+
+  previewBoardRule(
+    _scope: CapabilityScope,
+    boardId: string,
+    issueId: string,
+    input: BoardRuleInput,
+    ruleId?: string,
+  ): Promise<BoardRulePreview> {
+    return this.board.previewBoardRule(boardId, issueId, input, ruleId);
   }
 
   async assign(
