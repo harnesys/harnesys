@@ -88,13 +88,17 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               }}
               aria-label="Board view"
             >
-              <ToggleGroupItem value="kanban" data-testid="issue-view-kanban">
+              <ToggleGroupItem value="kanban" title="Board" data-testid="issue-view-kanban">
                 <KanbanIcon className="size-3.5" />
               </ToggleGroupItem>
-              <ToggleGroupItem value="list" data-testid="issue-view-list">
+              <ToggleGroupItem value="list" title="List" data-testid="issue-view-list">
                 <ListIcon className="size-3.5" />
               </ToggleGroupItem>
-              <ToggleGroupItem value="diagram" data-testid="issue-view-diagram">
+              <ToggleGroupItem
+                value="diagram"
+                title="Dependency graph — cards, blockers and relations"
+                data-testid="issue-view-diagram"
+              >
                 <NetworkIcon className="size-3.5" />
               </ToggleGroupItem>
             </ToggleGroup>

@@ -1,13 +1,4 @@
 export { createBoardFromTemplate } from './board-create';
-export {
-  type BoardGraph,
-  type BoardGraphEdge,
-  type BoardGraphEventRule,
-  type BoardGraphEventTriggerKind,
-  type BoardGraphNode,
-  type BoardGraphNodeKind,
-  buildBoardGraph,
-} from './board-graph';
 export { resolveBoardIcon } from './board-icons';
 export {
   createIssueBoardRecord,
@@ -30,4 +21,3 @@ export {
   setIssuePriority,
   updateIssuePatch,
 } from './issues';
-export { useBoardGraph } from './use-board-graph';

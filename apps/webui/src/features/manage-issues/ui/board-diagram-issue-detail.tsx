@@ -1,16 +1,24 @@
 import type {
+  ActorPublic,
+  BoardRule as BoardRuleRecord,
   GetIssueResponse,
   IssueCap,
   IssueLastRun,
   RunSettledOutcome,
 } from '@harnesys/contracts';
+import type { BoardStatus, IssueLabelRecord } from '@harnesys/studio-shared';
 import type { ReactNode } from 'react';
+import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
+import type { Department } from '@/entities/department';
+import { useIssueBoardStore, useIssueLabelStore } from '@/entities/issue';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDateTime } from '@/shared/lib/format-clock';
 import { Button } from '@/shared/ui/button';
 import { SheetDescription, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
 import { Spinner } from '@/shared/ui/spinner';
+import { sortedStatuses, statusOf } from '../model/board-columns';
+import { ruleSummary } from '../model/rule-summary';
 import { useIssueDetail } from '../model/use-issue-detail';
 import { IssueRouteSection } from './board-diagram-issue-route';
 import { IssueReasonBadge } from './board-diagram-reason-badge';
@@ -22,7 +30,21 @@ const OUTCOME_TEXT: Record<RunSettledOutcome, string> = {
   cancelled: 'cancelled',
 };
 
-export function BoardDiagramIssueDetail({ orgId, issueId }: { orgId: string; issueId: string }) {
+const PRIORITY_TEXT: Record<number, string> = { 1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4' };
+
+export interface IssueDetailContext {
+  agents: Agent[];
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
+}
+
+export function BoardDiagramIssueDetail({
+  orgId,
+  issueId,
+  agents,
+  actors,
+  departments,
+}: IssueDetailContext & { orgId: string; issueId: string }) {
   const { detail, loading, error, reload } = useIssueDetail(orgId, issueId);
   if (loading && !detail) {
     return (
@@ -49,16 +71,52 @@ export function BoardDiagramIssueDetail({ orgId, issueId }: { orgId: string; iss
       </div>
     );
   }
-  return <IssueDetailBody detail={detail} orgId={orgId} />;
+  return (
+    <IssueDetailBody
+      detail={detail}
+      orgId={orgId}
+      agents={agents}
+      actors={actors}
+      departments={departments}
+    />
+  );
 }
 
-function IssueDetailBody({ detail, orgId }: { detail: GetIssueResponse; orgId: string }) {
+function IssueDetailBody({
+  detail,
+  orgId,
+  agents,
+  actors,
+  departments,
+}: IssueDetailContext & { detail: GetIssueResponse; orgId: string }) {
   const issue = detail.issue;
+  const board = useIssueBoardStore((state) => state.boardById(issue.boardId));
+  const labels = useIssueLabelStore((state) => state.items);
+  const statuses = board ? sortedStatuses(board.statuses) : [];
+  const rules = board?.rules ?? [];
+  const status = statusOf(statuses, issue.statusKey);
+  const context: IssueDetailContext = { agents, actors, departments };
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-      <SheetHeader className="p-0">
-        <SheetTitle className="wrap-break-word">{issue.title}</SheetTitle>
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-6">
+      <SheetHeader className="gap-1 p-0 pr-8">
+        <SheetTitle className="wrap-break-word leading-snug">{issue.title}</SheetTitle>
         <SheetDescription>Why this card stands and what happens next.</SheetDescription>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-muted-foreground text-xs">
+          {status ? (
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full"
+                style={{ backgroundColor: status.color ?? '#94a3b8' }}
+              />
+              {status.label}
+            </span>
+          ) : (
+            <span className="font-mono">{issue.statusKey}</span>
+          )}
+          <span>{issue.assignee?.displayName ?? 'Unassigned'}</span>
+          <span>{PRIORITY_TEXT[issue.priority] ?? `P${issue.priority}`}</span>
+        </div>
       </SheetHeader>
       <DetailSection title="Reason">
         {issue.reason ? (
@@ -73,16 +131,22 @@ function IssueDetailBody({ detail, orgId }: { detail: GetIssueResponse; orgId: s
         )}
       </DetailSection>
       <DetailSection title="Next">
-        <NextBody detail={detail} />
+        <NextBody
+          detail={detail}
+          rules={rules}
+          statuses={statuses}
+          labels={labels}
+          context={context}
+        />
       </DetailSection>
       <DetailSection title="Attempts">
-        <AttemptsBody detail={detail} />
+        <AttemptsBody detail={detail} statuses={statuses} context={context} />
       </DetailSection>
       <DetailSection title="Last run">
-        <LastRunBody detail={detail} />
+        <LastRunBody detail={detail} statuses={statuses} />
       </DetailSection>
       <DetailSection title="Route">
-        <IssueRouteSection orgId={orgId} issueId={detail.issue.id} boardId={detail.issue.boardId} />
+        <IssueRouteSection orgId={orgId} issueId={issue.id} boardId={issue.boardId} />
       </DetailSection>
       <DetailSection title="Watchdog">
         <WatchdogBody detail={detail} />
@@ -91,11 +155,56 @@ function IssueDetailBody({ detail, orgId }: { detail: GetIssueResponse; orgId: s
   );
 }
 
-function NextBody({ detail }: { detail: GetIssueResponse }) {
+function ruleLabel(
+  ruleId: string,
+  rules: BoardRuleRecord[],
+  statuses: BoardStatus[],
+  labels: IssueLabelRecord[],
+  context: IssueDetailContext,
+): ReactNode {
+  const rule = rules.find((item) => item.id === ruleId);
+  if (!rule) {
+    return <span className="font-medium text-foreground">Rule no longer on this board</span>;
+  }
+  if (rule.name !== undefined && rule.name.trim() !== '') {
+    return <span className="font-medium text-foreground">{rule.name}</span>;
+  }
+  return (
+    <span className="font-medium text-foreground">
+      {ruleSummary({
+        rule,
+        agents: context.agents,
+        actors: context.actors,
+        departments: context.departments,
+        statuses,
+        labels,
+        showTrigger: false,
+      })}
+    </span>
+  );
+}
+
+function NextBody({
+  detail,
+  rules,
+  statuses,
+  labels,
+  context,
+}: {
+  detail: GetIssueResponse;
+  rules: BoardRuleRecord[];
+  statuses: BoardStatus[];
+  labels: IssueLabelRecord[];
+  context: IssueDetailContext;
+}) {
   const next = detail.issue.next;
   if (!next) {
     return <EmptyHint text="No next-step projection available." />;
   }
+  const entryStatus = next.onStatusEntryStatusKey
+    ? statusOf(statuses, next.onStatusEntryStatusKey)
+    : undefined;
+  const entryStatusLabel = entryStatus?.label ?? next.onStatusEntryStatusKey;
   return (
     <div className="flex flex-col gap-2">
       {next.reason ? <IssueReasonBadge reason={next.reason} /> : null}
@@ -104,7 +213,7 @@ function NextBody({ detail }: { detail: GetIssueResponse }) {
         empty="No run_settled rules will fire when the run settles."
         items={(next.onSettle ?? []).map((rule) => (
           <li key={rule.ruleId}>
-            <span className="font-medium text-foreground">{rule.name ?? rule.ruleId}</span>
+            {ruleLabel(rule.ruleId, rules, statuses, labels, context)}
             {` — outcomes ${rule.outcomes.join(', ')}, assigns ${rule.assignee?.displayName ?? 'nobody'}`}
           </li>
         ))}
@@ -114,13 +223,8 @@ function NextBody({ detail }: { detail: GetIssueResponse }) {
         empty="No rules will fire on entering the next status."
         items={(next.onStatusEntry ?? []).map((rule) => (
           <li key={rule.ruleId}>
-            <span className="font-medium text-foreground">{rule.name ?? rule.ruleId}</span>
-            {next.onStatusEntryStatusKey ? (
-              <>
-                {' — on entering '}
-                <span className="font-mono">{next.onStatusEntryStatusKey}</span>
-              </>
-            ) : null}
+            {ruleLabel(rule.ruleId, rules, statuses, labels, context)}
+            {entryStatusLabel ? ` — on entering ${entryStatusLabel}` : null}
           </li>
         ))}
       />
@@ -156,22 +260,51 @@ function NextList({ title, empty, items }: { title: string; empty: string; items
   );
 }
 
-function AttemptsBody({ detail }: { detail: GetIssueResponse }) {
-  const byStatus = detail.issue.attemptsByStatus;
-  const byAssignee = detail.issue.attemptsByAssignee;
-  const statusEntries = Object.entries(byStatus ?? {});
-  const assigneeEntries = Object.entries(byAssignee ?? {});
+function AttemptsBody({
+  detail,
+  statuses,
+  context,
+}: {
+  detail: GetIssueResponse;
+  statuses: BoardStatus[];
+  context: IssueDetailContext;
+}) {
+  const statusEntries = Object.entries(detail.issue.attemptsByStatus ?? {});
+  const assigneeEntries = Object.entries(detail.issue.attemptsByAssignee ?? {});
   if (statusEntries.length === 0 && assigneeEntries.length === 0) {
     return <EmptyHint text="No terminal runs recorded yet." />;
   }
   return (
     <div className="flex flex-col gap-2">
-      {statusEntries.length > 0 ? <KeyValueList title="By status" entries={statusEntries} /> : null}
+      {statusEntries.length > 0 ? (
+        <KeyValueList
+          title="By status"
+          entries={statusEntries.map(([key, count]) => [
+            statusOf(statuses, key)?.label ?? key,
+            count,
+          ])}
+        />
+      ) : null}
       {assigneeEntries.length > 0 ? (
-        <KeyValueList title="By assignee" entries={assigneeEntries} />
+        <KeyValueList
+          title="By assignee"
+          entries={assigneeEntries.map(([key, count]) => [
+            assigneeName(key, context) ?? key,
+            count,
+          ])}
+        />
       ) : null}
     </div>
   );
+}
+
+function assigneeName(assigneeId: string, context: IssueDetailContext): string | undefined {
+  const agent = context.agents.find((item) => item.id === assigneeId);
+  if (agent) {
+    return agent.name;
+  }
+  const actor = context.actors.find((item) => item.id === assigneeId);
+  return actor?.displayName;
 }
 
 function KeyValueList({ title, entries }: { title: string; entries: [string, number][] }) {
@@ -181,7 +314,7 @@ function KeyValueList({ title, entries }: { title: string; entries: [string, num
       <ul className="flex flex-col gap-0.5 text-xs">
         {entries.map(([key, count]) => (
           <li key={key} className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate font-mono">{key}</span>
+            <span className="min-w-0 truncate">{key}</span>
             <span className="shrink-0 text-muted-foreground">{count}</span>
           </li>
         ))}
@@ -190,7 +323,7 @@ function KeyValueList({ title, entries }: { title: string; entries: [string, num
   );
 }
 
-function LastRunBody({ detail }: { detail: GetIssueResponse }) {
+function LastRunBody({ detail, statuses }: { detail: GetIssueResponse; statuses: BoardStatus[] }) {
   const timeZone = useOrgTimeZone();
   const lastRun: IssueLastRun | null = detail.issue.lastRun ?? null;
   const agentName = useAgentStore((state) =>
@@ -203,7 +336,7 @@ function LastRunBody({ detail }: { detail: GetIssueResponse }) {
     <ul className="flex flex-col gap-1 text-xs">
       <DetailRow label="Agent">{agentName ?? lastRun.agentId}</DetailRow>
       <DetailRow label="Requested status">
-        <span className="font-mono">{lastRun.requestedStatus}</span>
+        {statusOf(statuses, lastRun.requestedStatus)?.label ?? lastRun.requestedStatus}
       </DetailRow>
       <DetailRow label="Outcome">
         {lastRun.outcome ? OUTCOME_TEXT[lastRun.outcome] : 'not settled'}
@@ -255,7 +388,10 @@ function WatchdogBody({ detail }: { detail: GetIssueResponse }) {
 
 function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-1.5" data-testid={`board-diagram-detail-${title}`}>
+    <section
+      className="flex flex-col gap-1.5 border-t pt-4"
+      data-testid={`board-diagram-detail-${title}`}
+    >
       <h3 className="font-medium text-foreground text-xs uppercase tracking-wider">{title}</h3>
       {children}
     </section>

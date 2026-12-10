@@ -9,7 +9,7 @@ import {
   escalationStepActionLabel,
   formatEscalationOffset,
 } from '@/entities/escalation';
-import type { BoardGraphEventRule } from '../model/board-graph';
+import type { BoardEventRule } from '../model/board-event-rules';
 import { describeCondition } from '../model/rule-summary';
 import { type RuleContext, RuleSummaryLine, ruleName } from './board-diagram-rule-info';
 
@@ -25,7 +25,7 @@ export function BoardDiagramEventPanel({
 }: {
   orgId: string;
   boardId: string;
-  eventRules: BoardGraphEventRule[];
+  eventRules: BoardEventRule[];
   agents: Agent[];
   actors: readonly ActorPublic[];
   departments: readonly Department[];
@@ -68,7 +68,7 @@ export function BoardDiagramEventPanel({
         </span>
       </div>
       <p className="text-[10px] text-muted-foreground/70 leading-snug">
-        These rules fire on events, not on status entry — they are not transitions on the graph.
+        These rules fire on events, not on status entry — they are not edges on the card graph.
       </p>
       {eventRules.length === 0 ? (
         <p className="mt-4 text-center text-muted-foreground text-xs">
@@ -110,8 +110,8 @@ export function BoardDiagramEventPanel({
           </span>
         </div>
         <p className="text-[10px] text-muted-foreground/70 leading-snug">
-          Board-scope status-age policies watch how long a card sits in a column; they are not
-          transitions on the graph.
+          Board-scope status-age policies watch how long a card sits in a column; they are not part
+          of the card graph.
         </p>
         {watchdogBody}
       </div>

@@ -15,10 +15,19 @@ export interface LayoutGraphEdge {
   source: string;
   target: string;
 }
+export interface LayoutNodeSize {
+  width: number;
+  height: number;
+}
+const DEFAULT_NODE_SIZE: LayoutNodeSize = {
+  width: GRAPH_NODE_WIDTH,
+  height: GRAPH_NODE_HEIGHT,
+};
 export function layoutGraph(
   nodes: LayoutGraphNode[],
   edges: LayoutGraphEdge[],
   rankdir: GraphRankdir,
+  size: LayoutNodeSize = DEFAULT_NODE_SIZE,
 ): Record<string, GraphNodePosition> {
   const graph = new dagre.graphlib.Graph();
   graph.setDefaultEdgeLabel(() => ({}));
@@ -30,7 +39,7 @@ export function layoutGraph(
     marginy: 40,
   });
   for (const node of nodes) {
-    graph.setNode(node.id, { width: GRAPH_NODE_WIDTH, height: GRAPH_NODE_HEIGHT });
+    graph.setNode(node.id, { width: size.width, height: size.height });
   }
   for (const edge of edges) {
     graph.setEdge(edge.source, edge.target);
@@ -40,8 +49,8 @@ export function layoutGraph(
   for (const node of nodes) {
     const placed = graph.node(node.id);
     positions[node.id] = {
-      x: placed.x - GRAPH_NODE_WIDTH / 2,
-      y: placed.y - GRAPH_NODE_HEIGHT / 2,
+      x: placed.x - size.width / 2,
+      y: placed.y - size.height / 2,
     };
   }
   return positions;

@@ -1,0 +1,19 @@
+.board-issue-graph .react-flow__attribution {
+  display: none;
+}
+
+.board-issue-graph .react-flow__edge-path {
+  stroke: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+}
+
+.board-issue-graph .react-flow__edge.issue-edge-blocks .react-flow__edge-path {
+  stroke-width: 1.4;
+}
+
+.board-issue-graph .react-flow__edge.issue-edge-relates .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+}
+
+.board-issue-graph .react-flow__edge.issue-edge-duplicate .react-flow__edge-path {
+  stroke-dasharray: 2 4;
+}

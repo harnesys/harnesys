@@ -26,27 +26,3 @@ const REASON_SEVERITY: Record<IssueInactiveReason, ReasonSeverity> = {
 export function reasonSeverity(code: IssueInactiveReason): ReasonSeverity {
   return REASON_SEVERITY[code];
 }
-
-export interface NodeStuckCounts {
-  stuck: number;
-  capReached: number;
-}
-
-export function nodeStuckCounts(issues: IssueRecord[]): NodeStuckCounts {
-  let stuck = 0;
-  let capReached = 0;
-  for (const issue of issues) {
-    const reason = issueReason(issue);
-    if (!reason) {
-      continue;
-    }
-    const severity = REASON_SEVERITY[reason.code];
-    if (reason.code === 'cap-reached') {
-      capReached += 1;
-    }
-    if (severity === 'warning' || severity === 'attention') {
-      stuck += 1;
-    }
-  }
-  return { stuck, capReached };
-}
