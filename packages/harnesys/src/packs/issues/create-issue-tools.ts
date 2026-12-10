@@ -188,7 +188,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_redispatch', {
       group: 'issues',
       description:
-        'Force a fresh dispatch attempt on an issue in a started status (clears blockedReason/retryAt); defaults to the current assignee or the column rule agent, optional agentId override. Errors if the status is not started or an execution is already active. Use to retry a suppressed/busy card without moving it.',
+        'Force a fresh dispatch attempt on an issue in a started status (clears blockedReason/retryAt); defaults to the current assignee or the column rule agent, optional agentId override. As an explicit action it lifts the per-status run cap once. Errors if the status is not started or an execution is already active. Use to retry a suppressed/busy card without moving it.',
       input: {
         type: 'object',
         properties: {
@@ -244,16 +244,28 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_get', {
       group: 'issues',
       description:
-        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which teammate picks the issue up in a status). assignee is {id, kind, displayName}; assigneeAgentId is a derived compatibility field for agent assignees — use assignee.id and assignee.kind. dispatch is an explicit {kind:"agent"|"human"|"none"} state (a person never has a run). Rules run in ascending position (ties by creation time, then id); the first assign or unassign decides the assignee. fireTrail records dispatch attempts (fired, thread-busy, failed, suppressed) as {agentId, statusKey, ruleId?, reason rule|override, outcome, error?, retryAt?, at}; ruleId is present only for the rule that assigned the card (absent when an explicit assignee set it). launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same actor). Losing rules never appear in fireTrail — use the ruleTrace of issue_move for matched and suppressed rules.',
+        'Full issue view: comments, subtasks, dependencies/dependents, attachments and board automation rules (which teammate picks the issue up in a status). assignee is {id, kind, displayName}; assigneeAgentId is a derived compatibility field for agent assignees — use assignee.id and assignee.kind. dispatch is an explicit {kind:"agent"|"human"|"none"} state (a person never has a run). Also carries attemptsByStatus and attemptsByAssignee (terminal-run counts keyed by status key and assignee key), lastRun (the latest settled execution with outcome and stopReason), inStatusSince (the status_entered_at anchor; null until the first transition), clientKey (the board idempotency key or null) and escalation (the applicable status_aged watchdog: policy, statuses, next step position and next step time). Rules run in ascending position (ties by creation time, then id); the first assign or unassign decides the assignee. fireTrail records dispatch attempts (fired, thread-busy, failed, suppressed) as {agentId, statusKey, ruleId?, reason rule|override, outcome, error?, retryAt?, at}; ruleId is present only for the rule that assigned the card (absent when an explicit assignee set it). launchPreview.ruleId names the rule that assigns the issue in its current status (null only when the assignee was set explicitly and no matching rule assigns the same actor). next is a projection of the current state, not a promise: onSettle lists the run_settled rules that would match per outcome and whom they would assign, onStatusEntry (with onStatusEntryStatusKey naming the evaluated status) lists the rules that would fire on entering a status — pass statusKey to project a chosen status entry, otherwise the current status — watchdog the applicable status_aged policy with its next step and time, cap the effective per-status run limit and current attempts, reason the current inactivity code. Losing rules never appear in fireTrail — use the ruleTrace of issue_move for matched and suppressed rules.',
       input: {
         type: 'object',
-        properties: { issueId: { type: 'string' } },
+        properties: {
+          issueId: { type: 'string' },
+          statusKey: {
+            type: 'string',
+            description:
+              'Optional: project next.onStatusEntry for entering this status instead of the current one (must exist on the board).',
+          },
+        },
         required: ['issueId'],
       },
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          return await deps.issues.get(scope, (raw as { issueId: string }).issueId);
+          const input = raw as { issueId: string; statusKey?: string };
+          return await deps.issues.get(
+            scope,
+            input.issueId,
+            input.statusKey === undefined ? undefined : { statusKey: input.statusKey },
+          );
         }),
     }),
     tool('issue_comment', {

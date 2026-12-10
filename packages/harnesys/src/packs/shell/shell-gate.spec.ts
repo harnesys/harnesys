@@ -50,4 +50,81 @@ describe('gateShellCommand', () => {
     expect(gateShellCommand({ command: '' }, ['git *'], [])).toBeUndefined();
     expect(gateShellCommand({}, ['git *'], [])).toBeUndefined();
   });
+  test('sudo wrapper is caught by argv-suffix deny', () => {
+    const gate = gateShellCommand(
+      { command: 'sudo node script.js --publish' },
+      [],
+      ['node script.js --publish'],
+    );
+    expect(gate?.decision).toBe('deny');
+    expect(gate?.reason).toContain('node script.js --publish');
+  });
+  test('env wrapper is caught by argv-suffix deny', () => {
+    expect(
+      gateShellCommand(
+        { command: 'env FOO=1 node script.js --publish' },
+        [],
+        ['node script.js --publish'],
+      )?.decision,
+    ).toBe('deny');
+  });
+  test('command builtin is caught by argv-suffix deny', () => {
+    expect(
+      gateShellCommand(
+        { command: 'command node script.js --publish' },
+        [],
+        ['node script.js --publish'],
+      )?.decision,
+    ).toBe('deny');
+  });
+  test('unknown wrapper cannot bypass suffix matching', () => {
+    expect(
+      gateShellCommand(
+        { command: 'mytool node script.js --publish' },
+        [],
+        ['node script.js --publish'],
+      )?.decision,
+    ).toBe('deny');
+  });
+  test('flag-value form matches a flag deny pattern', () => {
+    expect(
+      gateShellCommand(
+        { command: 'node script.js --publish=true' },
+        [],
+        ['node script.js --publish'],
+      )?.decision,
+    ).toBe('deny');
+  });
+  test('argv suffix deny works with flags before arguments', () => {
+    expect(
+      gateShellCommand(
+        { command: 'sudo node --publish script.js' },
+        [],
+        ['node --publish script.js'],
+      )?.decision,
+    ).toBe('deny');
+  });
+  test('sudo wrapper over a floor payload is denied', () => {
+    expect(gateShellCommand({ command: 'sudo rm -rf ~' }, [], [])?.decision).toBe('deny');
+  });
+  test('bash -lc wrapper over a floor payload is denied', () => {
+    expect(gateShellCommand({ command: 'bash -lc "rm -rf ~"' }, [], [])?.decision).toBe('deny');
+  });
+  test('xargs payload is denied even though xargs is tainted', () => {
+    expect(gateShellCommand({ command: 'find . -name y | xargs rm -rf ~' }, [], [])?.decision).toBe(
+      'deny',
+    );
+  });
+  test('deny wins over allowlist for a tainted eval payload', () => {
+    expect(gateShellCommand({ command: 'eval "rm -rf ~"' }, ['eval *'], [])?.decision).toBe('deny');
+  });
+  test('tainted command without a deny is never allowed', () => {
+    expect(gateShellCommand({ command: 'bash -lc "git status"' }, ['bash *'], [])).toBeUndefined();
+    expect(gateShellCommand({ command: 'eval "git status"' }, ['git *'], [])).toBeUndefined();
+  });
+  test('quoted inert text as an argument does not trigger deny', () => {
+    expect(gateShellCommand({ command: 'git commit -m "rm -rf ~"' }, ['git *'], [])).toEqual({
+      decision: 'allow',
+    });
+  });
 });

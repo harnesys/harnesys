@@ -1,0 +1,217 @@
+import { describe, expect, test } from 'bun:test';
+import type { BoardRulePreview } from '@harnesys/contracts';
+import type { CapabilityScope } from '../../domain/pack.ts';
+import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
+import type { ToolDefinition } from '../../ports/tools.ts';
+import { createBoardStatusTools } from './create-board-status-tools.ts';
+import { createIssueMetaTools } from './create-issue-meta-tools.ts';
+import { createIssueRuleTools } from './create-issue-rule-tools.ts';
+
+const scope: CapabilityScope = {
+  orgId: 'org-1',
+  agentId: 'agent-1',
+  sourceIds: [],
+  threadId: 'thread-1',
+};
+
+function toolOf(tools: ToolDefinition[], name: string): ToolDefinition {
+  const found = tools.find((entry) => entry.name === name);
+  if (!found) {
+    throw new Error(`missing tool ${name}`);
+  }
+  return found;
+}
+
+const preview: BoardRulePreview = {
+  ruleId: null,
+  matchedRuleIds: [],
+  skippedRules: [],
+  assignee: null,
+  executionProfileId: null,
+  targetStatusKey: 'doing',
+  finalStatusKey: 'doing',
+  addLabelIds: [],
+  removeLabelIds: [],
+  unassign: false,
+  notifications: [],
+  stopped: false,
+  dispatch: 'none',
+};
+
+function rulePortFake(captured: { saved: unknown[]; previews: unknown[] }): IssueTrackerPort {
+  return {
+    listBoards: async () => [
+      {
+        id: 'board-1',
+        orgId: 'org-1',
+        name: 'Board',
+        description: '',
+        color: '#000000',
+        icon: 'box',
+        status: 'active',
+        archivedAt: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        statuses: [
+          { key: 'todo', label: 'Todo', category: 'backlog', order: 0, isEntry: true },
+          { key: 'doing', label: 'Doing', category: 'started', order: 1, isEntry: false },
+        ],
+        rules: [],
+      },
+    ],
+    saveBoardRule: async (_scope, _boardId, rule) => {
+      captured.saved.push(rule);
+      return {} as never;
+    },
+    previewBoardRule: async (_scope, _boardId, _issueId, rule, ruleId) => {
+      captured.previews.push({ rule, ruleId });
+      return preview;
+    },
+  } as never;
+}
+
+describe('board_rule_save schema shapes', () => {
+  const ruleTools = () => createIssueRuleTools({ issues: {} as never, resolveScope: () => scope });
+
+  test('run_settled trigger exposes a required outcomes list including cancelled', () => {
+    const outcomes = (
+      toolOf(ruleTools(), 'board_rule_save').input as {
+        properties: {
+          trigger: { properties: { outcomes: { minItems: number; items: { enum: string[] } } } };
+        };
+      }
+    ).properties.trigger.properties.outcomes;
+    expect(outcomes.minItems).toBe(1);
+    expect(outcomes.items.enum).toEqual(['completed', 'failed', 'budget-exhausted', 'cancelled']);
+  });
+
+  test('attempts condition exposes scope and op enums', () => {
+    const condition = (
+      toolOf(ruleTools(), 'board_rule_save').input as {
+        properties: {
+          conditions: {
+            items: {
+              properties: {
+                scope: { enum: string[] };
+                op: { enum: string[] };
+              };
+            };
+          };
+        };
+      }
+    ).properties.conditions.items.properties;
+    expect(condition.scope.enum).toEqual(['status', 'assignee', 'rule']);
+    expect(condition.op.enum).toEqual(['gte', 'eq', 'lt']);
+  });
+
+  test('actions document redispatch via the shared agentId field', () => {
+    const agentId = (
+      toolOf(ruleTools(), 'board_rule_save').input as {
+        properties: {
+          actions: { items: { properties: { agentId: { description: string } } } };
+        };
+      }
+    ).properties.actions.items.properties.agentId;
+    expect(agentId.description).toContain('redispatch');
+  });
+});
+
+describe('board_rule_save preview', () => {
+  const ruleInput = {
+    trigger: { type: 'status_entered', statusKey: 'doing' },
+    actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-1' } }],
+  };
+
+  function execute(issues: IssueTrackerPort, input: Record<string, unknown>) {
+    const tools = createIssueRuleTools({ issues, resolveScope: () => scope });
+    return toolOf(tools, 'board_rule_save').execute(input) as Promise<unknown>;
+  }
+
+  test('preview requires issueId', async () => {
+    const result = await execute(rulePortFake({ saved: [], previews: [] }), {
+      boardId: 'board-1',
+      preview: true,
+      ...ruleInput,
+    });
+    expect(result).toEqual({ error: 'board_rule_save preview requires issueId' });
+  });
+
+  test('preview runs the port preview with the merged rule and never saves', async () => {
+    const captured = { saved: [] as unknown[], previews: [] as unknown[] };
+    const result = (await execute(rulePortFake(captured), {
+      boardId: 'board-1',
+      issueId: 'issue-1',
+      preview: true,
+      ...ruleInput,
+    })) as { preview: BoardRulePreview };
+    expect(captured.saved).toHaveLength(0);
+    expect(captured.previews).toHaveLength(1);
+    const call = captured.previews[0] as { rule: Record<string, unknown>; ruleId?: string };
+    expect(call.ruleId).toBeUndefined();
+    expect(call.rule).toEqual({
+      ...ruleInput,
+      conditions: [],
+      guards: [],
+      position: 0,
+      enabled: true,
+    });
+    expect(result.preview).toEqual(preview);
+  });
+
+  test('the description names the no-write preview and its fields', () => {
+    const tools = createIssueRuleTools({ issues: {} as never, resolveScope: () => scope });
+    const description = toolOf(tools, 'board_rule_save').description;
+    expect(description).toContain('preview=true with issueId');
+    expect(description).toContain('same engine as the real fire');
+    expect(description).toContain('without writing anything');
+    expect(description).toContain('finalStatusKey');
+  });
+});
+
+describe('board status cap override schema', () => {
+  const statusTools = () =>
+    createBoardStatusTools({ issues: {} as never, resolveScope: () => scope });
+
+  test('board_status_add and board_status_update accept a nullable maxRunsPerStatus override', () => {
+    for (const name of ['board_status_add', 'board_status_update'] as const) {
+      const field = (
+        toolOf(statusTools(), name).input as {
+          properties: {
+            maxRunsPerStatus?: {
+              oneOf: Array<{ type: string; minimum?: number }>;
+            };
+          };
+        }
+      ).properties.maxRunsPerStatus;
+      expect(field).toBeDefined();
+      expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
+      expect(field?.oneOf).toContainEqual({ type: 'null' });
+    }
+  });
+});
+
+describe('board run cap schema', () => {
+  const metaTools = () => createIssueMetaTools({ issues: {} as never, resolveScope: () => scope });
+
+  test('board_create and board_update accept a positive-integer board-default cap', () => {
+    for (const name of ['board_create', 'board_update'] as const) {
+      const field = (
+        toolOf(metaTools(), name).input as {
+          properties: {
+            maxRunsPerStatus?: { type: string; minimum: number; description: string };
+          };
+        }
+      ).properties.maxRunsPerStatus;
+      expect(field?.type).toBe('integer');
+      expect(field?.minimum).toBe(1);
+      expect(field?.description).toContain('run cap');
+    }
+  });
+
+  test('issue_board_list documents the server-computed cap surface and takes no cap input', () => {
+    const boardList = toolOf(metaTools(), 'issue_board_list');
+    expect(boardList.description).toContain('attempts');
+    expect(boardList.description).toContain('maxRunsPerStatus');
+    expect(boardList.input.properties).toBeUndefined();
+  });
+});

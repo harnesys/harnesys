@@ -7,7 +7,7 @@ export interface ManagerCapabilityPorts {
 export const managerCapability = definePack<ManagerCapabilityPorts, Record<string, unknown>>({
   name: 'manager',
   version: '1.0.0',
-  description: 'Manager observation: manager_pulse / usage_report',
+  description: 'Manager observation: manager_pulse / usage_report / issue_export',
   icon: 'manager',
   meta: {
     tools: [
@@ -19,7 +19,12 @@ export const managerCapability = definePack<ManagerCapabilityPorts, Record<strin
       {
         name: 'usage_report',
         description:
-          'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window. Rows carry input/output tokens, cost in USD and run count.',
+          'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window, or grouped per issue (groupBy issue) or per run (groupBy run: statusKey, nodeId, outcome, stopReason). Rows carry input/output tokens, cost in USD and run count.',
+      },
+      {
+        name: 'issue_export',
+        description:
+          'Export issue chains for one board over a required from/to window with fireTrail, comments, attachments, runs (outcome, stopReason, per-run cost) and issue cost. Mandatory pagination (limit 50, max 200).',
       },
     ],
     skills: [],

@@ -177,6 +177,46 @@ describe('issue_create compact', () => {
     ]);
     expect(result.failed).toEqual([]);
   });
+
+  test('batch duplicate clientKey counts as duplicate, not created', async () => {
+    const capturedByKey = new Map<string, string>();
+    const tools = createIssueWorkspaceTools({
+      issues: {
+        create: async (_scope: CapabilityScope, input: IssueCreateInput) => {
+          const duplicate = capturedByKey.get(input.clientKey ?? '');
+          if (duplicate !== undefined) {
+            return { id: duplicate, title: input.title, statusKey: 'todo', created: false };
+          }
+          const id = `issue-${capturedByKey.size + 1}`;
+          capturedByKey.set(input.clientKey ?? '', id);
+          return { id, title: input.title, statusKey: 'todo', created: true };
+        },
+      } as never,
+      resolveScope: () => scope,
+    });
+    const result = (await toolOf(tools, 'issue_create').execute(
+      {
+        boardId: 'board-1',
+        compact: true,
+        issues: [
+          { title: 'Morning', clientKey: 'cron-1' },
+          { title: 'Morning again', clientKey: 'cron-1' },
+        ],
+      },
+      {} as never,
+    )) as {
+      created: number;
+      duplicates: number;
+      issues: Array<{ id: string; created?: boolean }>;
+      failed: unknown[];
+    };
+    expect(result.created).toBe(1);
+    expect(result.duplicates).toBe(1);
+    expect(result.issues).toHaveLength(2);
+    expect(result.issues[0]).toMatchObject({ id: 'issue-1' });
+    expect(result.issues[1]).toMatchObject({ id: 'issue-1', created: false });
+    expect(result.failed).toEqual([]);
+  });
 });
 
 describe('issue_nudge batch', () => {

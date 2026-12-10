@@ -9,6 +9,7 @@ import type { ThreadFileLinkPort } from '../ports/thread-file-links.ts';
 import { attachFileTool } from './files/attach-file.ts';
 import { hostsListTool, type RemoteHostListProvider } from './shell/hosts-list.ts';
 import type { ShellOptions } from './shell/shell.ts';
+import { shellCheckTool } from './shell/shell-check.ts';
 import { type TerminalSessionPorts } from './shell/terminal-targets.ts';
 import { terminalTools } from './shell/terminal-tools.ts';
 export interface FilesPackSpec {
@@ -172,6 +173,11 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
         description: 'Run a shell command; optional background / terminal / remote target.',
       },
       {
+        name: 'shell_check',
+        description:
+          'Preview how a shell command will be gated (allow / deny / ask) without running it; returns parsed segments, nested payloads, the matched pattern and a reason.',
+      },
+      {
         name: 'terminal_spawn',
         description:
           'Start a named terminal session (host, ssh or REPL) kept across calls; shared with the user in the sidebar.',
@@ -206,6 +212,7 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
   create: (ctx) => ({
     tools: [
       shell(shellOptionsFromSpec(ctx.spec), ctx.ports),
+      shellCheckTool(),
       ...terminalTools({
         jobs: ctx.ports.jobs,
         resolveOrgId: ctx.ports.resolveOrgId,

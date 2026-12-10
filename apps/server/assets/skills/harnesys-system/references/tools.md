@@ -212,20 +212,20 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 
 | Tool | Does |
 |---|---|
-| `issue_board_list` | List boards with statuses, owning unit (`departmentId`) and automation rules. |
+| `issue_board_list` | List boards with statuses (per-column `maxRunsPerStatus` override and current per-column `attempts`), board-default run cap, owning unit (`departmentId`) and automation rules. |
 | `source_list` | List sources an issue can bind to (git or folder). |
-| `board_create` | Create a board from a template (`dev`, `simple`, `crm`, `blank`). |
-| `board_update` | Edit name/description/color/icon. |
+| `board_create` | Create a board from a template (`dev`, `simple`, `crm`, `blank`); optional board-default run cap `maxRunsPerStatus` (default 10). |
+| `board_update` | Edit name/description/color/icon and the board-default run cap `maxRunsPerStatus`. |
 | `board_unit_set` | Set or clear the board owning unit (`departmentId`, `null` clears) used as the escalation start; resolve the unit id via `org_directory`. |
-| `board_status_add` | Add a column: permanent `key`, `label`, `category` (`backlog`/`started`/`finished`/`cancelled`), optional `order`/`color`/`isEntry`. |
-| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`; the key is immutable. |
+| `board_status_add` | Add a column: permanent `key`, `label`, `category` (`backlog`/`started`/`finished`/`cancelled`), optional `order`/`color`/`isEntry`/`maxRunsPerStatus` run-cap override (`null` = board default). |
+| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`/`maxRunsPerStatus` override (`null` = board default); the key is immutable. |
 | `board_status_remove` | Delete an empty column; requires `confirm=true`. |
 | `board_status_reorder` | Set the column order from the full list of status keys. |
 | `board_archive` | Archive the board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules are unchanged. |
-| `board_rule_save` | Create or update a rule (trigger → conditions → actions). |
+| `board_rule_save` | Create or update a rule (trigger → conditions → actions). Triggers: `status_entered` (statusKey), `issue_created`, `run_settled` with required `outcomes` (`completed`/`failed`/`budget-exhausted`/`cancelled`; cancelled matches only when listed). Conditions include `attempts` (`scope` status/assignee/rule + `op` gte/eq/lt + `value`, counting terminal runs from the execution journal). Actions include `assign` (also on `run_settled`) and `redispatch` (starts a run for the current or given agent and lifts the per-status run cap once). |
 | `board_rule_delete` | Delete a rule; requires `confirm=true`. |
 | `board_delete` | Delete a board and all its issues; requires `confirm=true`. |
-| `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId`; open blockers suppress agent firing and the result carries `fireSuppressed`. |
+| `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId`; open blockers suppress agent firing and the result carries `fireSuppressed`; `clientKey` makes a create retry-safe per board (a repeat returns the existing card with `created:false` and fires nothing). |
 | `issue_move` | Move to any status; moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment (a run moving its own card into a finished status is exempt; a cancelled status stops it too); optional assignee override and comment; `preview=true` (single issue only) runs the preflight and writes nothing. |
 | `issue_update` | Edit fields, labels, assignee (`assigneeActorId`; `unassign` clears), due date (`clear`), or board. |
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit. |

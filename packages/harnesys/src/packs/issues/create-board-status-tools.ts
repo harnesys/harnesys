@@ -21,6 +21,7 @@ interface BoardStatusAddInput {
   order?: number;
   color?: string;
   isEntry?: boolean;
+  maxRunsPerStatus?: number | null;
 }
 
 interface BoardStatusUpdateInput {
@@ -31,6 +32,7 @@ interface BoardStatusUpdateInput {
   order?: number;
   color?: string;
   isEntry?: boolean;
+  maxRunsPerStatus?: number | null;
 }
 
 interface BoardStatusRemoveInput {
@@ -70,6 +72,11 @@ function statusFields() {
       description:
         'Marks the column new issues land in. Only one entry column exists; setting it clears the previous one.',
     },
+    maxRunsPerStatus: {
+      oneOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }],
+      description:
+        'Optional per-column run-cap override. Automatic dispatch into this column is suppressed once it has this many terminal runs (cancelled counts, in-flight does not): the status does not change, blockedReason reads "run cap reached: <n> runs in <status>" and a suppressed fireTrail entry is written. An explicit action (issue_redispatch, explicit issue_assign, a rule redispatch or a move to another status) lifts the cap once; an automatic rule assign never bypasses it. null removes the override and falls back to the board default (board maxRunsPerStatus, default 10). Omitted keeps the current value.',
+    },
   };
 }
 
@@ -80,6 +87,7 @@ function boardStatusInput(input: BoardStatusUpdateInput): BoardStatusInput {
     ...(input.order !== undefined ? { order: input.order } : {}),
     ...(input.color !== undefined ? { color: input.color } : {}),
     ...(input.isEntry !== undefined ? { isEntry: input.isEntry } : {}),
+    ...(input.maxRunsPerStatus !== undefined ? { maxRunsPerStatus: input.maxRunsPerStatus } : {}),
   };
 }
 
@@ -88,7 +96,7 @@ export function createBoardStatusTools(deps: CreateBoardStatusToolsParams): Tool
     tool('board_status_add', {
       group: 'issues',
       description:
-        'Add a column (status) to a board. key is permanent and unique per board; label is the visible name; category drives dispatch (see below). order defaults to last; isEntry makes it the creation column and clears the previous entry column. A board keeps at least two columns. Returns the updated board.',
+        'Add a column (status) to a board. key is permanent and unique per board; label is the visible name; category drives dispatch (see below); maxRunsPerStatus optionally overrides the board run cap for this column (null = board default). order defaults to last; isEntry makes it the creation column and clears the previous entry column. A board keeps at least two columns. Returns the updated board.',
       input: {
         type: 'object',
         properties: {
@@ -109,13 +117,16 @@ export function createBoardStatusTools(deps: CreateBoardStatusToolsParams): Tool
             ...(input.order !== undefined ? { order: input.order } : {}),
             ...(input.color !== undefined ? { color: input.color } : {}),
             ...(input.isEntry !== undefined ? { isEntry: input.isEntry } : {}),
+            ...(input.maxRunsPerStatus !== undefined
+              ? { maxRunsPerStatus: input.maxRunsPerStatus }
+              : {}),
           });
         }),
     }),
     tool('board_status_update', {
       group: 'issues',
       description:
-        'Edit a board column without renaming its key: label, category, order, color, isEntry. Omitted fields keep their values; setting isEntry clears the previous entry column. The key is immutable — add a new column instead of renaming. Returns the updated board.',
+        'Edit a board column without renaming its key: label, category, order, color, isEntry, maxRunsPerStatus (per-column run-cap override; null falls back to the board default). Omitted fields keep their values; setting isEntry clears the previous entry column. The key is immutable — add a new column instead of renaming. Returns the updated board.',
       input: {
         type: 'object',
         properties: {

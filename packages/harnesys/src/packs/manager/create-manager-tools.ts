@@ -13,7 +13,15 @@ interface ManagerUsageToolInput {
   to?: string;
   groupBy?: ManagerUsageGroupBy;
 }
-const USAGE_GROUP_BYS: ManagerUsageGroupBy[] = ['day', 'agent'];
+interface ManagerIssueExportToolInput {
+  boardId?: string;
+  from?: string;
+  to?: string;
+  statusKey?: string;
+  limit?: number;
+  offset?: number;
+}
+const USAGE_GROUP_BYS: ManagerUsageGroupBy[] = ['day', 'agent', 'issue', 'run'];
 async function runGuard<T>(fn: () => Promise<T>): Promise<
   | T
   | {
@@ -41,7 +49,7 @@ export function createManagerTools(deps: CreateManagerToolsParams): ToolDefiniti
     tool('usage_report', {
       group: 'manager',
       description:
-        'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window. Rows carry input/output tokens, cost in USD and run count; by agent they also carry name (a deleted agent reads "(deleted agent <id-prefix>)") and level. unpriced counts usage rows with no price match: costUsd 0 together with unpriced > 0 means "not priced", not "free". zeroPriced counts usage rows matched to a confirmed zero rate: costUsd 0 with unpriced 0 and zeroPriced > 0 means every row was priced and genuinely free (local, free-tier or subscription).',
+        'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window, or grouped per issue (groupBy issue: key = issueId, name = issue title) or per run (groupBy run: key = runId, each row also carries statusKey, nodeId, outcome and stopReason of that run). Rows carry input/output tokens, cost in USD and run count; by agent they also carry name (a deleted agent reads "(deleted agent <id-prefix>)") and level. unpriced counts usage rows with no price match: costUsd 0 together with unpriced > 0 means "not priced", not "free". zeroPriced counts usage rows matched to a confirmed zero rate: costUsd 0 with unpriced 0 and zeroPriced > 0 means every row was priced and genuinely free (local, free-tier or subscription).',
       input: {
         type: 'object',
         properties: {
@@ -57,6 +65,38 @@ export function createManagerTools(deps: CreateManagerToolsParams): ToolDefiniti
             from: input.from,
             to: input.to,
             groupBy: input.groupBy,
+          });
+        }),
+    }),
+    tool('issue_export', {
+      group: 'manager',
+      description:
+        'Export full issue chains for one board over a required date window (from/to bound issues by creation time; window is mandatory — there is no whole-board export). Returns issues with fireTrail, comments, attachments, runs (agent, requestedStatus, outcome, stopReason, settledAt, per-run costUsd) and total issue costUsd. Paginated: default limit 50, max 200, response carries rowsTotal — page through with offset until offset >= rowsTotal. Optional statusKey filters by current issue status; archived issues are included.',
+      input: {
+        type: 'object',
+        properties: {
+          boardId: { type: 'string', description: 'Board id from issue_board_list.' },
+          from: { type: 'string', description: 'ISO date: window start on issue createdAt.' },
+          to: { type: 'string', description: 'ISO date: window end on issue createdAt.' },
+          statusKey: { type: 'string' },
+          limit: { type: 'number' },
+          offset: { type: 'number' },
+        },
+        required: ['boardId', 'from', 'to'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          const input = raw as ManagerIssueExportToolInput;
+          if (!input.boardId || !input.from || !input.to) {
+            return { error: 'boardId, from and to are required for issue_export' };
+          }
+          return await deps.observation.exportIssues(deps.resolveScope(), {
+            boardId: input.boardId,
+            from: input.from,
+            to: input.to,
+            ...(input.statusKey === undefined ? {} : { statusKey: input.statusKey }),
+            ...(input.limit === undefined ? {} : { limit: input.limit }),
+            ...(input.offset === undefined ? {} : { offset: input.offset }),
           });
         }),
     }),

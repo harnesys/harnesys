@@ -59,7 +59,7 @@ export function isTainted(segment: string): boolean {
   if (/\beval\b/.test(segment)) {
     return true;
   }
-  if (/\b(?:sh|bash)\s+-c\b/.test(segment)) {
+  if (/\b(?:sh|bash)\s+-[a-z]*c\b/.test(segment)) {
     return true;
   }
   if (/\bxargs\b/.test(segment)) {
@@ -117,7 +117,7 @@ function takeOperator(cursor: ScanCursor): boolean {
     cursor.index += 2;
     return true;
   }
-  if (char === ';' || char === '|' || char === '&') {
+  if (char === ';' || char === '|' || char === '&' || char === '\n') {
     cursor.index += 1;
     return true;
   }
@@ -207,13 +207,14 @@ function findClosingBacktick(command: string, start: number): number | null {
 }
 
 function collectFlagPayloads(command: string, push: Push): void {
-  const shellFlag = /(?:^|[\s;&|(`])(?:sh|bash)\s+-c\s+("[^"]*"|'[^']*'|\S+)/g;
+  const shellFlag = /(?:^|[\s;&|(`])(?:sh|bash)\s+-[a-z]*c\s+("[^"]*"|'[^']*'|\S+)/g;
   const evalFlag = /\beval\s+("[^"]*"|'[^']*'|\S+)/g;
-  for (const pattern of [shellFlag, evalFlag]) {
+  const xargsFlag = /\bxargs\s+([^;&|]+)/g;
+  for (const pattern of [shellFlag, evalFlag, xargsFlag]) {
     pattern.lastIndex = 0;
     let match = pattern.exec(command);
     while (match !== null) {
-      push(stripQuotes(match[1] ?? ''));
+      push(stripQuotes((match[1] ?? '').trim()));
       match = pattern.exec(command);
     }
   }
@@ -228,4 +229,66 @@ function stripQuotes(value: string): string {
     }
   }
   return value;
+}
+
+export function tokenizeArgv(segment: string): string[] {
+  const cursor: ScanCursor = { text: segment, index: 0 };
+  const tokens: string[] = [];
+  let current = '';
+  let started = false;
+  const flush = (): void => {
+    if (started) {
+      tokens.push(current);
+    }
+    current = '';
+    started = false;
+  };
+  while (cursor.index < cursor.text.length) {
+    const quoted = takeQuoted(cursor);
+    if (quoted !== null) {
+      current += quoted;
+      started = true;
+      continue;
+    }
+    const escaped = takeEscaped(cursor);
+    if (escaped !== null) {
+      current += escaped;
+      started = true;
+      continue;
+    }
+    if (/\s/.test(peek(cursor))) {
+      flush();
+      cursor.index += 1;
+      continue;
+    }
+    current += peek(cursor);
+    started = true;
+    cursor.index += 1;
+  }
+  flush();
+  return tokens;
+}
+
+export function argvSuffixCandidates(segment: string): string[] {
+  const tokens = tokenizeArgv(segment);
+  const found: string[] = [];
+  for (let start = 0; start < tokens.length; start += 1) {
+    pushCandidate(found, tokens.slice(start).join(' '));
+    pushCandidate(found, tokens.slice(start).map(stripFlagValue).join(' '));
+  }
+  return found;
+}
+
+function pushCandidate(found: string[], value: string): void {
+  const trimmed = value.trim();
+  if (trimmed.length > 0 && !found.includes(trimmed)) {
+    found.push(trimmed);
+  }
+}
+
+function stripFlagValue(token: string): string {
+  if (token.startsWith('-') && token.includes('=')) {
+    return token.slice(0, token.indexOf('='));
+  }
+  return token;
 }

@@ -170,12 +170,18 @@ describe('org-admin pack', () => {
           calls.push(body);
           return {} as EscalationPolicyPublic;
         },
+        escalationPolicyUpdate: async (_scope, policyId, body) => {
+          calls.push({ policyId, body });
+          return {} as EscalationPolicyPublic;
+        },
       }),
     );
     const create = tools.find((entry) => entry.name === 'org_escalation_policy_create');
-    if (create === undefined) {
-      throw new Error('org_escalation_policy_create missing');
+    const update = tools.find((entry) => entry.name === 'org_escalation_policy_update');
+    if (create === undefined || update === undefined) {
+      throw new Error('escalation tools missing');
     }
+    expect(update.input.properties?.statuses).toBeDefined();
     const rejected = await create.execute(
       { name: 'Broken', event: 'not-an-event', steps: [] },
       CTX,
@@ -183,20 +189,23 @@ describe('org-admin pack', () => {
     expect(rejected).toHaveProperty('error');
     const accepted = await create.execute(
       {
-        name: 'Unassigned',
-        event: 'issue.unassigned',
+        name: 'Aged',
+        event: 'issue.status_aged',
+        statuses: ['blocked'],
         steps: [{ afterMinutes: 0, target: { kind: 'subject-lead' }, action: { kind: 'notify' } }],
       },
       CTX,
     );
-    expect(calls).toEqual([
-      {
-        name: 'Unassigned',
-        event: 'issue.unassigned',
-        enabled: true,
-        steps: [{ afterMinutes: 0, target: { kind: 'subject-lead' }, action: { kind: 'notify' } }],
-      },
-    ]);
+    expect(calls[0]).toEqual({
+      name: 'Aged',
+      event: 'issue.status_aged',
+      statuses: ['blocked'],
+      enabled: true,
+      steps: [{ afterMinutes: 0, target: { kind: 'subject-lead' }, action: { kind: 'notify' } }],
+    });
+    const policyId = crypto.randomUUID();
+    await update.execute({ policyId, statuses: ['review'] }, CTX);
+    expect(calls[1]).toEqual({ policyId, body: { statuses: ['review'] } });
     expect(accepted).not.toHaveProperty('error');
   });
 

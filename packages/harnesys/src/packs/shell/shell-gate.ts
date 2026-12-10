@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { ToolCallGate } from '../../ports/tools.ts';
 import { firstMatchingCommandPattern, matchProgram } from './command-glob.ts';
-import { extractNested, isTainted, segmentCommand } from './shell-chain.ts';
+import { argvSuffixCandidates, extractNested, isTainted, segmentCommand } from './shell-chain.ts';
 import { SHELL_FLOOR_PATTERNS } from './shell-floor.ts';
 
 interface ShellGateScope {
@@ -46,12 +46,30 @@ function writesOutsideRoots(
     return !roots.some((root) => insideRoot(abs, root));
   });
 }
-export function gateShellCommand(
-  input: unknown,
-  allowlist: readonly string[],
-  blocklist: readonly string[],
-  scope?: ShellGateScope,
-): ToolCallGate | undefined {
+export interface ShellCommandEvaluation {
+  decision: 'allow' | 'deny' | 'ask';
+  reason: string | undefined;
+  matchedPattern: string | undefined;
+  matchedSuffix: string | undefined;
+  segments: readonly string[];
+  nested: readonly string[];
+  suffixes: readonly string[];
+}
+
+interface DenyMatch {
+  pattern: string;
+  candidate: string;
+  source: DenySource;
+}
+
+type DenySource = 'floor' | 'blocklist';
+
+function normalizeCommand(input: unknown): {
+  normalized: string;
+  segments: string[];
+  nested: string[];
+  suffixes: string[];
+} {
   const command =
     typeof (
       input as {
@@ -65,38 +83,77 @@ export function gateShellCommand(
         ).command
       : '';
   const normalized = command.trim().replace(/\s+/g, ' ');
-  if (normalized.length === 0) {
-    return undefined;
-  }
   const segments = segmentCommand(command.trim())
     .map((segment) => segment.replace(/\s+/g, ' '))
     .filter((segment) => segment.length > 0);
-  if (segments.length === 0) {
-    return undefined;
-  }
   const nested = extractNested(command.trim())
     .map((payload) => payload.replace(/\s+/g, ' ').trim())
     .filter((payload) => payload.length > 0);
-  for (const candidate of [normalized, ...segments, ...nested]) {
-    const floor = firstMatchingCommandPattern(candidate, SHELL_FLOOR_PATTERNS);
-    if (floor !== undefined) {
-      return {
-        decision: 'deny',
-        reason: `command blocked by shell floor (${floor}): ${normalized}`,
-      };
+  const suffixes = segments.flatMap(argvSuffixCandidates);
+  return { normalized, segments, nested, suffixes };
+}
+
+function firstDenyMatch(
+  candidates: readonly string[],
+  patterns: readonly string[],
+  source: DenySource,
+): DenyMatch | undefined {
+  for (const candidate of candidates) {
+    const pattern = firstMatchingCommandPattern(candidate, patterns);
+    if (pattern !== undefined) {
+      return { pattern, candidate, source };
     }
   }
-  for (const candidate of [normalized, ...segments, ...nested]) {
-    const blocked = firstMatchingCommandPattern(candidate, blocklist);
-    if (blocked !== undefined) {
-      return {
-        decision: 'deny',
-        reason: `command blocked by shell blocklist (${blocked}): ${normalized}`,
-      };
-    }
+  return undefined;
+}
+
+export function evaluateShellCommand(
+  input: unknown,
+  allowlist: readonly string[],
+  blocklist: readonly string[],
+  scope?: ShellGateScope,
+): ShellCommandEvaluation {
+  const { normalized, segments, nested, suffixes } = normalizeCommand(input);
+  if (normalized.length === 0 || segments.length === 0) {
+    return {
+      decision: 'ask',
+      reason: 'empty command',
+      matchedPattern: undefined,
+      matchedSuffix: undefined,
+      segments,
+      nested,
+      suffixes,
+    };
   }
+  const denyCandidates = [normalized, ...segments, ...nested, ...suffixes];
+  const deny =
+    firstDenyMatch(denyCandidates, SHELL_FLOOR_PATTERNS, 'floor') ??
+    firstDenyMatch(denyCandidates, blocklist, 'blocklist');
+  if (deny !== undefined) {
+    const label = deny.source === 'floor' ? 'shell floor' : 'shell blocklist';
+    return {
+      decision: 'deny',
+      reason: `command blocked by ${label} (${deny.pattern}): ${deny.candidate}`,
+      matchedPattern: deny.pattern,
+      matchedSuffix: deny.candidate,
+      segments,
+      nested,
+      suffixes,
+    };
+  }
+  const evaluation = {
+    segments: segments as readonly string[],
+    nested: nested as readonly string[],
+    suffixes: suffixes as readonly string[],
+  };
   if (segments.some((segment) => isTainted(segment))) {
-    return undefined;
+    return {
+      decision: 'ask',
+      reason: 'dynamic or nested command requires manual approval',
+      matchedPattern: undefined,
+      matchedSuffix: undefined,
+      ...evaluation,
+    };
   }
   const exactAllowed = allowlist.some((entry) => {
     const entryNormalized = entry.trim().replace(/\s+/g, ' ');
@@ -107,8 +164,23 @@ export function gateShellCommand(
     );
   });
   if (exactAllowed) {
-    return { decision: 'allow' };
+    return {
+      decision: 'allow',
+      reason: 'command matches an exact allowlist entry',
+      matchedPattern: normalized,
+      matchedSuffix: normalized,
+      ...evaluation,
+    };
   }
+  const allowedPattern =
+    allowlist.length > 0
+      ? segments
+          .map(
+            (segment) =>
+              firstMatchingCommandPattern(segment, allowlist) ?? matchProgram(segment, allowlist),
+          )
+          .find((pattern) => pattern !== undefined)
+      : undefined;
   if (
     allowlist.length > 0 &&
     segments.every(
@@ -118,9 +190,43 @@ export function gateShellCommand(
     )
   ) {
     if (writesOutsideRoots(segments, scope)) {
-      return undefined;
+      return {
+        decision: 'ask',
+        reason: 'redirect target outside the thread workdir requires manual approval',
+        matchedPattern: undefined,
+        matchedSuffix: undefined,
+        ...evaluation,
+      };
     }
+    return {
+      decision: 'allow',
+      reason: 'every segment matches an allowlist pattern',
+      matchedPattern: allowedPattern,
+      matchedSuffix: undefined,
+      ...evaluation,
+    };
+  }
+  return {
+    decision: 'ask',
+    reason: 'no matching rule; command requires manual approval',
+    matchedPattern: undefined,
+    matchedSuffix: undefined,
+    ...evaluation,
+  };
+}
+
+export function gateShellCommand(
+  input: unknown,
+  allowlist: readonly string[],
+  blocklist: readonly string[],
+  scope?: ShellGateScope,
+): ToolCallGate | undefined {
+  const evaluation = evaluateShellCommand(input, allowlist, blocklist, scope);
+  if (evaluation.decision === 'allow') {
     return { decision: 'allow' };
+  }
+  if (evaluation.decision === 'deny') {
+    return { decision: 'deny', reason: evaluation.reason ?? 'command denied by shell rules' };
   }
   return undefined;
 }

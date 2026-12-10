@@ -8,6 +8,37 @@ export interface IssueLabelRecord {
   updatedAt: string;
 }
 
+export interface IssueCommentRecord {
+  id: string;
+  issueId: string;
+  authorType: 'human' | 'agent';
+  authorAgentId: string | null;
+  body: string;
+  createdAt: string;
+}
+
+export type IssueDependencyType = 'blocks' | 'relates' | 'duplicate';
+
+export interface IssueDependencyRecord {
+  issueId: string;
+  dependsOnIssueId: string;
+  type: IssueDependencyType;
+  createdAt: string;
+}
+
+export interface IssueAttachmentRecord {
+  id: string;
+  issueId: string;
+  kind: 'file' | 'source';
+  name: string;
+  mediaType: string;
+  kindMedia: 'image' | 'audio' | 'video' | 'file';
+  sizeBytes: number;
+  sourceId: string | null;
+  sourcePath: string | null;
+  createdAt: string;
+}
+
 export interface IssueLabelCreateInput {
   title: string;
   color?: string;
@@ -21,6 +52,7 @@ export interface IssueBoardCreateInput {
   color?: string;
   icon?: string;
   template: BoardTemplateKey;
+  maxRunsPerStatus?: number;
 }
 
 export interface IssueBoardUpdateInput {
@@ -29,7 +61,10 @@ export interface IssueBoardUpdateInput {
   color?: string;
   icon?: string;
   departmentId?: string | null;
+  maxRunsPerStatus?: number | null;
 }
+
+export type IssueBoardStatusRecord = BoardStatus & { attempts?: number };
 
 export interface IssueBoardRecord {
   id: string;
@@ -42,6 +77,7 @@ export interface IssueBoardRecord {
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
-  statuses: BoardStatus[];
+  statuses: IssueBoardStatusRecord[];
   rules: BoardRuleRecord[];
+  maxRunsPerStatus?: number;
 }

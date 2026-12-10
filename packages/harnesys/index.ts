@@ -728,6 +728,10 @@ export {
   type AutomationUpdateInput,
 } from './src/ports/automation-admin.ts';
 export type {
+  BoardWatchdogPort,
+  BoardWatchdogSetInput,
+} from './src/ports/board-watchdog.ts';
+export type {
   AgentRosterEntry,
   AgentsResolve,
   CreateRuntimeOptions,
@@ -892,6 +896,8 @@ export type {
   LspPositionRequest,
 } from './src/ports/lsp.ts';
 export {
+  type IssueExportQuery,
+  type IssueExportResponse,
   ManagerObservationPort,
   type ManagerUsageGroupBy,
   type ManagerUsageQuery,

@@ -1,4 +1,11 @@
-import { RULE_ACTION_TYPES, RULE_CONDITION_TYPES, RULE_TRIGGER_TYPES } from '@harnesys/contracts';
+import {
+  RULE_ACTION_TYPES,
+  RULE_CONDITION_TYPES,
+  RULE_TRIGGER_TYPES,
+  RUN_SETTLED_OUTCOMES,
+  RuleAttemptsOpSchema,
+  RuleAttemptsScopeSchema,
+} from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   BoardRuleInput,
@@ -18,6 +25,8 @@ export interface CreateIssueRuleToolsParams {
 interface BoardRuleSaveInput extends Partial<BoardRuleInput> {
   boardId: string;
   ruleId?: string;
+  preview?: boolean;
+  issueId?: string;
 }
 
 interface BoardRuleDeleteInput {
@@ -58,7 +67,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is created, appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled (the issue execution settled; an actor cannot be assigned on run_settled — use wake_agent). Actions: assign (target), wake_agent (agentId; resumes runs of that agent parked on this issue via the deprecated wait signal — prefer an automation event subscription on platform:issues:execution-settled), set_status (statusKey), add_label|remove_label (labelId), unassign, stop, notify (targets, text). position orders rules: evaluated at fire time in ascending position, ties by creation time then id, never by edit order. Among matching rules the first assign or unassign decides the assignee; later matching rules are skipped with reason assignment-taken but their other actions (set_status, labels, notify, wake_agent) still run. A notify with no resolvable recipient is skipped with unresolved-target, departed-target or unsupported-target. Re-saving a rule with a new position changes the winner immediately. conditions are ANDed. List labels with label_list; agents, units, statuses and actor ids with org_directory and issue_board_list.',
+        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is created, appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled — fires when the issue execution settles; outcomes (required, at least one) lists the settled outcomes the rule reacts to: completed, failed, budget-exhausted, cancelled; a cancelled run matches only when cancelled is listed. Actions: assign (target) — allowed on every trigger; on run_settled a different agent in a started column starts a run immediately, the same actor is a no-op, a non-started column only changes the owner; wake_agent (agentId; resumes runs of that agent parked on this issue via the deprecated wait signal — prefer an automation event subscription on platform:issues:execution-settled); redispatch (agentId optional — omit to reuse the current assignee; run_settled triggers only) starts a run for that agent and, as an explicit action, lifts the per-status run cap once; it is recorded in fireTrail; set_status (statusKey), add_label|remove_label (labelId), unassign, stop, notify (targets, text). Automatic dispatch is suppressed once the current column reached its run cap (board maxRunsPerStatus, default 10, per-column override via board_status_add/update): the status does not change, blockedReason reads "run cap reached: <n> runs in <status>" and a suppressed fireTrail entry is written; an explicit action lifts it once, a rule assign never bypasses the cap. conditions are ANDed; attempts reads terminal-run counters from the execution journal (in-flight runs never count): scope status counts runs whose requested status is the current status (cancelled counts), assignee the same runs under the current assignee, rule the terminal runs attributed to that rule. position orders rules: evaluated at fire time in ascending position, ties by creation time then id, never by edit order. Among matching rules the first assign or unassign decides the assignee; later matching rules are skipped with reason assignment-taken but their other actions (set_status, labels, notify, wake_agent, redispatch) still run. A notify with no resolvable recipient is skipped with unresolved-target, departed-target or unsupported-target. Re-saving a rule with a new position changes the winner immediately. List labels with label_list; agents, units, statuses and actor ids with org_directory and issue_board_list. preview=true with issueId (required for preview) checks the rule against that card instead of saving: it runs the same engine as the real fire (rule matching, cascade, guards and the dispatch preflight) on the rule payload as it would be saved (merged with the existing rule when ruleId is passed) and returns the projection without writing anything — matchedRuleIds lists the rules whose trigger and conditions matched (empty when this rule did not match), skippedRules names disabled/dead-ref/assignment-taken rules with reasons, finalStatusKey is the status after the cascade, assignee the actor the winning assign would set (null when none or unresolved), addLabelIds/removeLabelIds/unassign the label and ownership effects, notifications the resolved recipients and text, dispatch the post-fire run outlook fire|waiting|blocked|none; when this rule lost the assignment to an earlier rule it appears in skippedRules as assignment-taken.',
       input: {
         type: 'object',
         properties: {
@@ -74,6 +83,13 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
             properties: {
               type: { type: 'string', enum: [...RULE_TRIGGER_TYPES] },
               statusKey: { type: 'string', description: 'Required when type is status_entered.' },
+              outcomes: {
+                type: 'array',
+                minItems: 1,
+                items: { type: 'string', enum: [...RUN_SETTLED_OUTCOMES] },
+                description:
+                  'Required when type is run_settled: the settled outcomes the rule reacts to (completed, failed, budget-exhausted, cancelled). cancelled matches only when listed.',
+              },
             },
             required: ['type'],
           },
@@ -86,9 +102,20 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 labelId: { type: 'string' },
                 priority: { type: 'integer', minimum: 1, maximum: 4 },
                 issueType: { type: 'string', enum: ISSUE_TYPES },
+                scope: {
+                  type: 'string',
+                  enum: [...RuleAttemptsScopeSchema.options],
+                  description:
+                    'attempts only: status counts terminal runs of this card whose requested status is the current status (cancelled counts, in-flight does not), assignee the same runs under the current assignee, rule the terminal runs attributed to this rule.',
+                },
+                op: {
+                  type: 'string',
+                  enum: [...RuleAttemptsOpSchema.options],
+                  description: 'attempts only: compares the counter with value.',
+                },
                 value: {
                   description:
-                    'has_open_blockers: true matches an issue with open blocks dependencies, false one without; assignee_kind: user|agent|none.',
+                    'has_open_blockers: true matches an issue with open blocks dependencies, false one without; assignee_kind: user|agent|none; attempts: counter compared with op.',
                 },
               },
               required: ['type'],
@@ -142,7 +169,11 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                     required: ['targetKind'],
                   },
                 },
-                agentId: { type: 'string', description: 'Required for wake_agent.' },
+                agentId: {
+                  type: 'string',
+                  description:
+                    'Required for wake_agent; optional for redispatch (omit to reuse the current assignee).',
+                },
                 executionProfileId: { type: 'string' },
                 statusKey: { type: 'string', description: 'Required for set_status.' },
                 labelId: {
@@ -156,6 +187,16 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
           },
           position: { type: 'number' },
           enabled: { type: 'boolean' },
+          preview: {
+            type: 'boolean',
+            description:
+              'Preview only: run the rule against issueId with the real fire engine and return the projection; nothing is saved. Requires issueId.',
+          },
+          issueId: {
+            type: 'string',
+            description:
+              'Required with preview=true: the card the rule payload is evaluated against. Ignored without preview.',
+          },
         },
         required: ['boardId'],
       },
@@ -166,6 +207,20 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
           const boards = await deps.issues.listBoards(scope);
           const board = boards.find((item) => item.id === input.boardId);
           const rule = mergeRuleInput(input, board);
+          if (input.preview === true) {
+            if (input.issueId === undefined) {
+              throw new Error('board_rule_save preview requires issueId');
+            }
+            return {
+              preview: await deps.issues.previewBoardRule(
+                scope,
+                input.boardId,
+                input.issueId,
+                rule,
+                input.ruleId,
+              ),
+            };
+          }
           return await deps.issues.saveBoardRule(scope, input.boardId, rule, input.ruleId);
         }),
     }),

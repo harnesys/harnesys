@@ -34,9 +34,10 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 
 | Aspect | Behavior |
 |---|---|
-| Trigger | `issue_created`, `status_entered` with a `statusKey`, or `run_settled` (the issue's execution finished or failed) |
-| Conditions | AND of `has_label` / `has_not_label` (labelId), `has_priority` (priority), `has_type` (issueType), `has_open_blockers` (value), `assignee_kind` (user/agent/none); all must match |
-| `assign` | Assigns `{target: {kind: "actor", actorId} | {kind: "department-lead", departmentId} | {kind: "assignee-department-lead"}}`. When several matching rules assign, the first one by `position` wins; a later matching rule is reported as `assignment-taken` but its other actions still run; rejected on `run_settled` rules. A target that no longer resolves is skipped as `unresolved-target`, `departed-target` or `unsupported-target` and does not consume the assignment. |
+| Trigger | `issue_created`, `status_entered` with a `statusKey`, or `run_settled` with required `outcomes` (`completed`/`failed`/`budget-exhausted`/`cancelled`, at least one); a cancelled run matches only when `cancelled` is listed |
+| Conditions | AND of `has_label` / `has_not_label` (labelId), `has_priority` (priority), `has_type` (issueType), `has_open_blockers` (value), `assignee_kind` (user/agent/none), `attempts` (`scope` status/assignee/rule + `op` gte/eq/lt + `value`); all must match |
+| `assign` | Assigns `{target: {kind: "actor", actorId} | {kind: "department-lead", departmentId} | {kind: "assignee-department-lead"}}`. Allowed on every trigger. On `run_settled`: a different agent in a started column starts a run immediately, assigning the same actor is a no-op, a non-started column only changes the owner. When several matching rules assign, the first one by `position` wins; a later matching rule is reported as `assignment-taken` but its other actions still run. A target that no longer resolves is skipped as `unresolved-target`, `departed-target` or `unsupported-target` and does not consume the assignment. |
+| `redispatch` | Starts a run for the current or the given agent (`agentId` optional). As an explicit action it lifts the per-status run cap once; the entry is recorded in `fireTrail` |
 | Winning rule | `fireTrail` entries and the active execution carry only the winning `ruleId`; `issue_get` also returns `launchPreview.ruleId` — the rule that assigns this issue in its current status (null only for an explicit assignee no matching rule assigns). Matched and suppressed competitors are not named there: read `ruleTrace` of `issue_move` for `matchedRuleIds` and `skippedRules` |
 | `wake_agent` | Resume runs of that agent parked on this issue via `wait` with `signal: 'issue:<id>'`. Deprecated — prefer an event subscription on `platform:issues:execution-settled` |
 | `set_status` | Cascades; cap 5 transitions, repeats blocked within one cascade |
@@ -50,6 +51,12 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | Override | Explicit `assigneeActorId` on the move (or the deprecated `assigneeAgentId` agent alias) overrides rules for who is assigned; a person never starts a run, and an agent still does not fire while open blockers remain; the result carries `fireSuppressed` with the blocker ids/titles |
 | No match | Unassigned + no matching rule = no run |
 | Settled without handoff | When a dispatched run ends on budget exhaustion, failure, cancellation, or silent completion, the host posts a `Host notice: Run <runId> ...` agent comment if the issue still sits in a started column; the card is not moved or re-fired automatically — read the notice and act (comment/move, or fix the cause and `issue_nudge`) |
+
+## Run cap and attempts
+
+- The `attempts` condition reads terminal-run counters from the execution journal, never `fireTrail`, and never counts in-flight runs. `scope: status` counts runs whose requested status is the card's current status (cancelled counts); `assignee` the same runs under the current assignee; `rule` the terminal runs attributed to that rule.
+- Every column has a run cap: the board default `maxRunsPerStatus` (default 10) or a per-column override (`board_status_add` / `board_status_update`, `null` falls back to the board default). When the cap is reached, automatic dispatch is suppressed: the status does not change, `blockedReason` reads `run cap reached: <n> runs in <status>` and a `suppressed` entry lands in `fireTrail`.
+- An explicit action lifts the cap once: `issue_redispatch`, `issue_assign` with an explicit actor, a rule `redispatch` action, or a move to another status. An automatic rule `assign` never bypasses the cap.
 
 The `dev` template (the starter board) marks `todo` as `started`, so a rule on Todo starts an agent on entry. `simple` and `blank` use different keys; read `issue_board_list` before wiring rules.
 
@@ -85,7 +92,9 @@ a risky move to see who would be assigned and whether a run would start.
 Escalation is level-triggered, not timer-driven: a policy per event (`issue.unassigned`,
 `issue.stalled`, `issue.overdue`) defines steps with an `afterMinutes` offset from the current
 anchor (last activity), a target and a `notify`, `assign` or `set_status` action. Each step fires
-once per anchor; new activity or reassignment re-arms the subject.
+once per anchor; new activity or reassignment re-arms the subject. The fourth issue event,
+`issue.status_aged`, anchors on status entry instead of last activity and is covered in
+[Watchdog / status SLA](#watchdog--status-sla).
 
 `issue_escalate` previews by default and never fires. It returns the winning policy, event,
 anchor, next step, resolved targets and an actionable `reason`. To fire the first pending step,
@@ -98,6 +107,35 @@ fires; `advance` never skips in-flight steps. When no step is pending, the resul
 instead of retrying blindly. `event` is a manual override (`issue.unassigned` / `issue.stalled` /
 `issue.overdue`) and must apply to the issue; an inapplicable override is rejected.
 
+## Watchdog / status SLA
+
+The watchdog is an `issue.status_aged` escalation policy: it fires when an open card sits in any
+of the watched statuses longer than a step allows. The anchor is `statusEnteredAt` — the moment
+the card entered its current status — so comments and edits do not reset the SLA. A card with no
+recorded entry time never ages.
+
+- Where policies live: the board author creates and edits board-scope watchdogs with
+  `board_watchdog_set`; unit- and org-scope `issue.status_aged` policies are org-admin
+  configuration. For one card the applicable policy is picked by priority board → unit → org,
+  without stacking: only the most specific policy applies and its steps fire.
+- Status set: `statuses` lists the watched status keys, one or more. Within one scope (board,
+  unit or org) the sets must not overlap: a save that overlaps another policy's set is refused
+  and names the conflicting policy id. One policy carries one SLA ladder for its whole set;
+  a single status in the set is the common case.
+- Steps: 1–10 ordered `{afterMinutes, target, action}` counted from the status entry. Actions:
+  `notify` fans out (cap 50); `assign` needs exactly one active actor and launches the agent
+  when the card sits in a started column; `set_status` (with `statusKey`) moves the card through
+  the normal status flow.
+- Edit semantics: omit `policyId` to create; pass `policyId` to edit the existing watchdog of
+  the same board. An edit replaces the whole step list and resets `effectiveFrom` to now: cards
+  already sitting in a watched status stop being scheduled until they re-enter a status — there
+  is no backfill.
+- Check state: `issue_get` returns `escalation` for open cards — the applicable policy (name,
+  scope, statuses), `inStatusSince` and the next step (`position`, `afterMinutes`, `nextStepAt`).
+  It is `null` when the card is closed or archived, has no status entry time, or no policy
+  applies. `issue_escalate` previews the same firing and reports `issue.status_aged` with
+  `inStatusSince`.
+
 ## Worktree binding
 
 - Issues bind a `sourceId` (repo) plus a `branch`.
@@ -108,19 +146,20 @@ instead of retrying blindly. `event` is a manual override (`issue.unassigned` / 
 
 | Tool | Purpose |
 |---|---|
-| `board_create` | Create a board with columns/statuses |
-| `board_update` | Edit board fields (name/description/color/icon); not columns or rules |
+| `board_create` | Create a board with columns/statuses; optional board-default run cap `maxRunsPerStatus` (default 10) |
+| `board_update` | Edit board fields (name/description/color/icon and the board-default run cap `maxRunsPerStatus`); not columns or rules |
 | `board_unit_set` | Set or clear the board owning unit (`departmentId`, `null` clears); escalation starts there, so resolve the unit id via `org_directory` |
-| `board_status_add` | Add a column (permanent `key`, `label`, `category`, optional `order`/`color`/`isEntry`); only `started` columns fire agents |
-| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`; the key is immutable |
+| `board_status_add` | Add a column (permanent `key`, `label`, `category`, optional `order`/`color`/`isEntry`/`maxRunsPerStatus` run-cap override); only `started` columns fire agents |
+| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`/`maxRunsPerStatus` (`null` = board default); the key is immutable |
 | `board_status_remove` | Delete an empty column (irreversible, pass `confirm=true`); move its issues out first |
 | `board_status_reorder` | Set the column order from the full list of status keys |
 | `board_archive` | Archive a board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules stay |
 | `board_delete` | Delete a board (irreversible, pass `confirm=true`) |
-| `board_rule_save` | Create or update a column automation rule |
+| `board_rule_save` | Create or update a column automation rule; `preview=true` + `issueId` evaluates the rule payload against that card with the real fire engine (matched/skipped, final status after cascade, assignee, labels, notifications, `dispatch` outlook) and writes nothing |
 | `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`) |
-| `issue_board_list` | List boards with columns, owning unit (`departmentId`) and rules |
-| `issue_create` | Create an issue with labels/assignee; `assigneeActorId` is canonical, `assigneeAgentId` is a deprecated agent alias; `compact=true` returns `{ id, title, statusKey, fireSuppressed? }` (batch items shrink too) |
+| `board_watchdog_set` | Create or update the board watchdog — a board-scope `issue.status_aged` policy over a set of columns; an edit replaces the steps and re-arms future subjects (see Watchdog / status SLA) |
+| `issue_board_list` | List boards with columns (per-column `maxRunsPerStatus` override and current per-column `attempts`), board-default run cap, owning unit (`departmentId`) and rules |
+| `issue_create` | Create an issue with labels/assignee; `assigneeActorId` is canonical, `assigneeAgentId` is a deprecated agent alias; `clientKey` makes a create retry-safe (a repeat returns the existing card with `created:false` and fires nothing); `compact=true` returns `{ id, title, statusKey, created:false?, fireSuppressed? }` (batch items shrink too) |
 | `issue_move` | Move an issue to a status (may fire rules; the result carries `ruleTrace` with the winning `ruleId`, matched rules and skipped reasons); moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment (a run moving its own card into a finished status is exempt; a cancelled status stops it too); optional `assigneeActorId` or deprecated `assigneeAgentId` override; `preview=true` (single issue only) returns the rule/dispatch preview and writes nothing |
 | `issue_update` | Edit title/description/labels/assignee (`assigneeActorId`; `assigneeAgentId` alias) |
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit when replacing an active run |
@@ -128,7 +167,7 @@ instead of retrying blindly. `event` is a manual override (`issue.unassigned` / 
 | `issue_archive` | Hide finished issues from the board without deleting them; `archived=false` restores |
 | `issue_nudge` | Re-fire the assignee and report `outcome` (`fired`/`thread-busy`/`waiting`/`failed`); a guard-blocked card returns `failed` with the reason (use `issue_redispatch` only to force a retryable block) |
 | `issue_redispatch` | Retry dispatch on a started-status card without moving it |
-| `issue_get` | Read one issue; `assignee` is `{id, kind, displayName}` and `dispatch` is explicit (`agent`/`human`/`none`) |
+| `issue_get` | Read one issue; `assignee` is `{id, kind, displayName}`, `dispatch` is explicit (`agent`/`human`/`none`) and `escalation` names the applicable `issue.status_aged` watchdog with `inStatusSince` and the next step; `next` projects what would happen next — `onSettle` per outcome, `onStatusEntry` (for the current status, or a chosen one via `statusKey`) with `onStatusEntryStatusKey`, `watchdog`, `cap` and the current `reason` |
 | `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind`; `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true` |
 | `issue_comment` | Add a comment |
 | `issue_dependency` | Manage blockers/dependencies |
@@ -144,7 +183,7 @@ number of single calls (fewer turns, one result to read):
 
 | Tool | Batch field | Result |
 |---|---|---|
-| `issue_create` | `issues` | `{ created, issues, failed }` |
+| `issue_create` | `issues` | `{ created, duplicates, issues, failed }` |
 | `issue_move` | `moves` | `{ moved, failed, suppressed, moves }` |
 | `issue_update` | `updates` | `{ updated, failed }` |
 | `issue_archive` | `issueIds` | `{ updated, failed }` |
@@ -184,6 +223,32 @@ column (one `moves` batch) → the rule assigns and the agent fires → move to 
 1. `label_create` for the stage labels (`dev`, `qa`, `review`).
 2. `board_rule_save` per column: trigger + condition + action.
 3. Verify with `issue_board_list` (rules are visible there) before relying on them.
+
+## Recipe: blocked-SLA (status SLA)
+
+Goal: a card parked in `blocked` for more than 4 hours reaches its owner. The platform creates
+no default `issue.status_aged` policy — the SLA exists only after you configure it.
+
+Board scope (board author, no org-admin needed):
+
+1. `issue_board_list` — resolve the board id and the exact `blocked` status key; keys are
+   board-specific.
+2. `board_watchdog_set` `{boardId, statuses: ['blocked'], steps: [{afterMinutes: 240,
+   target: {kind: 'assignee'}, action: {kind: 'notify'}}]}`. To hand the card over instead of
+   notifying, use `action: {kind: 'assign'}` — in a started column the agent's run starts.
+   For a fixed person, target `{kind: 'actor', actorId}`.
+3. Verify on a card already sitting in `blocked`: `issue_get` shows `escalation` with the
+   policy, `inStatusSince` and the next step time; `issue_escalate` previews the same firing.
+
+Variants:
+
+- Escalate in stages: add a second step, e.g. 240 min notify the assignee, then 480 min
+  `assign` the unit lead (`target: {kind: 'assignee-department-lead'}`) — steps fire in order
+  while the card stays in `blocked`.
+- Several columns share one SLA: put all their keys in one `statuses` set instead of one
+  policy per column; the sets of two watchdogs on the same board must not overlap.
+- Unit or org scope: the same policy shape lives in org-admin configuration (`issue.status_aged`
+  with a `statuses` set); a board watchdog wins over unit and org policies for its board.
 
 ## Recipe: await a dispatched run (legacy wait signal is deprecated)
 

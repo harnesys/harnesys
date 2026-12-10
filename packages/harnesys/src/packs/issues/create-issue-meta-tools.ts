@@ -31,7 +31,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('issue_board_list', {
       group: 'issues',
       description:
-        'List issue boards with their statuses, owning unit (departmentId), and automation rules (trigger/conditions/actions triples).',
+        'List issue boards with their statuses (per-column run-cap override maxRunsPerStatus and the current terminal-run attempts of the cards sitting in each column), the board-default run cap (maxRunsPerStatus), owning unit (departmentId), and automation rules (trigger/conditions/actions triples).',
       input: { type: 'object' },
       execute: () =>
         runGuard(async () => {
@@ -113,7 +113,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('board_create', {
       group: 'issues',
       description:
-        'Create an issue board from a template (dev | simple | crm | blank). Name and optional description.',
+        'Create an issue board from a template (dev | simple | crm | blank). Name, optional description/color/icon and board-default run cap (maxRunsPerStatus).',
       input: {
         type: 'object',
         properties: {
@@ -122,6 +122,12 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
           color: { type: 'string' },
           icon: { type: 'string' },
           template: { type: 'string', enum: ['dev', 'simple', 'crm', 'blank'] },
+          maxRunsPerStatus: {
+            type: 'integer',
+            minimum: 1,
+            description:
+              'Board-default run cap (default 10): automatic dispatch into a column is suppressed once the column has this many terminal runs (cancelled counts, in-flight does not); an explicit action (issue_redispatch, explicit issue_assign, a rule redispatch or a move to another status) lifts the cap once. Per-column overrides set via board_status_add/board_status_update fall back to this default when null.',
+          },
         },
         required: ['name', 'template'],
       },
@@ -135,12 +141,16 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
             ...(input.description !== undefined ? { description: input.description } : {}),
             ...(input.color !== undefined ? { color: input.color } : {}),
             ...(input.icon !== undefined ? { icon: input.icon } : {}),
+            ...(input.maxRunsPerStatus !== undefined
+              ? { maxRunsPerStatus: input.maxRunsPerStatus }
+              : {}),
           });
         }),
     }),
     tool('board_update', {
       group: 'issues',
-      description: 'Edit board fields (name/description/color/icon).',
+      description:
+        'Edit board fields (name/description/color/icon and the board-default run cap maxRunsPerStatus).',
       input: {
         type: 'object',
         properties: {
@@ -149,6 +159,12 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
           description: { type: 'string' },
           color: { type: 'string' },
           icon: { type: 'string' },
+          maxRunsPerStatus: {
+            type: 'integer',
+            minimum: 1,
+            description:
+              'Board-default run cap: automatic dispatch into a column is suppressed once the column has this many terminal runs (cancelled counts, in-flight does not); an explicit action (issue_redispatch, explicit issue_assign, a rule redispatch or a move to another status) lifts the cap once. Per-column overrides set via board_status_add/board_status_update fall back to this default when null. Omitted keeps the current value.',
+          },
         },
         required: ['boardId'],
       },
@@ -161,6 +177,9 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
             ...(input.description !== undefined ? { description: input.description } : {}),
             ...(input.color !== undefined ? { color: input.color } : {}),
             ...(input.icon !== undefined ? { icon: input.icon } : {}),
+            ...(input.maxRunsPerStatus !== undefined
+              ? { maxRunsPerStatus: input.maxRunsPerStatus }
+              : {}),
           });
         }),
     }),

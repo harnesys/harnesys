@@ -16,7 +16,18 @@ class FakeObservation extends ManagerObservationPort {
   pulseScopes: CapabilityScope[] = [];
   usageCalls: Array<{
     scope: CapabilityScope;
-    query: { from?: string; to?: string; groupBy?: 'day' | 'agent' };
+    query: { from?: string; to?: string; groupBy?: 'day' | 'agent' | 'issue' | 'run' };
+  }> = [];
+  exportCalls: Array<{
+    scope: CapabilityScope;
+    query: {
+      boardId: string;
+      from: string;
+      to: string;
+      statusKey?: string;
+      limit?: number;
+      offset?: number;
+    };
   }> = [];
   failure?: Error;
 
@@ -55,7 +66,7 @@ class FakeObservation extends ManagerObservationPort {
 
   async usage(
     scope: CapabilityScope,
-    query: { from?: string; to?: string; groupBy?: 'day' | 'agent' },
+    query: { from?: string; to?: string; groupBy?: 'day' | 'agent' | 'issue' | 'run' },
   ) {
     this.usageCalls.push({ scope, query });
     if (this.failure) {
@@ -77,6 +88,49 @@ class FakeObservation extends ManagerObservationPort {
       totalRuns: 2,
     };
   }
+
+  async exportIssues(
+    scope: CapabilityScope,
+    query: {
+      boardId: string;
+      from: string;
+      to: string;
+      statusKey?: string;
+      limit?: number;
+      offset?: number;
+    },
+  ) {
+    this.exportCalls.push({ scope, query });
+    if (this.failure) {
+      throw this.failure;
+    }
+    return {
+      items: [
+        {
+          issueId: 'issue-1',
+          boardId: query.boardId,
+          title: 'Ship it',
+          statusKey: 'todo',
+          priority: 'p2',
+          type: 'task',
+          labels: [],
+          assigneeAgentId: null,
+          createdAt: query.from,
+          updatedAt: query.to,
+          closedAt: null,
+          archivedAt: null,
+          fireTrail: [],
+          comments: [],
+          attachments: [],
+          runs: [],
+          costUsd: 0,
+        },
+      ],
+      rowsTotal: 1,
+      from: query.from,
+      to: query.to,
+    };
+  }
 }
 
 function toolMap(observation: FakeObservation) {
@@ -86,12 +140,12 @@ function toolMap(observation: FakeObservation) {
 }
 
 describe('manager pack tools', () => {
-  test('registers exactly two manager tools in the manager group', () => {
+  test('registers manager tools in the manager group', () => {
     const tools = createManagerTools({
       observation: new FakeObservation(),
       resolveScope: () => scope,
     });
-    expect(tools.map((t) => t.name)).toEqual(['manager_pulse', 'usage_report']);
+    expect(tools.map((t) => t.name)).toEqual(['manager_pulse', 'usage_report', 'issue_export']);
     for (const t of tools) {
       expect(t.group).toBe('manager');
       expect(t.description.trim().length).toBeGreaterThan(0);
@@ -155,6 +209,64 @@ describe('manager pack tools', () => {
       totalCostUsd: 0.5,
       totalRuns: 2,
     });
+  });
+
+  test('usage_report forwards run grouping and issue_export forwards the board window', async () => {
+    const observation = new FakeObservation();
+    const byName = toolMap(observation);
+    const runs = await byName
+      .get('usage_report')
+      ?.execute({ groupBy: 'run', from: '2026-10-01', to: '2026-10-18' }, ctx);
+    expect(runs).toEqual({
+      rows: [
+        {
+          key: '2026-10-18',
+          inputTokens: 10,
+          outputTokens: 20,
+          costUsd: 0.5,
+          unpriced: 0,
+          zeroPriced: 1,
+          runs: 2,
+        },
+      ],
+      totalCostUsd: 0.5,
+      totalRuns: 2,
+    });
+    const exported = await byName.get('issue_export')?.execute(
+      {
+        boardId: 'board-1',
+        from: '2026-12-01T00:00:00.000Z',
+        to: '2026-12-02T00:00:00.000Z',
+        statusKey: 'todo',
+        limit: 10,
+        offset: 20,
+      },
+      ctx,
+    );
+    expect(observation.exportCalls).toEqual([
+      {
+        scope,
+        query: {
+          boardId: 'board-1',
+          from: '2026-12-01T00:00:00.000Z',
+          to: '2026-12-02T00:00:00.000Z',
+          statusKey: 'todo',
+          limit: 10,
+          offset: 20,
+        },
+      },
+    ]);
+    expect(exported).toMatchObject({ rowsTotal: 1, items: [{ issueId: 'issue-1' }] });
+  });
+
+  test('issue_export rejects a call without the mandatory board window', async () => {
+    const byName = toolMap(new FakeObservation());
+    const missingWindow = await byName.get('issue_export')?.execute({ boardId: 'board-1' }, ctx);
+    const missingBoard = await byName
+      .get('issue_export')
+      ?.execute({ from: '2026-12-01', to: '2026-12-02' }, ctx);
+    expect(missingWindow).toEqual({ error: 'boardId, from and to are required for issue_export' });
+    expect(missingBoard).toEqual({ error: 'boardId, from and to are required for issue_export' });
   });
 
   test('port errors become { error: message } results', async () => {

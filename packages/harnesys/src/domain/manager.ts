@@ -37,6 +37,14 @@ export interface ManagerUsageRow {
   outputTokens: number;
   costUsd: number;
   runs: number;
+  /** groupBy=run only: requested status of the run's issue execution. */
+  statusKey?: string | null;
+  /** groupBy=run only: node the run executed on. */
+  nodeId?: string | null;
+  /** groupBy=run only: terminal outcome of the run. */
+  outcome?: string | null;
+  /** groupBy=run only: stop reason from the execution journal. */
+  stopReason?: string | null;
 }
 export interface ManagerUsageReport {
   rows: ManagerUsageRow[];

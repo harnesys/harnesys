@@ -10,8 +10,12 @@ import type {
   EscalationIssuePreview,
   EscalationPolicySummary,
   EscalationStepPublic,
+  IssueCap,
   IssueDispatchState,
   IssueFireSuppression,
+  IssueInactiveReason,
+  IssueLastRun,
+  IssueNext,
   IssueNudgeResponse,
   RuleAction,
   RuleCondition,
@@ -22,21 +26,52 @@ import type {
 } from '@harnesys/contracts';
 import type { CapabilityScope } from '../domain/pack.ts';
 import type {
+  IssueAttachmentRecord,
   IssueBoardCreateInput,
   IssueBoardRecord,
   IssueBoardUpdateInput,
+  IssueCommentRecord,
+  IssueDependencyRecord,
+  IssueDependencyType,
   IssueLabelCreateInput,
   IssueLabelRecord,
 } from './issue-board.ts';
+import type {
+  AssigneeKind,
+  IssueAssignInput,
+  IssueCreateInput,
+  IssueGetOptions,
+  IssueListFilter,
+  IssueMoveInput,
+  IssueSourceAttachmentInput,
+  IssueType,
+  IssueUpdateInput,
+} from './issue-tracker-inputs.ts';
 
 export type {
   BoardTemplateKey,
+  IssueAttachmentRecord,
   IssueBoardCreateInput,
   IssueBoardRecord,
   IssueBoardUpdateInput,
+  IssueCommentRecord,
+  IssueDependencyRecord,
+  IssueDependencyType,
   IssueLabelCreateInput,
   IssueLabelRecord,
 } from './issue-board.ts';
+export type {
+  AssigneeKind,
+  IssueAssignInput,
+  IssueCreateInput,
+  IssueListDir,
+  IssueListFilter,
+  IssueListSort,
+  IssueMoveInput,
+  IssueSourceAttachmentInput,
+  IssueType,
+  IssueUpdateInput,
+} from './issue-tracker-inputs.ts';
 
 export type {
   AssignmentTarget,
@@ -50,8 +85,12 @@ export type {
   EscalationIssuePreview,
   EscalationPolicySummary,
   EscalationStepPublic,
+  IssueCap,
   IssueDispatchState,
   IssueFireSuppression,
+  IssueInactiveReason,
+  IssueLastRun,
+  IssueNext,
   IssueNudgeResponse,
   RuleAction,
   RuleCondition,
@@ -60,15 +99,12 @@ export type {
   RuleTrigger,
   StatusCategory,
 };
-export type AssigneeKind = 'user' | 'agent' | 'none';
 export interface IssueAssigneeRef {
   id: string;
   kind: 'user' | 'agent';
   displayName: string;
   handle?: string | null;
 }
-export type IssueType = 'task' | 'bug' | 'research' | 'feature' | 'improvement' | 'review';
-export type IssueDependencyType = 'blocks' | 'relates' | 'duplicate';
 export interface IssueRecord {
   id: string;
   boardId: string;
@@ -107,32 +143,15 @@ export interface IssueRecord {
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
-}
-export interface IssueCommentRecord {
-  id: string;
-  issueId: string;
-  authorType: 'human' | 'agent';
-  authorAgentId: string | null;
-  body: string;
-  createdAt: string;
-}
-export interface IssueDependencyRecord {
-  issueId: string;
-  dependsOnIssueId: string;
-  type: IssueDependencyType;
-  createdAt: string;
-}
-export interface IssueAttachmentRecord {
-  id: string;
-  issueId: string;
-  kind: 'file' | 'source';
-  name: string;
-  mediaType: string;
-  kindMedia: 'image' | 'audio' | 'video' | 'file';
-  sizeBytes: number;
-  sourceId: string | null;
-  sourcePath: string | null;
-  createdAt: string;
+  statusEnteredAt?: string | null;
+  clientKey?: string | null;
+  inStatusSince?: string | null;
+  reason?: { code: IssueInactiveReason; detail?: string } | null;
+  next?: IssueNext;
+  cap?: IssueCap;
+  attemptsByStatus?: Record<string, number>;
+  attemptsByAssignee?: Record<string, number>;
+  lastRun?: IssueLastRun | null;
 }
 export interface IssueDetail {
   issue: IssueRecord;
@@ -143,56 +162,12 @@ export interface IssueDetail {
   attachments: IssueAttachmentRecord[];
   rules: BoardRuleRecord[];
 }
-export interface IssueCreateInput {
-  boardId: string;
-  title: string;
-  description?: string;
-  statusKey?: string;
-  priority?: number;
-  type?: IssueType;
-  labels?: string[];
-  assigneeActorId?: string | null;
-  assigneeAgentId?: string | null;
-  parentIssueId?: string;
-  dueDate?: string | null;
-  dependencies?: Array<{ dependsOnIssueId: string; type?: IssueDependencyType }>;
-  sourceId?: string;
-  workspaceSubpath?: string;
-  branch?: string;
-  worktreeOnStatus?: string;
-}
-export interface IssueUpdateInput {
-  boardId?: string;
-  title?: string;
-  description?: string;
-  priority?: number;
-  type?: IssueType;
-  labels?: string[];
-  assigneeActorId?: string | null;
-  assigneeAgentId?: string | null;
-  dueDate?: string | null;
-  sourceId?: string | null;
-  workspaceSubpath?: string | null;
-  branch?: string | null;
-  worktreeOnStatus?: string | null;
-}
 export interface IssueSourceSummary {
   id: string;
   name: string;
   kind: 'git' | 'folder';
   defaultBranch: string | null;
   isWorkspace: boolean;
-}
-export interface IssueMoveInput {
-  to: string;
-  assigneeActorId?: string | null;
-  assigneeAgentId?: string | null;
-  comment?: string;
-}
-export interface IssueAssignInput {
-  target: AssignmentTarget;
-  note?: string;
-  stopActiveRun?: boolean;
 }
 export interface IssueEscalationPreviewInput {
   event?: EscalationEventKind;
@@ -224,35 +199,17 @@ export type IssueEscalationFireResult =
     };
 
 export interface IssueTransitionResult extends IssueRecord {
+  /** false = an existing card was returned because clientKey already exists on the board. */
+  created?: boolean;
   fireSuppressed?: IssueFireSuppression;
   ruleTrace?: RuleTrace;
 }
 
-export type IssueListSort = 'createdAt' | 'updatedAt' | 'priority' | 'title';
-export type IssueListDir = 'asc' | 'desc';
-export interface IssueListFilter {
-  boardId?: string;
-  statusKey?: string;
-  assigneeActorId?: string;
-  assigneeKind?: AssigneeKind;
-  assigneeAgentId?: string;
-  labelId?: string;
-  priority?: number;
-  type?: IssueType;
-  includeArchived?: boolean;
-  sort?: IssueListSort;
-  dir?: IssueListDir;
-}
-export interface IssueSourceAttachmentInput {
-  sourceId: string;
-  sourcePath: string;
-  name?: string;
-}
 export interface IssueTrackerPort {
   listBoards(scope: CapabilityScope): Promise<IssueBoardRecord[]>;
   listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]>;
   list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]>;
-  get(scope: CapabilityScope, issueId: string): Promise<IssueDetail>;
+  get(scope: CapabilityScope, issueId: string, options?: IssueGetOptions): Promise<IssueDetail>;
   create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult>;
   update(scope: CapabilityScope, issueId: string, patch: IssueUpdateInput): Promise<IssueRecord>;
   archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord>;
@@ -265,6 +222,13 @@ export interface IssueTrackerPort {
     scope: CapabilityScope,
     issueId: string,
     input: IssueMoveInput,
+  ): Promise<BoardRulePreview>;
+  previewBoardRule(
+    scope: CapabilityScope,
+    boardId: string,
+    issueId: string,
+    input: BoardRuleInput,
+    ruleId?: string,
   ): Promise<BoardRulePreview>;
   assign(
     scope: CapabilityScope,

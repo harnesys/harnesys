@@ -81,7 +81,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_policy_create', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Create one policy for one event in one scope: the org or exactly one unit. A second policy for the same event and scope is refused: edit the existing one. Targets resolve at fire time. effectiveFrom = now, so existing subjects are never backfilled. departmentId and event are immutable.`,
+      description: `${ROOT_TRUST} Create one policy for one event in one scope: the org or exactly one unit. A second policy for the same event and scope is refused: edit the existing one. Targets resolve at fire time. effectiveFrom = now, so existing subjects are never backfilled. departmentId and event are immutable. statuses is only for issue.status_aged: the non-empty set of board status keys this watchdog covers.`,
       operations: ['write'],
       sideEffect: 'write',
       input: {
@@ -96,6 +96,12 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
             type: 'string',
             enum: ESCALATION_EVENTS,
             description: 'One event per policy and scope.',
+          },
+          statuses: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'issue.status_aged only: non-empty, duplicate-free status keys this watchdog covers (e.g. ["blocked","review"]). Rejected for every other event. issue.status_aged policies in the same scope must not overlap on a status key; the nearer scope (unit before org) wins.',
           },
           enabled: { type: 'boolean', description: 'Default true.' },
           steps: {
@@ -117,7 +123,7 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
     }),
     tool('org_escalation_policy_update', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Edit a policy: name, enabled and/or the full steps array. departmentId and event are immutable; delete and recreate to change them. Any step edit or enabled=true resets effectiveFrom to now: in-flight subjects restart at their next anchor, old subjects are never backfilled. enabled=false pauses without deleting. Verify resolved targets with org_escalation_policy_preview.`,
+      description: `${ROOT_TRUST} Edit a policy: name, enabled, statuses and/or the full steps array. departmentId and event are immutable; delete and recreate to change them. statuses is only for issue.status_aged policies (non-empty, duplicate-free status keys the watchdog covers; rejected for other events; policies in the same scope must not overlap). Any step edit or enabled=true resets effectiveFrom to now: in-flight subjects restart at their next anchor, old subjects are never backfilled. enabled=false pauses without deleting. Verify resolved targets with org_escalation_policy_preview.`,
       operations: ['write'],
       sideEffect: 'write',
       input: {
@@ -125,6 +131,12 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
         properties: {
           policyId: { type: 'string', description: 'Policy id from org_escalation_policy_list.' },
           name: { type: 'string' },
+          statuses: {
+            type: 'array',
+            items: { type: 'string' },
+            description:
+              'issue.status_aged only: replaces the covered status set (non-empty, duplicate-free). Rejected for other events. Policies in the same scope must not overlap on a status key; the nearer scope (unit before org) wins.',
+          },
           enabled: { type: 'boolean' },
           steps: {
             type: 'array',

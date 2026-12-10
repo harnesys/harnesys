@@ -1,5 +1,7 @@
 import { definePack } from '../../domain/pack.ts';
+import type { BoardWatchdogPort } from '../../ports/board-watchdog.ts';
 import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
+import { createBoardWatchdogTools } from './board-watchdog-tools.ts';
 import { createIssueLinkTools } from './create-issue-link-tools.ts';
 import { createIssueListTool } from './create-issue-list-tool.ts';
 import { createIssueMetaTools } from './create-issue-meta-tools.ts';
@@ -7,19 +9,20 @@ import { createIssueTools } from './create-issue-tools.ts';
 import { createIssueWorkspaceTools } from './create-issue-workspace-tools.ts';
 export interface IssuesCapabilityPorts {
   issues: IssueTrackerPort;
+  watchdog: BoardWatchdogPort;
 }
 export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string, unknown>>({
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status_add / board_status_update / board_status_remove / board_status_reorder / board_archive / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
+    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status_add / board_status_update / board_status_remove / board_status_reorder / board_archive / board_rule_save / board_rule_delete / board_watchdog_set / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
   icon: 'issues',
   meta: {
     tools: [
       {
         name: 'issue_board_list',
         description:
-          'List issue boards with their statuses, owning unit (departmentId), and automation rules.',
+          'List issue boards with statuses (per-column run-cap override and current attempts per column), board-default run cap, owning unit (departmentId) and automation rules.',
       },
       {
         name: 'source_list',
@@ -29,12 +32,12 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_create',
         description:
-          'Create an issue board from a template (name, template, optional description/color/icon).',
+          'Create an issue board from a template (name, template, optional description/color/icon and board-default run cap maxRunsPerStatus).',
       },
       {
         name: 'board_update',
         description:
-          'Edit board fields (name/description/color/icon). Manage columns with board_status_*, the owning unit with board_unit_set and column rules with board_rule_save / board_rule_delete.',
+          'Edit board fields (name/description/color/icon, board-default run cap maxRunsPerStatus). Manage columns with board_status_*, the owning unit with board_unit_set and column rules with board_rule_save / board_rule_delete.',
       },
       {
         name: 'board_unit_set',
@@ -72,6 +75,11 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_rule_delete',
         description: 'Delete a board automation rule. Requires confirm=true.',
+      },
+      {
+        name: 'board_watchdog_set',
+        description:
+          'Create or update the board watchdog: a board-scope status_aged escalation policy (watched status set + notify/assign/set_status steps) for one board.',
       },
       {
         name: 'board_delete',
@@ -161,6 +169,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       ...createIssueLinkTools({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),
       ...createIssueWorkspaceTools({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),
       ...createIssueMetaTools({ issues: ctx.ports.issues, resolveScope: () => ctx.scope }),
+      ...createBoardWatchdogTools({ watchdog: ctx.ports.watchdog, resolveScope: () => ctx.scope }),
     ],
     notes: () => [
       {
