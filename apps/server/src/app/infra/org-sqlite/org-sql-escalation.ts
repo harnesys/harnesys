@@ -6,17 +6,19 @@ CREATE TABLE IF NOT EXISTS escalation_policies (
   id             TEXT PRIMARY KEY,
   org_id         TEXT NOT NULL,
   department_id  TEXT REFERENCES departments(id) ON DELETE CASCADE,
+  board_id       TEXT REFERENCES issue_boards(id) ON DELETE CASCADE,
   name           TEXT NOT NULL,
   event          TEXT NOT NULL,
+  status_keys    TEXT,
   enabled        INTEGER NOT NULL DEFAULT 1,
   effective_from TEXT NOT NULL,
   created_at     TEXT NOT NULL,
   updated_at     TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS escalation_policies_org_event
-  ON escalation_policies(org_id, event) WHERE department_id IS NULL;
+  ON escalation_policies(org_id, event) WHERE department_id IS NULL AND event != 'issue.status_aged';
 CREATE UNIQUE INDEX IF NOT EXISTS escalation_policies_dept_event
-  ON escalation_policies(org_id, department_id, event) WHERE department_id IS NOT NULL;
+  ON escalation_policies(org_id, department_id, event) WHERE department_id IS NOT NULL AND event != 'issue.status_aged';
 `;
 
 export const CREATE_ESCALATION_STEPS_SQL = `

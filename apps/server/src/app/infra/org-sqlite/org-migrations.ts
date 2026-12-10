@@ -32,6 +32,10 @@ import {
   GRAPH_MODELS_MIGRATION_VERSION,
 } from './org-migrations.graph-models.ts';
 import {
+  applyIssueReliabilityMigration,
+  ISSUE_RELIABILITY_MIGRATION_VERSION,
+} from './org-migrations.issue-reliability.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -193,6 +197,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ACTOR_LAST_SEEN_MIGRATION_VERSION,
     run: (sqlite) => {
       applyActorLastSeenMigration(sqlite);
+    },
+  },
+  {
+    version: ISSUE_RELIABILITY_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyIssueReliabilityMigration(sqlite);
     },
   },
 ];

@@ -21,8 +21,10 @@ import type {
   CreateIssueWorktreeBody,
   GetIssueResponse,
   IssueAttachmentPublic,
+  IssueNextQuery,
   IssueNudgeResponse,
   IssuePublic,
+  IssueRouteResponse,
   ListIssueCommentsResponse,
   ListIssuesQuery,
   RepositoryWorktree,
@@ -37,6 +39,7 @@ import {
   CommitIssueBodySchema,
   CreateIssueBodySchema,
   CreateIssueWorktreeBodySchema,
+  IssueNextQuerySchema,
   ListIssuesQuerySchema,
   UpdateIssueBodySchema,
   UpdateIssueStatusBodySchema,
@@ -51,6 +54,7 @@ import { DeleteIssueUseCase } from '../../application/issues/delete-issue.use-ca
 import { DeleteIssueAttachmentUseCase } from '../../application/issues/delete-issue-attachment.use-case.ts';
 import { GetIssueUseCase } from '../../application/issues/get-issue.use-case.ts';
 import { GetIssueAttachmentUseCase } from '../../application/issues/get-issue-attachment.use-case.ts';
+import { IssueRouteUseCase } from '../../application/issues/issue-route.use-case.ts';
 import { ListIssueCommentsUseCase } from '../../application/issues/list-issue-comments.use-case.ts';
 import { ListIssuesUseCase } from '../../application/issues/list-issues.use-case.ts';
 import { NudgeIssueUseCase } from '../../application/issues/nudge-issue.use-case.ts';
@@ -59,6 +63,7 @@ import { SetIssueArchiveUseCase } from '../../application/issues/set-issue-archi
 import { UpdateIssueUseCase } from '../../application/issues/update-issue.use-case.ts';
 import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-status.use-case.ts';
 import { UploadIssueAttachmentUseCase } from '../../application/issues/upload-issue-attachment.use-case.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { IssueValidationException } from '../../domain/issue/issue.error.ts';
 import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
@@ -87,6 +92,7 @@ export class IssuesController {
     private readonly deleteAttachment: DeleteIssueAttachmentUseCase,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     private readonly nudgeIssue: NudgeIssueUseCase,
+    private readonly issueRoute: IssueRouteUseCase,
   ) {}
 
   @Get()
@@ -125,8 +131,29 @@ export class IssuesController {
   }
 
   @Get(':issueId')
-  get(@Param('orgId') orgId: string, @Param('issueId') issueId: string): Promise<GetIssueResponse> {
-    return this.getIssue.execute({ orgId, issueId });
+  get(
+    @Param('orgId') orgId: string,
+    @Param('issueId') issueId: string,
+    @Query(IssueNextQuerySchema) query: IssueNextQuery,
+  ): Promise<GetIssueResponse> {
+    return this.getIssue.execute({
+      orgId,
+      issueId,
+      ...(query.statusKey !== undefined ? { statusKey: query.statusKey } : {}),
+    });
+  }
+
+  @Get(':issueId/route')
+  route(
+    @Param('orgId') orgId: string,
+    @Param('issueId') issueId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<IssueRouteResponse> {
+    return this.issueRoute.execute({
+      orgId,
+      issueId,
+      includeCost: authorize(principal, 'org.update', { orgId }),
+    });
   }
 
   @UseGuards(DeskWriteGuard)

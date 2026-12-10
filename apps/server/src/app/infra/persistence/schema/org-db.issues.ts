@@ -8,6 +8,7 @@ export interface IssueBoardsTable {
   status: string;
   archived_at: string | null;
   department_id: string | null;
+  max_runs_per_status: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -22,6 +23,7 @@ export interface BoardStatusesTable {
   order: number;
   color: string | null;
   is_entry: number;
+  max_runs_per_status: number | null;
 }
 
 export interface BoardRulesTable {
@@ -68,6 +70,8 @@ export interface IssuesTable {
   branch: string | null;
   worktree_on_status: string | null;
   archived_at: string | null;
+  status_entered_at: string | null;
+  client_key: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -142,6 +146,9 @@ export interface IssueExecutionsTable {
   requested_status: string;
   rule_id: string | null;
   profile_id: string | null;
+  outcome: string | null;
+  stop_reason: string | null;
+  settled_at: string | null;
   created_at: string;
   updated_at: string;
 }

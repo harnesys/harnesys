@@ -72,6 +72,7 @@ import {
   CREATE_ESCALATION_SEED_STATE_SQL,
   CREATE_ESCALATION_STEPS_SQL,
 } from './org-sql-escalation.ts';
+import { migrateEscalationPolicyStatusAgedColumns } from './org-sql-escalation-migrations.ts';
 import {
   CREATE_INVITES_INDEX_SQL,
   CREATE_INVITES_SQL,
@@ -240,6 +241,9 @@ export function ensureOrgSchema(
   exec(CREATE_ISSUE_ATTACHMENTS_SQL);
   exec(CREATE_ISSUE_EXECUTIONS_SQL);
   exec(CREATE_ESCALATION_POLICIES_SQL);
+  if (all) {
+    migrateEscalationPolicyStatusAgedColumns(exec, all);
+  }
   exec(CREATE_ESCALATION_STEPS_SQL);
   exec(CREATE_ESCALATION_EVENTS_SQL);
   exec(CREATE_ESCALATION_SEED_STATE_SQL);

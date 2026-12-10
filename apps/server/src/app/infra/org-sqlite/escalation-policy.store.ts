@@ -1,11 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import type {
-  EscalationAction,
-  EscalationActionKind,
-  EscalationStepInput,
-  EscalationTarget,
-  EscalationTargetKind,
-} from '@harnesys/contracts';
+import type { EscalationStepInput } from '@harnesys/contracts';
 import { EscalationEventKindSchema } from '@harnesys/contracts';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import {
@@ -24,6 +18,16 @@ import type {
   EscalationStepsTable,
   OrgDB,
 } from '../persistence/schema/org-db.ts';
+import {
+  actionColumns,
+  actionFromColumns,
+  targetColumns,
+  targetFromColumns,
+} from './escalation-policy-columns.ts';
+import {
+  decodeEscalationStatusKeys,
+  encodeEscalationStatusKeys,
+} from './escalation-policy-status-keys.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
@@ -62,8 +66,10 @@ export class EscalationPolicyStore extends EscalationPolicyRepositoryPort {
           id: policyId,
           org_id: input.orgId,
           department_id: input.departmentId,
+          board_id: input.boardId ?? null,
           name: input.name,
           event: input.event,
+          status_keys: encodeEscalationStatusKeys(input.statuses),
           enabled: input.enabled ? 1 : 0,
           effective_from: input.effectiveFrom,
           created_at: input.now,
@@ -90,6 +96,9 @@ export class EscalationPolicyStore extends EscalationPolicyRepositoryPort {
       }
       if (input.enabled !== undefined) {
         set.enabled = input.enabled ? 1 : 0;
+      }
+      if (input.statuses !== undefined) {
+        set.status_keys = encodeEscalationStatusKeys(input.statuses);
       }
       if (input.effectiveFrom !== undefined) {
         set.effective_from = input.effectiveFrom;
@@ -218,8 +227,10 @@ function toPolicy(policy: PolicyRow, steps: readonly StepRow[]): EscalationPolic
     id: policy.id,
     orgId: policy.org_id,
     departmentId: policy.department_id,
+    boardId: policy.board_id,
     name: policy.name,
     event: EscalationEventKindSchema.parse(policy.event),
+    statusKeys: decodeEscalationStatusKeys(policy.status_keys),
     enabled: policy.enabled !== 0,
     effectiveFrom: policy.effective_from,
     createdAt: policy.created_at,
@@ -238,111 +249,4 @@ function toStep(step: StepRow): EscalationStepRecord {
     target: targetFromColumns(step.target_kind, step.target_id),
     action: actionFromColumns(step.action_kind, step.action_config),
   };
-}
-
-function targetColumns(target: EscalationTarget): {
-  targetKind: EscalationTargetKind;
-  targetId: string | null;
-} {
-  switch (target.kind) {
-    case 'department-lead':
-    case 'department-members':
-      return { targetKind: target.kind, targetId: target.departmentId };
-    case 'lead-chain':
-      return { targetKind: target.kind, targetId: target.departmentId ?? null };
-    case 'org-role':
-      return { targetKind: target.kind, targetId: target.role };
-    case 'actor':
-      return { targetKind: target.kind, targetId: target.actorId };
-    case 'subject-lead':
-    case 'assignee':
-    case 'assignee-department-lead':
-      return { targetKind: target.kind, targetId: null };
-  }
-}
-
-function targetFromColumns(kind: string, targetId: string | null): EscalationTarget {
-  switch (kind) {
-    case 'department-lead':
-      return targetFromDepartment(kind, targetId);
-    case 'department-members':
-      return targetFromDepartment(kind, targetId);
-    case 'lead-chain':
-      return { kind: 'lead-chain', departmentId: targetId };
-    case 'org-role':
-      return { kind: 'org-role', role: orgRoleOf(targetId) };
-    case 'actor':
-      return { kind: 'actor', actorId: requiredTargetId(kind, targetId) };
-    case 'subject-lead':
-      return { kind: 'subject-lead' };
-    case 'assignee':
-      return { kind: 'assignee' };
-    case 'assignee-department-lead':
-      return { kind: 'assignee-department-lead' };
-    default:
-      throw new Error(`unknown escalation target kind: ${kind}`);
-  }
-}
-
-function targetFromDepartment(
-  kind: 'department-lead' | 'department-members',
-  targetId: string | null,
-): EscalationTarget {
-  const departmentId = requiredTargetId(kind, targetId);
-  return kind === 'department-lead'
-    ? { kind: 'department-lead', departmentId }
-    : { kind: 'department-members', departmentId };
-}
-
-function orgRoleOf(targetId: string | null): 'owner' | 'admin' {
-  if (targetId === 'owner' || targetId === 'admin') {
-    return targetId;
-  }
-  throw new Error(`escalation org-role target has an invalid role: ${targetId ?? 'null'}`);
-}
-
-function requiredTargetId(kind: string, targetId: string | null): string {
-  if (targetId === null) {
-    throw new Error(`escalation target ${kind} is missing target_id`);
-  }
-  return targetId;
-}
-
-function actionColumns(action: EscalationAction): {
-  actionKind: EscalationActionKind;
-  actionConfig: Record<string, string>;
-} {
-  return action.kind === 'set_status'
-    ? { actionKind: action.kind, actionConfig: { statusKey: action.statusKey } }
-    : { actionKind: action.kind, actionConfig: {} };
-}
-
-function actionFromColumns(kind: string, actionConfig: string): EscalationAction {
-  if (kind === 'notify') {
-    return { kind: 'notify' };
-  }
-  if (kind === 'assign') {
-    return { kind: 'assign' };
-  }
-  if (kind === 'set_status') {
-    const config = parseActionConfig(actionConfig);
-    const statusKey = config.statusKey;
-    if (typeof statusKey !== 'string' || statusKey.length === 0) {
-      throw new Error('escalation set_status action is missing statusKey');
-    }
-    return { kind: 'set_status', statusKey };
-  }
-  throw new Error(`unknown escalation action kind: ${kind}`);
-}
-
-function parseActionConfig(raw: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-    return {};
-  } catch {
-    return {};
-  }
 }

@@ -4,8 +4,10 @@ export interface EscalationPoliciesTable {
   id: string;
   org_id: string;
   department_id: string | null;
+  board_id: string | null;
   name: string;
   event: string;
+  status_keys: string | null;
   enabled: number;
   effective_from: string;
   created_at: string;

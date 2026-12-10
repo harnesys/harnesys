@@ -43,6 +43,7 @@ beforeAll(() => {
   service = new EscalationPolicyService(
     store,
     new EmptyDepartments(),
+    { findById: async () => undefined } as never,
     transactions,
     new RecordingLogger(),
   );

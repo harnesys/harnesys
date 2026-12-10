@@ -656,7 +656,8 @@ CREATE TABLE IF NOT EXISTS board_statuses (
   category TEXT NOT NULL CHECK(category IN ('backlog', 'started', 'finished', 'cancelled')),
   "order" INTEGER NOT NULL DEFAULT 0,
   color TEXT,
-  is_entry INTEGER NOT NULL DEFAULT 0
+  is_entry INTEGER NOT NULL DEFAULT 0,
+  max_runs_per_status INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS board_statuses_board_key_idx
   ON board_statuses(org_id, board_id, key);
@@ -704,6 +705,9 @@ CREATE TABLE IF NOT EXISTS issue_executions (
   requested_status TEXT NOT NULL,
   rule_id TEXT,
   profile_id TEXT,
+  outcome TEXT,
+  stop_reason TEXT,
+  settled_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

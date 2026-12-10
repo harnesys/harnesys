@@ -50,6 +50,13 @@ CREATE TABLE departments (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE issue_boards (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE issues (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,

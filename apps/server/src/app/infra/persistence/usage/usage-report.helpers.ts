@@ -20,7 +20,7 @@ interface OffsetSegment {
 }
 
 export function keyExpressionOf(
-  groupBy: UsageGroupBy,
+  groupBy: Exclude<UsageGroupBy, 'issue' | 'run'>,
   session: OrgSession,
   range: ReportRange,
 ): RawBuilder<string | null> {
@@ -102,7 +102,9 @@ function sqliteFormatOf(groupBy: UsageGroupBy): string {
   return '%Y-%m-%d';
 }
 
-function postgresFormatOf(groupBy: Exclude<UsageGroupBy, 'agent' | 'model' | 'thread'>): string {
+function postgresFormatOf(
+  groupBy: Exclude<UsageGroupBy, 'agent' | 'model' | 'thread' | 'issue' | 'run'>,
+): string {
   if (groupBy === 'hour') {
     return 'YYYY-MM-DD HH24:00';
   }

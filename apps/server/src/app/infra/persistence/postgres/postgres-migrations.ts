@@ -6,9 +6,11 @@ import { ORG_AGENT_OWNERSHIP_MIGRATIONS } from './postgres-agent-ownership-migra
 import { ORG_ASSIGNMENTS_MIGRATIONS } from './postgres-assignments-migrations.ts';
 import { ORG_CORE_MIGRATIONS } from './postgres-core-migrations.ts';
 import { ORG_ESCALATION_SEED_MIGRATIONS } from './postgres-escalation-seed-migrations.ts';
+import { ORG_ESCALATION_STATUS_AGED_MIGRATION } from './postgres-escalation-status-aged-migration.ts';
 import { ORG_ESCALATIONS_MIGRATIONS } from './postgres-escalations-migrations.ts';
 import { ORG_FLEET_MIGRATIONS } from './postgres-fleet-migrations.ts';
 import { ORG_GRAPH_MODELS_MIGRATIONS } from './postgres-graph-models-migrations.ts';
+import { ORG_ISSUE_RELIABILITY_MIGRATION } from './postgres-issue-reliability-migration.ts';
 import { ORG_KNOWLEDGE_MIGRATIONS } from './postgres-knowledge-migrations.ts';
 import { ORG_MEMORY_MIGRATIONS } from './postgres-memory-migrations.ts';
 import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
@@ -41,6 +43,8 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ...ORG_SETTINGS_MIGRATIONS,
   ...ORG_USAGE_MIGRATIONS,
   ORG_RUN_STOP_REASON_MIGRATION,
+  ORG_ISSUE_RELIABILITY_MIGRATION,
+  ORG_ESCALATION_STATUS_AGED_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

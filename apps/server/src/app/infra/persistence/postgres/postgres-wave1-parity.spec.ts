@@ -4,8 +4,10 @@ import {
   CREATE_AGENTS_SQL,
   CREATE_APPROVALS_SQL,
   CREATE_BOARD_RULES_SQL,
+  CREATE_BOARD_STATUSES_SQL,
   CREATE_DEPARTMENT_MEMBERS_SQL,
   CREATE_DEPARTMENTS_SQL,
+  CREATE_ISSUE_EXECUTIONS_SQL,
   CREATE_NOTIFICATIONS_SQL,
   CREATE_THREAD_MEMBERS_SQL,
   CREATE_THREAD_READ_STATES_SQL,
@@ -49,6 +51,7 @@ const WAVE1_VERSIONS = [
   '0056_run_thread_locators',
   '0057_drop_delta_events',
   '0059_actor_last_seen',
+  '0067_issue_reliability',
 ] as const;
 
 const SQLITE_DDL = [
@@ -64,8 +67,10 @@ const SQLITE_DDL = [
   CREATE_AGENTS_SQL,
   CREATE_DEPARTMENTS_SQL,
   CREATE_ISSUE_BOARDS_SQL,
+  CREATE_BOARD_STATUSES_SQL,
   CREATE_ISSUES_SQL,
   CREATE_ISSUE_COMMENTS_SQL,
+  CREATE_ISSUE_EXECUTIONS_SQL,
   CREATE_BOARD_RULES_SQL,
   CREATE_APPROVALS_SQL,
   CREATE_NOTIFICATIONS_SQL,
@@ -111,8 +116,10 @@ const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'id',
     'org_id',
     'department_id',
+    'board_id',
     'name',
     'event',
+    'status_keys',
     'enabled',
     'effective_from',
     'created_at',
@@ -166,7 +173,6 @@ const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
 const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {
   departments: ['kind', 'description'],
   agents: ['owner_actor_id'],
-  issue_boards: ['department_id'],
   notifications: [
     'recipient_actor_id',
     'kind',
@@ -177,7 +183,17 @@ const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {
   ],
   approvals: ['target_actor_id', 'decided_by_actor_id'],
   issue_comments: ['author_actor_id'],
-  issues: ['assignee_actor_id', 'assigned_by_actor_id', 'assigned_at', 'created_by_actor_id'],
+  issues: [
+    'assignee_actor_id',
+    'assigned_by_actor_id',
+    'assigned_at',
+    'created_by_actor_id',
+    'status_entered_at',
+    'client_key',
+  ],
+  issue_boards: ['department_id', 'max_runs_per_status'],
+  board_statuses: ['max_runs_per_status'],
+  issue_executions: ['outcome', 'stop_reason', 'settled_at'],
   board_rules: ['created_by_actor_id'],
   threads: ['visibility', 'dm_key'],
   thread_message_queue: ['mentioned_actor_ids'],
@@ -261,7 +277,7 @@ const SQLITE_TABLES = tableColumns(SQLITE_DDL);
 const POSTGRES_TABLES = tableColumns(POSTGRES_DDL);
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0053 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0067 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
 
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);

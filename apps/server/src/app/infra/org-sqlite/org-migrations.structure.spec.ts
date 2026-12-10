@@ -196,6 +196,7 @@ describe('0043_structure migration', () => {
         { version: '0056_run_thread_locators' },
         { version: '0057_drop_delta_events' },
         { version: '0059_actor_last_seen' },
+        { version: '0067_issue_reliability' },
       ]);
     } finally {
       sqlite.close();
