@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "desktop"
-version = "0.22.3"
+version = "0.22.4"
 dependencies = [
  "serde",
  "serde_json",
