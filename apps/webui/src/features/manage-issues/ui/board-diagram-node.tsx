@@ -1,23 +1,42 @@
+import type { ActorPublic } from '@harnesys/contracts';
 import { GaugeIcon, TriangleAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { Agent } from '@/entities/agent';
+import type { Department } from '@/entities/department';
 import { cn } from '@/shared/lib/utils';
 import type { BoardGraphNode } from '../model/board-graph';
 import type { NodeStuckCounts } from '../model/issue-reasons';
+import { RuleAssignList } from './board-rule-assign-list';
+
+function nodeModeLabel(executable: boolean, dispatches: boolean): string {
+  if (!executable) {
+    return 'Manual';
+  }
+  return dispatches ? 'Runs an agent' : 'Started, no dispatch rule';
+}
 
 export function BoardDiagramNode({
   node,
+  agents,
+  actors,
+  departments,
   badges,
   onOpen,
 }: {
   node: BoardGraphNode;
+  agents: Agent[];
+  actors: readonly ActorPublic[];
+  departments: readonly Department[];
   badges?: ReactNode;
   onOpen?: () => void;
 }) {
   const executable = node.kind === 'executable';
+  const dispatches = node.dispatchRules.length > 0;
+  const mode = nodeModeLabel(executable, dispatches);
   return (
     <button
       type="button"
-      aria-label={`${node.status.label}, ${node.issueCount} issues, ${executable ? 'executable' : 'manual'} status. Show cards.`}
+      aria-label={`${node.status.label}, ${node.issueCount} issues, ${mode.toLowerCase()}. Show cards.`}
       className={cn(
         'flex w-44 shrink-0 cursor-pointer flex-col gap-1.5 rounded-xl border bg-sidebar/25 px-3 py-2.5 text-left hover:ring-1 hover:ring-foreground/20',
         executable ? 'border-primary/30 bg-primary/5' : '',
@@ -36,18 +55,27 @@ export function BoardDiagramNode({
         </span>
       </div>
       <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70">
-        {executable ? (
+        {dispatches ? (
           <>
             <span aria-hidden="true" className="size-1.5 rounded-full bg-primary/60" />
-            Runs an agent
+            {mode}
           </>
         ) : (
           <>
             <span aria-hidden="true" className="size-1.5 rounded-full bg-muted-foreground/40" />
-            Manual
+            {mode}
           </>
         )}
       </div>
+      {dispatches ? (
+        <RuleAssignList
+          rules={node.dispatchRules}
+          agents={agents}
+          actors={actors}
+          departments={departments}
+          limit={3}
+        />
+      ) : null}
       {badges}
     </button>
   );

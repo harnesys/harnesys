@@ -121,6 +121,9 @@ export function BoardDiagramFlow({
           >
             <BoardDiagramNode
               node={node}
+              agents={context.agents}
+              actors={context.actors}
+              departments={context.departments}
               badges={
                 <NodeStuckBadges
                   counts={stuckByStatus.get(node.status.key) ?? { stuck: 0, capReached: 0 }}

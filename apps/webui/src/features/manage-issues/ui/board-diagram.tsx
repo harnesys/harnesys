@@ -53,6 +53,10 @@ export function BoardDiagram({
       nodeStuckCounts(issues.filter((issue) => issue.statusKey === node.status.key)),
     ]),
   );
+  const dispatchRuleCount = graph.nodes.reduce(
+    (total, node) => total + node.dispatchRules.length,
+    0,
+  );
   const closeSheet = () => setSelection(null);
   return (
     <div className="flex min-h-0 flex-1" data-testid="board-diagram">
@@ -66,8 +70,9 @@ export function BoardDiagram({
         />
         {graph.edges.length === 0 ? (
           <p className="border-t px-4 py-2 text-muted-foreground text-xs">
-            No status transition rules yet — statuses are switched manually. Configure rules in
-            board settings to see transitions here.
+            {dispatchRuleCount > 0
+              ? 'No automatic status transitions: these rules dispatch the agent for a status, and the executor moves the card when its run settles.'
+              : 'No rules on this board yet — statuses are switched manually. Add rules in board settings to automate dispatch and transitions.'}
           </p>
         ) : null}
       </div>
