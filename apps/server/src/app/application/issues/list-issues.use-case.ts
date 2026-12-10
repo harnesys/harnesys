@@ -14,8 +14,7 @@ import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { toDependencyPublic } from './issue-mappers.ts';
-import { toIssueLastRun } from './issue-mappers.ts';
+import { toDependencyPublic, toIssueLastRun } from './issue-mappers.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { buildIssueReasons, issueJournalFacts } from './issue-reason.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
@@ -132,9 +131,7 @@ export class ListIssuesUseCase {
     };
   }
 
-  private async reasonsById(
-    context: IssueReasonContext,
-  ): Promise<{
+  private async reasonsById(context: IssueReasonContext): Promise<{
     reasons: Map<string, IssueReason | null>;
     lastRuns: Map<string, IssueLastRun>;
   }> {
