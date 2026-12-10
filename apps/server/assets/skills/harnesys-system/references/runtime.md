@@ -64,12 +64,15 @@ A run does not have to execute on the server's own machine. An execution profile
 `wait` joins work that must continue in this run: a `map` fan-out, a one-time pause. It
 can never observe a spawned child: a child is not a signal and its settlement does not
 wake a parked run. To learn when something outside this run happens — a webhook, a
-schedule, another issue settling, any run failing, a spawned child settling — do not
-park: create a trigger or a platform subscription targeted at this thread, or spawn the
-child, then end the turn with plain text. The fire — or the child's settle report,
-injected as a steering message — starts a new run with the full thread history; on a
-busy thread it queues and delivers when that run finishes, and a parked run holds it
-until the wait resolves. Recipes: the `automations` and `agent-creator` skills.
+schedule, another issue settling, any run failing, a spawned child settling, a background
+shell command finishing — do not park: create a trigger or a platform subscription
+targeted at this thread, or spawn the child or start the background command, then end the
+turn with plain text. The fire — or the child's settle report or the command's exit
+report, injected as a steering message — starts a new run with the full thread history; on
+a busy thread it queues and delivers when that run finishes. A message that arrives while
+a run sleeps on `delayMs` wakes that run immediately (`cause: 'message'`) and steers the
+message into it; a legacy signal wait still holds it until the signal resolves. Recipes:
+the `automations` and `agent-creator` skills.
 
 **Signal waits are DEPRECATED.** Do not use `wait({ signal })` for new work: it holds
 the thread and its queued messages, and an automation event subscription
@@ -77,9 +80,9 @@ the thread and its queued messages, and an automation event subscription
 a new run with the full history instead. The text below documents the legacy signal mode
 for runs that already park; new work uses timers or subscriptions only.
 
-`wait` parks the run without graph nodes; it resumes into the same loop step. Every wake returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' | 'respond' }`: `signal` — the awaited signal settled (legacy); `timer` — the delay elapsed; `respond` — a human reply resumed the run.
+`wait` parks the run without graph nodes; it resumes into the same loop step. Every wake returns the structured tool result `{ resumed: true, timedOut: boolean, cause: 'signal' | 'timer' | 'respond' | 'message' }`: `signal` — the awaited signal settled (legacy); `timer` — the delay elapsed; `message` — a new thread message preempted the sleep; `respond` — a human reply resumed the run.
 
-- `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with `cause: 'timer'`, `timedOut: false`.
+- `wait({ delayMs })` — plain sleep (1 ms–7 d), resumes with `cause: 'timer'`, `timedOut: false`, or early with `cause: 'message'` when a message arrives in the thread.
 - `wait({ signal: 'issue:<issueId>' })` — **deprecated legacy**: resumes when the issue has no active execution
   (the dispatched run completed, failed or was cancelled). A question the worker asks
   (`needs_input`) does not resume it; a re-dispatch keeps the wait pending. The issue this

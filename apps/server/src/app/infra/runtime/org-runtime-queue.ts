@@ -3,6 +3,7 @@ import type { RunAcceptedResponse } from '@harnesys/contracts';
 import {
   RUN_NON_TERMINAL,
   type RunLifecycleStore,
+  type RunRecord,
   type SessionEvent,
   type SessionHandle,
   type SteerMessage,
@@ -35,6 +36,7 @@ export interface ThreadQueueDrainerDeps {
   send: (input: SendThreadMessageInput) => Promise<RunAcceptedResponse>;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
   canStartRun?: (threadId: string) => Promise<boolean>;
+  preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
   logger?: Logger;
 }
 
@@ -48,6 +50,7 @@ export interface ThreadQueueRuntimeDeps {
   kick: () => void;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
   canStartRun?: (threadId: string) => Promise<boolean>;
+  preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
   logger?: Logger;
 }
 
@@ -76,6 +79,7 @@ export async function wireOrgQueue(input: {
   deps: OrgRuntimeDeps;
   storeScope: OrgStoreScope;
   runControl: OrgRunControl;
+  preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
 }): Promise<OrgRuntimeQueueWiring> {
   const { deps } = input;
   const drainMessageQueue = createThreadQueueDrainer({
@@ -85,6 +89,7 @@ export async function wireOrgQueue(input: {
     onDelivered: (item, runId) =>
       deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
     canStartRun: canStartRunOf(deps),
+    ...(input.preemptTimerWait === undefined ? {} : { preemptTimerWait: input.preemptTimerWait }),
     logger: deps.logger,
   });
   await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, input.runControl.kick);
@@ -134,6 +139,9 @@ export function createThreadQueueDrainer(
         lifecycle: runtime.lifecycle,
         onDelivered: runtime.onDelivered,
         ...(runtime.canStartRun === undefined ? {} : { canStartRun: runtime.canStartRun }),
+        ...(runtime.preemptTimerWait === undefined
+          ? {}
+          : { preemptTimerWait: runtime.preemptTimerWait }),
         ...(runtime.logger === undefined ? {} : { logger: runtime.logger }),
         send: (input) =>
           sendThreadMessage(
@@ -171,34 +179,52 @@ export async function drainThreadMessageQueue(
 ): Promise<ThreadQueueDrainResult> {
   const queued = await listQueuedThreadMessages(deps.persistence, deps.orgId, threadId);
   for (const item of queued) {
-    if (item.targetRunId !== null) {
-      if (await steeringTargetIsLive(deps, item.targetRunId)) {
-        return { status: 'busy' };
-      }
-      await markThreadMessageDelivered(
-        deps.persistence,
-        deps.orgId,
-        item.itemId,
-        new Date().toISOString(),
-      );
-      continue;
+    const result = await drainThreadMessage(deps, item, threadId);
+    if (result !== null) {
+      return result;
     }
-    const active = await deps.lifecycle.activeByThread(threadId);
-    if (active !== null) {
-      return active.status === 'needs_input'
-        ? { status: 'busy', reason: 'pending_ask' }
-        : { status: 'busy' };
-    }
-    if (!(await canDeliver(deps, item, threadId))) {
-      continue;
-    }
-    const run = await deliverQueuedThreadMessage(deps, item);
-    if (run === null) {
-      return { status: 'busy' };
-    }
-    return { status: 'delivered', runId: run };
   }
   return { status: 'empty' };
+}
+
+async function drainThreadMessage(
+  deps: ThreadQueueDrainerDeps,
+  item: QueuedThreadMessage,
+  threadId: string,
+): Promise<ThreadQueueDrainResult | null> {
+  if (item.targetRunId !== null) {
+    if (await steeringTargetIsLive(deps, item.targetRunId)) {
+      return { status: 'busy' };
+    }
+    await markThreadMessageDelivered(
+      deps.persistence,
+      deps.orgId,
+      item.itemId,
+      new Date().toISOString(),
+    );
+    return null;
+  }
+  const active = await deps.lifecycle.activeByThread(threadId);
+  if (active !== null) {
+    return busyResultOf(deps, active);
+  }
+  if (!(await canDeliver(deps, item, threadId))) {
+    return null;
+  }
+  const run = await deliverQueuedThreadMessage(deps, item);
+  return run === null ? { status: 'busy' } : { status: 'delivered', runId: run };
+}
+
+async function busyResultOf(
+  deps: ThreadQueueDrainerDeps,
+  active: RunRecord,
+): Promise<ThreadQueueDrainResult> {
+  if (active.status === 'waiting' && deps.preemptTimerWait !== undefined) {
+    await deps.preemptTimerWait(active).catch(() => false);
+  }
+  return active.status === 'needs_input'
+    ? { status: 'busy', reason: 'pending_ask' }
+    : { status: 'busy' };
 }
 
 async function steeringTargetIsLive(deps: ThreadQueueDrainerDeps, runId: string): Promise<boolean> {

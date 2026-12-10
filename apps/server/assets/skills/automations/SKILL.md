@@ -90,9 +90,10 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
 When the task is "do something when X happens", the trigger waits — the agent does not.
 Create the instance with this thread as the target (the default), then end the turn with
 plain text: the fire starts a new run with the full thread history, and on a busy thread
-it queues and delivers when that run finishes. A parked `wait` — including its deprecated
-signal mode — is the wrong tool for external events: it holds the thread and its queued
-messages and wakes only on its own signal or timer (`harnesys-system` skill,
+it queues and delivers when that run finishes (a `delayMs` sleep in that thread is
+preempted by the queued message). A parked `wait` — including its deprecated signal
+mode — is still the wrong tool for external events: a signalled wait holds the thread and
+its queued messages and wakes only on its own signal or timer (`harnesys-system` skill,
 `references/runtime.md`).
 
 Wake-me shapes: an incoming webhook (`webhook.http`), a schedule (`scheduler.cron`), a

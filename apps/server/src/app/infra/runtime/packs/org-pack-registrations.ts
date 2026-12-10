@@ -212,6 +212,7 @@ function shellRegistration(ctx: WireOrgPackContext) {
       ...(listRemoteHosts === undefined ? {} : { listRemoteHosts }),
       onPtyJob: (record) => ctx.deps.terminalSessions?.upsertExternal(record),
       onSessionSpawned: (record) => ctx.deps.terminalSessions?.upsertExternal(record),
+      ...(ctx.deps.reportJobExit === undefined ? {} : { reportJobExit: ctx.deps.reportJobExit }),
     },
     resolveScope: ctx.stubScope,
   });

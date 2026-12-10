@@ -186,7 +186,7 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
       operations: ['read'],
       sideEffect: 'read',
       description:
-        'List the undelivered inbox items of a thread in FIFO order: {itemId, text, origin, targetRunId, clientEventId, queuedAt}. Items with a targetRunId steer that run at its next safe point; the rest are delivered as new input when the thread drains (after the active run or wait settles). Delivered items disappear from the list — use threads_wake to enqueue one. threadId comes from threads_list; omit it for this chat. limit 1..100, default 20.',
+        'List the undelivered inbox items of a thread in FIFO order: {itemId, text, origin, targetRunId, clientEventId, queuedAt}. Items with a targetRunId steer that run at its next safe point; the rest are delivered as new input when the thread drains (after the active run or a signalled wait settles; a delayMs sleep is preempted by the message). Delivered items disappear from the list — use threads_wake to enqueue one. threadId comes from threads_list; omit it for this chat. limit 1..100, default 20.',
       input: {
         type: 'object',
         properties: {

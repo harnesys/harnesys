@@ -1,7 +1,7 @@
 import type { Agent } from './agent';
 
 const AGENT_BULLETS_PREFIX = 'harnesys.agent.bullets.';
-const AGENT_BULLETS_LIMIT = 8;
+export const AGENT_BULLETS_LIMIT = 8;
 
 type AgentRef = Pick<Agent, 'orgId' | 'id'>;
 

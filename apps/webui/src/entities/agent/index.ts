@@ -15,6 +15,7 @@ export {
 } from './model/agent';
 export { useAgentStore } from './model/agent.store';
 export {
+  AGENT_BULLETS_LIMIT,
   loadStoredAgentBullets,
   saveAgentBullet,
   writeAgentBullets,

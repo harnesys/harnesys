@@ -38,7 +38,7 @@ export interface ThreadSessionRef {
   handle?: Promise<SessionHandle>;
 }
 
-type ResumeCause = 'timer' | 'respond' | 'signal';
+type ResumeCause = 'timer' | 'respond' | 'signal' | 'message';
 
 export function withWaitGateSignal(
   lifecycle: RunLifecycleStore,
@@ -101,6 +101,7 @@ export interface OrgWaitTickerOptions {
 export interface OrgWaitTicker {
   tick(): Promise<number>;
   wake(wakeKey: string, agentId?: string): Promise<number>;
+  preemptSleep(record: RunRecord): Promise<boolean>;
 }
 
 export function createWaitTicker(options: OrgWaitTickerOptions): OrgWaitTicker {
@@ -119,7 +120,19 @@ export function createWaitTicker(options: OrgWaitTickerOptions): OrgWaitTicker {
       return resumed;
     },
     wake: (wakeKey, agentId) => wakeAwaitRuns(deps, wakeKey, agentId),
+    preemptSleep: (record) => preemptSleepWait(deps, record),
   };
+}
+
+export async function preemptSleepWait(deps: WaitTickerDeps, rec: RunRecord): Promise<boolean> {
+  if (rec.status !== 'waiting' || rec.interruptId === undefined) {
+    return false;
+  }
+  const park = await parkMetaOf(deps.events, rec.runId).catch(() => null);
+  if (park === null || park.mode !== 'sleep') {
+    return false;
+  }
+  return resumeParkedRun(deps, rec, { timedOut: false, cause: 'message' });
 }
 
 async function sweepSettledAwaits(deps: WaitTickerDeps): Promise<number> {

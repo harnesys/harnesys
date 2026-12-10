@@ -435,7 +435,10 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
   }
   if (t === 'wait.resumed') {
     const m = ev.metadata as Record<string, unknown> | undefined;
-    const source = m?.source === 'timer' || m?.source === 'signal' ? m.source : 'respond';
+    const source =
+      m?.source === 'timer' || m?.source === 'signal' || m?.source === 'message'
+        ? m.source
+        : 'respond';
     return {
       type: 'wait.resumed',
       nodeId: String(m?.nodeId ?? ''),

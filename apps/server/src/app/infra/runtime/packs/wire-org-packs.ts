@@ -1,3 +1,4 @@
+import type { Logger } from '@harnesys/brix';
 import type {
   AutomationAdminPort,
   BoardWatchdogPort,
@@ -9,6 +10,7 @@ import type {
   McpManagePort,
   OrgAdminPort,
   PackRegistration,
+  ProcessJobRecord,
   ProcessJobRegistry,
   RunEventStore,
   ToolDefinition,
@@ -68,6 +70,7 @@ import { selfAdminDepsOf } from './org-self-admin-wiring.ts';
 import type { OrgSkillsDeps } from './org-skills.pack.port.ts';
 import type { OrgSourcesDeps } from './org-sources.pack.port.ts';
 import type { SignalToolsDeps } from './signal-tools.holder.ts';
+import { terminalExitReportOf } from './terminal-exit-report.ts';
 
 export interface WireOrgPacksDeps {
   orgId: string;
@@ -131,6 +134,8 @@ export interface WireOrgPacksDeps {
   dashboards?: OrgDashboardsDeps;
   browserLogin?: BrowserLoginRuntimeDeps;
   modelQuotaFactory?: ModelQuotaFactoryPort;
+  reportJobExit?: (record: ProcessJobRecord) => void;
+  logger?: Logger;
 }
 
 export interface WireOrgPackFilter {
@@ -171,6 +176,13 @@ export function orgPackInputs(
   events?: RunEventStore,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
+  const reportJobExit = terminalExitReportOf({
+    orgId: deps.orgId,
+    executor: deps.executor,
+    threadMembers: deps.threadMembers,
+    actors: deps.actors,
+    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+  });
   return {
     orgId: deps.orgId,
     ...(dashboards === undefined ? {} : { dashboards }),
@@ -205,6 +217,8 @@ export function orgPackInputs(
     modes: deps.modes,
     ...(deps.packRegistry !== undefined ? { packRegistry: deps.packRegistry } : {}),
     ...(deps.browserLogin !== undefined ? { browserLogin: deps.browserLogin } : {}),
+    ...(reportJobExit === undefined ? {} : { reportJobExit }),
+    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
   };
 }
 

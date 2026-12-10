@@ -22,9 +22,7 @@ describe('wait tool contract', () => {
     expect(description).toBe(WAIT_TOOL_DESCRIPTION);
     expect(description).toContain('never on a subagent');
     expect(description).toContain('Never wait for agents_spawn children');
-    expect(description).toContain('steering messages');
-    expect(description).toContain('holds those messages');
-    expect(description).toContain('Do not poll or sleep for a child');
+    expect(description).toContain('preempts a delayMs pause');
     expect(description).toContain('a map fan-out result');
   });
 
@@ -54,6 +52,6 @@ describe('wait tool contract', () => {
     const notes = (await Promise.all(providers.map((provider) => provider({} as never)))).flat();
     const text = notes.find((note) => note.tag === 'core-tools')?.text ?? '';
     expect(text).toContain('never for an agents_spawn child');
-    expect(text).toContain('steering message');
+    expect(text).toContain('steering while live');
   });
 });

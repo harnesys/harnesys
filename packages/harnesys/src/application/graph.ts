@@ -974,11 +974,13 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             }
           ).timedOut === true;
         const cause = (opts.resumePayload as { cause?: unknown } | undefined)?.cause;
-        let source: 'timer' | 'respond' | 'signal' = 'respond';
+        let source: 'timer' | 'respond' | 'signal' | 'message' = 'respond';
         if (cause === 'signal') {
           source = 'signal';
         } else if (cause === 'timer') {
           source = 'timer';
+        } else if (cause === 'message') {
+          source = 'message';
         }
         yield await commit('running', 'wait.resumed', 'recorded', {
           nodeId: cur,
@@ -999,11 +1001,13 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               }
             ).timedOut === true;
           const cause = (opts.resumePayload as { cause?: unknown } | undefined)?.cause;
-          let source: 'timer' | 'respond' | 'signal' = 'respond';
+          let source: 'timer' | 'respond' | 'signal' | 'message' = 'respond';
           if (cause === 'signal') {
             source = 'signal';
           } else if (cause === 'timer' || interruptSource === 'timer') {
             source = 'timer';
+          } else if (cause === 'message') {
+            source = 'message';
           }
           yield await commit('running', 'wait.resumed', 'recorded', {
             nodeId: cur,

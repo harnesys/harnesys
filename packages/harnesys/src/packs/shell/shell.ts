@@ -86,6 +86,7 @@ export interface ShellBackgroundArgs {
 export interface ShellPorts {
   jobs?: ProcessJobRegistry;
   onPtyJob?: (record: ProcessJobRecord) => void;
+  reportJobExit?: (record: ProcessJobRecord) => void;
   resolveOrgId?: () => string | undefined;
   resolveThreadId?: () => string | undefined;
   sshHostApproved?: (host: string) => boolean | Promise<boolean>;
@@ -98,7 +99,10 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
   return tool('shell', {
     group: 'core',
     description:
-      'Run a shell command with cwd fixed to the thread workdir. Uses bash when installed, POSIX sh otherwise; no login rc files are sourced.',
+      'Run a shell command with cwd fixed to the thread workdir. Uses bash when installed, POSIX sh otherwise; no login rc files are sourced.' +
+      (ports.reportJobExit === undefined
+        ? ''
+        : ' A command left running in the background (run_in_background, block_until_ms: 0, or a timeout handoff) reports its exit into this thread as a message, so end the turn instead of waiting for it.'),
     operations: ['process'],
     sideEffect: 'write',
     input: {
@@ -171,6 +175,39 @@ function requireJobs(jobs: ProcessJobRegistry | undefined): ProcessJobRegistry {
   }
   return jobs;
 }
+const watchedExits = new WeakMap<ProcessJobRegistry, Set<string>>();
+function watchJobExit(
+  registry: ProcessJobRegistry,
+  report: ((record: ProcessJobRecord) => void) | undefined,
+  jobId: string,
+): void {
+  if (report === undefined) {
+    return;
+  }
+  const watched = watchedExits.get(registry) ?? new Set<string>();
+  watchedExits.set(registry, watched);
+  if (watched.has(jobId)) {
+    return;
+  }
+  watched.add(jobId);
+  registry.subscribe(
+    jobId,
+    () => {},
+    () => {
+      if (!watched.delete(jobId)) {
+        return;
+      }
+      const record = registry.get(jobId);
+      if (record !== null) {
+        report(record);
+      }
+    },
+  );
+  const settled = registry.get(jobId);
+  if (settled !== null && settled.status !== 'running' && watched.delete(jobId)) {
+    report(settled);
+  }
+}
 async function runBlocking(
   args: ShellBlockingArgs,
 ): Promise<ShellBlockingResult | ShellHandoffResult> {
@@ -203,6 +240,7 @@ async function runBlocking(
   }
   const final = registry.get(record.id);
   if (!final || final.status === 'running') {
+    watchJobExit(registry, ports.reportJobExit, record.id);
     return {
       kind: 'handoff',
       jobId: record.id,
@@ -249,6 +287,7 @@ async function runBackground(
   }
   const waitMs = parsed.block_until_ms ?? 0;
   if (!(waitMs > 0)) {
+    watchJobExit(registry, ports.reportJobExit, record.id);
     return { jobId: record.id, mode: record.mode, status: record.status, title: record.title };
   }
   await waitForJobExit(registry, record.id, waitMs, ctx.signal);
@@ -266,6 +305,7 @@ async function runBackground(
       durationMs,
     };
   }
+  watchJobExit(registry, ports.reportJobExit, record.id);
   return {
     jobId: record.id,
     mode: record.mode,

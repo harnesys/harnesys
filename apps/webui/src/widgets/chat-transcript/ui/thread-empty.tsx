@@ -59,11 +59,11 @@ export function ThreadEmpty({
       <CategoryLandingDescription>{agent.instructions}</CategoryLandingDescription>
       <div className="mt-8 grid items-start gap-x-8 gap-y-7 md:grid-cols-2">
         <AgentBulletList key={agent.id} agent={agent} threadId={threadId} />
-        {recentThreads.length > 0 ? (
-          <section>
-            <CategoryLandingSectionLabel icon={<MessagesSquareIcon />}>
-              Recent threads
-            </CategoryLandingSectionLabel>
+        <section>
+          <CategoryLandingSectionLabel icon={<MessagesSquareIcon />}>
+            Recent threads
+          </CategoryLandingSectionLabel>
+          {recentThreads.length > 0 ? (
             <CategoryLandingList>
               {recentThreads.map((thread) => (
                 <CategoryLandingListItem
@@ -77,8 +77,12 @@ export function ThreadEmpty({
                 />
               ))}
             </CategoryLandingList>
-          </section>
-        ) : null}
+          ) : (
+            <p className="rounded-md border border-dashed px-3 py-2.5 text-muted-foreground text-sm leading-snug">
+              No recent threads yet. Earlier threads with {agent.name} show up here.
+            </p>
+          )}
+        </section>
       </div>
     </CategoryLanding>
   );

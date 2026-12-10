@@ -274,7 +274,12 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     kick: () => claimer?.kick(),
   };
 
-  const queueWiring = await wireOrgQueue({ deps, storeScope, runControl });
+  const queueWiring = await wireOrgQueue({
+    deps,
+    storeScope,
+    runControl,
+    preemptTimerWait: (record) => waitTicker.preemptSleep(record),
+  });
   const { drainMessageQueue, queueOps } = queueWiring;
   sweepAgentChangeParks = queueWiring.agentChangeParkSweep?.sweep;
   const compactGuard = createOrgCompactGuard({

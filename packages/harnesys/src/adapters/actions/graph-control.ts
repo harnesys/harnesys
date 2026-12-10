@@ -112,7 +112,7 @@ interface WaitSignalInput {
   signal: string;
   timeoutMs: number;
 }
-type WaitResumeCause = 'respond' | 'signal' | 'timer';
+type WaitResumeCause = 'respond' | 'signal' | 'timer' | 'message';
 interface WaitResumeResult {
   resumed: true;
   timedOut: boolean;
@@ -161,6 +161,9 @@ function waitResumeCause(raw: unknown): WaitResumeCause {
   if (raw === 'timer') {
     return 'timer';
   }
+  if (raw === 'message') {
+    return 'message';
+  }
   return 'respond';
 }
 function waitResumeResult(resume: unknown): WaitResumeResult {
@@ -172,7 +175,7 @@ function waitResumeResult(resume: unknown): WaitResumeResult {
   };
 }
 export const WAIT_TOOL_DESCRIPTION =
-  "Park this run on a timer — never on a subagent or any other background run. DEPRECATED: the signal mode is deprecated; do not use it for new work. To learn when something happens elsewhere (an issue execution settling, a webhook, a schedule, a failed run), end the turn and create an automation event subscription (`automation_create` with config.events, target this thread) — its fire starts a new run with the full thread history. Provide exactly one of delayMs (1 ms–7 d) or legacy signal ('<kind>:<id>', e.g. 'issue:<issueId>', which resumes when the issue's dispatched execution is no longer active); optional timeoutMs bounds a legacy signal wait, default 30 min. Parking on the issue this run is itself dispatched to is rejected: that execution settles only when this run ends, so finish the turn instead. On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' }: 'signal' when the awaited signal settled (timedOut false), 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true), 'respond' when a human reply resumed the run. Legitimate uses: a one-time pause, or joining work that must continue in THIS run (a map fan-out result). Never wait for agents_spawn children: they run in the background and their settle reports enter this thread as steering messages (they join your next model step while you keep working, or wake a new run after you finish); while parked this thread holds those messages until the timer resolves, so sleeping only delays the report. Do not poll or sleep for a child: end the turn, continue independent work, or finish. Does not replace ask_user.";
+  "Park this run on a timer — never on a subagent or any other background run. DEPRECATED: the signal mode is deprecated; do not use it for new work. To learn when something happens elsewhere (an issue execution settling, a webhook, a schedule, a failed run), end the turn and let an automation event subscription (`automation_create` with config.events) or a background report wake you in a new run. Provide exactly one of delayMs (1 ms–7 d) or legacy signal ('<kind>:<id>', e.g. 'issue:<issueId>', which resumes when the issue's dispatched execution is no longer active); optional timeoutMs bounds a legacy signal wait, default 30 min. Parking on the issue this run is itself dispatched to is rejected: that execution settles only when this run ends, so finish the turn instead. An incoming message in this thread (a subscription fire, a human reply, a background report) preempts a delayMs pause immediately. On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' | 'message' }: 'signal' when the awaited signal settled (timedOut false), 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true), 'message' when a new thread message preempted the pause, 'respond' when a human reply resumed the run. Legitimate uses: a one-time pause, or joining work that must continue in THIS run (a map fan-out result). Never wait for agents_spawn children or background terminal jobs: their completion enters this thread as a message (steering while live, a new run when idle), so end the turn instead of parking. Does not replace ask_user.";
 
 export function wait(): ToolDefinition {
   return tool(WAIT_TOOL, {

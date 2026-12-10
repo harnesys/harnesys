@@ -294,7 +294,7 @@ export type SessionEvent = SessionEventScope &
         type: 'wait.resumed';
         nodeId: string;
         timedOut: boolean;
-        source: 'timer' | 'respond' | 'signal';
+        source: 'timer' | 'respond' | 'signal' | 'message';
         seq?: number;
         runId?: string;
       }
