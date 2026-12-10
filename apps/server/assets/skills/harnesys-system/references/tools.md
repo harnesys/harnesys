@@ -61,6 +61,7 @@ Thread shell, terminals, SSH. Gate: `process` on every tool.
 | Tool | Does |
 |---|---|
 | `shell` | Run a shell command; optional background, terminal or remote target. |
+| `shell_check` | Check a command against the shell security rules without running it: parsed segments, nested payloads, argv suffixes and the verdict (`allow`/`deny`/`ask`) with the matched pattern and reason. Pass the same `allowlist`/`blocklist` as `shell` to preview exactly how a command will be gated. |
 | `terminal_spawn` | Start a named terminal session (host, ssh or REPL) kept across calls and shared in the sidebar. |
 | `terminal_write` | Write to a session stdin; `0x03` = Ctrl+C, `0x04` = EOF. |
 | `terminal_read` | Read session output (non-destructive); until-regex matches the raw PTY stream since `since` (max 30 s). |
@@ -70,7 +71,7 @@ Thread shell, terminals, SSH. Gate: `process` on every tool.
 | `port_forward` | Open an SSH port forward as a background job. |
 | `remote_copy` | Copy files over SSH through a tar pipe (push/pull). |
 
-A remote target names a registered Harnesys host by its exact connection name (`hosts_list` returns those names). On an SSH target only the command runs remotely — file tools keep operating on the run host. `shell` has no path gate: file-access rules apply to the file tools, not to commands, but core conduct still forbids using the shell to reach a path those tools would refuse.
+A remote target names a registered Harnesys host by its exact connection name (`hosts_list` returns those names). On an SSH target only the command runs remotely — file tools keep operating on the run host. `shell` has no path gate: file-access rules apply to the file tools, not to commands, but core conduct still forbids using the shell to reach a path those tools would refuse. Deny patterns (`blocklist`) match every argv suffix of each operator-split segment, so wrappers such as `sudo`, `env FOO=1`, `command`, `xargs` or a flag form `--flag=value` cannot hide a denied payload; `sh -c`, `bash -lc`, `eval`, `$()` and backticks are extracted before matching, and a dynamic command with no deny verdict goes to `ask`. Shell rules are available at agent and organization scope.
 
 ## Image
 
@@ -222,8 +223,9 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 | `board_status_remove` | Delete an empty column; requires `confirm=true`. |
 | `board_status_reorder` | Set the column order from the full list of status keys. |
 | `board_archive` | Archive the board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules are unchanged. |
-| `board_rule_save` | Create or update a rule (trigger → conditions → actions). Triggers: `status_entered` (statusKey), `issue_created`, `run_settled` with required `outcomes` (`completed`/`failed`/`budget-exhausted`/`cancelled`; cancelled matches only when listed). Conditions include `attempts` (`scope` status/assignee/rule + `op` gte/eq/lt + `value`, counting terminal runs from the execution journal). Actions include `assign` (also on `run_settled`) and `redispatch` (starts a run for the current or given agent and lifts the per-status run cap once). |
+| `board_rule_save` | Create or update a rule (trigger → conditions → actions). Triggers: `status_entered` (statusKey), `issue_created`, `run_settled` with required `outcomes` (`completed`/`failed`/`budget-exhausted`/`cancelled`; cancelled matches only when listed). Conditions include `attempts` (`scope` status/assignee/rule + `op` gte/eq/lt + `value`, counting terminal runs from the execution journal). Actions include `assign` (also on `run_settled`) and `redispatch` (starts a run for the current or given agent and lifts the per-status run cap once). `preview=true` with `issueId` evaluates the payload through the real fire engine and writes nothing. |
 | `board_rule_delete` | Delete a rule; requires `confirm=true`. |
+| `board_watchdog_set` | Create or update the board watchdog: a board-scope `issue.status_aged` escalation policy for one board you manage. `statuses` is the watched column set (1–N, must not overlap another watchdog in the same scope); each step fires `afterMinutes` after the card entered its current status with a `notify` / `assign` / `set_status` action (`assign` starts the agent in a started column). Omit `policyId` to create; pass it to edit. Unit- and org-scope policies stay org-admin surface. |
 | `board_delete` | Delete a board and all its issues; requires `confirm=true`. |
 | `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId`; open blockers suppress agent firing and the result carries `fireSuppressed`; `clientKey` makes a create retry-safe per board (a repeat returns the existing card with `created:false` and fires nothing). |
 | `issue_move` | Move to any status; moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment (a run moving its own card into a finished status is exempt; a cancelled status stops it too); optional assignee override and comment; `preview=true` (single issue only) runs the preflight and writes nothing. |
@@ -231,10 +233,10 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit. |
 | `issue_escalate` | Preview the applicable escalation policy; fires only with `confirm=true`; `advance=true` skips unresolved earlier steps but never a claimed/in-flight step. |
 | `issue_archive` | Archive issues to hide them from the board (`archived=false` restores); batch via `issueIds`. |
-| `issue_nudge` | Re-fire the assignee on a started-status issue and return `{ issue, outcome, retryAt, message }`. |
-| `issue_redispatch` | Force a fresh dispatch attempt on a started-status issue (clears `blockedReason`/`retryAt`). |
-| `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules. |
-| `issue_list` | Query rows: filter by board/status/`assigneeActorId`/`assigneeKind`/label/priority/type, `sort` (createdAt|updatedAt|priority|title, default createdAt asc) + `dir`, `offset`/`limit`; archived issues hidden unless `includeArchived=true`. Paginated `{ items, count, total, offset, nextOffset?, note? }` of whole rows (actor refs without avatars). |
+| `issue_nudge` | Re-fire the assignee on a started-status issue and return `{ issue, outcome, retryAt, message }`; the run cap applies (nudge is not an explicit cap lift). |
+| `issue_redispatch` | Force a fresh dispatch attempt on a started-status issue (clears `blockedReason`/`retryAt`) and lift the run cap once. |
+| `issue_get` | Full issue view: comments, subtasks, dependencies, attachments, board rules, dispatch state, `attemptsByStatus`/`attemptsByAssignee`/`lastRun`/`inStatusSince`, `escalation` (applicable `issue.status_aged` watchdog with next step) and `reason` (closed inactivity code). `next` projects the current state: `onSettle` (matching run-settled rules per outcome and whom they assign), `onStatusEntry` (what fires on entering the current or a chosen `statusKey`), `watchdog` and `cap` (effective per-status run limit and current attempts). |
+| `issue_list` | Query rows: filter by board/status/`assigneeActorId`/`assigneeKind`/label/priority/type, `sort` (createdAt|updatedAt|priority|title, default createdAt asc) + `dir`, `offset`/`limit`; archived issues hidden unless `includeArchived=true`. Paginated `{ items, count, total, offset, nextOffset?, note? }` of whole rows (actor refs without avatars); each row may carry `reason` (why the card stands) and `inStatusSince`. |
 | `issue_comment` | Add a comment as this agent. |
 | `issue_dependency` | Add or remove a `blocks`/`relates`/`duplicate` dependency. |
 | `issue_attachment_add` | Attach a source file reference (`sourceId` + path). |
@@ -276,8 +278,8 @@ Root-level organization configuration. Opt-in; grant it only to the one master/c
 | `org_agent_owner_set` | Set or clear (`null`) an agent's owner. |
 | `org_board_unit_set` | Set or clear (`null`) a board's owning unit. |
 | `org_escalation_policy_list` | List org/unit policies with steps, `enabled` and `effectiveFrom`. |
-| `org_escalation_policy_create` | Create one policy per event and scope with 1–10 steps. |
-| `org_escalation_policy_update` | Patch name/enabled/steps; scope and event are immutable. |
+| `org_escalation_policy_create` | Create one policy per event and scope with 1–10 steps. `issue.status_aged` also takes `statuses` (non-empty, duplicate-free status keys; overlapping sets in one scope are refused with the conflicting policy id). |
+| `org_escalation_policy_update` | Patch name/enabled/steps (and `statuses` for `issue.status_aged`); scope and event are immutable. |
 | `org_escalation_policy_delete` | Delete a policy and its steps (`confirm=true`). |
 | `org_escalation_policy_preview` | Resolve every step's targets with `status` before enabling a policy. |
 | `org_escalation_events` | Read the escalation history for one subject, newest first. |
@@ -303,7 +305,8 @@ Org observation. Read-only.
 | Tool | Does |
 |---|---|
 | `manager_pulse` | Org snapshot: agents with today spend vs daily budget, failed threads, pending approvals, open issues, total spend today. |
-| `usage_report` | Token and cost usage by day or by agent, with input/output tokens, USD and run count. |
+| `usage_report` | Token and cost usage by day or agent (`groupBy day|agent`, default) over an optional `from`/`to` window, or per issue (`groupBy issue`: key = issueId, name = title) or per run (`groupBy run`: key = runId, each row also carries `statusKey`, `nodeId`, `outcome` and `stopReason`). Rows carry input/output tokens, USD and run count; by agent they also carry name and level. `costUsd` 0 with `unpriced > 0` means "not priced"; `zeroPriced` counts confirmed zero-rate rows. |
+| `issue_export` | Export full issue chains for one board over a required `from`/`to` window (bound by issue creation time; no whole-board export): fireTrail, comments, attachments, runs (agent, requestedStatus, outcome, stopReason, settledAt, per-run `costUsd`) and total issue cost. Optional `statusKey` filters by current status; archived issues included. Paginated (default 50, max 200): page with `offset` until `offset >= rowsTotal`. |
 
 ## Dashboards
 

@@ -60,6 +60,26 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 
 The `dev` template (the starter board) marks `todo` as `started`, so a rule on Todo starts an agent on entry. `simple` and `blank` use different keys; read `issue_board_list` before wiring rules.
 
+## Why a card is standing
+
+`issue_get.reason` is a closed code plus a human `detail`; `issue_list` rows may carry the same code. The first matching code wins, in this order: `done`, `running`, `status-not-started`, `cap-reached`, `waiting-blockers`, `blocked-by-guard`, `assignee-is-human`, `completed-awaiting-transition`, `failed-no-rule`, `no-rule-matched`, `same-assignee`.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `done` | Archived, closed, or in a terminal (`finished`/`cancelled`) status | Nothing; a finished run in a working status is never `done` |
+| `running` | A run is active right now | Wait for settlement (or subscribe to `platform:issues:execution-settled`) |
+| `status-not-started` | The card sits in a `backlog` column | Move it to a `started` column |
+| `cap-reached` | The status used its terminal-run cap | Use an explicit action once (`issue_redispatch`, `issue_assign` with an actor, a rule `redispatch`, or a move), or raise/clear the cap |
+| `waiting-blockers` | Open `blocks` dependencies suppress firing | Close the blocker, or unlink a wrong dependency |
+| `blocked-by-guard` | A status guard refuses the run; `detail` names them | Fix the guarded field (labels, assignee, source, worktree) |
+| `assignee-is-human` | A person owns the card; a person never runs | Assign an agent actor if the work needs a run |
+| `completed-awaiting-transition` | The run completed but the card did not move | Comment the result and move the card, or add a `run_settled` rule |
+| `failed-no-rule` | The run failed or hit budget and no rule matched the outcome | Read the run result, fix the cause and `issue_redispatch`, or add a `run_settled` rule with that outcome |
+| `no-rule-matched` | No rule assigns an executor in this occupancy and no explicit assignee | Assign an actor, or save a rule for this status |
+| `same-assignee` | The current occupancy already ran for this agent | `issue_redispatch` for an explicit repeat; automatic rules stay suppressed |
+
+`blockedReason` is longer free text for the same situation; `issue_get.next` shows what would fire on settlement or status entry, so the code and the next step can be reported together.
+
 ## Nudge outcomes
 
 `issue_nudge` never throws for a busy card; it returns `{ issue, outcome, retryAt, message }`:
@@ -165,10 +185,10 @@ recorded entry time never ages.
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit when replacing an active run |
 | `issue_escalate` | Preview the applicable policy and next step; fires only with `confirm=true` (`fire=true` requires it); a claimed/in-flight step returns a retryable `ESCALATION_STEP_IN_FLIGHT` conflict and `advance` never skips it; a no-pending-step result names the reason and offers reassignment |
 | `issue_archive` | Hide finished issues from the board without deleting them; `archived=false` restores |
-| `issue_nudge` | Re-fire the assignee and report `outcome` (`fired`/`thread-busy`/`waiting`/`failed`); a guard-blocked card returns `failed` with the reason (use `issue_redispatch` only to force a retryable block) |
-| `issue_redispatch` | Retry dispatch on a started-status card without moving it |
-| `issue_get` | Read one issue; `assignee` is `{id, kind, displayName}`, `dispatch` is explicit (`agent`/`human`/`none`) and `escalation` names the applicable `issue.status_aged` watchdog with `inStatusSince` and the next step; `next` projects what would happen next — `onSettle` per outcome, `onStatusEntry` (for the current status, or a chosen one via `statusKey`) with `onStatusEntryStatusKey`, `watchdog`, `cap` and the current `reason` |
-| `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind`; `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true` |
+| `issue_nudge` | Re-fire the assignee and report `outcome` (`fired`/`thread-busy`/`waiting`/`failed`); a guard-blocked card returns `failed` with the reason (use `issue_redispatch` only to force a retryable block); the run cap applies (nudge is not a cap lift) |
+| `issue_redispatch` | Retry dispatch on a started-status card without moving it; as an explicit action it lifts the per-status run cap once |
+| `issue_get` | Read one issue; `assignee` is `{id, kind, displayName}`, `dispatch` is explicit (`agent`/`human`/`none`), `attemptsByStatus`/`attemptsByAssignee`/`lastRun`/`inStatusSince` describe run history, `escalation` names the applicable `issue.status_aged` watchdog with `inStatusSince` and the next step, and `reason` is the closed inactivity code; `next` projects what would happen next — `onSettle` per outcome, `onStatusEntry` (for the current status, or a chosen one via `statusKey`) with `onStatusEntryStatusKey`, `watchdog`, `cap` and the current `reason` |
+| `issue_list` | List or filter issues by `assigneeActorId`/`assigneeKind`; `assigneeAgentId` is a deprecated alias; archived issues need `includeArchived=true`; rows may carry `reason` (why the card stands) and `inStatusSince` |
 | `issue_comment` | Add a comment |
 | `issue_dependency` | Manage blockers/dependencies |
 | `issue_attachment_add` | Attach a file |
