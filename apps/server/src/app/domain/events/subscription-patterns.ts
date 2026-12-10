@@ -41,6 +41,29 @@ export function nearestEventNames(
     .map((entry) => entry.name);
 }
 
+function filtersIssue(filters: unknown): string | null {
+  if (filters === undefined || filters === null) {
+    return null;
+  }
+  if (typeof filters !== 'string') {
+    return 'config.filters must be a JSON string like {"issueId":"…"}';
+  }
+  const raw = filters.trim();
+  if (raw === '') {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    return `config.filters is not valid JSON: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return `config.filters must be a JSON object with dot-path matchers, got ${typeof parsed}; a JSON-encoded string inside the string is double encoding — pass one level only`;
+  }
+  return null;
+}
+
 export function assertSubscriptionConfig(
   addonId: string,
   config: Record<string, unknown>,
@@ -48,6 +71,10 @@ export function assertSubscriptionConfig(
 ): void {
   if (addonId !== PLATFORM_TRIGGER_OWNER) {
     return;
+  }
+  const filtersProblem = filtersIssue(config.filters);
+  if (filtersProblem !== null) {
+    throw new AddonException('invalid_params', 422, filtersProblem);
   }
   const patterns = splitEventPatterns(config.events);
   if (patterns.length === 0) {

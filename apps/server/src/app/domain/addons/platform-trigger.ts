@@ -32,7 +32,7 @@ export const PLATFORM_SUBSCRIPTION_DESCRIPTOR: TriggerDescriptor = {
       type: 'textarea',
       required: false,
       placeholder: '{"issue.id": "…", "change": ["status", "closed"]}',
-      help: 'Optional dot-path matchers: equality, value list, or {"glob": pattern}; invalid JSON matches nothing',
+      help: 'Optional dot-path matchers: equality, value list, or {"glob": pattern}; validated on save — malformed or double-encoded JSON is rejected, not silently skipped',
       widget: { kind: 'event-filters' },
     },
   ],
