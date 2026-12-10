@@ -420,6 +420,11 @@ Query:
 | `items[].lastRun.ruleId` | string \| null |
 | `items[].attachmentCount` | integer |
 | `items[].commentCount` | integer |
+| `items[].dependencies` | array of object |
+| `items[].dependencies[].issueId` | string |
+| `items[].dependencies[].dependsOnIssueId` | string |
+| `items[].dependencies[].type` | "blocks" \| "relates" \| "duplicate" |
+| `items[].dependencies[].createdAt` | string |
 
 ## members — Members
 
