@@ -249,12 +249,18 @@ export interface UsageSummary {
   byModel: UsageSummaryModelRow[];
 }
 
+export interface UsageRunCost {
+  runId: string;
+  costUsd: number;
+}
+
 export abstract class UsagePort {
   abstract report(orgId: string, request: UsageReportRequest): Promise<UsageReport>;
   abstract summary(orgId: string, request: UsageSummaryRequest): Promise<UsageSummary>;
   abstract record(orgId: string, record: NewUsageRecord): Promise<void>;
   abstract sumRunTokens(orgId: string, runId: string): Promise<number>;
   abstract sumCostUsdByRunIds(orgId: string, runIds: string[]): Promise<number>;
+  abstract runCostsByRunIds(orgId: string, runIds: string[]): Promise<UsageRunCost[]>;
   abstract sumAgentDayCostUsd(
     orgId: string,
     agentId: string,

@@ -43,7 +43,12 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     if (!current) {
       throw new Error('board not found');
     }
-    const next = { ...current, ...patch };
+    const { maxRunsPerStatus, ...rest } = patch;
+    const next: IssueBoardRecord = {
+      ...current,
+      ...rest,
+      ...(maxRunsPerStatus !== undefined ? { maxRunsPerStatus: maxRunsPerStatus ?? 10 } : {}),
+    };
     this.items.set(id, next);
     return next;
   }

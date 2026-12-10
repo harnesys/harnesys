@@ -140,7 +140,13 @@ export function buildBootstrapHarness(): BootstrapHarness {
     new FakeEvents(),
   );
   const createPolicy = new CreateEscalationPolicyUseCase(
-    new EscalationPolicyService(policies, departments, transactions, new NullActorLogger()),
+    new EscalationPolicyService(
+      policies,
+      departments,
+      { findById: async () => undefined } as never,
+      transactions,
+      new NullActorLogger(),
+    ),
   );
   const executor = new TeamBootstrapExecutor(
     createDepartment,
