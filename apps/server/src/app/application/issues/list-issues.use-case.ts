@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import type { IssueReason, ListIssuesResponse } from '@harnesys/contracts';
+import type { IssueLastRun, IssueReason, ListIssuesResponse } from '@harnesys/contracts';
 import { ActorNotFound } from '../../domain/actor/actor.error.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { UnknownBoardStatusException } from '../../domain/issue/board.error.ts';
@@ -15,6 +15,7 @@ import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-jo
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { toDependencyPublic } from './issue-mappers.ts';
+import { toIssueLastRun } from './issue-mappers.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { buildIssueReasons, issueJournalFacts } from './issue-reason.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
@@ -101,7 +102,7 @@ export class ListIssuesUseCase {
       });
     const boardMap = new Map(boards.map((board) => [board.id, board]));
     const dependenciesByIssue = dependenciesByIssueMap(dependencyRows);
-    const [publics, reasonById] = await Promise.all([
+    const [publics, reasonFacts] = await Promise.all([
       this.publics.many(request.orgId, filtered, boardMap),
       this.reasonsById({
         request,
@@ -114,13 +115,15 @@ export class ListIssuesUseCase {
     ]);
     return {
       items: publics.map((issue) => {
-        const reason = reasonById.get(issue.id);
+        const reason = reasonFacts.reasons.get(issue.id);
+        const lastRun = reasonFacts.lastRuns.get(issue.id);
         const dependencies = dependenciesByIssue.get(issue.id) ?? [];
         return {
           ...issue,
           attachmentCount: counts.get(issue.id) ?? 0,
           commentCount: commentsByIssue.get(issue.id) ?? 0,
           ...(reason === undefined || reason === null ? {} : { reason }),
+          ...(lastRun === undefined ? {} : { lastRun }),
           ...(dependencies.length === 0
             ? {}
             : { dependencies: dependencies.map(toDependencyPublic) }),
@@ -129,10 +132,15 @@ export class ListIssuesUseCase {
     };
   }
 
-  private async reasonsById(context: IssueReasonContext): Promise<Map<string, IssueReason | null>> {
+  private async reasonsById(
+    context: IssueReasonContext,
+  ): Promise<{
+    reasons: Map<string, IssueReason | null>;
+    lastRuns: Map<string, IssueLastRun>;
+  }> {
     const { request, filtered, issues, boards, boardMap, dependenciesByIssue } = context;
     if (filtered.length === 0) {
-      return new Map();
+      return { reasons: new Map(), lastRuns: new Map() };
     }
     const [executions, snapshot] = await Promise.all([
       this.journal.listByIssues(
@@ -151,27 +159,40 @@ export class ListIssuesUseCase {
       }
     }
     const isDependencyClosed = dependencyClosureChecker(issues, boards);
+    const facts = filtered.map((issue) => {
+      const executions = executionsByIssue.get(issue.id) ?? [];
+      return {
+        issue,
+        executions,
+        journal: issueJournalFacts(issue, executions),
+      };
+    });
     const reasons = await buildIssueReasons(
       { labels: this.labels, snapshot },
-      filtered.map((issue) => {
-        const executionsForIssue = executionsByIssue.get(issue.id) ?? [];
-        const journalFacts = issueJournalFacts(issue, executionsForIssue);
-        return {
-          facts: {
-            orgId: request.orgId,
-            issue,
-            board: boardMap.get(issue.boardId) ?? null,
-            activeExecution: journalFacts.activeExecution,
-            attempts: journalFacts.attempts,
-            dependencies: dependenciesByIssue.get(issue.id) ?? [],
-            lastSettled: journalFacts.lastSettled,
-            isDependencyClosed,
-          },
-          executions: executionsForIssue,
-        };
-      }),
+      facts.map(({ issue, executions, journal }) => ({
+        facts: {
+          orgId: request.orgId,
+          issue,
+          board: boardMap.get(issue.boardId) ?? null,
+          activeExecution: journal.activeExecution,
+          attempts: journal.attempts,
+          dependencies: dependenciesByIssue.get(issue.id) ?? [],
+          lastSettled: journal.lastSettled,
+          isDependencyClosed,
+        },
+        executions,
+      })),
     );
-    return new Map(filtered.map((issue, index) => [issue.id, reasons[index] ?? null]));
+    const lastRuns = new Map<string, IssueLastRun>();
+    for (const { issue, journal } of facts) {
+      if (journal.lastSettled !== null) {
+        lastRuns.set(issue.id, toIssueLastRun(journal.lastSettled));
+      }
+    }
+    return {
+      reasons: new Map(filtered.map((issue, index) => [issue.id, reasons[index] ?? null])),
+      lastRuns,
+    };
   }
 }
 

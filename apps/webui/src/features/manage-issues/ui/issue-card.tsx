@@ -11,6 +11,7 @@ import {
   MessageSquareIcon,
   PaperclipIcon,
   SquareKanbanIcon,
+  TriangleAlertIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActorAvatar } from '@/entities/actor';
@@ -31,6 +32,7 @@ import {
   priorityMeta,
   toDateInputValue,
 } from '../model/issue-meta';
+import { failedLastRun, failedRunLabel } from '../model/issue-runs';
 import { archiveIssue, setIssuePriority } from '../model/issues';
 import { useOpenIssueThread } from '../model/use-open-issue-thread';
 import { useSourceFileDrop } from '../model/use-source-file-drop';
@@ -57,6 +59,7 @@ export function IssueCard({
   const running =
     issue.dispatch?.kind === 'agent' && (issue.dispatch.state === 'running' || sessionRunning);
   const waiting = issueWaitingForFreeRun(issue);
+  const failedRun = running ? null : failedLastRun(issue);
   const openIssueThread = useOpenIssueThread();
   const openDrawer = useIssueDrawerStore((state) => state.openIssue);
   const priority = priorityMeta(issue.priority);
@@ -89,6 +92,7 @@ export function IssueCard({
         className={cn(
           'w-full cursor-pointer rounded-lg border bg-card p-3 text-left shadow-xs transition-all duration-150 hover:bg-accent/30',
           running && 'border-live/60 bg-live/5 ring-1 ring-live',
+          failedRun && 'border-destructive/50 bg-destructive/5 ring-1 ring-destructive/40',
         )}
         data-testid={`issue-card-open-${issue.id}`}
         data-running={running ? 'true' : 'false'}
@@ -122,6 +126,16 @@ export function IssueCard({
         <span className="wrap-break-word mt-1.5 block font-medium text-foreground text-sm leading-snug">
           {issue.title}
         </span>
+        {failedRun ? (
+          <span
+            className="mt-1.5 flex w-fit items-center gap-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] text-destructive"
+            title={failedRun.stopReason ?? 'The last agent run did not finish successfully'}
+            data-testid={`issue-run-failed-${issue.id}`}
+          >
+            <TriangleAlertIcon className="size-3 shrink-0" />
+            Last run {failedRunLabel(failedRun.outcome)}
+          </span>
+        ) : null}
         {waiting ? (
           <span
             className="mt-1.5 flex w-fit items-center gap-1 rounded bg-status-warn/10 px-1.5 py-0.5 text-[10px] text-status-warn"

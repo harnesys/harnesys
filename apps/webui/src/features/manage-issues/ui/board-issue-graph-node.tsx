@@ -3,6 +3,7 @@ import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import { BanIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { issueReason, reasonSeverity } from '../model/issue-reasons';
+import { failedLastRun, failedRunLabel } from '../model/issue-runs';
 import { IssueReasonBadge } from './board-diagram-reason-badge';
 
 export interface BoardIssueGraphNodeData {
@@ -22,12 +23,14 @@ export function BoardIssueGraphNode({ data, selected }: NodeProps<BoardIssueGrap
   const severity = reason === null ? null : reasonSeverity(reason.code);
   const showReason = severity === 'warning' || severity === 'attention';
   const isRunning = reason?.code === 'running';
+  const failedRun = isRunning ? null : failedLastRun(issue);
   const blockerCount = blockedBy.length;
   return (
     <div
       className={cn(
         'flex w-58 flex-col gap-1.5 rounded-lg border bg-card px-2.5 py-2 shadow-xs',
-        isBlocked ? 'border-destructive/50' : 'border-border',
+        isBlocked || failedRun ? 'border-destructive/50' : 'border-border',
+        failedRun && 'bg-destructive/5',
         selected && 'ring-1 ring-sidebar-ring',
       )}
       data-testid={`board-issue-graph-node-${issue.id}`}
@@ -68,6 +71,14 @@ export function BoardIssueGraphNode({ data, selected }: NodeProps<BoardIssueGrap
           </span>
         ) : null}
       </div>
+      {failedRun ? (
+        <span
+          className="flex w-fit items-center gap-1 rounded bg-destructive/10 px-1.5 py-0 font-medium text-[9px] text-destructive uppercase"
+          title={failedRun.stopReason ?? 'The last agent run did not finish successfully'}
+        >
+          run {failedRunLabel(failedRun.outcome)}
+        </span>
+      ) : null}
       {showReason && reason !== null ? <IssueReasonBadge reason={reason} /> : null}
       <Handle
         type="source"

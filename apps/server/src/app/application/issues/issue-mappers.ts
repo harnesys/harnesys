@@ -89,7 +89,7 @@ export function issueReliabilityFields(
   };
 }
 
-function toIssueLastRun(execution: IssueExecution): IssueLastRun {
+export function toIssueLastRun(execution: IssueExecution): IssueLastRun {
   return {
     runId: execution.runId,
     agentId: execution.agentId,

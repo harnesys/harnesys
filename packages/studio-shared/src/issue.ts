@@ -4,6 +4,7 @@ import type {
   BoardStatus,
   IssueDependencyPublic,
   IssueDispatchState,
+  IssueLastRun,
   RuleAction,
   RuleCondition,
   RuleTrigger,
@@ -118,6 +119,7 @@ export interface IssueRecord {
   attachmentCount?: number;
   commentCount?: number;
   dependencies?: IssueDependencyPublic[];
+  lastRun?: IssueLastRun | null;
 }
 
 export interface IssueCommentRecord {
