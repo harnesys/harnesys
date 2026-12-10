@@ -268,6 +268,8 @@ function escalationTitle(event: EscalationEventKind, issueTitle: string): string
       return `Issue stalled: ${issueTitle}`;
     case 'issue.overdue':
       return `Issue overdue: ${issueTitle}`;
+    case 'issue.status_aged':
+      return `Issue stuck in a watched status: ${issueTitle}`;
     case 'approval.pending':
       return `Approval still waiting: ${issueTitle}`;
   }
@@ -281,6 +283,8 @@ function escalationText(event: EscalationEventKind, issueTitle: string): string 
       return `“${issueTitle}” is assigned and started but has no reserved or active execution. Check the agent, nudge the run, or reassign the card.`;
     case 'issue.overdue':
       return `“${issueTitle}” is past its due date and is not finished. Update the due date, assign it, or move it to done.`;
+    case 'issue.status_aged':
+      return `“${issueTitle}” has been sitting in a watched status for a while. Move it forward, reassign it, or adjust the watchdog policy.`;
     case 'approval.pending':
       return `“${issueTitle}” is still waiting for a decision. Open the inbox to approve or decline it.`;
   }

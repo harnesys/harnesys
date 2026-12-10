@@ -8,6 +8,7 @@ import type {
   EscalationSubjectCandidate,
 } from '../../domain/escalation/escalation.ts';
 import { winningEscalationPolicy } from '../../domain/escalation/escalation-policy.ts';
+import { winningEscalationStatusAgedPolicy } from '../../domain/escalation/escalation-status-aged.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
@@ -77,37 +78,68 @@ export class EscalationIssueContextService {
     });
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     const open = issue.archivedAt === null && issue.closedAt === null;
+    const statusAgedWinner = winningEscalationStatusAgedPolicy({
+      policies: input.policies,
+      statusKey: issue.statusKey,
+      boardId: board.id,
+      owningDepartmentId,
+      departments: input.departments,
+    });
     const events =
       input.requestedEvent === undefined
-        ? await this.detectEvents({ orgId: input.orgId, issue, category, open })
+        ? await this.detectEvents({ orgId: input.orgId, issue, category, open, statusAgedWinner })
         : [input.requestedEvent];
     for (const event of events) {
-      const provider = this.subjects.forEvent(event);
-      const candidate = await provider.findSubject(input.orgId, issue.id);
-      if (candidate === null) {
-        continue;
-      }
-      const policy = winningEscalationPolicy({
-        policies: input.policies,
+      const context = await this.resolveEvent({
+        orgId: input.orgId,
+        issueId: issue.id,
         event,
-        owningDepartmentId,
+        policies: input.policies,
         departments: input.departments,
+        owningDepartmentId,
+        statusAgedWinner,
+        requested: input.requestedEvent !== undefined,
       });
-      if (input.requestedEvent === undefined && policy === null) {
-        continue;
+      if (context !== null) {
+        return { issue, board, context };
       }
-      return {
-        issue,
-        board,
-        context: {
-          event,
-          candidate,
-          policy,
-          reason: policy === null ? `No ${event} escalation policy covers this issue` : null,
-        },
-      };
     }
     return { issue, board, context: null };
+  }
+
+  private async resolveEvent(input: {
+    orgId: string;
+    issueId: string;
+    event: EscalationEventKind;
+    policies: readonly EscalationPolicyRecord[];
+    departments: readonly DepartmentRecord[];
+    owningDepartmentId: string | null;
+    statusAgedWinner: EscalationPolicyRecord | null;
+    requested: boolean;
+  }): Promise<IssueEventContext | null> {
+    const provider = this.subjects.forEvent(input.event);
+    const candidate = await provider.findSubject(input.orgId, input.issueId);
+    if (candidate === null) {
+      return null;
+    }
+    const policy =
+      input.event === 'issue.status_aged'
+        ? input.statusAgedWinner
+        : winningEscalationPolicy({
+            policies: input.policies,
+            event: input.event,
+            owningDepartmentId: input.owningDepartmentId,
+            departments: input.departments,
+          });
+    if (!input.requested && policy === null) {
+      return null;
+    }
+    return {
+      event: input.event,
+      candidate,
+      policy,
+      reason: policy === null ? `No ${input.event} escalation policy covers this issue` : null,
+    };
   }
 
   private async detectEvents(input: {
@@ -115,6 +147,7 @@ export class EscalationIssueContextService {
     issue: IssueRecord;
     category: string | undefined;
     open: boolean;
+    statusAgedWinner: EscalationPolicyRecord | null;
   }): Promise<EscalationEventKind[]> {
     const events: EscalationEventKind[] = [];
     const started = input.category === 'started';
@@ -135,6 +168,9 @@ export class EscalationIssueContextService {
     ) {
       events.push('issue.overdue');
     }
+    if (input.open && input.issue.statusEnteredAt !== null && input.statusAgedWinner !== null) {
+      events.push('issue.status_aged');
+    }
     return events;
   }
 
@@ -143,16 +179,7 @@ export class EscalationIssueContextService {
     issue: IssueRecord;
     board: IssueBoardRecord;
   }): Promise<string | null> {
-    if (input.board.departmentId !== null && input.board.departmentId !== undefined) {
-      return input.board.departmentId;
-    }
-    if (input.issue.assigneeActorId === null) {
-      return null;
-    }
-    const primary = (
-      await this.memberships.listByActor(input.orgId, input.issue.assigneeActorId)
-    ).find((member) => member.isPrimary);
-    return primary?.departmentId ?? null;
+    return await issueOwningDepartmentId(this.memberships, input);
   }
 
   private async requireIssue(orgId: string, issueId: string): Promise<IssueRecord> {
@@ -170,4 +197,24 @@ export class EscalationIssueContextService {
     }
     return board;
   }
+}
+
+export async function issueOwningDepartmentId(
+  memberships: Pick<DepartmentMembershipPort, 'listByActor'>,
+  input: {
+    orgId: string;
+    issue: IssueRecord;
+    board: { departmentId?: string | null };
+  },
+): Promise<string | null> {
+  if (input.board.departmentId !== null && input.board.departmentId !== undefined) {
+    return input.board.departmentId;
+  }
+  if (input.issue.assigneeActorId === null) {
+    return null;
+  }
+  const primary = (await memberships.listByActor(input.orgId, input.issue.assigneeActorId)).find(
+    (member) => member.isPrimary,
+  );
+  return primary?.departmentId ?? null;
 }

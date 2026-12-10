@@ -162,6 +162,9 @@ export function toIssueEscalationPreview(
     event: source.context.event,
     policy: toEscalationPolicySummary(source.policy),
     anchorAt: source.candidate.anchorAt,
+    ...(source.context.event === 'issue.status_aged'
+      ? { inStatusSince: source.candidate.anchorAt }
+      : {}),
     step: toEscalationStepPublic(step),
     targets: targets.refs(resolution),
     reason: resolution.reason,

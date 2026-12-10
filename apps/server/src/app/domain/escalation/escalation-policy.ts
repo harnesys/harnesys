@@ -102,6 +102,22 @@ export function isEscalationStepDue(input: {
   return anchorMs >= effectiveMs && nowMs >= anchorMs + input.step.afterMinutes * 60_000;
 }
 
+export function departmentChainIds(
+  departments: readonly DepartmentRecord[],
+  startId: string,
+): string[] {
+  const byId = new Map(departments.map((department) => [department.id, department]));
+  const ids: string[] = [];
+  const visited = new Set<string>();
+  let current = byId.get(startId) ?? null;
+  while (current !== null && !visited.has(current.id)) {
+    visited.add(current.id);
+    ids.push(current.id);
+    current = current.parentId === null ? null : (byId.get(current.parentId) ?? null);
+  }
+  return ids;
+}
+
 export function winningEscalationPolicy(input: {
   policies: readonly EscalationPolicyRecord[];
   event: EscalationEventKind;
@@ -114,21 +130,16 @@ export function winningEscalationPolicy(input: {
   if (input.owningDepartmentId === null) {
     return orgPolicy;
   }
-  const byId = new Map(input.departments.map((department) => [department.id, department]));
   const byUnit = new Map(
     enabled
       .filter((policy) => policy.event === input.event && policy.departmentId !== null)
       .map((policy) => [policy.departmentId, policy] as const),
   );
-  const visited = new Set<string>();
-  let current = byId.get(input.owningDepartmentId) ?? null;
-  while (current !== null && !visited.has(current.id)) {
-    visited.add(current.id);
-    const policy = byUnit.get(current.id);
+  for (const id of departmentChainIds(input.departments, input.owningDepartmentId)) {
+    const policy = byUnit.get(id);
     if (policy !== undefined) {
       return policy;
     }
-    current = current.parentId === null ? null : (byId.get(current.parentId) ?? null);
   }
   return orgPolicy;
 }

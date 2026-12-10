@@ -3,6 +3,7 @@ import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
 import { IssueUseCaseModule } from '../issues/issue.use-case.module.ts';
 import { IssueAssignmentUseCaseModule } from '../issues/issue-assignment.use-case.module.ts';
 import { NotificationsUseCaseModule } from '../notifications/notifications-use-case.module.ts';
+import { SetBoardWatchdogUseCase } from './board-watchdog-set.use-case.ts';
 import { CreateEscalationPolicyUseCase } from './create-escalation-policy.use-case.ts';
 import { DeleteEscalationPolicyUseCase } from './delete-escalation-policy.use-case.ts';
 import { EscalateIssueUseCase } from './escalate-issue.use-case.ts';
@@ -33,6 +34,7 @@ const useCases = [
   PreviewEscalationPolicyUseCase,
   ListEscalationEventsUseCase,
   EscalateIssueUseCase,
+  SetBoardWatchdogUseCase,
 ];
 
 @Module({

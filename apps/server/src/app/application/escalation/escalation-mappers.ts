@@ -17,8 +17,12 @@ export function toEscalationPolicyPublic(record: EscalationPolicyRecord): Escala
     id: record.id,
     orgId: record.orgId,
     departmentId: record.departmentId,
+    ...(record.boardId === undefined || record.boardId === null ? {} : { boardId: record.boardId }),
     name: record.name,
     event: record.event,
+    ...(record.statusKeys === undefined || record.statusKeys === null
+      ? {}
+      : { statuses: record.statusKeys }),
     enabled: record.enabled,
     effectiveFrom: record.effectiveFrom,
     createdAt: record.createdAt,
@@ -33,6 +37,10 @@ export function toEscalationPolicySummary(record: EscalationPolicyRecord): Escal
     name: record.name,
     event: record.event,
     departmentId: record.departmentId,
+    ...(record.boardId === undefined || record.boardId === null ? {} : { boardId: record.boardId }),
+    ...(record.statusKeys === undefined || record.statusKeys === null
+      ? {}
+      : { statuses: record.statusKeys }),
   };
 }
 

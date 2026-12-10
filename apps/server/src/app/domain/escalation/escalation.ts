@@ -22,8 +22,10 @@ export interface EscalationPolicyRecord {
   id: string;
   orgId: string;
   departmentId: string | null;
+  boardId?: string | null;
   name: string;
   event: EscalationEventKind;
+  statusKeys?: string[] | null;
   enabled: boolean;
   effectiveFrom: string;
   createdAt: string;
@@ -58,6 +60,8 @@ export interface EscalationSubjectCandidate {
   owningDepartmentId: string | null;
   assigneeActorId: string | null;
   responsibleAgentId: string | null;
+  boardId?: string | null;
+  statusKey?: string | null;
 }
 
 export interface EscalationUnitFilter {

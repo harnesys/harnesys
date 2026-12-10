@@ -29,3 +29,15 @@ export class EscalationStepInFlight extends DomainException {
     super('ESCALATION_STEP_IN_FLIGHT', message, details, 409);
   }
 }
+
+export class EscalationStatusAgedInvalid extends DomainException {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super('ESCALATION_STATUS_AGED_INVALID', message, details, 422);
+  }
+}
+
+export class EscalationStatusSetOverlap extends DomainException {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super('ESCALATION_STATUS_SET_OVERLAP', message, details, 422);
+  }
+}

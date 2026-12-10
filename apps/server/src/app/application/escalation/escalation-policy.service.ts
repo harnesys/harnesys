@@ -13,6 +13,11 @@ import {
 import { EscalationPolicyRepositoryPort } from '../../domain/escalation/escalation.port.ts';
 import type { EscalationPolicyRecord } from '../../domain/escalation/escalation.ts';
 import { validateEscalationSteps } from '../../domain/escalation/escalation-policy.ts';
+import {
+  type EscalationStatusAgedPolicyEntry,
+  validateEscalationStatusAgedScopeOverlap,
+} from '../../domain/escalation/escalation-status-aged.ts';
+import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { DEFAULT_ESCALATION_POLICIES } from './escalation-defaults.ts';
 
@@ -23,6 +28,7 @@ export class EscalationPolicyService {
   constructor(
     private readonly policies: EscalationPolicyRepositoryPort,
     private readonly departments: DepartmentRegistryPort,
+    private readonly boards: IssueBoardRepositoryPort,
     private readonly transactions: OrgTransactionPort,
     @Inject(Logger) logger: Logger,
   ) {
@@ -74,14 +80,28 @@ export class EscalationPolicyService {
     now = new Date().toISOString(),
   ): Promise<EscalationPolicyRecord> {
     const departmentId = body.departmentId ?? null;
+    const boardId = body.boardId ?? null;
     await this.requireDepartment(orgId, departmentId);
+    await this.requireBoard(orgId, boardId);
     validateEscalationSteps(body.event, body.steps);
-    await this.assertScopeFree(orgId, departmentId, body.event);
+    if (body.event === 'issue.status_aged') {
+      await this.assertStatusAgedScopeValid(orgId, {
+        policyId: 'new',
+        name: body.name,
+        statusKeys: body.statuses ?? [],
+        scope: { orgId, departmentId, boardId },
+      });
+    } else {
+      rejectStatusAgedOnlyFields(body.statuses !== undefined, boardId);
+      await this.assertScopeFree(orgId, departmentId, body.event);
+    }
     return await this.policies.create({
       orgId,
       departmentId,
+      boardId,
       name: body.name,
       event: body.event,
+      statuses: body.statuses ?? null,
       enabled: body.enabled,
       effectiveFrom: now,
       steps: body.steps,
@@ -102,12 +122,27 @@ export class EscalationPolicyService {
     if (body.steps !== undefined) {
       validateEscalationSteps(current.event, body.steps);
     }
+    if (body.statuses !== undefined) {
+      if (current.event !== 'issue.status_aged') {
+        throw new EscalationInvalidStep(
+          'statuses only applies to issue.status_aged policies; edit the steps instead',
+          { policyId, event: current.event },
+        );
+      }
+      await this.assertStatusAgedScopeValid(orgId, {
+        policyId: current.id,
+        name: body.name ?? current.name,
+        statusKeys: body.statuses,
+        scope: { orgId, departmentId: current.departmentId, boardId: current.boardId ?? null },
+      });
+    }
     const resetEffectiveFrom = body.steps !== undefined || body.enabled === true;
     return await this.policies.update({
       orgId,
       policyId,
       ...(body.name === undefined ? {} : { name: body.name }),
       ...(body.enabled === undefined ? {} : { enabled: body.enabled }),
+      ...(body.statuses === undefined ? {} : { statuses: body.statuses }),
       ...(resetEffectiveFrom ? { effectiveFrom: now } : {}),
       ...(body.steps === undefined ? {} : { steps: body.steps }),
       now,
@@ -160,6 +195,30 @@ export class EscalationPolicyService {
     }
   }
 
+  private async requireBoard(orgId: string, boardId: string | null): Promise<void> {
+    if (boardId === null) {
+      return;
+    }
+    const board = await this.boards.findById(orgId, boardId);
+    if (board === undefined) {
+      throw new EscalationInvalidStep(
+        `Board not found: ${boardId}; pick an existing board or leave the policy at org/unit scope`,
+        { boardId },
+      );
+    }
+  }
+
+  private async assertStatusAgedScopeValid(
+    orgId: string,
+    entry: EscalationStatusAgedPolicyEntry,
+  ): Promise<void> {
+    const existing = await this.policies.list(orgId);
+    const siblings = existing
+      .filter((policy) => policy.event === 'issue.status_aged' && policy.id !== entry.policyId)
+      .map((policy) => toStatusAgedEntry(policy, orgId));
+    validateEscalationStatusAgedScopeOverlap([...siblings, entry]);
+  }
+
   private async assertScopeFree(
     orgId: string,
     departmentId: string | null,
@@ -173,4 +232,26 @@ export class EscalationPolicyService {
       );
     }
   }
+}
+
+function rejectStatusAgedOnlyFields(hasStatuses: boolean, boardId: string | null): void {
+  if (!hasStatuses && boardId === null) {
+    return;
+  }
+  throw new EscalationInvalidStep(
+    'statuses and boardId only apply to issue.status_aged policies; remove them or switch the event to issue.status_aged',
+    { hasStatuses, boardId },
+  );
+}
+
+function toStatusAgedEntry(
+  policy: EscalationPolicyRecord,
+  orgId: string,
+): EscalationStatusAgedPolicyEntry {
+  return {
+    policyId: policy.id,
+    name: policy.name,
+    statusKeys: policy.statusKeys ?? [],
+    scope: { orgId, departmentId: policy.departmentId, boardId: policy.boardId ?? null },
+  };
 }

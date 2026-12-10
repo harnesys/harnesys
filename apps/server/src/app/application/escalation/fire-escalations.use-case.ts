@@ -16,6 +16,7 @@ import {
   isEscalationStepDue,
   winningEscalationPolicy,
 } from '../../domain/escalation/escalation-policy.ts';
+import { winningEscalationStatusAgedPolicy } from '../../domain/escalation/escalation-status-aged.ts';
 import type { EscalationDirectorySnapshot } from '../../domain/escalation/escalation-target-resolver.ts';
 import {
   type EscalationActionResult,
@@ -77,7 +78,7 @@ export class FireEscalationsUseCase {
     }
     const snapshot = await this.targets.snapshot(request.orgId);
     for (const policy of enabled) {
-      const unitFilter = escalationUnitFilterForPolicy({ policy, policies, departments });
+      const unitFilter = unitFilterForPolicy(policy, policies, departments);
       for (const step of policy.steps) {
         summary.steps += 1;
         await this.sweepStep({
@@ -122,6 +123,8 @@ export class FireEscalationsUseCase {
         effectiveFrom: input.policy.effectiveFrom,
         unitFilter: input.unitFilter,
         limit: ESCALATION_PROVIDER_LIMIT,
+        statusKeys: input.policy.statusKeys ?? null,
+        boardId: input.policy.boardId ?? null,
       });
     } catch (error) {
       input.summary.failed += 1;
@@ -138,11 +141,10 @@ export class FireEscalationsUseCase {
     }
     input.summary.subjects += subjects.length;
     for (const subject of subjects) {
-      const winning = winningEscalationPolicy({
+      const winning = winningPolicyFor(input.policy, {
         policies: input.policies,
-        event: input.policy.event,
-        owningDepartmentId: subject.owningDepartmentId,
         departments: input.departments,
+        subject,
       });
       if (winning?.id !== input.policy.id) {
         continue;
@@ -256,6 +258,46 @@ export class FireEscalationsUseCase {
       'escalation.event',
     );
   }
+}
+
+function unitFilterForPolicy(
+  policy: EscalationPolicyRecord,
+  policies: readonly EscalationPolicyRecord[],
+  departments: readonly DepartmentRecord[],
+): EscalationUnitFilter {
+  if (policy.event === 'issue.status_aged') {
+    return { kind: 'exclude', departmentIds: [] };
+  }
+  return escalationUnitFilterForPolicy({ policy, policies, departments });
+}
+
+function winningPolicyFor(
+  policy: EscalationPolicyRecord,
+  input: {
+    policies: readonly EscalationPolicyRecord[];
+    departments: readonly DepartmentRecord[];
+    subject: EscalationSubjectCandidate;
+  },
+): EscalationPolicyRecord | null {
+  if (policy.event === 'issue.status_aged') {
+    const statusKey = input.subject.statusKey;
+    if (statusKey === undefined || statusKey === null) {
+      return null;
+    }
+    return winningEscalationStatusAgedPolicy({
+      policies: input.policies,
+      statusKey,
+      boardId: input.subject.boardId ?? null,
+      owningDepartmentId: input.subject.owningDepartmentId,
+      departments: input.departments,
+    });
+  }
+  return winningEscalationPolicy({
+    policies: input.policies,
+    event: policy.event,
+    owningDepartmentId: input.subject.owningDepartmentId,
+    departments: input.departments,
+  });
 }
 
 function errorMessage(error: unknown): string {

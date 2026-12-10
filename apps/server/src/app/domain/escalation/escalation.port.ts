@@ -15,8 +15,10 @@ import type {
 export interface EscalationPolicyCreateInput {
   orgId: string;
   departmentId: string | null;
+  boardId?: string | null;
   name: string;
   event: EscalationEventKind;
+  statuses?: readonly string[] | null;
   enabled: boolean;
   effectiveFrom: string;
   steps: readonly EscalationStepInput[];
@@ -27,6 +29,7 @@ export interface EscalationPolicyUpdateInput {
   orgId: string;
   policyId: string;
   name?: string;
+  statuses?: readonly string[];
   enabled?: boolean;
   effectiveFrom?: string;
   steps?: readonly EscalationStepInput[];
@@ -94,6 +97,8 @@ export interface EscalationSubjectQuery {
   effectiveFrom: string;
   unitFilter: EscalationUnitFilter;
   limit: number;
+  statusKeys?: readonly string[] | null;
+  boardId?: string | null;
 }
 
 export abstract class EscalationSubjectProviderPort {

@@ -13,6 +13,7 @@ import { EscalationSubjectRegistryAdapter } from './escalation-subject-registry.
 import { EscalationWorkerAdapter } from './escalation-worker.adapter.ts';
 import { IssueOverdueSubjectProvider } from './issue-overdue-subject.provider.ts';
 import { IssueStalledSubjectProvider } from './issue-stalled-subject.provider.ts';
+import { IssueStatusAgedSubjectProvider } from './issue-status-aged-subject.provider.ts';
 import { IssueUnassignedSubjectProvider } from './issue-unassigned-subject.provider.ts';
 
 @Module({
@@ -25,6 +26,7 @@ import { IssueUnassignedSubjectProvider } from './issue-unassigned-subject.provi
     IssueStalledSubjectProvider,
     IssueOverdueSubjectProvider,
     ApprovalPendingSubjectProvider,
+    IssueStatusAgedSubjectProvider,
     {
       provide: EscalationSubjectsPort,
       useFactory: (
@@ -32,12 +34,15 @@ import { IssueUnassignedSubjectProvider } from './issue-unassigned-subject.provi
         stalled: IssueStalledSubjectProvider,
         overdue: IssueOverdueSubjectProvider,
         approval: ApprovalPendingSubjectProvider,
-      ) => new EscalationSubjectRegistryAdapter([unassigned, stalled, overdue, approval]),
+        statusAged: IssueStatusAgedSubjectProvider,
+      ) =>
+        new EscalationSubjectRegistryAdapter([unassigned, stalled, overdue, approval, statusAged]),
       inject: [
         IssueUnassignedSubjectProvider,
         IssueStalledSubjectProvider,
         IssueOverdueSubjectProvider,
         ApprovalPendingSubjectProvider,
+        IssueStatusAgedSubjectProvider,
       ],
     },
     EscalationWorkerAdapter,
