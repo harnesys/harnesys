@@ -63,7 +63,7 @@ Priority: `done` → `running` → `status-not-started` → `cap-reached` → `w
 
 - `usage_report` groups by `issue` or `run`; run rows carry `statusKey`, `nodeId`, `outcome`, `stopReason`.
 - `issue_export` takes `boardId`, `from`/`to` (card creation window), optional `statusKey`, paginated in SQL.
-- The board has a third projection, Diagram: nodes are statuses, edges are rule transitions (back edges marked), event rules and watchdog policies in a side panel, cards drill down to reason/next/cap and the executed-run route with time and cost. It reads the same stores as Board and List and keeps no state of its own.
+- The board has a third projection, Diagram: nodes are statuses carrying the dispatch rules that own them (`any label`/label → assignee, agent or unit lead), edges are `set_status` rule transitions (back edges marked), event rules and watchdog policies in a side panel, cards drill down to reason/next/cap and the executed-run route with time and cost. A pipeline whose rules only dispatch agents and move cards through executor hand-off shows the dispatch lines and a matching note instead of an empty graph. It reads the same stores as Board and List and keeps no state of its own.
 
 ## Behavior changes to note on upgrade
 
