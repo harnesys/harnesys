@@ -209,6 +209,7 @@ export type SessionEvent = SessionEventScope &
         type: 'run.failed';
         message: string;
         code?: string;
+        text?: string;
         seq?: number;
         runId?: string;
       }

@@ -96,6 +96,7 @@ function settledEventOf(input: {
     ...(stopReason === null ? {} : { stopReason }),
     ...(input.outcome.message === undefined ? {} : { message: input.outcome.message }),
     ...(input.outcome.code === undefined ? {} : { code: input.outcome.code }),
+    ...(input.outcome.report === undefined ? {} : { report: input.outcome.report }),
     startedAt: input.released.createdAt,
     settledAt: input.settledAt,
     ...(input.fromCancellation ? { fromCancellation: true } : {}),

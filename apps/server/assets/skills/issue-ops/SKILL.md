@@ -50,7 +50,7 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | Blocker release | Removing the last open blocker makes the reconciler dispatch the assigned agent on its own — no move and no `issue_nudge` needed; a manual `issue_redispatch` right after then answers `Issue already has an active execution` |
 | Override | Explicit `assigneeActorId` on the move (or the deprecated `assigneeAgentId` agent alias) overrides rules for who is assigned; a person never starts a run, and an agent still does not fire while open blockers remain; the result carries `fireSuppressed` with the blocker ids/titles |
 | No match | Unassigned + no matching rule = no run |
-| Settled without handoff | When a dispatched run ends on budget exhaustion, failure, cancellation, or silent completion, the host posts a `Host notice: Run <runId> ...` agent comment if the issue still sits in a started column; the card is not moved or re-fired automatically — read the notice and act (comment/move, or fix the cause and `issue_nudge`) |
+| Settled without handoff | When a dispatched run ends on budget exhaustion, failure, cancellation, or silent completion, the host posts a `Host notice: Run <runId> ...` agent comment if the issue still sits in a started column; a hard budget limit spends one final toolless step on a closing report and the notice carries it. The card is not moved or re-fired automatically — read the notice and act (comment/move, or fix the cause and `issue_nudge`) |
 
 ## Run cap and attempts
 

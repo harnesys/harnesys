@@ -1,4 +1,4 @@
-import { type RunEnvironment, RunEnvironmentSchema } from '@harnesys/contracts';
+import { type RunEnvironment, RunEnvironmentSchema, type ThreadKind } from '@harnesys/contracts';
 import type { ProcessJobTarget, RunToolControl, RuntimePromptContainer } from 'harnesys';
 import {
   type AgentDefinition,
@@ -87,7 +87,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     if (!prepared) {
       return null;
     }
-    const agentDef = await agentDefFor(ctx, threadId, prepared.agentDef);
+    const agentDef = await agentDefFor(ctx, threadId, prepared.agentDef, prepared.thread.kind);
     const skills = await composeRunSkills({
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
@@ -262,6 +262,7 @@ async function agentDefFor(
   ctx: RunTargetResolverContext,
   threadId: string,
   agentDef: AgentDefinition,
+  threadKind: ThreadKind,
 ): Promise<AgentDefinition> {
   const requested = ctx.sessionRequested.get(threadId) ?? [];
   const withSkills =
@@ -275,9 +276,17 @@ async function agentDefFor(
     ctx.deps.orgId,
     withSkills.id,
   );
-  return shellPatterns === undefined
-    ? withSkills
-    : applyShellRulePatterns(withSkills, shellPatterns);
+  const withRules =
+    shellPatterns === undefined ? withSkills : applyShellRulePatterns(withSkills, shellPatterns);
+  return withIssueClosing(withRules, threadKind);
+}
+
+function withIssueClosing(agentDef: AgentDefinition, threadKind: ThreadKind): AgentDefinition {
+  const budget = agentDef.budget;
+  if (threadKind !== 'issue' || budget === undefined || budget.policy === 'ask') {
+    return agentDef;
+  }
+  return { ...agentDef, budget: { ...budget, closeOnExhaustion: true } };
 }
 
 function makeDiscoverTool(ctx: RunTargetResolverContext) {

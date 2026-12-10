@@ -7,6 +7,7 @@ export interface IssueRunOutcome {
   kind: IssueRunOutcomeKind;
   message?: string;
   code?: string;
+  report?: string;
 }
 
 export function issueRunOutcomeOf(events: readonly SessionEvent[]): IssueRunOutcome | null {
@@ -16,7 +17,8 @@ export function issueRunOutcomeOf(events: readonly SessionEvent[]): IssueRunOutc
   let completed: IssueRunOutcome | null = null;
   for (const event of events) {
     if (event.type === 'run.failed') {
-      const outcome = runOutcome('failed', event.message, event.code);
+      const report = reportOf(event);
+      const outcome = runOutcome('failed', event.message, event.code, report);
       if (event.code === 'budget_exceeded') {
         budgetExhausted = { ...outcome, kind: 'budget-exhausted' };
       }
@@ -43,12 +45,23 @@ export function issueRunStopReasonOf(outcome: IssueRunOutcome): string | null {
   return outcome.kind === 'cancelled' ? (outcome.message ?? null) : null;
 }
 
-function runOutcome(kind: IssueRunOutcomeKind, message?: string, code?: string): IssueRunOutcome {
+function runOutcome(
+  kind: IssueRunOutcomeKind,
+  message?: string,
+  code?: string,
+  report?: string,
+): IssueRunOutcome {
   return {
     kind,
     ...(message === undefined ? {} : { message }),
     ...(code === undefined ? {} : { code }),
+    ...(report === undefined ? {} : { report }),
   };
+}
+
+function reportOf(event: SessionEvent): string | undefined {
+  const text = (event as { text?: unknown }).text;
+  return typeof text === 'string' && text.trim() !== '' ? text : undefined;
 }
 
 function codeOf(event: SessionEvent): string | undefined {

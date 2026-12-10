@@ -33,6 +33,7 @@ export type IssueDomainEvent =
       stopReason?: string | null;
       message?: string;
       code?: string;
+      report?: string;
       startedAt: string;
       settledAt: string;
       fromCancellation?: boolean;

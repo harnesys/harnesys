@@ -257,6 +257,7 @@ function outcomeOf(event: IssueExecutionSettledEvent): IssueRunOutcome {
     kind: event.outcome,
     ...(event.message === undefined ? {} : { message: event.message }),
     ...(event.code === undefined ? {} : { code: event.code }),
+    ...(event.report === undefined ? {} : { report: event.report }),
   };
 }
 

@@ -90,6 +90,22 @@ function lastText(snap: Snapshot | null): string | undefined {
   const content = last?.content;
   return typeof content === 'string' && content ? content : undefined;
 }
+function closingReportOf(snap: Snapshot | null): string | undefined {
+  const state = snap?.state as Record<string, unknown> | undefined;
+  const msgs = state?.messages;
+  if (!Array.isArray(msgs) || msgs.length === 0) {
+    return undefined;
+  }
+  const last = msgs[msgs.length - 1] as Record<string, unknown> | undefined;
+  if (last?.role !== 'assistant') {
+    return undefined;
+  }
+  if (Array.isArray(last.toolCalls) && last.toolCalls.length > 0) {
+    return undefined;
+  }
+  const content = last.content;
+  return typeof content === 'string' && content.trim() !== '' ? content : undefined;
+}
 export function admit(env: SegmentEnv, runId: string, event: PendingSessionEvent): SessionEvent {
   const seq = env.events.next(runId);
   return { ...event, seq, runId } as SessionEvent;
@@ -405,7 +421,13 @@ async function settleTerminal(
   await guardedTransition(env, ctx.runId, ctx.epoch, {
     from: 'running',
     to: 'failed',
-    events: [runFailedEvent(tail.failMessage ?? `run failed: ${status}`, tail.failCode)],
+    events: [
+      runFailedEvent(
+        tail.failMessage ?? `run failed: ${status}`,
+        tail.failCode,
+        closingReportOf(snap),
+      ),
+    ],
   });
 }
 async function failSegment(

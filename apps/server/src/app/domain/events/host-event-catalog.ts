@@ -168,6 +168,7 @@ const issueExecutionSettledPayload = z.object({
   outcome: IssueRunOutcomeKindSchema.nullable().optional(),
   message: z.string().nullable().optional(),
   code: z.string().nullable().optional(),
+  report: z.string().nullable().optional(),
   startedAt: z.string().nullable().optional(),
   settledAt: z.string().nullable().optional(),
   budgetExhaustion: z.object({ message: z.string() }).nullable(),

@@ -12,18 +12,36 @@ export function isHostNoticeFor(body: string, runId: string): boolean {
 
 export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
   switch (outcome.kind) {
-    case 'budget-exhausted':
+    case 'budget-exhausted': {
+      const report = outcome.report?.trim();
+      if (report) {
+        return (
+          'ended on budget exhaustion while the issue waited for hand-off. Closing report:\n\n' +
+          `${report}\n\nThe card stays in place. Raise the agent budget (agents_update) and ` +
+          're-fire with issue_nudge, or move the card manually.'
+        );
+      }
       return (
         `ended on budget exhaustion while the issue waited for hand-off: ` +
         `${outcome.message ?? 'the budget ran out'}. The card stays in place. Raise the agent ` +
         'budget (agents_update) and re-fire with issue_nudge, or move the card manually.'
       );
-    case 'failed':
+    }
+    case 'failed': {
+      const report = outcome.report?.trim();
+      if (report) {
+        return (
+          'failed while the issue waited for hand-off. Closing report:\n\n' +
+          `${report}\n\nThe card stays in place. Fix the failure and re-fire with issue_nudge, ` +
+          'or move the card manually.'
+        );
+      }
       return (
         `failed while the issue waited for hand-off: ${outcome.message ?? 'the run failed'}. ` +
         'The card stays in place. Fix the failure and re-fire with issue_nudge, or move the ' +
         'card manually.'
       );
+    }
     case 'cancelled':
       return (
         'was cancelled while the issue waited for hand-off. The card stays in place. Re-fire ' +
