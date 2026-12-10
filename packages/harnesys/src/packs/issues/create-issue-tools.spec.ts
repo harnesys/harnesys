@@ -31,6 +31,7 @@ function fakeIssues(captured: {
   moves: IssueMoveInput[];
 }) {
   return {
+    listSources: async () => [],
     create: async (_scope: CapabilityScope, input: IssueCreateInput) => {
       captured.create.push(input);
       return { id: 'issue-1', title: input.title, statusKey: input.statusKey ?? 'todo' };
@@ -182,6 +183,7 @@ describe('issue_create compact', () => {
     const capturedByKey = new Map<string, string>();
     const tools = createIssueWorkspaceTools({
       issues: {
+        listSources: async () => [],
         create: async (_scope: CapabilityScope, input: IssueCreateInput) => {
           const duplicate = capturedByKey.get(input.clientKey ?? '');
           if (duplicate !== undefined) {

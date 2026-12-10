@@ -10,6 +10,7 @@ import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runBatch } from './batch.ts';
 import { DEPENDENCY_TYPES, ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
+import { sourceLocationWarning } from './source-location-warning.ts';
 export interface CreateIssueWorkspaceToolsParams {
   issues: IssueTrackerPort;
   resolveScope: () => CapabilityScope;
@@ -62,13 +63,14 @@ function clearable(value: string | undefined): string | null | undefined {
   }
   return value === 'clear' ? null : value;
 }
-function compactIssue(issue: IssueTransitionResult) {
+function compactIssue(issue: IssueTransitionResult, warning?: string) {
   return {
     id: issue.id,
     title: issue.title,
     statusKey: issue.statusKey,
     ...(issue.created === false ? { created: false } : {}),
     ...(issue.fireSuppressed === undefined ? {} : { fireSuppressed: issue.fireSuppressed }),
+    ...(warning === undefined ? {} : { warning }),
   };
 }
 function issueUpdatePatch(input: IssueUpdateToolInput): IssueUpdateInput {
@@ -123,7 +125,7 @@ const issueCreateProperties = {
   sourceId: {
     type: 'string',
     description:
-      'Source id from source_list the issue runs in; omitted = the organization Workspace (isWorkspace entry). Every agent the issue is handed to runs in this same location',
+      'Source id from source_list the issue runs in; omitted = the organization Workspace (isWorkspace entry). Every agent the issue is handed to runs in this same location, so set it for every card that belongs in a connected repository',
   },
   workspaceSubpath: {
     type: 'string',
@@ -219,10 +221,25 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       worktreeOnStatus: entry.worktreeOnStatus,
       clientKey: entry.clientKey,
     });
+  const createOne = async (scope: CapabilityScope, entry: IssueCreateInput, compact: boolean) => {
+    const sources = entry.sourceId === undefined ? await deps.issues.listSources(scope) : undefined;
+    const created = await createEntry(scope, entry);
+    const warning =
+      sources === undefined || created.sourceId !== null
+        ? undefined
+        : sourceLocationWarning(sources, [created.id]);
+    if (compact) {
+      return compactIssue(created, warning);
+    }
+    return warning === undefined ? created : { ...created, warning };
+  };
   const createBatch = async (scope: CapabilityScope, input: IssueCreateToolInput) => {
     if (input.title !== undefined) {
       throw new Error('Provide either title or issues, not both');
     }
+    const sources = input.issues?.some((entry) => entry.sourceId === undefined)
+      ? await deps.issues.listSources(scope)
+      : undefined;
     const outcome = await runBatch(
       input.issues ?? [],
       'issues',
@@ -236,17 +253,23 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       (entry, error) => ({ title: entry.title, error }),
     );
     const duplicates = outcome.items.filter((item) => item.created === false).length;
+    const unsourced = [
+      ...new Set(outcome.items.filter((item) => item.sourceId === null).map((item) => item.id)),
+    ];
+    const warning = sources === undefined ? undefined : sourceLocationWarning(sources, unsourced);
     return {
       created: outcome.done - duplicates,
       duplicates,
-      issues: input.compact === true ? outcome.items.map(compactIssue) : outcome.items,
+      ...(warning === undefined ? {} : { warning }),
+      issues:
+        input.compact === true ? outcome.items.map((item) => compactIssue(item)) : outcome.items,
       failed: outcome.failed,
     };
   };
   return [
     tool('issue_create', {
       group: 'issues',
-      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. clientKey makes a create retry-safe, unique per board: a repeat with the same clientKey returns the existing card with created:false and fires nothing — no rules, no dispatch, no comments, no events; a fresh create answers created:true. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. With a branch, its worktree is used if it exists, else a checkout on that branch, else the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch ({ created, duplicates, issues, failed }): duplicates counts entries whose clientKey already existed (each returns the existing card, never fires anything); two identical clientKeys in one batch create once and the second is a duplicate; compact returns short summaries.`,
+      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. clientKey makes a create retry-safe, unique per board: a repeat with the same clientKey returns the existing card with created:false and fires nothing — no rules, no dispatch, no comments, no events; a fresh create answers created:true. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. With a branch, its worktree is used if it exists, else a checkout on that branch, else the run is held until a worktree exists — create one on the issue card (Create now / auto on status). One issue or an issues batch ({ created, duplicates, issues, failed, warning? }): duplicates counts entries whose clientKey already existed (each returns the existing card, never fires anything); two identical clientKeys in one batch create once and the second is a duplicate; compact returns short summaries. A card without a sourceId returns a warning when connected repositories exist: its runs start in the organization Workspace, so set sourceId (issue_update) when the work belongs in a repository.`,
       input: {
         type: 'object',
         properties: {
@@ -254,7 +277,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
           compact: {
             type: 'boolean',
             description:
-              'Compact summaries { id, title, statusKey, created:false?, fireSuppressed? } instead of full issues (single and batch items); top level',
+              'Compact summaries { id, title, statusKey, created:false?, fireSuppressed?, warning? } instead of full issues (single and batch items); top level',
           },
           issues: {
             type: 'array',
@@ -276,12 +299,11 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
           if (input.boardId === undefined || input.title === undefined) {
             throw new Error('Provide boardId and title, or an issues array');
           }
-          const created = await createEntry(scope, {
-            ...input,
-            boardId: input.boardId,
-            title: input.title,
-          });
-          return input.compact === true ? compactIssue(created) : created;
+          return await createOne(
+            scope,
+            { ...input, boardId: input.boardId, title: input.title },
+            input.compact === true,
+          );
         }),
     }),
     tool('issue_update', {
