@@ -26,7 +26,8 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { requireRunAccepted } from '../threads/run-accepted.ts';
 import { mechanicalRunStart } from '../threads/run-attribution.ts';
 import { SendThreadRunUseCase } from '../threads/send-thread-run.use-case.ts';
-import { insertAgentThread } from '../threads/thread.helpers.ts';
+import { ThreadBroadcastNotifier } from '../threads/thread-broadcast.notifier.ts';
+import { ensureIssueThread } from './fire-issue-thread.ts';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -66,6 +67,7 @@ export class FireIssueUseCase {
     private readonly threadEvents: ThreadEventsPort,
     private readonly sendThreadRun: SendThreadRunUseCase,
     private readonly transactions: OrgTransactionPort,
+    private readonly notifier: ThreadBroadcastNotifier,
     logger: Logger,
   ) {
     this.log = logger.child('fire-issue');
@@ -88,7 +90,21 @@ export class FireIssueUseCase {
 
   private async fireIssue(request: IssueFireRequest, issue: IssueRecord): Promise<IssueFireResult> {
     const board = await this.boards.findById(request.orgId, issue.boardId);
-    const thread = await this.ensureThread(request.orgId, issue.id, request.agentId, issue.title);
+    const thread = await ensureIssueThread(
+      {
+        threads: this.threads,
+        members: this.threadMembers,
+        actors: this.actors,
+        transactions: this.transactions,
+        notifier: this.notifier,
+      },
+      {
+        orgId: request.orgId,
+        issueId: issue.id,
+        agentId: request.agentId,
+        title: issue.title,
+      },
+    );
     const sourceRefs = await this.sourceRefs(request.orgId, issue.id);
     const labels = await this.labelTitles(request.orgId, issue.labels);
     const fields: ThreadEventField[] = [
@@ -313,35 +329,5 @@ export class FireIssueUseCase {
       titles.push(label?.title ?? labelId);
     }
     return titles;
-  }
-
-  private ensureThread(orgId: string, issueId: string, agentId: string, title: string) {
-    return this.transactions.runInTransaction(orgId, async () => {
-      const existing = await this.threads.findByIssueAndAgent(orgId, issueId, agentId);
-      if (existing) {
-        return existing;
-      }
-      const now = new Date().toISOString();
-      return insertAgentThread(
-        { threads: this.threads, members: this.threadMembers, actors: this.actors },
-        {
-          id: crypto.randomUUID(),
-          orgId,
-          title: title.slice(0, 80),
-          kind: 'issue',
-          parentThreadId: null,
-          forkAt: null,
-          inheritedEventCount: 0,
-          metadata: {},
-          issueId,
-          runProfileId: null,
-          runDirectory: null,
-          workspaceRef: null,
-          createdAt: now,
-          updatedAt: now,
-        },
-        agentId,
-      );
-    });
   }
 }

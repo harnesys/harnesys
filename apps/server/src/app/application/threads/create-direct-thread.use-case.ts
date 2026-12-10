@@ -17,6 +17,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { CreateThreadUseCase } from './create-thread.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface CreateDirectThreadRequest {
@@ -38,6 +39,7 @@ export class CreateDirectThreadUseCase {
     private readonly transactions: OrgTransactionPort,
     private readonly events: EventBusPort,
     private readonly access: ThreadAccessService,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: CreateDirectThreadRequest): Promise<ThreadPublic> {
@@ -106,6 +108,7 @@ export class CreateDirectThreadUseCase {
       agentId: null,
       createdAt: now,
     });
+    await this.notifier.publishThread(request.orgId, thread);
     return this.publicOf(request.orgId, thread.id, caller.id);
   }
 

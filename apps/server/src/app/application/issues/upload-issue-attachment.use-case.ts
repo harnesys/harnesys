@@ -5,6 +5,7 @@ import { IssueValidationException } from '../../domain/issue/issue.error.ts';
 import { issueDir, MAX_ISSUE_ATTACHMENT_BYTES } from '../../domain/issue/issue-attachment.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
 import { IssueAttachmentStoragePort } from '../../domain/issue/issue-attachment-storage.port.ts';
+import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { kindFromMediaType, sanitizeFileName } from '../../domain/thread/attachment.ts';
@@ -27,6 +28,7 @@ export class UploadIssueAttachmentUseCase {
     private readonly attachments: IssueAttachmentRepositoryPort,
     private readonly storage: IssueAttachmentStoragePort,
     private readonly layout: HostFsLayoutPort,
+    private readonly events: IssueEventsPort,
   ) {}
 
   async execute(request: UploadIssueAttachmentRequest): Promise<IssueAttachmentPublic> {
@@ -59,6 +61,7 @@ export class UploadIssueAttachmentUseCase {
       sourcePath: null,
       createdAt: new Date().toISOString(),
     });
+    this.events.emit(request.orgId, { type: 'issue', issue, change: 'attachment' });
     return toAttachmentPublic(record);
   }
 }

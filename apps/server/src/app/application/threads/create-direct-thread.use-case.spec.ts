@@ -59,6 +59,7 @@ describe('CreateDirectThreadUseCase agent chat', () => {
       {} as never,
       {} as never,
       access,
+      { publishThread: async () => {} } as never,
     );
     const principal: Principal = {
       kind: 'user',

@@ -14,6 +14,9 @@ export function useIssueDetail(orgId: string, issueId: string | null): IssueDeta
   const updatedAt = useIssueStore((state) =>
     issueId ? state.byId(issueId)?.updatedAt : undefined,
   );
+  const detailRevision = useIssueStore((state) =>
+    issueId ? (state.detailRevision[issueId] ?? 0) : 0,
+  );
   const [detail, setDetail] = useState<GetIssueResponse | null>(null);
   const [loading, setLoading] = useState(Boolean(issueId));
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +24,7 @@ export function useIssueDetail(orgId: string, issueId: string | null): IssueDeta
   const lastKey = useRef('');
 
   useEffect(() => {
-    const key = `${orgId}:${issueId ?? ''}:${updatedAt ?? ''}:${nonce}`;
+    const key = `${orgId}:${issueId ?? ''}:${updatedAt ?? ''}:${detailRevision}:${nonce}`;
     if (key === lastKey.current) {
       return;
     }
@@ -50,7 +53,7 @@ export function useIssueDetail(orgId: string, issueId: string | null): IssueDeta
     return () => {
       active = false;
     };
-  }, [orgId, issueId, updatedAt, nonce]);
+  }, [orgId, issueId, updatedAt, detailRevision, nonce]);
 
   return { detail, loading, error, reload: () => setNonce((value) => value + 1) };
 }

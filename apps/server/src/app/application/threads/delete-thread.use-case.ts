@@ -9,6 +9,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
 import { ThreadAutomationService } from './thread-automation.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 
 export interface DeleteThreadRequest {
   orgId: string;
@@ -27,6 +28,7 @@ export class DeleteThreadUseCase {
     private readonly semantic: AgentSemanticStorePort,
     private readonly access: ThreadAccessService,
     private readonly audience: ThreadAudienceResolver,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: DeleteThreadRequest): Promise<void> {
@@ -39,10 +41,14 @@ export class DeleteThreadUseCase {
     }
     await this.cancelActiveRun(request.orgId, request.threadId);
     await this.automations.pauseForRemovedThreads(request.orgId, [request.threadId]);
+    const audience = await this.audience.resolve(request.orgId, request.threadId);
     await this.threads.delete(request.orgId, request.threadId);
+    this.audience.invalidate(request.orgId, request.threadId);
+    if (audience !== null) {
+      this.notifier.publishRemoved(request.orgId, request.threadId, audience);
+    }
     await this.semantic.removeThreadFacts(request.orgId, request.threadId);
     await this.storage.removeThread(this.layout.threadDir(request.orgId, request.threadId));
-    this.audience.invalidate(request.orgId, request.threadId);
   }
 
   async deleteByIssue(orgId: string, issueId: string): Promise<void> {

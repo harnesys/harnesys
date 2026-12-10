@@ -12,16 +12,16 @@ import { MemoryAgents, memoryAgent } from '../threads/agent.fakes.ts';
 import { MemoryThreadMembers, MemoryThreads, memoryThread } from '../threads/thread.fakes.ts';
 import { ThreadAudienceResolver } from '../threads/thread-audience.resolver.ts';
 import { fakeThreadAutomations } from '../threads/thread-automation.fakes.ts';
+import { stubThreadBroadcastNotifier } from '../threads/thread-broadcast.fakes.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import { AgentDeletionService } from './agent-deletion.service.ts';
 
 const ORG = 'org-1';
-const NOW = '2026-01-01T00:00:00.000Z';
 
+const NOW = '2026-01-01T00:00:00.000Z';
 class ActiveThreads extends MemoryThreads {
   readonly active = new Map<string, RunRecord>();
   onLock?: () => void;
-
   override async lockForDeletion(): Promise<void> {
     this.onLock?.();
   }
@@ -93,12 +93,6 @@ function build(options: BuildOptions = {}) {
     childrenByParent: async (parentRunId: string) =>
       [...threads.active.values()].filter((run) => run.parentRunId === parentRunId),
   };
-  const threadDepartures = new ThreadDepartureService(
-    threads,
-    members,
-    actors,
-    new ThreadAudienceResolver(threads, members, new NullActorLogger()),
-  );
   const service = new AgentDeletionService(
     agents,
     actors,
@@ -117,7 +111,13 @@ function build(options: BuildOptions = {}) {
         return { actorId, issueIds: [] };
       },
     } as never,
-    threadDepartures,
+    new ThreadDepartureService(
+      threads,
+      members,
+      actors,
+      new ThreadAudienceResolver(threads, members, new NullActorLogger()),
+      stubThreadBroadcastNotifier(),
+    ),
     fakeThreadAutomations(),
     {
       lifecycle: async () => lifecycle,

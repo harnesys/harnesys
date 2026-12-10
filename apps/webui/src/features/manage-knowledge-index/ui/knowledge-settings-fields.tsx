@@ -65,15 +65,15 @@ export function KnowledgeSettingsFields({
     enabled: Boolean(sourceId),
   });
   useEffect(() => {
-    if (!sourceId) {
+    if (!sourceId || !orgId) {
       return;
     }
     return watchSourceChanges((frame) => {
       if (frame.sourceId === sourceId && frame.event.kind === 'fs') {
         void qc.invalidateQueries({ queryKey: ['source-files', sourceId] });
       }
-    });
-  }, [sourceId, qc]);
+    }, orgId);
+  }, [orgId, sourceId, qc]);
   const names = new Set((rootFilesQuery.data ?? []).map((entry) => entry.name));
   const hasGitIgnore = names.has('.gitignore');
   const hasHarnesysIgnore = names.has('.harnesysignore');

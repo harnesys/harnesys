@@ -5,6 +5,7 @@ import { toClientAutomation, useAutomationStore } from '@/entities/automation';
 import { toClientDepartment, useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
 import { toClientThread, useThreadStore } from '@/entities/thread';
+import { archivedAutomationsQueryKey } from '@/shared/api/automations';
 import { watchAutomationsEvents } from '@/shared/api/events';
 import {
   gitFileStatusQueryKey,
@@ -115,7 +116,7 @@ export function useDeskOrgExtrasSync(orgId: string | null): void {
     }
     return watchGitSummary((summaries) => {
       queryClient.setQueryData(gitOrgSummaryQueryKey(orgId), summaries);
-    });
+    }, orgId);
   }, [orgId, queryClient]);
   useEffect(() => {
     if (!orgId) {
@@ -129,13 +130,13 @@ export function useDeskOrgExtrasSync(orgId: string | null): void {
         map: frame.map,
         truncated: frame.truncated,
       });
-    });
+    }, orgId);
   }, [orgId, queryClient]);
 }
 
 export function useDeskStoreSync(
   scopeId: string | null,
-  options: { orgEntities?: boolean } = {},
+  options: { orgEntities?: boolean; orgId?: string } = {},
 ): boolean {
   const queryClient = useQueryClient();
   const { ready, agents, threads, boards, labels, issues, departments } = useDeskSlices(
@@ -145,14 +146,16 @@ export function useDeskStoreSync(
     ...deskAutomationsQuery(scopeId ?? ''),
     enabled: Boolean(scopeId),
   });
+  const watchOrgId = options.orgId ?? scopeId;
   useEffect(() => {
-    if (!scopeId) {
+    if (!scopeId || !watchOrgId) {
       return;
     }
-    return watchAutomationsEvents(scopeId, () => {
-      void queryClient.invalidateQueries({ queryKey: deskAutomationsQueryKey(scopeId) });
+    return watchAutomationsEvents(watchOrgId, (frame) => {
+      queryClient.setQueryData(deskAutomationsQueryKey(scopeId), frame.items);
+      queryClient.setQueryData(archivedAutomationsQueryKey(watchOrgId), frame.archivedItems);
     });
-  }, [scopeId, queryClient]);
+  }, [scopeId, watchOrgId, queryClient]);
   const { orgEntities = false } = options;
   useEffect(() => {
     if (!scopeId || !automationsQuery.data) {
@@ -163,34 +166,45 @@ export function useDeskStoreSync(
       .replaceProject(scopeId, automationsQuery.data.map(toClientAutomation));
   }, [scopeId, automationsQuery.data]);
   useEffect(() => {
-    if (!scopeId) {
+    if (!scopeId || !agents) {
       return;
     }
-    if (agents) {
-      useAgentStore
-        .getState()
-        .replaceOrg(
-          scopeId,
-          agents.items.filter((item) => item.status !== 'archived').map(toClientAgentFromPublic),
-        );
+    useAgentStore
+      .getState()
+      .replaceOrg(
+        scopeId,
+        agents.items.filter((item) => item.status !== 'archived').map(toClientAgentFromPublic),
+      );
+  }, [scopeId, agents]);
+  useEffect(() => {
+    if (!scopeId || !threads) {
+      return;
     }
-    if (threads) {
-      useThreadStore.getState().replaceOrg(scopeId, threads.map(toClientThread));
+    useThreadStore.getState().replaceOrg(scopeId, threads.map(toClientThread));
+  }, [scopeId, threads]);
+  useEffect(() => {
+    if (!scopeId || !departments) {
+      return;
     }
-    if (departments) {
-      useDepartmentStore.getState().replaceOrg(scopeId, departments.items.map(toClientDepartment));
+    useDepartmentStore.getState().replaceOrg(scopeId, departments.items.map(toClientDepartment));
+  }, [scopeId, departments]);
+  useEffect(() => {
+    if (!orgEntities || !boards) {
+      return;
     }
-    if (orgEntities) {
-      if (boards) {
-        useIssueBoardStore.getState().replaceAll(boards);
-      }
-      if (labels) {
-        useIssueLabelStore.getState().replaceAll(labels);
-      }
-      if (issues) {
-        useIssueStore.getState().replaceAll(issues);
-      }
+    useIssueBoardStore.getState().replaceAll(boards);
+  }, [boards, orgEntities]);
+  useEffect(() => {
+    if (!orgEntities || !labels) {
+      return;
     }
-  }, [scopeId, agents, threads, boards, labels, issues, departments, orgEntities]);
+    useIssueLabelStore.getState().replaceAll(labels);
+  }, [labels, orgEntities]);
+  useEffect(() => {
+    if (!orgEntities || !issues) {
+      return;
+    }
+    useIssueStore.getState().replaceAll(issues);
+  }, [issues, orgEntities]);
   return ready;
 }

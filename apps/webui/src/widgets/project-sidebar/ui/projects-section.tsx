@@ -46,7 +46,7 @@ export function ProjectsTitle() {
     }
     return watchKnowledgeIndexStates((sourceId, state) => {
       patchKnowledgeIndexState(queryClient, orgId, sourceId, state);
-    });
+    }, orgId);
   }, [orgId, queryClient]);
   const isIndexing = indexStates?.some((state) => state.status === 'running') ?? false;
   return (

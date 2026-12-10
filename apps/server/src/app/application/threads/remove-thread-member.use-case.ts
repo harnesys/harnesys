@@ -4,11 +4,13 @@ import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadMemberInvalid, ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
+import { effectiveThreadVisibility } from '../../domain/thread/thread-access.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../domain/thread/thread-roster.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { loadThreadRoster } from './thread-roster.helpers.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
@@ -28,6 +30,7 @@ export class RemoveThreadMemberUseCase {
     private readonly access: ThreadAccessService,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly audience: ThreadAudienceResolver,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: RemoveThreadMemberRequest): Promise<ThreadSummary> {
@@ -64,11 +67,19 @@ export class RemoveThreadMemberUseCase {
     }
     this.audience.invalidate(request.orgId, thread.id);
     const updated = (await this.threads.findById(request.orgId, thread.id)) ?? thread;
-    return this.assembler.execute({
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: updated,
       ...(context.actor === undefined ? {} : { actorId: context.actor.id }),
     });
+    if (effectiveThreadVisibility(thread.kind, thread.visibility) === 'members') {
+      this.notifier.publishRemoved(request.orgId, thread.id, {
+        kind: 'actors',
+        actorIds: [request.actorId],
+      });
+    }
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 
   private async repointAutoReply(

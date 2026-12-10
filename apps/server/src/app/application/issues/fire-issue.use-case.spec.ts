@@ -184,6 +184,7 @@ describe('FireIssueUseCase bookkeeping after run acceptance', () => {
     const events = new RecordingIssueEvents();
     const threadEvents = new RecordingThreadEvents();
     const logger = new RecordingLogger();
+    const notifier = { publishThread: async () => {} } as never;
     const sendThreadRun = {
       execute: async () => ({ status: 'queued', runId: RUN_ID, threadId: THREAD_ID }),
     } as never;
@@ -199,6 +200,7 @@ describe('FireIssueUseCase bookkeeping after run acceptance', () => {
       threadEvents,
       sendThreadRun,
       transactions,
+      notifier,
       logger,
     );
 

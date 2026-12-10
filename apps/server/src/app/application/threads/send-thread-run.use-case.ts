@@ -64,6 +64,7 @@ import {
 import { notifyRunMentions } from './send-thread-run-mentions.ts';
 import { workspaceIntentOf } from './send-thread-workspace.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadMentionNotifier } from './thread-mention.notifier.ts';
 import { loadThreadRoster } from './thread-roster.helpers.ts';
 import { applyDerivedThreadTitle } from './thread-title.ts';
@@ -112,6 +113,7 @@ export class SendThreadRunUseCase {
     private readonly actors: ActorDirectoryPort,
     private readonly mentions: ThreadMentionNotifier,
     private readonly runGate: IssueThreadRunGatePort,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: SendThreadRunRequest): Promise<AcceptedRunResponse> {
@@ -235,12 +237,15 @@ export class SendThreadRunUseCase {
           new Date().toISOString(),
         );
       }
-      await applyDerivedThreadTitle({
+      const retitled = await applyDerivedThreadTitle({
         threads: this.threads,
         orgId: request.orgId,
         thread,
         text: request.body.text,
       });
+      if (retitled) {
+        await this.notifier.publishThread(request.orgId, retitled);
+      }
       await notifyRunMentions(
         { users: this.users, actors: this.actors, mentions: this.mentions },
         request,

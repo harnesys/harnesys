@@ -28,6 +28,7 @@ export {
   type ShellScopeOption,
   shellScopeOptions,
 } from './model/approval-scope';
+export { applyApprovalFrame } from './model/patch-approval';
 export type { ShellCommandView, ShellVerdict } from './model/shell-command';
 export { programOfCommand, shellCommandOf } from './model/shell-command';
 export { ApprovalButtons } from './ui/approval-buttons';

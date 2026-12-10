@@ -3,6 +3,7 @@ import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 
 export interface ThreadDepartureResult {
   actorId: string;
@@ -17,6 +18,7 @@ export class ThreadDepartureService {
     private readonly members: ThreadMemberRepositoryPort,
     private readonly actors: ActorDirectoryPort,
     private readonly audience: ThreadAudienceResolver,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async departActor(orgId: string, actorId: string): Promise<ThreadDepartureResult> {
@@ -37,6 +39,7 @@ export class ThreadDepartureService {
       this.audience.invalidate(orgId, threadId);
       const remaining = await this.members.listByThread(orgId, threadId);
       if (remaining.some((member) => member.role === 'owner')) {
+        await this.publishCurrent(orgId, threadId);
         continue;
       }
       const activeIds = new Set(
@@ -55,8 +58,16 @@ export class ThreadDepartureService {
         await this.members.setRole(orgId, threadId, candidate.actorId, 'owner');
         promotedThreadIds.push(threadId);
       }
+      await this.publishCurrent(orgId, threadId);
     }
     return { actorId, threadIds: removedThreadIds, promotedThreadIds };
+  }
+
+  async publishCurrent(orgId: string, threadId: string): Promise<void> {
+    const current = await this.threads.findById(orgId, threadId);
+    if (current !== undefined) {
+      await this.notifier.publishThread(orgId, current);
+    }
   }
 }
 

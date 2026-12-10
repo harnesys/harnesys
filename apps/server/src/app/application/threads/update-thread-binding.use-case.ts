@@ -18,6 +18,7 @@ import {
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { workspaceProtectedRoots } from './resolve-run-environment.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface UpdateThreadBindingRequest {
@@ -45,6 +46,7 @@ export class UpdateThreadBindingUseCase {
     private readonly transactions: OrgTransactionPort,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly access: ThreadAccessService,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: UpdateThreadBindingRequest): Promise<ThreadSummary> {
@@ -88,10 +90,12 @@ export class UpdateThreadBindingUseCase {
       });
       return patched;
     });
-    return this.assembler.execute({
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: updated,
     });
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 
   async applyTriggerWorkspace(request: ApplyTriggerWorkspaceRequest): Promise<boolean> {
@@ -103,7 +107,11 @@ export class UpdateThreadBindingUseCase {
     if (workspaceRef === null || workspaceRefEquals(workspaceRef, thread.workspaceRef)) {
       return false;
     }
-    await this.threads.setWorkspaceRef(request.orgId, thread.id, workspaceRef);
+    const updated = await this.threads.setWorkspaceRef(request.orgId, thread.id, workspaceRef);
+    await this.notifier.publishSummary(
+      request.orgId,
+      await this.assembler.execute({ orgId: request.orgId, thread: updated }),
+    );
     return true;
   }
 

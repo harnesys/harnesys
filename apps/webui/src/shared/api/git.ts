@@ -241,27 +241,41 @@ export function getOrgGitFileStatus(orgId: string): Promise<GitOrgFileStatus[]> 
   return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/git/file-status`);
 }
 
-export function watchGitSummary(onData: (summaries: GitSourceSummary[]) => void): () => void {
-  return watchEventSource(eventsWatchUrl, 'git-summary', (data) => {
-    try {
-      const frame = JSON.parse(data) as EventsWatchGitSummaryFrame;
-      onData(frame.summaries);
-    } catch {
-      // ignore malformed frames
-    }
-  });
+export function watchGitSummary(
+  onData: (summaries: GitSourceSummary[]) => void,
+  orgId?: string,
+): () => void {
+  return watchEventSource(
+    eventsWatchUrl,
+    'git-summary',
+    (data) => {
+      try {
+        const frame = JSON.parse(data) as EventsWatchGitSummaryFrame;
+        onData(frame.summaries);
+      } catch {
+        // ignore malformed frames
+      }
+    },
+    orgId === undefined ? undefined : { orgId },
+  );
 }
 
 export function watchGitFileStatus(
   onData: (frame: EventsWatchGitFileStatusFrame) => void,
+  orgId?: string,
 ): () => void {
-  return watchEventSource(eventsWatchUrl, 'git-file-status', (data) => {
-    try {
-      onData(JSON.parse(data) as EventsWatchGitFileStatusFrame);
-    } catch {
-      // ignore malformed frames
-    }
-  });
+  return watchEventSource(
+    eventsWatchUrl,
+    'git-file-status',
+    (data) => {
+      try {
+        onData(JSON.parse(data) as EventsWatchGitFileStatusFrame);
+      } catch {
+        // ignore malformed frames
+      }
+    },
+    orgId === undefined ? undefined : { orgId },
+  );
 }
 
 export const gitStatusQueryKey = (projectId: string) =>

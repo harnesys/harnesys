@@ -9,6 +9,7 @@ import { OrgAudit, type OrgAuditRow } from '../../domain/fleet/org-audit.port.ts
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { runModeOf } from '../threads/thread.helpers.ts';
+import { ThreadBroadcastNotifier } from '../threads/thread-broadcast.notifier.ts';
 import { assertAgentStateMatches, patchFromValues, valuesOf } from './agent-change-patch.ts';
 
 export interface AgentChangeExpiryDeps {
@@ -66,6 +67,7 @@ export class AgentChangeApplyService {
     private readonly transactions: OrgTransactionPort,
     private readonly audit: OrgAudit,
     private readonly threads: ThreadRepositoryPort,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async assertDecidable(orgId: string, approval: ApprovalRecord): Promise<void> {
@@ -240,9 +242,10 @@ export class AgentChangeApplyService {
         { changeId: change.id, threadId, current, expected: before },
       );
     }
-    await this.threads.patch(orgId, threadId, {
+    const updated = await this.threads.patch(orgId, threadId, {
       metadata: { ...thread.metadata, runMode: after },
     });
+    await this.notifier.publishThread(orgId, updated);
   }
 }
 

@@ -10,6 +10,7 @@ import { MemoryThreadMembers, MemoryThreads, memoryThread } from './thread.fakes
 import { toThreadSummary } from './thread.helpers.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 function stubAssembler(autoReplyAgentId: string | null): ThreadSummaryAssembler {
@@ -22,6 +23,14 @@ function stubAssembler(autoReplyAgentId: string | null): ThreadSummaryAssembler 
       active: null,
       unread: false,
     });
+  return stub;
+}
+
+function stubNotifier(): ThreadBroadcastNotifier {
+  const stub = Object.create(ThreadBroadcastNotifier.prototype) as ThreadBroadcastNotifier;
+  stub.publishThread = async () => {};
+  stub.publishSummary = async () => {};
+  stub.publishRemoved = () => {};
   return stub;
 }
 
@@ -47,6 +56,7 @@ function build() {
       stubAssembler('agent-2'),
       Object.create(ThreadAccessService.prototype) as ThreadAccessService,
       audience,
+      stubNotifier(),
     ),
   };
 }

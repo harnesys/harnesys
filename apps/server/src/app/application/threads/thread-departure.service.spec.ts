@@ -4,6 +4,7 @@ import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
 import { RepairDeparturesUseCase } from '../actors/repair-departures.use-case.ts';
 import { MemoryThreadMembers, MemoryThreads, memoryThread } from './thread.fakes.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { stubThreadBroadcastNotifier } from './thread-broadcast.fakes.ts';
 import { ThreadDepartureService } from './thread-departure.service.ts';
 
 const ORG = 'org-1';
@@ -36,7 +37,13 @@ function build() {
   const actors = new MemoryActorStore();
   const audience = Object.create(ThreadAudienceResolver.prototype) as ThreadAudienceResolver;
   audience.invalidate = () => {};
-  const service = new ThreadDepartureService(threads, members, actors, audience);
+  const service = new ThreadDepartureService(
+    threads,
+    members,
+    actors,
+    audience,
+    stubThreadBroadcastNotifier(),
+  );
   return { threads, members, actors, service };
 }
 

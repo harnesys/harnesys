@@ -6,6 +6,7 @@ import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-part
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface RemoveThreadParticipantRequest {
@@ -23,6 +24,7 @@ export class RemoveThreadParticipantUseCase {
     private readonly assembler: ThreadSummaryAssembler,
     private readonly access: ThreadAccessService,
     private readonly audience: ThreadAudienceResolver,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: RemoveThreadParticipantRequest): Promise<ThreadSummary> {
@@ -35,6 +37,8 @@ export class RemoveThreadParticipantUseCase {
     }
     await this.participants.remove(request.orgId, thread.id, request.participantId);
     this.audience.invalidate(request.orgId, thread.id);
-    return this.assembler.execute({ orgId: request.orgId, thread });
+    const summary = await this.assembler.execute({ orgId: request.orgId, thread });
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 }

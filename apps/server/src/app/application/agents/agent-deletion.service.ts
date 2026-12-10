@@ -229,6 +229,7 @@ export class AgentDeletionService {
         await this.threads.patch(orgId, threadId, {
           autoReplyAgentId: await this.nextAutoReplyAgent(orgId, threadId, agentId),
         });
+        await this.threadDepartures.publishCurrent(orgId, threadId);
       }
     }
     await this.threads.deleteMany(orgId, [...actorThreads.ownThreadIds]);

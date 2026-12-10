@@ -18,6 +18,7 @@ import { memoryThread } from './thread.fakes.ts';
 import { toThreadSummary } from './thread.helpers.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 const ORG = 'org-1';
@@ -198,6 +199,14 @@ function stubAssembler(): ThreadSummaryAssembler {
   return stub;
 }
 
+function stubNotifier(): ThreadBroadcastNotifier {
+  const stub = Object.create(ThreadBroadcastNotifier.prototype) as ThreadBroadcastNotifier;
+  stub.publishThread = async () => {};
+  stub.publishSummary = async () => {};
+  stub.publishRemoved = () => {};
+  return stub;
+}
+
 function build(visibility: 'org' | 'members' = 'org') {
   const members = new MemoryMembers();
   const actors = new FakeActors();
@@ -216,6 +225,7 @@ function build(visibility: 'org' | 'members' = 'org') {
     access,
     stubAssembler(),
     audience,
+    stubNotifier(),
   );
   return { members, useCase, access, actors };
 }

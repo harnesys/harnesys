@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { ThreadUseCaseModule } from '../../application/threads/thread.use-case.module.ts';
 import { ThreadAudienceResolver } from '../../application/threads/thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from '../../application/threads/thread-broadcast.notifier.ts';
 import { AttachmentRepositoryPort } from '../../domain/thread/attachment-repository.port.ts';
 import { AttachmentStoragePort } from '../../domain/thread/attachment-storage.port.ts';
 import { RunCwdResolverPort } from '../../domain/thread/run-cwd.port.ts';
@@ -50,6 +51,7 @@ import { TriggerWorkspaceAdapter } from './trigger-workspace.adapter.ts';
   ],
   exports: [
     ThreadAudienceResolver,
+    ThreadBroadcastNotifier,
     ThreadRepositoryPort,
     ThreadMemberRepositoryPort,
     ThreadMessageQueuePort,

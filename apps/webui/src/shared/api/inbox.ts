@@ -7,7 +7,7 @@ import type {
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { apiJson } from './client';
 
-const NOTIFICATION_ITEM_PREFIX = 'notification:';
+export const NOTIFICATION_ITEM_PREFIX = 'notification:';
 
 export const inboxQueryKey = ['inbox'] as const;
 
@@ -17,19 +17,23 @@ export interface InboxQueryParams {
   limit?: number;
 }
 
+export interface InboxQueryKeyParams {
+  kind: InboxItemKind | 'all';
+  status: InboxStatus;
+  limit: number | null;
+}
+
 export function inboxScopeKey(orgId: string) {
   return [...inboxQueryKey, orgId] as const;
 }
 
 export function inboxQueryKeyFor(orgId: string, params: InboxQueryParams) {
-  return [
-    ...inboxScopeKey(orgId),
-    {
-      kind: params.kind ?? 'all',
-      status: params.status ?? 'unread',
-      limit: params.limit ?? null,
-    },
-  ] as const;
+  const keyParams: InboxQueryKeyParams = {
+    kind: params.kind ?? 'all',
+    status: params.status ?? 'unread',
+    limit: params.limit ?? null,
+  };
+  return [...inboxScopeKey(orgId), keyParams] as const;
 }
 
 function inboxBase(orgId: string) {

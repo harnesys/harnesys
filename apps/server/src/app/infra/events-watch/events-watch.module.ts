@@ -1,5 +1,6 @@
 import { Module } from '@harnesys/brix';
 import { ApprovalUseCaseModule } from '../../application/approvals/approval.use-case.module.ts';
+import { IssueAssignmentUseCaseModule } from '../../application/issues/issue-assignment.use-case.module.ts';
 import { EventsWatchHubPort } from '../../domain/events-watch/events-watch-hub.port.ts';
 import { ApprovalModule } from '../approvals/approval.module.ts';
 import { DeskModule } from '../desk/desk.module.ts';
@@ -14,6 +15,7 @@ import { SourceModule } from '../source/source.module.ts';
 import { SourceWatchModule } from '../source/source-watch.module.ts';
 import { TerminalModule } from '../terminal/terminal.module.ts';
 import { ThreadModule } from '../thread/thread.module.ts';
+import { IssueWatchPublisher } from './events-watch.issue.ts';
 import { EventsWatchBridge } from './events-watch-bridge.ts';
 import { EVENTS_WATCH_HUB_OPTIONS, EventsWatchHub } from './events-watch-hub.ts';
 import { ThreadWatchPublisher } from './thread-watch.publisher.ts';
@@ -34,12 +36,14 @@ import { ThreadWatchPublisher } from './thread-watch.publisher.ts';
     ReleaseModule,
     TerminalModule,
     NotificationsInfraModule,
+    IssueAssignmentUseCaseModule,
   ],
   providers: [
     { provide: EventsWatchHubPort, useClass: EventsWatchHub },
     { provide: EVENTS_WATCH_HUB_OPTIONS, useValue: {} },
     EventsWatchBridge,
     ThreadWatchPublisher,
+    IssueWatchPublisher,
   ],
   exports: [EventsWatchHubPort],
 })

@@ -1,19 +1,11 @@
+import type { IssueChangeKind, IssueCommentEvent } from '@harnesys/contracts';
 import { z } from 'zod';
 import type { IssueBoardRecord } from './board.ts';
 import type { IssueRecord } from './issue.ts';
 import type { IssueLabelRecord } from './label.ts';
 
-export const IssueChangeKindSchema = z.enum([
-  'created',
-  'status',
-  'closed',
-  'reopened',
-  'comment',
-  'assignment',
-  'updated',
-]);
-
-export type IssueChangeKind = z.infer<typeof IssueChangeKindSchema>;
+export type { IssueChangeKind, IssueCommentEvent } from '@harnesys/contracts';
+export { IssueChangeKindSchema } from '@harnesys/contracts';
 
 export const IssueRunOutcomeKindSchema = z.enum([
   'completed',
@@ -23,12 +15,6 @@ export const IssueRunOutcomeKindSchema = z.enum([
 ]);
 
 export type IssueRunOutcomeKind = z.infer<typeof IssueRunOutcomeKindSchema>;
-
-export interface IssueCommentEvent {
-  id: string;
-  text: string;
-  authorAgentId?: string;
-}
 
 export type IssueDomainEvent =
   | { type: 'issue'; issue: IssueRecord; change?: IssueChangeKind; comment?: IssueCommentEvent }

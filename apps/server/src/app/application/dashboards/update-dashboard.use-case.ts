@@ -28,10 +28,13 @@ export class UpdateDashboardUseCase {
     if (!record) {
       throw new DashboardNotFoundException(request.dashboardId);
     }
-    this.notifier.changed(request.orgId, request.dashboardId, 'dashboard.updated');
-    return toDashboardDetail(
+    const detail = toDashboardDetail(
       record,
       await this.store.listWidgets(request.orgId, request.dashboardId),
     );
+    this.notifier.changed(request.orgId, request.dashboardId, 'dashboard.updated', {
+      dashboard: detail,
+    });
+    return detail;
   }
 }

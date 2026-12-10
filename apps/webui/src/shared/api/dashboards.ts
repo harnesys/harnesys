@@ -19,6 +19,7 @@ export interface DashboardsChangedFrame {
   reason?: string;
   widgetId?: string;
   state?: Record<string, JsonValue>;
+  dashboard?: DashboardSummary | DashboardDetail;
 }
 
 export function dashboardsBase(orgId: string): string {
@@ -156,6 +157,9 @@ export function parseDashboardsChangedFrame(data: string): DashboardsChangedFram
     }
     if (typeof record.state === 'object' && record.state !== null && !Array.isArray(record.state)) {
       frame.state = record.state as Record<string, JsonValue>;
+    }
+    if (typeof record.dashboard === 'object' && record.dashboard !== null) {
+      frame.dashboard = record.dashboard as DashboardSummary | DashboardDetail;
     }
     return frame;
   } catch {

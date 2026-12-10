@@ -4,6 +4,7 @@ import { IssueAttachmentNotFoundException } from '../../domain/issue/issue.error
 import { issueDir } from '../../domain/issue/issue-attachment.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
 import { IssueAttachmentStoragePort } from '../../domain/issue/issue-attachment-storage.port.ts';
+import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { loadActiveIssue } from './issue-guards.ts';
@@ -22,6 +23,7 @@ export class DeleteIssueAttachmentUseCase {
     private readonly attachments: IssueAttachmentRepositoryPort,
     private readonly storage: IssueAttachmentStoragePort,
     private readonly layout: HostFsLayoutPort,
+    private readonly events: IssueEventsPort,
   ) {}
 
   async execute(request: DeleteIssueAttachmentRequest): Promise<void> {
@@ -34,5 +36,6 @@ export class DeleteIssueAttachmentUseCase {
       await this.storage.removeOne(issueDir(this.layout, request.orgId, issue.id), record.id);
     }
     await this.attachments.delete(request.orgId, issue.id, record.id);
+    this.events.emit(request.orgId, { type: 'issue', issue, change: 'attachment' });
   }
 }

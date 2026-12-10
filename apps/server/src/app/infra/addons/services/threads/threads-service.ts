@@ -1,4 +1,5 @@
 import { Injectable } from '@harnesys/brix';
+import { ThreadBroadcastNotifier } from '../../../../application/threads/thread-broadcast.notifier.ts';
 import { loadThreadRoster } from '../../../../application/threads/thread-roster.helpers.ts';
 import { ActorDirectoryPort } from '../../../../domain/actor/actor-directory.port.ts';
 import type {
@@ -25,6 +26,7 @@ export class ThreadsHostService implements HostServiceModule {
     private readonly threads: ThreadRepositoryPort,
     private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly actors: ActorDirectoryPort,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {
     this.methods = [
       serviceMethod('threads.get', undefined, (ctx, params) => this.get(ctx, params)),
@@ -84,9 +86,10 @@ export class ThreadsHostService implements HostServiceModule {
     if (thread === undefined || params.responderMode === undefined) {
       return {};
     }
-    await this.threads.patch(ctx.orgId, thread.id, {
+    const updated = await this.threads.patch(ctx.orgId, thread.id, {
       policy: { ...thread.policy, version: 2, responderMode: params.responderMode },
     });
+    await this.notifier.publishThread(ctx.orgId, updated);
     return {};
   }
 }

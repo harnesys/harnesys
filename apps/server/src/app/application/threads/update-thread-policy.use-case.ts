@@ -12,6 +12,7 @@ import { normalizeContextFiles } from '../../domain/thread/thread-policy.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../domain/thread/thread-roster.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { loadThreadRoster } from './thread-roster.helpers.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
@@ -86,6 +87,7 @@ export class UpdateThreadPolicyUseCase {
     private readonly actors: ActorDirectoryPort,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly access: ThreadAccessService,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: UpdateThreadPolicyRequest): Promise<ThreadSummary> {
@@ -114,9 +116,11 @@ export class UpdateThreadPolicyUseCase {
       ...(autoReplyAgentId !== undefined ? { autoReplyAgentId } : {}),
       policy,
     });
-    return this.assembler.execute({
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
     });
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 }

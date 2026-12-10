@@ -1,4 +1,6 @@
-import type { DeskEvent } from '@harnesys/studio-shared';
+import type { ThreadSummary as ContractThreadSummary, ThreadBroadcast } from '@harnesys/contracts';
+import type { DeskEvent, ThreadSummary } from '@harnesys/studio-shared';
+import type { QueryClient } from '@tanstack/react-query';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientDepartment, useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
@@ -7,6 +9,8 @@ import { useSessionStore } from '@/entities/session';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { useIssueDrawerStore } from '@/features/manage-issues/model/issue-drawer.store';
 import { useThreadQueueStore } from '@/features/message-queue';
+import { getActiveOrgId } from '@/shared/api/active-org';
+import { toStudioSummary } from '@/shared/api/thread-summary';
 import { studioPath } from '@/shared/config/routes';
 import { playNotifySound } from '@/shared/lib/notification-sound';
 import { toast } from '@/shared/ui/toast';
@@ -17,6 +21,46 @@ import { refreshThread } from './refresh-thread';
 export interface DeskEventNavigation {
   orgId: string;
   navigate: (to: string) => void;
+  queryClient?: QueryClient;
+}
+
+function broadcastSummary(
+  thread: ThreadBroadcast,
+  existing: { unread?: boolean; lastSeenAt?: string | null; mutedAt?: string | null } | undefined,
+): ContractThreadSummary {
+  return {
+    ...thread,
+    unread: existing?.unread ?? false,
+    lastSeenAt: existing?.lastSeenAt ?? null,
+    mutedAt: existing?.mutedAt ?? null,
+  };
+}
+
+function patchDeskThreads(queryClient: QueryClient | undefined, thread: ThreadSummary): void {
+  if (!queryClient || thread.projectId !== getActiveOrgId()) {
+    return;
+  }
+  queryClient.setQueriesData<ThreadSummary[]>({ queryKey: ['desk', 'threads'] }, (items) => {
+    if (!items) {
+      return items;
+    }
+    return items.some((item) => item.id === thread.id)
+      ? items.map((item) => (item.id === thread.id ? thread : item))
+      : [...items, thread];
+  });
+}
+
+function removeDeskThread(
+  queryClient: QueryClient | undefined,
+  orgId: string,
+  threadId: string,
+): void {
+  if (!queryClient || orgId !== getActiveOrgId()) {
+    return;
+  }
+  queryClient.setQueriesData<ThreadSummary[]>({ queryKey: ['desk', 'threads'] }, (items) =>
+    items ? items.filter((item) => item.id !== threadId) : items,
+  );
 }
 
 export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): void {
@@ -38,13 +82,24 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
       return;
     }
     case 'thread': {
-      useThreadStore.getState().upsert(toClientThread(event.thread));
+      const existing = useThreadStore.getState().byId(event.thread.id);
+      const summary = broadcastSummary(event.thread, existing);
+      const studio = {
+        ...toStudioSummary(summary),
+        inheritedEventCount: existing?.inheritedEventCount ?? 0,
+      };
+      useThreadStore.getState().upsert(toClientThread(studio));
+      patchDeskThreads(nav?.queryClient, studio);
       if (useSessionStore.getState().history[event.thread.id] !== undefined) {
         void refreshThread(event.thread.id);
       }
       if (useThreadQueueStore.getState().items[event.thread.id]?.length) {
         void useThreadQueueStore.getState().refresh(event.thread.id);
       }
+      return;
+    }
+    case 'thread-deleted': {
+      dropThread(event.threadId, nav?.queryClient, nav?.orgId ?? '');
       return;
     }
     case 'plan': {
@@ -57,6 +112,9 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
     }
     case 'issue': {
       useIssueStore.getState().upsert(event.issue);
+      if (event.change === 'comment' || event.change === 'attachment') {
+        useIssueStore.getState().bumpDetail(event.issue.id);
+      }
       return;
     }
     case 'issue-deleted': {
@@ -114,6 +172,18 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
     }
   }
 }
+function dropThread(threadId: string, queryClient: QueryClient | undefined, orgId: string): void {
+  useSessionStore.getState().removeForThreads([threadId]);
+  usePlanStore.getState().removeForThread(threadId);
+  useThreadQueueStore.getState().clear(threadId);
+  useThreadStore.getState().remove(threadId);
+  const desk = useDeskStore.getState();
+  if (desk.focusedThreadId === threadId) {
+    desk.setFocusedThreadId(null);
+  }
+  removeDeskThread(queryClient, orgId, threadId);
+}
+
 function dropAgent(agentId: string): void {
   const threadIds = useThreadStore
     .getState()

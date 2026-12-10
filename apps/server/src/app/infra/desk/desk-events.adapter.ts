@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { DeskEvent } from '@harnesys/studio-shared';
 import { type DeskEventListener, DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
+import type { EventsWatchAudience } from '../../domain/events-watch/events-watch-audience.ts';
 
 @Injectable()
 export class DeskEventsAdapter extends DeskEventsPort {
@@ -13,10 +14,10 @@ export class DeskEventsAdapter extends DeskEventsPort {
     };
   }
 
-  emit(orgId: string, event: DeskEvent): void {
+  emit(orgId: string, event: DeskEvent, audience?: EventsWatchAudience): void {
     for (const listener of this.listeners) {
       try {
-        listener(orgId, event);
+        listener(orgId, event, audience);
       } catch {
         // listener errors must not break emit fan-out
       }

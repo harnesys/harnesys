@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import {
+  applyApprovalFrame,
   approvalsQuery,
   approvalsScopeKey,
   decideInbox,
@@ -31,10 +32,10 @@ export function useApprovals() {
           playNotifySound({ kind: 'approval-requested', approvalId: frame.approval.id });
           showSystemNotification('Approval needed', frame.approval.question);
         }
-        void queryClient.invalidateQueries({ queryKey: approvalsScopeKey(orgId) });
+        applyApprovalFrame(queryClient, orgId, frame);
         void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
       }
-    });
+    }, orgId);
   }, [orgId, queryClient]);
   return useQuery(approvalsQuery(orgId));
 }

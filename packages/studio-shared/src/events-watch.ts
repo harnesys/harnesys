@@ -1,4 +1,11 @@
-import type { NotificationRecord, ThreadFileRoot } from '@harnesys/contracts';
+import type {
+  AutomationItem,
+  DashboardDetail,
+  DashboardSummary,
+  NotificationRecord,
+  OrgSkill,
+  ThreadFileRoot,
+} from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
 import type { DeskEvent } from './desk-events.ts';
 import type { GitFileStatusMap, GitSourceSummary } from './git.ts';
@@ -56,6 +63,7 @@ export interface EventsWatchSkillsFrame {
   orgId: OrgId;
   kind: 'changed';
   name?: string;
+  skills: OrgSkill[];
 }
 
 export interface EventsWatchFleetFrame {
@@ -78,8 +86,17 @@ export interface EventsWatchHostJobFrame {
 export interface EventsWatchAutomationsFrame {
   orgId: OrgId;
   type: 'automations-changed';
-  kind: string;
-  action: 'changed' | 'removed';
+  items: AutomationItem[];
+  archivedItems: AutomationItem[];
+}
+
+export interface EventsWatchDashboardsFrame {
+  orgId: OrgId;
+  dashboardId: string;
+  reason: string;
+  dashboard?: DashboardSummary | DashboardDetail;
+  widgetId?: string;
+  state?: unknown;
 }
 
 export interface EventsWatchMemoryFactsFrame {

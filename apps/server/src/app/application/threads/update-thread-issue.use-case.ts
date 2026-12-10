@@ -10,6 +10,8 @@ import {
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface UpdateThreadIssueRequest {
@@ -26,6 +28,8 @@ export class UpdateThreadIssueUseCase {
     private readonly issues: IssueRepositoryPort,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly access: ThreadAccessService,
+    private readonly notifier: ThreadBroadcastNotifier,
+    private readonly audience: ThreadAudienceResolver,
   ) {}
 
   async execute(request: UpdateThreadIssueRequest): Promise<ThreadSummary> {
@@ -41,10 +45,13 @@ export class UpdateThreadIssueUseCase {
             ...(thread.kind === 'issue' ? { kind: 'chat' } : {}),
           })
         : await this.bindIssue(request.orgId, thread.id, request.body.issueId, thread.kind);
-    return this.assembler.execute({
+    this.audience.invalidate(request.orgId, thread.id);
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: updated,
     });
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 
   private async bindIssue(

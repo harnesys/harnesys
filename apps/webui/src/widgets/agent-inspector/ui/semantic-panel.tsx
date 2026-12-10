@@ -63,7 +63,8 @@ function indexHintOf(state: MemoryIndexState, row: MemoryRecord, model: string |
 }
 
 export function SemanticPanel({ agent }: { agent: Agent }) {
-  const projectId = studioFocusProjectId(useStudioLocation().focus);
+  const { orgId, focus } = useStudioLocation();
+  const projectId = studioFocusProjectId(focus);
   const thread = useSelectedThread();
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<SemanticScope | 'all'>('all');
@@ -103,10 +104,11 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
     wasStreaming.current = streaming;
   }, [streaming, projectId, agent.id, queryClient]);
   useEffect(() => {
-    if (!projectId) {
+    const watchScope = orgId ?? projectId;
+    if (!projectId || !watchScope) {
       return;
     }
-    return watchMemoryFacts(projectId, (frame) => {
+    return watchMemoryFacts(watchScope, (frame) => {
       if (frame.agentName !== agent.name) {
         return;
       }
@@ -126,7 +128,7 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
         void queryClient.invalidateQueries({ queryKey: memoryStatusQueryKey(projectId) });
       }
     });
-  }, [projectId, agent.id, agent.name, queryClient]);
+  }, [projectId, agent.id, agent.name, queryClient, orgId]);
   async function invalidate() {
     if (!projectId) {
       return;

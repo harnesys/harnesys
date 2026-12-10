@@ -24,6 +24,6 @@ export class DashboardsNotifierAdapter extends DashboardsNotifierPort {
   ): void {
     const frame = { dashboardId, reason, ...payload };
     this.events.publish(orgId, DASHBOARDS_CHANGED_EVENT, frame);
-    this.watchHub.publish(orgId, DASHBOARDS_CHANGED_TOPIC, frame);
+    this.watchHub.publish(orgId, DASHBOARDS_CHANGED_TOPIC, { orgId, ...frame });
   }
 }

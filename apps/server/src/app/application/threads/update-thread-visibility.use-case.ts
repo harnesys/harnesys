@@ -5,6 +5,7 @@ import { ThreadKindImmutable, ThreadNotFoundException } from '../../domain/threa
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface UpdateThreadVisibilityRequest {
@@ -21,6 +22,7 @@ export class UpdateThreadVisibilityUseCase {
     private readonly access: ThreadAccessService,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly audience: ThreadAudienceResolver,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: UpdateThreadVisibilityRequest): Promise<ThreadSummary> {
@@ -34,14 +36,20 @@ export class UpdateThreadVisibilityUseCase {
         `${thread.kind} threads cannot change visibility; create a new thread instead`,
       );
     }
+    const previousAudience = await this.audience.resolve(request.orgId, thread.id);
     const updated = await this.threads.patch(request.orgId, thread.id, {
       visibility: request.body.visibility,
     });
     this.audience.invalidate(request.orgId, thread.id);
-    return this.assembler.execute({
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: updated,
       ...(context.actor === undefined ? {} : { actorId: context.actor.id }),
     });
+    if (previousAudience?.kind === 'org' && updated.visibility === 'members') {
+      this.notifier.publishRemoved(request.orgId, thread.id, previousAudience);
+    }
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 }

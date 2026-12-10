@@ -75,7 +75,7 @@ export function RefreshFields({ source, onPatch }: RefreshFieldsProps): React.Re
       {mode === 'onEvent' ? (
         <Input
           value={(refresh?.topics ?? []).join(', ')}
-          placeholder="Topics: approvals.changed, threads.created"
+          placeholder="Topics: notifications, desk, source-change"
           onChange={(event) =>
             patchRefresh({
               mode: 'onEvent',

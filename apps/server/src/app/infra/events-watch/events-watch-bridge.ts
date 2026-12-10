@@ -24,24 +24,27 @@ import type {
   KnowledgeIndexState,
   TerminalWatchEvent,
 } from '@harnesys/studio-shared';
+import { ThreadAudienceResolver } from '../../application/threads/thread-audience.resolver.ts';
 import type { MemoryFactsChangedEvent } from '../../domain/agent/memory-events.port.ts';
 import { MemoryEventsPort } from '../../domain/agent/memory-events.port.ts';
 import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import type { ApprovalEvent } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
+import { AutomationCatalogPort } from '../../domain/automations/automation-catalog.port.ts';
 import type { AutomationChangedEvent } from '../../domain/automations/automation-events.port.ts';
 import { AutomationEventsPort } from '../../domain/automations/automation-events.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
+import type { EventsWatchAudience } from '../../domain/events-watch/events-watch-audience.ts';
 import { EventsWatchHubPort } from '../../domain/events-watch/events-watch-hub.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import { HostEventsPort, type HostJobChangedEvent } from '../../domain/host/host-events.port.ts';
-import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { KnowledgeIndexEventsPort } from '../../domain/knowledge/knowledge-index-events.port.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
 import type { PlanEvent } from '../../domain/plan/plan-events.port.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
 import { ReleaseEventsPort } from '../../domain/release/release-events.port.ts';
+import { OrgSkillsPort } from '../../domain/skills/org-skills.port.ts';
 import { SkillsEventsPort } from '../../domain/skills/skills-events.port.ts';
 import { GitWatchEventsPort } from '../../domain/source/git-watch-events.port.ts';
 import type { MaterializationChangedEvent } from '../../domain/source/materialization-events.port.ts';
@@ -53,6 +56,7 @@ import { SourceWatchEventsPort } from '../../domain/source/source-watch-events.p
 import { TerminalEventsPort } from '../../domain/terminal/terminal-events.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { publishApprovalFrame } from './events-watch.approval.ts';
+import { IssueWatchPublisher } from './events-watch.issue.ts';
 import { publishNotificationFrame } from './events-watch.notification.ts';
 import { ThreadWatchPublisher } from './thread-watch.publisher.ts';
 
@@ -60,6 +64,8 @@ import { ThreadWatchPublisher } from './thread-watch.publisher.ts';
 export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
   private unsubscribers: Array<() => void> = [];
   private readonly approvalChains = new Map<string, Promise<void>>();
+  private readonly planChains = new Map<string, Promise<void>>();
+  private readonly automationChains = new Map<string, Promise<void>>();
   private readonly logger: Logger;
 
   constructor(
@@ -69,18 +75,22 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
     private readonly approvalEvents: ApprovalEventsPort,
     private readonly approvalAuthority: ApprovalAuthorityPort,
     private readonly planEvents: PlanEventsPort,
+    private readonly threadAudience: ThreadAudienceResolver,
     private readonly issueEvents: IssueEventsPort,
+    private readonly issueWatch: IssueWatchPublisher,
     private readonly deskEvents: DeskEventsPort,
     private readonly sourceWatchEvents: SourceWatchEventsPort,
     private readonly sourceRegistryEvents: SourceRegistryEventsPort,
     private readonly gitWatchEvents: GitWatchEventsPort,
     private readonly skillsEvents: SkillsEventsPort,
+    private readonly skills: OrgSkillsPort,
     private readonly threadEvents: ThreadEventsPort,
     private readonly fleetEvents: FleetEventsPort,
     private readonly materializationEvents: MaterializationEventsPort,
     private readonly releaseEvents: ReleaseEventsPort,
     private readonly terminalEvents: TerminalEventsPort,
     private readonly automationEvents: AutomationEventsPort,
+    private readonly automationCatalog: AutomationCatalogPort,
     private readonly memoryEvents: MemoryEventsPort,
     private readonly notificationEvents: NotificationEventsPort,
     private readonly hostEvents: HostEventsPort,
@@ -97,8 +107,10 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
       }),
       this.approvalEvents.subscribe((orgId, event) => this.queueApproval(orgId, event)),
       this.planEvents.subscribe((orgId, event) => this.publishPlan(orgId, event)),
-      this.issueEvents.subscribe((orgId, event) => this.publishIssue(orgId, event)),
-      this.deskEvents.subscribe((orgId, event) => this.publishDesk(orgId, event)),
+      this.issueEvents.subscribe((orgId, event) => this.issueWatch.publish(orgId, event)),
+      this.deskEvents.subscribe((orgId, event, audience) =>
+        this.publishDesk(orgId, event, audience),
+      ),
       this.sourceWatchEvents.subscribe((frame) => this.publishSourceChange(frame)),
       this.sourceRegistryEvents.subscribe((event) => this.publishSourceRegistry(event)),
       this.gitWatchEvents.subscribe((frame) => this.publishGitSummary(frame)),
@@ -126,6 +138,8 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
     }
     this.unsubscribers = [];
     this.approvalChains.clear();
+    this.planChains.clear();
+    this.automationChains.clear();
     this.threadWatch.destroy();
   }
 
@@ -158,24 +172,36 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
   }
 
   private publishPlan(orgId: string, event: PlanEvent): void {
-    const deskEvent: DeskEvent =
-      event.type === 'saved'
-        ? { type: 'plan', plan: event.plan }
-        : { type: 'plan-deleted', threadId: event.threadId };
-    this.publishDesk(orgId, deskEvent);
+    const previous = this.planChains.get(orgId) ?? Promise.resolve();
+    const next = previous.then(async () => {
+      const threadId = event.type === 'saved' ? event.plan.threadId : event.threadId;
+      const audience = await this.threadAudience.resolve(orgId, threadId);
+      if (audience === null) {
+        return;
+      }
+      const deskEvent: DeskEvent =
+        event.type === 'saved'
+          ? { type: 'plan', plan: event.plan }
+          : { type: 'plan-deleted', threadId: event.threadId };
+      this.publishDesk(orgId, deskEvent, audience);
+    });
+    const tail = next.catch((error: unknown) => {
+      this.logger.warn(
+        { orgId, type: event.type, error },
+        'plan frame publish failed; the plan state is unchanged',
+      );
+    });
+    this.planChains.set(orgId, tail);
+    void tail.then(() => {
+      if (this.planChains.get(orgId) === tail) {
+        this.planChains.delete(orgId);
+      }
+    });
   }
 
-  private publishIssue(orgId: string, event: IssueDomainEvent): void {
-    const deskEvent = toDeskIssueEvent(event);
-    if (deskEvent === null) {
-      return;
-    }
-    this.publishDesk(orgId, deskEvent);
-  }
-
-  private publishDesk(orgId: string, event: DeskEvent): void {
+  private publishDesk(orgId: string, event: DeskEvent, audience?: EventsWatchAudience): void {
     const frame: EventsWatchDeskFrame = { orgId, event };
-    this.hub.publish(orgId, 'desk', frame);
+    this.hub.publish(orgId, 'desk', frame, audience);
   }
 
   private publishSourceChange(frame: EventsWatchSourceChangeFrame): void {
@@ -199,8 +225,12 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
     this.hub.publish(frame.orgId, 'git-file-status', frame);
   }
 
-  private publishSkills(frame: EventsWatchSkillsFrame): void {
-    this.hub.publish(frame.orgId, 'skills-changed', frame);
+  private publishSkills(frame: { orgId: string; kind: 'changed'; name?: string }): void {
+    const watchFrame: EventsWatchSkillsFrame = {
+      ...frame,
+      skills: this.skills.list(frame.orgId),
+    };
+    this.hub.publish(frame.orgId, 'skills-changed', watchFrame);
   }
 
   private publishFleet(orgId: string): void {
@@ -219,13 +249,32 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
   }
 
   private publishAutomation(frame: AutomationChangedEvent & { orgId: string }): void {
-    const watchFrame: EventsWatchAutomationsFrame = {
-      orgId: frame.orgId,
-      type: 'automations-changed',
-      kind: frame.kind,
-      action: frame.action,
-    };
-    this.hub.publish(frame.orgId, 'automations-changed', watchFrame);
+    const previous = this.automationChains.get(frame.orgId) ?? Promise.resolve();
+    const next = previous.then(async () => {
+      const [items, archivedItems] = await Promise.all([
+        this.automationCatalog.items(frame.orgId),
+        this.automationCatalog.items(frame.orgId, { archived: true }),
+      ]);
+      const watchFrame: EventsWatchAutomationsFrame = {
+        orgId: frame.orgId,
+        type: 'automations-changed',
+        items,
+        archivedItems,
+      };
+      this.hub.publish(frame.orgId, 'automations-changed', watchFrame);
+    });
+    const tail = next.catch((error: unknown) => {
+      this.logger.warn(
+        { orgId: frame.orgId, kind: frame.kind, error },
+        'automation frame publish failed; the automation state is unchanged',
+      );
+    });
+    this.automationChains.set(frame.orgId, tail);
+    void tail.then(() => {
+      if (this.automationChains.get(frame.orgId) === tail) {
+        this.automationChains.delete(frame.orgId);
+      }
+    });
   }
 
   private publishMemoryFacts(frame: MemoryFactsChangedEvent & { orgId: string }): void {
@@ -258,48 +307,5 @@ export class EventsWatchBridge implements ModuleInitHook, ModuleDestroyHook {
   private publishTerminal(orgId: string, event: TerminalWatchEvent): void {
     const frame: EventsWatchTerminalFrame = { orgId, event };
     this.hub.publish(orgId, 'terminal', frame);
-  }
-}
-
-function toDeskIssueEvent(event: IssueDomainEvent): DeskEvent | null {
-  switch (event.type) {
-    case 'issue': {
-      const { orgId: _orgId, ...issue } = event.issue;
-      return {
-        type: 'issue',
-        issue: { ...issue, assigneeKind: issue.assignee?.kind ?? 'none' },
-      };
-    }
-    case 'issue-deleted': {
-      return { type: 'issue-deleted', issueId: event.issueId, boardId: event.boardId };
-    }
-    case 'issue-execution-settled': {
-      return null;
-    }
-    case 'board': {
-      const { orgId: _orgBoard, ...board } = event.board;
-      return {
-        type: 'issue-board',
-        board: { ...board, departmentId: event.board.departmentId ?? null },
-      };
-    }
-    case 'rule-notification': {
-      return {
-        type: 'issue-rule-notification',
-        boardId: event.boardId,
-        issueId: event.issueId,
-        text: event.text,
-      };
-    }
-    case 'board-deleted': {
-      return { type: 'issue-board-deleted', boardId: event.boardId };
-    }
-    case 'label': {
-      const { orgId: _orgLabel, ...label } = event.label;
-      return { type: 'issue-label', label };
-    }
-    case 'label-deleted': {
-      return { type: 'issue-label-deleted', labelId: event.labelId };
-    }
   }
 }

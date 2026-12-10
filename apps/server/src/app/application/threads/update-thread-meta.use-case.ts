@@ -4,6 +4,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface UpdateThreadMetaRequest {
@@ -44,6 +45,7 @@ export class UpdateThreadMetaUseCase {
     private readonly threads: ThreadRepositoryPort,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly access: ThreadAccessService,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: UpdateThreadMetaRequest): Promise<ThreadSummary> {
@@ -63,9 +65,11 @@ export class UpdateThreadMetaUseCase {
       ...(title !== undefined ? { title } : {}),
       ...(touchesMeta ? { metadata: applyMetadataUpdate(thread.metadata, request.body) } : {}),
     });
-    return this.assembler.execute({
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
     });
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 }

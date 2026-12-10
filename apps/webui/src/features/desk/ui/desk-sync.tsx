@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useAgentStore } from '@/entities/agent';
-import { approvalsScopeKey } from '@/entities/approval';
+import { applyApprovalFrame } from '@/entities/approval';
 import { useActiveOrgStore, useOrgActivityStore } from '@/entities/org-machine';
 import { permissionRulesQueryKey } from '@/entities/permission-rule/api/permission-rule';
 import { useProjects } from '@/entities/project';
@@ -21,23 +21,21 @@ import {
   watchThreadEvents,
   watchThreadLogChanged,
 } from '@/shared/api/events';
-import { isLocalFileWrite, sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { rememberProjectNode, rememberSelfNode } from '@/shared/api/fleet';
-import { gitStatusQueryKey } from '@/shared/api/git';
 import { inboxScopeKey } from '@/shared/api/inbox';
-import { projectQueryKey } from '@/shared/api/project-base';
-import { sourcesListQueryKey } from '@/shared/api/sources';
 import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { playNotifySound } from '@/shared/lib/notification-sound';
 import { useAgentsDisplayStore } from '../model/agents-display.store';
 import { applyDeskEvent } from '../model/apply-desk-event';
+import { applySourceChange } from '../model/apply-source-change';
 import { ensureApprovalChimeUnlock, notifyApprovalRequested } from '../model/approval-chime';
 import { useDeskStore } from '../model/desk.store';
 import { hydrateDeskChrome } from '../model/desk-chrome';
-import { deskTerminalsKey } from '../model/desk-queries';
 import { useDeskOrgExtrasSync, useDeskReady, useDeskStoreSync } from '../model/desk-store-sync';
+import { applyTerminalEvent } from '../model/patch-terminals';
 import { refreshThread } from '../model/refresh-thread';
+import { resyncOrgState } from '../model/resync-org-state';
 import {
   createRunToastNav,
   toastApprovalRequested,
@@ -63,8 +61,8 @@ export function DeskSync() {
   const projectQuery = useProjects();
   const lastSelfNodeRef = useRef<string | null>(null);
   const visibleReady = useDeskReady(deskReadyScope);
-  useDeskStoreSync(activeOrgId ?? null, { orgEntities: true });
-  useDeskStoreSync(projectScopeId);
+  useDeskStoreSync(activeOrgId ?? null, { orgEntities: true, orgId: activeOrgId ?? undefined });
+  useDeskStoreSync(projectScopeId, { orgId: activeOrgId ?? undefined });
   useDeskOrgExtrasSync(activeOrgId ?? null);
   useNotificationsSync(activeOrgId ?? null);
   useThreadViewerSync(activeOrgId ?? null);
@@ -108,14 +106,16 @@ export function DeskSync() {
       return;
     }
     const cleanups = orgs.map((org) =>
-      watchDeskEvents(org.orgId, (event) => applyDeskEvent(event, { orgId: org.orgId, navigate })),
+      watchDeskEvents(org.orgId, (event) =>
+        applyDeskEvent(event, { orgId: org.orgId, navigate, queryClient }),
+      ),
     );
     return () => {
       for (const cleanup of cleanups) {
         cleanup();
       }
     };
-  }, [orgs, navigate]);
+  }, [orgs, navigate, queryClient]);
   useEffect(() => {
     if (orgs.length === 0) {
       return;
@@ -163,9 +163,7 @@ export function DeskSync() {
         if (frame.orgId !== org.orgId) {
           return;
         }
-        void resyncThreadEvents(org.orgId);
-        void queryClient.invalidateQueries({ queryKey: inboxScopeKey(org.orgId) });
-        void queryClient.invalidateQueries({ queryKey: approvalsScopeKey(org.orgId) });
+        resyncOrgState(queryClient, org.orgId);
       }),
     );
     return () => {
@@ -178,11 +176,11 @@ export function DeskSync() {
     if (!activeOrgId) {
       return;
     }
-    return watchTerminalEvents((eventOrgId) => {
+    return watchTerminalEvents((eventOrgId, event) => {
       if (eventOrgId === activeOrgId) {
-        void queryClient.invalidateQueries({ queryKey: deskTerminalsKey });
+        applyTerminalEvent(queryClient, activeOrgId, event);
       }
-    });
+    }, activeOrgId);
   }, [activeOrgId, queryClient]);
   useEffect(() => {
     if (!activeOrgId) {
@@ -232,7 +230,7 @@ export function DeskSync() {
         void refreshThread(event.threadId, { force: true });
         return;
       }
-    });
+    }, activeOrgId);
   }, [activeOrgId, navigate]);
   useEffect(() => {
     if (!activeOrgId) {
@@ -253,52 +251,20 @@ export function DeskSync() {
           queryKey: [...permissionRulesQueryKey, activeOrgId],
         });
       }
-      void queryClient.invalidateQueries({ queryKey: approvalsScopeKey(activeOrgId) });
+      applyApprovalFrame(queryClient, activeOrgId, frame);
       void queryClient.invalidateQueries({ queryKey: inboxScopeKey(activeOrgId) });
       if (frame.approval.threadId) {
         void refreshThread(frame.approval.threadId);
       }
-    });
+    }, activeOrgId);
   }, [activeOrgId, queryClient, navigate]);
   useEffect(() => {
     if (!activeOrgId) {
       return;
     }
     return watchSourceChanges((frame) => {
-      if (frame.orgId !== activeOrgId) {
-        return;
-      }
-      if (frame.event.kind === 'registry') {
-        void queryClient.invalidateQueries({ queryKey: sourcesListQueryKey(frame.orgId) });
-        void queryClient.invalidateQueries({ queryKey: projectQueryKey });
-        return;
-      }
-      if (remoteProjects.has(frame.sourceId)) {
-        return;
-      }
-      if (frame.event.kind === 'git') {
-        void queryClient.invalidateQueries({
-          queryKey: gitStatusQueryKey(frame.sourceId),
-          exact: false,
-        });
-        return;
-      }
-      const changedPath = frame.event.changedPath;
-      if (!changedPath) {
-        return;
-      }
-      if (frame.event.fileKind === 'create' || frame.event.fileKind === 'delete') {
-        void queryClient.invalidateQueries({
-          queryKey: sourceFilesTreeQueryKey(frame.sourceId),
-          exact: false,
-        });
-      }
-      if (!isLocalFileWrite(frame.sourceId, changedPath)) {
-        void queryClient.invalidateQueries({
-          queryKey: ['source-file-content', frame.sourceId, changedPath],
-        });
-      }
-    });
+      applySourceChange({ queryClient, remoteProjects }, frame);
+    }, activeOrgId);
   }, [activeOrgId, queryClient, remoteProjects]);
   useEffect(() => {
     if (!projectId || projectQuery.status === 'pending' || !visibleReady) {

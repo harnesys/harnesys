@@ -45,6 +45,7 @@ import { StreamRunEventsUseCase } from './stream-run-events.use-case.ts';
 import { SyncThreadEventsUseCase } from './sync-thread-events.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAutomationService } from './thread-automation.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadCreationService } from './thread-creation.service.ts';
 import { ThreadDeleteImpactUseCase } from './thread-delete-impact.use-case.ts';
 import { ThreadDepartureService } from './thread-departure.service.ts';
@@ -128,6 +129,7 @@ const useCases = [
     ThreadCreationService,
     ThreadSummaryAssembler,
     ThreadAccessService,
+    ThreadBroadcastNotifier,
     ThreadMentionNotifier,
     ThreadDepartureService,
     ThreadAutomationService,
@@ -137,6 +139,7 @@ const useCases = [
   exports: [
     ...useCases,
     ThreadCreationService,
+    ThreadBroadcastNotifier,
     ThreadMentionNotifier,
     ThreadDepartureService,
     ThreadAutomationService,

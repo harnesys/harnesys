@@ -8,6 +8,7 @@ import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-re
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface AddThreadMemberRequest {
@@ -26,6 +27,7 @@ export class AddThreadMemberUseCase {
     private readonly access: ThreadAccessService,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly audience: ThreadAudienceResolver,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: AddThreadMemberRequest): Promise<ThreadSummary> {
@@ -67,10 +69,12 @@ export class AddThreadMemberUseCase {
       joinedAt: new Date().toISOString(),
     });
     this.audience.invalidate(request.orgId, thread.id);
-    return this.assembler.execute({
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread,
       ...(context.actor === undefined ? {} : { actorId: context.actor.id }),
     });
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 }

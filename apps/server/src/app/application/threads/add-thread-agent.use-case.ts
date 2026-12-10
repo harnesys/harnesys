@@ -13,6 +13,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadAudienceResolver } from './thread-audience.resolver.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
 export interface AddThreadAgentRequest {
@@ -32,6 +33,7 @@ export class AddThreadAgentUseCase {
     private readonly assembler: ThreadSummaryAssembler,
     private readonly access: ThreadAccessService,
     private readonly audience: ThreadAudienceResolver,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: AddThreadAgentRequest): Promise<ThreadSummary> {
@@ -67,9 +69,11 @@ export class AddThreadAgentUseCase {
       });
     }
     this.audience.invalidate(request.orgId, thread.id);
-    return this.assembler.execute({
+    const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: (await this.threads.findById(request.orgId, thread.id)) ?? thread,
     });
+    await this.notifier.publishSummary(request.orgId, summary);
+    return summary;
   }
 }

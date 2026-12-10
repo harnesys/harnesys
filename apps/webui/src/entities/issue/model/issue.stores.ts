@@ -8,16 +8,19 @@ import { create } from 'zustand';
 
 interface IssueStore {
   items: IssueRecord[];
+  detailRevision: Record<string, number>;
   byId: (id: string) => IssueRecord | undefined;
   inBoard: (boardId: string) => IssueRecord[];
   upsert: (issue: IssueRecord) => void;
   remove: (issueId: string) => void;
   replaceAll: (issues: IssueRecord[]) => void;
   setAttachmentCount: (issueId: string, count: number) => void;
+  bumpDetail: (issueId: string) => void;
 }
 
 export const useIssueStore = create<IssueStore>((set, get) => ({
   items: [],
+  detailRevision: {},
   byId: (id) => get().items.find((item) => item.id === id),
   inBoard: (boardId) => get().items.filter((item) => item.boardId === boardId),
   upsert: (issue) => {
@@ -32,9 +35,13 @@ export const useIssueStore = create<IssueStore>((set, get) => ({
     }));
   },
   remove: (issueId) => {
-    set((state) => ({
-      items: state.items.filter((item) => item.id !== issueId && item.parentIssueId !== issueId),
-    }));
+    set((state) => {
+      const { [issueId]: _revision, ...detailRevision } = state.detailRevision;
+      return {
+        items: state.items.filter((item) => item.id !== issueId && item.parentIssueId !== issueId),
+        detailRevision,
+      };
+    });
   },
   replaceAll: (issues) => {
     set({ items: issues });
@@ -44,6 +51,14 @@ export const useIssueStore = create<IssueStore>((set, get) => ({
       items: state.items.map((item) =>
         item.id === issueId ? { ...item, attachmentCount: count } : item,
       ),
+    }));
+  },
+  bumpDetail: (issueId) => {
+    set((state) => ({
+      detailRevision: {
+        ...state.detailRevision,
+        [issueId]: (state.detailRevision[issueId] ?? 0) + 1,
+      },
     }));
   },
 }));

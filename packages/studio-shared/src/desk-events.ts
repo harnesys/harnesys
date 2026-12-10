@@ -1,7 +1,11 @@
-import type { AgentPublic, DepartmentPublic } from '@harnesys/contracts';
+import type {
+  AgentPublic,
+  DepartmentPublic,
+  IssueChangeKind,
+  ThreadBroadcast,
+} from '@harnesys/contracts';
 import type { IssueBoardRecord, IssueLabelRecord, IssueRecord } from './issue.ts';
 import type { ThreadPlanRecord } from './plan-types.ts';
-import type { ThreadRecord } from './thread.ts';
 
 export type AttachmentKind = 'image' | 'audio' | 'video' | 'file';
 export interface ThreadAttachment {
@@ -22,7 +26,11 @@ export interface HumanEntry {
 export type DeskEvent =
   | {
       type: 'thread';
-      thread: ThreadRecord;
+      thread: ThreadBroadcast;
+    }
+  | {
+      type: 'thread-deleted';
+      threadId: string;
     }
   | {
       type: 'department';
@@ -51,6 +59,7 @@ export type DeskEvent =
   | {
       type: 'issue';
       issue: IssueRecord;
+      change?: IssueChangeKind;
     }
   | {
       type: 'issue-deleted';

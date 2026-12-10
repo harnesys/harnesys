@@ -27,23 +27,16 @@ import {
 import { eventsWatchUrl } from '@/shared/api/events';
 import { watchEventSource } from '@/shared/api/sse';
 
-const DASHBOARDS_ROOT_KEY = ['dashboards'] as const;
+export * from './dashboards-keys';
 
-export function dashboardsListQueryKey(orgId: string) {
-  return [...DASHBOARDS_ROOT_KEY, 'list', orgId] as const;
-}
-
-export function dashboardDetailQueryKey(orgId: string, dashboardId: string) {
-  return [...DASHBOARDS_ROOT_KEY, 'detail', orgId, dashboardId] as const;
-}
-
-export function widgetStateQueryKey(orgId: string, dashboardId: string, widgetId: string) {
-  return [...DASHBOARDS_ROOT_KEY, 'widget-state', orgId, dashboardId, widgetId] as const;
-}
-
-export interface WidgetStateSnapshot {
-  state: Record<string, JsonValue>;
-}
+import { applyDashboardsFrame } from './dashboards-cache';
+import {
+  DASHBOARDS_ROOT_KEY,
+  dashboardDetailQueryKey,
+  dashboardsListQueryKey,
+  type WidgetStateSnapshot,
+  widgetStateQueryKey,
+} from './dashboards-keys';
 
 function widgetStateUrl(orgId: string, dashboardId: string, widgetId: string): string {
   return `${dashboardsBase(orgId)}/${encodeURIComponent(dashboardId)}/widgets/${encodeURIComponent(widgetId)}/state`;
@@ -218,9 +211,8 @@ export function useUpdateDashboardLayout(orgId: string, dashboardId: string) {
 }
 
 /**
- * Subscribe to `dashboards.changed` SSE frames and refresh what the frame
- * carries. A widget-state frame updates the cached snapshot in place: state is
- * pushed, never refetched, and it never invalidates the dashboard itself.
+ * Subscribe to `dashboards.changed` SSE frames and update the cached data they
+ * carry. Widget state is pushed, never refetched.
  */
 export function useDashboardsChangedSync(orgId: string | undefined): void {
   const queryClient = useQueryClient();
@@ -228,32 +220,8 @@ export function useDashboardsChangedSync(orgId: string | undefined): void {
     if (!orgId) {
       return;
     }
-    const invalidateDetail = (dashboardId: string) => {
-      void queryClient.invalidateQueries({
-        queryKey: dashboardDetailQueryKey(orgId, dashboardId),
-      });
-    };
-    const onChange = (frame: DashboardsChangedFrame) => {
-      if (frame.reason === 'widget.state') {
-        if (frame.dashboardId && frame.widgetId && frame.state) {
-          queryClient.setQueryData<WidgetStateSnapshot>(
-            widgetStateQueryKey(orgId, frame.dashboardId, frame.widgetId),
-            { state: frame.state },
-          );
-          return;
-        }
-        void queryClient.invalidateQueries({
-          queryKey: [...DASHBOARDS_ROOT_KEY, 'widget-state', orgId],
-        });
-        return;
-      }
-      if (frame.dashboardId) {
-        invalidateDetail(frame.dashboardId);
-        void queryClient.invalidateQueries({ queryKey: dashboardsListQueryKey(orgId) });
-        return;
-      }
-      void queryClient.invalidateQueries({ queryKey: [...DASHBOARDS_ROOT_KEY, orgId] });
-    };
+    const onChange = (frame: DashboardsChangedFrame) =>
+      applyDashboardsFrame(queryClient, orgId, frame);
     return watchEventSource(
       eventsWatchUrl,
       'dashboards.changed',

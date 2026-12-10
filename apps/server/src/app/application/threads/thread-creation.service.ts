@@ -33,6 +33,7 @@ import {
   toThreadPublic,
 } from './thread.helpers.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 
 export interface CreateThreadRequest {
   orgId: string;
@@ -69,6 +70,7 @@ export class ThreadCreationService {
     private readonly issues: IssueRepositoryPort,
     private readonly transactions: OrgTransactionPort,
     private readonly access: ThreadAccessService,
+    private readonly notifier: ThreadBroadcastNotifier,
   ) {}
 
   async execute(request: CreateThreadRequest, fork: ForkInfo = NO_FORK): Promise<ThreadPublic> {
@@ -95,7 +97,7 @@ export class ThreadCreationService {
       participants: this.participants,
       actors: this.actors,
     };
-    return toThreadPublic({
+    const created = toThreadPublic({
       thread,
       members: await membersOf(deps, request.orgId, thread.id),
       participants: await participantsOf(deps, request.orgId, thread.id),
@@ -106,6 +108,8 @@ export class ThreadCreationService {
       events: [],
       inheritedEventCount: fork.inheritedEventCount,
     });
+    await this.notifier.publishSummary(request.orgId, created);
+    return created;
   }
 
   private async persist(

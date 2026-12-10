@@ -20,6 +20,7 @@ import { NotificationService } from '../notifications/notification.service.ts';
 import { MemoryThreadMembers, MemoryThreads } from '../threads/thread.fakes.ts';
 import { ThreadAudienceResolver } from '../threads/thread-audience.resolver.ts';
 import { fakeThreadAutomations } from '../threads/thread-automation.fakes.ts';
+import { stubThreadBroadcastNotifier } from '../threads/thread-broadcast.fakes.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import {
   agentDetail,
@@ -154,11 +155,13 @@ export function buildHarness(options?: {
   );
   const threadMembers = new MemoryThreadMembers();
   const threads = new MemoryThreads();
+  const notifier = stubThreadBroadcastNotifier();
   const threadDepartures = new ThreadDepartureService(
     threads,
     threadMembers,
     memory.actors,
     new ThreadAudienceResolver(threads, threadMembers, new NullActorLogger()),
+    notifier,
   );
   const useCase = new CreateTeamFromPresetUseCase(
     catalog,

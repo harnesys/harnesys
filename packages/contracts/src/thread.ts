@@ -101,6 +101,13 @@ export const ThreadSummarySchema = z.object({
 });
 export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
 
+export const ThreadBroadcastSchema = ThreadSummarySchema.omit({
+  unread: true,
+  lastSeenAt: true,
+  mutedAt: true,
+});
+export type ThreadBroadcast = z.infer<typeof ThreadBroadcastSchema>;
+
 export const ThreadPublicSchema = ThreadSummarySchema.extend({
   events: z.array(z.unknown()),
   inheritedEventCount: z.number().int().nonnegative(),

@@ -175,7 +175,7 @@ export function useSkillsChangedWatch(orgId: string, onEvent?: () => void) {
         onEvent();
         return;
       }
-      void queryClient.invalidateQueries({ queryKey: orgSkillsQueryKey(orgId) });
-    });
+      queryClient.setQueryData(orgSkillsQueryKey(orgId), { skills: frame.skills });
+    }, orgId);
   }, [orgId, onEvent, queryClient]);
 }

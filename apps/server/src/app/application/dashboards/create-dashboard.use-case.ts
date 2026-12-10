@@ -4,6 +4,7 @@ import type { CreateDashboardBody } from '@harnesys/contracts';
 import type { DashboardRecord } from '../../domain/dashboards/dashboard.ts';
 import { DashboardStorePort } from '../../domain/dashboards/dashboard-store.port.ts';
 import { DashboardsNotifierPort } from '../../domain/dashboards/dashboards-notifier.port.ts';
+import { toDashboardSummary } from './dashboard.helpers.ts';
 
 export interface CreateDashboardRequest {
   orgId: string;
@@ -28,7 +29,9 @@ export class CreateDashboardUseCase {
       createdAt: now,
       updatedAt: now,
     });
-    this.notifier.changed(request.orgId, record.id, 'dashboard.created');
+    this.notifier.changed(request.orgId, record.id, 'dashboard.created', {
+      dashboard: toDashboardSummary(record, 0),
+    });
     return { id: record.id };
   }
 }
