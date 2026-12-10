@@ -22,6 +22,7 @@ import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { issueToolsDeps } from '../../infra/runtime/packs/issue-tools.holder.ts';
 import type { OrgIssueDeps } from '../../infra/runtime/packs/org-issue.port.ts';
 import { hashNodeToken } from './hash-node-token.ts';
+import { BOARD_WRITE_KINDS, dispatchWorkerBoardOperation } from './worker-org-board-operations.ts';
 
 export interface ExecuteWorkerOrgOperationInput {
   orgId: string;
@@ -226,6 +227,9 @@ export class ExecuteWorkerOrgOperationUseCase {
     issues: OrgIssueDeps,
   ): Promise<unknown> {
     const actorAgentId = context.actorAgentId;
+    if (BOARD_WRITE_KINDS.has(operation.kind)) {
+      return dispatchWorkerBoardOperation(orgId, operation, issues);
+    }
     switch (operation.kind) {
       case 'issue.create': {
         const translation = await this.translateAssignee(orgId, operation.body);
@@ -310,31 +314,8 @@ export class ExecuteWorkerOrgOperationUseCase {
         });
       case 'issue.createLabel':
         return issues.createLabel.execute({ orgId, body: operation.body });
-      case 'issue.createBoard':
-        return issues.createBoard.execute({ orgId, body: operation.body });
-      case 'issue.updateBoard':
-        return issues.updateBoard.execute({
-          orgId,
-          boardId: operation.boardId,
-          body: operation.body,
-        });
-      case 'issue.deleteBoard':
-        return issues.deleteBoard.execute({ orgId, boardId: operation.boardId });
       case 'issue.deleteLabel':
         return issues.deleteLabel.execute({ orgId, labelId: operation.labelId });
-      case 'issue.saveBoardRule':
-        return issues.saveBoardRule.execute({
-          orgId,
-          boardId: operation.boardId,
-          ...(operation.ruleId !== undefined ? { ruleId: operation.ruleId } : {}),
-          input: operation.body,
-        });
-      case 'issue.deleteBoardRule':
-        return issues.removeBoardRule.execute({
-          orgId,
-          boardId: operation.boardId,
-          ruleId: operation.ruleId,
-        });
       default:
         throw new HttpException(400, 'ORG_OPERATION_UNKNOWN', 'unsupported operation');
     }

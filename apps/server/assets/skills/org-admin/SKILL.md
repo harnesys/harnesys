@@ -86,7 +86,7 @@ A step is `{ afterMinutes, target, action }`:
 
 ## Board owning units and rule targets
 
-`org_board_unit_set` updates the board's `departmentId`. `issue_board_list` (an issues tool) shows the current value; `board_update` does not expose it. The owning unit is the starting point for `issue.unassigned`, `issue.stalled` and `issue.overdue` resolution. With no owning unit, escalation falls back to the assignee's primary unit. Approvals use the requesting agent's primary unit, not the board unit.
+`org_board_unit_set` updates the board's `departmentId`. `issue_board_list` (an issues tool) shows the current value; the issues tool `board_unit_set` writes it too, while `board_update` does not expose it. The owning unit is the starting point for `issue.unassigned`, `issue.stalled` and `issue.overdue` resolution. With no owning unit, escalation falls back to the assignee's primary unit. Approvals use the requesting agent's primary unit, not the board unit.
 
 Board rules keep the `assign {target}` and `notify {targets[], text}` vocabulary. Rule targets are `{targetKind:"actor",actorId}`, `{targetKind:"department-lead"|"department-members",departmentId}`, `{targetKind:"assignee-department-lead"}`, `{targetKind:"org-role",role}`, `{targetKind:"assignee"}` and `{targetKind:"author"}`. `assign` accepts `actor`, `department-lead` or `assignee-department-lead`; `author` is notify-only. Changing the owning unit does not rewrite rules; re-save a rule when its target must follow the new unit. Rule edits remain in the issues tools (`board_rule_save`), not here.
 

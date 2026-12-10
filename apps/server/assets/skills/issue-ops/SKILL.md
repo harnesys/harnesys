@@ -109,7 +109,13 @@ instead of retrying blindly. `event` is a manual override (`issue.unassigned` / 
 | Tool | Purpose |
 |---|---|
 | `board_create` | Create a board with columns/statuses |
-| `board_update` | Edit board fields (name/description/color/icon); not rules |
+| `board_update` | Edit board fields (name/description/color/icon); not columns or rules |
+| `board_unit_set` | Set or clear the board owning unit (`departmentId`, `null` clears); escalation starts there, so resolve the unit id via `org_directory` |
+| `board_status_add` | Add a column (permanent `key`, `label`, `category`, optional `order`/`color`/`isEntry`); only `started` columns fire agents |
+| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`; the key is immutable |
+| `board_status_remove` | Delete an empty column (irreversible, pass `confirm=true`); move its issues out first |
+| `board_status_reorder` | Set the column order from the full list of status keys |
+| `board_archive` | Archive a board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules stay |
 | `board_delete` | Delete a board (irreversible, pass `confirm=true`) |
 | `board_rule_save` | Create or update a column automation rule |
 | `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`) |
@@ -231,7 +237,7 @@ subscription) and end the turn — the fire wakes a new run.
 | Duplicate `assign` rules on one column | First by `position` wins, later assigns are reported as `assignment-taken` — the winning `ruleId` is recorded on the fireTrail entry and in `ruleTrace` |
 | Expecting `position` to be fixed at creation | Order is evaluated at fire time: re-saving a rule with a new `position` changes the winner immediately |
 | Re-entering the same status to refire | Engine blocks repeats within one cascade |
-| Editing rules with `board_update` | It edits board fields only; rules go through `board_rule_save` |
+| Editing rules or columns with `board_update` | It edits board fields only; columns go through `board_status_*`, rules through `board_rule_save` |
 | One call per issue for a round of moves/comments/updates | Use the batch field (`moves`, `comments`, `updates`, …): one call, per-entry `failed` still reported |
 | Nudging again after `thread-busy` | The nudge already retries automatically at `retryAt`; another nudge adds nothing |
 | Expecting `issue_move preview=true` to move the card | Preview writes nothing; drop `preview` to apply the move |

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { AssigneeKindSchema } from './actor.ts';
-import { BoardRuleInputSchema, IssuePreviewBodySchema } from './boards.ts';
+import {
+  BoardRuleInputSchema,
+  BoardStatusInputSchema,
+  IssuePreviewBodySchema,
+  ReorderBoardStatusesBodySchema,
+} from './boards.ts';
 import { EscalateIssueBodySchema } from './escalation.ts';
 import { AssignIssueBodySchema } from './issue-assignment.ts';
 import {
@@ -91,6 +96,32 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('issue.updateBoard'),
     boardId: z.string().uuid(),
     body: UpdateIssueBoardBodySchema,
+  }),
+  z.object({
+    kind: z.literal('issue.addBoardStatus'),
+    boardId: z.string().uuid(),
+    body: BoardStatusInputSchema,
+  }),
+  z.object({
+    kind: z.literal('issue.updateBoardStatus'),
+    boardId: z.string().uuid(),
+    statusKey: z.string().min(1),
+    body: BoardStatusInputSchema,
+  }),
+  z.object({
+    kind: z.literal('issue.removeBoardStatus'),
+    boardId: z.string().uuid(),
+    statusKey: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal('issue.reorderBoardStatuses'),
+    boardId: z.string().uuid(),
+    order: ReorderBoardStatusesBodySchema.shape.order,
+  }),
+  z.object({
+    kind: z.literal('issue.archiveBoard'),
+    boardId: z.string().uuid(),
+    archived: z.boolean(),
   }),
   z.object({ kind: z.literal('issue.deleteBoard'), boardId: z.string().uuid() }),
   z.object({ kind: z.literal('issue.deleteLabel'), labelId: z.string().uuid() }),

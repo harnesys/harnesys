@@ -7,6 +7,7 @@ import type {
 } from '@harnesys/contracts';
 import {
   type BoardRuleInput,
+  type BoardStatusInput,
   type CapabilityScope,
   type IssueAssignInput,
   type IssueAttachmentRecord,
@@ -34,8 +35,11 @@ import {
   toIssueToolRow,
 } from 'harnesys';
 import { issueMoveBody } from '../runtime/packs/org-issue-payload.ts';
+import { RelayBoardPort } from './relay-board.port.ts';
 import { RelayIssueEscalation } from './relay-issue-escalation.ts';
 import { filterRelayIssueList } from './relay-issue-list.ts';
+import { RelayIssueOpsPort } from './relay-issue-ops.port.ts';
+import { RelayLabelPort } from './relay-label.port.ts';
 import {
   postWorkerOrgOperation,
   type RelayOperationClientDeps,
@@ -45,9 +49,15 @@ export type RelayIssueTrackerDeps = RelayOperationClientDeps;
 
 export class RelayIssueTrackerPort implements IssueTrackerPort {
   private readonly escalation: RelayIssueEscalation;
+  private readonly board: RelayBoardPort;
+  private readonly label: RelayLabelPort;
+  private readonly ops: RelayIssueOpsPort;
 
   constructor(private readonly deps: RelayIssueTrackerDeps) {
     this.escalation = new RelayIssueEscalation((operation) => this.post(operation));
+    this.board = new RelayBoardPort((operation) => this.post(operation));
+    this.label = new RelayLabelPort((operation) => this.post(operation));
+    this.ops = new RelayIssueOpsPort((operation) => this.post(operation));
   }
 
   async listBoards(_scope: CapabilityScope): Promise<IssueBoardRecord[]> {
@@ -134,7 +144,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
   }
 
   archive(_scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
-    return this.postRow({ kind: 'issue.archive', issueId, archived });
+    return this.ops.archive(issueId, archived);
   }
 
   async move(
@@ -199,53 +209,32 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
   }
 
   nudge(_scope: CapabilityScope, issueId: string): Promise<IssueNudgeResponse> {
-    return this.post({ kind: 'issue.nudge', issueId }) as Promise<IssueNudgeResponse>;
+    return this.ops.nudge(issueId);
   }
 
   redispatch(_scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
-    return this.postRow({
-      kind: 'issue.redispatch',
-      issueId,
-      ...(agentId ? { agentId } : {}),
-    });
+    return this.ops.redispatch(issueId, agentId);
   }
 
-  async comment(
-    _scope: CapabilityScope,
-    issueId: string,
-    body: string,
-  ): Promise<IssueCommentRecord> {
-    const res = (await this.post({
-      kind: 'issue.comment',
-      issueId,
-      body: { body },
-    })) as { items: IssueCommentRecord[] };
-    const last = res.items.at(-1);
-    if (!last) {
-      throw new Error('comment was not persisted');
-    }
-    return last;
+  comment(_scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord> {
+    return this.ops.comment(issueId, body);
   }
 
-  async addDependency(
+  addDependency(
     _scope: CapabilityScope,
     issueId: string,
     dependsOnIssueId: string,
     type?: IssueDependencyType,
   ): Promise<void> {
-    await this.post({
-      kind: 'issue.addDependency',
-      issueId,
-      body: { dependsOnIssueId, ...(type ? { type } : {}) },
-    });
+    return this.ops.addDependency(issueId, dependsOnIssueId, type);
   }
 
-  async removeDependency(
+  removeDependency(
     _scope: CapabilityScope,
     issueId: string,
     dependsOnIssueId: string,
   ): Promise<void> {
-    await this.post({ kind: 'issue.removeDependency', issueId, dependsOnIssueId });
+    return this.ops.removeDependency(issueId, dependsOnIssueId);
   }
 
   addSourceAttachment(
@@ -253,91 +242,92 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     issueId: string,
     input: IssueSourceAttachmentInput,
   ): Promise<IssueAttachmentRecord> {
-    return this.post({
-      kind: 'issue.addSourceAttachment',
-      issueId,
-      body: {
-        sourceId: input.sourceId,
-        sourcePath: input.sourcePath,
-        ...(input.name ? { name: input.name } : {}),
-      },
-    }) as Promise<IssueAttachmentRecord>;
+    return this.ops.addSourceAttachment(issueId, input);
   }
 
-  async listLabels(_scope: CapabilityScope): Promise<IssueLabelRecord[]> {
-    const res = (await this.post({ kind: 'issue.listLabels' })) as { items: IssueLabelRecord[] };
-    return res.items;
+  listLabels(_scope: CapabilityScope): Promise<IssueLabelRecord[]> {
+    return this.label.list();
   }
 
-  async createLabel(
+  createLabel(
     _scope: CapabilityScope,
     input: { title: string; color?: string },
   ): Promise<IssueLabelRecord> {
-    const res = (await this.post({
-      kind: 'issue.createLabel',
-      body: { title: input.title, ...(input.color ? { color: input.color } : {}) },
-    })) as { label: IssueLabelRecord };
-    return res.label;
+    return this.label.create(input);
   }
 
-  async createBoard(
-    _scope: CapabilityScope,
-    input: IssueBoardCreateInput,
-  ): Promise<IssueBoardRecord> {
-    const res = (await this.post({
-      kind: 'issue.createBoard',
-      body: {
-        name: input.name,
-        template: input.template,
-        ...(input.description !== undefined ? { description: input.description } : {}),
-      },
-    })) as { board: IssueBoardRecord };
-    return res.board;
+  createBoard(_scope: CapabilityScope, input: IssueBoardCreateInput): Promise<IssueBoardRecord> {
+    return this.board.createBoard(input);
   }
 
-  async updateBoard(
+  updateBoard(
     _scope: CapabilityScope,
     boardId: string,
     patch: IssueBoardUpdateInput,
   ): Promise<IssueBoardRecord> {
-    const res = (await this.post({
-      kind: 'issue.updateBoard',
-      boardId,
-      body: {
-        ...(patch.name !== undefined ? { name: patch.name } : {}),
-        ...(patch.description !== undefined ? { description: patch.description } : {}),
-        ...(patch.color !== undefined ? { color: patch.color } : {}),
-        ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-      },
-    })) as { board: IssueBoardRecord };
-    return res.board;
+    return this.board.updateBoard(boardId, patch);
   }
 
-  async deleteBoard(_scope: CapabilityScope, boardId: string): Promise<void> {
-    await this.post({ kind: 'issue.deleteBoard', boardId });
+  deleteBoard(_scope: CapabilityScope, boardId: string): Promise<void> {
+    return this.board.deleteBoard(boardId);
   }
 
-  async deleteLabel(_scope: CapabilityScope, labelId: string): Promise<void> {
-    await this.post({ kind: 'issue.deleteLabel', labelId });
+  setBoardArchive(
+    _scope: CapabilityScope,
+    boardId: string,
+    archived: boolean,
+  ): Promise<IssueBoardRecord> {
+    return this.board.setBoardArchive(boardId, archived);
   }
 
-  async saveBoardRule(
+  addBoardStatus(
+    _scope: CapabilityScope,
+    boardId: string,
+    input: BoardStatusInput,
+  ): Promise<IssueBoardRecord> {
+    return this.board.addBoardStatus(boardId, input);
+  }
+
+  updateBoardStatus(
+    _scope: CapabilityScope,
+    boardId: string,
+    statusKey: string,
+    input: BoardStatusInput,
+  ): Promise<IssueBoardRecord> {
+    return this.board.updateBoardStatus(boardId, statusKey, input);
+  }
+
+  removeBoardStatus(
+    _scope: CapabilityScope,
+    boardId: string,
+    statusKey: string,
+  ): Promise<IssueBoardRecord> {
+    return this.board.removeBoardStatus(boardId, statusKey);
+  }
+
+  reorderBoardStatuses(
+    _scope: CapabilityScope,
+    boardId: string,
+    order: string[],
+  ): Promise<IssueBoardRecord> {
+    return this.board.reorderBoardStatuses(boardId, order);
+  }
+
+  deleteLabel(_scope: CapabilityScope, labelId: string): Promise<void> {
+    return this.label.delete(labelId);
+  }
+
+  saveBoardRule(
     _scope: CapabilityScope,
     boardId: string,
     input: BoardRuleInput,
     ruleId?: string,
   ): Promise<IssueBoardRecord> {
-    const res = (await this.post({
-      kind: 'issue.saveBoardRule',
-      boardId,
-      ...(ruleId !== undefined ? { ruleId } : {}),
-      body: input,
-    })) as { board: IssueBoardRecord };
-    return res.board;
+    return this.board.saveBoardRule(boardId, input, ruleId);
   }
 
-  async deleteBoardRule(_scope: CapabilityScope, boardId: string, ruleId: string): Promise<void> {
-    await this.post({ kind: 'issue.deleteBoardRule', boardId, ruleId });
+  deleteBoardRule(_scope: CapabilityScope, boardId: string, ruleId: string): Promise<void> {
+    return this.board.deleteBoardRule(boardId, ruleId);
   }
 
   private post(operation: WorkerOrgOperation): Promise<unknown> {

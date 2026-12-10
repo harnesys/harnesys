@@ -4,6 +4,7 @@ import type {
   BoardRulePreview,
   BoardRule as BoardRuleRecord,
   BoardStatus,
+  BoardStatusInput,
   EscalationEventKind,
   EscalationEventPublic,
   EscalationIssuePreview,
@@ -20,6 +21,22 @@ import type {
   StatusCategory,
 } from '@harnesys/contracts';
 import type { CapabilityScope } from '../domain/pack.ts';
+import type {
+  IssueBoardCreateInput,
+  IssueBoardRecord,
+  IssueBoardUpdateInput,
+  IssueLabelCreateInput,
+  IssueLabelRecord,
+} from './issue-board.ts';
+
+export type {
+  BoardTemplateKey,
+  IssueBoardCreateInput,
+  IssueBoardRecord,
+  IssueBoardUpdateInput,
+  IssueLabelCreateInput,
+  IssueLabelRecord,
+} from './issue-board.ts';
 
 export type {
   AssignmentTarget,
@@ -27,6 +44,7 @@ export type {
   BoardRulePreview,
   BoardRuleRecord,
   BoardStatus,
+  BoardStatusInput,
   EscalationEventKind,
   EscalationEventPublic,
   EscalationIssuePreview,
@@ -115,27 +133,6 @@ export interface IssueAttachmentRecord {
   sourceId: string | null;
   sourcePath: string | null;
   createdAt: string;
-}
-export interface IssueLabelRecord {
-  id: string;
-  title: string;
-  color: string;
-  createdAt: string;
-  updatedAt: string;
-}
-export interface IssueBoardRecord {
-  id: string;
-  name: string;
-  description: string;
-  color: string;
-  icon: string;
-  departmentId: string | null;
-  status: 'active' | 'archived';
-  archivedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  statuses: BoardStatus[];
-  rules: BoardRuleRecord[];
 }
 export interface IssueDetail {
   issue: IssueRecord;
@@ -251,24 +248,6 @@ export interface IssueSourceAttachmentInput {
   sourcePath: string;
   name?: string;
 }
-export interface IssueLabelCreateInput {
-  title: string;
-  color?: string;
-}
-export type BoardTemplateKey = 'dev' | 'simple' | 'crm' | 'blank';
-export interface IssueBoardCreateInput {
-  name: string;
-  description?: string;
-  color?: string;
-  icon?: string;
-  template: BoardTemplateKey;
-}
-export interface IssueBoardUpdateInput {
-  name?: string;
-  description?: string;
-  color?: string;
-  icon?: string;
-}
 export interface IssueTrackerPort {
   listBoards(scope: CapabilityScope): Promise<IssueBoardRecord[]>;
   listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]>;
@@ -328,6 +307,32 @@ export interface IssueTrackerPort {
     scope: CapabilityScope,
     boardId: string,
     patch: IssueBoardUpdateInput,
+  ): Promise<IssueBoardRecord>;
+  addBoardStatus(
+    scope: CapabilityScope,
+    boardId: string,
+    input: BoardStatusInput,
+  ): Promise<IssueBoardRecord>;
+  updateBoardStatus(
+    scope: CapabilityScope,
+    boardId: string,
+    statusKey: string,
+    input: BoardStatusInput,
+  ): Promise<IssueBoardRecord>;
+  removeBoardStatus(
+    scope: CapabilityScope,
+    boardId: string,
+    statusKey: string,
+  ): Promise<IssueBoardRecord>;
+  reorderBoardStatuses(
+    scope: CapabilityScope,
+    boardId: string,
+    order: string[],
+  ): Promise<IssueBoardRecord>;
+  setBoardArchive(
+    scope: CapabilityScope,
+    boardId: string,
+    archived: boolean,
   ): Promise<IssueBoardRecord>;
   deleteBoard(scope: CapabilityScope, boardId: string): Promise<void>;
   deleteLabel(scope: CapabilityScope, labelId: string): Promise<void>;

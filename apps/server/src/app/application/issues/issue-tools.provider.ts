@@ -3,6 +3,7 @@ import { setIssueToolsDeps } from '../../infra/runtime/packs/issue-tools.holder.
 import type { OrgIssueDeps } from '../../infra/runtime/packs/org-issue.port.ts';
 import { EscalateIssueUseCase } from '../escalation/escalate-issue.use-case.ts';
 import { ListSourcesUseCase } from '../source/list-sources.use-case.ts';
+import { AddBoardStatusUseCase } from './add-board-status.use-case.ts';
 import { AddIssueCommentUseCase } from './add-issue-comment.use-case.ts';
 import { AddIssueDependencyUseCase } from './add-issue-dependency.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from './add-issue-source-attachment.use-case.ts';
@@ -20,9 +21,13 @@ import { NudgeIssueUseCase } from './nudge-issue.use-case.ts';
 import { PreviewBoardRulesUseCase } from './preview-board-rules.use-case.ts';
 import { RedispatchIssueUseCase } from './redispatch-issue.use-case.ts';
 import { RemoveBoardRuleUseCase } from './remove-board-rule.use-case.ts';
+import { RemoveBoardStatusUseCase } from './remove-board-status.use-case.ts';
 import { RemoveIssueDependencyUseCase } from './remove-issue-dependency.use-case.ts';
+import { ReorderBoardStatusesUseCase } from './reorder-board-statuses.use-case.ts';
 import { SaveBoardRuleUseCase } from './save-board-rule.use-case.ts';
 import { SetIssueArchiveUseCase } from './set-issue-archive.use-case.ts';
+import { SetIssueBoardArchiveUseCase } from './set-issue-board-archive.use-case.ts';
+import { UpdateBoardStatusUseCase } from './update-board-status.use-case.ts';
 import { UpdateIssueUseCase } from './update-issue.use-case.ts';
 import { UpdateIssueBoardUseCase } from './update-issue-board.use-case.ts';
 import { UpdateIssueStatusUseCase } from './update-issue-status.use-case.ts';
@@ -51,6 +56,11 @@ export class IssueToolsProvider {
     private readonly createLabel: CreateIssueLabelUseCase,
     private readonly createBoard: CreateIssueBoardUseCase,
     private readonly updateBoard: UpdateIssueBoardUseCase,
+    private readonly addBoardStatus: AddBoardStatusUseCase,
+    private readonly updateBoardStatus: UpdateBoardStatusUseCase,
+    private readonly removeBoardStatus: RemoveBoardStatusUseCase,
+    private readonly reorderBoardStatuses: ReorderBoardStatusesUseCase,
+    private readonly setBoardArchive: SetIssueBoardArchiveUseCase,
     private readonly deleteBoard: DeleteIssueBoardUseCase,
     private readonly deleteLabel: DeleteIssueLabelUseCase,
     private readonly saveBoardRule: SaveBoardRuleUseCase,
@@ -78,6 +88,11 @@ export class IssueToolsProvider {
       createLabel: this.createLabel,
       createBoard: this.createBoard,
       updateBoard: this.updateBoard,
+      addBoardStatus: this.addBoardStatus,
+      updateBoardStatus: this.updateBoardStatus,
+      removeBoardStatus: this.removeBoardStatus,
+      reorderBoardStatuses: this.reorderBoardStatuses,
+      setBoardArchive: this.setBoardArchive,
       deleteBoard: this.deleteBoard,
       deleteLabel: this.deleteLabel,
       saveBoardRule: this.saveBoardRule,

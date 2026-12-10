@@ -1,6 +1,7 @@
 import type { BoardRulePreview, EscalationIssuePreview } from '@harnesys/contracts';
 import {
   type BoardRuleInput,
+  type BoardStatusInput,
   type CapabilityScope,
   type IssueAssignInput,
   type IssueAttachmentRecord,
@@ -30,10 +31,9 @@ import { AddIssueCommentUseCase } from '../../../application/issues/add-issue-co
 import { AddIssueDependencyUseCase } from '../../../application/issues/add-issue-dependency.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from '../../../application/issues/add-issue-source-attachment.use-case.ts';
 import { AssignIssueUseCase } from '../../../application/issues/assign-issue.use-case.ts';
+import type { BoardOperationsDeps } from '../../../application/issues/board-operations.deps.ts';
 import { CreateIssueUseCase } from '../../../application/issues/create-issue.use-case.ts';
-import { CreateIssueBoardUseCase } from '../../../application/issues/create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from '../../../application/issues/create-issue-label.use-case.ts';
-import { DeleteIssueBoardUseCase } from '../../../application/issues/delete-issue-board.use-case.ts';
 import { DeleteIssueLabelUseCase } from '../../../application/issues/delete-issue-label.use-case.ts';
 import { GetIssueUseCase } from '../../../application/issues/get-issue.use-case.ts';
 import { ListIssueBoardsUseCase } from '../../../application/issues/list-issue-boards.use-case.ts';
@@ -42,21 +42,19 @@ import { ListIssuesUseCase } from '../../../application/issues/list-issues.use-c
 import { NudgeIssueUseCase } from '../../../application/issues/nudge-issue.use-case.ts';
 import { PreviewBoardRulesUseCase } from '../../../application/issues/preview-board-rules.use-case.ts';
 import { RedispatchIssueUseCase } from '../../../application/issues/redispatch-issue.use-case.ts';
-import { RemoveBoardRuleUseCase } from '../../../application/issues/remove-board-rule.use-case.ts';
 import { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
-import { SaveBoardRuleUseCase } from '../../../application/issues/save-board-rule.use-case.ts';
 import { SetIssueArchiveUseCase } from '../../../application/issues/set-issue-archive.use-case.ts';
 import { UpdateIssueUseCase } from '../../../application/issues/update-issue.use-case.ts';
-import { UpdateIssueBoardUseCase } from '../../../application/issues/update-issue-board.use-case.ts';
 import { UpdateIssueStatusUseCase } from '../../../application/issues/update-issue-status.use-case.ts';
 import { ListSourcesUseCase } from '../../../application/source/list-sources.use-case.ts';
+import { OrgBoardPort } from './org-board.port.ts';
 import { addIssueCommentAsAgent } from './org-issue-comment.ts';
 import { OrgIssueEscalation } from './org-issue-escalation.ts';
 import { filterIssueList, issueListRequest } from './org-issue-list.ts';
 import { issueCreateBody, issueMoveBody, issueUpdateBody } from './org-issue-payload.ts';
 import { toToolIssue, toToolTransition } from './org-issue-tool-mappers.ts';
 
-export interface OrgIssueDeps {
+export interface OrgIssueDeps extends BoardOperationsDeps {
   listBoards: Pick<ListIssueBoardsUseCase, 'execute'>;
   listSources: Pick<ListSourcesUseCase, 'execute'>;
   listIssues: Pick<ListIssuesUseCase, 'execute'>;
@@ -76,19 +74,16 @@ export interface OrgIssueDeps {
   addSourceAttachment: Pick<AddIssueSourceAttachmentUseCase, 'execute'>;
   listLabels: Pick<ListIssueLabelsUseCase, 'execute'>;
   createLabel: Pick<CreateIssueLabelUseCase, 'execute'>;
-  createBoard: Pick<CreateIssueBoardUseCase, 'execute'>;
-  updateBoard: Pick<UpdateIssueBoardUseCase, 'execute'>;
-  deleteBoard: Pick<DeleteIssueBoardUseCase, 'execute'>;
   deleteLabel: Pick<DeleteIssueLabelUseCase, 'execute'>;
-  saveBoardRule: Pick<SaveBoardRuleUseCase, 'execute'>;
-  removeBoardRule: Pick<RemoveBoardRuleUseCase, 'execute'>;
 }
 
 export class OrgIssuePort implements IssueTrackerPort {
   private readonly escalation: OrgIssueEscalation;
+  private readonly board: OrgBoardPort;
 
   constructor(private readonly deps: OrgIssueDeps) {
     this.escalation = new OrgIssueEscalation(deps.escalateIssue);
+    this.board = new OrgBoardPort(deps);
   }
 
   async listBoards(scope: CapabilityScope): Promise<IssueBoardRecord[]> {
@@ -280,66 +275,73 @@ export class OrgIssuePort implements IssueTrackerPort {
     return res.label;
   }
 
-  async createBoard(
-    scope: CapabilityScope,
-    input: IssueBoardCreateInput,
-  ): Promise<IssueBoardRecord> {
-    const res = await this.deps.createBoard.execute({
-      orgId: scope.orgId,
-      body: {
-        name: input.name,
-        template: input.template,
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.color !== undefined ? { color: input.color } : {}),
-        ...(input.icon !== undefined ? { icon: input.icon } : {}),
-      },
-    });
-    return res.board;
+  createBoard(scope: CapabilityScope, input: IssueBoardCreateInput): Promise<IssueBoardRecord> {
+    return this.board.createBoard(scope, input);
   }
 
-  async updateBoard(
+  updateBoard(
     scope: CapabilityScope,
     boardId: string,
     patch: IssueBoardUpdateInput,
   ): Promise<IssueBoardRecord> {
-    const res = await this.deps.updateBoard.execute({
-      orgId: scope.orgId,
-      boardId,
-      body: {
-        ...(patch.name !== undefined ? { name: patch.name } : {}),
-        ...(patch.description !== undefined ? { description: patch.description } : {}),
-        ...(patch.color !== undefined ? { color: patch.color } : {}),
-        ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-      },
-    });
-    return res.board;
+    return this.board.updateBoard(scope, boardId, patch);
   }
 
-  async deleteBoard(scope: CapabilityScope, boardId: string): Promise<void> {
-    await this.deps.deleteBoard.execute({ orgId: scope.orgId, boardId });
+  addBoardStatus(
+    scope: CapabilityScope,
+    boardId: string,
+    input: BoardStatusInput,
+  ): Promise<IssueBoardRecord> {
+    return this.board.addBoardStatus(scope, boardId, input);
   }
 
-  async deleteLabel(scope: CapabilityScope, labelId: string): Promise<void> {
-    await this.deps.deleteLabel.execute({ orgId: scope.orgId, labelId });
+  updateBoardStatus(
+    scope: CapabilityScope,
+    boardId: string,
+    statusKey: string,
+    input: BoardStatusInput,
+  ): Promise<IssueBoardRecord> {
+    return this.board.updateBoardStatus(scope, boardId, statusKey, input);
   }
 
-  async saveBoardRule(
+  removeBoardStatus(
+    scope: CapabilityScope,
+    boardId: string,
+    statusKey: string,
+  ): Promise<IssueBoardRecord> {
+    return this.board.removeBoardStatus(scope, boardId, statusKey);
+  }
+
+  reorderBoardStatuses(
+    scope: CapabilityScope,
+    boardId: string,
+    order: string[],
+  ): Promise<IssueBoardRecord> {
+    return this.board.reorderBoardStatuses(scope, boardId, order);
+  }
+
+  deleteBoard(scope: CapabilityScope, boardId: string): Promise<void> {
+    return this.board.deleteBoard(scope, boardId);
+  }
+
+  setBoardArchive(scope: CapabilityScope, boardId: string, archived: boolean) {
+    return this.board.setBoardArchive(scope, boardId, archived);
+  }
+
+  deleteLabel(scope: CapabilityScope, labelId: string): Promise<void> {
+    return this.deps.deleteLabel.execute({ orgId: scope.orgId, labelId });
+  }
+
+  saveBoardRule(
     scope: CapabilityScope,
     boardId: string,
     input: BoardRuleInput,
     ruleId?: string,
   ): Promise<IssueBoardRecord> {
-    const res = await this.deps.saveBoardRule.execute({
-      orgId: scope.orgId,
-      boardId,
-      ...(ruleId !== undefined ? { ruleId } : {}),
-      actorAgentId: scope.agentId,
-      input,
-    });
-    return res.board;
+    return this.board.saveBoardRule(scope, boardId, input, ruleId);
   }
 
-  async deleteBoardRule(scope: CapabilityScope, boardId: string, ruleId: string): Promise<void> {
-    await this.deps.removeBoardRule.execute({ orgId: scope.orgId, boardId, ruleId });
+  deleteBoardRule(scope: CapabilityScope, boardId: string, ruleId: string): Promise<void> {
+    return this.board.deleteBoardRule(scope, boardId, ruleId);
   }
 }

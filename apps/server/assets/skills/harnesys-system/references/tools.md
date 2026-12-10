@@ -216,6 +216,12 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 | `source_list` | List sources an issue can bind to (git or folder). |
 | `board_create` | Create a board from a template (`dev`, `simple`, `crm`, `blank`). |
 | `board_update` | Edit name/description/color/icon. |
+| `board_unit_set` | Set or clear the board owning unit (`departmentId`, `null` clears) used as the escalation start; resolve the unit id via `org_directory`. |
+| `board_status_add` | Add a column: permanent `key`, `label`, `category` (`backlog`/`started`/`finished`/`cancelled`), optional `order`/`color`/`isEntry`. |
+| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`; the key is immutable. |
+| `board_status_remove` | Delete an empty column; requires `confirm=true`. |
+| `board_status_reorder` | Set the column order from the full list of status keys. |
+| `board_archive` | Archive the board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules are unchanged. |
 | `board_rule_save` | Create or update a rule (trigger → conditions → actions). |
 | `board_rule_delete` | Delete a rule; requires `confirm=true`. |
 | `board_delete` | Delete a board and all its issues; requires `confirm=true`. |

@@ -7,6 +7,7 @@ import type {
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runBatch } from './batch.ts';
+import { createBoardStatusTools } from './create-board-status-tools.ts';
 import { createIssueRuleTools } from './create-issue-rule-tools.ts';
 import { runGuard } from './run-guard.ts';
 export interface CreateIssueMetaToolsParams {
@@ -163,6 +164,30 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
           });
         }),
     }),
+    tool('board_unit_set', {
+      group: 'issues',
+      description:
+        'Set or clear the owning unit of a board (departmentId). Issue escalation starts at that unit and walks its ancestors; without one it falls back to the assignee primary unit. Resolve departmentId via org_directory (unit id, not name); issue_board_list shows the current departmentId. Existing columns, rules and issues are not rewritten. Returns the updated board.',
+      input: {
+        type: 'object',
+        properties: {
+          boardId: { type: 'string', description: 'Board id from issue_board_list.' },
+          departmentId: {
+            oneOf: [{ type: 'string' }, { type: 'null' }],
+            description: 'Existing unit id; null clears the owning unit.',
+          },
+        },
+        required: ['boardId', 'departmentId'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = raw as { boardId: string; departmentId: string | null };
+          return await deps.issues.updateBoard(scope, input.boardId, {
+            departmentId: input.departmentId,
+          });
+        }),
+    }),
     tool('label_delete', {
       group: 'issues',
       description: `Delete dispatch labels. Each is removed from all issues and column rules. This is irreversible: pass confirm=true. One labelId or a labelIds batch; a batch reports { deleted, failed }.`,
@@ -205,6 +230,29 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
         }),
     }),
     ...createIssueRuleTools(deps),
+    ...createBoardStatusTools(deps),
+    tool('board_archive', {
+      group: 'issues',
+      description:
+        'Hide a board from the active board list without deleting it: archived=true (default) archives, archived=false restores. Its issues, columns and rules are unchanged and stay readable through issue_board_list (which lists archived boards too) and the issue tools. Use board_delete only when the board and its issues are truly unwanted.',
+      input: {
+        type: 'object',
+        properties: {
+          boardId: { type: 'string' },
+          archived: {
+            type: 'boolean',
+            description: 'true (default) archives, false restores the board',
+          },
+        },
+        required: ['boardId'],
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = raw as { boardId: string; archived?: boolean };
+          return await deps.issues.setBoardArchive(scope, input.boardId, input.archived ?? true);
+        }),
+    }),
     tool('board_delete', {
       group: 'issues',
       description:

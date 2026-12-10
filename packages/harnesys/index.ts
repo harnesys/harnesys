@@ -845,6 +845,7 @@ export type {
   BoardRuleInput,
   BoardRuleRecord,
   BoardStatus,
+  BoardStatusInput,
   IssueAssigneeRef,
   IssueAssignInput,
   IssueAttachmentRecord,

@@ -12,7 +12,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
+    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status_add / board_status_update / board_status_remove / board_status_reorder / board_archive / board_rule_save / board_rule_delete / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
   icon: 'issues',
   meta: {
     tools: [
@@ -34,7 +34,35 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_update',
         description:
-          'Edit board fields (name/description/color/icon). Manage column rules with board_rule_save / board_rule_delete.',
+          'Edit board fields (name/description/color/icon). Manage columns with board_status_*, the owning unit with board_unit_set and column rules with board_rule_save / board_rule_delete.',
+      },
+      {
+        name: 'board_unit_set',
+        description:
+          'Set or clear the board owning unit used as the escalation start (departmentId, null clears).',
+      },
+      {
+        name: 'board_status_add',
+        description:
+          'Add a board column (permanent key, label, category, order, color, entry flag). Only started columns fire agents on entry.',
+      },
+      {
+        name: 'board_status_update',
+        description:
+          'Edit a board column label/category/order/color/entry flag; the key is immutable.',
+      },
+      {
+        name: 'board_status_remove',
+        description: 'Delete an empty board column. Requires confirm=true.',
+      },
+      {
+        name: 'board_status_reorder',
+        description: 'Set the column order from a full list of status keys.',
+      },
+      {
+        name: 'board_archive',
+        description:
+          'Archive a board (hide it without deleting) or restore it with archived=false; its issues, columns and rules are unchanged.',
       },
       {
         name: 'board_rule_save',
