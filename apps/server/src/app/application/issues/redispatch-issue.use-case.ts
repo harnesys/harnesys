@@ -30,6 +30,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
 import { IssuePublicService } from './issue-public.service.ts';
@@ -77,6 +78,7 @@ export class RedispatchIssueUseCase {
     private readonly actingActors: CollaborationActorResolver,
     private readonly publics: IssuePublicService,
     private readonly ruleDirectory: RuleDirectoryService,
+    private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
   ) {
     this.log = logger.child('redispatch-issue');
@@ -149,6 +151,8 @@ export class RedispatchIssueUseCase {
       machineConfig: this.machineConfig,
       layout: this.layout,
       driver: this.driver,
+      createIssueWorktree: this.createIssueWorktree,
+      logger: this.log,
       contentProxy: this.contentProxy,
     });
     await this.reconciler.reconcileIssue(orgId, issue.id);

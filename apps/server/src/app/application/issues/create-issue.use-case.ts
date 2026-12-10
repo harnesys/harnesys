@@ -39,6 +39,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
+import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { insertIssueDependencies } from './insert-issue-dependencies.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { fireIssueRules, type IssueFireResult } from './issue-rule-fire.ts';
@@ -88,11 +89,11 @@ export class CreateIssueUseCase {
     private readonly publics: IssuePublicService,
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
+    private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
   ) {
     this.log = logger.child('create-issue');
   }
-
   async execute(request: CreateIssueRequest): Promise<CreateIssueResponse> {
     if (
       request.principal !== undefined &&
@@ -136,7 +137,6 @@ export class CreateIssueUseCase {
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
     return await this.publicIssue(orgId, fired.issue, fired.fireSuppressed);
   }
-
   private async duplicateIssue(orgId: string, issue: IssueRecord): Promise<CreateIssueResponse> {
     this.log.info(
       { orgId, issueId: issue.id },
@@ -144,7 +144,6 @@ export class CreateIssueUseCase {
     );
     return { issue: await this.publics.one(orgId, issue), created: false };
   }
-
   private async insertIssue(
     request: CreateIssueRequest,
     board: IssueBoardRecord,
@@ -342,6 +341,7 @@ export class CreateIssueUseCase {
         assignments: this.assignments,
         ruleDirectory: this.ruleDirectory,
         ruleNotifier: this.ruleNotifier,
+        createIssueWorktree: this.createIssueWorktree,
         log: this.log,
       },
       { orgId, issue, board, explicitAssignment, byActorId },

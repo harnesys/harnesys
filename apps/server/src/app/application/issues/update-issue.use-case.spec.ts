@@ -26,10 +26,12 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubEvents,
   StubIssueFire,
   StubMachineConfig,
 } from './create-issue.use-case.work-fakes.ts';
+import { SilentLogger } from './dispatch-issue-execution.fakes.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 import { UpdateIssueUseCase } from './update-issue.use-case.ts';
 
@@ -202,6 +204,8 @@ async function buildHarness(
     stubPublics(),
     new StubRunControl(),
     journal,
+    new StubCreateIssueWorktree(),
+    new SilentLogger(),
   );
   return { useCase, issues, fire };
 }
@@ -283,6 +287,8 @@ describe('UpdateIssueUseCase manual reassign dispatch', () => {
       stubPublics(),
       new StubRunControl(),
       journal,
+      new StubCreateIssueWorktree(),
+      new SilentLogger(),
     );
 
     const result = await useCase.execute({

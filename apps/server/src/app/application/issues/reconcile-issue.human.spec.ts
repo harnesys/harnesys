@@ -22,6 +22,7 @@ import {
   RecordingEvents,
   StubIssueFire,
   StubMachineConfig,
+  stubCreateIssueWorktree,
 } from './dispatch-issue-execution.fakes.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 import { ReconcileIssueUseCase } from './reconcile-issue.use-case.ts';
@@ -128,6 +129,7 @@ describe('ReconcileIssueUseCase human assignment', () => {
       createMaterializations(),
       stubAssignments(issues),
       stubRuleDirectory(),
+      stubCreateIssueWorktree(),
       new SilentLogger(),
       new MemoryIssueExecutionJournal([]),
     );

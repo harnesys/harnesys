@@ -23,6 +23,7 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubIssueFire,
   StubMachineConfig,
 } from './create-issue.use-case.work-fakes.ts';
@@ -143,6 +144,7 @@ function harness(journal: MemoryIssueExecutionJournal, rules: BoardRuleRecord[] 
     stubActingActors(),
     stubPublics(),
     stubRuleDirectory(),
+    new StubCreateIssueWorktree(),
     new SilentLogger(),
   );
   return { useCase, issues, fire };

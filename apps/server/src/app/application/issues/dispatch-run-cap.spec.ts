@@ -12,9 +12,11 @@ import {
   MemoryIssueExecutions,
   NOW,
   RecordingEvents,
+  SilentLogger,
   StubIssueFire,
   StubMachineConfig,
   sourceRecord,
+  stubCreateIssueWorktree,
 } from './dispatch-issue-execution.fakes.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
@@ -145,6 +147,8 @@ function capDispatchInput(parts: {
     machineConfig: new StubMachineConfig(),
     layout: createLayout(),
     driver: createDriver('main'),
+    createIssueWorktree: stubCreateIssueWorktree(),
+    logger: new SilentLogger(),
   };
 }
 

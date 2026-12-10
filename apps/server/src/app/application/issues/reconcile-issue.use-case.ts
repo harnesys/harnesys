@@ -24,6 +24,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
 import {
@@ -76,6 +77,7 @@ export class ReconcileIssueUseCase {
     private readonly materializations: SourceMaterializationPort,
     private readonly assignments: AssignmentService,
     private readonly ruleDirectory: RuleDirectoryService,
+    private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
     private readonly journal?: IssueExecutionJournalPort,
   ) {
@@ -218,6 +220,8 @@ export class ReconcileIssueUseCase {
         machineConfig: this.machineConfig,
         layout: this.layout,
         driver: this.driver,
+        createIssueWorktree: this.createIssueWorktree,
+        logger: this.log,
         contentProxy: this.contentProxy,
       });
       if (result.kind === 'blocked') {

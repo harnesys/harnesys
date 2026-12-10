@@ -22,6 +22,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
 import { runResolvedRedispatches } from './issue-rule-redispatch.ts';
 import {
@@ -65,6 +66,7 @@ export class RunSettledRulesUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
+    private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
   ) {
     this.log = logger.child('run-settled-rules');
@@ -187,6 +189,7 @@ export class RunSettledRulesUseCase {
       machineConfig: this.machineConfig,
       layout: this.layout,
       driver: this.driver,
+      createIssueWorktree: this.createIssueWorktree,
       log: this.log,
     };
   }

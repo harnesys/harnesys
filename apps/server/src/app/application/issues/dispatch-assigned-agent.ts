@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Injectable, Logger } from '@harnesys/brix';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
@@ -16,10 +16,13 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 
 @Injectable()
 export class IssueAssignmentDispatchService {
+  private readonly log: Logger;
+
   constructor(
     private readonly issues: IssueRepositoryPort,
     private readonly boards: IssueBoardRepositoryPort,
@@ -34,8 +37,12 @@ export class IssueAssignmentDispatchService {
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
+    private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
+    logger: Logger,
     private readonly journal?: IssueExecutionJournalPort,
-  ) {}
+  ) {
+    this.log = logger.child('issue-assignment-dispatch');
+  }
 
   async dispatchIfStarted(input: {
     orgId: string;
@@ -93,6 +100,8 @@ export class IssueAssignmentDispatchService {
       machineConfig: this.machineConfig,
       layout: this.layout,
       driver: this.driver,
+      createIssueWorktree: this.createIssueWorktree,
+      logger: this.log,
     });
     return (await this.issues.findById(orgId, issue.id)) ?? issue;
   }

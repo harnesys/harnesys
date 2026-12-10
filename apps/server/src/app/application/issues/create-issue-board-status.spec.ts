@@ -31,6 +31,7 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubEvents,
   StubIssueFire,
   StubMachineConfig,
@@ -167,6 +168,7 @@ function buildUseCase(issues: MemoryIssues, dependencies: IssueDependencyReposit
     stubPublics(),
     stubRuleDirectory(),
     stubRuleNotifier(),
+    new StubCreateIssueWorktree(),
     new SilentLogger(),
   );
   return { useCase, fire };

@@ -289,21 +289,19 @@ describe('notification texts', () => {
 });
 
 describe('shouldAutoCreateWorktree', () => {
-  test('fires on entering the hook status with branch and source and no worktree', () => {
+  test('fires on entering the hook status with branch and source', () => {
     expect(
       shouldAutoCreateWorktree({
         issue: issueRecord({ worktreeOnStatus: 'in_progress' }),
         enteredStatusKey: 'in_progress',
-        hasActiveWorktree: false,
       }),
     ).toBe(true);
   });
 
-  test('skips on other status, missing branch or source, or existing worktree', () => {
+  test('skips on other status, missing branch or source', () => {
     const hook = {
       issue: issueRecord({ worktreeOnStatus: 'in_progress' }),
       enteredStatusKey: 'done',
-      hasActiveWorktree: false,
     };
     expect(shouldAutoCreateWorktree(hook)).toBe(false);
     expect(
@@ -318,6 +316,5 @@ describe('shouldAutoCreateWorktree', () => {
         issue: issueRecord({ sourceId: null, worktreeOnStatus: 'in_progress' }),
       }),
     ).toBe(false);
-    expect(shouldAutoCreateWorktree({ ...hook, hasActiveWorktree: true })).toBe(false);
   });
 });

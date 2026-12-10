@@ -1,4 +1,4 @@
-import type { EvaluateIssueDispatchInput } from './dispatch-issue-execution.ts';
+import type { EvaluateIssueDispatchInput } from './dispatch-issue-evaluation.ts';
 import type { IssueWorkspaceResolution } from './issue-dispatch-support.ts';
 import { type IssueWorktreeBinding, observeWorktreeBinding } from './issue-worktree-binding.ts';
 

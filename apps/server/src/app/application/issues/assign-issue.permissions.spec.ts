@@ -17,11 +17,17 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubIssueFire,
   StubMachineConfig,
 } from './create-issue.use-case.work-fakes.ts';
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
-import { issueRecord, NOW, RecordingEvents } from './dispatch-issue-execution.fakes.ts';
+import {
+  issueRecord,
+  NOW,
+  RecordingEvents,
+  SilentLogger,
+} from './dispatch-issue-execution.fakes.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 
 const ORG = 'org-1';
@@ -144,6 +150,8 @@ describe('AssignIssueUseCase permissions', () => {
       new StubMachineConfig(),
       createLayout(),
       createDriver(),
+      new StubCreateIssueWorktree(),
+      new SilentLogger(),
       journal,
     );
     const useCase = new AssignIssueUseCase(

@@ -1,3 +1,4 @@
+import { Logger } from '@harnesys/brix';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { type IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import type { ReserveIssueExecutionInput } from '../../domain/issue/issue-execution.port.ts';
@@ -17,8 +18,28 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { StubCreateIssueWorktree } from './create-issue.use-case.work-fakes.ts';
+import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 
 export const NOW = new Date(0).toISOString();
+
+export class SilentLogger extends Logger {
+  child(): Logger {
+    return this;
+  }
+
+  info(): void {}
+
+  debug(): void {}
+
+  warn(): void {}
+
+  error(): void {}
+}
+
+export function stubCreateIssueWorktree(): CreateIssueWorktreeUseCase {
+  return new StubCreateIssueWorktree();
+}
 
 export class MemoryIssueExecutions extends IssueExecutionPort {
   readonly rows = new Map<string, IssueExecution>();

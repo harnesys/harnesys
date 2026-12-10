@@ -1,3 +1,4 @@
+import type { Logger } from '@harnesys/brix';
 import type { AssignmentTarget } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
@@ -21,6 +22,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import {
   persistSuppressedGuardTransition,
@@ -45,6 +47,8 @@ export interface ApplyResolvedFireDeps {
   machineConfig: MachineConfigPort;
   layout: HostFsLayoutPort;
   driver: SourceDriverPort;
+  createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
+  log: Logger;
   contentProxy?: FleetContentProxyPort;
 }
 
@@ -171,6 +175,8 @@ export async function applyResolvedFire(
     machineConfig: deps.machineConfig,
     layout: deps.layout,
     driver: deps.driver,
+    createIssueWorktree: deps.createIssueWorktree,
+    logger: deps.log,
     contentProxy: deps.contentProxy,
   });
   if (dispatch.kind !== 'dispatched') {

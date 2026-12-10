@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Injectable, Logger } from '@harnesys/brix';
 import type { IssuePublic, UpdateIssueBody } from '@harnesys/contracts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -35,6 +35,7 @@ import { CollaborationActorResolver } from '../actors/collaboration-actor.resolv
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
+import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
@@ -52,6 +53,8 @@ export interface UpdateIssueRequest {
 
 @Injectable()
 export class UpdateIssueUseCase {
+  private readonly log: Logger;
+
   constructor(
     private readonly issues: IssueRepositoryPort,
     private readonly boards: IssueBoardRepositoryPort,
@@ -73,8 +76,12 @@ export class UpdateIssueUseCase {
     private readonly publics: IssuePublicService,
     private readonly runControl: IssueRunControlPort,
     private readonly journal: IssueExecutionJournalPort,
+    private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
+    logger: Logger,
     private readonly contentProxy?: FleetContentProxyPort,
-  ) {}
+  ) {
+    this.log = logger.child('update-issue');
+  }
 
   async execute(request: UpdateIssueRequest): Promise<IssuePublic> {
     const { orgId } = request;
@@ -244,6 +251,8 @@ export class UpdateIssueUseCase {
       machineConfig: this.machineConfig,
       layout: this.layout,
       driver: this.driver,
+      createIssueWorktree: this.createIssueWorktree,
+      logger: this.log,
       ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
     });
     return (await this.issues.findById(orgId, updated.id)) ?? updated;

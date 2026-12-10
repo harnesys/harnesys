@@ -162,7 +162,7 @@ recorded entry time never ages.
 
 - Issues bind a `sourceId` (repo) plus a `branch`.
 - `worktreeOnStatus` on a column auto-creates a worktree on entering that status if the branch has none active.
-- A run on a branch without a worktree is held until one exists.
+- A run on a branch without a worktree creates it automatically and is held until the worktree is ready.
 
 ## Tools
 

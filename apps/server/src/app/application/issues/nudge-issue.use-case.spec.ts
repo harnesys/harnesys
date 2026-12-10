@@ -23,10 +23,16 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubIssueFire,
   StubMachineConfig,
 } from './create-issue.use-case.work-fakes.ts';
-import { issueRecord, NOW, RecordingEvents } from './dispatch-issue-execution.fakes.ts';
+import {
+  issueRecord,
+  NOW,
+  RecordingEvents,
+  SilentLogger,
+} from './dispatch-issue-execution.fakes.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 import { NudgeIssueUseCase } from './nudge-issue.use-case.ts';
 
@@ -151,6 +157,8 @@ function harness(parts: {
     stubActingActors(),
     stubPublics(),
     stubRuleDirectory(),
+    new StubCreateIssueWorktree(),
+    new SilentLogger(),
   );
   return { useCase, issues, fire };
 }

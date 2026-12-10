@@ -19,8 +19,10 @@ import {
   issueRecord,
   MemoryIssueExecutions,
   RecordingEvents,
+  SilentLogger,
   StubIssueFire,
   StubMachineConfig,
+  stubCreateIssueWorktree,
 } from './dispatch-issue-execution.fakes.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 
@@ -95,6 +97,8 @@ function service(parts: {
     new StubMachineConfig(),
     createLayout(),
     createDriver(null),
+    stubCreateIssueWorktree(),
+    new SilentLogger(),
     parts.journal,
   );
 }

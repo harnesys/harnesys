@@ -39,7 +39,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
-import { evaluateIssueDispatch, previewIssueDispatch } from './dispatch-issue-execution.ts';
+import { evaluateIssueDispatch, previewIssueDispatch } from './dispatch-issue-evaluation.ts';
 import { effectiveMaxRunsPerStatus } from './dispatch-run-cap.ts';
 import { resolveGuardSuppression } from './issue-guard-suppression.ts';
 import {

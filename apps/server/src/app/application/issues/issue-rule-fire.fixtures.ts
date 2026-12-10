@@ -20,6 +20,7 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubIssueFire,
   StubMachineConfig,
   StubWake,
@@ -247,6 +248,7 @@ export function deps(
     assignments: stubAssignments(issues),
     ruleDirectory: stubRuleDirectory(),
     ruleNotifier: notifier,
+    createIssueWorktree: new StubCreateIssueWorktree(),
     log: new SilentLogger(),
   };
 }

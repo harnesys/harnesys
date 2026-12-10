@@ -12,9 +12,11 @@ import {
   issueRecord as makeIssue,
   NOW,
   RecordingEvents,
+  SilentLogger,
   StubIssueFire,
   StubMachineConfig,
   sourceRecord,
+  stubCreateIssueWorktree,
   worktreeRecord,
 } from './dispatch-issue-execution.fakes.ts';
 import {
@@ -52,6 +54,8 @@ function buildInput(parts: {
     machineConfig: new StubMachineConfig(),
     layout: createLayout(),
     driver: parts.driver ?? createDriver('main'),
+    createIssueWorktree: stubCreateIssueWorktree(),
+    logger: new SilentLogger(),
     ...(parts.onReserved ? { onReserved: parts.onReserved } : {}),
   };
 }

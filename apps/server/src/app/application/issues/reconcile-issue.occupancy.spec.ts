@@ -24,6 +24,7 @@ import {
   RecordingEvents,
   StubIssueFire,
   StubMachineConfig,
+  stubCreateIssueWorktree,
 } from './dispatch-issue-execution.fakes.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
 import { ReconcileIssueUseCase } from './reconcile-issue.use-case.ts';
@@ -55,7 +56,6 @@ class MemoryMultiAgents extends AgentRegistryPort {
   async findById(_orgId: string, id: string): Promise<AgentRecord | undefined> {
     return this.rows.find((row) => row.id === id);
   }
-
   findByName(): Promise<undefined> {
     return Promise.resolve(undefined);
   }
@@ -247,6 +247,7 @@ function fixture(parts: {
     createMaterializations(),
     stubAssignments(issues),
     ruleDirectoryFor(parts.agentIds ?? ['agent-1', 'agent-2']),
+    stubCreateIssueWorktree(),
     new SilentLogger(),
     new MemoryIssueExecutionJournal(parts.journalRows ?? []),
   );

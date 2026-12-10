@@ -28,6 +28,7 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubEvents,
   StubIssueFire,
   StubMachineConfig,
@@ -169,6 +170,7 @@ export function buildUseCase(parts: {
     stubPublics(),
     stubRuleDirectory(),
     stubRuleNotifier(),
+    new StubCreateIssueWorktree(),
     new SilentLogger(),
   );
 }

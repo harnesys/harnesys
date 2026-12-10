@@ -12,9 +12,13 @@ import {
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { type HostConfig, MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import type { RepositoryWorktree as WorktreeRecord } from '../../domain/source/repository-worktree.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import type { CreateIssueWorktreeRequest } from './create-issue-worktree.use-case.ts';
+import type {
+  CreateIssueWorktreeRequest,
+  StartIssueWorktreeResult,
+} from './create-issue-worktree.use-case.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 
 export class MemoryIssueExecutions extends IssueExecutionPort {
@@ -191,6 +195,29 @@ export class StubCreateIssueWorktree extends CreateIssueWorktreeUseCase {
       throw new Error('no ready host');
     }
     return { id: this.result.id } as RepositoryWorktree;
+  }
+
+  override async start(request: CreateIssueWorktreeRequest): Promise<StartIssueWorktreeResult> {
+    this.calls.push({ orgId: request.orgId, issueId: request.issueId });
+    if (!this.result) {
+      throw new Error('no ready host');
+    }
+    const row: WorktreeRecord = {
+      id: this.result.id,
+      orgId: request.orgId,
+      sourceId: 'src-1',
+      hostId: 'host-1',
+      branch: 'main',
+      baseCommit: null,
+      state: 'creating',
+      activeRunId: null,
+      operationId: 'op-new',
+      issueId: request.issueId,
+      lastErrorCode: null,
+      createdAt: '1970-01-01T00:00:00.000Z',
+      updatedAt: '1970-01-01T00:00:00.000Z',
+    };
+    return { reserved: row, settled: Promise.resolve(row) };
   }
 }
 

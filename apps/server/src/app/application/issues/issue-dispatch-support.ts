@@ -1,15 +1,19 @@
 import { basename, dirname } from 'node:path';
+import type { Logger } from '@harnesys/brix';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import {
   type IssueWorkspacePlan,
   resolveIssueWorkspacePlan,
 } from '../../domain/issue/issue-worktree-binding.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
+import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { pickRunnableWorktree } from './issue-worktree-binding.ts';
 
 export type IssueDispatchPlan = IssueWorkspacePlan | 'unbound';
@@ -181,7 +185,6 @@ export function worktreeAutoCreateFailedText(branch: string, lastErrorCode: stri
 export function shouldAutoCreateWorktree(input: {
   issue: IssueRecord;
   enteredStatusKey: string;
-  hasActiveWorktree: boolean;
 }): boolean {
   const hook = input.issue.worktreeOnStatus?.trim();
   return (
@@ -189,7 +192,66 @@ export function shouldAutoCreateWorktree(input: {
     hook !== '' &&
     hook === input.enteredStatusKey &&
     input.issue.sourceId !== null &&
-    issueBranchOf(input.issue) !== null &&
-    !input.hasActiveWorktree
+    issueBranchOf(input.issue) !== null
   );
+}
+
+export interface EnsureIssueWorktreeDeps {
+  sources: SourceRegistryPort;
+  worktrees: RepositoryWorktreePort;
+  machineConfig: MachineConfigPort;
+  createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
+  logger: Logger;
+}
+
+export type EnsureIssueWorktreeOutcome =
+  | { kind: 'started' }
+  | { kind: 'active' }
+  | { kind: 'inapplicable' }
+  | { kind: 'failed'; reason: string };
+
+export async function ensureIssueWorktree(
+  deps: EnsureIssueWorktreeDeps,
+  orgId: string,
+  issue: IssueRecord,
+): Promise<EnsureIssueWorktreeOutcome> {
+  if (issue.sourceId === null) {
+    return { kind: 'inapplicable' };
+  }
+  const source = await resolveDispatchSource(deps.sources, orgId, issue);
+  const branch = issueBranchOf(issue);
+  if (source === null || branch === null || !hasGitVcs(source)) {
+    return { kind: 'inapplicable' };
+  }
+  const hostId = deps.machineConfig.get().id;
+  if ((await deps.worktrees.findActiveByBranch(orgId, source.id, hostId, branch)) !== null) {
+    return { kind: 'active' };
+  }
+  try {
+    const started = await deps.createIssueWorktree.start({ orgId, issueId: issue.id, body: {} });
+    started.settled.catch((error: unknown) => {
+      deps.logger.warn(
+        {
+          orgId,
+          issueId: issue.id,
+          branch,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+        'worktree auto-create failed',
+      );
+    });
+    if (started.reserved.hostId !== hostId) {
+      return { kind: 'inapplicable' };
+    }
+    return { kind: 'started' };
+  } catch (error: unknown) {
+    const concurrent = await deps.worktrees.findActiveByBranch(orgId, source.id, hostId, branch);
+    if (concurrent !== null) {
+      return { kind: 'active' };
+    }
+    return {
+      kind: 'failed',
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
 }

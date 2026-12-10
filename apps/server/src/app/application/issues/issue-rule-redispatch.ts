@@ -19,6 +19,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 
 export interface RuleRedispatchDeps {
@@ -35,6 +36,7 @@ export interface RuleRedispatchDeps {
   machineConfig: MachineConfigPort;
   layout: HostFsLayoutPort;
   driver: SourceDriverPort;
+  createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   log: Logger;
 }
 
@@ -131,8 +133,10 @@ async function runRuleRedispatch(
     machineConfig: deps.machineConfig,
     layout: deps.layout,
     driver: deps.driver,
+    createIssueWorktree: deps.createIssueWorktree,
+    logger: deps.log,
   });
-  if (result.kind === 'dispatched' || result.kind === 'idempotent') {
+  if (result.kind === 'dispatched' || result.kind === 'idempotent' || result.kind === 'pending') {
     return (await deps.issues.findById(orgId, issue.id)) ?? issue;
   }
   return await persistSuppressedRedispatch(deps.issues, {

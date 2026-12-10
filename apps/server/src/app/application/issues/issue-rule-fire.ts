@@ -31,6 +31,7 @@ import type { SourceRegistryPort } from '../../domain/source/source-registry.por
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import type { AssignmentService } from './assignment.service.ts';
+import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
 import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
@@ -59,6 +60,7 @@ export interface IssueRuleFireDeps {
   assignments: AssignmentService;
   ruleDirectory: RuleDirectoryService;
   ruleNotifier: RuleNotifier;
+  createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   log: Logger;
 }
 
@@ -235,6 +237,8 @@ async function dispatchAssignedAgent(
     machineConfig: deps.machineConfig,
     layout: deps.layout,
     driver: deps.driver,
+    createIssueWorktree: deps.createIssueWorktree,
+    logger: deps.log,
   });
   if (
     dispatchResult.kind === 'blocked' ||

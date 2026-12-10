@@ -25,6 +25,7 @@ import {
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
+  StubCreateIssueWorktree,
   StubIssueFire,
   StubMachineConfig,
   StubWake,
@@ -146,6 +147,7 @@ export function harness(
   const machineConfig = new StubMachineConfig();
   const layout = createLayout();
   const driver = createDriver();
+  const createIssueWorktree = new StubCreateIssueWorktree();
   const dispatch = new IssueAssignmentDispatchService(
     issues,
     boards,
@@ -160,6 +162,8 @@ export function harness(
     machineConfig,
     layout,
     driver,
+    createIssueWorktree,
+    new SilentLogger(),
     journal,
   );
   const useCase = new RunSettledRulesUseCase(
@@ -186,6 +190,7 @@ export function harness(
     machineConfig,
     layout,
     driver,
+    createIssueWorktree,
     new SilentLogger(),
   );
   return { useCase, issues, fire, executions, events };

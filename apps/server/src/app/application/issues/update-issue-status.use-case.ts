@@ -182,6 +182,8 @@ export class UpdateIssueStatusUseCase {
         machineConfig: this.machineConfig,
         layout: this.layout,
         driver: this.driver,
+        createIssueWorktree: this.createIssueWorktree,
+        log: this.log,
         ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
       },
       {

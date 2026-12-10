@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Injectable, Logger } from '@harnesys/brix';
 import type { IssueNudgeResponse } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
@@ -35,6 +35,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
@@ -60,6 +61,8 @@ export interface NudgeIssueRequest {
 
 @Injectable()
 export class NudgeIssueUseCase {
+  private readonly log: Logger;
+
   constructor(
     private readonly issues: IssueRepositoryPort,
     private readonly boards: IssueBoardRepositoryPort,
@@ -81,7 +84,11 @@ export class NudgeIssueUseCase {
     private readonly actingActors: CollaborationActorResolver,
     private readonly publics: IssuePublicService,
     private readonly ruleDirectory: RuleDirectoryService,
-  ) {}
+    private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
+    logger: Logger,
+  ) {
+    this.log = logger.child('nudge-issue');
+  }
 
   async execute(request: NudgeIssueRequest): Promise<IssueNudgeResponse> {
     const { orgId } = request;
@@ -182,6 +189,8 @@ export class NudgeIssueUseCase {
         machineConfig: this.machineConfig,
         layout: this.layout,
         driver: this.driver,
+        createIssueWorktree: this.createIssueWorktree,
+        logger: this.log,
         contentProxy: this.contentProxy,
       });
       const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
