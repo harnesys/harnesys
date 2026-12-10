@@ -19,7 +19,7 @@ import type {
   IssueRecord,
   IssueType,
 } from '../../ports/issue-tracker.ts';
-import { type IssueToolRow, toIssueToolRow } from './issue-tool-rows.ts';
+import { type IssueToolActorRef, type IssueToolRow, toIssueToolRow } from './issue-tool-rows.ts';
 
 const DEFAULT_ISSUE_LIST_LIMIT = 50;
 const MAX_ISSUE_LIST_LIMIT = 200;
@@ -38,6 +38,7 @@ interface IssueListToolInput {
   priority?: number;
   type?: IssueType;
   includeArchived?: boolean;
+  compact?: boolean;
   sort?: IssueListSort;
   dir?: IssueListDir;
   offset?: number;
@@ -50,14 +51,25 @@ interface IssueListQuery {
   dir: IssueListDir;
   offset: number;
   limit: number;
+  compact: boolean;
 }
+
+export interface IssueListCompactRow {
+  id: string;
+  title: string;
+  statusKey: string;
+  assignee: IssueToolActorRef | null;
+  updatedAt: string;
+}
+
+export type IssueListRow = IssueToolRow | IssueListCompactRow;
 
 export interface IssueListEnvelope {
   filters: Record<string, unknown>;
   count: number;
   total: number;
   offset: number;
-  items: IssueToolRow[];
+  items: IssueListRow[];
   nextOffset?: number;
   note?: string;
 }
@@ -157,8 +169,14 @@ export function parseIssueListQuery(raw: unknown): Validated<IssueListQuery> {
       dir: dir.value,
       offset: window.value.offset,
       limit: window.value.limit,
+      compact: input.compact === true,
     },
   };
+}
+
+function compactRow(row: IssueToolRow): IssueListCompactRow {
+  const { id, title, statusKey, assignee, updatedAt } = row;
+  return { id, title, statusKey, assignee, updatedAt };
 }
 
 function echoFilters(query: IssueListQuery): Record<string, unknown> {
@@ -178,7 +196,7 @@ function echoFilters(query: IssueListQuery): Record<string, unknown> {
   };
 }
 
-function listingNote(page: BudgetedPage<IssueToolRow>): string | undefined {
+function listingNote(page: BudgetedPage<IssueListRow>): string | undefined {
   if (page.total === 0) {
     return EMPTY_LISTING_NOTE;
   }
@@ -195,7 +213,8 @@ export function buildIssueListEnvelope(
   rows: readonly IssueRecord[],
   query: IssueListQuery,
 ): IssueListEnvelope | { error: string } {
-  const items = rows.map(toIssueToolRow);
+  const fullRows = rows.map(toIssueToolRow);
+  const items: IssueListRow[] = query.compact ? fullRows.map(compactRow) : fullRows;
   if (items.length > 0 && query.offset >= items.length) {
     return {
       error: offsetBeyondError(items.length, query.offset, 'filters'),

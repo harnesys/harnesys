@@ -133,7 +133,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_list',
         description:
-          'List issues filtered by board/status/assignee actor/assignee kind/label/priority/type; assigneeAgentId is a deprecated agent alias. Unknown boardId, statusKey or assigneeActorId error instead of returning an empty list.',
+          'List issues filtered by board/status/assignee actor/assignee kind/label/priority/type; assigneeAgentId is a deprecated agent alias. Unknown boardId, statusKey or assigneeActorId error instead of returning an empty list. compact:true returns board-friendly rows { id, title, statusKey, assignee, updatedAt } without descriptions.',
       },
       {
         name: 'issue_comment',

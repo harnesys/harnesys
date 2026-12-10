@@ -78,12 +78,20 @@ function listIssues(rows: IssueRecord[]) {
 
 const idsOf = (page: ListEnvelope) => (page.items ?? []).map((row) => row.id);
 
+interface CompactListRow {
+  id: string;
+  title: string;
+  statusKey: string;
+  assignee: { id: string; kind: string; displayName: string; handle?: string | null } | null;
+  updatedAt: string;
+}
+
 interface ListEnvelope {
   filters?: Record<string, unknown>;
   count?: number;
   total?: number;
   offset?: number;
-  items?: IssueRecord[];
+  items?: Array<IssueRecord | CompactListRow>;
   nextOffset?: number;
   note?: string;
   error?: string;
@@ -121,7 +129,7 @@ describe('issue_list listing contract', () => {
     expect(serialized).not.toContain('avatar');
     expect(serialized).not.toContain('base64');
     expect(serialized).not.toContain('chars omitted');
-    const first = result.items?.[0];
+    const first = result.items?.[0] as IssueRecord | undefined;
     expect(first?.assignee).toEqual({
       id: 'actor-1',
       kind: 'agent',
@@ -143,6 +151,50 @@ describe('issue_list listing contract', () => {
       displayName: 'Worker',
       handle: null,
     });
+  });
+
+  test('compact rows keep board fields only: no description, no run detail', async () => {
+    const rows = [
+      listRecord(1, {
+        description: 'd'.repeat(5_000),
+        fireTrail: [{ agentId: 'agent-1', statusKey: 'todo', reason: 'rule', at: '2026-01-01' }],
+        assignee: AVATAR_REF,
+      }),
+    ];
+    const compact = await runList({ compact: true }, rows);
+    expect(compact.items).toEqual([
+      {
+        id: 'issue-1',
+        title: 'Card 1',
+        statusKey: 'todo',
+        assignee: { id: 'actor-1', kind: 'agent', displayName: 'Worker', handle: 'worker' },
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    expect(Object.keys(compact.items?.[0] ?? {}).sort()).toEqual([
+      'assignee',
+      'id',
+      'statusKey',
+      'title',
+      'updatedAt',
+    ]);
+    const full = await runList({}, rows);
+    expect(JSON.stringify(full.items?.[0])).toContain('d'.repeat(5_000));
+    expect('compact' in (full.filters ?? {})).toBe(false);
+  });
+
+  test('compact rows fit a whole board page where full rows would paginate', async () => {
+    const board = Array.from({ length: 40 }, (_unused, index) =>
+      listRecord(index + 1, { description: 'detail '.repeat(500) }),
+    );
+    const full = await runList({}, board);
+    expect(full.count).toBeLessThan(board.length);
+    expect(full.nextOffset).toBeDefined();
+    const compact = await runList({ compact: true }, board);
+    expect('error' in compact).toBe(false);
+    expect(compact.count).toBe(board.length);
+    expect(compact.total).toBe(board.length);
+    expect(compact.nextOffset).toBeUndefined();
   });
 
   test('default order is createdAt asc, not the storage order', async () => {

@@ -13,7 +13,7 @@ export interface CreateIssueListToolParams {
 export function createIssueListTool(deps: CreateIssueListToolParams): ToolDefinition {
   return tool('issue_list', {
     group: 'issues',
-    description: `List issues; filters: board, status, assignee actor or kind, label, priority, type. Unknown boardId, statusKey or assigneeActorId return an error instead of an empty list. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). Rows are sorted by sort (createdAt|updatedAt|priority|title, default createdAt) and dir (asc|desc, default asc) — the default createdAt asc order is deterministic, the newest card is the last row of the last page, never the storage order. The result is a budgeted page { filters, count, total, offset, items, nextOffset?, note? } of whole rows (actor refs carry no avatars); limit (integer 1..200, default 50) caps rows per page, offset picks the first matched row — pass the previous nextOffset until it is absent; an offset at or past total fails with the listing bounds error.`,
+    description: `List issues; filters: board, status, assignee actor or kind, label, priority, type. Unknown boardId, statusKey or assigneeActorId return an error instead of an empty list. Archived issues are hidden unless includeArchived=true (use it for periodic review of finished work). Rows are sorted by sort (createdAt|updatedAt|priority|title, default createdAt) and dir (asc|desc, default asc) — the default createdAt asc order is deterministic, the newest card is the last row of the last page, never the storage order. The result is a budgeted page { filters, count, total, offset, items, nextOffset?, note? } of rows (actor refs carry no avatars); compact:true returns board-friendly summaries { id, title, statusKey, assignee, updatedAt } without descriptions or run detail, so a whole board fits in one page — use it for board overviews and issue_get for the full card. limit (integer 1..200, default 50) caps rows per page, offset picks the first matched row — pass the previous nextOffset until it is absent; an offset at or past total fails with the listing bounds error.`,
     input: {
       type: 'object',
       properties: {
@@ -31,6 +31,11 @@ export function createIssueListTool(deps: CreateIssueListToolParams): ToolDefini
         includeArchived: {
           type: 'boolean',
           description: 'Include archived issues (default false)',
+        },
+        compact: {
+          type: 'boolean',
+          description:
+            'Compact rows { id, title, statusKey, assignee, updatedAt } without description/run detail, for board overviews (default false: full rows)',
         },
         sort: {
           type: 'string',
