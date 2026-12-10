@@ -100,7 +100,7 @@ export const CREATE_INPUT_SCHEMA: JsonSchema = {
     agentId: {
       type: 'string',
       description:
-        'Agent that runs fires; defaults to you. With "new" the host creates its dedicated thread; with "existing" it must already be a member of threadId; rejected by current/notify',
+        'Agent that runs fires; defaults to you. This is the agent id from agents_list, not the actorId that issue/board tools take. With "new" the host creates its dedicated thread; with "existing" it must already be a member of threadId; rejected by current/notify',
     },
     modeId: {
       type: 'string',

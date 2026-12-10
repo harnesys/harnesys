@@ -25,6 +25,7 @@ import type { ListAgentChangesUseCase } from '../../application/agents/list-agen
 import type { ApprovalRequester } from '../../application/approvals/approval-request.service.ts';
 import type { AddThreadAgentUseCase } from '../../application/threads/add-thread-agent.use-case.ts';
 import type { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
+import type { ThreadAuthoringDeps } from '../../application/threads/thread-authoring.executor.ts';
 import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { AgentChangeStorePort } from '../../domain/agent/agent-change-store.port.ts';
@@ -205,6 +206,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
     add: AddThreadAgentUseCase;
     remove: RemoveThreadAgentUseCase;
   };
+  threadAuthoring?: ThreadAuthoringDeps;
   executor?: LocalExecutorPort;
   knowledge?: OrgKnowledgeDeps;
   issues?: OrgIssueDeps;

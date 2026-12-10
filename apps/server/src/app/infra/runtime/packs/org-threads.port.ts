@@ -8,6 +8,7 @@ import {
   type SessionEvent,
   searchThreadHistory,
   snippetText,
+  type ThreadCreateInput,
   type ThreadHistoryPage,
   type ThreadHistoryQuery,
   type ThreadQueueItem,
@@ -17,20 +18,23 @@ import {
   type ThreadSummary,
   type ThreadsPort,
   type ThreadTailQuery,
+  type ThreadUpdateInput,
   type ThreadWakeInput,
   type ThreadWakeResult,
 } from 'harnesys';
 import { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
 import { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
+import type { ThreadAuthoringDeps } from '../../../application/threads/thread-authoring.executor.ts';
 import { loadThreadRosters } from '../../../application/threads/thread-roster.helpers.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
-import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import { agentMembersOf, personMembersOf } from '../../../domain/thread/thread-roster.ts';
+import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
+import { OrgThreadsAuthoring } from './org-threads-authoring.ts';
+import { requireSummary, summariesOf } from './org-threads-summary.ts';
 
 export interface ThreadMembershipDeps {
   add: AddThreadAgentUseCase;
@@ -47,6 +51,7 @@ export interface OrgThreadsPortDeps {
   tail?: ManagerTailPort;
   executor?: LocalExecutorPort;
   membership?: ThreadMembershipDeps;
+  authoring?: ThreadAuthoringDeps;
 }
 
 const TAIL_LIMIT_MAX = 100;
@@ -56,7 +61,11 @@ export class OrgThreadsPort implements ThreadsPort {
   constructor(private readonly deps: OrgThreadsPortDeps) {}
 
   async list(scope: CapabilityScope): Promise<ThreadSummary[]> {
-    return await this.summariesOf(scope.orgId, await this.deps.threads.listByOrg(scope.orgId));
+    return await summariesOf(
+      this.deps,
+      scope.orgId,
+      await this.deps.threads.listByOrg(scope.orgId),
+    );
   }
 
   async addAgent(
@@ -67,7 +76,7 @@ export class OrgThreadsPort implements ThreadsPort {
     const membership = this.membershipOf();
     await this.assertGroupMember(scope, threadId);
     await membership.add.execute({ orgId: scope.orgId, threadId, body: { agentId } });
-    return await this.requireSummary(scope.orgId, threadId);
+    return await requireSummary(this.deps, scope.orgId, threadId);
   }
 
   async removeAgent(
@@ -78,7 +87,36 @@ export class OrgThreadsPort implements ThreadsPort {
     const membership = this.membershipOf();
     await this.assertGroupMember(scope, threadId);
     await membership.remove.execute({ orgId: scope.orgId, threadId, agentId });
-    return await this.requireSummary(scope.orgId, threadId);
+    return await requireSummary(this.deps, scope.orgId, threadId);
+  }
+
+  async create(scope: CapabilityScope, input: ThreadCreateInput): Promise<ThreadSummary> {
+    return await this.authoringOf().create(scope, input);
+  }
+
+  async update(
+    scope: CapabilityScope,
+    threadId: string,
+    input: ThreadUpdateInput,
+  ): Promise<ThreadSummary> {
+    return await this.authoringOf().update(scope, threadId, input);
+  }
+
+  async remove(scope: CapabilityScope, threadId: string): Promise<void> {
+    await this.authoringOf().remove(scope, threadId);
+  }
+
+  private authoringOf(): OrgThreadsAuthoring {
+    if (this.deps.authoring === undefined) {
+      throw new Error('thread authoring is not wired on this host');
+    }
+    return new OrgThreadsAuthoring({
+      threads: this.deps.threads,
+      threadMembers: this.deps.threadMembers,
+      actors: this.deps.actors,
+      authoring: this.deps.authoring,
+      summary: (orgId, threadId) => requireSummary(this.deps, orgId, threadId),
+    });
   }
 
   private membershipOf(): ThreadMembershipDeps {
@@ -109,62 +147,6 @@ export class OrgThreadsPort implements ThreadsPort {
     if (member === undefined) {
       throw new Error(`only a member of group thread ${threadId} can change its agents`);
     }
-  }
-
-  private async requireSummary(orgId: string, threadId: string): Promise<ThreadSummary> {
-    const thread = await this.deps.threads.findById(orgId, threadId);
-    if (thread === undefined) {
-      throw new Error(`thread not found: ${threadId}`);
-    }
-    const [summary] = await this.summariesOf(orgId, [thread]);
-    if (summary === undefined) {
-      throw new Error(`thread not found: ${threadId}`);
-    }
-    return summary;
-  }
-
-  private async summariesOf(
-    orgId: string,
-    rows: readonly ThreadRecord[],
-  ): Promise<ThreadSummary[]> {
-    const rosters = await loadThreadRosters(
-      { members: this.deps.threadMembers, actors: this.deps.actors },
-      orgId,
-      rows.map((row) => row.id),
-    );
-    return rows.map((row) => {
-      const roster = rosters.get(row.id);
-      const agents = roster === undefined ? [] : agentMembersOf(roster);
-      const people = roster === undefined ? [] : personMembersOf(roster);
-      const first = agents.at(0);
-      return {
-        id: row.id,
-        title: row.title,
-        kind: row.kind,
-        agentId: first?.agentId ?? null,
-        agentName: first?.name ?? null,
-        members: [
-          ...agents.map((member) => ({
-            actorId: member.actorId,
-            kind: 'agent' as const,
-            displayName: member.name,
-            handle: null,
-            agentId: member.agentId,
-            role: (roster?.members.find((row) => row.actorId === member.actorId)?.role ??
-              'member') as 'owner' | 'member',
-          })),
-          ...people.map((member) => ({
-            actorId: member.actorId,
-            kind: 'user' as const,
-            displayName: member.name,
-            handle: member.handle,
-            agentId: null,
-            role: (roster?.members.find((row) => row.actorId === member.actorId)?.role ??
-              'member') as 'owner' | 'member',
-          })),
-        ],
-      };
-    });
   }
 
   async history(scope: CapabilityScope, query: ThreadHistoryQuery): Promise<ThreadHistoryPage> {

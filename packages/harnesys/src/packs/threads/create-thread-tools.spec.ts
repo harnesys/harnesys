@@ -2,9 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
+  ThreadCreateInput,
   ThreadQueueItem,
   ThreadSummary,
   ThreadsPort,
+  ThreadUpdateInput,
   ThreadWakeResult,
 } from '../../ports/threads.ts';
 import { createThreadTools } from './create-thread-tools.ts';
@@ -26,6 +28,42 @@ class FakeThreads implements ThreadsPort {
   tailCalls: Array<{ threadId?: string; limit: number }> = [];
   queueCalls: Array<{ threadId?: string; limit: number }> = [];
   queueItems: ThreadQueueItem[] = [];
+  createCalls: ThreadCreateInput[] = [];
+  updateCalls: Array<{ threadId: string; input: ThreadUpdateInput }> = [];
+  removeCalls: string[] = [];
+
+  private summary(): ThreadSummary {
+    return {
+      id: 'thread-9',
+      title: 'new thread',
+      kind: 'group',
+      agentId: 'agent-1',
+      agentName: 'coder',
+      members: [],
+    };
+  }
+
+  create(input: CapabilityScope, body: ThreadCreateInput): Promise<ThreadSummary> {
+    this.calls.push({ method: 'create', scope: input });
+    this.createCalls.push(body);
+    return Promise.resolve(this.summary());
+  }
+
+  update(
+    input: CapabilityScope,
+    threadId: string,
+    body: ThreadUpdateInput,
+  ): Promise<ThreadSummary> {
+    this.calls.push({ method: 'update', scope: input });
+    this.updateCalls.push({ threadId, input: body });
+    return Promise.resolve(this.summary());
+  }
+
+  remove(input: CapabilityScope, threadId: string): Promise<void> {
+    this.calls.push({ method: 'remove', scope: input });
+    this.removeCalls.push(threadId);
+    return Promise.resolve();
+  }
 
   list(input: CapabilityScope): Promise<ThreadSummary[]> {
     this.calls.push({ method: 'list', scope: input });
@@ -103,6 +141,9 @@ describe('threads pack tools', () => {
       'threads_inbox',
       'threads_member_add',
       'threads_member_remove',
+      'threads_create',
+      'threads_update',
+      'threads_delete',
     ]);
   });
 
@@ -203,6 +244,36 @@ describe('threads pack tools', () => {
     expect(listed).toMatchObject([{ itemId: 'item-1' }]);
     await byName.get('threads_inbox')?.execute({ threadId: 'thread-2', limit: 5 }, ctx);
     expect(port.queueCalls[1]).toEqual({ threadId: 'thread-2', limit: 5 });
+  });
+
+  test('threads_create, threads_update and threads_delete forward their input', async () => {
+    const port = new FakeThreads();
+    const byName = toolMap(port);
+    const created = await byName
+      .get('threads_create')
+      ?.execute({ title: 'sync', kind: 'group', agentIds: ['agent-1', 'agent-2'] }, ctx);
+    expect(created).toMatchObject({ id: 'thread-9' });
+    expect(port.createCalls).toEqual([
+      { title: 'sync', kind: 'group', agentIds: ['agent-1', 'agent-2'] },
+    ]);
+    await byName
+      .get('threads_update')
+      ?.execute(
+        { threadId: 'thread-9', title: 'renamed', issueId: null, policy: { mentionGating: false } },
+        ctx,
+      );
+    expect(port.updateCalls).toEqual([
+      {
+        threadId: 'thread-9',
+        input: {
+          issueId: null,
+          policy: { mentionGating: false },
+          meta: { title: 'renamed' },
+        },
+      },
+    ]);
+    await byName.get('threads_delete')?.execute({ threadId: 'thread-9' }, ctx);
+    expect(port.removeCalls).toEqual(['thread-9']);
   });
 
   test('wake and inbox degrade on hosts without the port members', async () => {

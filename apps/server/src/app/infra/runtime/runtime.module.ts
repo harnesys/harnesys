@@ -42,6 +42,7 @@ import { LocalExecutorAdapter } from './local-executor.adapter.ts';
 import { OrgAdminToolsModule } from './packs/org-admin-tools.module.ts';
 import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { SignalModule } from './packs/signal.module.ts';
+import { ThreadAuthoringProvider } from './packs/thread-authoring.provider.ts';
 import { RunLifecycleReaderAdapter } from './run-lifecycle-reader.adapter.ts';
 import { SignalWakeAdapter } from './signal-wake.adapter.ts';
 import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
@@ -86,6 +87,7 @@ import { WaitTickerGateAdapter } from './wait-ticker-gate.adapter.ts';
   ],
   providers: [
     OrgDirectoryPort,
+    ThreadAuthoringProvider,
     { provide: WaitTickerGatePort, useClass: WaitTickerGateAdapter },
     { provide: LocalExecutorPort, useClass: LocalExecutorAdapter },
     { provide: SignalWakePort, useClass: SignalWakeAdapter },

@@ -190,6 +190,7 @@ export function threadsRegistration(ctx: WireOrgPackContext) {
         ...(ctx.deps.manager ? { tail: ctx.deps.manager.tail } : {}),
         ...(ctx.deps.executor ? { executor: ctx.deps.executor } : {}),
         ...(ctx.deps.threadMembership ? { membership: ctx.deps.threadMembership } : {}),
+        ...(ctx.deps.threadAuthoring ? { authoring: ctx.deps.threadAuthoring } : {}),
       }),
     },
     resolveScope: ctx.liveScope,

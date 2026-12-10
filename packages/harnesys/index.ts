@@ -1111,6 +1111,7 @@ export type {
 } from './src/ports/thread-file-links.ts';
 export { ThreadFileLinkPort } from './src/ports/thread-file-links.ts';
 export type {
+  ThreadCreateInput,
   ThreadHistoryMessage,
   ThreadHistoryPage,
   ThreadHistoryQuery,
@@ -1122,6 +1123,7 @@ export type {
   ThreadSummary,
   ThreadsPort,
   ThreadTailQuery,
+  ThreadUpdateInput,
   ThreadWakeInput,
   ThreadWakeResult,
 } from './src/ports/threads.ts';

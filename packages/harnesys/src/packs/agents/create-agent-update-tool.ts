@@ -126,7 +126,12 @@ export function agentUpdateTool(deps: CreateAgentsToolsParams): ToolDefinition {
           required: ['provider', 'model'],
           additionalProperties: false,
         },
-        status: { type: 'string', enum: ['active', 'archived'] },
+        status: {
+          type: 'string',
+          enum: ['active', 'archived'],
+          description:
+            'active = runs and can be assigned; archived = out of service: its actor shows inactive and cannot be assigned to issues or threads. Restore an archived agent with "active" — there is no "inactive" agent status.',
+        },
         executionProfileId: { type: 'string', nullable: true },
         hooks: HOOKS_INPUT,
         config: { type: 'object' },

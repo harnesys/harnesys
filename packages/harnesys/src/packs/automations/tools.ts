@@ -146,7 +146,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           agentId: {
             type: 'string',
             description:
-              'Agent that runs fires; with targetKind "new" its dedicated thread is created; with "existing" it must already be a member of threadId',
+              'Agent that runs fires, by agent id from agents_list (not the actorId issue/board tools take); with targetKind "new" its dedicated thread is created; with "existing" it must already be a member of threadId',
           },
           modeId: {
             type: 'string',

@@ -202,6 +202,9 @@ Thread discovery, transcripts and wakes. Gate: `read` on the history/list/read p
 | `threads_tail` | Last run-journal events of this or another thread (`threadId` optional, default: this chat; `limit` 1..100, default 20). |
 | `threads_wake` | Enqueue a message for a thread's agent (`threadId`, `text` 1..8000, optional `dedupKey` 1..128). `dedupKey` is permanent per thread. Group threads are rejected. |
 | `threads_inbox` | List the thread's undelivered inbox items (FIFO; `threadId` optional, default: this chat; `limit` 1..100, default 20). |
+| `threads_create` | Create a thread you own: `chat` holds one agent (you), `group` needs two or more `agentIds`, `issueId` binds it to an issue. |
+| `threads_update` | Update a thread you are a member of: `title`, `icon`/`color`, `policy`, `issueId` (bind or unbind). |
+| `threads_delete` | Delete a thread you own permanently, with its run history, attachments and plan. |
 | `threads_member_add` | Add an agent to a group thread you are a member of (people stay owner-managed; personal threads hold one agent). |
 | `threads_member_remove` | Remove an agent from a group thread you are a member of; the last agent cannot be removed. |
 

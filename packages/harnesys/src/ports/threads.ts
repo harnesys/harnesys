@@ -1,3 +1,4 @@
+import type { UpdateThreadMetaBody, UpdateThreadPolicyBody } from '@harnesys/contracts';
 import type { ManagerThreadTailItem } from '../domain/manager.ts';
 import type { CapabilityScope } from '../domain/pack.ts';
 
@@ -82,6 +83,21 @@ export interface ThreadQueueItem {
   queuedAt: string;
 }
 
+export interface ThreadCreateInput {
+  title?: string;
+  kind?: 'chat' | 'group';
+  agentIds?: string[];
+  issueId?: string;
+  icon?: string;
+  color?: string;
+}
+
+export interface ThreadUpdateInput {
+  meta?: UpdateThreadMetaBody;
+  policy?: UpdateThreadPolicyBody;
+  issueId?: string | null;
+}
+
 export interface ThreadsPort {
   list(scope: CapabilityScope): Promise<ThreadSummary[]>;
   history(scope: CapabilityScope, query: ThreadHistoryQuery): Promise<ThreadHistoryPage>;
@@ -95,4 +111,11 @@ export interface ThreadsPort {
   queue?(scope: CapabilityScope, query: ThreadQueueQuery): Promise<ThreadQueueItem[]>;
   addAgent?(scope: CapabilityScope, threadId: string, agentId: string): Promise<ThreadSummary>;
   removeAgent?(scope: CapabilityScope, threadId: string, agentId: string): Promise<ThreadSummary>;
+  create?(scope: CapabilityScope, input: ThreadCreateInput): Promise<ThreadSummary>;
+  update?(
+    scope: CapabilityScope,
+    threadId: string,
+    input: ThreadUpdateInput,
+  ): Promise<ThreadSummary>;
+  remove?(scope: CapabilityScope, threadId: string): Promise<void>;
 }

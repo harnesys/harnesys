@@ -44,6 +44,7 @@ import { SendThreadRunUseCase } from './send-thread-run.use-case.ts';
 import { StreamRunEventsUseCase } from './stream-run-events.use-case.ts';
 import { SyncThreadEventsUseCase } from './sync-thread-events.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
+import { ThreadAuthoringExecutor } from './thread-authoring.executor.ts';
 import { ThreadAutomationService } from './thread-automation.service.ts';
 import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadCreationService } from './thread-creation.service.ts';
@@ -132,6 +133,7 @@ const useCases = [
     ThreadBroadcastNotifier,
     ThreadMentionNotifier,
     ThreadDepartureService,
+    ThreadAuthoringExecutor,
     ThreadAutomationService,
     RunCancellationService,
     { provide: IssueThreadRunGatePort, useClass: IssueThreadRunGateService },
@@ -142,6 +144,7 @@ const useCases = [
     ThreadBroadcastNotifier,
     ThreadMentionNotifier,
     ThreadDepartureService,
+    ThreadAuthoringExecutor,
     ThreadAutomationService,
     RunCancellationService,
     IssueThreadRunGatePort,

@@ -1,6 +1,8 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { ThreadHistoryQuery, ThreadSearchQuery, ThreadsPort } from '../../ports/threads.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { createThreadAuthoringTools } from './create-thread-authoring-tools.ts';
+import { runGuard } from './run-guard.ts';
 
 export interface CreateThreadToolsParams {
   threads: ThreadsPort;
@@ -26,19 +28,6 @@ interface ThreadInboxToolInput {
 const TAIL_DEFAULT_LIMIT = 20;
 const INBOX_DEFAULT_LIMIT = 20;
 const SEARCH_SCOPES = ['thread', 'org'];
-
-async function runGuard<T>(fn: () => Promise<T>): Promise<
-  | T
-  | {
-      error: string;
-    }
-> {
-  try {
-    return await fn();
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) };
-  }
-}
 
 interface ThreadMemberInput {
   threadId?: string;
@@ -287,5 +276,6 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
           };
         }),
     }),
+    ...createThreadAuthoringTools(deps),
   ];
 }

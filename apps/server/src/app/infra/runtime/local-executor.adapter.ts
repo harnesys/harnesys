@@ -91,6 +91,7 @@ import {
 import { orgAdminToolsDeps } from './packs/org-admin-tools.holder.ts';
 import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { packToolsDeps } from './packs/pack-tools-deps.ts';
+import { threadAuthoringDeps } from './packs/thread-authoring.holder.ts';
 import { recoverOrphanedRunsOnBoot } from './recover-orphaned-runs-on-boot.ts';
 
 @Injectable()
@@ -270,6 +271,7 @@ export class LocalExecutorAdapter
       triggerScripts: this.triggerScripts,
       automations: this.automations,
       threadMembership: { add: this.addThreadAgent, remove: this.removeThreadAgent },
+      threadAuthoring: threadAuthoringDeps(),
       knowledge: {
         search: this.knowledgeSearch,
         store: this.knowledgeStore,

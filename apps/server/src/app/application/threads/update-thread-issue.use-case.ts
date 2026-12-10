@@ -18,7 +18,7 @@ export interface UpdateThreadIssueRequest {
   orgId: string;
   threadId: string;
   body: UpdateThreadIssueBody;
-  principal: Principal;
+  principal?: Principal;
 }
 
 @Injectable()
@@ -37,7 +37,9 @@ export class UpdateThreadIssueUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    await this.access.assertWrite(request.orgId, thread, request.principal);
+    if (request.principal) {
+      await this.access.assertWrite(request.orgId, thread, request.principal);
+    }
     const updated =
       request.body.issueId === null
         ? await this.threads.patch(request.orgId, thread.id, {

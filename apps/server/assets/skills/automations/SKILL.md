@@ -124,7 +124,7 @@ for the platform `subscription` config (`events`/`filters`).
 
 - `current` — this chat and you; omit `threadId`/`agentId`.
 - `new` — the host creates a dedicated chat thread titled with the label and wakes `agentId` there (defaults to you). This is the agent-side twin of the WebUI form's **New dedicated thread**, so no owner click is needed.
-- `existing` — wakes the `threadId` you pass; `agentId` (defaults to you) must already be a member of that thread. In a group thread you are a member of, `threads_member_add` adds the agent first.
+- `existing` — wakes the `threadId` you pass; `agentId` (defaults to you) must already be a member of that thread. In a group thread you are a member of, `threads_member_add` adds the agent first; `threads_create { kind: "group", agentIds }` makes a new one.
 - `notify` — `channel` + `recipient`, a notification with no agent run.
 
 Personal threads (`chat`, `issue`) hold exactly one agent, so a trigger there can only run that agent; a group thread must include the agent (`threads_member_add` when you are a member; the owner still manages people). `modeId` optionally pins an agent mode preset (`modes_list`). The create result carries `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? }`, `readback { fires: { tool, instanceId }, thread?: { tool, threadId } }` and, for `targetKind: "new"`, `createdThread { threadId, agentId, title }` — read them back so you can state exactly what you created and for whom. Thread kinds and membership: `harnesys-system` skill, "Threads and agents".

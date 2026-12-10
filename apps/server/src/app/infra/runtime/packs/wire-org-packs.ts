@@ -21,6 +21,7 @@ import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboar
 import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import type { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
 import type { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
+import type { ThreadAuthoringDeps } from '../../../application/threads/thread-authoring.executor.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentChangeStorePort } from '../../../domain/agent/agent-change-store.port.ts';
@@ -91,6 +92,7 @@ export interface WireOrgPacksDeps {
     add: AddThreadAgentUseCase;
     remove: RemoveThreadAgentUseCase;
   };
+  threadAuthoring?: ThreadAuthoringDeps;
   issues?: OrgIssueDeps;
   issueTracker?: IssueTrackerPort;
   boardWatchdog?: BoardWatchdogPort;
@@ -218,6 +220,7 @@ function triggerInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
     ...(deps.triggerInstances ? { triggerInstances: deps.triggerInstances } : {}),
     ...(deps.automations ? { automations: deps.automations } : {}),
     ...(deps.threadMembership ? { threadMembership: deps.threadMembership } : {}),
+    ...(deps.threadAuthoring ? { threadAuthoring: deps.threadAuthoring } : {}),
   };
 }
 

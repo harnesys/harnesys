@@ -27,7 +27,7 @@ One server process (`apps/server`, Bun + Hono) hosts many organizations. Each or
 
 ## Threads and agents
 
-A thread either belongs to one agent or to a member list. `chat` and `issue` threads are personal: they hold exactly one agent, no API adds a second one, and a trigger that targets such a thread can only run that agent. `group` threads hold several agents; an agent that is a member adds or removes agents with `threads_member_add`/`threads_member_remove`, while people membership stays owner-managed in the thread settings.
+A thread either belongs to one agent or to a member list. `chat` and `issue` threads are personal: they hold exactly one agent, no API adds a second one, and a trigger that targets such a thread can only run that agent. `group` threads hold several agents; an agent creates one with `threads_create { kind: "group", agentIds }` (it owns what it creates), and a member adds or removes agents with `threads_member_add`/`threads_member_remove`, while people membership stays owner-managed in the thread settings.
 
 A trigger's `target.agentId` must already be a member of `target.threadId`. `automation_create` makes the destination explicit with `targetKind`: `current` (this chat and you), `new` (the host creates a dedicated chat thread for `agentId`, defaults to you), `existing` (the `threadId` you pass, where `agentId` must already be a member), or `notify`. `threads_wake` and trigger fires deliver into a thread's agent inbox; `threads_wake` rejects group threads (address the agent in the group chat instead). Mode presets are read with `modes_list` and pinned on an automation target with `modeId`.
 
