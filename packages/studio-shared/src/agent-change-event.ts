@@ -207,6 +207,7 @@ export interface AgentChangeWakeInput {
   requestedBy: string;
   reason: string;
   diff: AgentChangeDiff;
+  note?: string;
   at?: string;
 }
 
@@ -231,7 +232,17 @@ export function agentChangeWakeText(input: AgentChangeWakeInput): string {
     badge: input.requestedBy,
     ...(input.at === undefined ? {} : { at: input.at }),
     title: wakeTitle(input.outcome, threadMode, threadWorkspace),
-    fields: agentChangeSummaryLines(input.diff),
+    fields: [
+      ...agentChangeSummaryLines(input.diff),
+      ...(input.note === undefined
+        ? []
+        : [
+            {
+              label: input.outcome === 'denied' ? 'Deny reason' : 'Decision note',
+              value: input.note,
+            },
+          ]),
+    ],
     body: input.reason,
     instructions: wakeInstructions(input.outcome, threadMode, threadWorkspace),
   });

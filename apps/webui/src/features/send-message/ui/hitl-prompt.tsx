@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { notifyApprovalRequested, useSelectedThread, useThreadEvents } from '@/features/desk';
-import { AgentChangeCard } from '@/features/manage-inbox/ui/agent-change-card';
 import { useOrgId } from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -14,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group';
 import { toast } from '@/shared/ui/toast';
 import { rejectAsk, respondToAsk } from '../model/hitl-actions';
 import { type PendingHitl, pendingHitl } from '../model/pending-hitl';
+import { AgentChangePromptCard } from './agent-change-prompt-card';
 import { BrowserLoginCard } from './browser-login-card';
 import { DelegatedApprovalCards, delegatedApprovalsOf } from './delegated-approval-cards';
 import { ConfirmCard } from './hitl-confirm-card';
@@ -40,7 +40,7 @@ export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = 
   if (pendingChange !== null) {
     return (
       <div ref={shellRef} className="mx-auto w-full max-w-3xl px-4 pb-2" data-testid="hitl-prompt">
-        <AgentChangeCard approval={pendingChange} />
+        <AgentChangePromptCard approval={pendingChange} />
       </div>
     );
   }

@@ -1036,7 +1036,10 @@ async function runOneChild(input: {
                 ...(outcome.scope === undefined ? {} : { scope: outcome.scope }),
               },
             }
-          : { rejected: true }),
+          : {
+              rejected: true,
+              ...(outcome.note === undefined ? {} : { resumeNote: outcome.note }),
+            }),
       };
     }
   } catch (err) {

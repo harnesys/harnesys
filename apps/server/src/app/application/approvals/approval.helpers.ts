@@ -27,6 +27,8 @@ export function toApprovalPublic(
       ...(row.context.override ? { override: row.context.override } : {}),
       ...(row.context.budget ? { budget: row.context.budget } : {}),
       ...(row.context.file ? { file: row.context.file } : {}),
+      ...(row.context.change ? { change: row.context.change } : {}),
+      ...(row.context.delegated ? { delegated: row.context.delegated } : {}),
     },
     status: row.status,
     target: target === null ? null : toActorRef(target),

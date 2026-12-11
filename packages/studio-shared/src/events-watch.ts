@@ -1,4 +1,5 @@
 import type {
+  AgentChangeApprovalContext,
   AutomationItem,
   DashboardDetail,
   DashboardSummary,
@@ -126,7 +127,7 @@ export interface EventsWatchMaterializationFrame {
 export interface EventsWatchApprovalContext {
   source: string;
   ops?: string[];
-  tool?: { name: string; inputPreview?: string };
+  tool?: { name: string; inputPreview?: string; command?: string; truncated?: boolean };
   note?: string;
   override?: { ops: string[] };
   file?: {
@@ -135,6 +136,11 @@ export interface EventsWatchApprovalContext {
     requestedPath: string;
     action: 'read' | 'edit';
     runtime: 'host' | 'container';
+  };
+  change?: AgentChangeApprovalContext;
+  delegated?: {
+    agentId: string;
+    name: string;
   };
 }
 

@@ -44,6 +44,7 @@ export async function settleAgentChangeApproval(
           requestedBy: change.requestedBy.name,
           reason: change.reason,
           diff: change.diff,
+          ...(approval.context.note === undefined ? {} : { note: approval.context.note }),
         }),
         targetAgentIds: [change.requestedBy.agentId],
         origin: APPROVAL_WAKE_ORIGIN,
