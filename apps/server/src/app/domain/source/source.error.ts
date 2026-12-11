@@ -2,7 +2,6 @@ import {
   ConflictException,
   DomainException,
   EntityNotFoundException,
-  ForbiddenException,
   ValidationException,
 } from '@harnesys/brix';
 
@@ -37,9 +36,14 @@ export class SourceCapabilityUnavailableException extends DomainException {
   }
 }
 
-export class ManagedSourceDetachForbiddenException extends ForbiddenException {
+export class DefaultSourceDetachForbiddenException extends DomainException {
   constructor(sourceId: string) {
-    super(`Managed source cannot be detached: ${sourceId}`, { sourceId });
+    super(
+      'DEFAULT_SOURCE_DETACH_FORBIDDEN',
+      `The default source cannot be detached: ${sourceId}. Choose another default source first.`,
+      { sourceId },
+      409,
+    );
   }
 }
 

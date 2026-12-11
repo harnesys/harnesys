@@ -101,9 +101,11 @@ class FakeSources extends SourceRegistryPort {
   async findBySourceId(): Promise<null> {
     return null;
   }
-  async findManagedWorkspace(): Promise<null> {
+  async findDefaultSource(): Promise<null> {
     return null;
   }
+
+  async setDefaultSource(): Promise<void> {}
   async insert(): Promise<void> {}
   async updateVisibility(): Promise<void> {}
   async updateName(): Promise<void> {}

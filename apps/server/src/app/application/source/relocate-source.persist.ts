@@ -8,6 +8,7 @@ import type {
   SourceMaterializationPort,
 } from '../../domain/source/source-materialization.port.ts';
 import { sourcePathKey } from '../../domain/source/source-path.ts';
+import type { SourcePathOwnerPort } from '../../domain/source/source-path-owner.port.ts';
 import type { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import type { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
 import type { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
@@ -25,6 +26,7 @@ interface RelocatePersistDeps {
   materializations: SourceMaterializationPort;
   worktrees: RepositoryWorktreePort;
   transactions: OrgTransactionPort;
+  pathOwners: SourcePathOwnerPort;
   materializationEvents: MaterializationEventsPort;
   worktreeEvents: WorktreeEventsPort;
   registryEvents: SourceRegistryEventsPort;
@@ -51,6 +53,11 @@ export async function persistRelocatedSource(
   if (!input.materialization.pathKey || !input.materialization.operationId) {
     throw new LegacyLayoutUnsupportedException(input.sourceId);
   }
+  const projection = await deps.materializations.findProjection(
+    input.orgId,
+    input.sourceId,
+    input.hostId,
+  );
   await deps.transactions.runInTransaction(
     input.orgId,
     async () => {
@@ -67,6 +74,22 @@ export async function persistRelocatedSource(
         lastError: input.materialization.lastError,
         revision: input.materialization.revision + 1,
         updatedAt: now,
+        lastConflictPaths: input.materialization.lastConflictPaths,
+        refreshRequired: input.materialization.refreshRequired,
+      });
+      await deps.materializations.upsertProjection({
+        orgId: input.orgId,
+        sourceId: input.sourceId,
+        hostId: input.hostId,
+        state: input.materialization.state,
+        localPath: input.newRoot,
+        pathKey: sourcePathKey(input.newRoot),
+        layoutVersion: 2,
+        operationId: input.materialization.operationId as string,
+        revision: (projection?.revision ?? 0) + 1,
+        lastConfirmedAt: now,
+        lastErrorCode:
+          input.materialization.state === 'ready' ? null : (projection?.lastErrorCode ?? null),
         lastConflictPaths: input.materialization.lastConflictPaths,
         refreshRequired: input.materialization.refreshRequired,
       });
@@ -107,6 +130,11 @@ export async function persistRelocatedSource(
       state: failed ? 'failed' : entry.row.state,
       lastErrorCode: failed ? 'RELOCATE_WORKTREE_REPAIR_FAILED' : entry.row.lastErrorCode,
     });
+  }
+  const newPathKey = sourcePathKey(input.newRoot);
+  await deps.pathOwners.claim(newPathKey, input.orgId, input.sourceId, input.hostId);
+  if (input.materialization.pathKey !== newPathKey) {
+    await deps.pathOwners.release(input.materialization.pathKey, input.hostId);
   }
   deps.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
   return {

@@ -52,10 +52,11 @@ export function KnowledgeSourceSources({
       {
         id: source.id,
         name: source.name,
-        managed: source.managed,
+        isDefault: source.isDefault,
         path: source.path,
         pathKind: source.pathKind,
         distributionKind: source.distribution.kind,
+        hasGit: source.vcs !== null,
         addonId,
       },
       orgId,

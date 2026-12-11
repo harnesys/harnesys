@@ -178,7 +178,7 @@ export interface IssueSourceSummary {
   path: string | null;
   pathKind: 'local' | 'remote' | null;
   defaultBranch: string | null;
-  isWorkspace: boolean;
+  isDefault: boolean;
   host: string | null;
   hostUnavailable: boolean;
 }

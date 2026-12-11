@@ -80,7 +80,7 @@ export const issueCreateProperties = {
   sourcePath: {
     type: 'string',
     description:
-      'Absolute source root from source_list the issue runs in; omitted = the organization Workspace (isWorkspace entry). Every agent the issue is handed to runs in this same location, so set it for every card that belongs in a connected repository. A worktree path is rejected; pass branch for worktree semantics',
+      'Absolute source root from source_list the issue runs in; omitted = the organization default source (isDefault entry). Every agent the issue is handed to runs in this same location, so set it for every card that belongs in a connected repository. A worktree path is rejected; pass branch for worktree semantics',
   },
   workspaceSubpath: {
     type: 'string',
@@ -139,7 +139,7 @@ export const issueUpdateProperties = {
   sourcePath: {
     type: 'string',
     description:
-      'Absolute source root from source_list; "clear" = the organization Workspace. Every agent the issue is handed to runs in this location',
+      'Absolute source root from source_list; "clear" = the organization default source. Every agent the issue is handed to runs in this location',
   },
   workspaceSubpath: {
     type: 'string',

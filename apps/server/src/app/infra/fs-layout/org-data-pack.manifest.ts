@@ -3,8 +3,8 @@ import { isAbsolute, join } from 'node:path';
 import { ORG_BACKUP_VERSION } from '@harnesys/contracts';
 import { OrgBackupInvalidException } from '../../domain/org/org.error.ts';
 import {
+  DefaultSourceBackupUnavailableException,
   LegacyBackupUnsupportedException,
-  WorkspaceBackupUnavailableException,
 } from '../../domain/source/source-path.error.ts';
 import { pathExists } from './org-data-pack.paths.ts';
 import {
@@ -44,10 +44,10 @@ export async function readPackManifest(unpacked: string): Promise<PackManifest> 
   return manifest as PackManifest;
 }
 
-export function assertWorkspaceMaterialization(row: MaterializationRow | undefined): void {
+export function assertDefaultSourceMaterialization(row: MaterializationRow | undefined): void {
   const reason = sourceUnavailable(row);
   if (reason !== null) {
-    throw new WorkspaceBackupUnavailableException(reason);
+    throw new DefaultSourceBackupUnavailableException(reason);
   }
 }
 

@@ -32,7 +32,7 @@ export const CREATE_NAME_LABEL = 'Organization name';
 export const CREATE_NAME_HINT = 'Shown in the org switcher.';
 export const CREATE_WORKSPACE_LABEL = 'Working folder';
 export const CREATE_WORKSPACE_HINT =
-  'Optional absolute path on this host. Leave empty to use the managed workspace (~/.harnesys/data/orgs/<org>/workspace).';
+  'Optional existing folder on this host. Leave empty to create a new Workspace folder inside the app data directory.';
 export const CREATE_SUBMIT = 'Create organization';
 
 export const JOIN_PANEL_TITLE = 'Join a relay';

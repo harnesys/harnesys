@@ -51,7 +51,7 @@ export async function resolveDispatchSource(
 ) {
   return issue.sourceId !== null
     ? await sources.findById(orgId, issue.sourceId)
-    : await sources.findManagedWorkspace(orgId);
+    : await sources.findDefaultSource(orgId);
 }
 
 export function issueBranchOf(issue: IssueRecord): string | null {

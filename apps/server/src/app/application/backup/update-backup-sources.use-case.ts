@@ -1,7 +1,7 @@
 import { Injectable, ValidationException } from '@harnesys/brix';
 import type { SourceBackupListResponse } from '@harnesys/contracts';
 import { SourceBackupSelectionPort } from '../../domain/source/source-backup-selection.port.ts';
-import { WorkspaceBackupUnavailableException } from '../../domain/source/source-path.error.ts';
+import { DefaultSourceBackupUnavailableException } from '../../domain/source/source-path.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ListBackupSourcesUseCase } from './list-backup-sources.use-case.ts';
 
@@ -27,7 +27,7 @@ export class UpdateBackupSourcesUseCase {
     if (input.updates.length === 0) {
       throw new ValidationException('at least one backup source update is required');
     }
-    const workspace = await this.sources.findManagedWorkspace(input.orgId);
+    const defaultSource = await this.sources.findDefaultSource(input.orgId);
     const current = await this.list.execute({ orgId: input.orgId });
     const rows = new Map(current.sources.map((row) => [row.sourceId, row]));
     const now = new Date().toISOString();
@@ -36,9 +36,11 @@ export class UpdateBackupSourcesUseCase {
       if (row === undefined) {
         throw new ValidationException(`unknown backup source: ${update.sourceId}`);
       }
-      if (workspace?.id === update.sourceId) {
+      if (defaultSource?.id === update.sourceId) {
         if (!update.include) {
-          throw new WorkspaceBackupUnavailableException('the workspace is always included');
+          throw new DefaultSourceBackupUnavailableException(
+            'the default source is always included',
+          );
         }
         await this.selection.ensureWorkspaceRow(input.orgId, update.sourceId, now);
         continue;

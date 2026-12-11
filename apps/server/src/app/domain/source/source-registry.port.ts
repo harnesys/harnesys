@@ -12,7 +12,7 @@ export interface SourceRecord {
   description: string | null;
   distribution: SourceDistribution;
   uiVisibility: UiVisibility;
-  managed: boolean;
+  isDefault: boolean;
   vcs: SourceVcs | null;
   availability: SourceAvailability;
   lspJson: string | null;
@@ -28,7 +28,7 @@ export interface InsertSourceInput {
   description?: string | null;
   distribution: SourceDistribution;
   uiVisibility: UiVisibility;
-  managed: boolean;
+  isDefault: boolean;
   vcs?: SourceVcs | null;
   availability?: SourceAvailability;
   fingerprintJson?: string | null;
@@ -40,7 +40,7 @@ export abstract class SourceRegistryPort {
   abstract list(orgId: string): Promise<SourceRecord[]>;
   abstract findById(orgId: string, sourceId: string): Promise<SourceRecord | null>;
   abstract findBySourceId(sourceId: string): Promise<SourceRecord | null>;
-  abstract findManagedWorkspace(orgId: string): Promise<SourceRecord | null>;
+  abstract findDefaultSource(orgId: string): Promise<SourceRecord | null>;
   abstract insert(input: InsertSourceInput): Promise<void>;
   abstract updateVisibility(
     orgId: string,
@@ -48,6 +48,7 @@ export abstract class SourceRegistryPort {
     uiVisibility: UiVisibility,
   ): Promise<void>;
   abstract updateName(orgId: string, sourceId: string, name: string): Promise<void>;
+  abstract setDefaultSource(orgId: string, sourceId: string): Promise<void>;
   abstract updateDistribution(
     orgId: string,
     sourceId: string,

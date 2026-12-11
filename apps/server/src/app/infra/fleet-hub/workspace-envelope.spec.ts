@@ -25,7 +25,7 @@ const SOURCE: SourceRecord = {
   description: null,
   distribution: { kind: 'host-bound', hostId: 'node-a' },
   uiVisibility: 'org',
-  managed: false,
+  isDefault: false,
   vcs: null,
   availability: { hostIds: ['node-a'] },
   lspJson: null,
@@ -55,9 +55,11 @@ class FakeSources extends SourceRegistryPort {
     return null;
   }
 
-  async findManagedWorkspace(): Promise<SourceRecord | null> {
+  async findDefaultSource(): Promise<SourceRecord | null> {
     return null;
   }
+
+  async setDefaultSource(): Promise<void> {}
 
   async insert(): Promise<void> {}
 

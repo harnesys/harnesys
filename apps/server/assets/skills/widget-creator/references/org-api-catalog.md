@@ -468,7 +468,7 @@ Query: none
 | `sources[].distribution.connectionId` | string |
 | `sources[].distribution.remotePath` | string |
 | `sources[].uiVisibility` | "org" \| "host" |
-| `sources[].managed` | boolean |
+| `sources[].isDefault` | boolean |
 | `sources[].vcs` | object \| null |
 | `sources[].vcs.engine` | string |
 | `sources[].vcs.remoteUrl` | string \| null |

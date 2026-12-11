@@ -46,7 +46,7 @@ export function createSourceTools(deps: CreateSourceToolsParams): ToolDefinition
     tool('sources_list', {
       group: 'sources',
       description:
-        'List sources (connected folders and repositories) of this project with name, absolute path, kind (git|folder), host and connection names, managed workspace flag and default branch. path is null with pathUnavailable when this run host has no local path (ssh, other-host, not-materialized, legacy). Pass the path to sources_update, issue_create/issue_update (sourcePath), knowledge_search/knowledge_read (sourcePath) and attach_file (sourcePath).',
+        'List sources (connected folders and repositories) of this project with name, absolute path, kind (git|folder), host and connection names, default source flag and default branch. path is null with pathUnavailable when this run host has no local path (ssh, other-host, not-materialized, legacy). Pass the path to sources_update, issue_create/issue_update (sourcePath), knowledge_search/knowledge_read (sourcePath) and attach_file (sourcePath).',
       operations: ['read'],
       sideEffect: 'read',
       input: { type: 'object' },

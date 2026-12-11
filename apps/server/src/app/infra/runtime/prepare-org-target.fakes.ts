@@ -178,9 +178,11 @@ export class StubSources extends SourceRegistryPort {
     return null;
   }
 
-  async findManagedWorkspace(): Promise<SourceRecord | null> {
+  async findDefaultSource(): Promise<SourceRecord | null> {
     return null;
   }
+
+  async setDefaultSource(): Promise<void> {}
 
   async insert(): Promise<void> {}
 

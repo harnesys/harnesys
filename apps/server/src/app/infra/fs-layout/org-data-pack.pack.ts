@@ -8,13 +8,13 @@ import type {
   OrgBackupSourceEntry,
   OrgDataPackResult,
 } from '../../domain/machine/org-data-pack.port.ts';
-import { WorkspaceBackupUnavailableException } from '../../domain/source/source-path.error.ts';
+import { DefaultSourceBackupUnavailableException } from '../../domain/source/source-path.error.ts';
 import { copyOrdinaryData, copyTree } from './org-data-pack.fs.ts';
 import { releaseLease } from './org-data-pack.leases.ts';
-import { assertWorkspaceMaterialization } from './org-data-pack.manifest.ts';
+import { assertDefaultSourceMaterialization } from './org-data-pack.manifest.ts';
 import { sourceStagePath } from './org-data-pack.paths.ts';
 import {
-  findWorkspace,
+  findDefaultSource,
   readMaterializations,
   readSourceRows,
   readWorktrees,
@@ -45,18 +45,20 @@ export async function packOrgData(
   const rows = await readSourceRows(ctx, params.orgId);
   const materializations = await readMaterializations(ctx, params.orgId, hostId);
   const worktrees = await readWorktrees(ctx, params.orgId, hostId);
-  const workspace = findWorkspace(rows);
-  if (workspace === null) {
-    throw new WorkspaceBackupUnavailableException('the workspace source is missing');
+  const defaultSource = findDefaultSource(rows);
+  if (defaultSource === null) {
+    throw new DefaultSourceBackupUnavailableException('the default source is missing');
   }
-  assertWorkspaceMaterialization(materializations.find((row) => row.source_id === workspace.id));
+  assertDefaultSourceMaterialization(
+    materializations.find((row) => row.source_id === defaultSource.id),
+  );
   const selected = await selectSources(ctx, {
     orgId: params.orgId,
     hostId,
     rows,
     materializations,
     worktrees,
-    workspaceId: workspace.id,
+    defaultSourceId: defaultSource.id,
     includeSourceIds: params.includeSourceIds,
   });
   const staging = await mkdtemp(join(tmpdir(), 'harnesys-org-pack-'));

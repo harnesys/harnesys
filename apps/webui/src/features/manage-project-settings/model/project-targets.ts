@@ -45,10 +45,11 @@ export function detachTargetFor(project: Project) {
   return {
     id: project.id,
     name: project.name,
-    managed: project.managed === true,
+    isDefault: project.isDefault === true,
     path: project.path,
     pathKind: project.pathKind,
     distributionKind: project.driver ?? 'host-bound',
+    hasGit: project.hasGit === true,
     ...(project.addonId ? { addonId: project.addonId } : {}),
   };
 }

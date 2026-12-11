@@ -168,7 +168,7 @@ function realPreviewUseCase(updates: IssueRecord[]): PreviewBoardRulesUseCase {
     {} as never,
     { get: () => ({ id: 'host-1', name: 'local', listen: '127.0.0.1:0', token: 't' }) } as never,
     {} as never,
-    { findById: async () => null, findManagedWorkspace: async () => null } as never,
+    { findById: async () => null, findDefaultSource: async () => null } as never,
     {} as never,
     {} as never,
   );

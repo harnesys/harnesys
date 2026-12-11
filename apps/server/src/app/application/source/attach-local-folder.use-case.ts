@@ -128,7 +128,7 @@ export class AttachLocalFolderUseCase {
         description: null,
         distribution: { kind: 'host-bound', hostId },
         uiVisibility: input.uiVisibility ?? 'org',
-        managed: false,
+        isDefault: false,
         vcs: probe?.vcs ?? null,
         availability: { hostIds: [] },
         lspJson: null,

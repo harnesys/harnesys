@@ -318,7 +318,7 @@ async function sharedSourceAccessOf(
 }
 
 async function workspaceSourceIdOf(deps: FileAccessRuntimeDeps): Promise<string | null> {
-  return (await deps.sources.findManagedWorkspace(deps.orgId))?.id ?? null;
+  return (await deps.sources.findDefaultSource(deps.orgId))?.id ?? null;
 }
 
 async function resolveRoot(

@@ -10,7 +10,7 @@ Operate a harnesys workspace as a whole: inspect it, configure agents and their 
 
 ## Project layout
 
-Project state lives in the org directory, not in a `.harnesys/` folder inside the workspace: `~/.harnesys/orgs/<orgId>/` holds `org.db`, `mcp.json`, `skills/` and `plugins/`, while the managed workspace sits under `~/.harnesys/data/orgs/<orgId>/workspace/`. Organization settings (timezone, models, toolchain, delivery, VCS) are rows in `org.db` (`org_settings`); `settings.json` there is a legacy file read once during migration. The full on-disk map is the `harnesys-system` skill, `references/data-layout.md`; do not invent paths from memory.
+Project state lives in the org directory, not in a `.harnesys/` folder inside the workspace: `~/.harnesys/orgs/<orgId>/` holds `org.db`, `mcp.json`, `skills/` and `plugins/`. The default source folder is chosen at organization creation; when left empty it lives under `~/.harnesys/data/orgs/<orgId>/sources/Workspace/`. Organization settings (timezone, models, toolchain, delivery, VCS) are rows in `org.db` (`org_settings`); `settings.json` there is a legacy file read once during migration. The full on-disk map is the `harnesys-system` skill, `references/data-layout.md`; do not invent paths from memory.
 
 Skills are composed at run time from five registries — system, host, org, plugins and connected sources — with later registries winning on a duplicate `name`. The canonical roots, precedence and grant model are in `harnesys-system`, `references/skills.md`; the Skills page reload (`POST /orgs/:orgId/skills/reload`) re-scans without a restart. Installing a skill never grants it: the name must also be in the agent's `skills` allowlist.
 

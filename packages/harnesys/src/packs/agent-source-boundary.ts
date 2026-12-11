@@ -139,6 +139,8 @@ function messageFor(
       return 'The source belongs to a different host than this run.';
     case 'HOST_OFFLINE':
       return 'The host that owns this source is offline. Wait for it to come online and retry.';
+    case 'DEFAULT_SOURCE_DETACH_FORBIDDEN':
+      return 'The default source cannot be detached. Make another source the default first.';
     case 'SOURCE_MUTATION_UNSUPPORTED':
       return textOf(details.reason) ?? 'Source changes are not supported on this host.';
     case 'SSH_RELOCATE_MOVE_UNSUPPORTED':
@@ -153,8 +155,8 @@ function messageFor(
       return 'The backup contains external paths that must be remapped before it can be restored.';
     case 'PATH_TOO_LONG':
       return `${pathOf(err, context)} is too long for this filesystem. Choose a shorter path.`;
-    case 'WORKSPACE_BACKUP_UNAVAILABLE':
-      return `The workspace backup is unavailable: ${textOf(details.reason) ?? 'backup storage is not configured'}.`;
+    case 'DEFAULT_SOURCE_BACKUP_UNAVAILABLE':
+      return `The backup of the default source is unavailable: ${textOf(details.reason) ?? 'backup storage is not configured'}.`;
     default:
       return null;
   }
@@ -193,6 +195,7 @@ const SOURCE_ERROR_CODES = new Set([
   'SOURCE_CAPABILITY_UNAVAILABLE',
   'SOURCE_HOST_MISMATCH',
   'HOST_OFFLINE',
+  'DEFAULT_SOURCE_DETACH_FORBIDDEN',
   'SOURCE_MUTATION_UNSUPPORTED',
   'SSH_RELOCATE_MOVE_UNSUPPORTED',
   'SOURCE_DELETE_CONFIRMATION_MISMATCH',
@@ -200,7 +203,7 @@ const SOURCE_ERROR_CODES = new Set([
   'SOURCE_ADOPT_MISMATCH',
   'EXTERNAL_PATH_REMAP_REQUIRED',
   'PATH_TOO_LONG',
-  'WORKSPACE_BACKUP_UNAVAILABLE',
+  'DEFAULT_SOURCE_BACKUP_UNAVAILABLE',
 ]);
 
 export function isSourceDomainError(err: unknown): boolean {

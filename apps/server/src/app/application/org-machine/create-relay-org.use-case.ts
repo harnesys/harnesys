@@ -8,11 +8,14 @@ import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts'
 import { OrgNameRequiredException } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+import { AttachLocalFolderUseCase } from '../source/attach-local-folder.use-case.ts';
 import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
+import { SetDefaultSourceUseCase } from '../source/set-default-source.use-case.ts';
 
 export interface CreateRelayOrgInput {
   name: string;
   userId: string;
+  workspacePath?: string;
 }
 
 @Injectable()
@@ -21,6 +24,8 @@ export class CreateRelayOrgUseCase {
     private readonly store: OrgMachineStore,
     private readonly orgDb: OrgDbPort,
     private readonly ensureWorkspace: EnsureWorkspaceUseCase,
+    private readonly attachFolder: AttachLocalFolderUseCase,
+    private readonly setDefaultSource: SetDefaultSourceUseCase,
     private readonly profiles: ExecutionProfilePort,
     private readonly machineConfig: MachineConfigPort,
     private readonly memberships: MembershipRepository,
@@ -35,7 +40,13 @@ export class CreateRelayOrgUseCase {
     const orgId = crypto.randomUUID();
     await this.orgDb.bootstrap(orgId, name);
     await this.orgSettings.load(orgId);
-    await this.ensureWorkspace.execute(orgId);
+    const workspacePath = input.workspacePath?.trim();
+    if (workspacePath) {
+      const source = await this.attachFolder.execute({ orgId, absolutePath: workspacePath });
+      await this.setDefaultSource.execute({ orgId, sourceId: source.id });
+    } else {
+      await this.ensureWorkspace.execute(orgId);
+    }
     const host = this.machineConfig.get();
     await this.profiles.ensureLocalDefault(orgId, host.id);
     const entry: MachineOrgEntry = { orgId, name, description: '', role: 'relay' };

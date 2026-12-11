@@ -144,6 +144,8 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
     orgs,
     orgDb,
     ensureWorkspace,
+    { execute: () => undefined } as never,
+    { execute: () => undefined } as never,
     profiles,
     machineConfig,
     new FakeMemberships(),

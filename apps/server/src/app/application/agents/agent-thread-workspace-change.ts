@@ -66,9 +66,13 @@ export async function requestThreadWorkspaceChange(
           'this issue has an attached worktree; its location is pinned. Release the worktree before switching',
         );
       }
-      if (thread.kind === 'issue' && input.workspace.kind === 'folder') {
+      if (
+        thread.kind === 'issue' &&
+        input.workspace.kind !== 'source' &&
+        input.workspace.kind !== 'worktree'
+      ) {
         throw new AgentValidationException(
-          'an issue workspace must be a connected source or worktree; connect the folder as a source first',
+          'an issue workspace must be a connected source or worktree; use the issue card to change its source, subpath and branch',
         );
       }
       const before: WorkspaceChangeValue = {

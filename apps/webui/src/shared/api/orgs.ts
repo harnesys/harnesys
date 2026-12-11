@@ -18,6 +18,7 @@ export interface UpdateOrgInput {
 
 export interface CreateOrgInput {
   name: string;
+  workspacePath?: string;
 }
 
 export function listOrgs(): Promise<OrgsListResponse> {

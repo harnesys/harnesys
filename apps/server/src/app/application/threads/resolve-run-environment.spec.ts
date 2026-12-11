@@ -115,7 +115,7 @@ function sourcesOf(): SourceRegistryPort {
             description: null,
             distribution: { kind: 'host-bound', hostId: 'host-1' },
             uiVisibility: 'org',
-            managed: false,
+            isDefault: false,
             vcs: null,
             availability: { hostIds: [] },
             lspJson: null,

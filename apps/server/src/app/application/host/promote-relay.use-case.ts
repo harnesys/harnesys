@@ -175,7 +175,7 @@ export class PromoteRelayUseCase {
     const [sources, selection, workspace] = await Promise.all([
       this.sources.list(orgId),
       this.backupSelection.listForOrg(orgId),
-      this.sources.findManagedWorkspace(orgId),
+      this.sources.findDefaultSource(orgId),
     ]);
     const excluded = new Set(selection.filter((row) => !row.include).map((row) => row.sourceId));
     const included = new Set(

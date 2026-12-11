@@ -3,6 +3,7 @@ import {
   CREATE_SOURCE_MATERIALIZATIONS_SQL,
   CREATE_SOURCES_SQL,
   migrateSourceBackupSelection,
+  migrateSourceDefaultColumn,
   migrateSourceMaterializationPathColumns,
   migrateSourceMaterializationProjectionPathColumns,
   migrateSourcePathLocks,
@@ -221,6 +222,7 @@ export function ensureSourcesSchema(
   exec(CREATE_SOURCES_SQL);
   exec(CREATE_SOURCE_MATERIALIZATIONS_SQL);
   exec(CREATE_SOURCE_MATERIALIZATION_PROJECTIONS_SQL);
+  migrateSourceDefaultColumn(exec, all);
   migrateSourceMaterializationCloudColumns(exec, all);
   exec(CREATE_REPOSITORY_WORKTREES_SQL);
   migrateSourceMaterializationPathColumns(exec, all);

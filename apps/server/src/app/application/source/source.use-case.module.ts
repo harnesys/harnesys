@@ -43,6 +43,7 @@ import { RefreshSourceVcsUseCase } from './refresh-source-vcs.use-case.ts';
 import { RelocateSourceUseCase } from './relocate-source.use-case.ts';
 import { RenameSourceUseCase } from './rename-source.use-case.ts';
 import { RevertGitUseCase } from './revert-git.use-case.ts';
+import { SetDefaultSourceUseCase } from './set-default-source.use-case.ts';
 import { SetGitIdentityUseCase } from './set-git-identity.use-case.ts';
 import { SetGitRemoteUseCase } from './set-git-remote.use-case.ts';
 import { SetSourceAvailabilityUseCase } from './set-source-availability.use-case.ts';
@@ -110,6 +111,7 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     DetachSourceUseCase,
     SetSourceVisibilityUseCase,
     RenameSourceUseCase,
+    SetDefaultSourceUseCase,
     SetGitRemoteUseCase,
     SetGitIdentityUseCase,
     SetSourceAvailabilityUseCase,
@@ -168,6 +170,7 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     DetachSourceUseCase,
     SetSourceVisibilityUseCase,
     RenameSourceUseCase,
+    SetDefaultSourceUseCase,
     SetGitRemoteUseCase,
     SetGitIdentityUseCase,
     SetSourceAvailabilityUseCase,

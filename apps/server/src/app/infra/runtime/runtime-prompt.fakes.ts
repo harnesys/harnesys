@@ -111,7 +111,7 @@ export class FakeSources extends SourceRegistryPort {
       description: 'monorepo',
       distribution: { kind: 'host-bound', hostId: HOST_LOCAL },
       uiVisibility: 'org',
-      managed: false,
+      isDefault: false,
       vcs: this.vcs,
       availability: { hostIds: [HOST_LOCAL] },
       lspJson: null,
@@ -129,9 +129,11 @@ export class FakeSources extends SourceRegistryPort {
     return this.findById(ORG, sourceId);
   }
 
-  async findManagedWorkspace(): Promise<SourceRecord | null> {
+  async findDefaultSource(): Promise<SourceRecord | null> {
     throw new Error('not used');
   }
+
+  async setDefaultSource(): Promise<void> {}
 
   async insert(_input: InsertSourceInput): Promise<void> {
     throw new Error('not used');

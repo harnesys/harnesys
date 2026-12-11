@@ -44,6 +44,7 @@ import { RefreshGitSourceUseCase } from '../../application/source/refresh-git-so
 import type { RelocateSourceResult } from '../../application/source/relocate-source.use-case.ts';
 import { RelocateSourceUseCase } from '../../application/source/relocate-source.use-case.ts';
 import { RenameSourceUseCase } from '../../application/source/rename-source.use-case.ts';
+import { SetDefaultSourceUseCase } from '../../application/source/set-default-source.use-case.ts';
 import { SetSourceVisibilityUseCase } from '../../application/source/set-source-visibility.use-case.ts';
 import { GetSourceDestinationDefaultUseCase } from '../../application/source/source-destination-default.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
@@ -67,6 +68,7 @@ export class SourcesController {
     private readonly detachSource: DetachSourceUseCase,
     private readonly setVisibility: SetSourceVisibilityUseCase,
     private readonly renameSource: RenameSourceUseCase,
+    private readonly setDefaultSource: SetDefaultSourceUseCase,
   ) {}
 
   @Get()
@@ -232,6 +234,19 @@ export class SourcesController {
       orgId,
       sourceId,
       uiVisibility: body.uiVisibility,
+      surfaceHostId,
+    });
+  }
+
+  @Patch(':sourceId/default')
+  async setDefault(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+    @SurfaceHostIdHeader() surfaceHostId: string | null,
+  ): Promise<Source> {
+    return await this.setDefaultSource.execute({
+      orgId,
+      sourceId,
       surfaceHostId,
     });
   }

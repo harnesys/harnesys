@@ -119,7 +119,7 @@ export class AttachGitUseCase {
         description: null,
         distribution: { kind: 'host-bound', hostId },
         uiVisibility: input.uiVisibility ?? 'org',
-        managed: false,
+        isDefault: false,
         vcs: prepared.vcs,
         availability: { hostIds: [] },
         lspJson: null,

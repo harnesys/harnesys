@@ -28,7 +28,7 @@ export function AgentSourcesPane({
   });
   const { data: nodes = [] } = useQuery(fleetNodesQuery);
   const nodeNames = Object.fromEntries(nodes.map((node) => [node.id, node.name]));
-  const sources = (sourcesQuery.data?.sources ?? []).filter((source) => !source.managed);
+  const sources = sourcesQuery.data?.sources ?? [];
 
   function applyLevel(sourceId: string, level: AgentSourceLevel | null) {
     if (level === null) {

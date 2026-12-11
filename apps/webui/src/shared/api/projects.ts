@@ -37,7 +37,7 @@ export interface ProjectCapabilitiesResponse {
 export type BridgedProject = Omit<ProjectRecord, 'path'> & {
   path: string | null;
   pathKind: 'local' | 'remote' | null;
-  managed?: boolean;
+  isDefault?: boolean;
   driver?: SourceDistributionKind;
   addonId?: string;
   activeBranch?: string;
@@ -57,7 +57,7 @@ function toBridgedProject(source: Source): BridgedProject {
     pathKind: source.pathKind,
     createdAt: source.createdAt,
     color: null,
-    managed: source.managed,
+    isDefault: source.isDefault,
     driver: source.distribution.kind,
     addonId: source.distribution.kind === 'addon-cloud' ? source.distribution.addonId : undefined,
     hostId: sourceBoundHostId(source) ?? undefined,

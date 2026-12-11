@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { type UseFormReturn, useForm } from 'react-hook-form';
 import { openDetachSourceDialog } from '@/features/detach-source';
 import { fleetNodesQuery, hostsQuery } from '@/shared/api';
@@ -14,7 +14,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/fie
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { Tabs, TabsContent } from '@/shared/ui/tabs';
 import {
   type AddSourceFieldsInput,
   type AddSourceFieldsOutput,
@@ -22,7 +22,6 @@ import {
   type AddSourceTab,
   addSourceFieldsSchema,
   emptyAddSourceFields,
-  tabLabel,
 } from '../model/add-source-fields';
 import { folderNameFromPath } from '../model/folder-name';
 import {
@@ -34,6 +33,7 @@ import {
 } from '../model/source-targets';
 import { type FailedAttach, useAddSourceMutation } from '../model/use-add-source-mutation';
 import { useAddonSourceKinds } from '../model/use-addon-source-tabs';
+import { SourceTabTriggers } from './add-source-tab-triggers';
 import { AddonSourceSelect, type AddonSourceSelection } from './addon-source-select';
 import { GitSourceFields } from './git-source-fields';
 import { SourceDestinationField } from './source-destination-field';
@@ -91,13 +91,17 @@ function applyTabSelection(
   return value;
 }
 
-function setDefaultName(form: AddSourceForm, next: string): void {
-  if (!(form.getValues('name') ?? '').trim()) {
+function setDefaultName(form: AddSourceForm, next: string, nameTouched: boolean): void {
+  if (!nameTouched) {
     form.setValue('name', next);
   }
 }
 
-function selectAddon(form: AddSourceForm, selection: AddonSourceSelection | null): void {
+function selectAddon(
+  form: AddSourceForm,
+  selection: AddonSourceSelection | null,
+  nameTouched: boolean,
+): void {
   if (!selection) {
     form.setValue('folderId', '');
     return;
@@ -106,12 +110,17 @@ function selectAddon(form: AddSourceForm, selection: AddonSourceSelection | null
   form.setValue('sourceKindId', selection.sourceKindId);
   form.setValue('folderId', selection.folderId);
   form.setValue('accountId', selection.accountId ?? '');
-  setDefaultName(form, selection.name);
+  setDefaultName(form, selection.name, nameTouched);
 }
 
-function changeDestination(form: AddSourceForm, next: string, tab: AddSourceTab): void {
+function changeDestination(
+  form: AddSourceForm,
+  next: string,
+  tab: AddSourceTab,
+  nameTouched: boolean,
+): void {
   form.setValue('destinationPath', next);
-  if (tab === 'folder' && !(form.getValues('name') ?? '').trim()) {
+  if (tab === 'folder' && !nameTouched) {
     form.setValue('name', folderNameFromPath(next));
   }
 }
@@ -133,10 +142,11 @@ async function detachFailedSource(source: BridgedProject, orgId: string): Promis
     {
       id: source.id,
       name: source.name,
-      managed: source.managed === true,
+      isDefault: source.isDefault === true,
       path: source.path,
       pathKind: source.pathKind,
       distributionKind: source.driver ?? 'host-bound',
+      hasGit: source.hasGit === true,
       ...(source.addonId ? { addonId: source.addonId } : {}),
     },
     orgId,
@@ -167,6 +177,7 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
     resolver: zodResolver(addSourceFieldsSchema),
     defaultValues: emptyAddSourceFields(seed),
   });
+  const nameTouchedRef = useRef(false);
   const [failed, setFailed] = useState<FailedAttach | null>(null);
   const [addonValue, setAddonValue] = useState('');
   const tab = form.watch('tab');
@@ -190,6 +201,9 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
   const failedSource = failedProject(projects, failed);
   const changeHost = (next: string) => {
     selectHost(form, next, allHostOptions);
+    if (!nameTouchedRef.current) {
+      form.setValue('name', '');
+    }
   };
   const changeTab = (next: string) => {
     const value = applyTabSelection(form, next, sshSelected, allHostOptions);
@@ -222,6 +236,7 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
               value={name}
               placeholder="Optional display name"
               onChange={(event) => {
+                nameTouchedRef.current = true;
                 form.setValue('name', event.target.value);
               }}
             />
@@ -239,7 +254,7 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
             defaultName={name}
             destination={destinationPath}
             onDestinationChange={(next) => {
-              changeDestination(form, next, tab);
+              changeDestination(form, next, tab, nameTouchedRef.current);
             }}
             required={tab === 'folder'}
             label={tab === 'folder' ? 'Folder path' : 'Destination folder (optional)'}
@@ -253,7 +268,12 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
             The selected folder becomes the source. Its absolute path is shown above.
           </p>
         </TabsContent>
-        {sshSelected ? null : <GitTabContent form={form} />}
+        {sshSelected ? null : (
+          <GitTabContent
+            form={form}
+            onDefaultName={(next) => setDefaultName(form, next, nameTouchedRef.current)}
+          />
+        )}
         <TabsContent value="addon-cloud">
           <AddonSourceSelect
             orgId={orgId ?? ''}
@@ -263,10 +283,10 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
             accountId={form.watch('accountId') || undefined}
             onAccountChange={(next) => form.setValue('accountId', next ?? '')}
             onSelection={(selection) => {
-              selectAddon(form, selection);
+              selectAddon(form, selection, nameTouchedRef.current);
             }}
             onDefaultName={(next) => {
-              setDefaultName(form, next);
+              setDefaultName(form, next, nameTouchedRef.current);
             }}
           />
         </TabsContent>
@@ -279,10 +299,10 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
             accountId={form.watch('accountId') || undefined}
             onAccountChange={(next) => form.setValue('accountId', next ?? '')}
             onSelection={(selection) => {
-              selectAddon(form, selection);
+              selectAddon(form, selection, nameTouchedRef.current);
             }}
             onDefaultName={(next) => {
-              setDefaultName(form, next);
+              setDefaultName(form, next, nameTouchedRef.current);
             }}
           />
         </TabsContent>
@@ -377,48 +397,16 @@ function VisibilityField({ form }: { form: AddSourceForm }) {
   );
 }
 
-function SourceTabTriggers({
-  sshSelected,
-  cloudCount,
-  gitCount,
+function GitTabContent({
+  form,
+  onDefaultName,
 }: {
-  sshSelected: boolean;
-  cloudCount: number;
-  gitCount: number;
+  form: AddSourceForm;
+  onDefaultName: (name: string) => void;
 }) {
   return (
-    <TabsList className="w-full">
-      <TabsTrigger value="folder" className="flex-1">
-        {tabLabel('folder')}
-      </TabsTrigger>
-      {sshSelected ? null : (
-        <TabsTrigger value="git" className="flex-1">
-          {tabLabel('git')}
-        </TabsTrigger>
-      )}
-      {sshSelected || cloudCount === 0 ? null : (
-        <TabsTrigger value="addon-cloud" className="flex-1">
-          {tabLabel('addon-cloud')}
-        </TabsTrigger>
-      )}
-      {sshSelected || gitCount === 0 ? null : (
-        <TabsTrigger value="addon-git" className="flex-1">
-          {tabLabel('addon-git')}
-        </TabsTrigger>
-      )}
-    </TabsList>
-  );
-}
-
-function GitTabContent({ form }: { form: AddSourceForm }) {
-  return (
     <TabsContent value="git">
-      <GitSourceFields
-        form={form}
-        onDefaultName={(next) => {
-          setDefaultName(form, next);
-        }}
-      />
+      <GitSourceFields form={form} onDefaultName={onDefaultName} />
     </TabsContent>
   );
 }

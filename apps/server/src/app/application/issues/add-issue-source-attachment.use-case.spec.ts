@@ -232,7 +232,7 @@ function createSources(): SourceRegistryPort {
     description: null,
     distribution: { kind: 'host-bound', hostId: HOST_ID },
     uiVisibility: 'org',
-    managed: true,
+    isDefault: true,
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,
@@ -240,10 +240,10 @@ function createSources(): SourceRegistryPort {
     createdAt: NOW,
     updatedAt: NOW,
   };
-  const port: Pick<SourceRegistryPort, 'findById' | 'list' | 'findManagedWorkspace'> = {
+  const port: Pick<SourceRegistryPort, 'findById' | 'list' | 'findDefaultSource'> = {
     findById: async (_orgId, id) => (id === 'src-1' ? source : null),
     list: async () => [source],
-    findManagedWorkspace: async () => null,
+    findDefaultSource: async () => null,
   };
   return port as SourceRegistryPort;
 }

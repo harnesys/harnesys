@@ -17,11 +17,11 @@ export function LifecycleSection({
 }) {
   const navigate = useNavigate();
   const detachTarget = detachTargetFor(project);
-  if (project.managed) {
+  if (project.isDefault) {
     return (
-      <SettingsSection label="Lifecycle" testId="source-lifecycle">
+      <SettingsSection label="Danger" testId="source-lifecycle">
         <p className="px-1 text-muted-foreground text-sm">
-          Managed Workspace cannot be detached. It belongs to the org.
+          The default source cannot be detached. Choose another default source first.
         </p>
       </SettingsSection>
     );

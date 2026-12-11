@@ -236,7 +236,7 @@ async function resolveSource(
   if (byName) {
     return byName;
   }
-  const managed = await sources.findManagedWorkspace(orgId);
+  const managed = await sources.findDefaultSource(orgId);
   if (lowered === 'workspace' && managed) {
     return managed;
   }

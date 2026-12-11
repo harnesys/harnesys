@@ -11,8 +11,8 @@ describe('EnsureWorkspaceUseCase on postgres', () => {
     try {
       const calls: string[] = [];
       const sources = {
-        findManagedWorkspace: async () => {
-          calls.push('findManagedWorkspace');
+        findDefaultSource: async () => {
+          calls.push('findDefaultSource');
           return null;
         },
         insert: async () => {
@@ -57,7 +57,7 @@ describe('EnsureWorkspaceUseCase on postgres', () => {
       const ready = await useCase.execute('org-1');
 
       expect(ready).toBe(true);
-      expect(calls).toEqual(['findManagedWorkspace', 'insert', 'upsert', 'upsertProjection']);
+      expect(calls).toEqual(['findDefaultSource', 'insert', 'upsert', 'upsertProjection']);
     } finally {
       unbindStorageMode();
     }

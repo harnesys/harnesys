@@ -250,7 +250,7 @@ export function useIssueWorkspaceRef(
   const issueWorkspace = thread?.kind === 'issue';
   const issueId = thread?.issueId ?? null;
   const { detail } = useIssueDetail(orgId ?? '', issueId);
-  const sourceId = detail?.issue.sourceId ?? sources.find((s) => s.managed)?.id ?? null;
+  const sourceId = detail?.issue.sourceId ?? sources.find((s) => s.isDefault)?.id ?? null;
   const subpath = detail?.issue.workspaceSubpath ?? null;
   const worktree = detail?.worktree ?? null;
   return {

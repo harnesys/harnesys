@@ -64,7 +64,7 @@ export const SourceSchema = z.object({
   description: z.string().nullable().default(null),
   distribution: SourceDistributionSchema,
   uiVisibility: UiVisibilitySchema,
-  managed: z.boolean(),
+  isDefault: z.boolean(),
   vcs: SourceVcsSchema.nullable().default(null),
   availability: SourceAvailabilitySchema.default({ hostIds: [] }),
   path: z.string().min(1).nullable().default(null),

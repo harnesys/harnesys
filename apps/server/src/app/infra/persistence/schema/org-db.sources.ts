@@ -8,6 +8,7 @@ export interface SourcesTable {
   distribution_json: string;
   ui_visibility: Generated<string>;
   managed: Generated<number>;
+  is_default: Generated<number>;
   lsp_json: string | null;
   vcs_json: string | null;
   availability_json: Generated<string>;

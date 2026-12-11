@@ -18,7 +18,7 @@ export interface SourcesSummary {
   host: string | null;
   connection: string | null;
   hostUnavailable: boolean;
-  managed: boolean;
+  isDefault: boolean;
   uiVisibility: SourcesUiVisibility;
   vcs: 'git' | null;
   defaultBranch: string | null;

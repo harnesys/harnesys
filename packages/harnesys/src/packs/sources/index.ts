@@ -17,7 +17,7 @@ export const sourcesCapability = definePack<SourcesCapabilityPorts, Record<strin
       {
         name: 'sources_list',
         description:
-          'List sources (connected folders and repositories) of this project: name, absolute path, kind, host, connection, managed, vcs and default branch. Pass the path to sources_update, issue_create/issue_update, knowledge tools and attach_file.',
+          'List sources (connected folders and repositories) of this project: name, absolute path, kind, host, connection, isDefault, vcs and default branch. Pass the path to sources_update, issue_create/issue_update, knowledge tools and attach_file.',
       },
       {
         name: 'sources_attach',

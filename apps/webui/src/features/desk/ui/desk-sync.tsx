@@ -12,7 +12,7 @@ import {
   dispatchThreadEvents,
   resyncThreadEvents,
 } from '@/features/send-message/model/thread-events';
-import { appMetaQuery, watchDeskEvents, watchThreadErrors } from '@/shared/api';
+import { appMetaQuery, projectQueryKey, watchDeskEvents, watchThreadErrors } from '@/shared/api';
 import {
   watchApprovalEvents,
   watchResync,
@@ -85,6 +85,7 @@ export function DeskSync() {
       rememberSelfNode(meta.nodeId);
       if (firstKnown) {
         void queryClient.invalidateQueries({ queryKey: ['sources'] });
+        void queryClient.invalidateQueries({ queryKey: projectQueryKey });
       }
     }
     if (projectQuery.data) {

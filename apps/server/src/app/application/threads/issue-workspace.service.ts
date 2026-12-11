@@ -223,7 +223,7 @@ export class IssueWorkspaceService {
     issue: IssueRecord,
     hostId: string,
   ): Promise<{ ref: WorkspaceRef | null; branch: string | null }> {
-    const sourceId = issue.sourceId ?? (await this.sources.findManagedWorkspace(orgId))?.id ?? null;
+    const sourceId = issue.sourceId ?? (await this.sources.findDefaultSource(orgId))?.id ?? null;
     if (sourceId === null) {
       return { ref: null, branch: issue.branch };
     }

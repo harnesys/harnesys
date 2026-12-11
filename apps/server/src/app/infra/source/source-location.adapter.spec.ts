@@ -15,7 +15,7 @@ function hostBoundSource(hostId: string): SourceRecord {
     description: null,
     distribution: { kind: 'host-bound', hostId },
     uiVisibility: 'org',
-    managed: false,
+    isDefault: false,
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,

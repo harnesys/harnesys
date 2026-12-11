@@ -56,7 +56,7 @@ function deps(agentRecord: { current: FakeAgent }) {
   const sources = fakePort<SourceRegistryPort>({
     findById: async (_orgId: string, sourceId: string) =>
       sourceId === 'src-a' ? { id: 'src-a', name: 'Source A', vcs: null } : null,
-    findManagedWorkspace: async () => null,
+    findDefaultSource: async () => null,
   });
   const sourceLocation = fakePort<SourceLocationPort>({
     resolve: async (input: { sourceId: string }) => ({

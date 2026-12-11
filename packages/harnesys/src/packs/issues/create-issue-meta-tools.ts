@@ -42,7 +42,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('source_list', {
       group: 'issues',
       description:
-        'List sources an issue can bind to for its runs (issue_create/issue_update sourcePath). kind git means a git repository (defaultBranch given), folder means a plain directory. path is the absolute source root on this run host and is null when this host has no local copy. isWorkspace marks the managed organization workspace, which is the default issue source when sourcePath is omitted; the issue location applies to every agent the issue is handed to.',
+        'List sources an issue can bind to for its runs (issue_create/issue_update sourcePath). kind git means a git repository (defaultBranch given), folder means a plain directory. path is the absolute source root on this run host and is null when this host has no local copy. isDefault marks the organization default source, which is used when sourcePath is omitted; the issue location applies to every agent the issue is handed to.',
       input: { type: 'object' },
       execute: () =>
         runGuard(async () => {

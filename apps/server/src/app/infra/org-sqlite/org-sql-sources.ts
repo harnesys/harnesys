@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS sources (
   distribution_json TEXT NOT NULL,
   ui_visibility TEXT NOT NULL DEFAULT 'org',
   managed INTEGER NOT NULL DEFAULT 0,
+  is_default INTEGER NOT NULL DEFAULT 0,
   lsp_json TEXT,
   vcs_json TEXT,
   availability_json TEXT NOT NULL DEFAULT '[]',
@@ -124,6 +125,41 @@ SELECT org_id || '|' || host_id || '|' || operation_id AS name
   GROUP BY org_id, host_id, operation_id
   HAVING COUNT(*) > 1;
 `;
+
+const SOURCE_DEFAULT_DUPLICATES_SQL = `
+SELECT org_id AS name
+  FROM sources
+  WHERE is_default = 1
+  GROUP BY org_id
+  HAVING COUNT(*) > 1;
+`;
+
+export function migrateSourceDefaultColumn(
+  exec: (sql: string) => void,
+  all?: (sql: string) => ColumnInfo[],
+): void {
+  if (!all) {
+    exec(
+      `CREATE UNIQUE INDEX IF NOT EXISTS sources_default_unique
+  ON sources(org_id) WHERE is_default = 1;`,
+    );
+    return;
+  }
+  const present = new Set(all(`PRAGMA table_info(sources)`).map((col) => col.name));
+  if (!present.has('is_default')) {
+    exec('ALTER TABLE sources ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
+    exec(`UPDATE sources SET is_default = CASE WHEN managed = 1 THEN 1 ELSE 0 END`);
+  }
+  ensureSqliteUniqueIndex(
+    exec,
+    all,
+    'sources',
+    'sources_default_unique',
+    `CREATE UNIQUE INDEX sources_default_unique
+  ON sources(org_id) WHERE is_default = 1;`,
+    [SOURCE_DEFAULT_DUPLICATES_SQL],
+  );
+}
 
 export function ensureSqliteColumns(
   exec: (sql: string) => void,

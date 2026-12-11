@@ -87,21 +87,15 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
     return null;
   }
 
-  async findManagedWorkspace(orgId: string): Promise<SourceRecord | null> {
+  async findDefaultSource(orgId: string): Promise<SourceRecord | null> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.reader(orgId, session)
+    const row = await this.reader(orgId, session)
       .selectFrom('sources')
       .selectAll()
       .where('org_id', '=', orgId)
-      .where('managed', '=', 1)
-      .execute();
-    for (const row of rows) {
-      const mapped = this.mapSource(row);
-      if (mapped.distribution.kind === 'host-bound' && mapped.name === 'Workspace') {
-        return mapped;
-      }
-    }
-    return rows[0] ? this.mapSource(rows[0]) : null;
+      .where('is_default', '=', 1)
+      .executeTakeFirst();
+    return row === undefined ? null : this.mapSource(row);
   }
 
   async insert(input: InsertSourceInput): Promise<void> {
@@ -119,7 +113,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
               description: input.description ?? null,
               distribution_json: JSON.stringify(input.distribution),
               ui_visibility: input.uiVisibility,
-              managed: input.managed ? 1 : 0,
+              is_default: input.isDefault ? 1 : 0,
               vcs_json: input.vcs === undefined ? null : JSON.stringify(input.vcs),
               availability_json: JSON.stringify(input.availability ?? { hostIds: [] }),
               fingerprint_json: input.fingerprintJson ?? null,
@@ -151,6 +145,28 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
 
   async updateName(orgId: string, sourceId: string, name: string): Promise<void> {
     await this.updateColumns(orgId, sourceId, 'source name update', { name });
+  }
+
+  async setDefaultSource(orgId: string, sourceId: string): Promise<void> {
+    await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        await writeExecutorFor(orgId)
+          .updateTable('sources')
+          .set({ is_default: 0 })
+          .where('org_id', '=', orgId)
+          .where('id', '!=', sourceId)
+          .execute();
+        await writeExecutorFor(orgId)
+          .updateTable('sources')
+          .set({ is_default: 1 })
+          .where('org_id', '=', orgId)
+          .where('id', '=', sourceId)
+          .execute();
+      },
+      'source default update',
+    );
   }
 
   async updateDistribution(
@@ -241,7 +257,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
     description: string | null;
     distribution_json: string;
     ui_visibility: string;
-    managed: number;
+    is_default: number;
     lsp_json: string | null;
     vcs_json: string | null;
     availability_json: string;
@@ -256,7 +272,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
       description: row.description ?? null,
       distribution: parseDistribution(row.distribution_json, this.log),
       uiVisibility: asVisibility(row.ui_visibility),
-      managed: Boolean(row.managed),
+      isDefault: Boolean(row.is_default),
       vcs: parseVcs(row.vcs_json),
       availability: parseAvailability(row.availability_json),
       lspJson: row.lsp_json ?? null,

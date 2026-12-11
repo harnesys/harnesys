@@ -18,6 +18,7 @@ import { SourceDestinationPort } from '../../domain/source/source-destination.po
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import type { MaterializationRecord } from '../../domain/source/source-materialization.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourcePathOwnerPort } from '../../domain/source/source-path-owner.port.ts';
 import { SourcePathRegistryPort } from '../../domain/source/source-path-registry.port.ts';
 import { type SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
@@ -75,15 +76,13 @@ export class RelocateSourceUseCase {
     private readonly materializationEvents: MaterializationEventsPort,
     private readonly worktreeEvents: WorktreeEventsPort,
     private readonly registryEvents: SourceRegistryEventsPort,
+    private readonly pathOwners: SourcePathOwnerPort,
   ) {}
 
   async execute(input: RelocateSourceInput): Promise<RelocateSourceResult> {
     const source = await this.sources.findById(input.orgId, input.sourceId);
     if (!source) {
       throw new SourceNotFoundException(input.sourceId);
-    }
-    if (source.managed) {
-      throw new SourceMutationUnsupportedException('the managed workspace cannot be relocated');
     }
     if (source.distribution.kind === 'ssh') {
       return await relocateSshSource({
@@ -145,6 +144,7 @@ export class RelocateSourceUseCase {
         hostId: input.hostId,
         path: input.targetPath,
         mustExist: input.mode === 'adopt',
+        allowWorkspaceTarget: source.isDefault,
       });
       await this.registry.assertAvailable(input.orgId, input.hostId, newRoot, {
         allowEqualSourceId: input.sourceId,
@@ -308,6 +308,7 @@ export class RelocateSourceUseCase {
       materializations: this.materializations,
       worktrees: this.worktrees,
       transactions: this.transactions,
+      pathOwners: this.pathOwners,
       materializationEvents: this.materializationEvents,
       worktreeEvents: this.worktreeEvents,
       registryEvents: this.registryEvents,

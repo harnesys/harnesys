@@ -15,18 +15,18 @@ import { toast } from '@/shared/ui/toast';
 
 interface BackupRowState {
   disabled: boolean;
-  workspace: boolean;
+  isDefault: boolean;
   missing: boolean;
 }
 
 function backupRowCopy(state: BackupRowState, reason: string): { label: string; tone: string } {
-  if (state.disabled && !state.workspace) {
+  if (state.disabled && !state.isDefault) {
     return { label: reason, tone: 'text-muted-foreground' };
   }
   if (state.missing) {
     return { label: 'Path not found, back up on the host', tone: 'text-status-warn' };
   }
-  if (state.workspace) {
+  if (state.isDefault) {
     return { label: 'Always included', tone: 'text-muted-foreground' };
   }
   return { label: 'Included on this host', tone: 'text-muted-foreground' };
@@ -78,7 +78,7 @@ export function OrgBackupSources({ orgId }: { orgId: string }) {
     },
     onError: (error: unknown) => {
       toast.add({
-        title: error instanceof Error ? error.message : 'Could not repair the workspace',
+        title: error instanceof Error ? error.message : 'Could not repair the default source',
       });
     },
   });
@@ -137,23 +137,23 @@ export function OrgBackupSources({ orgId }: { orgId: string }) {
           <tbody>
             {rows.map((row) => {
               const source = sourceById.get(row.sourceId);
-              const workspace = source?.managed === true;
+              const isDefaultSource = source?.isDefault === true;
               const ssh = source?.distribution.kind === 'ssh';
-              const disabled = workspace || !row.availableHere;
+              const disabled = isDefaultSource || !row.availableHere;
               const missing = row.layoutStatus === 'missing' || row.path === null;
-              const brokenWorkspace = workspace && !row.availableHere;
+              const brokenWorkspace = isDefaultSource && !row.availableHere;
               const reason = ssh
                 ? 'remote path — back up on the host'
                 : `back up on ${hostNameFor(row.hostId)}`;
               const copy = brokenWorkspace
-                ? { label: 'Workspace is broken on this host', tone: 'text-status-warn' }
-                : backupRowCopy({ disabled, workspace, missing }, reason);
+                ? { label: 'Default source is broken on this host', tone: 'text-status-warn' }
+                : backupRowCopy({ disabled, isDefault: isDefaultSource, missing }, reason);
               return (
                 <tr key={row.sourceId} className="border-t" data-testid="org-backup-source">
                   <td className="px-3 py-2">
                     <input
                       type="checkbox"
-                      checked={workspace ? true : effective(row)}
+                      checked={isDefaultSource ? true : effective(row)}
                       disabled={disabled || backupQuery.isPending}
                       aria-label={`Include ${row.name} in backup`}
                       onChange={(event) => {

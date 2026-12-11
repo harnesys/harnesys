@@ -71,7 +71,7 @@ export function HostStatusRow({
       <td className="max-w-40 px-3 py-2">
         <span className="block truncate font-medium">{sourceName}</span>
       </td>
-      <td className="max-w-56 px-3 py-2">
+      <td className="min-w-56 max-w-56 px-3 py-2">
         <span className="block break-all font-mono text-xs">{row.path ?? 'Unavailable'}</span>
       </td>
       <td className="px-3 py-2">

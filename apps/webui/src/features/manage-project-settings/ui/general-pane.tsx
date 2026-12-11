@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FolderSearchIcon } from 'lucide-react';
 import { useState } from 'react';
 import { type Project, useProjects, useUpdateProject } from '@/entities/project';
 import { openDetachSourceDialog } from '@/features/detach-source';
 import { openRelocateSourceDialog } from '@/features/relocate-source';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { refreshOrgAddonSource } from '@/shared/api/addon-sources';
-import { revealProjectEntry } from '@/shared/api/files';
 import { selfNodeCached } from '@/shared/api/fleet';
 import { hostsQuery } from '@/shared/api/hosts';
 import { projectQueryKey } from '@/shared/api/projects';
 import {
   prepareGitSource,
+  type Source,
+  setDefaultSource,
   setSourceVisibility,
   sourceHostStatusQuery,
   sourceHostStatusQueryKey,
@@ -25,6 +27,7 @@ import {
   SettingsSave,
   SettingsSection,
 } from '@/shared/ui/settings-kit';
+import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import {
   detachTargetFor,
@@ -104,7 +107,8 @@ function GeneralSection({
     statusQuery.data?.statuses.find((row) => row.hostId === surfaceHostId) ??
     statusQuery.data?.statuses.find((row) => row.materialization === 'ready') ??
     statusQuery.data?.statuses[0];
-  const folderMissing = project.path === null || surfaceStatus?.errorCode === 'SOURCE_PATH_MISSING';
+  const folderPath = project.path ?? surfaceStatus?.path ?? null;
+  const folderMissing = folderPath === null || surfaceStatus?.errorCode === 'SOURCE_PATH_MISSING';
   const visibilityMutation = useMutation({
     mutationFn: (next: 'org' | 'host') => {
       if (!orgId) {
@@ -119,6 +123,23 @@ function GeneralSection({
     onError: (error: unknown) => {
       toast.add({
         title: error instanceof Error ? error.message : 'Could not update visibility',
+      });
+    },
+  });
+  const defaultMutation = useMutation({
+    mutationFn: (): Promise<Source> => {
+      if (!orgId) {
+        return Promise.reject(new Error('No active org'));
+      }
+      return setDefaultSource(orgId, project.id);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: projectQueryKey });
+      toast.add({ title: 'Default source updated' });
+    },
+    onError: (error: unknown) => {
+      toast.add({
+        title: error instanceof Error ? error.message : 'Could not set the default source',
       });
     },
   });
@@ -199,43 +220,31 @@ function GeneralSection({
             ? undefined
             : 'Stored on the host. The path is the filesystem identity for agents and files.'
         }
-        error={folderMissing ? `Folder not found: ${project.path ?? 'Unavailable'}` : null}
+        error={folderMissing ? `Folder not found: ${folderPath ?? 'Unavailable'}` : null}
         htmlFor="source-settings-folder"
       >
         <div className="flex w-full flex-col gap-2">
-          <Input
-            id="source-settings-folder"
-            value={project.path ?? 'Unavailable'}
-            readOnly
-            className="font-mono"
-          />
-          <div className="flex flex-wrap justify-end gap-2">
-            {project.pathKind === 'local' && project.path ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void revealProjectEntry(project.id, '.').catch((error: unknown) => {
-                    toast.add({
-                      title: error instanceof Error ? error.message : 'Could not open folder',
-                    });
-                  });
-                }}
-              >
-                Open folder
-              </Button>
-            ) : null}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Input
+              id="source-settings-folder"
+              className="min-w-0 flex-1 font-mono"
+              value={folderPath ?? 'Unavailable'}
+              readOnly
+            />
             <Button
               type="button"
+              size="icon-sm"
               variant="outline"
-              size="sm"
+              title="Choose a new folder"
+              aria-label="Relocate source to another folder"
               onClick={() => {
                 void openRelocateSourceDialog(relocateTarget, orgId);
               }}
             >
-              Relocate
+              <FolderSearchIcon className="size-3.5" />
             </Button>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
             {folderMissing && (project.hasGit || project.addonId) ? (
               <Button
                 type="button"
@@ -247,7 +256,7 @@ function GeneralSection({
                 Retry
               </Button>
             ) : null}
-            {project.managed === true ? null : (
+            {project.isDefault === true ? null : (
               <Button
                 type="button"
                 variant="ghost"
@@ -264,6 +273,29 @@ function GeneralSection({
               </Button>
             )}
           </div>
+        </div>
+      </SettingsField>
+      <SettingsField
+        label="Default source"
+        htmlFor="source-settings-default"
+        description="Runs and issues that do not specify a source use the default. Every organization has one."
+      >
+        <div className="flex items-center gap-2">
+          <Switch
+            id="source-settings-default"
+            checked={project.isDefault === true}
+            disabled={project.isDefault === true || defaultMutation.isPending}
+            onCheckedChange={(checked) => {
+              if (checked) {
+                defaultMutation.mutate();
+              }
+            }}
+            aria-label="Make this the default source"
+            data-testid="source-settings-default"
+          />
+          <span className="text-muted-foreground text-xs">
+            {project.isDefault === true ? 'This is the default source' : 'Make this the default'}
+          </span>
         </div>
       </SettingsField>
       <SettingsField label="Distribution" htmlFor="source-settings-driver">

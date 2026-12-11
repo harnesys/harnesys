@@ -61,10 +61,20 @@ function protectedRoots(layout: HostFsLayoutPort, orgId: string): string[] {
   ];
 }
 
-function assertNotProtected(path: string, layout: HostFsLayoutPort, orgId: string): void {
+function assertNotProtected(
+  path: string,
+  layout: HostFsLayoutPort,
+  orgId: string,
+  allowWorkspaceTarget: boolean,
+): void {
   const candidateKey = sourcePathKey(path);
+  const workspaceKey = sourcePathKey(layout.orgWorkspaceSourcePath(orgId));
   for (const root of protectedRoots(layout, orgId)) {
-    if (isEqualOrAncestor(candidateKey, sourcePathKey(root))) {
+    const rootKey = sourcePathKey(root);
+    if (allowWorkspaceTarget && rootKey === workspaceKey) {
+      continue;
+    }
+    if (isEqualOrAncestor(candidateKey, rootKey)) {
       throw new SourcePathProtectedException(path);
     }
   }
@@ -123,7 +133,12 @@ export class SourceDestinationLocalAdapter extends SourceDestinationPort {
     if (canonicalPath.length > MAX_PATH_LENGTH) {
       throw new PathTooLongException(canonicalPath, MAX_PATH_LENGTH);
     }
-    assertNotProtected(canonicalPath, this.layout, input.orgId);
+    assertNotProtected(
+      canonicalPath,
+      this.layout,
+      input.orgId,
+      input.allowWorkspaceTarget === true,
+    );
     await this.registry.assertAvailable(input.orgId, input.hostId, canonicalPath);
     const owner = await this.owners.findOwner(sourcePathKey(canonicalPath), input.hostId);
     if (owner && owner.orgId !== input.orgId) {

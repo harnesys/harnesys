@@ -62,7 +62,7 @@ export function SourceHostStatusMatrix({
   const worktreesQuery = useQuery({
     queryKey: repositoryWorktreesQueryKey(orgId, sourceId),
     queryFn: () => listRepositoryWorktrees(orgId, sourceId),
-    enabled: Boolean(orgId && sourceId),
+    enabled: Boolean(orgId && sourceId && source?.capabilities.git === true),
   });
   const sshHostByConnection = new Map<string, HostView>();
   for (const host of hosts) {

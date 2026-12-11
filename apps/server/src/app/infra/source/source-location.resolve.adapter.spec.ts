@@ -91,7 +91,7 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
       name: sourceId,
       distribution: { kind: 'host-bound', hostId: HOST_1 },
       uiVisibility: 'org',
-      managed: false,
+      isDefault: false,
       createdAt: NOW,
       updatedAt: NOW,
     });

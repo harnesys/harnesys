@@ -98,7 +98,7 @@ export function sourceRecord(): SourceRecord {
     description: null,
     distribution: { kind: 'host-bound', hostId: 'host-1' },
     uiVisibility: 'host',
-    managed: true,
+    isDefault: true,
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,

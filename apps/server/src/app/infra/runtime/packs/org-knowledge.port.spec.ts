@@ -54,7 +54,7 @@ function source(id: string, orgId: string): SourceRecord {
     description: null,
     distribution: { kind: 'host-bound', hostId: '00000000-0000-4000-8000-000000000001' },
     uiVisibility: 'host',
-    managed: true,
+    isDefault: true,
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,
@@ -176,9 +176,11 @@ class MemorySources extends SourceRegistryPort {
     return this.items.find((item) => item.id === sourceId) ?? null;
   }
 
-  async findManagedWorkspace(): Promise<SourceRecord | null> {
+  async findDefaultSource(): Promise<SourceRecord | null> {
     return null;
   }
+
+  async setDefaultSource(): Promise<void> {}
 
   async insert(): Promise<void> {}
   async updateVisibility(): Promise<void> {}

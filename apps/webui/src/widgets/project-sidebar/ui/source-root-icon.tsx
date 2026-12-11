@@ -7,13 +7,13 @@ function DistributionBadge({
   hasGit,
   hasRemote,
   kind,
-  managed,
+  isDefault,
   isLocal,
 }: {
   hasGit: boolean;
   hasRemote: boolean;
   kind?: SourceDistributionKind;
-  managed: boolean;
+  isDefault: boolean;
   isLocal: boolean;
 }) {
   if (kind === 'addon-cloud') {
@@ -30,7 +30,7 @@ function DistributionBadge({
       />
     );
   }
-  if (managed) {
+  if (isDefault) {
     return <BadgeIcon icon={StarIcon} color="text-violet-500/75" />;
   }
   return (
@@ -50,7 +50,7 @@ export function SourceRootIcon({
   driver,
   hasGit = false,
   hasRemote = false,
-  managed = false,
+  isDefault = false,
   isLocal = false,
   open,
   className,
@@ -58,7 +58,7 @@ export function SourceRootIcon({
   driver?: SourceDistributionKind;
   hasGit?: boolean;
   hasRemote?: boolean;
-  managed?: boolean;
+  isDefault?: boolean;
   isLocal?: boolean;
   open: boolean;
   className?: string;
@@ -76,7 +76,7 @@ export function SourceRootIcon({
         hasGit={hasGit}
         hasRemote={hasRemote}
         kind={driver}
-        managed={managed}
+        isDefault={isDefault}
         isLocal={isLocal}
       />
     </span>

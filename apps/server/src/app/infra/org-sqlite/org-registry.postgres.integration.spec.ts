@@ -88,6 +88,8 @@ describePostgres('org registry on Postgres', () => {
       store,
       orgDb,
       { execute: () => undefined } as never,
+      { execute: () => undefined } as never,
+      { execute: () => undefined } as never,
       profiles,
       machineConfig,
       { upsert: async () => undefined } as never,
@@ -208,6 +210,8 @@ describePostgres('org registry on Postgres', () => {
     const create = new CreateRelayOrgUseCase(
       store,
       orgDb,
+      { execute: () => undefined } as never,
+      { execute: () => undefined } as never,
       { execute: () => undefined } as never,
       profiles,
       machineConfig,

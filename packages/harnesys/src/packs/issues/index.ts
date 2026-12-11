@@ -27,7 +27,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'source_list',
         description:
-          'List sources an issue can bind to (git or folder) with name, absolute source path on this run host, kind, default branch and the managed workspace flag. Pass path as sourcePath to issue_create/issue_update.',
+          'List sources an issue can bind to (git or folder) with name, absolute source path on this run host, kind, default branch and the default source flag. Pass path as sourcePath to issue_create/issue_update.',
       },
       {
         name: 'board_create',

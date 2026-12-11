@@ -76,7 +76,7 @@ export class AttachSshSourceUseCase {
         remotePath,
       },
       uiVisibility: input.uiVisibility ?? 'org',
-      managed: false,
+      isDefault: false,
       vcs: null,
       availability: { hostIds: [] },
       lspJson: null,

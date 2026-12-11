@@ -202,7 +202,7 @@ function toSourcesSummary(source: Source, context: SummaryContext): SourcesSumma
     host: binding.host,
     connection: binding.connection,
     hostUnavailable: binding.hostUnavailable,
-    managed: source.managed,
+    isDefault: source.isDefault,
     uiVisibility: source.uiVisibility,
     vcs: source.vcs === null ? null : 'git',
     defaultBranch: source.vcs?.defaultBranch ?? null,

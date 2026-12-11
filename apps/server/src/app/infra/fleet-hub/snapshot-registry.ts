@@ -83,7 +83,7 @@ export function sourceFromSnapshot(source: SourceSnapshot): SourceRecord {
     description: null,
     distribution: source.distribution,
     uiVisibility: source.uiVisibility,
-    managed: source.managed,
+    isDefault: source.isDefault,
     vcs: source.vcs,
     availability: source.availability,
     lspJson: null,
@@ -167,9 +167,12 @@ export function createSnapshotSourceRegistry(snapshot: OrgExecutionSnapshot): So
     findById: async (orgId, sourceId) =>
       sources.find((source) => source.orgId === orgId && source.id === sourceId) ?? null,
     findBySourceId: async (sourceId) => sources.find((source) => source.id === sourceId) ?? null,
-    findManagedWorkspace: async (orgId) =>
-      sources.find((source) => source.orgId === orgId && source.managed) ?? null,
+    findDefaultSource: async (orgId) =>
+      sources.find((source) => source.orgId === orgId && source.isDefault) ?? null,
     insert: () => {
+      throw new Error('org execution replica is read-only');
+    },
+    setDefaultSource: () => {
       throw new Error('org execution replica is read-only');
     },
     updateVisibility: () => {

@@ -17,6 +17,7 @@ export type MachineOrgEntry = z.infer<typeof MachineOrgEntrySchema>;
 
 export const CreateOrgBodySchema = z.object({
   name: z.string().min(1),
+  workspacePath: z.string().min(1).optional(),
 });
 export type CreateOrgBody = z.infer<typeof CreateOrgBodySchema>;
 

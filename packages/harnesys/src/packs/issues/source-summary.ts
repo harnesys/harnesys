@@ -11,7 +11,7 @@ export function issueSourceSummaryOf(
     path: local ? source.path : null,
     pathKind: source.pathKind,
     defaultBranch: source.vcs?.defaultBranch ?? null,
-    isWorkspace: source.managed,
+    isDefault: source.isDefault,
     host,
     hostUnavailable: host === null,
   };

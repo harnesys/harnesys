@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { OrgBackupSourceEntry } from '../../domain/machine/org-data-pack.port.ts';
-import { WorkspaceBackupUnavailableException } from '../../domain/source/source-path.error.ts';
+import { DefaultSourceBackupUnavailableException } from '../../domain/source/source-path.error.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { acquireLease } from './org-data-pack.leases.ts';
 import { sourceKind, sourceUnavailable } from './org-data-pack.manifest.ts';
@@ -9,7 +9,6 @@ import {
   type MaterializationRow,
   type OrgDataPackContext,
   type SourceRow,
-  WORKSPACE_SOURCE_NAME,
   type WorktreeRow,
 } from './org-data-pack.types.ts';
 
@@ -17,7 +16,7 @@ export async function readSourceRows(ctx: OrgDataPackContext, orgId: string): Pr
   const session = await ctx.persistence.openOrg(orgId);
   const rows = await kyselyExecutorFor(orgId, session)
     .selectFrom('sources')
-    .select(['id', 'org_id', 'name', 'distribution_json', 'managed', 'vcs_json'])
+    .select(['id', 'org_id', 'name', 'distribution_json', 'is_default', 'vcs_json'])
     .where('org_id', '=', orgId)
     .execute();
   return rows.map((row) => ({
@@ -25,7 +24,7 @@ export async function readSourceRows(ctx: OrgDataPackContext, orgId: string): Pr
     org_id: row.org_id,
     name: row.name,
     distributed: row.distribution_json,
-    managed: row.managed,
+    is_default: row.is_default,
     vcs_json: row.vcs_json,
   }));
 }
@@ -77,12 +76,8 @@ export async function readWorktrees(
     .execute();
 }
 
-export function findWorkspace(rows: SourceRow[]): SourceRow | null {
-  return (
-    rows.find((row) => row.managed === 1 && row.name === WORKSPACE_SOURCE_NAME) ??
-    rows.find((row) => row.name === WORKSPACE_SOURCE_NAME) ??
-    null
-  );
+export function findDefaultSource(rows: SourceRow[]): SourceRow | null {
+  return rows.find((row) => row.is_default === 1 || row.is_default === true) ?? null;
 }
 
 interface SelectParams {
@@ -91,7 +86,7 @@ interface SelectParams {
   rows: SourceRow[];
   materializations: MaterializationRow[];
   worktrees: WorktreeRow[];
-  workspaceId: string;
+  defaultSourceId: string;
   includeSourceIds: ReadonlySet<string>;
 }
 
@@ -107,7 +102,7 @@ export async function selectSources(
   const entries: OrgBackupSourceEntry[] = [];
   const leased: string[] = [];
   for (const row of params.rows) {
-    if (row.id !== params.workspaceId && !params.includeSourceIds.has(row.id)) {
+    if (row.id !== params.defaultSourceId && !params.includeSourceIds.has(row.id)) {
       continue;
     }
     const selected = await selectSource(ctx, params, row);
@@ -131,12 +126,12 @@ async function selectSource(
   params: SelectParams,
   row: SourceRow,
 ): Promise<SelectOutcome> {
-  const isWorkspace = row.id === params.workspaceId;
+  const isDefault = row.id === params.defaultSourceId;
   const materialization = params.materializations.find((item) => item.source_id === row.id);
   const unavailable = sourceUnavailable(materialization);
   if (unavailable !== null) {
-    if (isWorkspace) {
-      throw new WorkspaceBackupUnavailableException(unavailable);
+    if (isDefault) {
+      throw new DefaultSourceBackupUnavailableException(unavailable);
     }
     ctx.logger.warn(
       { orgId: params.orgId, sourceId: row.id, reason: unavailable },
@@ -148,8 +143,8 @@ async function selectSource(
     return { entry: null, leased: false };
   }
   if (!(await acquireLease(ctx, params.orgId, row.id, params.hostId))) {
-    if (isWorkspace) {
-      throw new WorkspaceBackupUnavailableException('the workspace source cannot be quiesced');
+    if (isDefault) {
+      throw new DefaultSourceBackupUnavailableException('the default source cannot be quiesced');
     }
     ctx.logger.warn(
       { orgId: params.orgId, sourceId: row.id },
@@ -159,8 +154,8 @@ async function selectSource(
   }
   const path = resolve(materialization.local_path ?? '');
   if (!(await pathExists(path))) {
-    if (isWorkspace) {
-      throw new WorkspaceBackupUnavailableException('the workspace path is missing');
+    if (isDefault) {
+      throw new DefaultSourceBackupUnavailableException('the default source path is missing');
     }
     ctx.logger.warn(
       { orgId: params.orgId, sourceId: row.id, path },

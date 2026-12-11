@@ -93,7 +93,7 @@ describePostgres('Postgres chat runtime end to end', () => {
       .selectFrom('sources')
       .selectAll()
       .where('org_id', '=', harness.orgId)
-      .where('managed', '=', 1)
+      .where('is_default', '=', 1)
       .execute();
     expect(workspaceSources).toHaveLength(1);
     expect(workspaceSources[0]?.name).toBe('Workspace');
@@ -126,7 +126,7 @@ describePostgres('Postgres chat runtime end to end', () => {
         .selectFrom('sources')
         .selectAll()
         .where('org_id', '=', harness.orgId)
-        .where('managed', '=', 1)
+        .where('is_default', '=', 1)
         .execute(),
     ).toHaveLength(1);
     expect(

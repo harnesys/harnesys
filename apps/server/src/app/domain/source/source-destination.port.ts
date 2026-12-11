@@ -9,6 +9,7 @@ export interface ValidateSourcePathInput {
   hostId: string;
   path: string;
   mustExist?: boolean;
+  allowWorkspaceTarget?: boolean;
 }
 
 export interface SourceDestinationPathInput {

@@ -174,8 +174,14 @@ export function RelocateSourceDialog({
           onDestinationChange={setDestination}
           required
           label={mode === 'adopt' ? 'Moved folder path' : 'New folder path'}
+          description={
+            mode === 'adopt'
+              ? 'Pick the folder that already contains the moved source on the host.'
+              : 'The folder must exist on the host. The source and its worktrees move there.'
+          }
           invalid={destination.trim().length === 0}
           error={error}
+          suggestDefault={false}
         />
       )}
       {ssh ? (

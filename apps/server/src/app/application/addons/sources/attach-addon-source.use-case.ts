@@ -128,7 +128,7 @@ export class AttachAddonSourceUseCase {
           name: target.name,
           distribution: target.distribution,
           uiVisibility: 'org',
-          managed: false,
+          isDefault: false,
           createdAt: now,
           updatedAt: now,
         });

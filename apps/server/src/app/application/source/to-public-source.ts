@@ -20,7 +20,7 @@ export function toPublicSource(
     description: null,
     distribution: row.distribution,
     uiVisibility: row.uiVisibility,
-    managed: row.managed,
+    isDefault: row.isDefault,
     vcs: row.vcs,
     availability: row.availability,
     path: sourcePath?.path ?? null,

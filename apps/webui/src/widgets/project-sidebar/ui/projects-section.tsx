@@ -130,7 +130,7 @@ export function ProjectsActions() {
                       driver={source.driver}
                       hasGit={source.hasGit === true}
                       hasRemote={source.gitRemote != null}
-                      managed={source.managed === true}
+                      isDefault={source.isDefault === true}
                       isLocal={source.hostId != null && source.hostId === selfNodeCached()}
                       open={false}
                     />

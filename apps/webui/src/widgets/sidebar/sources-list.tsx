@@ -39,7 +39,7 @@ export function SourcesList({ onSelect, selectedSourceId }: SourcesListProps) {
             }
             onClick={() => onSelect?.(source)}
           >
-            {source.managed ? (
+            {source.isDefault ? (
               <HardDriveIcon className="size-3.5 shrink-0 opacity-70" />
             ) : (
               <FolderTypeIcon className="opacity-70" size="xs" />

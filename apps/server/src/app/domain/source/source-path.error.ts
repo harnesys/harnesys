@@ -237,11 +237,11 @@ export class HostOfflineException extends DomainException {
   }
 }
 
-export class WorkspaceBackupUnavailableException extends DomainException {
+export class DefaultSourceBackupUnavailableException extends DomainException {
   constructor(readonly reason: string) {
     super(
-      'WORKSPACE_BACKUP_UNAVAILABLE',
-      `Workspace backup is unavailable: ${reason}`,
+      'DEFAULT_SOURCE_BACKUP_UNAVAILABLE',
+      `Backup of the default source is unavailable: ${reason}`,
       { reason },
       409,
     );

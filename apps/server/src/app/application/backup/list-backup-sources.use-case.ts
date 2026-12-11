@@ -36,12 +36,12 @@ export class ListBackupSourcesUseCase {
 
   async execute(input: ListBackupSourcesInput): Promise<SourceBackupListResponse> {
     const hostId = this.machineConfig.get().id;
-    const [sources, materializations, selection, nodes, workspace] = await Promise.all([
+    const [sources, materializations, selection, nodes, defaultSource] = await Promise.all([
       this.sources.list(input.orgId),
       this.materializations.listForHost(input.orgId, hostId),
       this.selection.listForOrg(input.orgId),
       this.nodes.list(input.orgId),
-      this.sources.findManagedWorkspace(input.orgId),
+      this.sources.findDefaultSource(input.orgId),
     ]);
     const stored = new Map(selection.map((row) => [row.sourceId, row.include]));
     const nodeNames = new Map(nodes.map((node) => [node.id, node.name]));
@@ -52,7 +52,7 @@ export class ListBackupSourcesUseCase {
           orgId: input.orgId,
           hostId,
           source,
-          workspace,
+          defaultSource,
           stored,
           nodeNames,
           materialization: materializations.find((row) => row.sourceId === source.id) ?? null,
@@ -66,7 +66,7 @@ export class ListBackupSourcesUseCase {
     orgId: string;
     hostId: string;
     source: SourceRecord;
-    workspace: SourceRecord | null;
+    defaultSource: SourceRecord | null;
     stored: ReadonlyMap<string, boolean>;
     nodeNames: ReadonlyMap<string, string>;
     materialization: {
@@ -75,13 +75,11 @@ export class ListBackupSourcesUseCase {
       state: string;
     } | null;
   }): Promise<SourceBackupSelection> {
-    const { orgId, hostId, source, workspace, stored, nodeNames, materialization } = params;
-    const isWorkspace = workspace?.id === source.id;
+    const { orgId, hostId, source, defaultSource, stored, nodeNames, materialization } = params;
+    const isDefault = defaultSource?.id === source.id;
     const kind = backupSourceKind({
-      name: source.name,
       distribution: source.distribution,
       vcs: source.vcs,
-      managed: source.managed,
     });
     if (source.distribution.kind === 'ssh') {
       return {
@@ -110,7 +108,7 @@ export class ListBackupSourcesUseCase {
         kind,
         layoutStatus: 'missing',
         external: false,
-        include: isWorkspace,
+        include: isDefault,
         availableHere: false,
         reason:
           remoteHost === undefined || remoteHost === null
@@ -125,7 +123,7 @@ export class ListBackupSourcesUseCase {
       materialization.localPath,
     );
     const availableHere = layoutStatus === 'v2' && materialization.state === 'ready';
-    const include = isWorkspace || (availableHere && (stored.get(source.id) ?? true));
+    const include = isDefault || (availableHere && (stored.get(source.id) ?? true));
     return {
       sourceId: source.id,
       name: source.name,

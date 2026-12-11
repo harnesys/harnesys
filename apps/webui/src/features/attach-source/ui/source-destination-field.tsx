@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { FolderSearchIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { sourceDestinationDefaultQuery } from '@/shared/api/sources';
 import { Button } from '@/shared/ui/button';
@@ -27,6 +28,8 @@ export interface SourceDestinationFieldProps {
   label: string;
   invalid?: boolean;
   error?: string | null;
+  suggestDefault?: boolean;
+  description?: string;
 }
 
 export function SourceDestinationField({
@@ -47,12 +50,16 @@ export function SourceDestinationField({
   label,
   invalid = false,
   error,
+  suggestDefault = true,
+  description,
 }: SourceDestinationFieldProps) {
   const [touched, setTouched] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const defaultQuery = useQuery({
     ...sourceDestinationDefaultQuery(orgId, defaultHostId ?? '', defaultName),
-    enabled: Boolean(orgId && defaultHostId && !connectionId && defaultName.trim()),
+    enabled: Boolean(
+      suggestDefault && orgId && defaultHostId && !connectionId && defaultName.trim(),
+    ),
   });
   const defaultPath = defaultQuery.data?.path;
   const appliedDefault = useRef<string | null>(null);
@@ -106,14 +113,15 @@ export function SourceDestinationField({
               : 'Host that owns the files for this source.')}
         </FieldDescription>
       </Field>
-      <Field data-invalid={invalid || undefined}>
+      <Field data-invalid={(invalid && touched) || undefined}>
         <FieldLabel htmlFor={`${idPrefix}-destination`}>{label}</FieldLabel>
-        <div className="flex gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <Input
             id={`${idPrefix}-destination`}
+            className="min-w-0 flex-1"
             value={destination}
             placeholder="/absolute/path/on/the/host"
-            aria-invalid={invalid || undefined}
+            aria-invalid={(invalid && touched) || undefined}
             onChange={(event) => {
               setTouched(true);
               onDestinationChange(event.target.value);
@@ -128,22 +136,25 @@ export function SourceDestinationField({
           />
           <Button
             type="button"
+            size="icon-sm"
             variant="outline"
+            title="Browse folders on the host"
+            aria-label="Browse folders on the host"
             onClick={() => {
-              setTouched(true);
-              onDestinationChange(destination.trim());
+              setBrowsing((current) => !current);
             }}
           >
-            Apply
+            <FolderSearchIcon className="size-3.5" />
           </Button>
         </div>
         <FieldDescription>
-          {required
-            ? 'The folder itself becomes the source. It must already exist on the host.'
-            : 'Optional. Defaults to the managed sources folder on the selected host.'}
+          {description ??
+            (required
+              ? 'The folder itself becomes the source. It must already exist on the host.'
+              : 'Optional. Defaults to the managed sources folder on the selected host.')}
         </FieldDescription>
         <FieldDescription>
-          Destination: <span className="font-mono">{destination.trim() || 'Unavailable'}</span>
+          Destination: <span className="font-mono">{destination.trim() || 'not selected'}</span>
         </FieldDescription>
         {defaultPath && !touched ? (
           <FieldDescription>
@@ -151,15 +162,6 @@ export function SourceDestinationField({
           </FieldDescription>
         ) : null}
         {pathError ? <FieldError>{pathError}</FieldError> : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="self-start"
-          onClick={() => setBrowsing((current) => !current)}
-        >
-          {browsing ? 'Hide browser' : 'Browse folders'}
-        </Button>
       </Field>
       {browsing ? (
         <FolderBrowser
@@ -168,7 +170,7 @@ export function SourceDestinationField({
           hostId={hostId || undefined}
           connectionId={connectionId || undefined}
           initialPath={destination.trim() || undefined}
-          invalid={invalid || undefined}
+          invalid={(invalid && touched) || undefined}
           onChange={(path) => {
             setTouched(true);
             onDestinationChange(path);

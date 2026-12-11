@@ -5,7 +5,6 @@ import type { OrgBackupSourceEntry } from '../../domain/machine/org-data-pack.po
 import type { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
-export const WORKSPACE_SOURCE_NAME = 'Workspace';
 export const LEGACY_SOURCES_DIR = 'sources';
 export const LEGACY_WORKSPACE_DIR = 'workspace';
 export const EXTERNAL_DIR = 'external';
@@ -19,7 +18,7 @@ export interface SourceRow {
   org_id: string;
   name: string;
   distributed: string;
-  managed: number | boolean;
+  is_default: number | boolean;
   vcs_json: string | null;
 }
 

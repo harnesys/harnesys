@@ -98,7 +98,7 @@ export const SOURCE: SourceRecord = {
   description: null,
   distribution: { kind: 'host-bound', hostId: '22222222-2222-4222-8222-222222222222' },
   uiVisibility: 'org',
-  managed: false,
+  isDefault: false,
   vcs: null,
   availability: { hostIds: [] },
   lspJson: null,

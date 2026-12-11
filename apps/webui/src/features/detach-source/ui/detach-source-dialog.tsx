@@ -45,7 +45,13 @@ export function DetachSourceDialog({
   const worktrees = useQuery({
     queryKey: repositoryWorktreesQueryKey(orgId, target?.id ?? ''),
     queryFn: () => listRepositoryWorktrees(orgId, target?.id ?? ''),
-    enabled: Boolean(orgId && target && target.pathKind !== 'remote' && !target.managed),
+    enabled: Boolean(
+      orgId &&
+        target &&
+        target.hasGit === true &&
+        target.pathKind !== 'remote' &&
+        !target.isDefault,
+    ),
     retry: false,
   });
   const remote = target?.distributionKind === 'ssh' || target?.pathKind === 'remote';
@@ -103,8 +109,10 @@ export function DetachSourceDialog({
         Detach <span className="font-medium">{target.name}</span> from this organization?
       </p>
       <p className="text-muted-foreground text-xs">{detachHint(isAddon, remote)}</p>
-      {target.managed ? (
-        <p className="text-destructive text-sm">The managed Workspace cannot be detached.</p>
+      {target.isDefault ? (
+        <p className="text-destructive text-sm">
+          The default source cannot be detached. Choose another default source first.
+        </p>
       ) : null}
       {remote ? null : (
         <label className="flex items-start gap-2 text-sm">
@@ -137,7 +145,7 @@ export function DetachSourceDialog({
         ) : (
           <span className="text-muted-foreground text-xs">Unavailable</span>
         )}
-        {worktrees.isPending && !remote && !target.managed ? (
+        {worktrees.isPending && !remote && !target.isDefault ? (
           <span className="text-muted-foreground text-xs">Loading worktrees...</span>
         ) : null}
       </div>
@@ -167,7 +175,7 @@ export function DetachSourceDialog({
         <Button
           type="button"
           variant="destructive"
-          disabled={mutation.isPending || target.managed || !confirmed}
+          disabled={mutation.isPending || target.isDefault || !confirmed}
           onClick={() => {
             setError(null);
             mutation.mutate();

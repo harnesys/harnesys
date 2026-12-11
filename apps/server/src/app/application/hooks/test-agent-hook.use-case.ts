@@ -99,7 +99,7 @@ export class TestAgentHookUseCase {
   }
 
   private async resolveCwd(orgId: string): Promise<string> {
-    const managed = await this.sources.findManagedWorkspace(orgId);
+    const managed = await this.sources.findDefaultSource(orgId);
     if (managed) {
       try {
         return (

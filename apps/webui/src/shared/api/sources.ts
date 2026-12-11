@@ -226,6 +226,15 @@ export function setSourceVisibility(
   );
 }
 
+export function setDefaultSource(orgId: string, sourceId: string): Promise<Source> {
+  return apiJson(
+    `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/default`,
+    {
+      method: 'PATCH',
+    },
+  );
+}
+
 export function renameSource(orgId: string, sourceId: string, name: string): Promise<Source> {
   return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}`, {
     method: 'PATCH',

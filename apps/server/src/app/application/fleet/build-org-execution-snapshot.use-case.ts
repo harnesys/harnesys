@@ -57,7 +57,7 @@ export class BuildOrgExecutionSnapshotUseCase {
       name: source.name,
       distribution: source.distribution,
       uiVisibility: source.uiVisibility,
-      managed: source.managed,
+      isDefault: source.isDefault,
       vcs: source.vcs,
       availability: source.availability,
       createdAt: source.createdAt,

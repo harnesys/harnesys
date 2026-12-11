@@ -230,9 +230,11 @@ export class MemorySources extends SourceRegistryPort {
     return this.source?.id === sourceId ? this.source : null;
   }
 
-  async findManagedWorkspace(): Promise<null> {
+  async findDefaultSource(): Promise<null> {
     return null;
   }
+
+  async setDefaultSource(): Promise<void> {}
 
   async insert(): Promise<void> {}
 

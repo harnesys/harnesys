@@ -16,7 +16,7 @@ export function sourceRecord(id: string): SourceRecord {
     description: null,
     distribution: { kind: 'host-bound', hostId: 'host-1' },
     uiVisibility: 'org',
-    managed: true,
+    isDefault: true,
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,
@@ -30,9 +30,9 @@ export function createSources(parts: {
   byId?: SourceRecord | null;
   workspace?: SourceRecord | null;
 }): SourceRegistryPort {
-  const port: Pick<SourceRegistryPort, 'findById' | 'findManagedWorkspace'> = {
+  const port: Pick<SourceRegistryPort, 'findById' | 'findDefaultSource'> = {
     findById: async (_orgId, sourceId) => (parts.byId?.id === sourceId ? parts.byId : null),
-    findManagedWorkspace: async () => parts.workspace ?? null,
+    findDefaultSource: async () => parts.workspace ?? null,
   };
   return port as SourceRegistryPort;
 }

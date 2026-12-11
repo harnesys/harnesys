@@ -48,7 +48,7 @@ export class FakeSources extends SourceRegistryPort {
       description: null,
       distribution: { kind: 'host-bound', hostId: KNOWLEDGE_HOST_ID },
       uiVisibility: 'org',
-      managed: false,
+      isDefault: false,
       vcs: null,
       availability: { hostIds: [KNOWLEDGE_HOST_ID] },
       lspJson: null,
@@ -66,9 +66,11 @@ export class FakeSources extends SourceRegistryPort {
     throw new Error('not used');
   }
 
-  async findManagedWorkspace(): Promise<SourceRecord | null> {
+  async findDefaultSource(): Promise<SourceRecord | null> {
     throw new Error('not used');
   }
+
+  async setDefaultSource(): Promise<void> {}
 
   async insert(): Promise<void> {
     throw new Error('not used');

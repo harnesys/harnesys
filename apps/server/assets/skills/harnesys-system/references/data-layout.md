@@ -28,9 +28,9 @@ The host root is `~/.harnesys/` unless `harnesys.home` overrides it. Paths below
     plugins-data/              # plugin private data
     threads/<threadId>/        # per-thread working dir, attachments, tool outputs, logs
   data/orgs/<orgId>/           # org data dir (workspace-bound artifacts)
-    workspace/                 # managed workspace when no folder is chosen
-    sources/<sourceId>/        # materialized source checkout or folder
-    sources/<sourceId>.worktrees/  # git worktrees for issue/thread runs
+    sources/Workspace/         # default source when no folder was chosen at org creation
+    sources/<sourceName>/      # materialized source checkout or attached folder
+    sources/<sourceName>.<label>/  # git worktree sibling for a branch
     skills-staging/            # staging for skill installs
     addons/<addonId>/          # add-on private data: data.db, files/, logs/
   nodes/<orgId>.json           # node identity for multi-host setups

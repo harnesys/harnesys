@@ -26,7 +26,11 @@ function orgStoreOf(orgIds: string[]): OrgMachineStore {
   return { list: () => orgIds.map((orgId) => ({ orgId })) } as OrgMachineStore;
 }
 
-function insertInput(orgId: string, id: string, overrides?: { managed?: boolean; name?: string }) {
+function insertInput(
+  orgId: string,
+  id: string,
+  overrides?: { isDefault?: boolean; name?: string },
+) {
   return {
     id,
     orgId,
@@ -34,7 +38,7 @@ function insertInput(orgId: string, id: string, overrides?: { managed?: boolean;
     description: `description-${id}`,
     distribution: { kind: 'host-bound' as const, hostId: HOST_1 },
     uiVisibility: 'org' as const,
-    managed: overrides?.managed ?? false,
+    isDefault: overrides?.isDefault ?? false,
     vcs: {
       engine: 'git' as const,
       remoteUrl: 'https://example.com/repo.git',
@@ -108,24 +112,36 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
     expect(await adapter.list(orgId)).toEqual([]);
   });
 
-  test('finds the managed workspace and refuses a second managed source', async () => {
-    const orgId = org('managed');
-    await adapter.insert(insertInput(orgId, 'workspace', { managed: true, name: 'Workspace' }));
+  test('finds the default source and refuses a second default source', async () => {
+    const orgId = org('default');
+    await adapter.insert(insertInput(orgId, 'workspace', { isDefault: true, name: 'Workspace' }));
 
-    const managed = await adapter.findManagedWorkspace(orgId);
-    expect(managed?.id).toBe('workspace');
-    expect(managed?.managed).toBe(true);
+    const defaultSource = await adapter.findDefaultSource(orgId);
+    expect(defaultSource?.id).toBe('workspace');
+    expect(defaultSource?.isDefault).toBe(true);
 
     await expect(
-      adapter.insert(insertInput(orgId, 'workspace-2', { managed: true, name: 'Workspace' })),
+      adapter.insert(insertInput(orgId, 'workspace-2', { isDefault: true, name: 'Workspace' })),
     ).rejects.toBeInstanceOf(SourceAlreadyExistsException);
     expect((await adapter.list(orgId)).map((row) => row.id)).toEqual(['workspace']);
   });
 
-  test('maps a managed source without the workspace name', async () => {
-    const orgId = org('managed-fallback');
-    await adapter.insert(insertInput(orgId, 'managed-custom', { managed: true, name: 'Custom' }));
-    expect((await adapter.findManagedWorkspace(orgId))?.id).toBe('managed-custom');
+  test('maps a default source with any name', async () => {
+    const orgId = org('default-custom');
+    await adapter.insert(insertInput(orgId, 'managed-custom', { isDefault: true, name: 'Custom' }));
+    expect((await adapter.findDefaultSource(orgId))?.id).toBe('managed-custom');
+  });
+
+  test('moves the default flag between sources', async () => {
+    const orgId = org('default-switch');
+    await adapter.insert(insertInput(orgId, 'first', { isDefault: true }));
+    await adapter.insert(insertInput(orgId, 'second'));
+
+    await adapter.setDefaultSource(orgId, 'second');
+
+    expect((await adapter.findDefaultSource(orgId))?.id).toBe('second');
+    expect((await adapter.findById(orgId, 'first'))?.isDefault).toBe(false);
+    expect((await adapter.findById(orgId, 'second'))?.isDefault).toBe(true);
   });
 
   test('resolves a source id across the registered orgs', async () => {

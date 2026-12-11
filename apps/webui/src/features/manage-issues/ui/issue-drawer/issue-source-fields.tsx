@@ -75,8 +75,8 @@ export function IssueSourceFields({
     queryFn: () => listSources(orgId),
   });
   const sources = sourcesData?.sources ?? [];
-  const managed = sources.find((source) => source.managed) ?? null;
-  const effectiveSourceId = value.sourceId || managed?.id || '';
+  const isDefault = sources.find((source) => source.isDefault) ?? null;
+  const effectiveSourceId = value.sourceId || isDefault?.id || '';
   const selected = sources.find((source) => source.id === effectiveSourceId) ?? null;
   const touched = useRef(false);
   const [subpathDraft, setSubpathDraft] = useState<string | null>(null);
@@ -117,7 +117,7 @@ export function IssueSourceFields({
         <Select
           items={sources.map((source) => ({
             value: source.id,
-            label: source.managed ? `${source.name} — default issue source` : source.name,
+            label: source.isDefault ? `${source.name} — default issue source` : source.name,
           }))}
           value={effectiveSourceId}
           disabled={disabled}
@@ -134,7 +134,7 @@ export function IssueSourceFields({
                   <span className="flex min-w-0 items-center gap-2">
                     <SourceKindIcon source={source} />
                     <span className="truncate">{source.name}</span>
-                    {source.managed ? (
+                    {source.isDefault ? (
                       <span className="shrink-0 text-muted-foreground text-xs">(default)</span>
                     ) : null}
                   </span>
@@ -160,7 +160,7 @@ export function IssueSourceFields({
                   <span className="flex min-w-0 items-center gap-2">
                     <SourceKindIcon source={source} />
                     <span className="truncate">{source.name}</span>
-                    {source.managed ? (
+                    {source.isDefault ? (
                       <span className="shrink-0 text-muted-foreground text-xs">(default)</span>
                     ) : null}
                   </span>

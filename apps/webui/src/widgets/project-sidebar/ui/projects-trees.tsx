@@ -167,7 +167,7 @@ function ProjectRoot({
                 driver={project?.driver}
                 hasGit={project?.hasGit === true}
                 hasRemote={project?.gitRemote != null}
-                managed={project?.managed === true}
+                isDefault={project?.isDefault === true}
                 isLocal={project?.hostId != null && project.hostId === selfNodeCached()}
                 open={open}
               />

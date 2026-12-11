@@ -49,7 +49,7 @@ export class EnsureWorkspaceUseCase {
   private async ensure(orgId: string, hostId: string, operationId: string): Promise<boolean> {
     try {
       return await this.transactions.runInTransaction(orgId, async () => {
-        const existing = await this.sources.findManagedWorkspace(orgId);
+        const existing = await this.sources.findDefaultSource(orgId);
         if (existing) {
           await this.healExisting(orgId, hostId, existing.id, operationId);
           return true;
@@ -65,7 +65,7 @@ export class EnsureWorkspaceUseCase {
           name: WORKSPACE_NAME,
           distribution: { kind: 'host-bound', hostId },
           uiVisibility: 'org',
-          managed: true,
+          isDefault: true,
           createdAt: now,
           updatedAt: now,
         });
@@ -104,7 +104,7 @@ export class EnsureWorkspaceUseCase {
       if (!(error instanceof SourceAlreadyExistsException)) {
         throw error;
       }
-      const existing = await this.sources.findManagedWorkspace(orgId);
+      const existing = await this.sources.findDefaultSource(orgId);
       if (!existing) {
         throw error;
       }
@@ -123,10 +123,11 @@ export class EnsureWorkspaceUseCase {
     if (skipHeal(materialization, projection)) {
       return;
     }
-    const localPath =
-      materialization?.localPath ??
-      projection?.localPath ??
-      this.layout.orgWorkspaceSourcePath(orgId);
+    const workspacePath = this.layout.orgWorkspaceSourcePath(orgId);
+    if (materialization !== null && materialization.localPath !== workspacePath) {
+      return;
+    }
+    const localPath = materialization?.localPath ?? projection?.localPath ?? workspacePath;
     mkdirSync(localPath, { recursive: true, mode: 0o700 });
     chmodSync(localPath, 0o700);
     const now = new Date().toISOString();

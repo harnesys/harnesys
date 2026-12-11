@@ -17,7 +17,7 @@ import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import {
-  ManagedSourceDetachForbiddenException,
+  DefaultSourceDetachForbiddenException,
   SourceDeleteConfirmationMismatchException,
   SourceNotFoundException,
 } from '../../domain/source/source.error.ts';
@@ -84,8 +84,8 @@ export class DetachSourceUseCase {
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
-    if (row.managed) {
-      throw new ManagedSourceDetachForbiddenException(input.sourceId);
+    if (row.isDefault) {
+      throw new DefaultSourceDetachForbiddenException(input.sourceId);
     }
     if (row.distribution.kind === 'ssh') {
       await this.sourceWatch.stopSource(input.orgId, input.sourceId);
