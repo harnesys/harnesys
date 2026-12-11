@@ -83,7 +83,6 @@ describe('AgentRegistryAdapter', () => {
       sharedSourceIds: ['src-1'],
       sourceLevels: { 'src-1': 'edit' },
       secretNames: ['TOKEN'],
-      defaultRunDirectory: '/work/src-1/pkg',
     });
     expect(created.hooks).toHaveLength(1);
 
@@ -97,7 +96,6 @@ describe('AgentRegistryAdapter', () => {
       sharedSourceIds: ['src-1'],
       sourceLevels: { 'src-1': 'edit' },
       secretNames: ['TOKEN'],
-      defaultRunDirectory: '/work/src-1/pkg',
     });
 
     const updated = await h.adapter.update(AGENT_ORG_1, 'agent-config', {

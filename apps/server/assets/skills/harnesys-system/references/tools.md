@@ -50,7 +50,7 @@ Gates: `fs.read` for reads, `fs.write` for writes.
 | `list_dir` | List directory entries under the workdir. |
 | `glob` | Find files by glob pattern (`path` scans another directory, e.g. an attached source root; results stay workdir-relative). |
 | `grep` | Search file contents with a regular expression. |
-| `attach_file` | Attach a file to the agent reply for the user: `mode: 'copy'` (default) snapshots bytes as a thread attachment, `mode: 'link'` references an existing thread-dir or connected-source file in place. Read-gated; `name` overrides the display name. |
+| `attach_file` | Attach a file to the agent reply for the user: `mode: 'copy'` (default) snapshots bytes as a thread attachment, `mode: 'link'` references an existing thread-dir or connected-source file in place (`sourcePath`/`worktreePath` + relative `filePath`). Read-gated; `name` overrides the display name. |
 
 Batches (`write_file` `files`, `edit_file` `edits`, `delete_file` `paths`, `move_file` `moves`): business errors land in `failed[]` while valid entries still apply; an access-policy denial on any path aborts the whole call before anything executes.
 
@@ -130,15 +130,15 @@ Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a pe
 | `mode_presets_delete` | Delete an org mode preset by id, recorded in the org audit; built-in presets cannot be deleted. |
 | `agents_create` | Create a standalone top-level agent. `tools` is required (exact names from `tools_catalog`, prefer 2-5). Omitted graph → default ReAct graph, omitted budget → `{ maxSteps: 50, policy: "ask" }`. `model` seeds missing graph nodes; when omitted, the project default model does. |
 | `agents_create_subagent` | Create a one-shot delegate under the caller (no user, no delegation tools). `tools` is required; core is not auto-added. |
-| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and their settle reports enter the thread as steering messages that wake a new run — never wait or poll for one; per-call `budget`, `permissions`, optional `workspace`, `sourceIds`, `sourceLevels`. |
+| `agents_spawn` | Queue one-shot subcontracts for the graph `control:spawn` node; children always run in background and their settle reports enter the thread as steering messages that wake a new run — never wait or poll for one; per-call `budget`, `permissions`, optional `workspace` (absolute path inside a source/worktree, or `folder`, `thread`, `inherit`), `sourcePaths`, `sourceLevels` keyed by those paths. |
 | `agents_status` | Board of background subagents in this thread; `spawnId` returns one child detail (tail, `error`, `blocked`, effects, `toolUse`), and `output: true` collects the full output. |
 | `agents_send` | Steer a running background subagent; the text is applied at its next safe point. |
 | `agents_stop` | Stop a running background subagent; it cannot be revived. |
 | `agents_handoff` | Transfer this thread to another top-level agent (`control:handoff`). |
 | `agents_get` | Read the caller's (or a target agent's) exact capability view: tool grants with exposure/gate/source/state, effective mode, permissions, skills, budget, and verification issues. No id = yourself. |
-| `agent_change_set` | Request a capability change: tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels, secret names. A self change that only narrows is written to the stored config at once; an exact undo of your own most recent self-applied change likewise without approval; anything else that expands, or targets another agent, creates one owner approval. Nothing affects the current run: `effectiveFrom` is `next-run` once applied and `after-approval` while pending; a pending approval wakes the requesting thread with the outcome when the owner decides (no polling). Self changes require self-administration enabled in your own settings. Returns changeId, status, effectiveFrom, note, diff, capabilityDelta, approvalId. |
+| `agent_change_set` | Request a capability change: tools, exposure, budget, skills, permissions, modeId, MCP servers, plugins, shared sources/levels keyed by absolute source path, secret names. A self change that only narrows is written to the stored config at once; an exact undo of your own most recent self-applied change likewise without approval; anything else that expands, or targets another agent, creates one owner approval. Nothing affects the current run: `effectiveFrom` is `next-run` once applied and `after-approval` while pending; a pending approval wakes the requesting thread with the outcome when the owner decides (no polling). Self changes require self-administration enabled in your own settings. Returns changeId, status, effectiveFrom, note, diff, capabilityDelta, approvalId. |
 | `agent_change_revert` | Restore the exact before-state of an applied change; no new approval. Refuses if the agent changed since; deletes are not revertible. The restore does not affect the current run: `effectiveFrom` is `next-run`, it takes effect from the next run. Returns restored, effectiveFrom, note, diff. |
-| `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames) are rejected with a pointer to `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. Setting `permissions` always parks an approval ask; graph stays owner-only. |
+| `agents_update` | Patch name/role/instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames) are rejected with a pointer to `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. Setting `permissions` always parks an approval ask; graph stays owner-only. |
 | `agents_delete` | Remove your own delegate that is not running anywhere (always own-delegates-only). |
 
 `agents_create` and `agents_create_subagent` accept `hooks` (lifecycle handlers, same schema as `agents_update`); `agents_list` returns them when present.
@@ -217,7 +217,7 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 | Tool | Does |
 |---|---|
 | `issue_board_list` | List boards with statuses (per-column `maxRunsPerStatus` override and current per-column `attempts`), board-default run cap, owning unit (`departmentId`) and automation rules. |
-| `source_list` | List sources an issue can bind to (git or folder). |
+| `source_list` | List sources an issue can bind to (git or folder): name, absolute path, kind, default branch, workspace flag. |
 | `board_create` | Create a board from a template (`dev`, `simple`, `crm`, `blank`); optional board-default run cap `maxRunsPerStatus` (default 10). |
 | `board_update` | Edit name/description/color/icon and the board-default run cap `maxRunsPerStatus`. |
 | `board_unit_set` | Set or clear the board owning unit (`departmentId`, `null` clears) used as the escalation start; resolve the unit id via `org_directory`. |
@@ -230,7 +230,7 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 | `board_rule_delete` | Delete a rule; requires `confirm=true`. |
 | `board_watchdog_set` | Create or update the board watchdog: a board-scope `issue.status_aged` escalation policy for one board you manage. `statuses` is the watched column set (1–N, must not overlap another watchdog in the same scope); each step fires `afterMinutes` after the card entered its current status with a `notify` / `assign` / `set_status` action (`assign` starts the agent in a started column). Omit `policyId` to create; pass it to edit. Unit- and org-scope policies stay org-admin surface. |
 | `board_delete` | Delete a board and all its issues; requires `confirm=true`. |
-| `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId`; `sourceId` binds the run location (omitted = organization Workspace, and the result carries a `warning` naming connected repositories when they exist); open blockers suppress agent firing and the result carries `fireSuppressed`; `clientKey` makes a create retry-safe per board (a repeat returns the existing card with `created:false` and fires nothing). |
+| `issue_create` | Create an issue in the entry status unless `statusKey` is given; assign `assigneeActorId`; `sourcePath` (absolute source root) binds the run location (omitted = organization Workspace, and the result carries a `warning` naming connected repositories when they exist); open blockers suppress agent firing and the result carries `fireSuppressed`; `clientKey` makes a create retry-safe per board (a repeat returns the existing card with `created:false` and fires nothing). |
 | `issue_move` | Move to any status; moving into a finished/cancelled status stops the active run and posts a `Run stopped` comment (a run moving its own card into a finished status is exempt; a cancelled status stops it too); optional assignee override and comment; `preview=true` (single issue only) runs the preflight and writes nothing. |
 | `issue_update` | Edit fields, labels, assignee (`assigneeActorId`; `unassign` clears), due date (`clear`), or board. |
 | `issue_assign` | Assign an actor, unit lead or the assignee unit lead; returns the resolved assignee and dispatch state; `stopActiveRun` must be explicit. |
@@ -242,7 +242,7 @@ Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail not
 | `issue_list` | Query rows: filter by board/status/`assigneeActorId`/`assigneeKind`/label/priority/type, `sort` (createdAt|updatedAt|priority|title, default createdAt asc) + `dir`, `offset`/`limit`; archived issues hidden unless `includeArchived=true`. Paginated `{ items, count, total, offset, nextOffset?, note? }` of whole rows (actor refs without avatars); each row may carry `reason` (why the card stands), `inStatusSince`, `lastRun` (the latest settled execution: `outcome`, `stopReason`, `settledAt`, `agentId`, `ruleId`) and, when it has outgoing dependency edges, `dependencies` (`dependsOnIssueId` + `type` `blocks`/`relates`/`duplicate`), so one list call reads a whole board's dependency graph. |
 | `issue_comment` | Add a comment as this agent. |
 | `issue_dependency` | Add or remove a `blocks`/`relates`/`duplicate` dependency. |
-| `issue_attachment_add` | Attach a source file reference (`sourceId` + path). |
+| `issue_attachment_add` | Attach a file: `sourceRoot` (absolute source root) + `filePath` (relative) for a live source pointer, or omit `sourceRoot` to snapshot `filePath` from the run root. |
 | `label_list` | List dispatch labels. |
 | `label_create` | Create a dispatch label. |
 | `label_delete` | Delete a label; requires `confirm=true`. |
@@ -377,12 +377,13 @@ Org skill management. Gates: `fs.write` for create/install/delete, `network` for
 
 ## Sources
 
-Project source management. Gates: `read` for `sources_list`, `write` for `sources_attach` and `sources_update`; `sources_attach` additionally always asks the user.
+Project source management. Gates: `read` for `sources_list`, `write` for `sources_attach`, `sources_attach_git` and `sources_update`; attaching always asks the user.
 
 | Tool | Does |
 |---|---|
-| `sources_list` | List the project's sources (connected folders and repositories): id, name, whether it is the managed workspace, vcs, visibility, host. |
-| `sources_attach` | Connect an existing directory on the host as a project source (`absolutePath` must already exist). |
-| `sources_update` | Reconfigure a connected source: `sourceId` plus at least one of `name` / `uiVisibility`. |
+| `sources_list` | List the project's sources (connected folders and repositories): name, absolute path (or the reason it is unavailable on this host), kind, host/connection names, whether it is the managed workspace, vcs, visibility, default branch. Never returns ids. |
+| `sources_attach` | Connect an existing directory on this host as a project source (`absolutePath` must already exist); optional `host` and `name`. |
+| `sources_attach_git` | Clone a Git repository as a project source: `url`, optional `destinationPath`, `name`, `host`, `branch`, `credRef`. Omitted destination defaults to `sources/<folder-name>` on the chosen host. |
+| `sources_update` | Reconfigure a connected source: `path` (absolute source root) plus at least one of `name` / `uiVisibility`. |
 
-Use it when the task is the source list itself. Do not confuse it with the issues group's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourceIds`, patched via `agent_change_set` (or the agent editor).
+Use it when the task is the source list itself. Do not confuse it with the issues group's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourcePaths`, patched via `agent_change_set` (or the agent editor).

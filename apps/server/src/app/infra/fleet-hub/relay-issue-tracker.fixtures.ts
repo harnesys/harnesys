@@ -3,6 +3,7 @@ import type { CapabilityScope, IssueRecord } from 'harnesys';
 export const SCOPE: CapabilityScope = {
   orgId: 'org-1',
   agentId: 'agent-1',
+  hostId: 'host-1',
   sourceIds: [],
   threadId: 'thread-1',
 };

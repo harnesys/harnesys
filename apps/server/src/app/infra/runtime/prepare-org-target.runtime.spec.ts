@@ -98,7 +98,7 @@ describe('prepareTarget runtime context', () => {
     expect(issuePrepared?.runtime.primaryDirectory).toBe(issueSourceRoot);
     expect(issuePrepared?.runtime.primarySource).toEqual({
       sourceId: 'src-1',
-      name: 'src-1',
+      name: 'Unavailable',
       kind: 'folder',
     });
     expect(issuePrepared?.paths.cwd).toBe(issueSourceRoot);

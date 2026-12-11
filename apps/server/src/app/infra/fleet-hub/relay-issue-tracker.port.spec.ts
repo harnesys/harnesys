@@ -107,6 +107,7 @@ function orgAdapter() {
         items: remoteList(request),
       }),
     },
+    listSources: { execute: async () => ({ sources: [] }) },
     escalateIssue: { execute: async () => ({}) },
   } as never);
 }

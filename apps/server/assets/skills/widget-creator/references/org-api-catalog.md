@@ -50,7 +50,6 @@ Query: none
 | `items[].mcpServers` | array of string |
 | `items[].enabledPlugins` | object |
 | `items[].defaultModeId` | string \| null |
-| `items[].defaultRunDirectory` | string \| null |
 | `items[].defaultWorkspaceRef` | object \| null |
 | `items[].defaultWorkspaceRef.kind` | string |
 | `items[].defaultWorkspaceRef.sourceId` | string |
@@ -479,6 +478,8 @@ Query: none
 | `sources[].vcs.credentialKey` | string \| null |
 | `sources[].availability` | object |
 | `sources[].availability.hostIds` | array of string |
+| `sources[].path` | string \| null |
+| `sources[].pathKind` | "local" \| "remote" \| null |
 | `sources[].capabilities` | object |
 | `sources[].capabilities.files` | boolean |
 | `sources[].capabilities.watch` | boolean |
@@ -567,7 +568,6 @@ Query: none
 | `items[].pinned` | boolean |
 | `items[].runMode` | string |
 | `items[].runProfileId` | string \| null |
-| `items[].runDirectory` | string \| null |
 | `items[].workspaceRef` | object \| null |
 | `items[].workspaceRef.kind` | string |
 | `items[].workspaceRef.sourceId` | string |

@@ -238,7 +238,7 @@ describe('agents_spawn tool', () => {
       calls: [{ ...call('child'), sourcePaths: ['/srv/src-b'] }],
     };
     const out = await tool.execute(raw, ctx);
-    expect((out as { error?: string }).error).toContain('spawn_sources_denied');
+    expect((out as { error?: string }).error).toContain('is not shared with this run');
   });
 
   test('rejects malformed workspace and source fields with coded errors', async () => {
