@@ -58,6 +58,9 @@ export function SourceBranches({
       </div>
     );
   }
+  if (ready.length === 0) {
+    return <ExplorerContent projectId={projectId} depthOffset={depthOffset} />;
+  }
   return (
     <>
       <ActiveBranchFolder

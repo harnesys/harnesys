@@ -86,8 +86,18 @@ export async function materializeGitSourceOnHost(
         url,
         branch: input.branch,
         operationId: input.operationId,
+        ...(input.credentialUrl === undefined ? {} : { credentialUrl: input.credentialUrl }),
       });
       heartbeat.assertHeld();
+      if (input.accountId && input.credentialUrl) {
+        await input.driver
+          .configureCredentialHelper({
+            repoPath: input.sourcePath,
+            remoteUrl: input.url,
+            credentialUrl: input.credentialUrl,
+          })
+          .catch(() => undefined);
+      }
       const readyAt = new Date().toISOString();
       const readyRevision = nextRevision + 1;
       await input.materializations.upsert({
@@ -207,7 +217,13 @@ async function failMaterialization(
 
 function sanitizeMaterializeError(err: unknown): string {
   const raw = err instanceof Error ? err.message : 'materialize_failed';
-  return raw.replace(/\/\/[^/@\s]+@/g, '//').slice(0, 200) || 'materialize_failed';
+  const safe = raw.replace(/\/\/[^/@\s]+@/g, '//');
+  const detailIndex = safe.indexOf(' failed: ');
+  const trimmed =
+    detailIndex === -1
+      ? safe
+      : `${safe.slice(0, Math.min(detailIndex, 140))}${safe.slice(detailIndex)}`;
+  return trimmed.slice(0, 800) || 'materialize_failed';
 }
 
 function embedCredential(url: string, secret: string): string {

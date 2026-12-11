@@ -21,7 +21,9 @@ export class ListSourcesUseCase {
   ) {}
 
   async execute(input: ListSourcesInput): Promise<SourcesListResponse> {
-    await this.ensureWorkspace.execute(input.orgId);
+    if ((await this.sources.findDefaultSource(input.orgId)) === null) {
+      await this.ensureWorkspace.execute(input.orgId);
+    }
     const rows = await this.sources.list(input.orgId);
     const paths = await this.sourcePathView.viewMany(
       input.orgId,

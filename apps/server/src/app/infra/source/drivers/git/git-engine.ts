@@ -16,6 +16,7 @@ import type {
   GitSwitchBranchResult,
 } from '../../../../domain/source/source-driver.port.ts';
 import { parseWorktreePorcelain } from './git-porcelain.ts';
+import { credentialHelperScript } from './git-credential-helper.ts';
 import { runGit } from './git-run.ts';
 
 const PARTIAL_SUFFIX = '.harnesys-partial-';
@@ -144,7 +145,9 @@ export async function ensureMaterialized(
   await rm(partialPath, { recursive: true, force: true });
   await mkdir(dirname(sourcePath), { recursive: true });
   try {
-    const args = ['clone'];
+    const args = input.credentialUrl
+      ? ['-c', `credential.helper=${credentialHelperScript(input.credentialUrl)}`, 'clone']
+      : ['clone'];
     if (input.branch) {
       args.push('--branch', input.branch);
     }

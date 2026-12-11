@@ -1,7 +1,7 @@
 import type { AccountsListResponse } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRightIcon } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { type AddonSourceEntry, browseOrgAddonSourceKind } from '@/shared/api/addon-sources';
 import { accountsQuery } from '@/shared/api/apps';
 import { Button } from '@/shared/ui/button';
@@ -45,6 +45,18 @@ export function AddonSourceSelect({
   onDefaultName,
 }: AddonSourceSelectProps) {
   const selected = options.find((option) => valueFor(option) === selectedValue) ?? null;
+  useEffect(() => {
+    if (options.length === 0) {
+      return;
+    }
+    if (options.some((option) => valueFor(option) === selectedValue)) {
+      return;
+    }
+    const first = options[0];
+    onSelectKind(valueFor(first));
+    onSelection(null);
+    onAccountChange(first.kind.accountIds[0]);
+  }, [selectedValue, options, onSelectKind, onSelection, onAccountChange]);
   const kindItems = options.map((option) => ({
     value: valueFor(option),
     label: option.kind.title,

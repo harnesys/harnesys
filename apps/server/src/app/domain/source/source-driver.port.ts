@@ -7,6 +7,7 @@ export interface EnsureMaterializedInput {
   url: string;
   branch?: string;
   operationId: string;
+  credentialUrl?: string;
 }
 
 export interface EnsureMaterializedResult {
