@@ -278,10 +278,14 @@ export class SourcePathUnavailableException extends DomainException {
     readonly path: string,
     readonly hostNames: string[] = [],
   ) {
+    const host = hostNames.length > 0 ? ` on ${hostNames.join(', ')}` : '';
     super(
       'SOURCE_PATH_UNAVAILABLE',
-      `Source path is unavailable on the run host: ${path}`,
-      { path, hostNames },
+      `Source path is unavailable${host}: ${path}`,
+      {
+        path,
+        hostNames,
+      },
       409,
     );
   }

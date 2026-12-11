@@ -119,6 +119,7 @@ function sourcesOf(): SourceRegistryPort {
             vcs: null,
             availability: { hostIds: [] },
             lspJson: null,
+            fingerprintJson: null,
             createdAt: NOW,
             updatedAt: NOW,
           }

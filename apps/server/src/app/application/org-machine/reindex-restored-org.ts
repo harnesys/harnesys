@@ -28,7 +28,9 @@ export async function reindexVectorSourcesAfterRestore(
     const sources = await deps.sources.list(orgId);
     const hostId = deps.machineConfig.get().id;
     for (const source of sources) {
-      if (!sourceCapabilities(source.distribution, { localHostId: hostId }).knowledge) {
+      if (
+        !sourceCapabilities(source.distribution, { localHostId: hostId, vcs: source.vcs }).knowledge
+      ) {
         continue;
       }
       const materialization = await deps.materializations.find(orgId, source.id, hostId);

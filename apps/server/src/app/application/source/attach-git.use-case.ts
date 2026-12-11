@@ -123,6 +123,7 @@ export class AttachGitUseCase {
         vcs: prepared.vcs,
         availability: { hostIds: [] },
         lspJson: null,
+        fingerprintJson: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -237,6 +238,7 @@ export class AttachGitUseCase {
       driver: this.driver,
       materializations: this.materializations,
       worktrees: this.worktrees,
+      locks: this.locks,
       resolveCredential: async (credRef) => {
         const direct = await this.secrets.get(input.orgId, credRef);
         if (direct !== null) {

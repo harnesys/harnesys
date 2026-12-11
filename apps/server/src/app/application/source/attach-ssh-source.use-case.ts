@@ -80,12 +80,16 @@ export class AttachSshSourceUseCase {
       vcs: null,
       availability: { hostIds: [] },
       lspJson: null,
+      fingerprintJson: null,
       createdAt: now,
       updatedAt: now,
     };
     await this.sources.insert(record);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: record.id });
-    return this.sourceView.toPublicSource(record);
+    return this.sourceView.toPublicSource(record, undefined, {
+      path: remotePath,
+      pathKind: 'remote',
+    });
   }
 
   private async assertRemoteDir(

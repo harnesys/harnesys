@@ -77,12 +77,17 @@ export class SpyBus extends EventBusPort {
 export class CountingGate extends SourceWatchGatePort {
   acquires: string[] = [];
   releases = 0;
+  stopped: Array<{ orgId: string; sourceId: string }> = [];
 
   override acquire(orgId: string): () => void {
     this.acquires.push(orgId);
     return () => {
       this.releases += 1;
     };
+  }
+
+  override async stopSource(orgId: string, sourceId: string): Promise<void> {
+    this.stopped.push({ orgId, sourceId });
   }
 }
 

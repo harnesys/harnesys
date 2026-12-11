@@ -73,6 +73,10 @@ export interface GitDeleteLocalBranchInput {
   branch: string;
 }
 
+export interface GitRepairWorktreesInput {
+  repoPath: string;
+}
+
 export interface GitCheckedOutBranch {
   path: string;
   branch: string | null;
@@ -101,6 +105,8 @@ export abstract class SourceDriverPort {
   abstract removeStandaloneWorktree(input: GitRemoveStandaloneWorktreeInput): Promise<void>;
 
   abstract deleteLocalBranch(input: GitDeleteLocalBranchInput): Promise<void>;
+
+  abstract repairWorktrees(input: GitRepairWorktreesInput): Promise<void>;
 
   abstract listCheckedOutBranches(repoPath: string): Promise<GitCheckedOutBranch[]>;
 

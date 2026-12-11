@@ -87,6 +87,7 @@ export function sourceFromSnapshot(source: SourceSnapshot): SourceRecord {
     vcs: source.vcs,
     availability: source.availability,
     lspJson: null,
+    fingerprintJson: null,
     createdAt: source.createdAt,
     updatedAt: source.updatedAt,
   };
@@ -187,6 +188,9 @@ export function createSnapshotSourceRegistry(snapshot: OrgExecutionSnapshot): So
       throw new Error('org execution replica is read-only');
     },
     updateLspJson: () => {
+      throw new Error('org execution replica is read-only');
+    },
+    updateFingerprint: () => {
       throw new Error('org execution replica is read-only');
     },
     remove: () => {

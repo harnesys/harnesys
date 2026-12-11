@@ -248,6 +248,8 @@ export class MemorySources extends SourceRegistryPort {
 
   async updateLspJson(): Promise<void> {}
 
+  async updateFingerprint(): Promise<void> {}
+
   async remove(): Promise<void> {}
 }
 

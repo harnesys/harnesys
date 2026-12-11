@@ -74,6 +74,7 @@ export class LspQueryUseCase {
     }
     const capabilities = sourceCapabilities(source.distribution, {
       localHostId: this.machine.get().id,
+      vcs: source.vcs,
     });
     if (!capabilities.lsp) {
       const name =

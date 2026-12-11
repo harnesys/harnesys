@@ -19,6 +19,7 @@ function hostBoundSource(hostId: string): SourceRecord {
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,
+    fingerprintJson: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

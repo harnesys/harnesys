@@ -97,12 +97,12 @@ export class OrgBackupController {
   ): Promise<MachineOrgEntry> {
     const body = await ctx.req.parseBody();
     const file = body.file;
-    if (!(file instanceof File)) {
-      throw new ValidationException('Backup archive file is required');
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = file instanceof File ? new Uint8Array(await file.arrayBuffer()) : undefined;
     return this.importBackup.execute({
-      bytes,
+      ...(bytes === undefined ? {} : { bytes }),
+      ...(typeof body.archiveId === 'string' && body.archiveId.length > 0
+        ? { archiveId: body.archiveId }
+        : {}),
       userId: principal.userId,
       externalRemap: parseExternalRemap(body.externalRemap),
     });

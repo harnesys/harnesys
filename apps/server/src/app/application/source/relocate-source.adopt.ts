@@ -4,6 +4,7 @@ import type { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { SourceAdoptMismatchException } from '../../domain/source/source.error.ts';
 import type { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import { computeFolderFingerprint } from './folder-fingerprint.ts';
 import { normalizeRemote } from './relocate-source-paths.ts';
 
 export async function validateGitAdopt(params: {
@@ -37,8 +38,19 @@ export async function validateGitAdopt(params: {
 export async function validateFolderAdopt(params: {
   sourceId: string;
   confirmAdopt: boolean | undefined;
+  storedFingerprint: string | null;
   newRoot: string;
-}): Promise<void> {
+}): Promise<string> {
+  const computed = await computeFolderFingerprint(params.newRoot);
+  if (params.storedFingerprint !== null) {
+    if (params.storedFingerprint !== computed) {
+      throw new SourceAdoptMismatchException(
+        params.sourceId,
+        'folder contents changed since the source was attached',
+      );
+    }
+    return computed;
+  }
   const mirror = await stat(join(params.newRoot, '.harnesys-mirror'))
     .then((entry) => entry.isDirectory())
     .catch(() => false);
@@ -48,4 +60,5 @@ export async function validateFolderAdopt(params: {
       'folder adopt requires explicit confirmation',
     );
   }
+  return computed;
 }

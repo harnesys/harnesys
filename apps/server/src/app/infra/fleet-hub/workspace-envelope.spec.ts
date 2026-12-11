@@ -29,6 +29,7 @@ const SOURCE: SourceRecord = {
   vcs: null,
   availability: { hostIds: ['node-a'] },
   lspJson: null,
+  fingerprintJson: null,
   createdAt: '2026-10-01T00:00:00.000Z',
   updatedAt: '2026-10-01T00:00:00.000Z',
 };
@@ -71,6 +72,8 @@ class FakeSources extends SourceRegistryPort {
   async updateAvailability(): Promise<void> {}
 
   async updateLspJson(): Promise<void> {}
+
+  async updateFingerprint(): Promise<void> {}
 
   async remove(): Promise<void> {}
 }

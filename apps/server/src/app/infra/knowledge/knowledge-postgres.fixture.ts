@@ -52,6 +52,7 @@ export class FakeSources extends SourceRegistryPort {
       vcs: null,
       availability: { hostIds: [KNOWLEDGE_HOST_ID] },
       lspJson: null,
+      fingerprintJson: null,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     };
@@ -94,6 +95,10 @@ export class FakeSources extends SourceRegistryPort {
   }
 
   async updateLspJson(): Promise<void> {
+    throw new Error('not used');
+  }
+
+  async updateFingerprint(): Promise<void> {
     throw new Error('not used');
   }
 

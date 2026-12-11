@@ -21,6 +21,7 @@ export function toSourceWatchEvent(event: ProjectFileEvent): SourceWatchEvent {
 export class SourceWatchBridge extends SourceWatchGatePort {
   private readonly refs = new Map<string, number>();
   private readonly stops = new Map<string, Map<string, () => void>>();
+  private readonly stopped = new Map<string, Set<string>>();
 
   constructor(
     private readonly filesWatcher: FilesWatcherPort,
@@ -43,11 +44,27 @@ export class SourceWatchBridge extends SourceWatchGatePort {
     return () => this.release(orgId);
   }
 
+  async stopSource(orgId: string, sourceId: string): Promise<void> {
+    const stopped = this.stopped.get(orgId) ?? new Set<string>();
+    stopped.add(sourceId);
+    this.stopped.set(orgId, stopped);
+    const stops = this.stops.get(orgId);
+    const stop = stops?.get(sourceId);
+    if (stop) {
+      stop();
+      stops?.delete(sourceId);
+    }
+  }
+
   private async startWatches(orgId: string): Promise<void> {
     const hostId = this.machine.get().id;
+    this.stopped.delete(orgId);
     const stops = new Map<string, () => void>();
     for (const source of await this.sources.list(orgId)) {
-      const capabilities = sourceCapabilities(source.distribution, { localHostId: hostId });
+      const capabilities = sourceCapabilities(source.distribution, {
+        localHostId: hostId,
+        vcs: source.vcs,
+      });
       if (!capabilities.watch) {
         continue;
       }
@@ -63,13 +80,21 @@ export class SourceWatchBridge extends SourceWatchGatePort {
         });
         continue;
       }
+      if (this.isStopped(orgId, source.id)) {
+        continue;
+      }
       try {
-        stops.set(
-          source.id,
-          this.filesWatcher.watch(source.id, root, (event) => {
-            this.events.publish(orgId, source.id, toSourceWatchEvent(event));
-          }),
-        );
+        const stop = this.filesWatcher.watch(source.id, root, (event) => {
+          if (this.isStopped(orgId, source.id)) {
+            return;
+          }
+          this.events.publish(orgId, source.id, toSourceWatchEvent(event));
+        });
+        if (this.isStopped(orgId, source.id)) {
+          stop();
+          continue;
+        }
+        stops.set(source.id, stop);
       } catch (err) {
         trace('source-watch', 'watch failed', {
           orgId,
@@ -85,6 +110,10 @@ export class SourceWatchBridge extends SourceWatchGatePort {
       return;
     }
     this.stops.set(orgId, stops);
+  }
+
+  private isStopped(orgId: string, sourceId: string): boolean {
+    return this.stopped.get(orgId)?.has(sourceId) === true;
   }
 
   private release(orgId: string): void {

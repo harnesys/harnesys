@@ -36,6 +36,7 @@ import { PrepareGitSourceUseCase } from './prepare-git-source.use-case.ts';
 import { PreviewRepositoryWorktreeUseCase } from './preview-repository-worktree.use-case.ts';
 import { PullGitUseCase } from './pull-git.use-case.ts';
 import { PushGitUseCase } from './push-git.use-case.ts';
+import { RecoverSourceOperationUseCase } from './recover-source-operation.use-case.ts';
 import { RefreshAllSourceVcsUseCase } from './refresh-all-source-vcs.use-case.ts';
 import { RefreshGitSourceUseCase } from './refresh-git-source.use-case.ts';
 import { RefreshSourceVcsUseCase } from './refresh-source-vcs.use-case.ts';
@@ -77,6 +78,7 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     RefreshAllSourceVcsUseCase,
     RefreshSourceVcsUseCase,
     RefreshGitSourceUseCase,
+    RecoverSourceOperationUseCase,
     RelocateSourceUseCase,
     PreviewRepositoryWorktreeUseCase,
     SwitchWorktreeBranchUseCase,
@@ -134,6 +136,7 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     RefreshAllSourceVcsUseCase,
     RefreshSourceVcsUseCase,
     RefreshGitSourceUseCase,
+    RecoverSourceOperationUseCase,
     RelocateSourceUseCase,
     PreviewRepositoryWorktreeUseCase,
     SwitchWorktreeBranchUseCase,

@@ -111,6 +111,7 @@ class FakeSources extends SourceRegistryPort {
   async updateVcs(): Promise<void> {}
   async updateAvailability(): Promise<void> {}
   async updateLspJson(): Promise<void> {}
+  async updateFingerprint(): Promise<void> {}
   async remove(): Promise<void> {}
 }
 

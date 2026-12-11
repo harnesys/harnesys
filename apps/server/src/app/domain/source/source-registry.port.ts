@@ -16,6 +16,7 @@ export interface SourceRecord {
   vcs: SourceVcs | null;
   availability: SourceAvailability;
   lspJson: string | null;
+  fingerprintJson: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -30,6 +31,7 @@ export interface InsertSourceInput {
   managed: boolean;
   vcs?: SourceVcs | null;
   availability?: SourceAvailability;
+  fingerprintJson?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -58,5 +60,10 @@ export abstract class SourceRegistryPort {
     availability: SourceAvailability,
   ): Promise<void>;
   abstract updateLspJson(orgId: string, sourceId: string, lspJson: string | null): Promise<void>;
+  abstract updateFingerprint(
+    orgId: string,
+    sourceId: string,
+    fingerprintJson: string | null,
+  ): Promise<void>;
   abstract remove(orgId: string, sourceId: string): Promise<void>;
 }

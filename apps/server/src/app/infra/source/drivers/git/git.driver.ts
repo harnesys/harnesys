@@ -12,6 +12,7 @@ import {
   type GitDeleteLocalBranchInput,
   type GitRefreshInput,
   type GitRemoveStandaloneWorktreeInput,
+  type GitRepairWorktreesInput,
   type GitSwitchBranchInput,
   type GitSwitchBranchResult,
   SourceDriverPort,
@@ -28,6 +29,7 @@ import {
   switchWorktreeBranch,
 } from './git-engine.ts';
 import { createStandaloneWorktree, removeStandaloneWorktree } from './git-standalone-worktree.ts';
+import { repairWorktrees } from './git-worktree-repair.ts';
 
 @Injectable()
 export class GitDriver extends SourceDriverPort {
@@ -69,6 +71,10 @@ export class GitDriver extends SourceDriverPort {
 
   deleteLocalBranch(input: GitDeleteLocalBranchInput): Promise<void> {
     return deleteLocalBranch(input.repoPath, input.branch);
+  }
+
+  repairWorktrees(input: GitRepairWorktreesInput): Promise<void> {
+    return repairWorktrees(input.repoPath);
   }
 
   listCheckedOutBranches(repoPath: string): Promise<GitCheckedOutBranch[]> {

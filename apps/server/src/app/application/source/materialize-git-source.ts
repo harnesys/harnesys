@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { MaterializationState } from '@harnesys/contracts';
+import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LegacyLayoutUnsupportedException } from '../../domain/source/source.error.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -8,6 +9,7 @@ import {
   SourceMaterializationPort,
 } from '../../domain/source/source-materialization.port.ts';
 import { sourcePathKey } from '../../domain/source/source-path.ts';
+import { startPathLockHeartbeat } from './path-lock-heartbeat.ts';
 
 export interface MaterializeGitSourceInput {
   orgId: string;
@@ -24,6 +26,7 @@ export interface MaterializeGitSourceInput {
   credRef?: string;
   accountId?: string;
   credentialUrl?: string;
+  locks?: SourcePathLockPort;
 }
 
 export interface MaterializeGitSourceResult {
@@ -45,41 +48,15 @@ export async function materializeGitSourceOnHost(
   if (early !== null) {
     return early;
   }
-  const nextRevision = (existing?.revision ?? 0) + 1;
-  const now = new Date().toISOString();
-  const pathKey = sourcePathKey(input.sourcePath);
-  await input.materializations.upsert({
+  const heartbeat = startPathLockHeartbeat(input.locks, {
     orgId: input.orgId,
-    sourceId: input.sourceId,
     hostId: input.hostId,
-    origin: 'managed',
-    localPath: input.sourcePath,
-    pathKey,
-    layoutVersion: 2,
     operationId: input.operationId,
-    state: 'materializing',
-    revision: nextRevision,
-    updatedAt: now,
-    lastError: null,
-    lastConflictPaths: existing?.lastConflictPaths ?? [],
-    refreshRequired: false,
   });
   try {
-    let url = input.url;
-    if (!input.credentialUrl && input.credRef && input.resolveCredential) {
-      const secret = await input.resolveCredential(input.credRef);
-      if (secret) {
-        url = embedCredential(url, secret);
-      }
-    }
-    const materialized = await input.driver.ensureMaterialized({
-      sourcePath: input.sourcePath,
-      url,
-      branch: input.branch,
-      operationId: input.operationId,
-    });
-    const readyAt = new Date().toISOString();
-    const readyRevision = nextRevision + 1;
+    const nextRevision = (existing?.revision ?? 0) + 1;
+    const now = new Date().toISOString();
+    const pathKey = sourcePathKey(input.sourcePath);
     await input.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
@@ -89,46 +66,82 @@ export async function materializeGitSourceOnHost(
       pathKey,
       layoutVersion: 2,
       operationId: input.operationId,
-      state: 'ready',
-      revision: readyRevision,
-      updatedAt: readyAt,
+      state: 'materializing',
+      revision: nextRevision,
+      updatedAt: now,
       lastError: null,
       lastConflictPaths: existing?.lastConflictPaths ?? [],
       refreshRequired: false,
     });
-    const primary = await input.worktrees.findPrimary(input.orgId, input.sourceId, input.hostId);
-    const byOperation =
-      primary === null
-        ? await input.worktrees.findByOperationId(input.orgId, input.operationId)
-        : null;
-    const primaryId = primary?.id ?? byOperation?.id ?? randomUUID();
-    await input.worktrees.upsert({
-      id: primaryId,
-      orgId: input.orgId,
-      sourceId: input.sourceId,
-      hostId: input.hostId,
-      branch: materialized.branch,
-      baseCommit: materialized.head,
-      path: input.sourcePath,
-      pathKey,
-      isPrimary: true,
-      layoutVersion: 2,
-      state: 'ready',
-      activeRunId: null,
-      operationId: input.operationId,
-      issueId: null,
-      lastErrorCode: null,
-      createdAt: primary?.createdAt ?? readyAt,
-      updatedAt: readyAt,
-    });
-    return {
-      state: 'ready',
-      worktreeId: primaryId,
-      path: input.sourcePath,
-      revision: readyRevision,
-    };
-  } catch (err) {
-    return await failMaterialization(input, existing, nextRevision, pathKey, err);
+    try {
+      let url = input.url;
+      if (!input.credentialUrl && input.credRef && input.resolveCredential) {
+        const secret = await input.resolveCredential(input.credRef);
+        if (secret) {
+          url = embedCredential(url, secret);
+        }
+      }
+      const materialized = await input.driver.ensureMaterialized({
+        sourcePath: input.sourcePath,
+        url,
+        branch: input.branch,
+        operationId: input.operationId,
+      });
+      heartbeat.assertHeld();
+      const readyAt = new Date().toISOString();
+      const readyRevision = nextRevision + 1;
+      await input.materializations.upsert({
+        orgId: input.orgId,
+        sourceId: input.sourceId,
+        hostId: input.hostId,
+        origin: 'managed',
+        localPath: input.sourcePath,
+        pathKey,
+        layoutVersion: 2,
+        operationId: input.operationId,
+        state: 'ready',
+        revision: readyRevision,
+        updatedAt: readyAt,
+        lastError: null,
+        lastConflictPaths: existing?.lastConflictPaths ?? [],
+        refreshRequired: false,
+      });
+      const primary = await input.worktrees.findPrimary(input.orgId, input.sourceId, input.hostId);
+      const byOperation =
+        primary === null
+          ? await input.worktrees.findByOperationId(input.orgId, input.operationId)
+          : null;
+      const primaryId = primary?.id ?? byOperation?.id ?? randomUUID();
+      await input.worktrees.upsert({
+        id: primaryId,
+        orgId: input.orgId,
+        sourceId: input.sourceId,
+        hostId: input.hostId,
+        branch: materialized.branch,
+        baseCommit: materialized.head,
+        path: input.sourcePath,
+        pathKey,
+        isPrimary: true,
+        layoutVersion: 2,
+        state: 'ready',
+        activeRunId: null,
+        operationId: input.operationId,
+        issueId: null,
+        lastErrorCode: null,
+        createdAt: primary?.createdAt ?? readyAt,
+        updatedAt: readyAt,
+      });
+      return {
+        state: 'ready',
+        worktreeId: primaryId,
+        path: input.sourcePath,
+        revision: readyRevision,
+      };
+    } catch (err) {
+      return await failMaterialization(input, existing, nextRevision, pathKey, err);
+    }
+  } finally {
+    heartbeat.stop();
   }
 }
 

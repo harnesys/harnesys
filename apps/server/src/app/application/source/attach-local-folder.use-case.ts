@@ -14,10 +14,6 @@ import { OrgTransactionPort } from '../../domain/persistence/org-transaction.por
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
 import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
-import {
-  SourcePathOwnedByOtherOrgException,
-  SourcePathTakenException,
-} from '../../domain/source/source.error.ts';
 import { SourceDestinationPort } from '../../domain/source/source-destination.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -32,11 +28,14 @@ import {
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
 import { hashNodeToken } from '../fleet/hash-node-token.ts';
 import {
+  assertLocalOwnerAvailable,
   existingLocalResult,
+  folderFingerprintForAttach,
   type LocalGitProbe,
   probeLocalGit,
   resolveAttestedRemotePath,
 } from './attach-local-folder.helpers.ts';
+import { startLocalPathLockHeartbeat } from './path-lock-heartbeat.ts';
 import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface AttachLocalFolderInput {
@@ -81,6 +80,12 @@ export class AttachLocalFolderUseCase {
       kind: 'attach',
       now: new Date().toISOString(),
     });
+    const heartbeat = startLocalPathLockHeartbeat(this.locks, {
+      orgId: input.orgId,
+      hostId,
+      localHostId,
+      operationId,
+    });
     let releaseLock = true;
     try {
       const existing = await this.materializations.findByOperationId(
@@ -103,8 +108,16 @@ export class AttachLocalFolderUseCase {
       const absolutePath = await this.resolveDestination(input, hostId, isLocal, attested);
       const pathKey = sourcePathKey(absolutePath);
       await this.pathRegistry.assertAvailable(input.orgId, hostId, absolutePath);
-      await this.assertOwnerAvailable(input.orgId, hostId, absolutePath, pathKey);
+      await assertLocalOwnerAvailable({
+        pathOwners: this.pathOwners,
+        sources: this.sources,
+        orgId: input.orgId,
+        hostId,
+        path: absolutePath,
+        pathKey,
+      });
       const probe = isLocal ? await probeLocalGit(this.git, this.driver, absolutePath) : null;
+      const fingerprintJson = await folderFingerprintForAttach(isLocal, probe, absolutePath);
       const now = new Date().toISOString();
       const id = randomUUID();
       const name = input.name?.trim() || basename(absolutePath) || 'Folder';
@@ -119,6 +132,7 @@ export class AttachLocalFolderUseCase {
         vcs: probe?.vcs ?? null,
         availability: { hostIds: [] },
         lspJson: null,
+        fingerprintJson,
         createdAt: now,
         updatedAt: now,
       };
@@ -160,6 +174,7 @@ export class AttachLocalFolderUseCase {
       if (releaseLock) {
         await this.locks.release(input.orgId, hostId, operationId).catch(() => undefined);
       }
+      heartbeat.stop();
     }
   }
 
@@ -178,24 +193,6 @@ export class AttachLocalFolderUseCase {
       path: input.absolutePath,
       mustExist: true,
     });
-  }
-
-  private async assertOwnerAvailable(
-    orgId: string,
-    hostId: string,
-    path: string,
-    pathKey: string,
-  ): Promise<void> {
-    const owner = await this.pathOwners.findOwner(pathKey, hostId);
-    if (!owner) {
-      return;
-    }
-    if (owner.orgId !== orgId) {
-      throw new SourcePathOwnedByOtherOrgException(path, owner.orgId);
-    }
-    if (await this.sources.findById(orgId, owner.sourceId)) {
-      throw new SourcePathTakenException(path);
-    }
   }
 
   private async writeLocal(params: {

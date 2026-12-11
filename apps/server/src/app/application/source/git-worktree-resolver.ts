@@ -54,6 +54,7 @@ export class GitWorktreeResolver {
     }
     const capabilities = sourceCapabilities(source.distribution, {
       localHostId: this.machineConfig.get().id,
+      vcs: source.vcs,
     });
     if (capabilities.git) {
       return;

@@ -49,7 +49,10 @@ export class CreateTerminalSessionUseCase {
       throw new SourceNotFoundException(input.projectId);
     }
     const localHostId = this.machine.get().id;
-    const capabilities = sourceCapabilities(source.distribution, { localHostId });
+    const capabilities = sourceCapabilities(source.distribution, {
+      localHostId,
+      vcs: source.vcs,
+    });
     if (!capabilities.terminal) {
       throw new SourceCapabilityUnavailableException(
         source.id,

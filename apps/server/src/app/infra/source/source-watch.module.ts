@@ -12,6 +12,7 @@ import { SourceModule } from './source.module.ts';
 import { SourceWatchEventsAdapter } from './source-watch-events.adapter.ts';
 
 @Module({
+  global: true,
   imports: [FilesWatcherModule, MachineHomeModule, SourceModule, SourceUseCaseModule],
   providers: [
     { provide: SourceWatchEventsPort, useClass: SourceWatchEventsAdapter },

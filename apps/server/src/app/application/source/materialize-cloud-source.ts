@@ -7,6 +7,7 @@ import type {
   CloudRemoteBackendPort,
   CloudRemoteEntry,
 } from '../../domain/source/cloud-remote-backend.port.ts';
+import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
 import {
   type MaterializationRecord,
@@ -22,6 +23,7 @@ import {
   readMirrorMeta,
 } from '../../infra/source/drivers/cloud/cloud-mirror-engine.ts';
 import { pruneRemovedRemoteEntries } from '../../infra/source/drivers/cloud/cloud-mirror-reconcile.ts';
+import { startPathLockHeartbeat } from './path-lock-heartbeat.ts';
 
 const MIRROR_METADATA_DIR = '.harnesys-mirror';
 
@@ -36,6 +38,7 @@ export interface MaterializeCloudSourceInput {
   operationId?: string;
   force?: boolean;
   createBackend: (getToken: () => Promise<string>) => CloudRemoteBackendPort;
+  locks?: SourcePathLockPort;
 }
 
 export interface MaterializeCloudSourceResult {
@@ -76,56 +79,66 @@ export async function materializeCloudSourceOnHost(
     lastConflictPaths: existing?.lastConflictPaths ?? [],
     refreshRequired: false,
   });
-  const partialPath = `${targetPath}.harnesys-partial-${operationId}`;
-  const initializing = !existsSync(targetPath);
-  const root = initializing ? partialPath : targetPath;
+  const heartbeat = startPathLockHeartbeat(input.locks, {
+    orgId: input.orgId,
+    hostId: input.hostId,
+    operationId,
+  });
   try {
-    const mirror = ensureMirrorDirectory(root);
-    const drive = input.createBackend(input.getAccessToken);
-    const remotePaths = new Set<string>();
-    await hydrateCloudChildren(drive, mirror, input.remoteFolderId, '', remotePaths);
-    pruneRemovedRemoteEntries(mirror, remotePaths);
-    if (initializing) {
-      if (existsSync(targetPath)) {
-        rmSync(targetPath, { recursive: true, force: true });
+    const partialPath = `${targetPath}.harnesys-partial-${operationId}`;
+    const initializing = !existsSync(targetPath);
+    const root = initializing ? partialPath : targetPath;
+    try {
+      const mirror = ensureMirrorDirectory(root);
+      const drive = input.createBackend(input.getAccessToken);
+      const remotePaths = new Set<string>();
+      await hydrateCloudChildren(drive, mirror, input.remoteFolderId, '', remotePaths);
+      pruneRemovedRemoteEntries(mirror, remotePaths);
+      if (initializing) {
+        if (existsSync(targetPath)) {
+          rmSync(targetPath, { recursive: true, force: true });
+        }
+        renameSync(root, targetPath);
       }
-      renameSync(root, targetPath);
+      heartbeat.assertHeld();
+      const readyRevision = nextRevision + 1;
+      const readyAt = new Date().toISOString();
+      await input.materializations.upsert({
+        orgId: input.orgId,
+        sourceId: input.sourceId,
+        hostId: input.hostId,
+        origin: 'managed',
+        localPath: targetPath,
+        pathKey: sourcePathKey(targetPath),
+        layoutVersion: 2,
+        operationId,
+        state: 'ready',
+        revision: readyRevision,
+        updatedAt: readyAt,
+        lastError: null,
+        lastConflictPaths: existing?.lastConflictPaths ?? [],
+        refreshRequired: false,
+      });
+      return {
+        state: 'ready',
+        revision: readyRevision,
+        localPath: targetPath,
+      };
+    } catch (err) {
+      if (initializing) {
+        rmSync(partialPath, { recursive: true, force: true });
+      }
+      return await failCloudMaterialization({
+        input,
+        existing,
+        targetPath,
+        operationId,
+        nextRevision,
+        error: err,
+      });
     }
-    const readyRevision = nextRevision + 1;
-    const readyAt = new Date().toISOString();
-    await input.materializations.upsert({
-      orgId: input.orgId,
-      sourceId: input.sourceId,
-      hostId: input.hostId,
-      origin: 'managed',
-      localPath: targetPath,
-      pathKey: sourcePathKey(targetPath),
-      layoutVersion: 2,
-      operationId,
-      state: 'ready',
-      revision: readyRevision,
-      updatedAt: readyAt,
-      lastError: null,
-      lastConflictPaths: existing?.lastConflictPaths ?? [],
-      refreshRequired: false,
-    });
-    return {
-      state: 'ready',
-      revision: readyRevision,
-      localPath: targetPath,
-    };
-  } catch (err) {
-    if (initializing) {
-      rmSync(partialPath, { recursive: true, force: true });
-    }
-    return await failCloudMaterialization({
-      input,
-      existing,
-      targetPath,
-      operationId,
-      nextRevision,
-      error: err,
-    });
+  } finally {
+    heartbeat.stop();
   }
 }
 

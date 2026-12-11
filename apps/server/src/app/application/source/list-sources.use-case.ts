@@ -28,9 +28,15 @@ export class ListSourcesUseCase {
       rows.map((row) => row.id),
       input.surfaceHostId,
     );
-    const all = rows.map((row) =>
-      this.sourceView.toPublicSource(row, undefined, paths.get(row.id)),
-    );
+    const all = rows.map((row) => {
+      const sourcePath = paths.get(row.id);
+      return this.sourceView.toPublicSource(
+        row,
+        undefined,
+        sourcePath,
+        sourcePath?.primaryWorktreeState ?? null,
+      );
+    });
     return {
       sources: filterSourcesByVisibility(all, input.surfaceHostId),
     };

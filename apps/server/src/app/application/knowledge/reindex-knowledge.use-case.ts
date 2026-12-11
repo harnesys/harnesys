@@ -32,6 +32,7 @@ export class ReindexKnowledgeUseCase {
     }
     const capabilities = sourceCapabilities(source.distribution, {
       localHostId: this.machine.get().id,
+      vcs: source.vcs,
     });
     if (!capabilities.knowledge) {
       const name =

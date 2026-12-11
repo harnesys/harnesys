@@ -10,7 +10,6 @@ import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import {
-  LegacyLayoutUnsupportedException,
   SourceMaterializationAbsentException,
   SourceMutationUnsupportedException,
   SourceNotFoundException,
@@ -19,14 +18,17 @@ import { SourceDestinationPort } from '../../domain/source/source-destination.po
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import type { MaterializationRecord } from '../../domain/source/source-materialization.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import { sourcePathKey } from '../../domain/source/source-path.ts';
 import { SourcePathRegistryPort } from '../../domain/source/source-path-registry.port.ts';
-import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { type SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
+import { SourceWatchGatePort } from '../../domain/source/source-watch-gate.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
+import { computeFolderFingerprint } from './folder-fingerprint.ts';
+import { startPathLockHeartbeat } from './path-lock-heartbeat.ts';
 import { validateFolderAdopt, validateGitAdopt } from './relocate-source.adopt.ts';
+import { persistRelocatedSource, type RelocateSourceResult } from './relocate-source.persist.ts';
 import {
   assertAdoptedTargets,
   assertMovedTargets,
@@ -38,7 +40,6 @@ import {
   planAdoptedPlacements,
   planMovedPlacements,
   planMoves,
-  relinkWorktrees,
   relocateSshSource,
   rollbackMoves,
 } from './relocate-source-paths.ts';
@@ -52,11 +53,7 @@ export interface RelocateSourceInput {
   confirmAdopt?: boolean;
 }
 
-export interface RelocateSourceResult {
-  sourceId: string;
-  path: string;
-  worktrees: Array<{ worktreeId: string; path: string; state: string }>;
-}
+export type { RelocateSourceResult } from './relocate-source.persist.ts';
 
 @Injectable()
 export class RelocateSourceUseCase {
@@ -73,6 +70,7 @@ export class RelocateSourceUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly executions: IssueExecutionPort,
     private readonly indexer: KnowledgeIndexerPort,
+    private readonly sourceWatch: SourceWatchGatePort,
     private readonly terminals: TerminalSessionsPort,
     private readonly materializationEvents: MaterializationEventsPort,
     private readonly worktreeEvents: WorktreeEventsPort,
@@ -124,6 +122,7 @@ export class RelocateSourceUseCase {
       rows,
       executions: this.executions,
       indexer: this.indexer,
+      sourceWatch: this.sourceWatch,
       terminals: this.terminals,
     });
     const operationId = randomUUID();
@@ -134,6 +133,11 @@ export class RelocateSourceUseCase {
       kind: 'relocate',
       sourceId: input.sourceId,
       now: new Date().toISOString(),
+    });
+    const heartbeat = startPathLockHeartbeat(this.locks, {
+      orgId: input.orgId,
+      hostId: input.hostId,
+      operationId,
     });
     try {
       const newRoot = await this.destination.validate({
@@ -146,9 +150,10 @@ export class RelocateSourceUseCase {
         allowEqualSourceId: input.sourceId,
       });
       return input.mode === 'move'
-        ? await this.runMove(input, materialization, rows, newRoot, operationId)
+        ? await this.runMove(input, source, materialization, rows, newRoot, operationId)
         : await this.runAdopt({
             input,
+            source,
             isGit: hasGitVcs(source),
             remoteUrl: source.vcs?.remoteUrl ?? null,
             materialization,
@@ -156,17 +161,23 @@ export class RelocateSourceUseCase {
             newRoot,
           });
     } finally {
-      await this.locks.release(input.orgId, input.hostId, operationId);
+      try {
+        heartbeat.stop();
+      } finally {
+        await this.locks.release(input.orgId, input.hostId, operationId);
+      }
     }
   }
 
   private async runMove(
     input: RelocateSourceInput,
+    source: SourceRecord,
     materialization: MaterializationRecord,
     rows: readonly RepositoryWorktree[],
     newRoot: string,
     operationId: string,
   ): Promise<RelocateSourceResult> {
+    const isGit = hasGitVcs(source);
     const oldRoot = materialization.localPath as string;
     assertRelocatableRoot(oldRoot, newRoot);
     const moves = planMoves(oldRoot, newRoot, rows);
@@ -191,36 +202,37 @@ export class RelocateSourceUseCase {
         });
       }
       await this.locks.setPhase(input.orgId, input.hostId, operationId, 'files-moved');
-      await relinkWorktrees(
-        newRoot,
-        moves.filter((move) => move.from !== oldRoot),
-      );
-      return await this.persist(
+      const repairError = isGit ? await this.repairWorktrees(newRoot) : null;
+      const fingerprintJson = isGit ? null : await computeFolderFingerprint(newRoot);
+      return await this.persist({
         input,
         materialization,
         newRoot,
-        planMovedPlacements(newRoot, rows, moves),
-        [],
-      );
+        placements: planMovedPlacements(newRoot, rows, moves),
+        missing: [],
+        fingerprintJson,
+        repairError,
+      });
     } catch (err) {
       await rollbackMoves(moved);
-      await relinkWorktrees(
-        oldRoot,
-        moves.map((move) => ({ from: move.to, to: move.from })),
-      ).catch(() => undefined);
+      if (isGit) {
+        await this.driver.repairWorktrees({ repoPath: oldRoot }).catch(() => undefined);
+      }
       throw err;
     }
   }
 
   private async runAdopt(params: {
     input: RelocateSourceInput;
+    source: SourceRecord;
     isGit: boolean;
     remoteUrl: string | null;
     materialization: MaterializationRecord;
     rows: readonly RepositoryWorktree[];
     newRoot: string;
   }): Promise<RelocateSourceResult> {
-    const { input, isGit, remoteUrl, materialization, rows, newRoot } = params;
+    const { input, source, isGit, remoteUrl, materialization, rows, newRoot } = params;
+    let fingerprintJson: string | null = null;
     if (isGit) {
       await validateGitAdopt({
         git: this.git,
@@ -231,9 +243,10 @@ export class RelocateSourceUseCase {
         newRoot,
       });
     } else {
-      await validateFolderAdopt({
+      fingerprintJson = await validateFolderAdopt({
         sourceId: input.sourceId,
         confirmAdopt: input.confirmAdopt,
+        storedFingerprint: source.fingerprintJson,
         newRoot,
       });
     }
@@ -246,87 +259,58 @@ export class RelocateSourceUseCase {
       placements,
       registry: this.registry,
     });
-    await relinkWorktrees(
+    const repairError = isGit ? await this.repairWorktrees(newRoot) : null;
+    return await this.persist({
+      input,
+      materialization,
       newRoot,
-      placements.map((entry) => ({ from: entry.path, to: entry.path })),
-    );
-    return await this.persist(input, materialization, newRoot, placements, missing);
+      placements,
+      missing,
+      fingerprintJson,
+      repairError,
+    });
   }
 
-  private async persist(
-    input: RelocateSourceInput,
-    materialization: MaterializationRecord,
-    newRoot: string,
-    placements: readonly Placement[],
-    missing: readonly RepositoryWorktree[],
-  ): Promise<RelocateSourceResult> {
-    const now = new Date().toISOString();
-    if (!materialization.pathKey || !materialization.operationId) {
-      throw new LegacyLayoutUnsupportedException(input.sourceId);
+  private async repairWorktrees(repoPath: string): Promise<string | null> {
+    try {
+      await this.driver.repairWorktrees({ repoPath });
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
     }
-    await this.transactions.runInTransaction(
-      input.orgId,
-      async () => {
-        await this.materializations.upsert({
-          orgId: input.orgId,
-          sourceId: input.sourceId,
-          hostId: input.hostId,
-          origin: materialization.origin,
-          localPath: newRoot,
-          pathKey: sourcePathKey(newRoot),
-          layoutVersion: 2,
-          operationId: materialization.operationId as string,
-          state: materialization.state,
-          lastError: materialization.lastError,
-          revision: materialization.revision + 1,
-          updatedAt: now,
-          lastConflictPaths: materialization.lastConflictPaths,
-          refreshRequired: materialization.refreshRequired,
-        });
-        for (const entry of placements) {
-          await this.worktrees.upsert({
-            ...entry.row,
-            layoutVersion: 2,
-            path: entry.path,
-            pathKey: sourcePathKey(entry.path),
-            updatedAt: now,
-          });
-        }
-        for (const row of missing) {
-          await this.worktrees.setState(input.orgId, row.id, {
-            state: 'failed',
-            lastErrorCode: 'RELOCATE_MISSING_WORKTREE',
-            updatedAt: now,
-          });
-        }
-      },
-      'relocate source',
-    );
-    this.materializationEvents.emit({
-      orgId: input.orgId,
-      sourceId: input.sourceId,
-      hostId: input.hostId,
+  }
+
+  private async persist(params: {
+    input: RelocateSourceInput;
+    materialization: MaterializationRecord;
+    newRoot: string;
+    placements: readonly Placement[];
+    missing: readonly RepositoryWorktree[];
+    fingerprintJson: string | null;
+    repairError: string | null;
+  }): Promise<RelocateSourceResult> {
+    return await persistRelocatedSource(this.persistDeps(), {
+      orgId: params.input.orgId,
+      sourceId: params.input.sourceId,
+      hostId: params.input.hostId,
+      newRoot: params.newRoot,
+      materialization: params.materialization,
+      placements: params.placements,
+      missing: params.missing,
+      fingerprintJson: params.fingerprintJson,
+      repairError: params.repairError,
     });
-    for (const entry of placements) {
-      this.worktreeEvents.emit({
-        orgId: input.orgId,
-        worktreeId: entry.row.id,
-        sourceId: input.sourceId,
-        branch: entry.row.branch,
-        issueId: entry.row.issueId,
-        state: entry.row.state,
-        lastErrorCode: entry.row.lastErrorCode,
-      });
-    }
-    this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
+  }
+
+  private persistDeps() {
     return {
-      sourceId: input.sourceId,
-      path: newRoot,
-      worktrees: placements.map((entry) => ({
-        worktreeId: entry.row.id,
-        path: entry.path,
-        state: entry.row.state,
-      })),
+      sources: this.sources,
+      materializations: this.materializations,
+      worktrees: this.worktrees,
+      transactions: this.transactions,
+      materializationEvents: this.materializationEvents,
+      worktreeEvents: this.worktreeEvents,
+      registryEvents: this.registryEvents,
     };
   }
 }

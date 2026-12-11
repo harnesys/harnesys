@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { MaterializationState } from '@harnesys/contracts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import type { RepositoryWorktreeState } from '../../domain/source/repository-worktree.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { type SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 
@@ -11,6 +12,7 @@ export interface SourcePathViewRecord {
   pathKind: 'local' | 'remote' | null;
   state: SourcePathState | null;
   primaryWorktreeId: string | null;
+  primaryWorktreeState: RepositoryWorktreeState | null;
 }
 
 const EMPTY_VIEW: SourcePathViewRecord = {
@@ -18,6 +20,7 @@ const EMPTY_VIEW: SourcePathViewRecord = {
   pathKind: null,
   state: null,
   primaryWorktreeId: null,
+  primaryWorktreeState: null,
 };
 
 @Injectable()
@@ -61,16 +64,17 @@ export class SourcePathView {
     if (!row) {
       return EMPTY_VIEW;
     }
-    if (!surfaceHostId) {
-      return EMPTY_VIEW;
-    }
     if (row.distribution.kind === 'ssh') {
       return {
         path: row.distribution.remotePath,
         pathKind: 'remote',
         state: 'ready',
         primaryWorktreeId: null,
+        primaryWorktreeState: null,
       };
+    }
+    if (!surfaceHostId) {
+      return EMPTY_VIEW;
     }
     const materialization = await this.materializations.find(orgId, row.id, surfaceHostId);
     const projection =
@@ -88,6 +92,7 @@ export class SourcePathView {
         pathKind: null,
         state: 'legacy',
         primaryWorktreeId: primary?.id ?? null,
+        primaryWorktreeState: primary?.state ?? null,
       };
     }
     return {
@@ -95,6 +100,7 @@ export class SourcePathView {
       pathKind: record.localPath ? 'local' : null,
       state: record.state,
       primaryWorktreeId: primary?.id ?? null,
+      primaryWorktreeState: primary?.state ?? null,
     };
   }
 }

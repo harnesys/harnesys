@@ -168,6 +168,7 @@ export class AttachAddonSourceUseCase {
       await this.materializer.materialize(record, localHostId, {
         targetPath: target.path,
         operationId,
+        locks: this.locks,
       });
       return this.sourceView.toPublicSource(record, undefined, {
         path: target.path,

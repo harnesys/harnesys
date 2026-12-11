@@ -1,8 +1,11 @@
-import type { SourceCapabilities, SourceDistribution } from '@harnesys/contracts';
+import type { SourceCapabilities, SourceDistribution, SourceVcs } from '@harnesys/contracts';
+import type { RepositoryWorktreeState } from './repository-worktree.ts';
 import type { SourceCapability } from './source.error.ts';
 
 export interface SourceCapabilityContext {
   localHostId: string;
+  vcs: SourceVcs | null;
+  primaryWorktreeState?: RepositoryWorktreeState | null;
 }
 
 const NO_CAPABILITIES: SourceCapabilities = {
@@ -55,6 +58,15 @@ const SSH_CAPABILITIES: SourceCapabilities = {
   terminal: true,
 };
 
+function localHostCapabilities(context: SourceCapabilityContext): SourceCapabilities {
+  const ready =
+    context.primaryWorktreeState === undefined || context.primaryWorktreeState === 'ready';
+  return {
+    ...LOCAL_HOST_CAPABILITIES,
+    git: context.vcs !== null && ready,
+  };
+}
+
 export function sourceCapabilities(
   distribution: SourceDistribution,
   context: SourceCapabilityContext,
@@ -62,7 +74,7 @@ export function sourceCapabilities(
   switch (distribution.kind) {
     case 'host-bound':
       return distribution.hostId === context.localHostId
-        ? LOCAL_HOST_CAPABILITIES
+        ? localHostCapabilities(context)
         : REMOTE_HOST_CAPABILITIES;
     case 'addon-cloud':
       return ADDON_CLOUD_CAPABILITIES;

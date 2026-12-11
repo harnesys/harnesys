@@ -122,6 +122,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
               managed: input.managed ? 1 : 0,
               vcs_json: input.vcs === undefined ? null : JSON.stringify(input.vcs),
               availability_json: JSON.stringify(input.availability ?? { hostIds: [] }),
+              fingerprint_json: input.fingerprintJson ?? null,
               created_at: input.createdAt,
               updated_at: input.updatedAt,
             })
@@ -182,6 +183,16 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
     await this.updateColumns(orgId, sourceId, 'source lsp update', { lsp_json: lspJson });
   }
 
+  async updateFingerprint(
+    orgId: string,
+    sourceId: string,
+    fingerprintJson: string | null,
+  ): Promise<void> {
+    await this.updateColumns(orgId, sourceId, 'source fingerprint update', {
+      fingerprint_json: fingerprintJson,
+    });
+  }
+
   async remove(orgId: string, sourceId: string): Promise<void> {
     await orgTransactions().runInTransaction(
       orgId,
@@ -234,6 +245,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
     lsp_json: string | null;
     vcs_json: string | null;
     availability_json: string;
+    fingerprint_json: string | null;
     created_at: string;
     updated_at: string;
   }): SourceRecord {
@@ -248,6 +260,7 @@ export class SourceRegistryAdapter extends SourceRegistryPort {
       vcs: parseVcs(row.vcs_json),
       availability: parseAvailability(row.availability_json),
       lspJson: row.lsp_json ?? null,
+      fingerprintJson: row.fingerprint_json ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

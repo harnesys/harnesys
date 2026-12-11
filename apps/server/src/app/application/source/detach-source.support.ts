@@ -128,6 +128,23 @@ export async function releasePathOwners(
   }
 }
 
+export async function journalRemovalPaths(
+  locks: SourcePathLockPort,
+  orgId: string,
+  hostPaths: Map<string, HostPaths>,
+  operationIds: Map<string, string>,
+): Promise<void> {
+  for (const entry of hostPaths.values()) {
+    const operationId = operationIds.get(entry.hostId);
+    if (!operationId) {
+      continue;
+    }
+    for (const path of entry.paths) {
+      await locks.appendJournal(orgId, entry.hostId, operationId, { kind: 'remove', path });
+    }
+  }
+}
+
 export async function releaseLocks(
   locks: SourcePathLockPort,
   orgId: string,

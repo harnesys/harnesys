@@ -5,6 +5,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,16 +31,23 @@ import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import { LegacyBackupUnsupportedException } from '../../domain/source/source-path.error.ts';
+import {
+  ExternalPathRemapRequiredException,
+  LegacyBackupUnsupportedException,
+} from '../../domain/source/source-path.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
 import { reindexVectorSourcesAfterRestore } from './reindex-restored-org.ts';
 
 export interface ImportOrgBackupInput {
-  bytes: Uint8Array;
+  bytes?: Uint8Array;
+  archiveId?: string;
   userId: string;
   externalRemap?: Array<{ from: string; to: string }>;
 }
+
+const RESTORE_STAGING_DIR = 'restore-staging';
+const ARCHIVE_ID_PATTERN = /^[a-f0-9]{64}$/;
 
 @Injectable()
 export class ImportOrgBackupUseCase {
@@ -67,11 +75,12 @@ export class ImportOrgBackupUseCase {
   }
 
   async execute(input: ImportOrgBackupInput): Promise<MachineOrgEntry> {
+    const bytes = this.archiveBytes(input);
     const workDir = mkdtempSync(join(tmpdir(), 'harnesys-org-restore-'));
     let restoredOrgId: string | null = null;
     try {
       const sourceArchive = join(workDir, 'backup.tar.gz');
-      writeFileSync(sourceArchive, input.bytes);
+      writeFileSync(sourceArchive, bytes);
       const unpacked = join(workDir, 'unpacked');
       mkdirSync(unpacked);
       await this.archive.extract(sourceArchive, unpacked);
@@ -104,15 +113,60 @@ export class ImportOrgBackupUseCase {
         machineConfig: this.machineConfig,
         logger: this.logger,
       });
+      this.removeStagedArchive(input.archiveId);
       return entry;
     } catch (error) {
       if (restoredOrgId !== null) {
         await this.discardRestored(restoredOrgId);
       }
+      if (error instanceof ExternalPathRemapRequiredException && error.archiveId !== null) {
+        this.stageArchive(bytes, error.archiveId);
+      }
       throw error;
     } finally {
       rmSync(workDir, { recursive: true, force: true });
     }
+  }
+
+  private archiveBytes(input: ImportOrgBackupInput): Uint8Array {
+    if (input.bytes !== undefined) {
+      return input.bytes;
+    }
+    const archiveId = input.archiveId;
+    if (archiveId === undefined || !ARCHIVE_ID_PATTERN.test(archiveId)) {
+      throw new OrgBackupInvalidException(
+        'a backup archive file or a staged archive id is required',
+      );
+    }
+    const path = join(this.stagingDir(), `${archiveId}.tar.gz`);
+    if (!existsSync(path)) {
+      throw new OrgBackupInvalidException(
+        'the staged backup archive is no longer available; upload the archive again',
+      );
+    }
+    return readFileSync(path);
+  }
+
+  private stageArchive(bytes: Uint8Array, archiveId: string): void {
+    if (!ARCHIVE_ID_PATTERN.test(archiveId)) {
+      return;
+    }
+    mkdirSync(this.stagingDir(), { recursive: true, mode: 0o700 });
+    writeFileSync(join(this.stagingDir(), `${archiveId}.tar.gz`), bytes, { mode: 0o600 });
+  }
+
+  private removeStagedArchive(archiveId: string | undefined): void {
+    if (archiveId === undefined || !ARCHIVE_ID_PATTERN.test(archiveId)) {
+      return;
+    }
+    const path = join(this.stagingDir(), `${archiveId}.tar.gz`);
+    if (existsSync(path)) {
+      unlinkSync(path);
+    }
+  }
+
+  private stagingDir(): string {
+    return join(this.layout.home(), RESTORE_STAGING_DIR);
   }
 
   private readManifest(unpacked: string): OrgBackupManifest {

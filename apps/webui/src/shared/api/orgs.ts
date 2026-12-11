@@ -94,9 +94,23 @@ export async function downloadOrgDatabase(
   URL.revokeObjectURL(url);
 }
 
-export function restoreOrgBackup(file: File): Promise<MachineOrgEntry> {
+export interface RestoreOrgBackupInput {
+  file?: File;
+  archiveId?: string;
+  externalRemap?: Array<{ from: string; to: string }>;
+}
+
+export function restoreOrgBackup(input: RestoreOrgBackupInput): Promise<MachineOrgEntry> {
   const body = new FormData();
-  body.append('file', file);
+  if (input.file !== undefined) {
+    body.append('file', input.file);
+  }
+  if (input.archiveId !== undefined) {
+    body.append('archiveId', input.archiveId);
+  }
+  if (input.externalRemap !== undefined) {
+    body.append('externalRemap', JSON.stringify(input.externalRemap));
+  }
   return apiJson<MachineOrgEntry>('/api/orgs/restore', {
     method: 'POST',
     body,

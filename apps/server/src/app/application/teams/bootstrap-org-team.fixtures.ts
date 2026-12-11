@@ -102,6 +102,7 @@ export const SOURCE: SourceRecord = {
   vcs: null,
   availability: { hostIds: [] },
   lspJson: null,
+  fingerprintJson: null,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
 };

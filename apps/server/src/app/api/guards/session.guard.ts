@@ -37,6 +37,11 @@ const LOCAL_OPS_TICKET_ROUTES: readonly TicketRoutePattern[] = [
   { method: 'POST', pattern: /^\/api\/orgs\/[^/]+\/sources$/, credential: 'ticket' },
   {
     method: 'POST',
+    pattern: /^\/api\/orgs\/[^/]+\/workspace\/ensure$/,
+    credential: 'ticket',
+  },
+  {
+    method: 'POST',
     pattern: /^\/api\/orgs\/[^/]+\/sources\/[^/]+\/prepare$/,
     credential: 'ticket',
   },

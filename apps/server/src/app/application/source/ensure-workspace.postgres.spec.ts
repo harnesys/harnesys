@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { bindStorageMode, unbindStorageMode } from '../../domain/persistence/storage-mode.ts';
 import { EnsureWorkspaceUseCase } from './ensure-workspace.use-case.ts';
 
@@ -27,9 +30,10 @@ describe('EnsureWorkspaceUseCase on postgres', () => {
       const machineConfig = {
         get: () => ({ id: 'host-1' }),
       } as never;
+      const workspace = mkdtempSync(join(tmpdir(), 'harnesys-workspace-'));
       const layout = {
-        ensureOrgWorkspaceSource: () => '/workspace',
-        orgWorkspaceSourcePath: () => '/workspace',
+        ensureOrgWorkspaceSource: () => workspace,
+        orgWorkspaceSourcePath: () => workspace,
       } as never;
       const locks = {
         acquire: async () => undefined,

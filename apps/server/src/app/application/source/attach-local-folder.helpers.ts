@@ -7,10 +7,14 @@ import {
   SourceDetachedHeadException,
   SourceNotFoundException,
   SourcePathInvalidException,
+  SourcePathOwnedByOtherOrgException,
+  SourcePathTakenException,
   SourceUnbornBranchException,
 } from '../../domain/source/source.error.ts';
 import type { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import type { SourcePathOwnerPort } from '../../domain/source/source-path-owner.port.ts';
 import type { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { computeFolderFingerprint } from './folder-fingerprint.ts';
 import type { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface LocalGitProbe {
@@ -61,6 +65,17 @@ export async function probeLocalGit(
   return { vcs, branch, baseCommit: observation.head };
 }
 
+export async function folderFingerprintForAttach(
+  isLocal: boolean,
+  probe: LocalGitProbe | null,
+  absolutePath: string,
+): Promise<string | null> {
+  if (!isLocal || probe?.vcs !== null) {
+    return null;
+  }
+  return await computeFolderFingerprint(absolutePath);
+}
+
 export async function existingLocalResult(params: {
   sources: SourceRegistryPort;
   sourceView: SourceViewMapper;
@@ -91,4 +106,24 @@ export function resolveAttestedRemotePath(absolutePath: string): string {
     throw new SourcePathInvalidException(`path must be absolute: ${absolutePath}`);
   }
   return trimmed.length > 1 ? trimmed.replace(/\/+$/, '') : '/';
+}
+
+export async function assertLocalOwnerAvailable(params: {
+  pathOwners: SourcePathOwnerPort;
+  sources: SourceRegistryPort;
+  orgId: string;
+  hostId: string;
+  path: string;
+  pathKey: string;
+}): Promise<void> {
+  const owner = await params.pathOwners.findOwner(params.pathKey, params.hostId);
+  if (!owner) {
+    return;
+  }
+  if (owner.orgId !== params.orgId) {
+    throw new SourcePathOwnedByOtherOrgException(params.path, owner.orgId);
+  }
+  if (await params.sources.findById(params.orgId, owner.sourceId)) {
+    throw new SourcePathTakenException(params.path);
+  }
 }

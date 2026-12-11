@@ -1,6 +1,8 @@
+import { resolve, sep } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import type { SourceBackupListResponse, SourceBackupSelection } from '@harnesys/contracts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { SourceBackupSelectionPort } from '../../domain/source/source-backup-selection.port.ts';
 import { SourceDestinationPort } from '../../domain/source/source-destination.port.ts';
@@ -29,6 +31,7 @@ export class ListBackupSourcesUseCase {
     private readonly destination: SourceDestinationPort,
     private readonly nodes: NodeRepository,
     private readonly machineConfig: MachineConfigPort,
+    private readonly layout: HostFsLayoutPort,
   ) {}
 
   async execute(input: ListBackupSourcesInput): Promise<SourceBackupListResponse> {
@@ -88,6 +91,7 @@ export class ListBackupSourcesUseCase {
         path: null,
         kind,
         layoutStatus: 'missing',
+        external: false,
         include: false,
         availableHere: false,
         reason: SSH_REASON,
@@ -105,6 +109,7 @@ export class ListBackupSourcesUseCase {
         path: null,
         kind,
         layoutStatus: 'missing',
+        external: false,
         include: isWorkspace,
         availableHere: false,
         reason:
@@ -128,10 +133,20 @@ export class ListBackupSourcesUseCase {
       path: materialization.localPath,
       kind,
       layoutStatus,
+      external: this.isExternal(orgId, materialization.localPath),
       include,
       availableHere,
       reason: this.reason(layoutStatus, materialization.state, availableHere),
     };
+  }
+
+  private isExternal(orgId: string, path: string | null): boolean {
+    if (path === null) {
+      return false;
+    }
+    const root = resolve(this.layout.orgDataDir(orgId));
+    const candidate = resolve(path);
+    return candidate !== root && !candidate.startsWith(`${root}${sep}`);
   }
 
   private async layoutStatus(

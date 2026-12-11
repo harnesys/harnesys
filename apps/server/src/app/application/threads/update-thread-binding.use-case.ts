@@ -9,6 +9,8 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { WorktreeNotFoundException } from '../../domain/source/source.error.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourcePathUnavailableException } from '../../domain/source/source-path.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { assertFolderAllowed } from '../../domain/thread/run-environment.ts';
 import {
@@ -41,6 +43,7 @@ export class UpdateThreadBindingUseCase {
     private readonly profiles: ExecutionProfilePort,
     private readonly sources: SourceRegistryPort,
     private readonly worktrees: RepositoryWorktreePort,
+    private readonly materializations: SourceMaterializationPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
     private readonly transactions: OrgTransactionPort,
@@ -87,6 +90,74 @@ export class UpdateThreadBindingUseCase {
     });
     await this.notifier.publishSummary(request.orgId, summary);
     return summary;
+  }
+
+  async assertTriggerWorkspace(request: { orgId: string; workspace: WorkspaceRef }): Promise<void> {
+    const { orgId, workspace } = request;
+    const host = this.machineConfig.get();
+    if (workspace.kind === 'folder') {
+      this.assertTriggerFolder(workspace, host);
+      return;
+    }
+    if (workspace.kind === 'source') {
+      await this.assertTriggerSource(orgId, workspace.sourceId, host);
+      return;
+    }
+    if (workspace.kind === 'worktree') {
+      await this.assertTriggerWorktree(orgId, workspace, host);
+    }
+  }
+
+  private assertTriggerFolder(
+    workspace: Extract<WorkspaceRef, { kind: 'folder' }>,
+    host: { id: string; name: string },
+  ): void {
+    if (workspace.hostId !== undefined && workspace.hostId !== host.id) {
+      return;
+    }
+    this.assertAvailableFolder(workspace.path, host.name);
+  }
+
+  private async assertTriggerWorktree(
+    orgId: string,
+    workspace: Extract<WorkspaceRef, { kind: 'worktree' }>,
+    host: { id: string; name: string },
+  ): Promise<void> {
+    const row = await this.worktrees.findById(orgId, workspace.worktreeId);
+    if (row === null || row.sourceId !== workspace.sourceId) {
+      throw new SourcePathUnavailableException(workspace.worktreeId, [host.name]);
+    }
+    if (row.hostId !== host.id || row.state !== 'ready' || row.layoutVersion < 2) {
+      throw new SourcePathUnavailableException(row.path, [host.name]);
+    }
+    this.assertAvailableFolder(row.path, host.name);
+    await this.assertTriggerSource(orgId, workspace.sourceId, host);
+  }
+
+  private async assertTriggerSource(
+    orgId: string,
+    sourceId: string,
+    host: { id: string; name: string },
+  ): Promise<void> {
+    if (!(await this.sources.findById(orgId, sourceId))) {
+      throw new SourcePathUnavailableException(sourceId, [host.name]);
+    }
+    const materialization = await this.materializations.find(orgId, sourceId, host.id);
+    if (
+      materialization === null ||
+      materialization.state !== 'ready' ||
+      materialization.layoutVersion < 2 ||
+      materialization.localPath === null
+    ) {
+      throw new SourcePathUnavailableException(materialization?.localPath ?? sourceId, [host.name]);
+    }
+    this.assertAvailableFolder(materialization.localPath, host.name);
+  }
+
+  private assertAvailableFolder(path: string, hostName: string): void {
+    if (!isAbsolute(path) || !isDirectory(path)) {
+      throw new SourcePathUnavailableException(path, [hostName]);
+    }
   }
 
   async applyTriggerWorkspace(request: ApplyTriggerWorkspaceRequest): Promise<boolean> {

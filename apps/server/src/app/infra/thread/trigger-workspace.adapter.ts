@@ -11,7 +11,11 @@ export class TriggerWorkspaceAdapter extends TriggerWorkspacePort {
     super();
   }
 
-  apply(input: TriggerWorkspaceInput): Promise<boolean> {
+  async apply(input: TriggerWorkspaceInput): Promise<boolean> {
+    await this.bindings.assertTriggerWorkspace({
+      orgId: input.orgId,
+      workspace: input.workspace,
+    });
     return this.bindings.applyTriggerWorkspace({
       orgId: input.orgId,
       threadId: input.threadId,

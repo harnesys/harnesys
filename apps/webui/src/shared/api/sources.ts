@@ -233,6 +233,16 @@ export function renameSource(orgId: string, sourceId: string, name: string): Pro
   });
 }
 
+export interface EnsureWorkspaceResponse {
+  ensured: boolean;
+}
+
+export function ensureWorkspace(orgId: string): Promise<EnsureWorkspaceResponse> {
+  return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/workspace/ensure`, {
+    method: 'POST',
+  });
+}
+
 export function updateSourceAvailability(
   orgId: string,
   sourceId: string,

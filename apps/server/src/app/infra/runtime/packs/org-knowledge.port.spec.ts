@@ -58,6 +58,7 @@ function source(id: string, orgId: string): SourceRecord {
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,
+    fingerprintJson: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
@@ -186,6 +187,7 @@ class MemorySources extends SourceRegistryPort {
   async updateVcs(): Promise<void> {}
   async updateAvailability(): Promise<void> {}
   async updateLspJson(): Promise<void> {}
+  async updateFingerprint(): Promise<void> {}
   async remove(): Promise<void> {}
 }
 

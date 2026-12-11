@@ -6,6 +6,7 @@ import { MachineConfigPort } from '../../../domain/machine/machine-config.port.t
 import type { CloudRemoteBackendPort } from '../../../domain/source/cloud-remote-backend.port.ts';
 import { CloudSyncBackPort } from '../../../domain/source/cloud-sync-back.port.ts';
 import { MaterializationEventsPort } from '../../../domain/source/materialization-events.port.ts';
+import type { SourcePathLockPort } from '../../../domain/source/path-lock.ts';
 import { SourceLocationPort } from '../../../domain/source/source-location.port.ts';
 import { SourceMaterializationPort } from '../../../domain/source/source-materialization.port.ts';
 import { sourcePathKey } from '../../../domain/source/source-path.ts';
@@ -25,6 +26,7 @@ export interface AddonCloudMaterializeOptions {
   targetPath: string;
   operationId?: string;
   force?: boolean;
+  locks?: SourcePathLockPort;
 }
 
 export interface AddonCloudMaterializeResult extends AddonCloudMaterializeOutcome {
@@ -101,6 +103,7 @@ export class AddonCloudMaterializer {
       materializations: this.materializations,
       createBackend: () => backend,
       ...(options?.force === true ? { force: true } : {}),
+      ...(options?.locks === undefined ? {} : { locks: options.locks }),
     });
     const localPath = result.localPath ?? targetPath;
     await this.materializations.upsertProjection({

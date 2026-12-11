@@ -18,6 +18,7 @@ import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trig
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
 import { MetricsPort } from '../../../domain/metrics/metrics.port.ts';
 import { INBOX_CHANNEL } from '../../../domain/notifications/notification.ts';
+import { SourcePathUnavailableException } from '../../../domain/source/source-path.error.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
 import { NotificationTargetResolver } from '../../notifications/notification-target.resolver.ts';
@@ -321,6 +322,9 @@ export class FireTriggerUseCase {
     try {
       await this.triggerWorkspace.apply({ orgId, threadId, workspace });
     } catch (error) {
+      if (error instanceof SourcePathUnavailableException) {
+        throw error;
+      }
       this.logger.warn(
         { orgId, threadId, error: error instanceof Error ? error.message : String(error) },
         'trigger workspace apply failed, keeping the current thread binding',

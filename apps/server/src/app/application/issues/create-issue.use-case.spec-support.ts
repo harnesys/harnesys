@@ -102,6 +102,7 @@ export function sourceRecord(): SourceRecord {
     vcs: null,
     availability: { hostIds: [] },
     lspJson: null,
+    fingerprintJson: null,
     createdAt: NOW,
     updatedAt: NOW,
   };

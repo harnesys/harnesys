@@ -15,21 +15,46 @@ const ALL = {
   terminal: true,
 };
 
+const GIT_VCS = {
+  engine: 'git' as const,
+  remoteUrl: null,
+  credRef: null,
+  defaultBranch: 'main',
+};
+
 describe('sourceCapabilities', () => {
-  it('grants every capability to a source bound to the local host', () => {
+  it('grants every capability to a git source bound to the local host', () => {
     expect(
       sourceCapabilities(
         { kind: 'host-bound', hostId: LOCAL_HOST_ID },
-        { localHostId: LOCAL_HOST_ID },
+        { localHostId: LOCAL_HOST_ID, vcs: GIT_VCS, primaryWorktreeState: 'ready' },
       ),
     ).toEqual(ALL);
+  });
+
+  it('withholds git from a local folder without vcs', () => {
+    expect(
+      sourceCapabilities(
+        { kind: 'host-bound', hostId: LOCAL_HOST_ID },
+        { localHostId: LOCAL_HOST_ID, vcs: null, primaryWorktreeState: 'ready' },
+      ),
+    ).toEqual({ ...ALL, git: false });
+  });
+
+  it('withholds git from a local source without a ready primary worktree', () => {
+    expect(
+      sourceCapabilities(
+        { kind: 'host-bound', hostId: LOCAL_HOST_ID },
+        { localHostId: LOCAL_HOST_ID, vcs: GIT_VCS, primaryWorktreeState: null },
+      ),
+    ).toEqual({ ...ALL, git: false });
   });
 
   it('limits a source bound to a remote fleet node to files and agent runs', () => {
     expect(
       sourceCapabilities(
         { kind: 'host-bound', hostId: REMOTE_HOST_ID },
-        { localHostId: LOCAL_HOST_ID },
+        { localHostId: LOCAL_HOST_ID, vcs: GIT_VCS },
       ),
     ).toEqual({
       files: true,
@@ -51,7 +76,7 @@ describe('sourceCapabilities', () => {
           sourceKindId: 'repo',
           remoteFolderId: 'folder-1',
         },
-        { localHostId: LOCAL_HOST_ID },
+        { localHostId: LOCAL_HOST_ID, vcs: GIT_VCS },
       ),
     ).toEqual(ALL);
   });
@@ -64,7 +89,7 @@ describe('sourceCapabilities', () => {
           connectionId: '33333333-3333-4333-8333-333333333333',
           remotePath: '/srv/app',
         },
-        { localHostId: LOCAL_HOST_ID },
+        { localHostId: LOCAL_HOST_ID, vcs: GIT_VCS },
       ),
     ).toEqual({
       files: true,
@@ -79,7 +104,7 @@ describe('sourceCapabilities', () => {
 
   it('falls back to the safe minimum for an unknown distribution', () => {
     const unknown = JSON.parse('{"kind":"unknown-kind"}') as SourceDistribution;
-    expect(sourceCapabilities(unknown, { localHostId: LOCAL_HOST_ID })).toEqual({
+    expect(sourceCapabilities(unknown, { localHostId: LOCAL_HOST_ID, vcs: null })).toEqual({
       files: false,
       watch: false,
       git: false,

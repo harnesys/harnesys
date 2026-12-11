@@ -1,20 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useOrgStore } from '@/features/switch-org/org-context';
-import { hostsQuery } from '@/shared/api/hosts';
-import {
-  type SourceBackupSelection,
-  sourceBackupQuery,
-  sourceBackupQueryKey,
-  updateSourceBackupSelection,
-} from '@/shared/api/org-backup';
 import {
   downloadOrgBackup,
   downloadOrgDatabase,
   listOrgs,
   restoreOrgBackup,
 } from '@/shared/api/orgs';
-import { listSourcesQuery } from '@/shared/api/sources';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import {
@@ -23,8 +15,15 @@ import {
   downloadPhase,
   downloadPhaseLabel,
 } from '@/shared/ui/download-progress';
-import { SettingsErrorBanner, SettingsSection } from '@/shared/ui/settings-kit';
+import { SettingsSection } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
+import {
+  BackupRemapDialog,
+  type RemapEntry,
+  type RestoreRemapRequest,
+  remapRequestOf,
+} from './backup-restore-remap-dialog';
+import { OrgBackupSources } from './backup-sources-section';
 
 export function OrgBackupSection({ orgId, orgName }: { orgId: string; orgName: string }) {
   return (
@@ -40,6 +39,7 @@ function OrgBackupArchives({ orgId, orgName }: { orgId: string; orgName: string 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [backupProgress, setBackupProgress] = useState<DownloadProgress | null>(null);
   const [dbProgress, setDbProgress] = useState<DownloadProgress | null>(null);
+  const [remap, setRemap] = useState<RestoreRemapRequest | null>(null);
 
   const downloadMutation = useMutation({
     mutationFn: () =>
@@ -74,8 +74,10 @@ function OrgBackupArchives({ orgId, orgName }: { orgId: string; orgName: string 
   });
 
   const restoreMutation = useMutation({
-    mutationFn: (file: File) => restoreOrgBackup(file),
+    mutationFn: (input: { file?: File; archiveId?: string; externalRemap?: RemapEntry[] }) =>
+      restoreOrgBackup(input),
     onSuccess: (entry) => {
+      setRemap(null);
       upsertOrg(entry);
       void listOrgs().then((response) => setOrgs(response.orgs));
       toast.add({
@@ -83,7 +85,12 @@ function OrgBackupArchives({ orgId, orgName }: { orgId: string; orgName: string 
         description: `${entry.name} is now available on this machine.`,
       });
     },
-    onError: (error: unknown) => {
+    onError: (error: unknown, variables) => {
+      const request = remapRequestOf(error, variables.file);
+      if (request !== null) {
+        setRemap(request);
+        return;
+      }
       toast.add({
         title: error instanceof Error ? error.message : 'Could not restore backup',
       });
@@ -120,226 +127,89 @@ function OrgBackupArchives({ orgId, orgName }: { orgId: string; orgName: string 
       })
       .then((confirmed) => {
         if (confirmed) {
-          restoreMutation.mutate(file);
+          restoreMutation.mutate({ file });
         }
       });
   };
 
-  return (
-    <SettingsSection
-      label="Backup & restore"
-      description="Download a full archive of this organization's database and files, or just the SQLite database file. Restoring creates a new local copy; secrets stay encrypted with this machine's master key, so restoring on another machine requires the same master.key."
-      testId="org-general-backup"
-    >
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={downloading}
-            aria-busy={downloading}
-            data-testid="org-general-backup-download"
-            onClick={() => downloadMutation.mutate()}
-          >
-            {backupLabel}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={downloadingDatabase}
-            aria-busy={downloadingDatabase}
-            data-testid="org-general-database-download"
-            onClick={() => downloadDatabaseMutation.mutate()}
-          >
-            {databaseLabel}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={restoring}
-            data-testid="org-general-backup-restore"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {restoring ? 'Restoring...' : 'Restore from archive'}
-          </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".tar.gz,.tgz,application/gzip"
-            className="hidden"
-            aria-label="Organization backup archive"
-            data-testid="org-general-backup-file"
-            onChange={(event) => onFilePicked(event.target.files?.[0])}
-          />
-        </div>
-        {backupProgress ? (
-          <DownloadProgressBar label="Downloading backup" progress={backupProgress} />
-        ) : null}
-        {dbProgress ? (
-          <DownloadProgressBar label="Downloading database" progress={dbProgress} />
-        ) : null}
-      </div>
-    </SettingsSection>
-  );
-}
-
-interface BackupRowState {
-  disabled: boolean;
-  workspace: boolean;
-  missing: boolean;
-}
-
-function backupRowCopy(state: BackupRowState, reason: string): { label: string; tone: string } {
-  if (state.disabled && !state.workspace) {
-    return { label: reason, tone: 'text-muted-foreground' };
-  }
-  if (state.missing) {
-    return { label: 'Path not found, back up on the host', tone: 'text-status-warn' };
-  }
-  if (state.workspace) {
-    return { label: 'Always included', tone: 'text-muted-foreground' };
-  }
-  return { label: 'Included on this host', tone: 'text-muted-foreground' };
-}
-
-function OrgBackupSources({ orgId }: { orgId: string }) {
-  const queryClient = useQueryClient();
-  const backupQuery = useQuery(sourceBackupQuery(orgId));
-  const sourcesQuery = useQuery(listSourcesQuery(orgId));
-  const hostsQueryResult = useQuery(hostsQuery(orgId));
-  const { data: hosts = [] } = hostsQueryResult;
-  const sourceById = new Map(
-    (sourcesQuery.data?.sources ?? []).map((source) => [source.id, source] as const),
-  );
-  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
-  const rows = backupQuery.data?.sources ?? [];
-  const hostNameFor = (hostId: string | null): string => {
-    if (!hostId) {
-      return 'this machine';
+  const submitRemap = (entries: RemapEntry[]) => {
+    if (remap === null) {
+      return;
     }
-    const host = hosts.find((item) => item.node?.id === hostId || item.id === hostId);
-    return host?.name ?? 'this host';
+    let archiveInput: { archiveId: string } | { file: File } | Record<string, never> = {};
+    if (remap.archiveId !== null) {
+      archiveInput = { archiveId: remap.archiveId };
+    } else if (remap.file !== undefined) {
+      archiveInput = { file: remap.file };
+    }
+    restoreMutation.mutate({ ...archiveInput, externalRemap: entries });
   };
-  const effective = (row: SourceBackupSelection): boolean => overrides[row.sourceId] ?? row.include;
-  const dirty = rows.some((row) => effective(row) !== row.include);
-  const save = useMutation({
-    mutationFn: () =>
-      updateSourceBackupSelection(orgId, {
-        sources: rows.map((row) => ({ sourceId: row.sourceId, include: effective(row) })),
-      }),
-    onSuccess: (result) => {
-      queryClient.setQueryData(sourceBackupQueryKey(orgId), result);
-      setOverrides({});
-      void queryClient.invalidateQueries({ queryKey: sourceBackupQueryKey(orgId) });
-      toast.add({ title: 'Backup selection saved' });
-    },
-    onError: (error: unknown) => {
-      toast.add({
-        title: error instanceof Error ? error.message : 'Could not save backup selection',
-      });
-    },
-  });
+
   return (
-    <SettingsSection
-      label="Backup sources"
-      description="Choose which source roots and worktrees this host packs into the organization backup. Sources are packed from the fully materialized paths on the backup host."
-      actions={
-        dirty ? (
-          <div className="flex items-center gap-2">
+    <>
+      <SettingsSection
+        label="Backup & restore"
+        description="Download a full archive of this organization's database and files, or just the SQLite database file. Restoring creates a new local copy; secrets stay encrypted with this machine's master key, so restoring on another machine requires the same master.key."
+        testId="org-general-backup"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
-              type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
-              disabled={save.isPending}
-              onClick={() => setOverrides({})}
+              disabled={downloading}
+              aria-busy={downloading}
+              data-testid="org-general-backup-download"
+              onClick={() => downloadMutation.mutate()}
             >
-              Discard
+              {backupLabel}
             </Button>
             <Button
-              type="button"
+              variant="outline"
               size="sm"
-              disabled={save.isPending}
-              data-testid="org-backup-sources-save"
-              onClick={() => save.mutate()}
+              disabled={downloadingDatabase}
+              aria-busy={downloadingDatabase}
+              data-testid="org-general-database-download"
+              onClick={() => downloadDatabaseMutation.mutate()}
             >
-              {save.isPending ? 'Saving...' : 'Save'}
+              {databaseLabel}
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={restoring}
+              data-testid="org-general-backup-restore"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {restoring ? 'Restoring...' : 'Restore from archive'}
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".tar.gz,.tgz,application/gzip"
+              className="hidden"
+              aria-label="Organization backup archive"
+              data-testid="org-general-backup-file"
+              onChange={(event) => onFilePicked(event.target.files?.[0])}
+            />
           </div>
-        ) : null
-      }
-      testId="org-general-backup-sources"
-    >
-      {backupQuery.isError ? (
-        <SettingsErrorBanner
-          message={
-            backupQuery.error instanceof Error
-              ? backupQuery.error.message
-              : 'Could not load backup sources'
-          }
-          onRetry={() => void backupQuery.refetch()}
+          {backupProgress ? (
+            <DownloadProgressBar label="Downloading backup" progress={backupProgress} />
+          ) : null}
+          {dbProgress ? (
+            <DownloadProgressBar label="Downloading database" progress={dbProgress} />
+          ) : null}
+        </div>
+      </SettingsSection>
+      {remap !== null ? (
+        <BackupRemapDialog
+          orgId={orgId}
+          request={remap}
+          busy={restoring}
+          onClose={() => setRemap(null)}
+          onSubmit={submitRemap}
         />
       ) : null}
-      <div className="overflow-x-auto rounded-md border">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-muted/40 text-muted-foreground text-xs">
-            <tr>
-              <th className="px-3 py-2">Include</th>
-              <th className="px-3 py-2">Source</th>
-              <th className="px-3 py-2">Path</th>
-              <th className="px-3 py-2">Host</th>
-              <th className="px-3 py-2">Kind</th>
-              <th className="px-3 py-2">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const source = sourceById.get(row.sourceId);
-              const workspace = source?.managed === true;
-              const ssh = source?.distribution.kind === 'ssh';
-              const disabled = workspace || !row.availableHere;
-              const missing = row.layoutStatus === 'missing' || row.path === null;
-              const reason = ssh
-                ? 'remote path — back up on the host'
-                : `back up on ${hostNameFor(row.hostId)}`;
-              const copy = backupRowCopy({ disabled, workspace, missing }, reason);
-              return (
-                <tr key={row.sourceId} className="border-t" data-testid="org-backup-source">
-                  <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
-                      checked={workspace ? true : effective(row)}
-                      disabled={disabled || backupQuery.isPending}
-                      aria-label={`Include ${row.name} in backup`}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setOverrides((current) => ({ ...current, [row.sourceId]: checked }));
-                      }}
-                    />
-                  </td>
-                  <td className="px-3 py-2 font-medium">{row.name}</td>
-                  <td className="max-w-56 px-3 py-2">
-                    <span className="block break-all font-mono text-xs">
-                      {row.path ?? 'Unavailable'}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-xs">{hostNameFor(row.hostId)}</td>
-                  <td className="px-3 py-2 text-xs capitalize">{row.kind}</td>
-                  <td className="px-3 py-2 text-xs">
-                    <span className={copy.tone}>{copy.label}</span>
-                  </td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && !backupQuery.isPending ? (
-              <tr>
-                <td className="px-3 py-3 text-muted-foreground" colSpan={6}>
-                  No sources to back up
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-    </SettingsSection>
+    </>
   );
 }

@@ -317,6 +317,7 @@ export const SourceBackupSelectionSchema = z.object({
   path: z.string().min(1).nullable(),
   kind: SourceBackupKindSchema,
   layoutStatus: SourceBackupLayoutStatusSchema,
+  external: z.boolean(),
   include: z.boolean(),
   availableHere: z.boolean(),
   reason: z.string().min(1).nullable(),

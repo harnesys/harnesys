@@ -118,7 +118,10 @@ export class RefreshGitSourceUseCase {
     source: SourceRecord,
     localHostId: string,
   ): Promise<void> {
-    const capabilities = sourceCapabilities(source.distribution, { localHostId });
+    const capabilities = sourceCapabilities(source.distribution, {
+      localHostId,
+      vcs: source.vcs,
+    });
     if (capabilities.git) {
       return;
     }

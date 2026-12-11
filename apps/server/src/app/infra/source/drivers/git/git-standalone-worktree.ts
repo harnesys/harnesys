@@ -1,4 +1,4 @@
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, realpath, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
   BranchNotFoundException,
@@ -30,6 +30,29 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
+async function canonicalPath(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+type WorktreeEntry = Awaited<ReturnType<typeof listCheckedOutBranches>>[number];
+
+async function findWorktreeEntry(
+  entries: readonly WorktreeEntry[],
+  path: string,
+): Promise<WorktreeEntry | undefined> {
+  const target = await canonicalPath(path);
+  for (const entry of entries) {
+    if ((await canonicalPath(entry.path)) === target) {
+      return entry;
+    }
+  }
+  return undefined;
+}
+
 async function readHead(worktreePath: string): Promise<string> {
   return await runGit(['rev-parse', 'HEAD'], worktreePath);
 }
@@ -44,7 +67,7 @@ export async function createStandaloneWorktree(
     throw new GitOperationException('worktree path must differ from the source root');
   }
   const entries = await listCheckedOutBranches(input.repoPath);
-  const existing = entries.find((entry) => resolve(entry.path) === worktreePath);
+  const existing = await findWorktreeEntry(entries, input.worktreePath);
   if (existing) {
     if (existing.branch !== input.branch) {
       throw new SourcePathTakenException(worktreePath);
@@ -90,12 +113,12 @@ export async function removeStandaloneWorktree(
   input: GitRemoveStandaloneWorktreeInput,
 ): Promise<void> {
   await assertCloneRoot(input.repoPath);
-  const worktreePath = resolve(input.worktreePath);
-  if (worktreePath === resolve(input.repoPath)) {
+  const worktreePath = await canonicalPath(input.worktreePath);
+  if (worktreePath === (await canonicalPath(input.repoPath))) {
     throw new GitOperationException('the source checkout cannot be removed as a worktree');
   }
   const entries = await listCheckedOutBranches(input.repoPath);
-  const entry = entries.find((candidate) => resolve(candidate.path) === worktreePath);
+  const entry = await findWorktreeEntry(entries, input.worktreePath);
   if (!entry) {
     await runGit(['worktree', 'prune'], input.repoPath).catch(() => undefined);
     return;

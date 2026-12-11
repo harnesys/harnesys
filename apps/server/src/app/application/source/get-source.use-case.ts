@@ -30,6 +30,11 @@ export class GetSourceUseCase {
       input.sourceId,
       input.surfaceHostId,
     );
-    return this.sourceView.toPublicSource(row, undefined, sourcePath);
+    return this.sourceView.toPublicSource(
+      row,
+      undefined,
+      sourcePath,
+      sourcePath.primaryWorktreeState,
+    );
   }
 }

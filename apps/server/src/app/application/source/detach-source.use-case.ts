@@ -27,11 +27,13 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourcePathOwnerPort } from '../../domain/source/source-path-owner.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
+import { SourceWatchGatePort } from '../../domain/source/source-watch-gate.port.ts';
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 import { assertNotProtected, collectHostPaths, type HostPaths } from './detach-source.helpers.ts';
 import {
   assertAllLocked,
   assertDetachIdle,
+  journalRemovalPaths,
   releaseContainers,
   releaseLocks,
   releasePathOwners,
@@ -39,6 +41,7 @@ import {
   removeRows,
   stopTerminals,
 } from './detach-source.support.ts';
+import { startPathLockHeartbeat } from './path-lock-heartbeat.ts';
 
 export interface DetachSourceInput {
   orgId: string;
@@ -59,6 +62,7 @@ export class DetachSourceUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly knowledge: KnowledgeStorePort,
     private readonly indexer: KnowledgeIndexerPort,
+    private readonly sourceWatch: SourceWatchGatePort,
     private readonly terminals: TerminalSessionsPort,
     private readonly containers: WorkspaceContainerPort,
     private readonly leases: SourceWriteLeasePort,
@@ -84,6 +88,7 @@ export class DetachSourceUseCase {
       throw new ManagedSourceDetachForbiddenException(input.sourceId);
     }
     if (row.distribution.kind === 'ssh') {
+      await this.sourceWatch.stopSource(input.orgId, input.sourceId);
       await removeRows({
         worktrees: this.worktrees,
         materializations: this.materializations,
@@ -136,6 +141,7 @@ export class DetachSourceUseCase {
         hosts,
         worktrees: current.worktrees,
       });
+      await this.sourceWatch.stopSource(input.orgId, input.sourceId);
       await this.indexer.cancel(input.orgId, input.sourceId).catch(() => undefined);
       await this.knowledge.deleteForSource(input.orgId, input.sourceId);
       await this.backupSelection.removeForSource(input.orgId, input.sourceId);
@@ -216,13 +222,26 @@ export class DetachSourceUseCase {
     worktreeRows: RepositoryWorktree[];
   }): Promise<void> {
     const { input, hostPaths, allPaths, operationIds, localHostId, worktreeRows } = params;
-    for (const path of allPaths) {
-      assertNotProtected(this.layout, input.orgId, path);
+    const localOperationId = operationIds.get(localHostId);
+    const heartbeat = localOperationId
+      ? startPathLockHeartbeat(this.locks, {
+          orgId: input.orgId,
+          hostId: localHostId,
+          operationId: localOperationId,
+        })
+      : null;
+    try {
+      for (const path of allPaths) {
+        assertNotProtected(this.layout, input.orgId, path);
+      }
+      await this.assertDeleteConfirmed(input, allPaths);
+      this.assertHostsOnline(hostPaths, localHostId);
+      await journalRemovalPaths(this.locks, input.orgId, hostPaths, operationIds);
+      await this.releaseHosts(input, hostPaths, operationIds, localHostId, true);
+      await this.deleteLocalPaths(hostPaths, worktreeRows, localHostId);
+    } finally {
+      heartbeat?.stop();
     }
-    await this.assertDeleteConfirmed(input, allPaths);
-    this.assertHostsOnline(hostPaths, localHostId);
-    await this.releaseHosts(input, hostPaths, operationIds, localHostId, true);
-    await this.deleteLocalPaths(hostPaths, worktreeRows, localHostId);
   }
 
   private async assertDeleteConfirmed(input: DetachSourceInput, allPaths: string[]): Promise<void> {

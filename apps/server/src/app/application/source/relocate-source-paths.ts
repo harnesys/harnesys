@@ -1,4 +1,4 @@
-import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { SourceDistribution } from '@harnesys/contracts';
 import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -15,6 +15,7 @@ import type { SourceDestinationPort } from '../../domain/source/source-destinati
 import type { SourcePathRegistryPort } from '../../domain/source/source-path-registry.port.ts';
 import type { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import type { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
+import type { SourceWatchGatePort } from '../../domain/source/source-watch-gate.port.ts';
 import type { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 
 export interface PathMove {
@@ -183,21 +184,6 @@ export async function rollbackMoves(moved: readonly PathMove[]): Promise<void> {
   }
 }
 
-export async function relinkWorktrees(repoPath: string, moves: readonly PathMove[]): Promise<void> {
-  for (const move of moves) {
-    const gitFile = join(move.to, '.git');
-    const raw = await readFile(gitFile, 'utf8').catch(() => null);
-    if (!raw?.trim().startsWith('gitdir:')) {
-      continue;
-    }
-    const pointer = raw.trim().slice('gitdir:'.length).trim();
-    const id = basename(pointer);
-    const gitdir = join(repoPath, '.git', 'worktrees', id);
-    await writeFile(gitFile, `gitdir: ${gitdir}\n`);
-    await writeFile(join(gitdir, 'gitdir'), `${join(move.to, '.git')}\n`);
-  }
-}
-
 export function remapWorktreePath(oldRoot: string, oldPath: string, newRoot: string): string {
   const oldBase = basename(oldRoot);
   const name = basename(oldPath);
@@ -212,6 +198,7 @@ export async function assertRelocateQuiescent(input: {
   rows: readonly RepositoryWorktree[];
   executions: IssueExecutionPort;
   indexer: KnowledgeIndexerPort;
+  sourceWatch: SourceWatchGatePort;
   terminals: TerminalSessionsPort;
 }): Promise<void> {
   const ids = new Set(input.rows.map((row) => row.id));
@@ -234,6 +221,7 @@ export async function assertRelocateQuiescent(input: {
       `terminal sessions are open for the source: ${terminal.cwd}`,
     );
   }
+  await input.sourceWatch.stopSource(input.orgId, input.sourceId);
   const state = await input.indexer.getState(input.orgId, input.sourceId);
   if (state.status === 'running') {
     await input.indexer.cancel(input.orgId, input.sourceId);
