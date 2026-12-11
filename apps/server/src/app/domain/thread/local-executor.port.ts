@@ -17,6 +17,7 @@ import type {
   SessionHandle,
   TruncateThreadResult,
 } from 'harnesys';
+import type { ApprovalResumePlan } from '../approval/approval.ts';
 import type { RunIsolation } from '../fleet/placement.ts';
 
 export type ThreadQueueDrainResult =
@@ -62,6 +63,14 @@ export interface EnqueueLocalThreadMessageAuthor {
 }
 
 export const APPROVAL_WAKE_ORIGIN = 'approval';
+
+export interface DelegatedApprovalResumeInput {
+  orgId: string;
+  runId: string;
+  interruptId: string;
+  plan: ApprovalResumePlan;
+  note?: string;
+}
 
 export interface EnqueueLocalThreadMessageInput {
   threadId: string;
@@ -152,6 +161,9 @@ export abstract class LocalExecutorPort {
   }
   abstract tickWaitTimers(orgId: string): Promise<number>;
   abstract wakeRuns(orgId: string, wakeKey: string, agentId?: string): Promise<number>;
+  resumeDelegatedApproval(_input: DelegatedApprovalResumeInput): Promise<boolean> {
+    return Promise.resolve(false);
+  }
   abstract countWaitingTimers(orgId: string): Promise<number>;
   abstract listMcpServers(orgId: string): Promise<McpServerInfo[]>;
   abstract invalidateRuntime(orgId: string): Promise<void>;

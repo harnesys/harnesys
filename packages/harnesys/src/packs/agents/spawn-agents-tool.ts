@@ -49,7 +49,7 @@ export const SPAWN_TOOL_DESCRIPTION =
   'Never call wait or sleep for a child: wait cannot observe a subagent and a parked sleep delays the report until the next message or timer (a signalled wait holds it entirely). End your turn or continue independent work instead of polling. ' +
   'agents_status gives a current snapshot; agents_status with spawnId and output: true is the only full-output collection path. ' +
   'A child can offer only what its own agent row grants: it can call only the tools listed in its own tools list plus its core tools (load_tools/load_skill/Skill; on a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools. Your tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. ' +
-  'Children never ask: ask-gated calls, approvals and ask_user are denied, and a child that hits an ask gate settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve what the child must do via permissions per call. ' +
+  'Children never ask you interactively: ask_user and approvals are unavailable inside the child, and a child that hits a permission ask is paused while the owning thread gets an approval card; the user decision resumes it in place (deny makes that call skip). A child without a live owner run settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve what the child must do via permissions per call. ' +
   'Every call must set workspace to an explicit {kind:"source"|"worktree"|"folder", path} on this run host; inherited and thread locations are rejected, so each child states where it runs. ' +
   "A file-path ask is not a permission gate: the path must be inside the child's allowed roots. Narrow or widen that with sourcePaths/sourceLevels, workspace, sharing the source or folder with the child, or a file access rule — fs.read alone does not grant it. " +
   'agentId accepts an exact id, a unique id prefix (8+ chars), or a name. Targets resolve at spawn time and one bad call never blocks its siblings: an unknown or ambiguous target fails that call alone with error.code spawn_target_missing plus the agent list, reported as a settled child. ' +
@@ -121,7 +121,8 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
                   policy: {
                     type: 'string',
                     enum: ['ask', 'error'],
-                    description: 'Accepted and ignored: a sandboxed child never asks.',
+                    description:
+                      'Accepted and ignored: a sandboxed child never prompts for a budget extension.',
                   },
                 },
                 additionalProperties: false,
@@ -129,7 +130,7 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               permissions: {
                 type: 'object',
                 description:
-                  'Grants for this child: op -> allow|ask|deny (fs.read, fs.write, process, network, mcp), e.g. {"fs.write":"allow"}. A grant may lift your own ask gate for the child but never a gate you hold as deny; in the child ask behaves as deny, so grant allow for anything it must actually do.',
+                  'Grants for this child: op -> allow|ask|deny (fs.read, fs.write, process, network, mcp), e.g. {"fs.write":"allow"}. A grant may lift your own ask gate for the child but never a gate you hold as deny; in the child ask becomes an approval card in the owning thread (deny makes the call skip), so grant allow for anything it must do without waiting.',
               },
               workspace: {
                 description:

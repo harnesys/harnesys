@@ -752,6 +752,13 @@ export type {
   DelegatedAccessResolver,
   DelegatedSourceLevel,
 } from './src/ports/delegated-access.ts';
+export type {
+  DelegatedApprovalAsk,
+  DelegatedApprovalOutcome,
+  DelegatedApprovalPort,
+  DelegatedApprovalScope,
+  DelegatedApprovalTool,
+} from './src/ports/delegated-approval.ts';
 export type { FileRuleInput } from './src/ports/file-access.ts';
 export {
   type FileAccessPolicy,

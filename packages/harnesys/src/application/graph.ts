@@ -25,6 +25,7 @@ import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { Event } from '../domain/snapshot.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
 import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
+import type { DelegatedApprovalPort } from '../ports/delegated-approval.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
 import type { Logger } from '../ports/logger.ts';
@@ -519,6 +520,7 @@ export interface GraphOpts {
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
   delegatedAccessFor?: DelegatedAccessResolver;
+  delegatedApprovals?: DelegatedApprovalPort;
   runtime?: RuntimePromptInfo;
   modelQuota?: ModelQuotaPort;
 }

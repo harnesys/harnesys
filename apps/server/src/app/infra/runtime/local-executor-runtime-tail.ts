@@ -1,5 +1,6 @@
 import type { McpServerInfo, SessionEvent, TruncateThreadResult } from 'harnesys';
 import {
+  type DelegatedApprovalResumeInput,
   LocalExecutorPort,
   type QueuedThreadMessage,
 } from '../../domain/thread/local-executor.port.ts';
@@ -77,4 +78,14 @@ export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
 
   override wakeRuns = async (orgId: string, wakeKey: string, agentId?: string): Promise<number> =>
     (await this.ensure(orgId)).wakeRuns(wakeKey, agentId);
+
+  override resumeDelegatedApproval = async (
+    input: DelegatedApprovalResumeInput,
+  ): Promise<boolean> => {
+    const runtime = await this.currentRuntime(input.orgId);
+    return (
+      runtime.delegatedApprovals?.resolve(input.runId, input.interruptId, input.plan, input.note) ??
+      false
+    );
+  };
 }

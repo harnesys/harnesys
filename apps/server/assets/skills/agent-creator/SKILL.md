@@ -88,19 +88,19 @@ Call shape: `calls: [{ agentId, input, budget, permissions?, workspace?, sourceI
 - `agentId` resolves as exact id, unique id prefix (8+ chars), or name. Unknown or ambiguous fails at call time with the roster listed: `unknown spawn target "X". Available agents: ...`.
 - `input` is required: a plain string (wrapped into one user message) or `{ messages: [{ role: "user", content: "..." }] }`. Anything else is rejected: `input must be a string or { messages: [{ role, content }] }`.
 - `budget` is required per call: `{ maxSteps?, maxTokens?, deadlineMs? }`, at least one limit. It is the child's full quota for the run — independent of the parent's budget and of sibling children; a missing limit is unlimited. `policy` in it is accepted and ignored.
-- `permissions` pre-approves gates for this child (see §6). Grants are the only approval path: children never escalate asks to you or the user.
-- `workspace`, `sourceIds`, `sourceLevels` narrow the child run. A delegate inherits your effective shared sources and levels; `sourceIds` may only pick a subset of yours and `sourceLevels` may only lower them (outside sources fail `spawn_sources_denied`, a higher level fails `spawn_source_level_denied`). `workspace` changes the child run root: `inherit` (default), `thread`, `source`/`worktree` with an optional `subpath`, or an absolute existing `folder`. It must stay inside your readable access; a container parent accepts only its mounted primary/thread directory, and a `folder` must be outside protected roots.
-- The spawn tool result carries denials (`spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`); a child that dies later settles with an error its report carries: `agent_invalid` (broken child definition), `sandbox_blocked`, `delegated_ask` (an `ask` gate was hit without a grant), `spawn_aborted` (stopped via `agents_stop` or the parent aborting it), `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, `budget_exceeded`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
+- `permissions` pre-approves gates for this child (see §6). Without a grant, a permission ask pauses the child and appears as an approval card in the owning thread; approve or deny resumes it, deny makes that call skip.
+- `workspace` is required and narrows the child run root: `{kind:"source"|"worktree", sourceId, subpath?}`, or `{kind:"folder", path}` with an absolute existing folder; `inherit` and `thread` are rejected. A delegate inherits your effective shared sources and levels; `sourceIds` may only pick a subset of yours and `sourceLevels` may only lower them (outside sources fail `spawn_sources_denied`, a higher level fails `spawn_source_level_denied`). `folder` must be outside protected roots.
+- The spawn tool result carries denials (`spawn_target_missing`, `spawn_budget_required` (no per-call budget), `spawn_budget_invalid`, `spawn_workspace_required`); a child that dies later settles with an error its report carries: `agent_invalid` (broken child definition), `sandbox_blocked`, `delegated_ask` (a permission ask had no live approval channel), `spawn_aborted` (stopped via `agents_stop` or the parent aborting it), `stopped_by_hook`, `provider_rate_limited` / `provider_unavailable` / `provider_unauthorized` / `provider_error`, `budget_exceeded`, or the raw run status. A provider 5xx or 429 is retried by the host automatically; a persistent `provider_unavailable` means re-spawn later or use another model.
 
 A child run is sandboxed. What it can do: use its own `tools` allowlist, its `skills` and `mcpServers`, work inside the run root under its gate map, and return one final text report. It never inherits your tools. What it cannot do:
 
-- `ask_user`, approvals, and any `ask`-gated call: hitting one settles the child with `delegated_ask`, naming the tool and operation; upfront grants are the only approval path.
-- `wait`, `map`, and other interactive tools; a child cannot park or fan out.
+- `ask_user` and interactive approvals: a child cannot ask you directly. A permission `ask` pauses it and posts an approval card in the owning thread; a decision resumes it, and deny makes that call skip.
+- `wait`, `map`, and other interactive tools; a child cannot park itself or fan out.
 - Shared-state writes: `plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`.
 - Delegation tools (nesting ban); a child never spawns. The parent reads the roster and the child's `toolUse` through `agents_list` / `agents_status`.
 - `control:spawn` / `control:interrupt` in its graph, and `agents_handoff`.
-- File reads outside the run root without a pre-existing allow rule (the path ask becomes `delegated_ask`); edits outside allowed roots are denied outright.
-- If a child still ends with `needs_input` its report carries `sandbox_blocked` (`spawn child ended with status needs_input`): you under-specified the task or under-granted permissions.
+- File reads outside the run root without a pre-existing allow rule ask through the owning thread; edits outside allowed roots are denied outright.
+- If a child still ends with `needs_input` its report carries `sandbox_blocked` (`spawn child ended with status needs_input`): you under-specified the task or the approval channel was unavailable.
 
 Settled-child anatomy: the report and `agents_status` entry carry `{ agentId, spawnId, output, error?, blocked?, budget?, quota?, usage?, effects?, caps?, toolUse? }`. `quota` echoes the caps the child actually ran under; `output` is the child's last message; `blocked` lists denied tool calls (diagnose permission gaps from it; for `delegated_ask` it carries the tool and operation that hit the ask gate); `caps` lists capabilities hidden from the child at spawn time (interactive tools like wait/ask_user never exist for children; operations denied in the child's effective gate map) — write the child's brief without them, and do the blocked step yourself or via the user instead of asking the child to retry; `effects` is a compact journal of the write operations the child had already performed when it died — read it before re-spawning to avoid duplicating side effects (`{ entries: [{ tool, ok, note? }], omitted }`); `toolUse` reports `{ total, used[], unused[] }` of the child's offered tools — a large `unused` means the tool set is over-granted, trim it per §3.
 
@@ -110,7 +110,7 @@ Write input as a complete subcontract: goal, constraints, file paths, expected o
 
 Gates per operation: `allow`, `ask`, `deny`. Operations: `fs.read`, `fs.write`, `process`, `network`, `mcp`, `agents`.
 
-Defaults: `fs.read: allow`; everything else `ask`. In a sandboxed child `ask` never escalates to a human: hitting an `ask` gate settles the child with a `delegated_ask` error. Upfront grants are the only approval path.
+Defaults: `fs.read: allow`; everything else `ask`. In a sandboxed child an `ask` gate pauses the child and posts an approval card in the owning thread; approve resumes it (scope `always` persists a rule for you, which the child inherits), deny makes the call skip.
 
 Effective child rights at spawn:
 
@@ -207,7 +207,7 @@ Reference examples live in `apps/server/assets/presets/agents/<name>/{config.jso
 
 | Error | Cause | Fix |
 |---|---|---|
-| `denied in subagent context: X requires permission...` or `delegated_ask` | Child hit an `ask` gate | Grant `permissions` in the spawn call or on the delegate definition |
+| `delegated_ask` | A permission ask had no live approval channel | Grant `permissions` in the spawn call or retry from a locally executed run |
 | `denied in subagent context: X writes state shared...` | Child called a parent-only tool | Parent runs `plan_save` / `pin_set` / etc. itself; child returns data |
 | `tool "X" is forbidden for subagents (nesting ban)` | A delegate lists a delegation tool | Drop it; delegates never spawn |
 | `tools is required: list the exact tool names...` | Create call omitted `tools` | Call `tools_catalog`, then pass 2-5 exact names |

@@ -98,23 +98,30 @@ export const AgentChangeApprovalContextSchema = z.object({
 });
 export type AgentChangeApprovalContext = z.infer<typeof AgentChangeApprovalContextSchema>;
 
+export const ApprovalToolContextSchema = z.object({
+  name: z.string(),
+  inputPreview: z.string().optional(),
+  command: z.string().optional(),
+  truncated: z.boolean().optional(),
+});
+export type ApprovalToolContext = z.infer<typeof ApprovalToolContextSchema>;
+
 export const ApprovalContextSchema = z
   .object({
     source: z.string(),
     ops: z.array(z.string()).optional(),
-    tool: z
-      .object({
-        name: z.string(),
-        inputPreview: z.string().optional(),
-        command: z.string().optional(),
-        truncated: z.boolean().optional(),
-      })
-      .optional(),
+    tool: ApprovalToolContextSchema.optional(),
     note: z.string().optional(),
     override: z.object({ ops: z.array(z.string()) }).optional(),
     budget: ApprovalBudgetSchema.optional(),
     file: FileApprovalContextSchema.optional(),
     change: AgentChangeApprovalContextSchema.optional(),
+    delegated: z
+      .object({
+        agentId: z.string().min(1),
+        name: z.string().min(1),
+      })
+      .optional(),
   })
   .passthrough();
 export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;

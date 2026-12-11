@@ -100,14 +100,13 @@ async function resolveDelegatedAccess(
   }
   const writable =
     workspace === null || parent.fileAccess({ path: cwd, action: 'edit' }).decision === 'allow';
-  const fileAccess = await childFileAccess(
-    deps,
+  const fileAccess = await childFileAccess(deps, {
     parent,
     request,
     grants,
     cwd,
-    workspace?.primaryKind ?? parent.runtimeContext?.primaryKind ?? 'thread',
-  );
+    primaryKind: workspace?.primaryKind ?? parent.runtimeContext?.primaryKind ?? 'thread',
+  });
   const paths = workspace === null ? undefined : childPaths(parent, cwd, writable);
   const runtime = await childRuntimePrompt(deps, parent, {
     agentId: request.agent.id,
@@ -182,12 +181,10 @@ function assertWorkspaceAllowed(
     }
     return;
   }
-  if (gate.decision !== 'allow') {
+  if (gate.decision === 'deny') {
     throw codedRunError(
       'spawn_workspace_denied',
-      gate.decision === 'deny'
-        ? `parent cannot read workspace override ${workspace.cwd}: ${gate.reason}`
-        : `parent cannot read workspace override ${workspace.cwd} without asking; use a path inside its allowed roots`,
+      `parent cannot read workspace override ${workspace.cwd}: ${gate.reason}`,
     );
   }
 }

@@ -8,14 +8,19 @@ import type {
 } from './delegated-run-access.ts';
 import { runTargetFileAccess, withReadOnlyRoots } from './org-runtime-file-access.ts';
 
+export interface ChildFileAccessInput {
+  parent: DelegatedAccessParent;
+  request: DelegatedAccessRequest;
+  grants: SourceGrants;
+  cwd: string;
+  primaryKind: 'thread' | 'directory' | 'worktree' | 'source';
+}
+
 export async function childFileAccess(
   deps: DelegatedAccessRuntimeDeps,
-  parent: DelegatedAccessParent,
-  request: DelegatedAccessRequest,
-  grants: SourceGrants,
-  cwd: string,
-  primaryKind: 'thread' | 'directory' | 'worktree' | 'source',
+  input: ChildFileAccessInput,
 ): Promise<FileAccessPolicy> {
+  const { parent, request, grants, cwd, primaryKind } = input;
   const hostId = deps.machineConfig.get().id;
   const policy = await runTargetFileAccess(
     {
@@ -61,14 +66,11 @@ function intersectFileAccess(child: FileAccessPolicy, parent: FileAccessPolicy):
     if (parentGate.decision === 'deny') {
       return parentGate;
     }
-    if (childGate.decision === 'allow' && parentGate.decision === 'allow') {
-      return childGate;
+    if (parentGate.decision === 'allow') {
+      return { decision: 'allow' };
     }
-    if (childGate.decision === 'allow' && parentGate.decision === 'ask') {
-      return {
-        decision: 'deny',
-        reason: `parent access to ${request.path} requires a user ask, which a delegate cannot make`,
-      };
+    if (childGate.decision === 'allow') {
+      return parentGate;
     }
     return childGate.decision === 'ask' ? childGate : parentGate;
   };

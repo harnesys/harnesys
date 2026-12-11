@@ -31,6 +31,7 @@ import { SourceLocationPort } from '../../domain/source/source-location.port.ts'
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { settleAgentChangeApproval } from './agent-change-park.ts';
 import { ApprovalApplyRegistry } from './approval-apply.registry.ts';
+import { extensionOf, resumeDecisionOf, resumePayloadOf } from './approval-resume-plan.ts';
 import { type ApprovalPersistDeps, persistDecision } from './persist-decision.ts';
 import { shellRulePatternsOf } from './persist-shell-rule.ts';
 
@@ -41,41 +42,10 @@ export interface DecideApprovalRequest {
   acting: ActingActor;
 }
 
-type ResumeDecision = 'approve' | 'approve_once' | 'deny' | 'close';
-
 interface ApprovalResumeInput {
   row: ApprovalRecord;
   plan: ApprovalResumePlan;
   note?: string;
-}
-
-export function resumeDecisionOf(decision: ApprovalOption): ResumeDecision {
-  return decision === 'block_path' ? 'deny' : decision;
-}
-
-export function resumePayloadOf(
-  decision: ApprovalOption,
-  extend?: number,
-  scope?: ApprovalDecisionScope,
-): Record<string, unknown> {
-  if (decision === 'close') {
-    return { approved: true, close: true };
-  }
-  return {
-    approved: true,
-    ...(extend === undefined ? {} : { extend }),
-    ...(scope === undefined ? {} : { scope }),
-  };
-}
-
-export function extensionOf(body: DecideApprovalBody, decided: ApprovalRecord): number | undefined {
-  if (body.decision === 'close') {
-    return undefined;
-  }
-  if (body.extend !== undefined) {
-    return body.extend;
-  }
-  return decided.context.budget?.defaultExtend;
 }
 
 @Injectable()
@@ -246,6 +216,24 @@ export class DecideApprovalUseCase {
     const rec = await this.runRecord(orgId, input.row.runId);
     if (rec !== null && RUN_TERMINAL_STATUSES.has(rec.status)) {
       return 'decided';
+    }
+    if (rec?.parentRunId !== undefined) {
+      const applied = await this.executor.resumeDelegatedApproval({
+        orgId,
+        runId: input.row.runId,
+        interruptId: input.row.interruptId,
+        plan: input.plan,
+        ...(input.note === undefined ? {} : { note: input.note }),
+      });
+      if (!applied) {
+        this.log.info(
+          { orgId, runId: input.row.runId, interruptId: input.row.interruptId },
+          'approval resume skipped: delegated child has no live waiter',
+        );
+        return 'decided';
+      }
+      await this.store.markResumeApplied(orgId, input.row.id);
+      return 'applied';
     }
     const claim = await this.claims.findByRun(orgId, input.row.runId);
     if (claim !== null) {

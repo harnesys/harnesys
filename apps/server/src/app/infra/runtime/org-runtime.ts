@@ -13,6 +13,7 @@ import {
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
+import { createDelegatedApprovalHub } from './delegated-approval-hub.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
 import { wireOrgPlugins } from './org-plugin-wiring.ts';
 import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
@@ -120,10 +121,12 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   };
 
   let claimer: RunClaimer | undefined;
+  const delegatedApprovals = createDelegatedApprovalHub(deps);
   const engine: RunEngine = createRunEngine({
     lifecycle: runLifecycle,
     events: runEvents,
     instanceId,
+    delegatedApprovals,
     delivery: () => {
       const delivery = deps.orgSettings.get(deps.orgId).delivery;
       return { liveFlushMs: delivery.liveFlushMs, journalBatch: delivery.journalBatch };
@@ -337,6 +340,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     wakeRuns: waitTicker.wake,
     listMcpServers: () => plugin.listMcp(),
     reloadMcp: (serverId, entry) => plugin.applyMcp(serverId, entry),
+    delegatedApprovals,
     ...closer,
   };
 }

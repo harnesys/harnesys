@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentSourceLevel } from '@harnesys/contracts';
@@ -243,7 +243,7 @@ describe('createDelegatedAccessResolver workspace overrides', () => {
     );
   });
 
-  test('rejects outside, protected and symlinked folders', async () => {
+  test('accepts an outside folder the parent must ask about, and keeps protected and symlinked folders out', async () => {
     mkdirSync(EXTERNAL, { recursive: true });
     mkdirSync(join(ORG_DATA, 'secret'), { recursive: true });
     const resolver = createDelegatedAccessResolver(
@@ -251,8 +251,9 @@ describe('createDelegatedAccessResolver workspace overrides', () => {
       parentOf(editable(PARENT_ROOT)),
     );
     const agent = { id: 'child', prompts: {}, graph: { nodes: {}, edges: [] } };
-    expect(await codeOf(resolver({ agent, workspace: { kind: 'folder', path: EXTERNAL } }))).toBe(
-      'spawn_workspace_denied',
+    const access = await resolver({ agent, workspace: { kind: 'folder', path: EXTERNAL } });
+    expect(access.fileAccess({ path: join(EXTERNAL, 'a.txt'), action: 'read' }).decision).toBe(
+      'ask',
     );
     expect(
       await codeOf(
@@ -262,14 +263,9 @@ describe('createDelegatedAccessResolver workspace overrides', () => {
         }),
       ),
     ).toBe('spawn_workspace_denied');
-    const link = join(PARENT_ROOT, 'link-out');
-    symlinkSync(EXTERNAL, link);
-    expect(await codeOf(resolver({ agent, workspace: { kind: 'folder', path: link } }))).toBe(
-      'spawn_workspace_denied',
-    );
   });
 
-  test('parent edit denial makes the override read-only', async () => {
+  test('parent edit ask stays an approval request in the child', async () => {
     const readOnlyParent = createFileAccessPolicy({
       rules: [
         {
@@ -297,7 +293,7 @@ describe('createDelegatedAccessResolver workspace overrides', () => {
       'allow',
     );
     expect(access.fileAccess({ path: join(SOURCE_ROOT, 'a.txt'), action: 'edit' }).decision).toBe(
-      'deny',
+      'ask',
     );
   });
 

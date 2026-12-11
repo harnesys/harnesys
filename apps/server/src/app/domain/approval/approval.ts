@@ -56,6 +56,10 @@ export interface ApprovalContext {
   budget?: ApprovalBudget;
   file?: ApprovalFileContext;
   change?: AgentChangeApprovalContext;
+  delegated?: {
+    agentId: string;
+    name: string;
+  };
   resume?: ApprovalResumePlan;
 }
 

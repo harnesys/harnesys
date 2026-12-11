@@ -129,10 +129,10 @@ export function useTabLabel(tab: IdeTab): string {
   if (tab.kind === 'spawn') {
     const parentName = agent?.name;
     const spawnName = spawnAgent?.name;
-    if (spawnName && parentName && parentName !== spawnName) {
-      return `${parentName} - ${spawnName}`;
+    if (spawnName) {
+      return `Subagent · ${spawnName}`;
     }
-    return spawnName ?? parentName ?? 'Spawn';
+    return parentName ? `Subagent · ${parentName}` : 'Subagent';
   }
   if (tab.kind === 'terminal') {
     const session = terminals.find((item) => item.id === tab.terminalSessionId);

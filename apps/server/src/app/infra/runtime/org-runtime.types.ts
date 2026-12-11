@@ -88,6 +88,7 @@ import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-part
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { DelegatedApprovalHub } from './delegated-approval-hub.ts';
 import type { ModelCatalog } from './model-catalog.ts';
 import type { OrgIssueDeps } from './packs/org-issue.port.ts';
 import type { OrgKnowledgeDeps } from './packs/org-knowledge.port.ts';
@@ -138,6 +139,7 @@ export interface OrgRuntime {
   wakeRuns(wakeKey: string, agentId?: string): Promise<number>;
   listMcpServers(): Promise<McpServerInfo[]>;
   reloadMcp(serverId: string, entry: StdioEntry | UrlEntry | null): Promise<void>;
+  delegatedApprovals?: DelegatedApprovalHub;
   close(): Promise<void>;
   closeWhenIdle(): Promise<void>;
 }

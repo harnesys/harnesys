@@ -5,6 +5,7 @@ import type { PackRegistration } from '../domain/pack.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
 import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
+import type { DelegatedApprovalPort } from '../ports/delegated-approval.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
 import type { Logger } from '../ports/logger.ts';
@@ -53,6 +54,7 @@ export interface RunEngineDeps {
   agents: AgentsResolve;
   hooks?: HookBinding[];
   childRunner?: ChildRunner;
+  delegatedApprovals?: DelegatedApprovalPort;
   backgroundReport?: (input: BackgroundReportInput) => void;
   logger?: Logger;
 }

@@ -71,6 +71,8 @@ export {
   ApprovalStatusSchema,
   type ApprovalSurface,
   ApprovalSurfaceSchema,
+  type ApprovalToolContext,
+  ApprovalToolContextSchema,
   type CommandApprovalRule,
   CommandApprovalRuleSchema,
   type CreateApprovalBody,

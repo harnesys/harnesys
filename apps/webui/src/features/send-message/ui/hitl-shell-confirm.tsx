@@ -18,12 +18,16 @@ import { respondToAsk } from '../model/hitl-actions';
 import type { PendingHitl } from '../model/pending-hitl';
 import { HitlShell } from './hitl-shell';
 
+export type AskDecision = (payload: Record<string, unknown>, title: string) => Promise<void>;
+
 export function ShellConfirmCard({
   pending,
   threadId,
+  decide,
 }: {
   pending: PendingHitl;
   threadId: string;
+  decide?: AskDecision;
 }) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
@@ -36,7 +40,11 @@ export function ShellConfirmCard({
     }
     setBusy(true);
     try {
-      await respondToAsk(threadId, pending, payload);
+      if (decide !== undefined) {
+        await decide(payload, title);
+      } else {
+        await respondToAsk(threadId, pending, payload);
+      }
     } catch (error) {
       toast.add({
         title,
@@ -59,6 +67,9 @@ export function ShellConfirmCard({
     <HitlShell>
       <div className="flex flex-col gap-1.5 px-3 pt-2.5">
         <p className="font-medium text-sm">Run this command?</p>
+        {pending.agentName ? (
+          <p className="text-[11px] text-muted-foreground">Subagent · {pending.agentName}</p>
+        ) : null}
         <ShellCommandBlock view={view} />
       </div>
       <InputGroupTextarea
@@ -105,7 +116,15 @@ function fileAskTitle(toolName: string | undefined): string {
   return (toolName !== undefined ? FILE_TOOL_QUESTIONS[toolName] : undefined) ?? 'Read this file?';
 }
 
-export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; threadId: string }) {
+export function FileConfirmCard({
+  pending,
+  threadId,
+  decide,
+}: {
+  pending: PendingHitl;
+  threadId: string;
+  decide?: AskDecision;
+}) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const [choice, setChoice] = useState<FileScopeOption | null>(null);
@@ -122,7 +141,11 @@ export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; t
     }
     setBusy(true);
     try {
-      await respondToAsk(threadId, pending, payload);
+      if (decide !== undefined) {
+        await decide(payload, title);
+      } else {
+        await respondToAsk(threadId, pending, payload);
+      }
     } catch (error) {
       toast.add({
         title,
@@ -145,8 +168,11 @@ export function FileConfirmCard({ pending, threadId }: { pending: PendingHitl; t
     <HitlShell>
       <div className="flex flex-col gap-1.5 px-3 pt-2.5">
         <p className="font-medium text-sm">{fileAskTitle(toolName)}</p>
+        {pending.agentName ? (
+          <p className="text-[11px] text-muted-foreground">Subagent · {pending.agentName}</p>
+        ) : null}
         {subject ? (
-          <p className="text-[11px] text-muted-foreground">Outside the run's working directory.</p>
+          <p className="text-[11px] text-muted-foreground">This path needs explicit approval.</p>
         ) : null}
         <p
           className="truncate font-mono text-[11px] text-muted-foreground"

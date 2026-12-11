@@ -322,6 +322,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
             agentId: runtimeOnly ? '' : agentId,
             agentName: agentName ?? record.agentName ?? '',
             parentRunId: runId,
+            ...(record.attribution === undefined ? {} : { attribution: record.attribution }),
           })
           .then(async (created) => {
             born.epoch = created.leaseEpoch;

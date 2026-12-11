@@ -178,6 +178,7 @@ export async function prepareExecuteGraphOpts(
     process: opts.process,
     fileAccess: opts.fileAccess,
     delegatedAccessFor: opts.delegatedAccessFor,
+    delegatedApprovals: deps.delegatedApprovals,
     runtime: opts.runtime,
     ...(opts.steerMessages ? { steerMessages: opts.steerMessages } : {}),
     ...(opts.ackSteerMessages ? { ackSteerMessages: opts.ackSteerMessages } : {}),

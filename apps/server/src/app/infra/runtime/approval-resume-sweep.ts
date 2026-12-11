@@ -1,6 +1,6 @@
 import type { Logger } from '@harnesys/brix';
 import type { PendingSessionEvent, RunLifecycleStore, RunRecord, SessionHandle } from 'harnesys';
-import { resumePayloadOf } from '../../application/approvals/decide-approval.use-case.ts';
+import { resumePayloadOf } from '../../application/approvals/approval-resume-plan.ts';
 import type {
   ApprovalRecord,
   ApprovalResumeCursor,

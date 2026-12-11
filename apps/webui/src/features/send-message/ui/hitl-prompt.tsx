@@ -14,11 +14,12 @@ import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group';
 import { toast } from '@/shared/ui/toast';
 import { rejectAsk, respondToAsk } from '../model/hitl-actions';
 import { type PendingHitl, pendingHitl } from '../model/pending-hitl';
-import { summarizeToolInput } from '../model/tool-input-summary';
 import { BrowserLoginCard } from './browser-login-card';
-import { HitlPreview } from './hitl-preview';
+import { DelegatedApprovalCards, delegatedApprovalsOf } from './delegated-approval-cards';
+import { ConfirmCard } from './hitl-confirm-card';
 import { HitlShell } from './hitl-shell';
 import { FileConfirmCard, isFileToolAsk, ShellConfirmCard } from './hitl-shell-confirm';
+
 export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = {}) {
   const thread = useSelectedThread();
   const threadId = boundThreadId ?? thread?.id ?? '';
@@ -44,7 +45,15 @@ export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = 
     );
   }
   if (!pending) {
-    return null;
+    const delegated = delegatedApprovalsOf(approvals ?? [], threadId);
+    if (delegated.length === 0) {
+      return null;
+    }
+    return (
+      <div ref={shellRef} className="mx-auto w-full max-w-3xl px-4 pb-2" data-testid="hitl-prompt">
+        <DelegatedApprovalCards approvals={delegated} />
+      </div>
+    );
   }
   if (pending.source === 'budget') {
     return (
@@ -70,134 +79,7 @@ export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = 
     </div>
   );
 }
-function ConfirmCard({ pending, threadId }: { pending: PendingHitl; threadId: string }) {
-  const [busy, setBusy] = useState(false);
-  const [reason, setReason] = useState('');
-  const name = pending.tool?.name ?? 'tool';
-  let inputStr = '';
-  if (pending.tool?.input != null) {
-    inputStr =
-      typeof pending.tool.input === 'string'
-        ? pending.tool.input
-        : JSON.stringify(pending.tool.input);
-  }
-  const summary = summarizeToolInput(name, inputStr);
-  const pathLine = summary.lines.find((line) => line.label === 'path')?.value;
-  const detailLines = summary.lines.filter((line) => line.label !== 'path');
-  const scoped = pending.source === 'permission';
-  const promptLine = pending.prompt ? truncateText(pending.prompt, 200) : null;
-  const decide = async (payload: Record<string, unknown>, allow: boolean) => {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await respondToAsk(threadId, pending, {
-        ...payload,
-        reason: allow ? undefined : reason.trim() || undefined,
-      });
-    } catch (error) {
-      toast.add({
-        title: allow ? 'Could not allow' : 'Could not deny',
-        description: error instanceof Error ? error.message : 'Confirm failed',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <HitlShell>
-      <div className="flex flex-col gap-1 px-3 pt-2.5">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <p className="shrink-0 font-medium text-sm">Allow {summary.title}?</p>
-          {pathLine ? (
-            <p className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
-              {pathLine}
-            </p>
-          ) : null}
-        </div>
-        {promptLine ? (
-          <p className="whitespace-pre-wrap break-words font-mono text-[11px] text-muted-foreground">
-            {promptLine}
-          </p>
-        ) : null}
-        {detailLines.length > 0 ? (
-          <div className="flex min-w-0 flex-col gap-0.5">
-            {detailLines.map((line, index) => (
-              <p
-                key={`${line.label}-${index}`}
-                className="truncate font-mono text-[11px] text-muted-foreground"
-              >
-                {line.label} {line.value}
-              </p>
-            ))}
-          </div>
-        ) : null}
-        {summary.preview ? <HitlPreview preview={summary.preview} /> : null}
-        {!pathLine && !promptLine && detailLines.length === 0 && !summary.preview ? (
-          <p className="text-[11px] text-muted-foreground">No input parameters.</p>
-        ) : null}
-      </div>
 
-      <InputGroupTextarea
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-        placeholder="Deny reason (optional)"
-        disabled={busy}
-        rows={1}
-        className="min-h-0 py-1.5 text-sm"
-      />
-
-      <InputGroupAddon align="block-end" className="justify-end gap-1.5 px-2 pb-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          className="h-7 text-muted-foreground hover:bg-muted hover:text-foreground"
-          onClick={() => void decide({ approved: false }, false)}
-        >
-          Deny
-        </Button>
-        {scoped ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              className="h-7"
-              onClick={() => void decide({ approved: true, scope: 'once' }, true)}
-            >
-              Allow once
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              className="h-7"
-              onClick={() => void decide({ approved: true, scope: 'run' }, true)}
-            >
-              Allow this run
-            </Button>
-          </>
-        ) : null}
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy}
-          className="h-7"
-          onClick={() =>
-            void decide(scoped ? { approved: true, scope: 'always' } : { approved: true }, true)
-          }
-        >
-          {scoped ? 'Always allow' : 'Allow'}
-        </Button>
-      </InputGroupAddon>
-    </HitlShell>
-  );
-}
 function BudgetCard({ pending, threadId }: { pending: PendingHitl; threadId: string }) {
   const [busy, setBusy] = useState(false);
   const decide = async (continueRun: boolean) => {
@@ -414,12 +296,4 @@ function AskCard({ pending, threadId }: { pending: PendingHitl; threadId: string
       </InputGroupAddon>
     </HitlShell>
   );
-}
-
-function truncateText(text: string, max: number): string {
-  const compact = text.trim();
-  if (compact.length <= max) {
-    return compact;
-  }
-  return `${compact.slice(0, Math.max(0, max - 1))}…`;
 }

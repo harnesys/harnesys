@@ -361,7 +361,7 @@ function parseCalls(raw: unknown): SpawnCall[] {
     if (parsed.budget === undefined) {
       throw codedRunError(
         'spawn_budget_required',
-        `calls[${idx}].budget is required: children run in a sandbox, never ask, and their budgets are set per call (maxSteps/maxTokens/deadlineMs), independent of the parent's own budget — an uncapped child could outlive the delegation. Set explicit caps for this child.`,
+        `calls[${idx}].budget is required: children run in a sandbox, do not prompt for budget, and their budgets are set per call (maxSteps/maxTokens/deadlineMs), independent of the parent's own budget — an uncapped child could outlive the delegation. Set explicit caps for this child.`,
       );
     }
     const parsedPermissions = parseSpawnPermissions(rec.permissions);
@@ -614,6 +614,7 @@ function quotaProp(target: SpawnTarget): QuotaProp {
 function delegatedAskError(
   target: SpawnTarget,
   interrupt: CursorInterrupt | undefined,
+  unavailableReason?: string,
 ): SpawnResultItem {
   const tool = interrupt?.tool?.name;
   const operation = interrupt?.tool?.operation;
@@ -628,6 +629,8 @@ function delegatedAskError(
     file === undefined
       ? 'grant permissions upfront via the spawn call'
       : "the path is outside the child's allowed roots — children inherit your shared sources by default; narrow them with sourcePaths/sourceLevels or change the run root with workspace, or add a file access rule; fs.read alone does not grant it, and a child can never exceed your own file access";
+  const unavailable =
+    unavailableReason === undefined ? '' : ` (no approval channel: ${unavailableReason})`;
   return {
     agentId: target.call.agentId,
     spawnId: target.spawnId,
@@ -635,7 +638,7 @@ function delegatedAskError(
     output: null,
     error: {
       code: 'delegated_ask',
-      message: `background child requested a permission ask: ${label}${location}; ${advice}`,
+      message: `background child requested a permission ask: ${label}${location}${unavailable}; ${advice}`,
     },
     ...(tool !== undefined
       ? {
@@ -835,6 +838,9 @@ async function runOneChild(input: {
     models: parent.models,
     fileAccess: access?.fileAccess ?? parent.fileAccess,
     ...(access?.runtime !== undefined ? { runtime: access.runtime } : {}),
+    ...(parent.delegatedApprovals !== undefined
+      ? { delegatedApprovals: parent.delegatedApprovals }
+      : {}),
     toolRegistry: runRegistry,
     plan,
     toolMessages: parent.toolMessages,
@@ -930,25 +936,108 @@ async function runOneChild(input: {
     ...(childCaps.length > 0 ? { metadata: { caps: childCaps } } : {}),
   });
   try {
-    for await (const ev of runChild(childOpts)) {
-      if (ev.type === WORK_RESULT_EVENT) {
-        const meta = ev.metadata as Record<string, unknown> | undefined;
-        remoteOutput = { output: meta?.output ?? null };
-      }
-      if (ev.type === EVENT_TYPES.RUN_FAILED) {
-        const meta = ev.metadata as Record<string, unknown> | undefined;
-        const message =
-          typeof meta?.message === 'string' && meta.message ? meta.message : undefined;
-        const code = typeof meta?.code === 'string' && meta.code ? meta.code : undefined;
-        if (message !== undefined || code !== undefined) {
-          childFailure = { code: code ?? 'failed', message: message ?? 'run failed' };
+    let attemptOpts: GraphOpts = childOpts;
+    for (;;) {
+      for await (const ev of runChild(attemptOpts)) {
+        if (ev.type === WORK_RESULT_EVENT) {
+          const meta = ev.metadata as Record<string, unknown> | undefined;
+          remoteOutput = { output: meta?.output ?? null };
+        }
+        if (ev.type === EVENT_TYPES.RUN_FAILED) {
+          const meta = ev.metadata as Record<string, unknown> | undefined;
+          const message =
+            typeof meta?.message === 'string' && meta.message ? meta.message : undefined;
+          const code = typeof meta?.code === 'string' && meta.code ? meta.code : undefined;
+          if (message !== undefined || code !== undefined) {
+            childFailure = { code: code ?? 'failed', message: message ?? 'run failed' };
+          }
+        }
+        effects.add(ev);
+        parent.childJournal?.(target.spawnId, ev);
+        if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
+          terminalEventSeen = true;
         }
       }
-      effects.add(ev);
-      parent.childJournal?.(target.spawnId, ev);
-      if (RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
-        terminalEventSeen = true;
+      const paused = await childState.load();
+      const interrupt = paused?.cursor.interrupt;
+      if (
+        paused?.status !== 'needs_input' ||
+        interrupt === undefined ||
+        interrupt.source !== 'permission' ||
+        signal.aborted
+      ) {
+        break;
       }
+      const delegateApprovals = parent.delegatedApprovals;
+      if (delegateApprovals === undefined) {
+        await stopEvent();
+        const result = delegatedAskError(target, interrupt);
+        journalTerminalFallback(result.error);
+        const blockedEntries = [...blocked, ...(result.blocked ?? [])];
+        return {
+          ...result,
+          ...(blockedEntries.length > 0 ? { blocked: blockedEntries } : {}),
+          ...effectsProp(),
+          ...capsProp(),
+          ...toolUseProp(),
+        };
+      }
+      const outcome = await delegateApprovals.ask({
+        runId: target.spawnId,
+        threadId: parent.state.sessionId,
+        parentRunId: parent.runId ?? '',
+        parentAgentId: parent.agent.id,
+        agentId: target.def.id,
+        agentName: target.def.name ?? target.def.id,
+        interruptId: interrupt.interruptId,
+        interruptSource: interrupt.source,
+        reason: interrupt.reason,
+        ...(interrupt.tool !== undefined
+          ? {
+              tool: {
+                name: interrupt.tool.name,
+                input: interrupt.tool.input,
+                toolCallId: interrupt.tool.toolCallId,
+              },
+            }
+          : {}),
+        fileRuntime: {
+          cwd: attemptOpts.paths?.cwd ?? '',
+          runtime: parent.process?.kind === 'container' ? 'container' : 'host',
+        },
+        signal,
+      });
+      if (signal.aborted) {
+        break;
+      }
+      if (outcome.status === 'unavailable') {
+        await stopEvent();
+        const result = delegatedAskError(target, interrupt, outcome.reason);
+        journalTerminalFallback(result.error);
+        const blockedEntries = [...blocked, ...(result.blocked ?? [])];
+        return {
+          ...result,
+          ...(blockedEntries.length > 0 ? { blocked: blockedEntries } : {}),
+          ...effectsProp(),
+          ...capsProp(),
+          ...toolUseProp(),
+        };
+      }
+      attemptOpts = {
+        ...childOpts,
+        input: null,
+        startNodeId: interrupt.nodeId,
+        outputHint: interrupt.output,
+        resumeInterruptId: interrupt.interruptId,
+        ...(outcome.status === 'approved'
+          ? {
+              resumePayload: {
+                approved: true,
+                ...(outcome.scope === undefined ? {} : { scope: outcome.scope }),
+              },
+            }
+          : { rejected: true }),
+      };
     }
   } catch (err) {
     const providerFailure = isProviderError(err);
@@ -1025,6 +1114,19 @@ async function runOneChild(input: {
   }
   if (status === 'needs_input') {
     await stopEvent();
+    if (signal.aborted) {
+      return {
+        agentId: target.call.agentId,
+        spawnId: target.spawnId,
+        ...quotaProp(target),
+        output: null,
+        error: SPAWN_ABORTED_ERROR,
+        ...blockedProp(),
+        ...effectsProp(),
+        ...capsProp(),
+        ...toolUseProp(),
+      };
+    }
     const interrupt = snap?.cursor.interrupt;
     if (interrupt && interrupt.source === 'permission') {
       const result = delegatedAskError(target, interrupt);

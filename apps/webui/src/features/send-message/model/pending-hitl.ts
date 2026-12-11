@@ -5,6 +5,7 @@ export interface PendingHitl {
   schema: unknown;
   source: string;
   prompt?: string;
+  agentName?: string;
   tool?: {
     name: string;
     input: unknown;

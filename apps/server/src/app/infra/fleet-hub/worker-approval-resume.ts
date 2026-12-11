@@ -1,4 +1,4 @@
-import { resumePayloadOf } from '../../application/approvals/decide-approval.use-case.ts';
+import { resumePayloadOf } from '../../application/approvals/approval-resume-plan.ts';
 import type { PlacedRunSessions } from './placed-run-placements.ts';
 import type { PlacedAskResume } from './work-executor.compose.ts';
 

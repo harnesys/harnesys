@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ApprovalBudget } from '@harnesys/contracts';
 import type { ApprovalRecord } from '../../domain/approval/approval.ts';
-import { extensionOf, resumePayloadOf } from './decide-approval.use-case.ts';
+import { extensionOf, resumePayloadOf } from './approval-resume-plan.ts';
 
 function spendRow(budget?: ApprovalBudget): ApprovalRecord {
   return {
