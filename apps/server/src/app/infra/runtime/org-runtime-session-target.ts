@@ -1,4 +1,4 @@
-import { resolveRunEnvironment } from '../../application/threads/resolve-run-environment.ts';
+import { resolveThreadRunEnvironment } from '../../application/threads/resolve-thread-run-environment.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { prepareTarget, type TargetCache } from './prepare-org-target.ts';
 
@@ -12,14 +12,7 @@ export async function prepareSessionTarget(
     return await prepareTarget(deps, threadId, agentId, targetCache);
   }
   try {
-    const workspace =
-      deps.threadWorkspace === undefined
-        ? null
-        : await deps.threadWorkspace.read(deps.orgId, threadId);
-    const issue = workspace?.owner === 'issue';
-    const explicit = issue ? (workspace?.ref ?? undefined) : undefined;
-    const branch = issue ? (workspace?.branch ?? undefined) : undefined;
-    const environment = await resolveRunEnvironment(
+    const environment = await resolveThreadRunEnvironment(
       {
         orgId: deps.orgId,
         threads: deps.threads,
@@ -28,14 +21,9 @@ export async function prepareSessionTarget(
         worktrees: deps.worktrees,
         layout: deps.layout,
         localHostId: deps.machineConfig.get().id,
+        ...(deps.threadWorkspace === undefined ? {} : { workspace: deps.threadWorkspace }),
       },
-      {
-        threadId,
-        agentId,
-        issue,
-        ...(explicit === undefined ? {} : { explicit }),
-        ...(branch === undefined ? {} : { branch }),
-      },
+      { threadId, agentId },
     );
     return await prepareTarget(deps, threadId, agentId, targetCache, { environment });
   } catch (error) {

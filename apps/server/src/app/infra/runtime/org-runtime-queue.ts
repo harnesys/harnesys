@@ -1,7 +1,6 @@
 import type { Logger } from '@harnesys/brix';
-import type { RunAcceptedResponse } from '@harnesys/contracts';
+import type { RunAcceptedResponse, RunEnvironment } from '@harnesys/contracts';
 import {
-  RUN_NON_TERMINAL,
   type RunLifecycleStore,
   type RunRecord,
   type SessionEvent,
@@ -24,6 +23,8 @@ import {
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { type AgentChangeParkSweep, agentChangeParkSweepOf } from './agent-change-park-sweep.ts';
 import type { OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
+import { busyResultOf, steeringTargetIsLive } from './org-runtime-queue-busy.ts';
+import { environmentForOf } from './org-runtime-queue-environment.ts';
 import { drainThreadQueueSoon, queueOpsOf, type RuntimeQueueOps } from './org-runtime-queue-ops.ts';
 import type { SendThreadMessageInput } from './org-runtime-runs.ts';
 import { sendThreadMessage } from './org-runtime-runs.ts';
@@ -34,6 +35,7 @@ export interface ThreadQueueDrainerDeps {
   orgId: string;
   lifecycle: Pick<RunLifecycleStore, 'activeByThread' | 'get'>;
   send: (input: SendThreadMessageInput) => Promise<RunAcceptedResponse>;
+  environmentFor?: (threadId: string, agentId: string) => Promise<RunEnvironment | undefined>;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
   canStartRun?: (threadId: string) => Promise<boolean>;
   preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
@@ -48,6 +50,7 @@ export interface ThreadQueueRuntimeDeps {
   requestedSkills: Map<string, string[]>;
   requestedModes: Map<string, string | undefined>;
   kick: () => void;
+  environmentFor?: (threadId: string, agentId: string) => Promise<RunEnvironment | undefined>;
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
   canStartRun?: (threadId: string) => Promise<boolean>;
   preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
@@ -82,10 +85,12 @@ export async function wireOrgQueue(input: {
   preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
 }): Promise<OrgRuntimeQueueWiring> {
   const { deps } = input;
+  const environmentFor = environmentForOf(deps);
   const drainMessageQueue = createThreadQueueDrainer({
     persistence: deps.persistence,
     orgId: deps.orgId,
     ...input.runControl,
+    ...(environmentFor === undefined ? {} : { environmentFor }),
     onDelivered: (item, runId) =>
       deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
     canStartRun: canStartRunOf(deps),
@@ -138,6 +143,7 @@ export function createThreadQueueDrainer(
         orgId: runtime.orgId,
         lifecycle: runtime.lifecycle,
         onDelivered: runtime.onDelivered,
+        ...(runtime.environmentFor === undefined ? {} : { environmentFor: runtime.environmentFor }),
         ...(runtime.canStartRun === undefined ? {} : { canStartRun: runtime.canStartRun }),
         ...(runtime.preemptTimerWait === undefined
           ? {}
@@ -215,26 +221,6 @@ async function drainThreadMessage(
   return run === null ? { status: 'busy' } : { status: 'delivered', runId: run };
 }
 
-async function busyResultOf(
-  deps: ThreadQueueDrainerDeps,
-  active: RunRecord,
-): Promise<ThreadQueueDrainResult> {
-  if (active.status === 'waiting' && deps.preemptTimerWait !== undefined) {
-    await deps.preemptTimerWait(active).catch(() => false);
-  }
-  return active.status === 'needs_input'
-    ? { status: 'busy', reason: 'pending_ask' }
-    : { status: 'busy' };
-}
-
-async function steeringTargetIsLive(deps: ThreadQueueDrainerDeps, runId: string): Promise<boolean> {
-  const target = await deps.lifecycle.get(runId);
-  if (target === null) {
-    return false;
-  }
-  return RUN_NON_TERMINAL.includes(target.status);
-}
-
 async function canDeliver(
   deps: ThreadQueueDrainerDeps,
   item: QueuedThreadMessage,
@@ -271,12 +257,14 @@ async function deliverQueuedThreadMessage(
     item.itemId,
     new Date().toISOString(),
   );
+  const environment = await deps.environmentFor?.(item.threadId, agentId);
   let accepted: RunAcceptedResponse;
   try {
     accepted = await deps.send({
       threadId: item.threadId,
       agentId,
       text: item.text,
+      ...(environment === undefined ? {} : { environment }),
       ...(item.attachments ? { attachments: item.attachments } : {}),
       ...(item.origin ? { origin: item.origin } : {}),
       clientEventId: queuedMessageClientEventId(item),

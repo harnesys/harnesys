@@ -1,4 +1,4 @@
-import { type RunEnvironment, RunEnvironmentSchema, type ThreadKind } from '@harnesys/contracts';
+import { type RunEnvironment, type ThreadKind } from '@harnesys/contracts';
 import type { ProcessJobTarget, RunToolControl, RuntimePromptContainer } from 'harnesys';
 import {
   type AgentDefinition,
@@ -36,6 +36,7 @@ import {
   runTargetPermissionGrants,
 } from './org-runtime-permission-rules.ts';
 import { type SteeringChannel } from './org-runtime-queue.ts';
+import { environmentOf } from './org-runtime-run-environment.ts';
 import { resolveRunSourceRefs } from './org-runtime-source-refs.ts';
 import { prepareTarget, runtimeOptionsOf, type TargetCache } from './prepare-org-target.ts';
 import { runRuntimePromptInfo } from './runtime-prompt.ts';
@@ -75,7 +76,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     if (agentId === undefined) {
       return null;
     }
-    const environment = await environmentOf(ctx, selector);
+    const environment = await environmentOf(ctx.deps, ctx.lifecycle, selector);
     const groupMembers = await groupMembersOf(deps, threadId, agentId);
     const prepared = await prepareTarget(
       deps,
@@ -218,29 +219,6 @@ async function resolveAgentId(
   }
   const run = await ctx.lifecycle.get(selector.runId);
   return run?.agentId;
-}
-
-async function environmentOf(
-  ctx: RunTargetResolverContext,
-  selector: RunTargetSelector | undefined,
-): Promise<RunEnvironment | undefined> {
-  if (selector?.runId === undefined) {
-    return undefined;
-  }
-  const run = await ctx.lifecycle.get(selector.runId);
-  return parseEnvironment(run?.environmentJson);
-}
-
-function parseEnvironment(json: string | undefined): RunEnvironment | undefined {
-  if (json === undefined) {
-    return undefined;
-  }
-  try {
-    const parsed = RunEnvironmentSchema.safeParse(JSON.parse(json));
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function isolationOf(environment: RunEnvironment | undefined): RunIsolation | undefined {

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { RunEnvironment } from '@harnesys/contracts';
-import { resolveRunEnvironment } from '../../application/threads/resolve-run-environment.ts';
+import { resolveThreadRunEnvironment } from '../../application/threads/resolve-thread-run-environment.ts';
 import { loadThreadRoster } from '../../application/threads/thread-roster.helpers.ts';
 import { ThreadWorkspaceService } from '../../application/threads/thread-workspace.service.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
@@ -55,13 +55,7 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     }
     const hostId = this.machineConfig.get().id;
     try {
-      const environment = await this.environmentFor(
-        input.orgId,
-        input.threadId,
-        agentId,
-        thread.kind === 'issue',
-        hostId,
-      );
+      const environment = await this.environmentFor(input.orgId, input.threadId, agentId, hostId);
       return this.primaryDirectoryOf(input.orgId, input.threadId, environment, hostId);
     } catch (error) {
       this.logger.warn(
@@ -80,13 +74,9 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     orgId: string,
     threadId: string,
     agentId: string,
-    issue: boolean,
     hostId: string,
   ): Promise<RunEnvironment> {
-    const workspace = await this.workspace.read(orgId, threadId, hostId);
-    const explicit = workspace.owner === 'issue' ? (workspace.ref ?? undefined) : undefined;
-    const branch = workspace.owner === 'issue' ? (workspace.branch ?? undefined) : undefined;
-    return await resolveRunEnvironment(
+    return await resolveThreadRunEnvironment(
       {
         orgId,
         threads: this.threads,
@@ -95,14 +85,9 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
         worktrees: this.worktrees,
         layout: this.layout,
         localHostId: hostId,
+        workspace: this.workspace,
       },
-      {
-        threadId,
-        agentId,
-        issue,
-        ...(explicit === undefined ? {} : { explicit }),
-        ...(branch === undefined ? {} : { branch }),
-      },
+      { threadId, agentId },
     );
   }
 
