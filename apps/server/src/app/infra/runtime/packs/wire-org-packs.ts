@@ -24,6 +24,7 @@ import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboar
 import type { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
 import type { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
 import type { ThreadAuthoringDeps } from '../../../application/threads/thread-authoring.executor.ts';
+import type { ThreadWorkspaceService } from '../../../application/threads/thread-workspace.service.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentChangeStorePort } from '../../../domain/agent/agent-change-store.port.ts';
@@ -88,6 +89,7 @@ export interface WireOrgPacksDeps {
   profiles?: ExecutionProfilePort;
   secrets?: SecretStorePort;
   threads?: ThreadRepositoryPort;
+  threadWorkspace?: ThreadWorkspaceService;
   threadMembers?: ThreadMemberRepositoryPort;
   actors?: ActorDirectoryPort;
   transactions?: OrgTransactionPort;
@@ -181,7 +183,13 @@ export { PLACED_AGENT_WRITES_UNAVAILABLE_REASON } from './org-agent-writes.ts';
 export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   const jobs = deps.jobs ?? deps.terminalSessions?.jobRegistry() ?? createProcessJobRegistry();
   const packRegistryBox: { registrations: PackRegistration[] } = { registrations: [] };
-  const selfAdmin = selfAdminDepsOf(deps, packRegistryBox);
+  const selfAdmin = selfAdminDepsOf(
+    {
+      ...deps,
+      threadWorkspace: deps.threadWorkspace,
+    },
+    packRegistryBox,
+  );
   const stubScope = (): CapabilityScope => ({
     orgId: deps.orgId,
     agentId: '_',

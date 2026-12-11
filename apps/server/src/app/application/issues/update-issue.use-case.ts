@@ -8,13 +8,11 @@ import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.po
 import type { Principal } from '../../domain/identity/principal.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { decideWorktreeFieldPatch } from '../../domain/issue/decide-worktree-field-patch.ts';
 import {
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueNotFoundException,
   IssueValidationException,
-  IssueWorktreeBoundException,
 } from '../../domain/issue/issue.error.ts';
 import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
@@ -26,19 +24,18 @@ import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.t
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
-import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { ThreadWorkspaceService } from '../threads/thread-workspace.service.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
-import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
 import { stopIssueRunOnClose } from './stop-issue-run-on-close.ts';
 
@@ -75,6 +72,7 @@ export class UpdateIssueUseCase {
     private readonly runControl: IssueRunControlPort,
     private readonly journal: IssueExecutionJournalPort,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
+    private readonly workspace: ThreadWorkspaceService,
     logger: Logger,
     private readonly contentProxy?: FleetContentProxyPort,
   ) {
@@ -282,45 +280,17 @@ export class UpdateIssueUseCase {
     if (body.worktreeOnStatus !== undefined) {
       patch.worktreeOnStatus = body.worktreeOnStatus;
     }
-    if (body.workspaceSubpath !== undefined) {
-      patch.workspaceSubpath =
-        body.workspaceSubpath === null ? null : validateWorkspaceSubpath(body.workspaceSubpath);
-    }
-    await this.applyWorktreeFields(request, issue, body, patch);
-    return patch;
-  }
-
-  private async applyWorktreeFields(
-    request: UpdateIssueRequest,
-    issue: IssueRecord,
-    body: UpdateIssueBody,
-    patch: IssuePatch,
-  ): Promise<void> {
-    if (body.sourceId === undefined && body.branch === undefined) {
-      return;
-    }
-    const worktrees = await this.worktrees.listForIssue(request.orgId, issue.id);
-    const bound = worktrees.find(
-      (row): row is RepositoryWorktree & { state: 'ready' | 'creating' } =>
-        row.state === 'ready' || row.state === 'creating',
+    const location = await this.workspace.issueLocationPatch(
+      request.orgId,
+      issue,
+      {
+        ...(body.sourceId !== undefined ? { sourceId: body.sourceId } : {}),
+        ...(body.branch !== undefined ? { branch: body.branch } : {}),
+        ...(body.workspaceSubpath !== undefined ? { workspaceSubpath: body.workspaceSubpath } : {}),
+      },
+      { allowActiveRun: false },
     );
-    const source =
-      body.sourceId === undefined || body.sourceId === null
-        ? undefined
-        : await this.sources.findById(request.orgId, body.sourceId);
-    const decision = decideWorktreeFieldPatch({
-      current: { sourceId: issue.sourceId, branch: issue.branch },
-      body,
-      activeWorktreeState: bound?.state ?? null,
-      sourceExists: () => source !== undefined,
-    });
-    if (decision.kind === 'bound') {
-      throw new IssueWorktreeBoundException(issue.id, bound?.id ?? '');
-    }
-    if (decision.kind === 'unknown-source') {
-      throw new IssueValidationException(`unknown source: ${decision.sourceId}`);
-    }
-    Object.assign(patch, decision.patch);
+    Object.assign(patch, location);
     if (
       patch.sourceId !== undefined &&
       patch.sourceId !== issue.sourceId &&
@@ -328,6 +298,7 @@ export class UpdateIssueUseCase {
     ) {
       patch.workspaceSubpath = null;
     }
+    return patch;
   }
 
   private async validatedBoardId(request: UpdateIssueRequest, boardId: string): Promise<string> {

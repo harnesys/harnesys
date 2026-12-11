@@ -7,6 +7,7 @@ import type {
   AgentChangeStatus,
   CapabilityDelta,
   ThreadModeSwitchInput,
+  ThreadWorkspaceSwitchInput,
 } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
@@ -33,6 +34,7 @@ import { OrgTransactionPort } from '../../domain/persistence/org-transaction.por
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import type { ApprovalRequester } from '../approvals/approval-request.service.ts';
 import { runModeOf } from '../threads/thread.helpers.ts';
+import { ThreadWorkspaceService } from '../threads/thread-workspace.service.ts';
 import { expireAgentChanges } from './agent-change-apply.service.ts';
 import {
   AgentChangeSupport,
@@ -52,6 +54,7 @@ import {
   valuesOf,
 } from './agent-change-patch.ts';
 import { requestThreadModeChange } from './agent-thread-mode-change.ts';
+import { requestThreadWorkspaceChange } from './agent-thread-workspace-change.ts';
 
 const NO_OP_MESSAGE = 'agent change set does not modify the agent';
 
@@ -68,6 +71,7 @@ export interface AgentChangeSetDeps {
   toolPacks: ToolPackResolverPort;
   snapshotOf: (agent: AgentRecord) => Promise<AgentCapabilitySnapshot>;
   threads?: Pick<ThreadRepositoryPort, 'findById' | 'patch'>;
+  threadWorkspace?: ThreadWorkspaceService;
   now?: () => Date;
 }
 
@@ -194,6 +198,23 @@ export class AgentChangeSetService {
     input: ThreadModeSwitchInput,
   ): Promise<AgentChangeSetCatalogResult> {
     return await requestThreadModeChange(this.deps, this.support, context, input);
+  }
+
+  async requestThreadWorkspace(
+    context: AgentChangeContext,
+    input: ThreadWorkspaceSwitchInput,
+  ): Promise<AgentChangeSetCatalogResult> {
+    const workspace = this.deps.threadWorkspace;
+    const threads = this.deps.threads;
+    if (workspace === undefined || threads === undefined) {
+      throw new AgentValidationException('thread workspace switching is unavailable on this host');
+    }
+    return await requestThreadWorkspaceChange(
+      { ...this.deps, threads, workspace },
+      this.support,
+      context,
+      input,
+    );
   }
 
   private async applySelf(input: {

@@ -13,6 +13,7 @@ import type {
   AgentChangeSummary,
   AgentDetails,
   ThreadModeSwitchInput,
+  ThreadWorkspaceSwitchInput,
 } from '../domain/agent-administration.ts';
 import type {
   AgentBudget,
@@ -184,6 +185,12 @@ export interface AgentsCatalogPort {
   switchThreadMode?(
     scope: CapabilityScope,
     input: ThreadModeSwitchInput,
+    runId: string | null,
+    threadId?: string | null,
+  ): Promise<AgentChangeSetCatalogResult>;
+  switchThreadWorkspace?(
+    scope: CapabilityScope,
+    input: ThreadWorkspaceSwitchInput,
     runId: string | null,
     threadId?: string | null,
   ): Promise<AgentChangeSetCatalogResult>;

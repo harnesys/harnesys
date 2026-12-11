@@ -8,6 +8,7 @@ import { createAgentsTools } from './create-agents-tools.ts';
 import { createModePresetTools } from './create-mode-preset-tools.ts';
 import { createAgentsRunControlTools } from './run-control-tools.ts';
 import { SPAWN_TOOL_DESCRIPTION } from './spawn-agents-tool.ts';
+import { createWorkspaceTools } from './workspace-tools.ts';
 export interface AgentsCapabilityPorts {
   agents: AgentsCatalogPort;
 }
@@ -40,7 +41,7 @@ const CHANGE_META_TOOLS: PackToolMeta[] = [
 ];
 
 const PACK_DESCRIPTION =
-  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete / modes_list / modes_create / modes_update / modes_delete / modes_switch / mode_presets_create / mode_presets_update / mode_presets_delete. Self changes need self-administration enabled in your own settings; changes to another agent need its owner approval.';
+  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete / modes_list / modes_create / modes_update / modes_delete / modes_switch / mode_presets_create / mode_presets_update / mode_presets_delete / workspace_switch. Self changes need self-administration enabled in your own settings; changes to another agent or a thread move need owner approval.';
 
 const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
   name: 'agents',
@@ -151,6 +152,11 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
         description:
           'Remove your own delegate that is not running anywhere; project UI manages top-level agents. Host runtime only: placed/fleet runs return an actionable error instead of writing. Refuses an agent with an active run (stop it in its thread first). Returns { removed, name }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.',
       },
+      {
+        name: 'workspace_switch',
+        description:
+          'Move this thread to another working location for future runs. path must be an absolute path on this run host; an exact source root, a path inside a source or worktree, or (on a normal thread) a plain folder. On an issue thread the issue owns the location: only a connected source or worktree, and no switch while the issue has an attached worktree. Always a pending owner approval: this run parks, and the decision starts a new run in the new location. reason is required.',
+      },
       ...CHANGE_META_TOOLS,
     ],
     skills: [],
@@ -168,6 +174,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
         ...createAgentChangeTools(params),
         ...createAgentModeTools(params),
         ...createModePresetTools(params),
+        ...createWorkspaceTools(params),
         createAgentsHandoffTool(params),
         ...createAgentLifecycleTools(params),
         ...createAgentsRunControlTools(),

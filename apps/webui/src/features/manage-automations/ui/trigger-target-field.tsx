@@ -1,5 +1,6 @@
 import type { WorkspaceRef } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { ThreadBindingSelects, useThreadStore, WorkspaceRefSelect } from '@/entities/thread';
 import { createThreadRecord, listThreads } from '@/shared/api';
 import { cn } from '@/shared/lib/utils';
@@ -14,6 +15,19 @@ import {
 } from '@/shared/ui/select';
 
 export const NEW_TRIGGER_THREAD_VALUE = 'new';
+
+function targetDescription(
+  linkedThread: TriggerThreadOption | undefined,
+  allowed: boolean,
+): string {
+  if (linkedThread === undefined) {
+    return 'Creates a new thread dedicated to this trigger; its runs and your own messages there execute in the selected folder. You may reuse an existing thread instead: a thread can hold several triggers, they must share its workspace, and their runs execute one at a time.';
+  }
+  if (!allowed) {
+    return 'Profile applies to the thread. This thread keeps its own location, so a trigger workspace is not available.';
+  }
+  return 'Profile applies to the thread. The folder becomes the thread working directory: trigger runs and your own messages there execute in it. This thread can hold several triggers; their runs share one queue and execute one at a time. A trigger re-applies its workspace on every fire and overrides manual location changes.';
+}
 
 export async function resolveTriggerThread(input: {
   agentId: string;
@@ -37,6 +51,7 @@ interface TriggerThreadOption {
   id: string;
   agentId: string | null;
   title: string;
+  kind?: string;
   runProfileId?: string | null;
   workspaceRef?: WorkspaceRef | null;
   bindingLocked?: boolean;
@@ -57,7 +72,7 @@ export function TriggerTargetField({
   onChange: (threadId: string) => void;
   currentThreadId?: string;
   workspace: WorkspaceRef | null;
-  onWorkspace: (ref: WorkspaceRef) => void;
+  onWorkspace: (ref: WorkspaceRef | null) => void;
 }) {
   const storeThreads = useThreadStore((state) => state.items);
   const orgThreads = useQuery({
@@ -73,6 +88,7 @@ export function TriggerTargetField({
       id: thread.id,
       agentId: thread.agentId,
       title: thread.title,
+      kind: thread.kind,
       runProfileId: thread.runProfileId,
       workspaceRef: thread.workspaceRef,
       bindingLocked: thread.bindingLocked,
@@ -84,6 +100,7 @@ export function TriggerTargetField({
         id: thread.id,
         agentId: thread.agentId,
         title: thread.title,
+        kind: thread.kind,
         runProfileId: thread.runProfileId,
         workspaceRef: thread.workspaceRef,
         bindingLocked: thread.bindingLocked,
@@ -91,6 +108,14 @@ export function TriggerTargetField({
     }
   }
   const linkedThread = value ? byId.get(value) : undefined;
+  const workspaceAllowed =
+    linkedThread === undefined || (linkedThread.kind !== 'issue' && linkedThread.kind !== 'group');
+  useEffect(() => {
+    if (!workspaceAllowed && workspace !== null) {
+      onWorkspace(null);
+    }
+  }, [onWorkspace, workspace, workspaceAllowed]);
+  const description = targetDescription(linkedThread, workspaceAllowed);
   const threadsForAgent = [...byId.values()].filter((thread) => thread.agentId === agentId);
   const items = [
     { value: NEW_TRIGGER_THREAD_VALUE, label: 'New dedicated thread' },
@@ -149,19 +174,23 @@ export function TriggerTargetField({
             showWorkspace={false}
           />
         ) : null}
-        <WorkspaceRefSelect
-          orgId={orgId}
-          value={workspace ?? linkedThread?.workspaceRef ?? null}
-          onChange={onWorkspace}
-          inheritLabel="Use agent default"
-          testId="trigger-workspace"
-        />
+        {workspaceAllowed ? (
+          <WorkspaceRefSelect
+            orgId={orgId}
+            value={workspace ?? linkedThread?.workspaceRef ?? null}
+            onChange={onWorkspace}
+            inheritLabel="Use agent default"
+            testId="trigger-workspace"
+          />
+        ) : (
+          <p className="text-muted-foreground text-xs" data-testid="trigger-workspace-managed">
+            {linkedThread?.kind === 'issue'
+              ? 'Issue threads keep the issue location; change it in the issue card.'
+              : 'Group threads keep their own location; a trigger workspace is not available.'}
+          </p>
+        )}
       </div>
-      <FieldDescription>
-        {linkedThread
-          ? 'Profile applies to the thread. The folder becomes the thread working directory: trigger runs and your own messages there execute in it. This thread can hold several triggers; their runs share one queue and execute one at a time. Issue threads keep the issue workspace.'
-          : 'Creates a new thread dedicated to this trigger; its runs and your own messages there execute in the selected folder. You may reuse an existing thread instead: a thread can hold several triggers, they must share its workspace, and their runs execute one at a time.'}
-      </FieldDescription>
+      <FieldDescription>{description}</FieldDescription>
     </Field>
   );
 }

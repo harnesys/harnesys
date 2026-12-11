@@ -12,6 +12,13 @@ export async function prepareSessionTarget(
     return await prepareTarget(deps, threadId, agentId, targetCache);
   }
   try {
+    const workspace =
+      deps.threadWorkspace === undefined
+        ? null
+        : await deps.threadWorkspace.read(deps.orgId, threadId);
+    const issue = workspace?.owner === 'issue';
+    const explicit = issue ? (workspace?.ref ?? undefined) : undefined;
+    const branch = issue ? (workspace?.branch ?? undefined) : undefined;
     const environment = await resolveRunEnvironment(
       {
         orgId: deps.orgId,
@@ -22,7 +29,13 @@ export async function prepareSessionTarget(
         layout: deps.layout,
         localHostId: deps.machineConfig.get().id,
       },
-      { threadId, agentId, issue: false },
+      {
+        threadId,
+        agentId,
+        issue,
+        ...(explicit === undefined ? {} : { explicit }),
+        ...(branch === undefined ? {} : { branch }),
+      },
     );
     return await prepareTarget(deps, threadId, agentId, targetCache, { environment });
   } catch (error) {

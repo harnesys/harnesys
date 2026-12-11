@@ -124,8 +124,8 @@ describe('ThreadAccessService private thread 403', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       access,
+      {} as never,
       {} as never,
     );
     await expect(

@@ -27,6 +27,13 @@ function ExpiryNote({ at }: { at: string }) {
   );
 }
 
+function capabilityLabel(threadMode: boolean, workspaceMode: boolean): string {
+  if (threadMode) {
+    return 'Thread mode';
+  }
+  return workspaceMode ? 'Thread workspace' : 'Capability change';
+}
+
 export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord }) {
   const decide = useApprovalDecide();
   const [note, setNote] = useState('');
@@ -40,6 +47,11 @@ export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord })
     change !== undefined &&
     Object.keys(change.diff).length === 1 &&
     change.diff.runMode !== undefined;
+  const workspaceMode =
+    change !== undefined &&
+    Object.keys(change.diff).length === 1 &&
+    change.diff.workspace !== undefined;
+  const kindLabel = capabilityLabel(threadMode, workspaceMode);
   const decideWith = (decision: ApprovalOption) => {
     decide.mutate({
       approval,
@@ -57,11 +69,7 @@ export function AgentChangeCard({ approval }: { approval: InboxApprovalRecord })
       data-testid="agent-change-card"
     >
       <header className="flex items-center gap-2.5">
-        <ApprovalKindBadge
-          kind="agent_change"
-          icon={SlidersHorizontalIcon}
-          label={threadMode ? 'Thread mode' : 'Capability change'}
-        />
+        <ApprovalKindBadge kind="agent_change" icon={SlidersHorizontalIcon} label={kindLabel} />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {agentName ?? `${approval.agentId.slice(0, 8)}…`}
         </span>

@@ -5,8 +5,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { assertRelativeSubpath } from '../../domain/thread/run-environment.ts';
-import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadWorkspaceService } from './thread-workspace.service.ts';
 
 export interface GetThreadWorkspacePathRequest {
   orgId: string;
@@ -21,19 +20,16 @@ export interface ThreadWorkspacePath {
 @Injectable()
 export class GetThreadWorkspacePathUseCase {
   constructor(
-    private readonly threads: ThreadRepositoryPort,
     private readonly sourceLocation: SourceLocationPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
+    private readonly workspace: ThreadWorkspaceService,
   ) {}
 
   async execute(request: GetThreadWorkspacePathRequest): Promise<ThreadWorkspacePath> {
-    const thread = await this.threads.findById(request.orgId, request.threadId);
-    if (!thread) {
-      throw new ThreadNotFoundException(request.threadId);
-    }
     const hostId = request.hostId ?? this.machineConfig.get().id;
-    return { path: await this.resolvePath(request.orgId, thread.workspaceRef, hostId) };
+    const snapshot = await this.workspace.read(request.orgId, request.threadId, hostId);
+    return { path: await this.resolvePath(request.orgId, snapshot.ref, hostId) };
   }
 
   private async resolvePath(

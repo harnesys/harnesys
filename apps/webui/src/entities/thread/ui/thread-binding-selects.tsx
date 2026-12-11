@@ -116,7 +116,7 @@ function LockedBadge({ inline = false }: { inline?: boolean }) {
       >
         <LockIcon className="size-3.5" />
       </TooltipTrigger>
-      <TooltipContent>Binding is locked after the first run</TooltipContent>
+      <TooltipContent>Profile is locked after the first run</TooltipContent>
     </Tooltip>
   );
 }

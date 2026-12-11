@@ -7,6 +7,7 @@ import { CreateModePresetUseCase } from '../../../application/mode-presets/creat
 import { DeleteModePresetUseCase } from '../../../application/mode-presets/delete-mode-preset.use-case.ts';
 import { ListModePresetsUseCase } from '../../../application/mode-presets/list-mode-presets.use-case.ts';
 import { UpdateModePresetUseCase } from '../../../application/mode-presets/update-mode-preset.use-case.ts';
+import type { ThreadWorkspaceService } from '../../../application/threads/thread-workspace.service.ts';
 import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { AgentCapabilitySnapshot } from '../../../domain/agent/agent-change-gate.ts';
@@ -34,6 +35,7 @@ export interface SelfAdminWiringDeps {
   agentChangeRevert?: AgentChangeRevertService;
   agentChangeList?: ListAgentChangesUseCase;
   threads?: ThreadRepositoryPort;
+  threadWorkspace?: ThreadWorkspaceService;
   writes: { kind: 'local' | 'unavailable' };
   baseRegistry?: () => Map<string, ToolDefinition>;
 }
@@ -81,6 +83,7 @@ export function selfAdminDepsOf(
     toolPacks: new ToolPackResolverAdapter({ packRegistrations, baseRegistry }),
     snapshotOf,
     ...(deps.threads === undefined ? {} : { threads: deps.threads }),
+    ...(deps.threadWorkspace === undefined ? {} : { threadWorkspace: deps.threadWorkspace }),
   });
   return {
     changes,

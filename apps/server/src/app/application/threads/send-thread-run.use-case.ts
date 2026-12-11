@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
-import type {
-  AcceptedRunResponse,
-  RunEnvironment,
-  SendThreadRunBody,
-  WorkspaceRef,
-} from '@harnesys/contracts';
+import type { AcceptedRunResponse, RunEnvironment, SendThreadRunBody } from '@harnesys/contracts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -17,7 +12,6 @@ import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import type { PlacementResult } from '../../domain/fleet/placement.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
-import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -62,12 +56,13 @@ import {
   resolveThreadResponders,
 } from './send-thread-run-helpers.ts';
 import { notifyRunMentions } from './send-thread-run-mentions.ts';
-import { workspaceIntentOf } from './send-thread-workspace.ts';
+import { type WorkspaceIntent, workspaceIntentOf } from './send-thread-workspace.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadMentionNotifier } from './thread-mention.notifier.ts';
 import { loadThreadRoster } from './thread-roster.helpers.ts';
 import { applyDerivedThreadTitle } from './thread-title.ts';
+import { ThreadWorkspaceService } from './thread-workspace.service.ts';
 
 export interface SendThreadRunRequest {
   orgId: string;
@@ -86,7 +81,6 @@ export interface SendThreadRunRequest {
 export class SendThreadRunUseCase {
   constructor(
     private readonly threads: ThreadRepositoryPort,
-    private readonly issues: IssueRepositoryPort,
     private readonly attachments: AttachmentRepositoryPort,
     readonly _layout: HostFsLayoutPort,
     private readonly agents: AgentRegistryPort,
@@ -109,6 +103,7 @@ export class SendThreadRunUseCase {
     private readonly sendMessage: SendThreadMessageUseCase,
     private readonly events: EventBusPort,
     private readonly access: ThreadAccessService,
+    private readonly workspace: ThreadWorkspaceService,
     private readonly readStates: ThreadReadStateRepositoryPort,
     private readonly actors: ActorDirectoryPort,
     private readonly mentions: ThreadMentionNotifier,
@@ -166,24 +161,19 @@ export class SendThreadRunUseCase {
       timezone: (await this.orgSettings.load(request.orgId)).timezone,
     });
     const explicit = await workspaceIntentOf(
-      {
-        issues: this.issues,
-        sources: this.sources,
-        worktrees: this.worktrees,
-        machineConfig: this.machineConfig,
-      },
+      { workspace: this.workspace },
       request.orgId,
       thread,
       request.body,
     );
     const runEnvironmentDeps = this.runEnvironmentDeps(request.orgId);
-    const { decision, environment } = await this.prepareDispatch(
+    const { decision, environment } = await this.prepareDispatch({
       request,
       thread,
       agent,
-      explicit,
+      intent: explicit,
       runEnvironmentDeps,
-    );
+    });
     const resolvedAttachments = await resolveAttachmentsOf(
       this.attachments,
       request.orgId,
@@ -289,18 +279,22 @@ export class SendThreadRunUseCase {
     };
   }
 
-  private async prepareDispatch(
-    request: SendThreadRunRequest,
-    thread: ThreadRecord,
-    agent: AgentRecord,
-    explicit: WorkspaceRef | undefined,
-    runEnvironmentDeps: ResolveRunEnvironmentDeps,
-  ): Promise<{ decision: PlacementResult; environment: RunEnvironment }> {
+  private async prepareDispatch(input: {
+    request: SendThreadRunRequest;
+    thread: ThreadRecord;
+    agent: AgentRecord;
+    intent: WorkspaceIntent;
+    runEnvironmentDeps: ResolveRunEnvironmentDeps;
+  }): Promise<{ decision: PlacementResult; environment: RunEnvironment }> {
+    const { request, thread, agent, intent, runEnvironmentDeps } = input;
+    const explicit = intent.workspaceRef;
     const issue = request.trigger?.kind === 'issue' || thread.kind === 'issue';
+    const explicitBranch = intent.branch ?? request.branch;
     const preContainer = await resolveRunEnvironment(runEnvironmentDeps, {
       threadId: thread.id,
       agentId: agent.id,
       ...(explicit !== undefined ? { explicit } : {}),
+      ...(explicitBranch !== undefined ? { branch: explicitBranch } : {}),
       issue,
     });
     const runId = randomUUID();
@@ -324,7 +318,7 @@ export class SendThreadRunUseCase {
       agentId: agent.id,
       ...(explicit !== undefined ? { explicit } : {}),
       issue,
-      ...(request.branch !== undefined ? { branch: request.branch } : {}),
+      ...(explicitBranch !== undefined ? { branch: explicitBranch } : {}),
     });
     if (decision.request.isolation?.mode === 'container' && resolved.anchor === null) {
       throw new ThreadValidationException('container isolation requires a workspace anchor');

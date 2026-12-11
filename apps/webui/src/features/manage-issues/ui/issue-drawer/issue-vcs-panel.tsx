@@ -37,10 +37,20 @@ export function IssueVcsPanel({
   const worktreeRef = detail.issue.worktree;
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const runActive =
+    detail.issue.dispatch.kind === 'agent' &&
+    ['queued', 'running', 'needs_input', 'waiting'].includes(detail.issue.dispatch.state);
   const executor =
     agents.find(
       (agent) => agent.id === (detail.execution?.agentId ?? detail.launchPreview.agentId),
     ) ?? null;
+  let locationNote: string | null = null;
+  if (worktreeRef) {
+    locationNote = 'Read-only while a worktree is attached.';
+  } else if (runActive) {
+    locationNote =
+      'Read-only while the issue run is active. Change the location before the next run.';
+  }
   const profileName =
     profiles?.items.find(
       (item) => item.id === (detail.execution?.profileId ?? detail.launchPreview.profileId),
@@ -109,10 +119,10 @@ export function IssueVcsPanel({
       <IssueSourceFields
         orgId={orgId}
         issueId={issue.id}
-        disabled={busy || worktreeRef != null}
+        disabled={busy || runActive || worktreeRef != null}
         attachedBranch={worktreeRef?.branch ?? null}
         branchNameSeed={issueWorktreeBranchPreview(issue.id, issue.title)}
-        busy={busy}
+        busy={busy || runActive}
         creating={creating}
         worktree={worktreeRef}
         worktreeOnStatus={issue.worktreeOnStatus}
@@ -138,9 +148,7 @@ export function IssueVcsPanel({
           void patchIssue({ worktreeOnStatus: statusKey });
         }}
       />
-      {worktreeRef ? (
-        <p className="text-[11px] text-muted-foreground">Read-only while a worktree is attached.</p>
-      ) : null}
+      {locationNote ? <p className="text-[11px] text-muted-foreground">{locationNote}</p> : null}
 
       <div className="space-y-1.5 rounded-md border px-3 py-2 text-xs">
         <Row label="Assignee" value={issue.assignee?.displayName ?? 'Unassigned'} />

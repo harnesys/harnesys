@@ -14,6 +14,7 @@ import type {
   AgentWorkspaceInput,
   CapabilityScope,
   ThreadModeSwitchInput,
+  ThreadWorkspaceSwitchInput,
 } from 'harnesys';
 import { codedRunError } from 'harnesys';
 import { resolveAgentTarget } from '../../../application/agents/agent-change-input.ts';
@@ -122,6 +123,24 @@ export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
   ): Promise<AgentChangeSetCatalogResult> {
     const selfAdmin = this.requireSelfAdmin('modes_switch');
     return await selfAdmin.changes.requestThreadMode(
+      {
+        orgId: scope.orgId,
+        callerAgentId: scope.agentId,
+        runId,
+        threadId: threadId ?? null,
+      },
+      input,
+    );
+  }
+
+  async switchThreadWorkspace(
+    scope: CapabilityScope,
+    input: ThreadWorkspaceSwitchInput,
+    runId: string | null,
+    threadId?: string | null,
+  ): Promise<AgentChangeSetCatalogResult> {
+    const selfAdmin = this.requireSelfAdmin('workspace_switch');
+    return await selfAdmin.changes.requestThreadWorkspace(
       {
         orgId: scope.orgId,
         callerAgentId: scope.agentId,

@@ -4,24 +4,22 @@ import { Injectable } from '@harnesys/brix';
 import type { ThreadSummary, UpdateThreadBindingBody, WorkspaceRef } from '@harnesys/contracts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
-import { WorktreeNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourcePathUnavailableException } from '../../domain/source/source-path.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { assertFolderAllowed } from '../../domain/thread/run-environment.ts';
 import {
   ThreadNotFoundException,
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
+import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { workspaceProtectedRoots } from './resolve-run-environment.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { ThreadBroadcastNotifier } from './thread-broadcast.notifier.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
+import { ThreadWorkspaceService } from './thread-workspace.service.ts';
 
 export interface UpdateThreadBindingRequest {
   orgId: string;
@@ -45,11 +43,11 @@ export class UpdateThreadBindingUseCase {
     private readonly worktrees: RepositoryWorktreePort,
     private readonly materializations: SourceMaterializationPort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
     private readonly transactions: OrgTransactionPort,
     private readonly assembler: ThreadSummaryAssembler,
     private readonly access: ThreadAccessService,
     private readonly notifier: ThreadBroadcastNotifier,
+    private readonly workspace: ThreadWorkspaceService,
   ) {}
 
   async execute(request: UpdateThreadBindingRequest): Promise<ThreadSummary> {
@@ -63,27 +61,18 @@ export class UpdateThreadBindingUseCase {
     if (request.body.runProfileId) {
       await this.assertProfile(request.orgId, request.body.runProfileId);
     }
+    if (thread.kind === 'issue' && request.body.workspaceRef !== undefined) {
+      throw new ThreadValidationException(
+        'issue location is managed by the issue; update the issue source, subpath and branch',
+      );
+    }
     const workspaceRef =
       request.body.workspaceRef !== undefined
-        ? await this.resolveWorkspaceRef(request.orgId, request.body.workspaceRef)
+        ? await this.workspace.resolveRef(request.orgId, request.body.workspaceRef)
         : undefined;
-    const updated = await this.transactions.runInTransaction(request.orgId, async () => {
-      const current = await this.threads.findById(request.orgId, thread.id);
-      if (!current) {
-        throw new ThreadNotFoundException(request.threadId);
-      }
-      const bindingLocked = await this.threads.threadHasRuns(request.orgId, thread.id);
-      if (bindingLocked && bindingChanged(request, current, workspaceRef)) {
-        throw new ThreadValidationException('thread binding is locked after the first run');
-      }
-      const patched = await this.threads.patch(request.orgId, thread.id, {
-        ...(request.body.runProfileId !== undefined
-          ? { runProfileId: request.body.runProfileId }
-          : {}),
-        ...(workspaceRef !== undefined ? { workspaceRef } : {}),
-      });
-      return patched;
-    });
+    const updated = await this.transactions.runInTransaction(request.orgId, () =>
+      this.applyBinding(request, workspaceRef),
+    );
     const summary = await this.assembler.execute({
       orgId: request.orgId,
       thread: updated,
@@ -165,16 +154,52 @@ export class UpdateThreadBindingUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    const workspaceRef = await this.resolveWorkspaceRef(request.orgId, request.workspace);
+    const workspaceRef = await this.workspace.resolveRef(request.orgId, request.workspace);
     if (workspaceRef === null || workspaceRefEquals(workspaceRef, thread.workspaceRef)) {
       return false;
     }
-    const updated = await this.threads.setWorkspaceRef(request.orgId, thread.id, workspaceRef);
+    const result = await this.workspace.writeThread(request.orgId, thread.id, workspaceRef, {
+      allowActiveRun: true,
+    });
+    if (result.thread === null) {
+      return false;
+    }
     await this.notifier.publishSummary(
       request.orgId,
-      await this.assembler.execute({ orgId: request.orgId, thread: updated }),
+      await this.assembler.execute({ orgId: request.orgId, thread: result.thread }),
     );
     return true;
+  }
+
+  private async applyBinding(
+    request: UpdateThreadBindingRequest,
+    workspaceRef: WorkspaceRef | null | undefined,
+  ): Promise<ThreadRecord> {
+    const current = await this.threads.findById(request.orgId, request.threadId);
+    if (!current) {
+      throw new ThreadNotFoundException(request.threadId);
+    }
+    const workspaceChanged =
+      workspaceRef !== undefined && !workspaceRefEquals(workspaceRef, current.workspaceRef);
+    if (workspaceChanged) {
+      const snapshot = await this.workspace.read(request.orgId, current.id);
+      if (snapshot.lockedReason === 'active_run') {
+        throw new ThreadValidationException(
+          'thread workspace is locked while a run is active; wait for the run to finish',
+        );
+      }
+    }
+    const profileChanged =
+      request.body.runProfileId !== undefined && request.body.runProfileId !== current.runProfileId;
+    if (profileChanged && (await this.threads.threadHasRuns(request.orgId, current.id))) {
+      throw new ThreadValidationException('thread profile is locked after the first run');
+    }
+    return await this.threads.patch(request.orgId, current.id, {
+      ...(request.body.runProfileId !== undefined
+        ? { runProfileId: request.body.runProfileId }
+        : {}),
+      ...(workspaceChanged ? { workspaceRef } : {}),
+    });
   }
 
   private async assertProfile(orgId: string, profileId: string): Promise<void> {
@@ -182,70 +207,6 @@ export class UpdateThreadBindingUseCase {
       throw new ThreadValidationException(`execution profile not found: ${profileId}`);
     }
   }
-
-  private async resolveWorkspaceRef(
-    orgId: string,
-    ref: WorkspaceRef | null,
-  ): Promise<WorkspaceRef | null> {
-    if (ref === null || ref.kind === 'inherit' || ref.kind === 'thread') {
-      return ref;
-    }
-    if (ref.kind === 'folder') {
-      return this.folderRef(orgId, ref);
-    }
-    await this.assertSource(orgId, ref.sourceId);
-    if (ref.kind === 'source') {
-      return ref;
-    }
-    const row = await this.worktrees.findById(orgId, ref.worktreeId);
-    if (!row || row.sourceId !== ref.sourceId) {
-      throw new WorktreeNotFoundException(ref.worktreeId);
-    }
-    if (row.state !== 'ready') {
-      throw new ThreadValidationException(`worktree ${ref.worktreeId} is not ready`);
-    }
-    return ref;
-  }
-
-  private folderRef(orgId: string, ref: Extract<WorkspaceRef, { kind: 'folder' }>): WorkspaceRef {
-    if (!isAbsolute(ref.path)) {
-      throw new ThreadValidationException(`workspace folder must be absolute: ${ref.path}`);
-    }
-    assertFolderAllowed(workspaceProtectedRoots(this.layout, orgId), ref.path);
-    const localHostId = this.machineConfig.get().id;
-    if (ref.hostId !== undefined && ref.hostId !== localHostId) {
-      return ref;
-    }
-    if (!isDirectory(ref.path)) {
-      throw new ThreadValidationException(
-        `workspace folder not found on host ${localHostId}: ${ref.path}`,
-      );
-    }
-    return { ...ref, hostId: ref.hostId ?? localHostId };
-  }
-
-  private async assertSource(orgId: string, sourceId: string): Promise<void> {
-    if (!(await this.sources.findById(orgId, sourceId))) {
-      throw new ThreadValidationException(`workspace source not found: ${sourceId}`);
-    }
-  }
-}
-
-function bindingChanged(
-  request: UpdateThreadBindingRequest,
-  thread: {
-    runProfileId: string | null;
-    workspaceRef: WorkspaceRef | null;
-  },
-  workspaceRef: WorkspaceRef | null | undefined,
-): boolean {
-  if (
-    request.body.runProfileId !== undefined &&
-    request.body.runProfileId !== thread.runProfileId
-  ) {
-    return true;
-  }
-  return workspaceRef !== undefined && !workspaceRefEquals(workspaceRef, thread.workspaceRef);
 }
 
 function workspaceRefEquals(left: WorkspaceRef | null, right: WorkspaceRef | null): boolean {

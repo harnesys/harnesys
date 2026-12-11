@@ -20,6 +20,7 @@ const FIELD_LABELS: Record<string, string> = {
   modeId: 'Mode',
   modes: 'Modes',
   runMode: 'Thread mode',
+  workspace: 'Thread workspace',
   mcpServers: 'MCP servers',
   enabledPlugins: 'Plugins',
   sharedSourceIds: 'Shared sources',
@@ -62,7 +63,53 @@ function changeValueOf(key: string, entry: AgentChangeDiffEntry): string {
   if (key === 'exposure') {
     return exposureChangeOf(entry.before, entry.after);
   }
+  if (key === 'workspace') {
+    return workspaceChangeOf(entry.before, entry.after);
+  }
   return truncate(`${compact(entry.before)} → ${compact(entry.after)}`);
+}
+
+function workspaceChangeOf(before: unknown, after: unknown): string {
+  return truncate(`${workspaceValueOf(before)} → ${workspaceValueOf(after)}`);
+}
+
+function workspaceValueOf(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return 'unset';
+  }
+  const record = value as { ref?: unknown; branch?: unknown };
+  const label = workspaceRefLabel(record.ref);
+  return typeof record.branch === 'string' ? `${label} @ ${record.branch}` : label;
+}
+
+function workspaceRefLabel(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return 'thread directory';
+  }
+  const ref = value as {
+    kind?: unknown;
+    sourceId?: unknown;
+    worktreeId?: unknown;
+    path?: unknown;
+    subpath?: unknown;
+  };
+  const subpath = typeof ref.subpath === 'string' ? `/${ref.subpath}` : '';
+  if (ref.kind === 'folder' && typeof ref.path === 'string') {
+    return `${ref.path}${subpath}`;
+  }
+  if (ref.kind === 'source' && typeof ref.sourceId === 'string') {
+    return `source ${ref.sourceId}${subpath}`;
+  }
+  if (ref.kind === 'worktree' && typeof ref.worktreeId === 'string') {
+    return `worktree ${ref.worktreeId}${subpath}`;
+  }
+  if (ref.kind === 'thread') {
+    return 'thread directory';
+  }
+  if (ref.kind === 'inherit') {
+    return 'agent default';
+  }
+  return 'thread directory';
 }
 
 function listChangeOf(before: unknown, after: unknown): string {

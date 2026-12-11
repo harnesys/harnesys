@@ -1,4 +1,4 @@
-import type { AgentLevel, AgentStatus } from '@harnesys/contracts';
+import type { AgentLevel, AgentStatus, WorkspaceRef } from '@harnesys/contracts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { ToolExposure, ToolState } from '../ports/tools.ts';
 import type { AgentBudget, AgentModeDefinition } from './agent-definition.ts';
@@ -40,11 +40,22 @@ export const AGENT_CHANGE_STATUSES = [
 ] as const;
 export type AgentChangeStatus = (typeof AGENT_CHANGE_STATUSES)[number];
 
-export const AGENT_CHANGE_OPERATIONS = ['update', 'thread_mode', 'delete'] as const;
+export const AGENT_CHANGE_OPERATIONS = [
+  'update',
+  'thread_mode',
+  'thread_workspace',
+  'delete',
+] as const;
 export type AgentChangeOperation = (typeof AGENT_CHANGE_OPERATIONS)[number];
 
 export interface ThreadModeSwitchInput {
   modeId: string;
+  reason: string;
+}
+
+export interface ThreadWorkspaceSwitchInput {
+  workspace: WorkspaceRef;
+  branch?: string | null;
   reason: string;
 }
 

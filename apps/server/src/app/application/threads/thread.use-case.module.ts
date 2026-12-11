@@ -26,6 +26,7 @@ import { GetThreadRawModelRequestUseCase } from './get-thread-raw-model-request.
 import { GetThreadSummaryUseCase } from './get-thread-summary.use-case.ts';
 import { GetThreadWorkspacePathUseCase } from './get-thread-workspace-path.use-case.ts';
 import { IssueThreadRunGateService } from './issue-thread-run-gate.service.ts';
+import { IssueWorkspaceService } from './issue-workspace.service.ts';
 import { LeaveThreadUseCase } from './leave-thread.use-case.ts';
 import { ListRunArtifactsUseCase } from './list-run-artifacts.use-case.ts';
 import { ListThreadAttachmentsUseCase } from './list-thread-attachments.use-case.ts';
@@ -55,6 +56,7 @@ import { ThreadDepartureService } from './thread-departure.service.ts';
 import { ThreadMentionNotifier } from './thread-mention.notifier.ts';
 import { ThreadMessageQueueUseCase } from './thread-message-queue.use-case.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
+import { ThreadWorkspaceService } from './thread-workspace.service.ts';
 import { TickWaitTimersUseCase } from './tick-wait-timers.use-case.ts';
 import { UndoThreadCompactUseCase } from './undo-thread-compact.use-case.ts';
 import { UpdateThreadBindingUseCase } from './update-thread-binding.use-case.ts';
@@ -133,6 +135,8 @@ const useCases = [
     ...useCases,
     ThreadCreationService,
     ThreadSummaryAssembler,
+    IssueWorkspaceService,
+    ThreadWorkspaceService,
     ThreadAccessService,
     ThreadBroadcastNotifier,
     ThreadMentionNotifier,
@@ -145,6 +149,7 @@ const useCases = [
   exports: [
     ...useCases,
     ThreadCreationService,
+    ThreadWorkspaceService,
     ThreadBroadcastNotifier,
     ThreadMentionNotifier,
     ThreadDepartureService,

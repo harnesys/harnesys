@@ -1,10 +1,9 @@
-import type { WorkspaceRef } from '@harnesys/contracts';
+import type { RepositoryWorktree, WorkspaceRef } from '@harnesys/contracts';
 import {
   type RunEnvironment,
   WORKSPACE_PROVENANCE_LABEL,
   type WorkspaceLayer,
 } from '@harnesys/studio-shared';
-import { useQuery } from '@tanstack/react-query';
 import {
   CheckIcon,
   FolderGit2Icon,
@@ -15,7 +14,7 @@ import {
 } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
-import { getIssueDetail } from '@/shared/api';
+import { useIssueDetail } from '@/features/manage-issues/model/use-issue-detail';
 import type { Source } from '@/shared/api/sources';
 import { sourceHasGitVcs } from '@/shared/api/sources';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
@@ -192,7 +191,7 @@ function OptionRow({
   );
 }
 
-export function LockedBadge() {
+export function LockedBadge({ text = 'Binding is locked after the first run' }: { text?: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -205,7 +204,7 @@ export function LockedBadge() {
       >
         <LockIcon className="size-3.5 opacity-50" />
       </TooltipTrigger>
-      <TooltipContent>Binding is locked after the first run</TooltipContent>
+      <TooltipContent>{text}</TooltipContent>
     </Tooltip>
   );
 }
@@ -247,22 +246,36 @@ export function useIssueWorkspaceRef(
   orgId: string | null,
   thread: Thread | null,
   sources: Source[],
-): { issueWorkspace: boolean; issueRef: WorkspaceRef | null } {
+): { issueWorkspace: boolean; issueRef: WorkspaceRef | null; worktree: RepositoryWorktree | null } {
   const issueWorkspace = thread?.kind === 'issue';
   const issueId = thread?.issueId ?? null;
-  const issueQuery = useQuery({
-    queryKey: ['issue-workspace', orgId, issueId] as const,
-    queryFn: () => getIssueDetail(orgId ?? '', issueId ?? ''),
-    enabled: Boolean(orgId) && issueId !== null,
-    staleTime: 60000,
-  });
-  const sourceId = issueQuery.data?.issue.sourceId ?? sources.find((s) => s.managed)?.id ?? null;
-  const subpath = issueQuery.data?.issue.workspaceSubpath ?? null;
+  const { detail } = useIssueDetail(orgId ?? '', issueId);
+  const sourceId = detail?.issue.sourceId ?? sources.find((s) => s.managed)?.id ?? null;
+  const subpath = detail?.issue.workspaceSubpath ?? null;
+  const worktree = detail?.worktree ?? null;
   return {
     issueWorkspace,
-    issueRef:
-      issueWorkspace && sourceId !== null
-        ? { kind: 'source', sourceId, ...(subpath === null ? {} : { subpath }) }
-        : null,
+    issueRef: issueWorkspaceRefOf(issueWorkspace, sourceId, worktree, subpath),
+    worktree,
   };
+}
+
+function issueWorkspaceRefOf(
+  issueWorkspace: boolean,
+  sourceId: string | null,
+  worktree: RepositoryWorktree | null,
+  subpath: string | null,
+): WorkspaceRef | null {
+  if (!issueWorkspace || sourceId === null) {
+    return null;
+  }
+  if (worktree !== null) {
+    return {
+      kind: 'worktree',
+      sourceId: worktree.sourceId,
+      worktreeId: worktree.id,
+      ...(subpath === null ? {} : { subpath }),
+    };
+  }
+  return { kind: 'source', sourceId, ...(subpath === null ? {} : { subpath }) };
 }

@@ -6,6 +6,7 @@ import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
+import { ThreadWorkspaceService } from '../threads/thread-workspace.service.ts';
 import {
   stubActingActors,
   stubActorDirectory,
@@ -202,9 +203,16 @@ async function buildHarness(
     new StubRunControl(),
     journal,
     new StubCreateIssueWorktree(),
+    stubWorkspaceService(),
     new SilentLogger(),
   );
   return { useCase, issues, fire };
+}
+
+function stubWorkspaceService(): ThreadWorkspaceService {
+  return Object.assign(Object.create(ThreadWorkspaceService.prototype), {
+    issueLocationPatch: async () => ({}),
+  }) as ThreadWorkspaceService;
 }
 
 class StubRunControl extends IssueRunControlPort {
@@ -284,6 +292,7 @@ describe('UpdateIssueUseCase manual reassign dispatch', () => {
       new StubRunControl(),
       journal,
       new StubCreateIssueWorktree(),
+      stubWorkspaceService(),
       new SilentLogger(),
     );
 

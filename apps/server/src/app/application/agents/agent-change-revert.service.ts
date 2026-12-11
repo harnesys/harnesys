@@ -92,6 +92,12 @@ export class AgentChangeRevertService {
         { changeId },
       );
     }
+    if (change.operation === 'thread_workspace') {
+      throw new AgentChangeConflictException(
+        'thread workspace changes are not reverted here; request the previous location with workspace_switch',
+        { changeId },
+      );
+    }
     return change;
   }
 }

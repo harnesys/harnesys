@@ -9,6 +9,7 @@ import { ApprovalRequestService } from '../../application/approvals/approval-req
 import { RecordBrowserLoginResultUseCase } from '../../application/browser-login/record-browser-login-result.use-case.ts';
 import { AddThreadAgentUseCase } from '../../application/threads/add-thread-agent.use-case.ts';
 import { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
+import { ThreadWorkspaceService } from '../../application/threads/thread-workspace.service.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { AgentChangeStorePort } from '../../domain/agent/agent-change-store.port.ts';
@@ -107,6 +108,7 @@ export class LocalExecutorAdapter
     private readonly transactions: OrgTransactionPort,
     protected readonly persistence: PersistenceProvider,
     private readonly threads: ThreadRepositoryPort,
+    private readonly threadWorkspace: ThreadWorkspaceService,
     private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
     private readonly actors: ActorDirectoryPort,
@@ -223,6 +225,7 @@ export class LocalExecutorAdapter
       containers: this.containers,
       nodes: this.nodes,
       threads: this.threads,
+      threadWorkspace: this.threadWorkspace,
       threadMembers: this.threadMembers,
       participants: this.participants,
       actors: this.actors,

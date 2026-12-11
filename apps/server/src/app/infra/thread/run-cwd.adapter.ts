@@ -1,7 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type { RunEnvironment } from '@harnesys/contracts';
 import { resolveRunEnvironment } from '../../application/threads/resolve-run-environment.ts';
 import { loadThreadRoster } from '../../application/threads/thread-roster.helpers.ts';
+import { ThreadWorkspaceService } from '../../application/threads/thread-workspace.service.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -30,6 +32,7 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly sourceLocation: SourceLocationPort,
+    private readonly workspace: ThreadWorkspaceService,
     @Inject(Logger) logger: Logger,
   ) {
     super();
@@ -52,40 +55,14 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
     }
     const hostId = this.machineConfig.get().id;
     try {
-      const environment = await resolveRunEnvironment(
-        {
-          orgId: input.orgId,
-          threads: this.threads,
-          agents: this.agents,
-          sources: this.sources,
-          worktrees: this.worktrees,
-          layout: this.layout,
-          localHostId: hostId,
-        },
-        { threadId: input.threadId, agentId, issue: thread.kind === 'issue' },
+      const environment = await this.environmentFor(
+        input.orgId,
+        input.threadId,
+        agentId,
+        thread.kind === 'issue',
+        hostId,
       );
-      const primary = await resolveRuntimePrimary(
-        {
-          orgId: input.orgId,
-          threadId: input.threadId,
-          layout: this.layout,
-          localHostId: hostId,
-          sourceLocation: this.sourceLocation,
-        },
-        { environment },
-      );
-      if (primary.primaryKind === 'thread') {
-        mkdirSync(primary.primaryDirectory, { recursive: true, mode: 0o700 });
-        return primary.primaryDirectory;
-      }
-      if (
-        environment.subpath !== undefined &&
-        (primary.primaryKind === 'source' || primary.primaryKind === 'worktree') &&
-        !isDirectory(primary.primaryDirectory)
-      ) {
-        mkdirSync(primary.primaryDirectory, { recursive: true });
-      }
-      return isDirectory(primary.primaryDirectory) ? primary.primaryDirectory : null;
+      return this.primaryDirectoryOf(input.orgId, input.threadId, environment, hostId);
     } catch (error) {
       this.logger.warn(
         {
@@ -97,5 +74,65 @@ export class RunCwdResolverAdapter extends RunCwdResolverPort {
       );
       return null;
     }
+  }
+
+  private async environmentFor(
+    orgId: string,
+    threadId: string,
+    agentId: string,
+    issue: boolean,
+    hostId: string,
+  ): Promise<RunEnvironment> {
+    const workspace = await this.workspace.read(orgId, threadId, hostId);
+    const explicit = workspace.owner === 'issue' ? (workspace.ref ?? undefined) : undefined;
+    const branch = workspace.owner === 'issue' ? (workspace.branch ?? undefined) : undefined;
+    return await resolveRunEnvironment(
+      {
+        orgId,
+        threads: this.threads,
+        agents: this.agents,
+        sources: this.sources,
+        worktrees: this.worktrees,
+        layout: this.layout,
+        localHostId: hostId,
+      },
+      {
+        threadId,
+        agentId,
+        issue,
+        ...(explicit === undefined ? {} : { explicit }),
+        ...(branch === undefined ? {} : { branch }),
+      },
+    );
+  }
+
+  private async primaryDirectoryOf(
+    orgId: string,
+    threadId: string,
+    environment: RunEnvironment,
+    hostId: string,
+  ): Promise<string | null> {
+    const primary = await resolveRuntimePrimary(
+      {
+        orgId,
+        threadId,
+        layout: this.layout,
+        localHostId: hostId,
+        sourceLocation: this.sourceLocation,
+      },
+      { environment },
+    );
+    if (primary.primaryKind === 'thread') {
+      mkdirSync(primary.primaryDirectory, { recursive: true, mode: 0o700 });
+      return primary.primaryDirectory;
+    }
+    if (
+      environment.subpath !== undefined &&
+      (primary.primaryKind === 'source' || primary.primaryKind === 'worktree') &&
+      !isDirectory(primary.primaryDirectory)
+    ) {
+      mkdirSync(primary.primaryDirectory, { recursive: true });
+    }
+    return isDirectory(primary.primaryDirectory) ? primary.primaryDirectory : null;
   }
 }

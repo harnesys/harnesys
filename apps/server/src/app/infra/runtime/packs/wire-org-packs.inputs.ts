@@ -9,6 +9,10 @@ import type { OrgSourcesDeps, SourceHostNames } from './org-sources.pack.port.ts
 import { terminalExitReportOf } from './terminal-exit-report.ts';
 import type { WireOrgPacksDeps } from './wire-org-packs.ts';
 
+function threadWorkspaceInput(deps: OrgRuntimeDeps): Pick<WireOrgPacksDeps, 'threadWorkspace'> {
+  return deps.threadWorkspace === undefined ? {} : { threadWorkspace: deps.threadWorkspace };
+}
+
 export function orgPackInputs(
   deps: OrgRuntimeDeps,
   engineSnapshot?: HostEngineEntry[],
@@ -30,6 +34,7 @@ export function orgPackInputs(
     persistence: deps.persistence,
     agents: deps.agents,
     threads: deps.threads,
+    ...threadWorkspaceInput(deps),
     threadMembers: deps.threadMembers,
     actors: deps.actors,
     transactions: deps.transactions,

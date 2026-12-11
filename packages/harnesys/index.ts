@@ -292,6 +292,7 @@ export type {
   CapabilityDelta,
   ExposurePolicy,
   ThreadModeSwitchInput,
+  ThreadWorkspaceSwitchInput,
 } from './src/domain/agent-administration.ts';
 export {
   AGENT_CHANGE_OPERATIONS,
