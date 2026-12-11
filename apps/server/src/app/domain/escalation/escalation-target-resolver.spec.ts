@@ -72,7 +72,6 @@ function agent(id: string, ownerActorId: string | null): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     defaultWorkspaceRef: null,
     config: {},
     hooks: [],

@@ -10,7 +10,6 @@ import {
   type IssueFireResult,
 } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { type HostConfig, MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
@@ -196,14 +195,6 @@ export class StubMachineConfig extends MachineConfigPort {
   set(): void {}
 }
 
-export function createLayout(): HostFsLayoutPort {
-  const layout: Pick<HostFsLayoutPort, 'orgSourceDir' | 'sourceWorktreesDir'> = {
-    orgSourceDir: () => '/org/src',
-    sourceWorktreesDir: () => '/org/wt',
-  };
-  return layout as HostFsLayoutPort;
-}
-
 export function createDriver(checkoutBranch: string | null): SourceDriverPort {
   const driver: Pick<SourceDriverPort, 'kind' | 'observeWorktree'> = {
     kind: 'git',
@@ -239,26 +230,48 @@ export function createSources(byId: SourceRecord | null): SourceRegistryPort {
 }
 
 export function createMaterializations(): SourceMaterializationPort {
-  const port: Pick<SourceMaterializationPort, 'find'> = {
-    find: async () => ({
-      orgId: 'org-1',
-      sourceId: 'src-1',
-      hostId: 'host-1',
-      origin: 'managed',
-      localPath: '/org/wt/checkout',
-      state: 'ready',
-      revision: 1,
-      updatedAt: NOW,
-      lastError: null,
-      lastConflictPaths: [],
-      refreshRequired: false,
-    }),
+  const ready = {
+    orgId: 'org-1',
+    sourceId: 'src-1',
+    hostId: 'host-1',
+    origin: 'managed' as const,
+    localPath: '/org/wt/checkout',
+    pathKey: '/org/wt/checkout',
+    layoutVersion: 2 as const,
+    operationId: 'op-1',
+    state: 'ready' as const,
+    revision: 1,
+    updatedAt: NOW,
+    lastError: null,
+    lastConflictPaths: [],
+    refreshRequired: false,
+  };
+  const port: Pick<
+    SourceMaterializationPort,
+    'find' | 'findProjection' | 'listForSource' | 'listProjectionsForSource'
+  > = {
+    find: async () => ready,
+    findProjection: async () => null,
+    listForSource: async () => [ready],
+    listProjectionsForSource: async () => [],
   };
   return port as SourceMaterializationPort;
 }
 
+export function primaryWorktreeRecord(): RepositoryWorktree {
+  return {
+    ...worktreeRecord(),
+    id: 'wt-primary',
+    path: '/org/src',
+    pathKey: '/org/src',
+    isPrimary: true,
+    issueId: null,
+  };
+}
+
 export function createWorktrees(active: RepositoryWorktree | null): RepositoryWorktreePort {
-  const port: Pick<RepositoryWorktreePort, 'findActiveByBranch' | 'listForHost'> = {
+  const port: Pick<RepositoryWorktreePort, 'findPrimary' | 'findActiveByBranch' | 'listForHost'> = {
+    findPrimary: async () => primaryWorktreeRecord(),
     findActiveByBranch: async () => active,
     listForHost: async () => [],
   };
@@ -315,6 +328,10 @@ export function worktreeRecord(): RepositoryWorktree {
     sourceId: 'src-1',
     hostId: 'host-1',
     branch: 'main',
+    path: '/org/wt/checkout',
+    pathKey: '/org/wt/checkout',
+    isPrimary: false,
+    layoutVersion: 2,
     baseCommit: null,
     state: 'ready',
     activeRunId: null,

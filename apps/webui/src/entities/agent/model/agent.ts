@@ -49,7 +49,6 @@ export interface Agent {
   hooks: AgentHook[];
   enabledPlugins: Record<string, boolean>;
   defaultModeId: string | null;
-  defaultRunDirectory: string | null;
   defaultWorkspaceRef: WorkspaceRef | null;
   executionProfileId: string | null;
   modes: AgentMode[];
@@ -85,7 +84,6 @@ export interface AgentDraft {
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   defaultModeId?: string | null;
-  defaultRunDirectory?: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
   executionProfileId?: string | null;
   modes?: AgentMode[];
@@ -109,7 +107,6 @@ export type AgentPatch = Partial<
     | 'hooks'
     | 'enabledPlugins'
     | 'defaultModeId'
-    | 'defaultRunDirectory'
     | 'defaultWorkspaceRef'
     | 'executionProfileId'
     | 'modes'

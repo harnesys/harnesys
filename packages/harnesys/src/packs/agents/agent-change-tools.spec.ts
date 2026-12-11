@@ -38,6 +38,7 @@ function depsWith(result: AgentChangeSetCatalogResult) {
     resolveScope: (): CapabilityScope => ({
       orgId: 'org-1',
       agentId: 'self',
+      hostId: 'host-1',
       sourceIds: [],
       threadId: 'thread-1',
     }),

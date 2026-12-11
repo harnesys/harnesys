@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { gitWorktreePath } from './git-repository-layout.ts';
 import {
   canDeleteWorktree,
   explainWorktreeDeleteBlock,
@@ -8,21 +7,6 @@ import {
 } from './repository-worktree.ts';
 
 describe('repository-worktree helpers', () => {
-  test('worktree path is single safe id under sibling root', () => {
-    expect(
-      gitWorktreePath(
-        { bareRepoPath: '/data/sources/s1', worktreesRoot: '/data/sources/s1.worktrees' },
-        'wt-1',
-      ),
-    ).toBe('/data/sources/s1.worktrees/wt-1');
-    expect(() =>
-      gitWorktreePath(
-        { bareRepoPath: '/data/sources/s1', worktreesRoot: '/data/sources/s1.worktrees' },
-        '../x',
-      ),
-    ).toThrow(/invalid worktree id/);
-  });
-
   test('allows delete when clean and idle', () => {
     const blockers = worktreeDeleteBlockers({
       activeRunId: null,

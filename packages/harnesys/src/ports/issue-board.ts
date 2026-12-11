@@ -34,7 +34,7 @@ export interface IssueAttachmentRecord {
   mediaType: string;
   kindMedia: 'image' | 'audio' | 'video' | 'file';
   sizeBytes: number;
-  sourceId: string | null;
+  sourceRoot: string | null;
   sourcePath: string | null;
   createdAt: string;
 }

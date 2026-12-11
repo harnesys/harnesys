@@ -1,29 +1,41 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { useActiveOrgStore } from '@/entities/org-machine';
-import { type Project, useDeleteProject, useProjects, useUpdateProject } from '@/entities/project';
-import { afterProjectRemoved } from '@/features/ide';
+import { useState } from 'react';
+import { type Project, useProjects, useUpdateProject } from '@/entities/project';
+import { openDetachSourceDialog } from '@/features/detach-source';
+import { openRelocateSourceDialog } from '@/features/relocate-source';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { refreshOrgAddonSource } from '@/shared/api/addon-sources';
+import { revealProjectEntry } from '@/shared/api/files';
+import { selfNodeCached } from '@/shared/api/fleet';
 import { hostsQuery } from '@/shared/api/hosts';
-import { putSourceLsp, sourceLspQuery, sourceLspQueryKey } from '@/shared/api/org-lsp';
 import { projectQueryKey } from '@/shared/api/projects';
-import { type SourceCapabilities, setSourceVisibility } from '@/shared/api/sources';
+import {
+  prepareGitSource,
+  setSourceVisibility,
+  sourceHostStatusQuery,
+  sourceHostStatusQueryKey,
+} from '@/shared/api/sources';
 import { useOrgId } from '@/shared/config/location';
-import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import {
-  DangerZone,
   SettingsEmpty,
   SettingsField,
   SettingsSave,
   SettingsSection,
 } from '@/shared/ui/settings-kit';
-import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
+import {
+  detachTargetFor,
+  distributionLabelFor,
+  projectHostName,
+  relocateTargetFor,
+} from '../model/project-targets';
+import { SourceHostCapabilityNotice } from './source-capability-notice';
 import { SourceHostStatusMatrix } from './source-host-status-matrix';
+import { LifecycleSection } from './source-lifecycle-section';
+import { SourceLspSection } from './source-lsp-section';
 import { SourceWorktreesPanel } from './source-worktrees-panel';
 
 export function GeneralPane({ projectId, onClose }: { projectId: string; onClose: () => void }) {
@@ -44,6 +56,8 @@ export function GeneralPane({ projectId, onClose }: { projectId: string; onClose
       <GeneralSection
         key={`${project.id}:${project.name}:${project.uiVisibility ?? 'org'}`}
         project={project}
+        orgId={orgId}
+        onClose={onClose}
       />
       <SourceHostCapabilityNotice
         connectionId={project.connectionId}
@@ -61,124 +75,38 @@ export function GeneralPane({ projectId, onClose }: { projectId: string; onClose
         <SourceWorktreesPanel orgId={orgId} sourceId={project.id} />
       ) : null}
       {project.capabilities.lsp ? <SourceLspSection projectId={project.id} /> : null}
-      <LifecycleSection project={project} onClose={onClose} />
+      <LifecycleSection project={project} orgId={orgId} onClose={onClose} />
     </div>
   );
 }
 
-function distributionLabelFor(project: Project): string {
-  if (project.connectionId) {
-    return 'Over SSH';
-  }
-  if (project.driver === 'host-bound') {
-    return 'On this computer';
-  }
-  return 'Cloud mirror';
-}
-
-function SourceHostCapabilityNotice({
-  connectionId,
-  capabilities,
+function GeneralSection({
+  project,
+  orgId,
+  onClose,
 }: {
-  connectionId?: string;
-  capabilities: SourceCapabilities;
+  project: Project;
+  orgId: string;
+  onClose: () => void;
 }) {
-  const orgId = useOrgId() ?? getActiveOrgId() ?? '';
-  const { data: hosts = [] } = useQuery({
-    ...hostsQuery(orgId),
-    enabled: Boolean(orgId && connectionId),
-  });
-  if (!connectionId) {
-    return null;
-  }
-  const host = hosts.find((item) => item.connection?.id === connectionId);
-  const hostName = host?.name ?? 'the host';
-  const missing = [
-    capabilities.git ? null : 'Git',
-    capabilities.lsp ? null : 'LSP',
-    capabilities.knowledge ? null : 'knowledge indexing',
-    capabilities.agentRuns ? null : 'agent runs',
-  ].filter((item): item is string => item !== null);
-  if (missing.length === 0) {
-    return null;
-  }
-  return (
-    <p className="text-muted-foreground text-sm" data-testid="source-ssh-capability-notice">
-      {missing.join(', ')} unavailable for this source. Make {hostName} a fleet node to enable.
-    </p>
-  );
-}
-
-function SourceLspSection({ projectId }: { projectId: string }) {
-  const orgId = useOrgId() ?? getActiveOrgId() ?? '';
-  const queryClient = useQueryClient();
-  const lspQuery = useQuery(sourceLspQuery(orgId, projectId));
-  const [raw, setRaw] = useState('{}');
-
-  useEffect(() => {
-    if (lspQuery.data) {
-      setRaw(JSON.stringify(lspQuery.data.raw ?? {}, null, 2));
-    }
-  }, [lspQuery.data]);
-
-  const savedRaw = lspQuery.data ? JSON.stringify(lspQuery.data.raw ?? {}, null, 2) : '';
-
-  const save = useMutation({
-    mutationFn: () => {
-      const parsed: unknown = JSON.parse(raw);
-      return putSourceLsp(orgId, projectId, parsed);
-    },
-    onSuccess: (result) => {
-      queryClient.setQueryData(sourceLspQueryKey(orgId, projectId), result);
-      setRaw(JSON.stringify(result.raw ?? {}, null, 2));
-      toast.add({ title: 'Source LSP override saved' });
-    },
-    onError: (error) => {
-      toast.add({
-        title: 'LSP save failed',
-        description: error instanceof Error ? error.message : 'Unknown error',
-      });
-    },
-  });
-
-  if (!orgId) {
-    return null;
-  }
-
-  return (
-    <SettingsSection
-      label="LSP override"
-      description="Optional per-source lsp_json override stored in org.db (not a sidecar file)."
-      actions={
-        <SettingsSave
-          dirty={raw !== savedRaw}
-          pending={save.isPending}
-          onSave={() => save.mutate()}
-          onDiscard={() => setRaw(savedRaw)}
-          testId="source-lsp-save"
-        />
-      }
-      testId="source-lsp-section"
-    >
-      <Textarea
-        aria-label="Source LSP override JSON"
-        className="min-h-28 font-mono text-xs"
-        value={raw}
-        onChange={(event) => setRaw(event.target.value)}
-        disabled={lspQuery.isPending}
-      />
-    </SettingsSection>
-  );
-}
-
-function GeneralSection({ project }: { project: Project }) {
+  const selfNodeId = selfNodeCached();
   const [name, setName] = useState(project.name);
   const [visibility, setVisibility] = useState<'org' | 'host'>(project.uiVisibility ?? 'org');
   const update = useUpdateProject();
   const queryClient = useQueryClient();
+  const { data: hosts = [] } = useQuery({ ...hostsQuery(orgId), enabled: Boolean(orgId) });
+  const statusQuery = useQuery({
+    ...sourceHostStatusQuery(orgId, project.id),
+    enabled: Boolean(orgId),
+  });
+  const surfaceHostId = selfNodeId ?? project.hostId ?? '';
+  const surfaceStatus =
+    statusQuery.data?.statuses.find((row) => row.hostId === surfaceHostId) ??
+    statusQuery.data?.statuses.find((row) => row.materialization === 'ready') ??
+    statusQuery.data?.statuses[0];
+  const folderMissing = project.path === null || surfaceStatus?.errorCode === 'SOURCE_PATH_MISSING';
   const visibilityMutation = useMutation({
     mutationFn: (next: 'org' | 'host') => {
-      const orgId = getActiveOrgId();
       if (!orgId) {
         return Promise.reject(new Error('No active org'));
       }
@@ -191,6 +119,30 @@ function GeneralSection({ project }: { project: Project }) {
     onError: (error: unknown) => {
       toast.add({
         title: error instanceof Error ? error.message : 'Could not update visibility',
+      });
+    },
+  });
+  const retry = useMutation({
+    mutationFn: async (): Promise<void> => {
+      if (!orgId) {
+        throw new Error('No active org');
+      }
+      if (project.driver === 'addon-cloud' && project.addonId) {
+        await refreshOrgAddonSource(orgId, project.addonId, project.id);
+        return;
+      }
+      await prepareGitSource(orgId, project.id, surfaceHostId);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: sourceHostStatusQueryKey(orgId, project.id),
+      });
+      await queryClient.invalidateQueries({ queryKey: projectQueryKey });
+      toast.add({ title: 'Retry started' });
+    },
+    onError: (error: unknown) => {
+      toast.add({
+        title: error instanceof Error ? error.message : 'Could not retry source',
       });
     },
   });
@@ -213,10 +165,13 @@ function GeneralSection({ project }: { project: Project }) {
       });
   };
   const distributionLabel = distributionLabelFor(project);
+  const hostName = projectHostName(project, hosts, selfNodeId);
+  const relocateTarget = relocateTargetFor(project);
+  const detachTarget = detachTargetFor(project);
   return (
     <SettingsSection
       label="Source"
-      description="Identity and visibility for this source on this machine."
+      description="Renaming changes the display label only. The folder path does not move."
       actions={
         <SettingsSave
           dirty={nameDirty}
@@ -238,20 +193,85 @@ function GeneralSection({ project }: { project: Project }) {
         />
       </SettingsField>
       <SettingsField
-        label="Origin"
-        htmlFor="source-settings-path"
-        description="Distribution identity (URL / cloud folder / bound host). Host paths stay local."
+        label="Folder path"
+        description={
+          folderMissing
+            ? undefined
+            : 'Stored on the host. The path is the filesystem identity for agents and files.'
+        }
+        error={folderMissing ? `Folder not found: ${project.path ?? 'Unavailable'}` : null}
+        htmlFor="source-settings-folder"
       >
-        <Input id="source-settings-path" value={project.path} readOnly className="font-mono" />
+        <div className="flex w-full flex-col gap-2">
+          <Input
+            id="source-settings-folder"
+            value={project.path ?? 'Unavailable'}
+            readOnly
+            className="font-mono"
+          />
+          <div className="flex flex-wrap justify-end gap-2">
+            {project.pathKind === 'local' && project.path ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void revealProjectEntry(project.id, '.').catch((error: unknown) => {
+                    toast.add({
+                      title: error instanceof Error ? error.message : 'Could not open folder',
+                    });
+                  });
+                }}
+              >
+                Open folder
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void openRelocateSourceDialog(relocateTarget, orgId);
+              }}
+            >
+              Relocate
+            </Button>
+            {folderMissing && (project.hasGit || project.addonId) ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={retry.isPending || !surfaceHostId}
+                onClick={() => retry.mutate()}
+              >
+                Retry
+              </Button>
+            ) : null}
+            {project.managed === true ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  void openDetachSourceDialog(detachTarget, orgId).then((detached) => {
+                    if (detached) {
+                      onClose();
+                    }
+                  });
+                }}
+              >
+                Detach
+              </Button>
+            )}
+          </div>
+        </div>
       </SettingsField>
       <SettingsField label="Distribution" htmlFor="source-settings-driver">
         <Input id="source-settings-driver" value={distributionLabel} readOnly />
       </SettingsField>
-      {project.hostId ? (
-        <SettingsField label="Host" htmlFor="source-settings-host">
-          <Input id="source-settings-host" value={project.hostId} readOnly className="font-mono" />
-        </SettingsField>
-      ) : null}
+      <SettingsField label="Host" htmlFor="source-settings-host">
+        <Input id="source-settings-host" value={hostName} readOnly />
+      </SettingsField>
       <SettingsField
         label="Visibility"
         htmlFor="source-settings-visibility"
@@ -280,80 +300,6 @@ function GeneralSection({ project }: { project: Project }) {
           </SelectContent>
         </Select>
       </SettingsField>
-      <SettingsField label="Id" htmlFor="source-settings-id">
-        <Input id="source-settings-id" value={project.id} readOnly className="font-mono" />
-      </SettingsField>
-    </SettingsSection>
-  );
-}
-
-function LifecycleSection({ project, onClose }: { project: Project; onClose: () => void }) {
-  const navigate = useNavigate();
-  const urlOrgId = useOrgId();
-  const storeOrgId = useActiveOrgStore((state) => state.orgId);
-  const orgId = urlOrgId ?? storeOrgId ?? '';
-  const removeSource = useDeleteProject();
-  const afterRemove = () => {
-    afterProjectRemoved(
-      (to) => {
-        void navigate(to);
-      },
-      orgId,
-      project.id,
-    );
-    onClose();
-  };
-  const detach = () => {
-    void alert
-      .confirm({
-        title: `Detach ${project.name}?`,
-        description:
-          project.hasGit || project.driver !== 'host-bound'
-            ? 'Removes this source from the org and deletes its managed materialization cache. Your original remote / cloud data stays.'
-            : 'Removes this source from the org. The folder on disk stays.',
-        confirmText: 'Detach',
-        variant: 'destructive',
-        testId: 'detach-source-dialog',
-      })
-      .then((confirmed) => {
-        if (!confirmed) {
-          return;
-        }
-        void removeSource
-          .mutateAsync(project.id)
-          .then(afterRemove)
-          .catch((error: unknown) => {
-            toast.add({
-              title: error instanceof Error ? error.message : 'Could not detach source',
-            });
-          });
-      });
-  };
-  if (project.managed) {
-    return (
-      <SettingsSection label="Lifecycle" testId="source-lifecycle">
-        <p className="px-1 text-muted-foreground text-sm">
-          Managed Workspace cannot be detached. It belongs to the org.
-        </p>
-      </SettingsSection>
-    );
-  }
-  return (
-    <SettingsSection label="Danger" testId="source-lifecycle">
-      <DangerZone
-        title="Detach source"
-        description="Unregisters from this org. Disk content outside managed cache stays."
-      >
-        <Button
-          variant="destructive"
-          size="sm"
-          disabled={removeSource.isPending}
-          onClick={detach}
-          data-testid="source-detach"
-        >
-          Detach
-        </Button>
-      </DangerZone>
     </SettingsSection>
   );
 }

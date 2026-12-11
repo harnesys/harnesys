@@ -1,4 +1,3 @@
-import { spawnSourcesDeniedError } from '../../application/graph-spawn.ts';
 import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
 import { type ToolContext, type ToolDefinition, tool } from '../../ports/tools.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
@@ -6,33 +5,13 @@ import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
 import {
   parsedCalls,
+  resolveSpawnCalls,
   spawnCallsCountError,
   spawnCallsShapeError,
 } from './spawn-call-validation.ts';
 
 const PLACED_SPAWN_DENIED =
   'agents_spawn is unavailable in this run: background delegation needs thread-run report wiring and this run is placed on a fleet worker. Do the work inline here, or ask the user to run this agent in a thread to delegate.';
-function spawnCallsSourceError(
-  calls: unknown[],
-  sharedSourceIds: readonly string[],
-): string | null {
-  for (let idx = 0; idx < calls.length; idx += 1) {
-    const rec = calls[idx] as {
-      sourceIds?: unknown;
-      sourceLevels?: unknown;
-    };
-    const error = spawnSourcesDeniedError(
-      rec.sourceIds,
-      rec.sourceLevels,
-      sharedSourceIds,
-      `calls[${idx}]`,
-    );
-    if (error !== null) {
-      return error;
-    }
-  }
-  return null;
-}
 async function validatedSpawnCalls(
   deps: CreateAgentsToolsParams,
   execCtx: ToolContext,
@@ -58,11 +37,11 @@ async function validatedSpawnCalls(
     return { error: shapeError };
   }
   const scope = scopeFor(deps, execCtx);
-  const sourceError = spawnCallsSourceError(calls, scope.sourceIds);
-  if (sourceError !== null) {
-    return { error: sourceError };
+  try {
+    return { calls: await resolveSpawnCalls(deps, scope, calls) };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
   }
-  return { calls };
 }
 export const SPAWN_TOOL_DESCRIPTION =
   'Queue one-shot subcontracts for background children; the graph then runs its control:spawn node (this is not the tool name control:spawn). ' +
@@ -71,7 +50,7 @@ export const SPAWN_TOOL_DESCRIPTION =
   'agents_status gives a current snapshot; agents_status with spawnId and output: true is the only full-output collection path. ' +
   'A child can offer only what its own agent row grants: it can call only the tools listed in its own tools list plus its core tools (load_tools/load_skill/Skill; on a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools. Your tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. ' +
   'Children never ask: ask-gated calls, approvals and ask_user are denied, and a child that hits an ask gate settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve what the child must do via permissions per call. ' +
-  "A file-path ask is not a permission gate: the path must be inside the child's allowed roots. Narrow or widen that with sourceIds/sourceLevels, workspace, sharing the source or folder with the child, or a file access rule — fs.read alone does not grant it. " +
+  "A file-path ask is not a permission gate: the path must be inside the child's allowed roots. Narrow or widen that with sourcePaths/sourceLevels, workspace, sharing the source or folder with the child, or a file access rule — fs.read alone does not grant it. " +
   'agentId accepts an exact id, a unique id prefix (8+ chars), or a name. Targets resolve at spawn time and one bad call never blocks its siblings: an unknown or ambiguous target fails that call alone with error.code spawn_target_missing plus the agent list, reported as a settled child. ' +
   'modeId picks an agent-local or org preset mode for that child run; an unknown mode fails that call with spawn_mode_missing and the child keeps the target default mode when the field is omitted. ' +
   'Prefer agents_list (reuse) before agents_create. Delegation is unavailable in placed/fleet runs: the spawn tool errors there.';
@@ -153,7 +132,7 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               },
               workspace: {
                 description:
-                  'Optional child run root (not just its cwd). Omit or {kind:"inherit"}: your primary directory; {kind:"thread"}: this thread\'s directory; {kind:"source", sourceId, subpath?}: a source root; {kind:"worktree", sourceId, worktreeId, subpath?}: a ready worktree; {kind:"folder", path, hostId?}: an absolute existing directory. The path must be a real directory you can read and never grant more than you have; your primary is not an implicit allow root when an override is used; a folder must be outside protected roots; container-isolated parents accept only overrides inside their mounted primary/thread directory.',
+                  'Optional child run root (not just its cwd). Omit or {kind:"inherit"}: your primary directory; {kind:"thread"}: this thread\'s directory; {kind:"source"|"worktree"|"folder", path, subpath?}: an absolute path on this run host. An exact source root resolves to that source; a path inside a source (outside any worktree) resolves to the source plus the relative subpath; a path inside a worktree resolves to the worktree plus the subpath; a path outside every source is a folder and must be an existing directory outside protected roots. The path must be one you can read and never grants more than you have; your primary is not an implicit allow root when an override is used; container-isolated parents accept only overrides inside their mounted primary/thread directory.',
                 oneOf: [
                   {
                     type: 'object',
@@ -170,47 +149,26 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
                   {
                     type: 'object',
                     properties: {
-                      kind: { const: 'source' },
-                      sourceId: { type: 'string', minLength: 1 },
-                      subpath: { type: 'string', minLength: 1 },
-                    },
-                    required: ['kind', 'sourceId'],
-                    additionalProperties: false,
-                  },
-                  {
-                    type: 'object',
-                    properties: {
-                      kind: { const: 'worktree' },
-                      sourceId: { type: 'string', minLength: 1 },
-                      worktreeId: { type: 'string', minLength: 1 },
-                      subpath: { type: 'string', minLength: 1 },
-                    },
-                    required: ['kind', 'sourceId', 'worktreeId'],
-                    additionalProperties: false,
-                  },
-                  {
-                    type: 'object',
-                    properties: {
-                      kind: { const: 'folder' },
+                      kind: { enum: ['source', 'worktree', 'folder'] },
                       path: { type: 'string', minLength: 1 },
-                      hostId: { type: 'string', minLength: 1 },
+                      subpath: { type: 'string', minLength: 1 },
                     },
                     required: ['kind', 'path'],
                     additionalProperties: false,
                   },
                 ],
               },
-              sourceIds: {
+              sourcePaths: {
                 type: 'array',
                 items: { type: 'string', minLength: 1 },
                 description:
-                  'Optional subset of your shared source ids for the child; by default it inherits all of them with your access levels, and its own agent record can clip these grants, never add to them. An id outside your sources fails with spawn_sources_denied; ids are never silently dropped.',
+                  'Optional subset of your shared source roots for the child, by absolute path on this run host; by default it inherits all of them with your access levels, and its own agent record can clip these grants, never add to them. A path inside a source resolves to that source root; a worktree path fails with SOURCE_PATH_IS_WORKTREE and an unknown path with SOURCE_PATH_NOT_FOUND. A path outside your sources fails with spawn_sources_denied; paths are never silently dropped.',
               },
               sourceLevels: {
                 type: 'object',
                 additionalProperties: { type: 'string', enum: ['read', 'edit'] },
                 description:
-                  'Optional per-source read|edit override for the child; may only lower your level (a higher one fails with spawn_source_level_denied). Keys must be shared sources and, when sourceIds is given, listed there.',
+                  'Optional per-source read|edit override for the child, keyed by the same absolute source roots as sourcePaths; may only lower your level (a higher one fails with spawn_source_level_denied). Keys must be shared sources and, when sourcePaths is given, listed there.',
               },
             },
             required: ['agentId', 'budget'],

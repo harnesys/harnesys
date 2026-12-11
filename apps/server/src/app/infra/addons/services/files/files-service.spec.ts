@@ -76,7 +76,7 @@ describe('files service anchors', () => {
     const result = (await locate?.handle(ctxWithoutThread(), { scope: 'workspace' })) as {
       path: string;
     };
-    expect(result.path).toBe(layout.ensureOrgWorkspace('org1'));
+    expect(result.path).toBe(layout.ensureOrgWorkspaceSource('org1'));
   });
 
   test('reads an absolute path and echoes it resolved', async () => {
@@ -119,7 +119,7 @@ describe('files service anchors', () => {
   });
 
   test('plain paths still resolve against the org workspace', async () => {
-    const workspace = layout.ensureOrgWorkspace('org1');
+    const workspace = layout.ensureOrgWorkspaceSource('org1');
     writeFileSync(join(workspace, 'note.txt'), 'workspace');
     const result = (await read?.handle(ctxWithoutThread(), { path: 'note.txt' })) as {
       data: string;

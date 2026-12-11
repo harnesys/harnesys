@@ -22,7 +22,6 @@ import {
   type ResolvedFire,
   resolveFire,
 } from '../../domain/issue/resolve-fire.ts';
-import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import type { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -53,7 +52,6 @@ export interface IssueRuleFireDeps {
   profiles: ExecutionProfilePort;
   worktrees: RepositoryWorktreePort;
   machineConfig: MachineConfigPort;
-  layout: HostFsLayoutPort;
   driver: SourceDriverPort;
   materializations: SourceMaterializationPort;
   wake: SignalWakePort;
@@ -235,7 +233,6 @@ async function dispatchAssignedAgent(
     events: deps.events,
     worktrees: deps.worktrees,
     machineConfig: deps.machineConfig,
-    layout: deps.layout,
     driver: deps.driver,
     createIssueWorktree: deps.createIssueWorktree,
     logger: deps.log,

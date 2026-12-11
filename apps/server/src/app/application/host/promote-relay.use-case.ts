@@ -32,6 +32,8 @@ import { OrgNotFoundException } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { SourceBackupSelectionPort } from '../../domain/source/source-backup-selection.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hashNodeToken } from '../fleet/hash-node-token.ts';
 import {
   acceptPostgresPromotion,
@@ -78,6 +80,8 @@ export class PromoteRelayUseCase {
     private readonly orgDb: OrgDbPort,
     private readonly storage: DeploymentStoragePort,
     private readonly transactions: OrgTransactionPort,
+    private readonly sources: SourceRegistryPort,
+    private readonly backupSelection: SourceBackupSelectionPort,
   ) {}
 
   async start(input: PromoteStartInput): Promise<PromoteStartResponse> {
@@ -156,12 +160,31 @@ export class PromoteRelayUseCase {
     }
     const dir = mkdtempSync(join(tmpdir(), 'harnesys-promote-'));
     const archivePath = join(dir, 'org-data.tgz');
-    const packed = await this.dataPack.pack(session.orgId, archivePath);
-    if (!packed) {
+    const packed = await this.dataPack.pack(
+      { orgId: session.orgId, includeSourceIds: await this.includedSourceIds(session.orgId) },
+      archivePath,
+    );
+    if (packed === null) {
       rmSync(dir, { recursive: true, force: true });
       return null;
     }
     return { orgId: session.orgId, archivePath };
+  }
+
+  private async includedSourceIds(orgId: string): Promise<ReadonlySet<string>> {
+    const [sources, selection, workspace] = await Promise.all([
+      this.sources.list(orgId),
+      this.backupSelection.listForOrg(orgId),
+      this.sources.findManagedWorkspace(orgId),
+    ]);
+    const excluded = new Set(selection.filter((row) => !row.include).map((row) => row.sourceId));
+    const included = new Set(
+      sources.filter((source) => !excluded.has(source.id)).map((source) => source.id),
+    );
+    if (workspace !== null) {
+      included.add(workspace.id);
+    }
+    return included;
   }
 
   async exportIdentitySlice(orgId: string): Promise<IdentitySlice> {

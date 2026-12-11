@@ -60,7 +60,6 @@ export class OrgsController {
     return await this.createRelayOrg.execute({
       name: body.name,
       userId: principal.userId,
-      ...(body.workspacePath !== undefined ? { workspacePath: body.workspacePath } : {}),
     });
   }
 

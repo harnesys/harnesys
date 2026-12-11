@@ -92,7 +92,6 @@ export interface ThreadRecord {
   pinned: boolean;
   runMode?: string;
   runProfileId: string | null;
-  runDirectory: string | null;
   workspaceRef: WorkspaceRef | null;
   bindingLocked: boolean;
   events: SessionEvent[];
@@ -131,7 +130,6 @@ export type ThreadSummary = Pick<
   | 'pinned'
   | 'runMode'
   | 'runProfileId'
-  | 'runDirectory'
   | 'workspaceRef'
   | 'bindingLocked'
   | 'activeRun'

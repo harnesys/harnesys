@@ -8,6 +8,7 @@ export interface MaterializationStatusView {
   state: MaterializationState;
   lastConfirmedAt: string | null;
   errorCode: string | null;
+  path?: string | null;
   defaultWorktreeId?: string | null;
   lastConflictPaths?: string[];
   refreshRequired?: boolean;
@@ -26,6 +27,7 @@ export function mergeSourceHostStatus(
       lastConfirmedAt: null,
       errorCode: null,
       stale: false,
+      path: null,
       defaultWorktreeId: null,
       lastConflictPaths: [],
       refreshRequired: false,
@@ -40,6 +42,7 @@ export function mergeSourceHostStatus(
     lastConfirmedAt: view.lastConfirmedAt,
     errorCode: view.errorCode,
     stale,
+    path: view.path ?? null,
     defaultWorktreeId: view.defaultWorktreeId ?? null,
     lastConflictPaths: view.lastConflictPaths ?? [],
     refreshRequired: view.refreshRequired === true,

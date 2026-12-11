@@ -24,7 +24,6 @@ import {
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -84,7 +83,6 @@ export function agentRecord(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -161,7 +159,6 @@ export function buildUseCase(parts: {
     new StubProfiles(),
     createWorktrees(),
     new StubMachineConfig(),
-    createLayout(),
     createDriver(),
     createMaterializations(),
     stubAssignments(issues),

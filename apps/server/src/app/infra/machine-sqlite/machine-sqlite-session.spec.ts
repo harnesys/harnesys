@@ -37,7 +37,7 @@ describe('machine sqlite session', () => {
     expect(first.dialect).toBe('sqlite');
   });
 
-  test('opens the four global machine tables without org scope', async () => {
+  test('opens the five global machine tables without org scope', async () => {
     const { kysely } = machineSqliteHandle(layout).session;
     const tables = await sql<{ name: string }>`
       SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name
@@ -47,6 +47,7 @@ describe('machine sqlite session', () => {
       'plugin_catalog_entries',
       'plugin_registries',
       'presets',
+      'source_path_owners',
     ]);
     const presetColumns = await sql<{ name: string }>`
       PRAGMA table_info(presets)

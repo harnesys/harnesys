@@ -2,11 +2,24 @@ import type { ContentDownload, ContentReadResult } from '../../domain/content/or
 import type { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import { proxyWorkerJson } from './worker-content-proxy.ts';
 
+export interface ContentPaths {
+  sourcePath: string;
+  worktreePath?: string;
+}
+
+export function pathFields(paths: ContentPaths): { sourcePath: string; worktreePath?: string } {
+  return {
+    sourcePath: paths.sourcePath,
+    ...(paths.worktreePath !== undefined ? { worktreePath: paths.worktreePath } : {}),
+  };
+}
+
 export function proxyRead(
   proxy: FleetContentProxyPort,
   hostId: string,
   sourceId: string,
   relPath: string,
+  paths: ContentPaths,
   worktreeId?: string,
 ): Promise<ContentReadResult> {
   return proxyWorkerJson<{
@@ -18,7 +31,8 @@ export function proxyRead(
     op: 'read',
     sourceId,
     relPath,
-    ...(worktreeId ? { worktreeId } : {}),
+    ...pathFields(paths),
+    ...(worktreeId !== undefined ? { worktreeId } : {}),
   }).then((body) => ({
     bytes: Uint8Array.from(Buffer.from(body.bytesBase64, 'base64')),
     etag: body.etag,
@@ -32,13 +46,15 @@ export function proxyDownload(
   hostId: string,
   sourceId: string,
   relPath: string,
+  paths: ContentPaths,
   worktreeId?: string,
 ): Promise<ContentDownload> {
   return proxyWorkerJson<{ name: string; bytesBase64: string }>(proxy, hostId, {
     op: 'download',
     sourceId,
     relPath,
-    ...(worktreeId ? { worktreeId } : {}),
+    ...pathFields(paths),
+    ...(worktreeId !== undefined ? { worktreeId } : {}),
   }).then((body) => ({
     name: body.name,
     bytes: Uint8Array.from(Buffer.from(body.bytesBase64, 'base64')),

@@ -24,7 +24,6 @@ import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
@@ -66,7 +65,6 @@ export class UpdateIssueUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
     private readonly profiles: ExecutionProfilePort,
     private readonly materializations: SourceMaterializationPort,
     private readonly driver: SourceDriverPort,
@@ -249,7 +247,6 @@ export class UpdateIssueUseCase {
       events: this.events,
       worktrees: this.worktrees,
       machineConfig: this.machineConfig,
-      layout: this.layout,
       driver: this.driver,
       createIssueWorktree: this.createIssueWorktree,
       logger: this.log,

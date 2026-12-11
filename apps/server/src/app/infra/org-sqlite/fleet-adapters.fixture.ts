@@ -62,10 +62,13 @@ export function tempFleetHome(label: string): string {
 
 export function snapshotAt(revision: number): OrgExecutionSnapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision,
     agents: [],
     sources: [],
+    repositoryWorktrees: [],
+    hosts: [],
+    connections: [],
     providers: [],
     models: [],
     fileAccessRules: [],

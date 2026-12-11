@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OrgIdSchema } from './org-machine.ts';
+import { OrgIdSchema, SourceBackupKindSchema } from './org-machine.ts';
 import { SourceCapabilitiesSchema } from './source-capabilities.ts';
 import { UiVisibilitySchema } from './ui-visibility.ts';
 
@@ -67,6 +67,8 @@ export const SourceSchema = z.object({
   managed: z.boolean(),
   vcs: SourceVcsSchema.nullable().default(null),
   availability: SourceAvailabilitySchema.default({ hostIds: [] }),
+  path: z.string().min(1).nullable().default(null),
+  pathKind: z.enum(['local', 'remote']).nullable().default(null),
   capabilities: SourceCapabilitiesSchema,
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
@@ -84,16 +86,33 @@ export type MaterializationState = z.infer<typeof MaterializationStateSchema>;
 export const MaterializationOriginSchema = z.enum(['managed', 'attached']);
 export type MaterializationOrigin = z.infer<typeof MaterializationOriginSchema>;
 
-export const MaterializationStateFrameSchema = z.object({
-  sourceId: z.string().uuid(),
-  hostId: z.string().uuid(),
-  revision: z.number().int().nonnegative(),
-  state: MaterializationStateSchema,
-  lastErrorCode: z.string().min(1).optional(),
-  lastConflictPaths: z.array(z.string().min(1)).optional(),
-  refreshRequired: z.boolean().optional(),
-  sourceChanged: z.boolean().optional(),
-});
+export const MaterializationStateFrameSchema = z
+  .object({
+    sourceId: z.string().uuid(),
+    hostId: z.string().uuid(),
+    revision: z.number().int().nonnegative(),
+    state: MaterializationStateSchema,
+    localPath: z.string().min(1).nullable(),
+    pathKey: z.string().min(1).nullable(),
+    layoutVersion: z.number().int(),
+    activeBranch: z.string().min(1).nullable(),
+    baseCommit: z.string().min(1).nullable(),
+    lastErrorCode: z.string().min(1).optional(),
+    lastConflictPaths: z.array(z.string().min(1)).optional(),
+    refreshRequired: z.boolean().optional(),
+    sourceChanged: z.boolean().optional(),
+    operationId: z.string().uuid().optional(),
+  })
+  .superRefine((frame, ctx) => {
+    const terminal = frame.state === 'ready' || frame.state === 'failed';
+    if (terminal && frame.operationId === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['operationId'],
+        message: 'operationId is required for ready and failed frames',
+      });
+    }
+  });
 export type MaterializationStateFrame = z.infer<typeof MaterializationStateFrameSchema>;
 
 export const MaterializationProjectionSchema = z.object({
@@ -101,6 +120,10 @@ export const MaterializationProjectionSchema = z.object({
   hostId: z.string().uuid(),
   state: MaterializationStateSchema,
   revision: z.number().int().nonnegative(),
+  path: z.string().min(1).nullable().default(null),
+  pathKind: z.enum(['local', 'remote']).nullable().default(null),
+  layoutVersion: z.number().int(),
+  operationId: z.string().uuid().nullable(),
   lastConfirmedAt: z.string().min(1),
   lastErrorCode: z.string().min(1).optional(),
   lastConflictPaths: z.array(z.string().min(1)).optional(),
@@ -118,6 +141,7 @@ export const SourceHostStatusSchema = z.object({
   lastConfirmedAt: z.string().min(1).nullable(),
   errorCode: z.string().min(1).nullable(),
   stale: z.boolean(),
+  path: z.string().min(1).nullable().default(null),
   defaultWorktreeId: z.string().min(1).nullable().optional(),
   lastConflictPaths: z.array(z.string().min(1)).default([]),
   refreshRequired: z.boolean().default(false),
@@ -138,6 +162,7 @@ export const AttachLocalFolderBodySchema = z.object({
   absolutePath: z.string().min(1),
   hostId: z.string().min(1).optional(),
   uiVisibility: UiVisibilitySchema.optional(),
+  operationId: z.string().uuid().optional(),
 });
 export type AttachLocalFolderBody = z.infer<typeof AttachLocalFolderBodySchema>;
 
@@ -169,6 +194,8 @@ export const AttachGitBodySchema = z
       .min(1)
       .regex(/^[\w.-]+\/[\w.-]+$/, 'repo must be "owner/name"')
       .optional(),
+    destinationPath: z.string().min(1).optional(),
+    operationId: z.string().uuid().optional(),
   })
   .superRefine((body, ctx) => {
     const hasUrl = body.url !== undefined && body.url !== '';
@@ -204,12 +231,18 @@ export const InitGitBodySchema = z.object({
 });
 export type InitGitBody = z.infer<typeof InitGitBodySchema>;
 
-export const SwitchGitBranchBodySchema = z.object({
-  hostId: z.string().uuid(),
-  worktreeId: z.string().min(1),
-  branch: z.string().min(1),
+export const DetachSourceBodySchema = z.object({
+  deleteFiles: z.boolean().optional(),
+  confirmedPaths: z.array(z.string().min(1)).optional(),
 });
-export type SwitchGitBranchBody = z.infer<typeof SwitchGitBranchBodySchema>;
+export type DetachSourceBody = z.infer<typeof DetachSourceBodySchema>;
+
+export const RelocateSourceBodySchema = z.object({
+  mode: z.enum(['move', 'adopt']),
+  destinationPath: z.string().min(1),
+  hostId: z.string().uuid(),
+});
+export type RelocateSourceBody = z.infer<typeof RelocateSourceBodySchema>;
 
 export const DeleteGitBranchBodySchema = z.object({
   hostId: z.string().uuid(),
@@ -230,6 +263,8 @@ export type GitHostWorktreeQuery = z.infer<typeof GitHostWorktreeQuerySchema>;
 
 export const PrepareGitSourceBodySchema = z.object({
   hostId: z.string().uuid(),
+  destinationPath: z.string().min(1).optional(),
+  operationId: z.string().uuid().optional(),
 });
 export type PrepareGitSourceBody = z.infer<typeof PrepareGitSourceBodySchema>;
 
@@ -245,6 +280,7 @@ export const PrepareGitSourceResponseSchema = z.object({
   operationId: z.string().uuid(),
   state: MaterializationStateSchema,
   worktreeId: z.string().min(1).nullable(),
+  path: z.string().min(1),
 });
 export type PrepareGitSourceResponse = z.infer<typeof PrepareGitSourceResponseSchema>;
 
@@ -257,5 +293,39 @@ export const RenameSourceBodySchema = z.object({
   name: z.string().min(1),
 });
 export type RenameSourceBody = z.infer<typeof RenameSourceBodySchema>;
+
+export const SourceDestinationDefaultQuerySchema = z.object({
+  hostId: z.string().uuid(),
+  name: z.string().min(1),
+});
+export type SourceDestinationDefaultQuery = z.infer<typeof SourceDestinationDefaultQuerySchema>;
+
+export const SourceDestinationDefaultResponseSchema = z.object({
+  path: z.string().min(1),
+});
+export type SourceDestinationDefaultResponse = z.infer<
+  typeof SourceDestinationDefaultResponseSchema
+>;
+
+export const SourceBackupLayoutStatusSchema = z.enum(['v2', 'legacy', 'missing']);
+export type SourceBackupLayoutStatus = z.infer<typeof SourceBackupLayoutStatusSchema>;
+
+export const SourceBackupSelectionSchema = z.object({
+  sourceId: z.string().uuid(),
+  name: z.string().min(1),
+  hostId: z.string().uuid().nullable(),
+  path: z.string().min(1).nullable(),
+  kind: SourceBackupKindSchema,
+  layoutStatus: SourceBackupLayoutStatusSchema,
+  include: z.boolean(),
+  availableHere: z.boolean(),
+  reason: z.string().min(1).nullable(),
+});
+export type SourceBackupSelection = z.infer<typeof SourceBackupSelectionSchema>;
+
+export const SourceBackupListResponseSchema = z.object({
+  sources: z.array(SourceBackupSelectionSchema),
+});
+export type SourceBackupListResponse = z.infer<typeof SourceBackupListResponseSchema>;
 
 export * from './source-worktree.ts';

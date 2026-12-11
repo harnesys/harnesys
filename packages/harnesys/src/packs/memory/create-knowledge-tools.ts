@@ -1,5 +1,5 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { KnowledgePort } from '../../ports/memory.ts';
+import type { KnowledgePort, KnowledgeSourceRef } from '../../ports/memory.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 
 export interface CreateKnowledgeToolsParams {
@@ -10,13 +10,13 @@ export interface CreateKnowledgeToolsParams {
 
 interface KnowledgeSearchToolInput {
   query: string;
-  sourceId?: string;
+  sourcePath?: string;
   limit?: number;
 }
 
 interface KnowledgeReadToolInput {
   id: string;
-  sourceId?: string;
+  sourcePath?: string;
 }
 
 interface KnowledgeToolError {
@@ -31,37 +31,56 @@ const NOT_CONFIGURED: KnowledgeToolError = {
   message:
     'no knowledge source is shared with this run. Steps for the user: open the Sources page → add the documents (repository or folder) → share the source with this agent (agent settings → Sources) → in Sources → the source → enable indexing (pick paths or "index entire source") → run reindex. knowledge_search answers once the first chunk is indexed; report these steps instead of retrying.',
 };
-function sourceRef(sourceId: string, names: Record<string, string>): string {
-  const name = names[sourceId];
-  return name === undefined ? `"${sourceId}"` : `"${name}" (${sourceId})`;
+
+function refLabel(source: KnowledgeSourceRef): string {
+  if (source.path !== null) {
+    return `"${source.name}" (${source.path})`;
+  }
+  switch (source.pathUnavailable) {
+    case 'ssh':
+      return `"${source.name}" (remote over SSH; no local path on this host)`;
+    case 'other-host':
+      return `"${source.name}" (on another host; no local path here)`;
+    case 'legacy':
+      return `"${source.name}" (legacy layout; ask the user to relocate it)`;
+    default:
+      return `"${source.name}" (not materialized on this host)`;
+  }
 }
-function sourceNotShared(sourceId: string, names: Record<string, string>): KnowledgeToolError {
+
+function normalizePath(value: string): string {
+  const trimmed = value.trim();
+  const withoutTrailing = trimmed.length > 1 ? trimmed.replace(/\/+$/, '') : trimmed;
+  return withoutTrailing.normalize('NFC');
+}
+
+function sourceNotShared(sourcePath: string, corpus: KnowledgeSourceRef[]): KnowledgeToolError {
+  const available = corpus.map(refLabel).join(', ');
   return {
     error: true,
     code: 'KNOWLEDGE_SOURCE_NOT_SHARED',
-    message: `source ${sourceRef(sourceId, names)} is not among the knowledge sources shared with this run. Ask the user to share it: Sources page → ${sourceId} → share to this agent, then index it (select paths or "index entire source").`,
+    message: `source path ${sourcePath} is not among the knowledge sources shared with this run (${available}). Ask the user to share it: Sources page → the source → share to this agent, then index it (select paths or "index entire source").`,
   };
 }
-function sourceNotIndexed(sourceId: string, names: Record<string, string>): KnowledgeToolError {
+
+function sourceNotIndexed(source: KnowledgeSourceRef): KnowledgeToolError {
   return {
     error: true,
     code: 'KNOWLEDGE_SOURCE_NOT_INDEXED',
-    message: `source ${sourceRef(sourceId, names)} is shared with this run but nothing is indexed in it yet, so a search cannot match anything. Ask the user: Sources page → ${sourceId} → add paths to the knowledge index (or switch it to "index entire source") → start reindex; then search again.`,
+    message: `source ${refLabel(source)} is shared with this run but nothing is indexed in it yet, so a search cannot match anything. Ask the user: Sources page → the source → add paths to the knowledge index (or switch it to "index entire source") → start reindex; then search again.`,
   };
 }
-function noSharedSourceIndexed(
-  sourceIds: readonly string[],
-  names: Record<string, string>,
-): KnowledgeToolError {
+
+function noSharedSourceIndexed(corpus: KnowledgeSourceRef[]): KnowledgeToolError {
   return {
     error: true,
     code: 'KNOWLEDGE_SOURCE_NOT_INDEXED',
-    message: `none of the knowledge sources shared with this run (${sourceIds.map((id) => sourceRef(id, names)).join(', ')}) has an indexed corpus yet, so a search cannot match anything. Ask the user: Sources page → pick a source → add paths to the knowledge index (or "index entire source") → start reindex; then search again.`,
+    message: `none of the knowledge sources shared with this run (${corpus.map(refLabel).join(', ')}) has an indexed corpus yet, so a search cannot match anything. Ask the user: Sources page → pick a source → add paths to the knowledge index (or "index entire source") → start reindex; then search again.`,
   };
 }
 
 export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDefinition[] {
-  const { port, resolveScope } = params;
+  const { port } = params;
   const configuredTopK = params.topK;
   let topKOf: (() => number | undefined) | undefined;
   if (typeof configuredTopK === 'function') {
@@ -70,49 +89,51 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
     topKOf = () => configuredTopK;
   }
   async function pickCorpus(
-    scope: CapabilityScope,
     explicit: string | undefined,
-  ): Promise<{ sourceId: string } | { error: KnowledgeToolError }> {
-    const shared = scope.sourceIds;
-    if (shared.length === 0) {
+  ): Promise<KnowledgeSourceRef | { error: KnowledgeToolError }> {
+    const corpus = await port.corpus();
+    if (corpus.length === 0) {
       return { error: NOT_CONFIGURED };
     }
-    const wanted = explicit !== undefined && explicit.length > 0 ? explicit : undefined;
-    return wanted === undefined ? pickFirstIndexed(shared) : pickExplicit(shared, wanted);
-  }
-  async function pickExplicit(
-    shared: readonly string[],
-    wanted: string,
-  ): Promise<{ sourceId: string } | { error: KnowledgeToolError }> {
-    if (!shared.includes(wanted)) {
-      return { error: sourceNotShared(wanted, await port.sourceNames([wanted])) };
+    if (explicit !== undefined && explicit.trim() !== '') {
+      return pickExplicit(corpus, explicit);
     }
-    const indexed = await port.indexedSources([wanted]);
-    if (indexed.includes(wanted)) {
-      return { sourceId: wanted };
-    }
-    return { error: sourceNotIndexed(wanted, await port.sourceNames([wanted])) };
-  }
-  async function pickFirstIndexed(
-    shared: readonly string[],
-  ): Promise<{ sourceId: string } | { error: KnowledgeToolError }> {
-    const indexed = [...(await port.indexedSources(shared))];
-    const first = shared.find((id) => indexed.includes(id));
+    const first = corpus.find((source) => source.indexed && source.path !== null);
     if (first !== undefined) {
-      return { sourceId: first };
+      return first;
     }
-    return { error: noSharedSourceIndexed(shared, await port.sourceNames(shared)) };
+    return { error: noSharedSourceIndexed(corpus) };
+  }
+  function pickExplicit(
+    corpus: KnowledgeSourceRef[],
+    wanted: string,
+  ): KnowledgeSourceRef | { error: KnowledgeToolError } {
+    const key = normalizePath(wanted);
+    const match = corpus.find(
+      (source) => source.path !== null && normalizePath(source.path) === key,
+    );
+    if (match === undefined) {
+      return { error: sourceNotShared(wanted, corpus) };
+    }
+    if (!match.indexed) {
+      return { error: sourceNotIndexed(match) };
+    }
+    return match;
   }
   return [
     tool('knowledge_search', {
       group: 'memory',
       description:
-        'Search the knowledge corpus of the sources shared with this run; omit sourceId to search the first indexed shared source. An empty result means "indexed, no matches" — a missing or unindexed source returns an actionable error (KNOWLEDGE_NOT_CONFIGURED / KNOWLEDGE_SOURCE_NOT_SHARED / KNOWLEDGE_SOURCE_NOT_INDEXED) whose message lists the user-facing setup steps: relay them instead of retrying.',
+        'Search the knowledge corpus of the sources shared with this run; omit sourcePath to search the first indexed shared source. sourcePath is the absolute source root from source_list/sources_list (a worktree path is rejected; use grep/glob for worktree files). An empty result means "indexed, no matches" — a missing or unindexed source returns an actionable error (KNOWLEDGE_NOT_CONFIGURED / KNOWLEDGE_SOURCE_NOT_SHARED / KNOWLEDGE_SOURCE_NOT_INDEXED) whose message lists the user-facing setup steps: relay them instead of retrying.',
       input: {
         type: 'object',
         properties: {
           query: { type: 'string', description: 'Search query' },
-          sourceId: { type: 'string', description: 'must be a source shared with this run' },
+          sourcePath: {
+            type: 'string',
+            description:
+              'Absolute source root shared with this run; omit for the first indexed one',
+          },
           limit: { type: 'integer', minimum: 1, description: 'Max hits' },
         },
         required: ['query'],
@@ -121,12 +142,12 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
       sideEffect: 'read',
       async execute(input) {
         const parsed = input as KnowledgeSearchToolInput;
-        const picked = await pickCorpus(resolveScope(), parsed.sourceId);
+        const picked = await pickCorpus(parsed.sourcePath);
         if ('error' in picked) {
           return picked.error;
         }
         return await port.search({
-          sourceId: picked.sourceId,
+          sourcePath: picked.path ?? undefined,
           query: parsed.query,
           limit: parsed.limit ?? topKOf?.(),
         });
@@ -135,14 +156,15 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
     tool('knowledge_read', {
       group: 'memory',
       description:
-        'Read a knowledge document by id from search hits; the owning source must be shared with this run. Missing setup answers with the same actionable errors as knowledge_search.',
+        'Read a knowledge document by id from search hits; the owning source must be shared with this run. sourcePath is the absolute source root from source_list/sources_list. Missing setup answers with the same actionable errors as knowledge_search.',
       input: {
         type: 'object',
         properties: {
           id: { type: 'string', description: 'Knowledge chunk / document id' },
-          sourceId: {
+          sourcePath: {
             type: 'string',
-            description: 'must be a source shared with this run',
+            description:
+              'Absolute source root shared with this run; omit for the first indexed one',
           },
         },
         required: ['id'],
@@ -159,12 +181,12 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
               'this knowledge port has no read(): relay to the user that document reading is unavailable for it; search hits still carry their text',
           } satisfies KnowledgeToolError;
         }
-        const picked = await pickCorpus(resolveScope(), parsed.sourceId);
+        const picked = await pickCorpus(parsed.sourcePath);
         if ('error' in picked) {
           return picked.error;
         }
         return await port.read({
-          sourceId: picked.sourceId,
+          sourcePath: picked.path ?? undefined,
           id: parsed.id,
         });
       },

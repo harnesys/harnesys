@@ -66,7 +66,7 @@ export function WorkspaceRefSelect({
   });
   const rootOf = (sourceId: string): string | null => {
     const index = sources.findIndex((source) => source.id === sourceId);
-    return index === -1 ? null : (locations[index]?.data?.absoluteRoot ?? null);
+    return index === -1 ? null : (locations[index]?.data?.path ?? null);
   };
   const items = workspaceOptions({
     sources: sources.map((source) => ({ id: source.id, name: source.name })),

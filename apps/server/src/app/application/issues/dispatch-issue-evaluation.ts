@@ -8,7 +8,6 @@ import {
   isOwnIssueExecutionTransition,
   issueExecutionCorrelationId,
 } from '../../domain/issue/issue-execution.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -34,7 +33,6 @@ export interface EvaluateIssueDispatchInput {
   materializations: SourceMaterializationPort;
   worktrees: RepositoryWorktreePort;
   machineConfig: MachineConfigPort;
-  layout: HostFsLayoutPort;
   driver: SourceDriverPort;
   contentProxy?: FleetContentProxyPort;
 }
@@ -88,8 +86,8 @@ export async function evaluateIssueDispatch(
     sources: input.sources,
     worktrees: input.worktrees,
     materializations: input.materializations,
-    layout: input.layout,
     driver: input.driver,
+    ...(input.contentProxy ? { contentProxy: input.contentProxy } : {}),
   });
   const planEvaluation = workspacePlanEvaluation(workspace);
   if (planEvaluation !== null) {

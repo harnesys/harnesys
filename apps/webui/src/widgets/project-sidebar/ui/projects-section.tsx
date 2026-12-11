@@ -90,7 +90,7 @@ export function ProjectsActions() {
           <DropdownMenuItem
             data-testid="projects-add-project"
             onClick={() => {
-              void openAddSourceDialog();
+              void openAddSourceDialog({ tab: 'folder' });
             }}
           >
             <PlusIcon className="size-3" />

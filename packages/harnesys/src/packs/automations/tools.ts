@@ -17,6 +17,7 @@ import {
 } from './schemas.ts';
 import { createScriptTools } from './script-tools.ts';
 import { createSubscriptionTools } from './subscription-tools.ts';
+import { withWorkspaceView } from './workspace.ts';
 
 export type { AutomationToolsDeps } from './schemas.ts';
 
@@ -83,7 +84,12 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
               ? {}
               : { archived: (raw as ListInput).archived === true }),
           });
-          return { items: items.map((item) => ({ ...item, delivery: deliveryOf(item, scope) })) };
+          const mapped = await Promise.all(
+            items.map((item) => withWorkspaceView(deps, scope, item)),
+          );
+          return {
+            items: mapped.map((item) => ({ ...item, delivery: deliveryOf(item, scope) })),
+          };
         }),
     }),
     tool('automation_get', {
@@ -106,10 +112,11 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           if (!instance) {
             return { error: 'trigger instance not found' };
           }
+          const mapped = await withWorkspaceView(deps, scope, instance);
           return {
-            instance,
-            delivery: deliveryOf(instance, scope),
-            readback: readbackOf(instance),
+            instance: mapped,
+            delivery: deliveryOf(mapped, scope),
+            readback: readbackOf(mapped),
           };
         }),
     }),
@@ -165,12 +172,13 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           const scope = deps.resolveScope();
           const instance = await deps.automations.update(
             scope.orgId,
-            updateRequestOf(input, scope),
+            await updateRequestOf(deps, input, scope),
           );
+          const mapped = await withWorkspaceView(deps, scope, instance);
           return {
-            instance,
-            delivery: deliveryOf(instance, scope),
-            readback: readbackOf(instance),
+            instance: mapped,
+            delivery: deliveryOf(mapped, scope),
+            readback: readbackOf(mapped),
           };
         }),
     }),
@@ -229,9 +237,14 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
       execute: (raw) =>
         runGuard(async () => {
           const input = raw as ArchiveInput;
-          await deps.automations.restore(deps.resolveScope().orgId, input.instanceId);
-          const instance = await deps.automations.get(deps.resolveScope().orgId, input.instanceId);
-          return { ok: true, instance, archived: false };
+          const scope = deps.resolveScope();
+          await deps.automations.restore(scope.orgId, input.instanceId);
+          const instance = await deps.automations.get(scope.orgId, input.instanceId);
+          return {
+            ok: true,
+            instance: instance === null ? null : await withWorkspaceView(deps, scope, instance),
+            archived: false,
+          };
         }),
     }),
     tool('automation_delete', {

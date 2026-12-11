@@ -77,7 +77,7 @@ export function describeEnvironment(
   if (anchor.kind === 'folder') {
     label = anchor.path;
   } else if (anchor.worktreeId !== undefined) {
-    label = `${sourceNameOf(anchor.sourceId)} · worktree ${anchor.worktreeId.slice(0, 8)}`;
+    label = `${sourceNameOf(anchor.sourceId)} · worktree`;
   } else {
     label = sourceNameOf(anchor.sourceId);
   }

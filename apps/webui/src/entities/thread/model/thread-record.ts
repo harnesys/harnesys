@@ -27,7 +27,6 @@ export function toClientThread(record: ThreadSummary | ThreadRecord): Thread {
     pinned: record.pinned,
     runMode: record.runMode,
     runProfileId: record.runProfileId,
-    runDirectory: record.runDirectory,
     workspaceRef: record.workspaceRef ?? null,
     bindingLocked: record.bindingLocked,
     activeRunId: record.activeRun?.runId ?? null,

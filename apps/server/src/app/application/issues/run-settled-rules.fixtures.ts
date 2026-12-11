@@ -21,7 +21,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -59,7 +58,6 @@ function agent(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -145,7 +143,6 @@ export function harness(
   const materializations = createMaterializations();
   const worktrees = createWorktrees();
   const machineConfig = new StubMachineConfig();
-  const layout = createLayout();
   const driver = createDriver();
   const createIssueWorktree = new StubCreateIssueWorktree();
   const dispatch = new IssueAssignmentDispatchService(
@@ -160,7 +157,6 @@ export function harness(
     materializations,
     worktrees,
     machineConfig,
-    layout,
     driver,
     createIssueWorktree,
     new SilentLogger(),
@@ -188,7 +184,6 @@ export function harness(
     materializations,
     worktrees,
     machineConfig,
-    layout,
     driver,
     createIssueWorktree,
     new SilentLogger(),

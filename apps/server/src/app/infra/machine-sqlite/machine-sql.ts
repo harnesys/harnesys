@@ -50,10 +50,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS plugin_catalog_entries_registry_plugin_unique
   ON plugin_catalog_entries(registry_id, plugin_name);
 `;
 
+export const CREATE_SOURCE_PATH_OWNERS_SQL = `
+CREATE TABLE IF NOT EXISTS source_path_owners (
+  host_id TEXT NOT NULL,
+  path_key TEXT NOT NULL,
+  org_id TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  PRIMARY KEY (host_id, path_key)
+);
+CREATE INDEX IF NOT EXISTS source_path_owners_org_idx ON source_path_owners(org_id);
+`;
+
 export function ensureMachineSchema(exec: (sql: string) => void): void {
   exec('PRAGMA foreign_keys = ON;');
   exec(CREATE_PRESETS_SQL);
   exec(CREATE_EULA_CONSENTS_SQL);
   exec(CREATE_PLUGIN_REGISTRIES_SQL);
   exec(CREATE_PLUGIN_CATALOG_ENTRIES_SQL);
+  exec(CREATE_SOURCE_PATH_OWNERS_SQL);
 }

@@ -128,7 +128,6 @@ export interface CreateAgentInput {
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   defaultModeId?: string | null;
-  defaultRunDirectory?: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
   modes?: AgentMode[];
 }
@@ -149,7 +148,6 @@ export interface UpdateAgentInput {
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   defaultModeId?: string | null;
-  defaultRunDirectory?: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
   modes?: AgentMode[];
 }

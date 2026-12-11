@@ -47,7 +47,7 @@ export function useComposerFileOptions(
   });
   const absRootBySourceId = new Map<string, string>();
   sharedSourceIds.forEach((sourceId, index) => {
-    const root = locations[index]?.data?.absoluteRoot;
+    const root = locations[index]?.data?.path;
     if (root) {
       absRootBySourceId.set(sourceId, root);
     }

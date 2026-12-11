@@ -92,7 +92,6 @@ function harness(cards: CardSpec[]): {
         pageIssues.map((issue) =>
           toIssuePublic(issue, {
             worktrees: { findActiveByBranch: async () => null } as never,
-            layout: { orgSourceDir: () => '', sourceWorktreesDir: () => '' } as never,
             hostId: 'host-1',
             dispatch: async () => ({ kind: 'none' }),
           }),

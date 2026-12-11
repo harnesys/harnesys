@@ -35,7 +35,6 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
     role: draft.role,
     instructions: draft.instructions,
     defaultModeId: draft.defaultModeId ?? null,
-    defaultRunDirectory: draft.defaultRunDirectory ?? null,
     defaultWorkspaceRef: draft.defaultWorkspaceRef ?? null,
     executionProfileId: draft.executionProfileId ?? null,
     selfAdministrationEnabled: draft.selfAdministrationEnabled ?? current.selfAdministrationEnabled,

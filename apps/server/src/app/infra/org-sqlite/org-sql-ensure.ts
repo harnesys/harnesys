@@ -43,7 +43,6 @@ import {
   CREATE_THREAD_PLANS_SQL,
   CREATE_USAGE_SQL,
   DROP_LEGACY_TRIGGERS_SQL,
-  ensureKnowledgeFts,
   ensureSourcesSchema,
   migrateAgentsExecutionProfileColumn,
   migrateAgentsPolicyColumns,
@@ -102,6 +101,7 @@ import {
   migrateIssuesDispatchColumns,
 } from './org-sql-issue-migrations.ts';
 import { ensureKnowledgeSchema } from './org-sql-knowledge.ts';
+import { ensureKnowledgeFts } from './org-sql-knowledge-schema.ts';
 import {
   CREATE_MEMORY_TRACES_SQL,
   migrateAgentMemoryArchiveColumn,

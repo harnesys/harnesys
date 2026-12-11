@@ -9,10 +9,7 @@ import { isAbortError, type KnowledgeIndexerHost } from './knowledge-indexer-sha
 import { collectKnowledgePaths, type KnowledgePath } from './knowledge-walk.ts';
 
 export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: string): Promise<void> {
-  const projectPath = await host.options.resolveProjectPath(sourceId);
-  if (!projectPath) {
-    throw new KnowledgeSourceNotFoundException('project not found');
-  }
+  const projectPath = await resolveProjectPath(host, sourceId);
   const settings = await host.repo.getSettingsOrDefault(sourceId);
   const wantVector = settings.backend === 'vector';
   const embeddings = host.resolveEmbeddings(sourceId, settings);
@@ -217,5 +214,24 @@ export async function runFullReindex(host: KnowledgeIndexerHost, sourceId: strin
     throw err;
   } finally {
     job.currentUri = null;
+  }
+}
+
+async function resolveProjectPath(host: KnowledgeIndexerHost, sourceId: string): Promise<string> {
+  try {
+    const projectPath = await host.options.resolveProjectPath(sourceId);
+    if (!projectPath) {
+      throw new KnowledgeSourceNotFoundException('project not found');
+    }
+    return projectPath;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await host.upsertState(sourceId, {
+      status: 'error',
+      phase: null,
+      lastError: message.slice(0, 500),
+      finishedAt: new Date().toISOString(),
+    });
+    throw err;
   }
 }

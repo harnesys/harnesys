@@ -1,12 +1,12 @@
 import { Injectable } from '@harnesys/brix';
 import type { Source } from '@harnesys/contracts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import {
   SourceNotFoundException,
-  SourcePathInvalidException,
+  SourcePrimaryWorktreeMissingException,
 } from '../../domain/source/source.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { GitWorktreeResolver } from './git-worktree-resolver.ts';
 import { mapGitVcsError } from './map-git-vcs-error.ts';
 import { SourceViewMapper } from './source-view.mapper.ts';
 
@@ -22,7 +22,7 @@ export interface SetGitRemoteInput {
 export class SetGitRemoteUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
-    private readonly worktrees: GitWorktreeResolver,
+    private readonly worktrees: RepositoryWorktreePort,
     private readonly git: GitVcsPort,
     private readonly sourceView: SourceViewMapper,
   ) {}
@@ -32,14 +32,12 @@ export class SetGitRemoteUseCase {
     if (!row) {
       throw new SourceNotFoundException(input.sourceId);
     }
-    const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
-      hostId: input.hostId,
-    });
-    if (resolved.kind !== 'inplace') {
-      throw new SourcePathInvalidException('git remote is only supported for host-bound sources');
+    const primary = await this.worktrees.findPrimary(input.orgId, input.sourceId, input.hostId);
+    if (!primary) {
+      throw new SourcePrimaryWorktreeMissingException(input.sourceId, input.hostId);
     }
     try {
-      await this.git.setRemote(resolved.cwd, 'origin', input.url);
+      await this.git.setRemote(primary.path, 'origin', input.url);
     } catch (err) {
       return mapGitVcsError(err);
     }
@@ -50,6 +48,9 @@ export class SetGitRemoteUseCase {
       defaultBranch: row.vcs?.defaultBranch ?? null,
     };
     await this.sources.updateVcs(input.orgId, input.sourceId, vcs);
-    return this.sourceView.toPublicSource({ ...row, vcs }, new Date().toISOString());
+    return this.sourceView.toPublicSource({ ...row, vcs }, new Date().toISOString(), {
+      path: primary.path,
+      pathKind: 'local',
+    });
   }
 }

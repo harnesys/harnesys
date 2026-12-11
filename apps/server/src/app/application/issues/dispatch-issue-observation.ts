@@ -13,7 +13,6 @@ export async function resolveObservation(
     {
       orgId: input.orgId,
       machineConfig: input.machineConfig,
-      layout: input.layout,
       driver: input.driver,
       ...(input.contentProxy ? { contentProxy: input.contentProxy } : {}),
     },

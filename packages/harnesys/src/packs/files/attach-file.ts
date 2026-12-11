@@ -22,9 +22,9 @@ function linkOf(record: ThreadFileLinkRecord) {
     ? { source: 'thread', threadId: record.threadId, path: record.path }
     : {
         source: 'project',
-        projectId: record.projectId,
+        sourcePath: record.sourcePath,
+        worktreePath: record.worktreePath,
         path: record.path,
-        ...(record.worktreeId !== undefined ? { worktreeId: record.worktreeId } : {}),
       };
 }
 
@@ -33,13 +33,21 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
   return tool('attach_file', {
     group: 'files',
     description:
-      'Attach a file to your reply so the user opens it straight from the chat. Any path relative to the run root or absolute, gated by file-read access. mode "copy" (default) snapshots the bytes as a thread attachment — use it for generated deliverables (reports, images, exports). mode "link" references an existing file in place without copying (thread dir or a connected source/worktree): the chip follows the file, so if it is later moved or deleted the link no longer opens — copy anything that must survive. Files elsewhere are not linkable. Optional name overrides the displayed file name.',
+      'Attach a file to your reply so the user opens it straight from the chat. Any path relative to the run root or absolute, gated by file-read access. mode "copy" (default) snapshots the bytes as a thread attachment — use it for generated deliverables (reports, images, exports). mode "link" references an existing file in place without copying (thread dir or a connected source/worktree): pass sourcePath (absolute source root from source_list/sources_list) and worktreePath (absolute worktree path, when the file lives in a worktree); the chip follows the file, so if it is later moved or deleted the link no longer opens — copy anything that must survive. Files elsewhere are not linkable. Optional name overrides the displayed file name.',
     operations: ['fs.read'],
     sideEffect: 'write',
     input: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'Relative to the run root or absolute' },
+        sourcePath: {
+          type: 'string',
+          description: 'Absolute source root for mode "link" when the file lives in a source',
+        },
+        worktreePath: {
+          type: 'string',
+          description: 'Absolute worktree path for mode "link" when the file lives in a worktree',
+        },
         name: { type: 'string', description: 'Optional display name override' },
         mode: { type: 'string', enum: ['copy', 'link'] },
       },
@@ -47,7 +55,13 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
     },
     gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
     async execute(input, ctx) {
-      const parsed = input as { path: string; name?: string; mode?: 'copy' | 'link' };
+      const parsed = input as {
+        path: string;
+        name?: string;
+        mode?: 'copy' | 'link';
+        sourcePath?: string;
+        worktreePath?: string;
+      };
       const mode = parsed.mode ?? 'copy';
       const absolute = resolveFileTarget(ctx, parsed.path, 'read', options);
       const blocking = firstBlockingPattern(absolute, blocklist);
@@ -56,7 +70,11 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
       }
       const scope = ports.resolveScope();
       if (mode === 'link') {
-        const record = await ports.links.link(scope, { path: absolute });
+        const record = await ports.links.link(scope, {
+          path: absolute,
+          ...(parsed.sourcePath !== undefined ? { sourcePath: parsed.sourcePath } : {}),
+          ...(parsed.worktreePath !== undefined ? { worktreePath: parsed.worktreePath } : {}),
+        });
         return {
           ok: true,
           path: absolute,

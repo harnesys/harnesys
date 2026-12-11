@@ -105,7 +105,6 @@ export function agentRecord(overrides: Partial<AgentRecord> = {}): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,

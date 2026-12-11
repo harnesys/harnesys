@@ -9,17 +9,18 @@ import {
   detailCopy,
   materializationTone,
   nodeRoleLabel,
-  nodeTone,
-  shortId,
 } from './source-host-status-matrix.helpers';
 
 export interface HostStatusRowProps {
   row: SourceHostStatus;
+  sourceName: string;
   node: FleetNode | undefined;
   hostName?: string;
   hostRole?: string;
+  primaryWorktree: string | null;
   isMirrored: boolean;
-  showActions: boolean;
+  prepareEnabled: boolean;
+  canRelocate: boolean;
   isOrigin: boolean;
   canAllow: boolean;
   allowed: boolean;
@@ -27,7 +28,7 @@ export interface HostStatusRowProps {
   allowBusy: boolean;
   onToggleAllowed: (next: boolean) => void;
   onPrepare?: () => void;
-  onRefresh?: () => void;
+  onRelocate?: () => void;
   preparing?: boolean;
   refreshing?: boolean;
   actionError?: string | null;
@@ -35,11 +36,14 @@ export interface HostStatusRowProps {
 
 export function HostStatusRow({
   row,
+  sourceName,
   node,
   hostName,
   hostRole,
+  primaryWorktree,
   isMirrored,
-  showActions,
+  prepareEnabled,
+  canRelocate,
   isOrigin,
   canAllow,
   allowed,
@@ -47,47 +51,40 @@ export function HostStatusRow({
   allowBusy,
   onToggleAllowed,
   onPrepare,
-  onRefresh,
+  onRelocate,
   preparing,
-  refreshing,
   actionError,
 }: HostStatusRowProps) {
   const timeZone = useOrgTimeZone();
-  const name = hostName ?? node?.name ?? shortId(row.hostId);
+  const name = hostName ?? node?.name ?? 'Unavailable';
   const role = hostRole ?? nodeRoleLabel(node?.role);
   const detail = detailCopy(row, isMirrored);
-  const needsPrepare =
-    row.materialization === 'absent' || row.materialization === 'failed' || row.refreshRequired;
+  const needsPrepare = row.materialization === 'absent' || row.materialization === 'failed';
   const canPrepare =
-    Boolean(onPrepare) && row.nodeStatus === 'online' && needsPrepare && !preparing && !refreshing;
-  const canRefresh =
-    Boolean(onRefresh) &&
+    prepareEnabled &&
+    Boolean(onPrepare) &&
     row.nodeStatus === 'online' &&
-    row.materialization === 'ready' &&
-    !row.refreshRequired &&
-    !preparing &&
-    !refreshing;
+    needsPrepare &&
+    !preparing;
   return (
     <tr className="border-t" data-testid={`source-host-status-${row.hostId}`}>
+      <td className="max-w-40 px-3 py-2">
+        <span className="block truncate font-medium">{sourceName}</span>
+      </td>
+      <td className="max-w-56 px-3 py-2">
+        <span className="block break-all font-mono text-xs">{row.path ?? 'Unavailable'}</span>
+      </td>
       <td className="px-3 py-2">
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{name}</span>
           <span className="text-muted-foreground text-xs">{role}</span>
           {row.availabilityReason === 'excluded' ? (
-            <span
-              className="text-[10px] text-status-warn"
-              data-testid={`source-host-excluded-${row.hostId}`}
-            >
-              excluded
-            </span>
+            <span className="text-[10px] text-status-warn">excluded</span>
           ) : null}
           {row.availabilityReason === 'needs-remote' ? (
             <span className="text-[10px] text-muted-foreground">needs remote</span>
           ) : null}
         </div>
-      </td>
-      <td className="px-3 py-2">
-        <StatusCell tone={nodeTone(row.nodeStatus)} label={row.nodeStatus} stale={false} />
       </td>
       <td className="px-3 py-2">
         <StatusCell
@@ -96,10 +93,19 @@ export function HostStatusRow({
           stale={row.stale || row.refreshRequired}
         />
       </td>
+      <td className="px-3 py-2 text-xs">
+        {primaryWorktree ? (
+          <span className="break-all font-mono">{primaryWorktree}</span>
+        ) : (
+          <span className="text-muted-foreground">Unavailable</span>
+        )}
+      </td>
       <td className="px-3 py-2 text-muted-foreground text-xs tabular-nums">
         {row.lastConfirmedAt ? formatDayTime(row.lastConfirmedAt, timeZone) : '—'}
       </td>
-      <td className="break-words px-3 py-2 text-xs leading-snug">{actionError ?? detail}</td>
+      <td className="max-w-56 break-words px-3 py-2 text-xs leading-snug">
+        {actionError ?? detail}
+      </td>
       <td className="px-3 py-2">
         <AllowedCell
           isOrigin={isOrigin}
@@ -110,48 +116,34 @@ export function HostStatusRow({
           onToggle={onToggleAllowed}
         />
       </td>
-      {showActions ? (
-        <td className="px-3 py-2">
-          <RowActions
-            canPrepare={Boolean(canPrepare)}
-            canRefresh={Boolean(canRefresh)}
-            preparing={Boolean(preparing)}
-            refreshing={Boolean(refreshing)}
-            ready={row.materialization === 'ready' && !row.refreshRequired}
-            hostId={row.hostId}
-            onPrepare={onPrepare}
-            onRefresh={onRefresh}
-          />
-        </td>
-      ) : null}
+      <td className="px-3 py-2">
+        <RowActions
+          canPrepare={Boolean(canPrepare)}
+          preparing={Boolean(preparing)}
+          canRelocate={canRelocate}
+          onPrepare={onPrepare}
+          onRelocate={onRelocate}
+        />
+      </td>
     </tr>
   );
 }
 
 function RowActions({
   canPrepare,
-  canRefresh,
   preparing,
-  refreshing,
-  ready,
-  hostId,
+  canRelocate,
   onPrepare,
-  onRefresh,
+  onRelocate,
 }: {
   canPrepare: boolean;
-  canRefresh: boolean;
   preparing: boolean;
-  refreshing: boolean;
-  ready: boolean;
-  hostId: string;
+  canRelocate: boolean;
   onPrepare?: () => void;
-  onRefresh?: () => void;
+  onRelocate?: () => void;
 }) {
   if (preparing) {
     return <span className="text-muted-foreground text-xs">Preparing…</span>;
-  }
-  if (refreshing) {
-    return <span className="text-muted-foreground text-xs">Refreshing…</span>;
   }
   return (
     <div className="flex flex-wrap gap-1">
@@ -159,24 +151,24 @@ function RowActions({
         <button
           type="button"
           className="rounded border px-2 py-1 text-xs hover:bg-muted"
-          data-testid={`source-prepare-${hostId}`}
+          data-testid="source-prepare"
           onClick={onPrepare}
         >
           Prepare
         </button>
       ) : null}
-      {canRefresh && onRefresh ? (
+      {canRelocate && onRelocate ? (
         <button
           type="button"
           className="rounded border px-2 py-1 text-xs hover:bg-muted"
-          data-testid={`source-refresh-${hostId}`}
-          onClick={onRefresh}
+          data-testid="source-relocate-host"
+          onClick={onRelocate}
         >
-          Refresh
+          Relocate
         </button>
       ) : null}
-      {!canPrepare && !canRefresh ? (
-        <span className="text-muted-foreground text-xs">{ready ? 'Ready' : '—'}</span>
+      {!canPrepare && !canRelocate ? (
+        <span className="text-muted-foreground text-xs">—</span>
       ) : null}
     </div>
   );

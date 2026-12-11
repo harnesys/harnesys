@@ -1,11 +1,14 @@
 import {
   DownloadIcon,
+  GitBranchIcon,
   GitCommitVerticalIcon,
   PlusIcon,
   RefreshCwIcon,
+  SearchIcon,
   UploadIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { openBranchSwitcherDialog } from '@/features/git-branch';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -15,15 +18,34 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/shared/ui/dropdown-menu';
+import { Input } from '@/shared/ui/input';
 import { useFileSelectionStore } from '../model/file-selection.store';
 import { useGitActions } from '../model/use-git-actions';
 import { type GitStatus, useGitFileChanges } from '../model/use-git-changes';
 import { BranchRow } from './branch-row';
 import { formatCountsShort } from './git-counts';
 
+function BranchSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="relative px-1 pb-1">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Search branches"
+        aria-label="Search branches"
+        className="h-7 pl-7 text-xs"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      />
+    </div>
+  );
+}
+
 function BranchLists({
   filteredRecent,
   filteredLocal,
+  query,
   onCheckout,
   onNewBranch,
   onMerge,
@@ -32,6 +54,7 @@ function BranchLists({
 }: {
   filteredRecent: { name: string; current?: boolean }[];
   filteredLocal: { name: string; current?: boolean }[];
+  query: string;
   onCheckout: (name: string) => void;
   onNewBranch: (from?: string) => void;
   onMerge: (name: string) => void;
@@ -80,6 +103,14 @@ function BranchLists({
           ))
         )}
       </DropdownMenuGroup>
+      {query.length > 0 &&
+      !filteredLocal.some((b) => b.name.toLowerCase() === query.toLowerCase()) &&
+      !filteredRecent.some((b) => b.name.toLowerCase() === query.toLowerCase()) ? (
+        <DropdownMenuItem onClick={() => onCheckout(query)}>
+          <GitBranchIcon className="size-3" />
+          Checkout &apos;{query}&apos;
+        </DropdownMenuItem>
+      ) : null}
     </>
   );
 }
@@ -99,12 +130,11 @@ export function GitActiveRepoMenuItems({
   onRemoteRefresh?: () => void;
   remoteRefreshPending?: boolean;
 }) {
-  const [filter] = useState('');
+  const [filter, setFilter] = useState('');
   const selectedPaths = useFileSelectionStore((s) => s.selectedPaths);
   const { files: changedFiles, counts: changeCounts } = useGitFileChanges(projectId);
   const dirty = changedFiles.length > 0;
   const {
-    checkoutMutation,
     mergeMutation,
     pushMutation,
     pullMutation,
@@ -185,10 +215,18 @@ export function GitActiveRepoMenuItems({
           Refresh
         </DropdownMenuItem>
       </DropdownMenuGroup>
+      <BranchSearch value={filter} onChange={setFilter} />
       <BranchLists
         filteredRecent={filteredRecent}
         filteredLocal={filteredLocal}
-        onCheckout={(name) => checkoutMutation.mutate(name)}
+        query={filter.trim()}
+        onCheckout={(name) =>
+          void openBranchSwitcherDialog({
+            sourceId: projectId,
+            currentBranch: status.branch,
+            initialBranch: name,
+          })
+        }
         onNewBranch={handleNewBranch}
         onMerge={(name) => mergeMutation.mutate(name)}
         onDelete={(name) => deleteMutation.mutate(name)}

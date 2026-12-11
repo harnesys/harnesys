@@ -5,9 +5,8 @@ import { getActiveOrgId } from '@/shared/api/active-org';
 import { sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { selfNodeCached } from '@/shared/api/fleet';
 import {
-  checkoutGitBranch,
-  createGitBranch,
   gitStatusQueryKey,
+  invalidateGitCheckout,
   invalidateGitOrgSummary,
   mergeGitBranch,
   pullGit,
@@ -19,26 +18,10 @@ import { deleteGitBranch } from '@/shared/api/sources';
 import { toast } from '@/shared/ui/toast';
 export function useGitActions(projectId: string) {
   const qc = useQueryClient();
-  const checkoutMutation = useMutation({
-    mutationFn: (branch: string) => checkoutGitBranch(projectId, branch),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
-      invalidateGitOrgSummary(qc);
-      refreshGitFileStatus(qc, projectId);
-      void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
-    },
-    onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Checkout failed';
-      toast.add({ title: 'Checkout failed', description: msg });
-    },
-  });
   const mergeMutation = useMutation({
     mutationFn: (branch: string) => mergeGitBranch(projectId, branch),
     onSuccess: (_data, branch) => {
-      void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
-      invalidateGitOrgSummary(qc);
-      refreshGitFileStatus(qc, projectId);
-      void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
+      invalidateGitCheckout(qc, projectId);
       toast.add({ title: `Merged '${branch}'` });
     },
     onError: (err: unknown) => {
@@ -65,19 +48,6 @@ export function useGitActions(projectId: string) {
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : 'Delete branch failed';
       toast.add({ title: 'Delete branch failed', description: msg });
-    },
-  });
-  const createMutation = useMutation({
-    mutationFn: (input: { name: string; checkout: boolean; from?: string }) =>
-      createGitBranch(projectId, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
-      invalidateGitOrgSummary(qc);
-      refreshGitFileStatus(qc, projectId);
-    },
-    onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Create branch failed';
-      toast.add({ title: 'Create branch failed', description: msg });
     },
   });
   const pushMutation = useMutation({
@@ -122,11 +92,9 @@ export function useGitActions(projectId: string) {
     },
   });
   const handleNewBranch = (from?: string) => {
-    void openNewBranchDialog(from).then((result) => {
-      if (!result) {
-        return;
-      }
-      createMutation.mutate({ name: result.name, checkout: result.checkout, from });
+    void openNewBranchDialog({
+      sourceId: projectId,
+      ...(from ? { from } : {}),
     });
   };
   const handleCommit = () => {
@@ -148,9 +116,7 @@ export function useGitActions(projectId: string) {
     stageMutation.mutate(paths);
   };
   return {
-    checkoutMutation,
     mergeMutation,
-    createMutation,
     deleteMutation,
     pushMutation,
     pullMutation,

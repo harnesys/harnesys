@@ -1,6 +1,5 @@
 import type { ListRepositoryWorktreesResponse } from '@harnesys/contracts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -17,7 +16,6 @@ export interface IssueWorktreeBinding {
 export interface ObserveWorktreeInput {
   orgId: string;
   machineConfig: MachineConfigPort;
-  layout: HostFsLayoutPort;
   driver: SourceDriverPort;
   contentProxy?: FleetContentProxyPort;
 }
@@ -72,28 +70,14 @@ export async function pickReadyHost(input: {
 }
 
 async function observeBinding(
-  input: {
-    orgId: string;
-    machineConfig: MachineConfigPort;
-    layout: HostFsLayoutPort;
-    driver: SourceDriverPort;
-    contentProxy?: FleetContentProxyPort;
-  },
+  input: ObserveWorktreeInput,
   row: RepositoryWorktree,
 ): Promise<IssueWorktreeBinding> {
   const localHostId = input.machineConfig.get().id;
   if (row.hostId !== localHostId) {
     return observeRemoteBinding(input, row);
   }
-  const observation = await input.driver
-    .observeWorktree(
-      {
-        bareRepoPath: input.layout.orgSourceDir(input.orgId, row.sourceId),
-        worktreesRoot: input.layout.sourceWorktreesDir(input.orgId, row.sourceId),
-      },
-      row.id,
-    )
-    .catch(() => null);
+  const observation = await input.driver.observeWorktree(row.path).catch(() => null);
   return {
     sourceId: row.sourceId,
     worktreeId: row.id,

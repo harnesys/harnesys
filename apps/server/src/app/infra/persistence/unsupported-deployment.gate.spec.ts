@@ -7,10 +7,17 @@ import type { AppConfig } from '../../../config.schema.ts';
 import { AppConfigSchema } from '../../../config.schema.ts';
 import { EnsureWorkspaceUseCase } from '../../application/source/ensure-workspace.use-case.ts';
 import { ListSourcesUseCase } from '../../application/source/list-sources.use-case.ts';
+import { SourcePathView } from '../../application/source/source-path-view.ts';
 import { SourceViewMapper } from '../../application/source/source-view.mapper.ts';
 import { describeDeploymentCapabilities } from '../../domain/persistence/deployment-capabilities.ts';
 import { UnsupportedOnThisDeploymentException } from '../../domain/persistence/storage-mode.error.ts';
 import { bindStorageMode, unbindStorageMode } from '../../domain/persistence/storage-mode.ts';
+import {
+  type AcquireSourcePathLockInput,
+  SourcePathLockPort,
+  type SourcePathLockRecord,
+} from '../../domain/source/path-lock.ts';
+import { SourcePathOwnerPort } from '../../domain/source/source-path-owner.port.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import {
   closeIdentitySqlite,
@@ -172,17 +179,21 @@ describePostgres('org data route on a postgres deployment', () => {
     const config = configAt(home);
     const machineConfig = new MachineConfigAdapter(layout, config);
     const sources = new SourceRegistryAdapter(provider, new OrgMachineStoreAdapter(layout), logger);
+    const materializations = new SourceMaterializationAdapter(provider);
     const ensureWorkspace = new EnsureWorkspaceUseCase(
       layout,
       sources,
-      new SourceMaterializationAdapter(provider),
+      materializations,
       machineConfig,
       new OrgTransactionStore(provider, logger),
+      new FakePathLocks(),
+      new FakePathOwners(),
     );
     const listSources = new ListSourcesUseCase(
       sources,
       ensureWorkspace,
       new SourceViewMapper(machineConfig),
+      new SourcePathView(sources, materializations, {} as never),
     );
 
     const response = await listSources.execute({ orgId, surfaceHostId: null });
@@ -196,6 +207,43 @@ describePostgres('org data route on a postgres deployment', () => {
     expectDBFilesAbsent(layout, orgId);
   });
 });
+
+class FakePathLocks extends SourcePathLockPort {
+  async acquire(input: AcquireSourcePathLockInput): Promise<SourcePathLockRecord> {
+    return {
+      orgId: input.orgId,
+      hostId: input.hostId,
+      operationId: input.operationId,
+      kind: input.kind,
+      sourceId: input.sourceId ?? null,
+      worktreeId: input.worktreeId ?? null,
+      phase: 'prepared',
+      journal: [],
+      acquiredAt: input.now,
+      expiresAt: input.now,
+    };
+  }
+  async find(): Promise<SourcePathLockRecord | null> {
+    return null;
+  }
+  async setPhase(): Promise<void> {}
+  async appendJournal(): Promise<void> {}
+  async renew(): Promise<SourcePathLockRecord> {
+    throw new Error('source path lock renew is not used by this spec');
+  }
+  async release(): Promise<void> {}
+  async findExpired(): Promise<SourcePathLockRecord[]> {
+    return [];
+  }
+}
+
+class FakePathOwners extends SourcePathOwnerPort {
+  async claim(): Promise<void> {}
+  async release(): Promise<void> {}
+  async findOwner(): Promise<null> {
+    return null;
+  }
+}
 
 function expectDBFilesAbsent(layout: HostFsLayoutAdapter, orgId: string): void {
   const orgDb = layout.orgDbPath(orgId);

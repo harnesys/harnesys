@@ -77,13 +77,15 @@ class FakeSources extends SourceRegistryPort {
 
 class FakeSourceLocation extends SourceLocationPort {
   async resolve(input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation> {
+    const worktree = input.worktreeId !== undefined;
     return {
       sourceId: input.sourceId,
       hostId: input.hostId,
-      absoluteRoot:
-        input.worktreeId !== undefined
-          ? `/tmp/harnesys-test/org-1/sources/${input.sourceId}.worktrees/${input.worktreeId}`
-          : `/tmp/harnesys-test/org-1/sources/${input.sourceId}`,
+      absoluteRoot: worktree
+        ? '/tmp/harnesys-test/sources/my-repo.feat-x'
+        : '/tmp/harnesys-test/sources/my-repo',
+      pathKind: worktree ? 'worktree' : 'source',
+      worktreeId: input.worktreeId ?? null,
     };
   }
 }
@@ -120,7 +122,7 @@ describe('workspace envelope roundtrip', () => {
       provenance: 'run',
     };
     const modern = await primaryCwd({ environment });
-    expect(modern).toBe('/tmp/harnesys-test/org-1/sources/src-1.worktrees/wt-1');
+    expect(modern).toBe('/tmp/harnesys-test/sources/my-repo.feat-x');
     expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(modern);
   });
 
@@ -132,10 +134,10 @@ describe('workspace envelope roundtrip', () => {
       provenance: 'run',
     };
     expect(await primaryCwd({ environment })).toBe(
-      '/tmp/harnesys-test/org-1/sources/src-1.worktrees/wt-1/packages/app',
+      '/tmp/harnesys-test/sources/my-repo.feat-x/packages/app',
     );
     expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(
-      '/tmp/harnesys-test/org-1/sources/src-1.worktrees/wt-1',
+      '/tmp/harnesys-test/sources/my-repo.feat-x',
     );
   });
 
@@ -157,9 +159,7 @@ describe('workspace envelope roundtrip', () => {
       cwd: 'anchor',
       provenance: 'agent',
     };
-    expect(await primaryCwd({ environment })).toBe(
-      '/tmp/harnesys-test/org-1/sources/src-1/apps/web',
-    );
+    expect(await primaryCwd({ environment })).toBe('/tmp/harnesys-test/sources/my-repo/apps/web');
     expect(await primaryCwd({ ...legacyWorkspaceFieldsOf(environment) })).toBe(THREAD);
   });
 

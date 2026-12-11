@@ -3,11 +3,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { ORG_BACKUP_FORMAT, ORG_BACKUP_VERSION, type OrgBackupManifest } from '@harnesys/contracts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgBackupArchivePort } from '../../domain/machine/org-backup-archive.port.ts';
 import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgNotFoundException } from '../../domain/org/org.error.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
+import { SourceBackupSelectionPort } from '../../domain/source/source-backup-selection.port.ts';
+import { OrgDataMissingException } from '../../domain/source/source-path.error.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 
 export interface ExportOrgBackupInput {
   orgId: string;
@@ -27,6 +32,10 @@ export class ExportOrgBackupUseCase {
     private readonly orgDb: OrgDbPort,
     private readonly dataPack: OrgDataPackPort,
     private readonly archive: OrgBackupArchivePort,
+    private readonly layout: HostFsLayoutPort,
+    private readonly machineConfig: MachineConfigPort,
+    private readonly sources: SourceRegistryPort,
+    private readonly selection: SourceBackupSelectionPort,
   ) {}
 
   async execute(input: ExportOrgBackupInput): Promise<OrgBackupArchiveResult> {
@@ -41,28 +50,36 @@ export class ExportOrgBackupUseCase {
       const stagedDb = join(staging, 'org.db');
       await this.orgDb.snapshot(input.orgId, stagedDb);
       const stagedData = join(staging, 'data.tgz');
-      const packed = await this.dataPack.pack(input.orgId, stagedData);
+      const packed = await this.dataPack.pack(
+        { orgId: input.orgId, includeSourceIds: await this.includedSourceIds(input.orgId) },
+        stagedData,
+      );
+      if (packed === null) {
+        throw new OrgDataMissingException(input.orgId);
+      }
+      const host = this.machineConfig.get();
       const manifest: OrgBackupManifest = {
         format: ORG_BACKUP_FORMAT,
         version: ORG_BACKUP_VERSION,
         createdAt: new Date().toISOString(),
         orgId: entry.orgId,
         orgName: entry.name,
+        originHostId: host.id,
+        originDataDir: this.layout.orgDataDir(input.orgId),
         orgDb: {
           sizeBytes: statSync(stagedDb).size,
           sha256: await this.archive.hashFile(stagedDb),
         },
-        data: packed
-          ? {
-              sizeBytes: statSync(stagedData).size,
-              sha256: await this.archive.hashFile(stagedData),
-            }
-          : null,
+        data: {
+          sizeBytes: statSync(stagedData).size,
+          sha256: await this.archive.hashFile(stagedData),
+        },
+        sources: packed.sources,
       };
       writeFileSync(join(staging, 'manifest.json'), JSON.stringify(manifest, null, 2));
       const fileName = `harnesys-org-${orgNameSlug(entry.name)}-${archiveStamp()}.tar.gz`;
       const archivePath = join(workDir, fileName);
-      const files = ['manifest.json', 'org.db', ...(packed ? ['data.tgz'] : [])];
+      const files = ['manifest.json', 'org.db', 'data.tgz'];
       await this.archive.create(files, staging, archivePath);
       scheduleCleanup(workDir);
       return { archivePath, fileName };
@@ -70,6 +87,22 @@ export class ExportOrgBackupUseCase {
       rmSync(workDir, { recursive: true, force: true });
       throw error;
     }
+  }
+
+  private async includedSourceIds(orgId: string): Promise<ReadonlySet<string>> {
+    const [sources, selection, workspace] = await Promise.all([
+      this.sources.list(orgId),
+      this.selection.listForOrg(orgId),
+      this.sources.findManagedWorkspace(orgId),
+    ]);
+    const excluded = new Set(selection.filter((row) => !row.include).map((row) => row.sourceId));
+    const included = new Set(
+      sources.filter((source) => !excluded.has(source.id)).map((source) => source.id),
+    );
+    if (workspace !== null) {
+      included.add(workspace.id);
+    }
+    return included;
   }
 }
 

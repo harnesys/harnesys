@@ -13,7 +13,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -134,7 +133,6 @@ describe('AssignIssueUseCase permissions', () => {
         mcpServers: [],
         enabledPlugins: {},
         defaultModeId: null,
-        defaultRunDirectory: null,
         config: {},
         hooks: [],
         createdAt: NOW,
@@ -148,7 +146,6 @@ describe('AssignIssueUseCase permissions', () => {
       createMaterializations(),
       createWorktrees(),
       new StubMachineConfig(),
-      createLayout(),
       createDriver(),
       new StubCreateIssueWorktree(),
       new SilentLogger(),

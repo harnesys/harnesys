@@ -34,14 +34,11 @@ export class FakeLayout extends HostFsLayoutPort {
   orgDataDir(): string {
     return `${this.orgDir()}/data`;
   }
-  orgWorkspacePath(): string {
-    return `${this.orgDir()}/workspace`;
+  orgWorkspaceSourcePath(): string {
+    return `${this.orgDir()}/sources/Workspace`;
   }
-  orgSourceDir(_org: string, sourceId: string): string {
-    return `${this.orgDir()}/sources/${sourceId}`;
-  }
-  sourceWorktreesDir(_org: string, sourceId: string): string {
-    return `${this.orgDir()}/sources/${sourceId}.worktrees`;
+  orgSourcesDir(): string {
+    return `${this.orgDir()}/sources`;
   }
   skillsDir(): string {
     return `${this.orgDir()}/skills`;
@@ -88,14 +85,11 @@ export class FakeLayout extends HostFsLayoutPort {
   }
   ensureOrgDir(): void {}
   ensureOrgDataDir(): void {}
-  ensureOrgWorkspace(): string {
-    return this.orgWorkspacePath();
+  ensureOrgSourcesDir(): string {
+    return this.orgSourcesDir();
   }
-  ensureOrgSourceDir(o: string, s: string): string {
-    return this.orgSourceDir(o, s);
-  }
-  ensureSourceWorktreesDir(o: string, s: string): string {
-    return this.sourceWorktreesDir(o, s);
+  ensureOrgWorkspaceSource(): string {
+    return this.orgWorkspaceSourcePath();
   }
   ensureSkillsDir(): string {
     return this.skillsDir();

@@ -21,7 +21,7 @@ export function InspectorPane({ agent }: { agent: Agent }) {
             <p className="truncate font-medium text-[12px] leading-tight">{project.name}</p>
             <p
               className="break-all font-mono text-[10px] text-muted-foreground leading-snug"
-              title={project.path}
+              title={project.path ?? undefined}
             >
               {project.path}
             </p>

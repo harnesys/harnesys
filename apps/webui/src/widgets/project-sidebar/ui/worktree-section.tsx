@@ -84,7 +84,7 @@ export function WorktreeSection({
     createDraft: draft,
   });
   const rootLabel = worktree.branch;
-  const rootTitle = `${sourceName}.worktrees/${worktree.branch}`;
+  const rootTitle = `${sourceName} · ${worktree.branch} · ${worktree.path}`;
   const [rootDrop, setRootDrop] = useState<'valid' | 'invalid' | null>(null);
 
   useEffect(() => {
@@ -269,6 +269,7 @@ export function WorktreeSection({
         <ContextMenuTrigger className="block">
           <SidebarRow
             depth={depthOffset}
+            variant="card"
             actions={
               <WorktreeRootMenu
                 projectId={projectId}
@@ -296,6 +297,9 @@ export function WorktreeSection({
               label={rootLabel}
               titleClassName="text-sidebar-foreground/70"
             />
+            <span className="truncate pl-11 text-[10px] text-muted-foreground">
+              {worktree.path}
+            </span>
           </SidebarRow>
         </ContextMenuTrigger>
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>

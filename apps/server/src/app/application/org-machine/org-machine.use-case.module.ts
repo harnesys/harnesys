@@ -2,6 +2,9 @@ import { Module } from '@harnesys/brix';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { AgentUseCaseModule } from '../agents/agent.use-case.module.ts';
+import { BackupUseCaseModule } from '../backup/backup.use-case.module.ts';
+import { ListBackupSourcesUseCase } from '../backup/list-backup-sources.use-case.ts';
+import { UpdateBackupSourcesUseCase } from '../backup/update-backup-sources.use-case.ts';
 import { SourceUseCaseModule } from '../source/source.use-case.module.ts';
 import { ActivateOrgUseCase } from './activate-org.use-case.ts';
 import { CreateRelayOrgUseCase } from './create-relay-org.use-case.ts';
@@ -15,7 +18,7 @@ import { SetOrgSettingsUseCase } from './set-org-settings.use-case.ts';
 import { UpdateOrgUseCase } from './update-org.use-case.ts';
 
 @Module({
-  imports: [SourceUseCaseModule, AgentUseCaseModule],
+  imports: [SourceUseCaseModule, AgentUseCaseModule, BackupUseCaseModule],
   providers: [
     CreateRelayOrgUseCase,
     ListOrgsUseCase,
@@ -39,6 +42,8 @@ import { UpdateOrgUseCase } from './update-org.use-case.ts';
     ExportOrgBackupUseCase,
     ExportOrgDbUseCase,
     ImportOrgBackupUseCase,
+    ListBackupSourcesUseCase,
+    UpdateBackupSourcesUseCase,
     MachineConfigPort,
     OrgSettingsPort,
   ],

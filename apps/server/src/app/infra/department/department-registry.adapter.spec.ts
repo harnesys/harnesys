@@ -28,12 +28,10 @@ function createLayout(home: string): HostFsLayoutPort {
     orgDir: (orgId) => join(home, 'orgs', orgId),
     orgDbPath: (orgId) => join(home, 'orgs', orgId, 'org.db'),
     orgDataDir: (orgId) => join(home, 'data', 'orgs', orgId),
-    orgWorkspacePath: (orgId) => join(home, 'data', 'orgs', orgId, 'workspace'),
-    orgSourceDir: (orgId, sourceId) => join(home, 'data', 'orgs', orgId, 'sources', sourceId),
-    sourceWorktreesDir: (orgId, sourceId) =>
-      join(home, 'data', 'orgs', orgId, 'sources', `${sourceId}.worktrees`),
-    ensureSourceWorktreesDir: (orgId, sourceId) =>
-      join(home, 'data', 'orgs', orgId, 'sources', `${sourceId}.worktrees`),
+    orgSourcesDir: (orgId) => join(home, 'data', 'orgs', orgId, 'sources'),
+    ensureOrgSourcesDir: (orgId) => join(home, 'data', 'orgs', orgId, 'sources'),
+    orgWorkspaceSourcePath: (orgId) => join(home, 'data', 'orgs', orgId, 'sources', 'Workspace'),
+    ensureOrgWorkspaceSource: (orgId) => join(home, 'data', 'orgs', orgId, 'sources', 'Workspace'),
     skillsDir: (orgId) => join(home, 'orgs', orgId, 'skills'),
     systemSkillsDir: () => join(home, 'skills'),
     hostAgentSkillsDir: () => join(home, '.agents', 'skills'),
@@ -67,8 +65,6 @@ function createLayout(home: string): HostFsLayoutPort {
     removeOrgDataDir: () =>
       rmSync(join(home, 'data', 'orgs', ORG_ID), { recursive: true, force: true }),
     ensureOrgDataDir: () => undefined,
-    ensureOrgWorkspace: () => '',
-    ensureOrgSourceDir: () => '',
     ensureSkillsDir: () => '',
     ensurePluginsDir: () => '',
     ensureThreadDir: (orgId, threadId) => {

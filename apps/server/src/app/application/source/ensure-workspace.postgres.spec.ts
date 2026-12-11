@@ -28,11 +28,27 @@ describe('EnsureWorkspaceUseCase on postgres', () => {
         get: () => ({ id: 'host-1' }),
       } as never;
       const layout = {
-        ensureOrgWorkspace: () => '/workspace',
+        ensureOrgWorkspaceSource: () => '/workspace',
+        orgWorkspaceSourcePath: () => '/workspace',
       } as never;
-      const useCase = new EnsureWorkspaceUseCase(layout, sources, materializations, machineConfig, {
-        runInTransaction: async (_orgId: string, work: () => unknown) => work(),
-      } as never);
+      const locks = {
+        acquire: async () => undefined,
+        release: async () => undefined,
+      } as never;
+      const pathOwners = {
+        claim: async () => undefined,
+      } as never;
+      const useCase = new EnsureWorkspaceUseCase(
+        layout,
+        sources,
+        materializations,
+        machineConfig,
+        {
+          runInTransaction: async (_orgId: string, work: () => unknown) => work(),
+        } as never,
+        locks,
+        pathOwners,
+      );
 
       const ready = await useCase.execute('org-1');
 

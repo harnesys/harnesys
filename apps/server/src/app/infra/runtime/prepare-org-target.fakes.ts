@@ -205,7 +205,13 @@ export class StubSourceLocation extends SourceLocationPort {
   }
 
   async resolve(input: ResolveSourceLocationInput): Promise<ResolvedSourceLocation> {
-    return { sourceId: input.sourceId, hostId: input.hostId, absoluteRoot: this.root };
+    return {
+      sourceId: input.sourceId,
+      hostId: input.hostId,
+      absoluteRoot: this.root,
+      pathKind: input.worktreeId === undefined ? 'source' : 'worktree',
+      worktreeId: input.worktreeId ?? null,
+    };
   }
 }
 

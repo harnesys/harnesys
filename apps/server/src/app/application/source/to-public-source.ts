@@ -3,7 +3,16 @@ import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 
 export type PublicSourceView = Omit<Source, 'capabilities'>;
 
-export function toPublicSource(row: SourceRecord, updatedAt?: string): PublicSourceView {
+export interface PublicSourcePath {
+  path: string | null;
+  pathKind: 'local' | 'remote' | null;
+}
+
+export function toPublicSource(
+  row: SourceRecord,
+  updatedAt?: string,
+  sourcePath?: PublicSourcePath | null,
+): PublicSourceView {
   return {
     id: row.id,
     orgId: row.orgId,
@@ -14,6 +23,8 @@ export function toPublicSource(row: SourceRecord, updatedAt?: string): PublicSou
     managed: row.managed,
     vcs: row.vcs,
     availability: row.availability,
+    path: sourcePath?.path ?? null,
+    pathKind: sourcePath?.pathKind ?? null,
     createdAt: row.createdAt,
     updatedAt: updatedAt ?? row.updatedAt,
   };

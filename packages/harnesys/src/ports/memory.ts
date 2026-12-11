@@ -154,13 +154,19 @@ export interface KnowledgeHit {
   uri?: string;
   score?: number;
 }
+export interface KnowledgeSourceRef {
+  name: string;
+  path: string | null;
+  pathUnavailable: 'ssh' | 'other-host' | 'not-materialized' | 'legacy' | null;
+  indexed: boolean;
+}
 export interface KnowledgeSearchInput {
-  sourceId: string;
+  sourcePath?: string;
   query: string;
   limit?: number;
 }
 export interface KnowledgeReadInput {
-  sourceId: string;
+  sourcePath?: string;
   id: string;
 }
 export interface KnowledgeReadResult {
@@ -169,14 +175,11 @@ export interface KnowledgeReadResult {
   uri?: string;
 }
 export interface KnowledgeReindexInput {
-  sourceId: string;
+  sourcePath: string;
 }
 export interface KnowledgePort {
+  corpus(): Promise<KnowledgeSourceRef[]>;
   search(input: KnowledgeSearchInput): Promise<KnowledgeHit[]>;
   read?(input: KnowledgeReadInput): Promise<KnowledgeReadResult>;
   reindex?(input: KnowledgeReindexInput): Promise<void>;
-  /** Subset of sourceIds that currently have a non-empty indexed corpus. */
-  indexedSources(sourceIds: readonly string[]): Promise<readonly string[]>;
-  /** Human-readable names of the known sourceIds; unknown ids are absent from the record. */
-  sourceNames(sourceIds: readonly string[]): Promise<Record<string, string>>;
 }

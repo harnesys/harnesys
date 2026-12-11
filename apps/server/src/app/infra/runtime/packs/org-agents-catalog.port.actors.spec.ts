@@ -36,7 +36,6 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -167,7 +166,7 @@ function models(): LlmModelPort {
 }
 
 function scope(): CapabilityScope {
-  return { orgId: ORG, agentId: 'caller-1', sourceIds: [], threadId: 'thread-1' };
+  return { orgId: ORG, agentId: 'caller-1', hostId: 'host-1', sourceIds: [], threadId: 'thread-1' };
 }
 
 async function seedActor(actors: MemoryActorStore, agent: AgentRecord): Promise<void> {

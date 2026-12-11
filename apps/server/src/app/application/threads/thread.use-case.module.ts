@@ -5,6 +5,7 @@ import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts'
 import { FleetUseCaseModule } from '../fleet/fleet.use-case.module.ts';
 import { NotificationsUseCaseModule } from '../notifications/notifications-use-case.module.ts';
 import { SkillsUseCaseModule } from '../skills/skills.use-case.module.ts';
+import { SourceUseCaseModule } from '../source/source.use-case.module.ts';
 import { AddThreadAgentUseCase } from './add-thread-agent.use-case.ts';
 import { AddThreadMemberUseCase } from './add-thread-member.use-case.ts';
 import { AddThreadParticipantUseCase } from './add-thread-participant.use-case.ts';
@@ -23,6 +24,7 @@ import { GetThreadHistoryUseCase } from './get-thread-history.use-case.ts';
 import { GetThreadPlanUseCase } from './get-thread-plan.use-case.ts';
 import { GetThreadRawModelRequestUseCase } from './get-thread-raw-model-request.use-case.ts';
 import { GetThreadSummaryUseCase } from './get-thread-summary.use-case.ts';
+import { GetThreadWorkspacePathUseCase } from './get-thread-workspace-path.use-case.ts';
 import { IssueThreadRunGateService } from './issue-thread-run-gate.service.ts';
 import { LeaveThreadUseCase } from './leave-thread.use-case.ts';
 import { ListRunArtifactsUseCase } from './list-run-artifacts.use-case.ts';
@@ -71,6 +73,7 @@ const useCases = [
   ListThreadsUseCase,
   GetThreadHistoryUseCase,
   GetThreadSummaryUseCase,
+  GetThreadWorkspacePathUseCase,
   GetRunSubtreeUseCase,
   ListRunArtifactsUseCase,
   SyncThreadEventsUseCase,
@@ -124,6 +127,7 @@ const useCases = [
     SkillsUseCaseModule,
     ApprovalUseCaseModule,
     NotificationsUseCaseModule,
+    SourceUseCaseModule,
   ],
   providers: [
     ...useCases,

@@ -1,12 +1,13 @@
 import { Injectable } from '@harnesys/brix';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceCapabilityUnavailableException } from '../../domain/source/source.error.ts';
 import {
   sourceCapabilities,
   sourceCapabilityRemedy,
 } from '../../domain/source/source-capabilities.ts';
+import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { type ResolvedGitWorktree, resolveGitWorktree } from './resolve-git-worktree.ts';
@@ -16,7 +17,8 @@ export class GitWorktreeResolver {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly worktrees: RepositoryWorktreePort,
+    private readonly driver: SourceDriverPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
@@ -32,12 +34,16 @@ export class GitWorktreeResolver {
       {
         sources: this.sources,
         materializations: this.materializations,
-        layout: this.layout,
-        hostId,
+        worktrees: this.worktrees,
+        driver: this.driver,
+        isLocalHost: hostId === this.machineConfig.get().id,
       },
       orgId,
       sourceId,
-      { worktreeId: options?.worktreeId },
+      {
+        hostId,
+        ...(options?.worktreeId ? { worktreeId: options.worktreeId } : {}),
+      },
     );
   }
 

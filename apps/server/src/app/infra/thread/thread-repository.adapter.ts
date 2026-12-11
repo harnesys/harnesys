@@ -14,8 +14,6 @@ import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { sourceRootsOf } from '../persistence/source-roots.query.ts';
-import { projectLegacyRunDirectory } from './legacy-workspace-ref.ts';
 import { mapThreadConstraintError } from './thread-constraint-error.ts';
 import { lockThreadRowsForDeletion } from './thread-deletion-lock.query.ts';
 import { findLatestChatWithAgentRow, findThreadByDmKeyRow } from './thread-lookup.queries.ts';
@@ -58,7 +56,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     if (row === undefined) {
       return undefined;
     }
-    return toThread(row, await sourceRootsOf(executor, orgId));
+    return toThread(row);
   }
 
   async findLatestChatWithAgent(
@@ -72,20 +70,19 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     if (row === undefined) {
       return undefined;
     }
-    return toThread(row, await sourceRootsOf(executor, orgId));
+    return toThread(row);
   }
 
   async listByOrg(orgId: string): Promise<ThreadRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readExecutor(orgId, session);
-    const sourceRoots = await sourceRootsOf(executor, orgId);
     const rows = await executor
       .selectFrom('threads')
       .selectAll()
       .where('org_id', '=', orgId)
       .orderBy('updated_at', 'asc')
       .execute();
-    return rows.map((row) => toThread(row, sourceRoots));
+    return rows.map((row) => toThread(row));
   }
 
   async findById(orgId: string, id: string): Promise<ThreadRecord | undefined> {
@@ -100,7 +97,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     if (row === undefined) {
       return undefined;
     }
-    return toThread(row, await sourceRootsOf(executor, orgId));
+    return toThread(row);
   }
 
   async insert(rec: ThreadInsert): Promise<ThreadRecord> {
@@ -111,7 +108,6 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
 
   private async insertWithin(executor: OrgExecutor, rec: ThreadInsert): Promise<ThreadRecord> {
     try {
-      const sourceRoots = await sourceRootsOf(executor, rec.orgId);
       const workspaceRef = rec.workspaceRef ?? null;
       const row = await executor
         .insertInto('threads')
@@ -132,10 +128,6 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
           metadata: JSON.stringify(rec.metadata ?? {}),
           issue_id: rec.issueId ?? null,
           run_profile_id: rec.runProfileId ?? null,
-          run_directory:
-            workspaceRef === null
-              ? (rec.runDirectory ?? null)
-              : projectLegacyRunDirectory(workspaceRef, sourceRoots),
           workspace_ref: workspaceRef === null ? null : JSON.stringify(workspaceRef),
           created_at: rec.createdAt,
           updated_at: rec.updatedAt,
@@ -145,7 +137,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
       if (row === undefined) {
         throw new Error(`thread ${rec.id} was not stored`);
       }
-      return toThread(row, sourceRoots);
+      return toThread(row);
     } catch (err) {
       throw mapThreadConstraintError(err);
     }
@@ -163,10 +155,9 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     id: string,
     patch: ThreadPatch,
   ): Promise<ThreadRecord> {
-    const sourceRoots = await sourceRootsOf(executor, orgId);
     const row = await executor
       .updateTable('threads')
-      .set(threadPatchUpdates(patch, sourceRoots))
+      .set(threadPatchUpdates(patch))
       .where('org_id', '=', orgId)
       .where('id', '=', id)
       .returningAll()
@@ -174,7 +165,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     if (row === undefined) {
       throw new ThreadNotFoundException(id);
     }
-    return toThread(row, sourceRoots);
+    return toThread(row);
   }
 
   override async setWorkspaceRef(
@@ -193,13 +184,10 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     id: string,
     workspaceRef: WorkspaceRef | null,
   ): Promise<ThreadRecord> {
-    const sourceRoots = await sourceRootsOf(executor, orgId);
-    const legacy = projectLegacyRunDirectory(workspaceRef, sourceRoots);
     const row = await executor
       .updateTable('threads')
       .set({
         workspace_ref: workspaceRef === null ? null : JSON.stringify(workspaceRef),
-        ...(legacy !== null ? { run_directory: legacy } : {}),
       })
       .where('org_id', '=', orgId)
       .where('id', '=', id)
@@ -208,7 +196,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     if (row === undefined) {
       throw new ThreadNotFoundException(id);
     }
-    return toThread(row, sourceRoots);
+    return toThread(row);
   }
 
   async updateTitle(orgId: string, id: string, title: string): Promise<ThreadRecord> {
@@ -274,14 +262,13 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   async listByIssue(orgId: string, issueId: string): Promise<ThreadRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readExecutor(orgId, session);
-    const sourceRoots = await sourceRootsOf(executor, orgId);
     const rows = await executor
       .selectFrom('threads')
       .selectAll()
       .where('org_id', '=', orgId)
       .where('issue_id', '=', issueId)
       .execute();
-    return rows.map((row) => toThread(row, sourceRoots));
+    return rows.map((row) => toThread(row));
   }
 
   async findByIssueAndAgent(
@@ -312,7 +299,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     if (row === undefined) {
       return undefined;
     }
-    return toThread(row, await sourceRootsOf(executor, orgId));
+    return toThread(row);
   }
 
   async threadIdsWithRuns(orgId: string): Promise<Set<string>> {

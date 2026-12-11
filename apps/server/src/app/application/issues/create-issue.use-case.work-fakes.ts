@@ -9,7 +9,6 @@ import {
   type IssueFireRequest,
   type IssueFireResult,
 } from '../../domain/issue/issue-fire.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { type HostConfig, MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree as WorktreeRecord } from '../../domain/source/repository-worktree.ts';
@@ -208,6 +207,10 @@ export class StubCreateIssueWorktree extends CreateIssueWorktreeUseCase {
       sourceId: 'src-1',
       hostId: 'host-1',
       branch: 'main',
+      path: '/org/wt/main',
+      pathKey: '/org/wt/main',
+      isPrimary: false,
+      layoutVersion: 2,
       baseCommit: null,
       state: 'creating',
       activeRunId: null,
@@ -221,14 +224,6 @@ export class StubCreateIssueWorktree extends CreateIssueWorktreeUseCase {
   }
 }
 
-export function createLayout(): HostFsLayoutPort {
-  const layout: Pick<HostFsLayoutPort, 'orgSourceDir' | 'sourceWorktreesDir'> = {
-    orgSourceDir: () => '/org/src',
-    sourceWorktreesDir: () => '/org/wt',
-  };
-  return layout as HostFsLayoutPort;
-}
-
 export function createDriver(): SourceDriverPort {
   const driver: Pick<SourceDriverPort, 'kind' | 'observeWorktree'> = {
     kind: 'git',
@@ -239,16 +234,27 @@ export function createDriver(): SourceDriverPort {
 }
 
 export function createWorktrees(): RepositoryWorktreePort {
-  const port: Pick<RepositoryWorktreePort, 'listForIssue' | 'findActiveByBranch' | 'listForHost'> =
-    {
-      listForIssue: async () => [],
-      findActiveByBranch: async () => null,
-      listForHost: async () => [],
-    };
+  const port: Pick<
+    RepositoryWorktreePort,
+    'listForIssue' | 'findPrimary' | 'findActiveByBranch' | 'listForHost'
+  > = {
+    listForIssue: async () => [],
+    findPrimary: async () => null,
+    findActiveByBranch: async () => null,
+    listForHost: async () => [],
+  };
   return port as RepositoryWorktreePort;
 }
 
 export function createMaterializations(): SourceMaterializationPort {
-  const port: Pick<SourceMaterializationPort, 'find'> = { find: async () => null };
+  const port: Pick<
+    SourceMaterializationPort,
+    'find' | 'findProjection' | 'listForSource' | 'listProjectionsForSource'
+  > = {
+    find: async () => null,
+    findProjection: async () => null,
+    listForSource: async () => [],
+    listProjectionsForSource: async () => [],
+  };
   return port as SourceMaterializationPort;
 }

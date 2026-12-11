@@ -208,6 +208,7 @@ export function knowledgeRegistration(ctx: WireOrgPackContext) {
         store: ctx.deps.knowledge.store,
         sources: ctx.deps.sources,
         resolveScope: ctx.liveScope,
+        ...(ctx.deps.sourcesPack?.paths === undefined ? {} : { paths: ctx.deps.sourcesPack.paths }),
       }),
     },
     resolveScope: ctx.liveScope,
@@ -229,5 +230,12 @@ export function threadFileLinkPortOf(ctx: WireOrgPackContext): OrgThreadFileLink
   if (!threads || !layout || !sources || !sourceLocation || !machineConfig) {
     return undefined;
   }
-  return new OrgThreadFileLinkPort({ threads, layout, sources, sourceLocation, machineConfig });
+  return new OrgThreadFileLinkPort({
+    threads,
+    layout,
+    sources,
+    sourceLocation,
+    machineConfig,
+    ...(ctx.deps.sourcesPack?.paths === undefined ? {} : { paths: ctx.deps.sourcesPack.paths }),
+  });
 }

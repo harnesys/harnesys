@@ -62,13 +62,6 @@ export const GenerateCommitMessageBodySchema = z.object({
 });
 export type GenerateCommitMessageBody = z.infer<typeof GenerateCommitMessageBodySchema>;
 
-export const CheckoutGitBodySchema = z.object({
-  hostId: HostIdSchema,
-  worktreeId: WorktreeIdSchema,
-  branch: z.string().min(1),
-});
-export type CheckoutGitBody = z.infer<typeof CheckoutGitBodySchema>;
-
 export const MergeGitBodySchema = z.object({
   hostId: HostIdSchema,
   worktreeId: WorktreeIdSchema,
@@ -80,7 +73,6 @@ export const CreateGitBranchBodySchema = z.object({
   hostId: HostIdSchema,
   worktreeId: WorktreeIdSchema,
   name: z.string().min(1),
-  checkout: z.boolean().optional(),
   from: z.string().min(1).optional(),
 });
 export type CreateGitBranchBody = z.infer<typeof CreateGitBranchBodySchema>;

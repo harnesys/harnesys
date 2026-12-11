@@ -13,7 +13,6 @@ import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
 export interface CreateRelayOrgInput {
   name: string;
   userId: string;
-  workspacePath?: string;
 }
 
 @Injectable()
@@ -36,7 +35,7 @@ export class CreateRelayOrgUseCase {
     const orgId = crypto.randomUUID();
     await this.orgDb.bootstrap(orgId, name);
     await this.orgSettings.load(orgId);
-    await this.ensureWorkspace.execute(orgId, { localPath: input.workspacePath });
+    await this.ensureWorkspace.execute(orgId);
     const host = this.machineConfig.get();
     await this.profiles.ensureLocalDefault(orgId, host.id);
     const entry: MachineOrgEntry = { orgId, name, description: '', role: 'relay' };

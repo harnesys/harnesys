@@ -144,7 +144,6 @@ export function build(
       inheritedEventCount: 0,
       metadata: {},
       runProfileId: null,
-      runDirectory: null,
       createdAt: 't0',
       updatedAt: 't0',
     }),

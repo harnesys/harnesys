@@ -103,17 +103,19 @@ describe('HostFsLayoutAdapter stage-3 paths', () => {
     expect(() => layout.marketplaceInstallPath('../x')).toThrow();
   });
 
-  test('source worktrees dir is sibling of bare source dir', () => {
+  test('sources dir and workspace source sit under the org data dir', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-layout-'));
     const layout = new HostFsLayoutAdapter(testConfig(home));
     const orgId = 'org-git';
-    const sourceId = 'src-1';
-    const bare = layout.orgSourceDir(orgId, sourceId);
-    const worktrees = layout.sourceWorktreesDir(orgId, sourceId);
-    expect(bare).toBe(join(layout.orgDataDir(orgId), 'sources', sourceId));
-    expect(worktrees).toBe(join(layout.orgDataDir(orgId), 'sources', `${sourceId}.worktrees`));
-    expect(layout.ensureSourceWorktreesDir(orgId, sourceId)).toBe(worktrees);
-    expect(existsSync(worktrees)).toBe(true);
-    expect(() => layout.sourceWorktreesDir(orgId, '../x')).toThrow();
+    const sources = layout.orgSourcesDir(orgId);
+    const workspace = layout.orgWorkspaceSourcePath(orgId);
+    expect(sources).toBe(join(layout.orgDataDir(orgId), 'sources'));
+    expect(workspace).toBe(join(sources, 'Workspace'));
+    expect(layout.ensureOrgSourcesDir(orgId)).toBe(sources);
+    expect(layout.ensureOrgWorkspaceSource(orgId)).toBe(workspace);
+    expect(existsSync(sources)).toBe(true);
+    expect(existsSync(workspace)).toBe(true);
+    expect(() => layout.orgSourcesDir('../x')).toThrow();
+    expect(() => layout.orgWorkspaceSourcePath('../x')).toThrow();
   });
 });

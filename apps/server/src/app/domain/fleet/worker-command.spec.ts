@@ -9,6 +9,8 @@ describe('isQueueableCommand', () => {
       sourceId: 'src-1',
       sourceRevision: 3,
       projectionRevision: 4,
+      sourcePath: '/repo',
+      destinationPath: '/repo/wt-1',
       worktreeId: 'wt-1',
     };
     const attach: WorkerCommand = {
@@ -16,6 +18,10 @@ describe('isQueueableCommand', () => {
       operationId: 'op-attach',
       sourceId: 'src-1',
       localPath: '/Users/me/project',
+      pathKey: '/Users/me/project',
+      layoutVersion: 2,
+      branch: null,
+      baseCommit: null,
       revision: 1,
     };
     const refresh: WorkerCommand = {
@@ -24,6 +30,8 @@ describe('isQueueableCommand', () => {
       sourceId: 'src-1',
       sourceRevision: 3,
       projectionRevision: 4,
+      repoPath: '/repo',
+      worktreePath: '/repo/wt-1',
       worktreeId: 'wt-1',
     };
     expect(isQueueableCommand(materialize)).toBe(true);
@@ -35,6 +43,8 @@ describe('isQueueableCommand', () => {
         operationId: 'op-3',
         sourceId: 'src-1',
         sourceRevision: 3,
+        repoPath: '/repo',
+        worktreePath: '/repo/wt-2',
         worktreeId: 'wt-2',
         branch: 'feature',
         createBranch: false,

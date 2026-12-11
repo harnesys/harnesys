@@ -26,7 +26,6 @@ export function toStudioSummary(record: ContractThreadSummary): ThreadSummary {
     pinned: record.pinned,
     runMode: record.runMode,
     runProfileId: record.runProfileId,
-    runDirectory: record.runDirectory,
     workspaceRef: record.workspaceRef ?? null,
     bindingLocked: record.bindingLocked,
     activeRun: record.activeRun,

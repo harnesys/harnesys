@@ -43,6 +43,18 @@ describe('AddIssueSourceAttachmentUseCase', () => {
       createStorage(writes),
       createSources(),
       createLocation(root),
+      {
+        find: async () => null,
+        findByOperationId: async () => null,
+        listForSource: async () => [],
+        listForHost: async () => [],
+        listProjectionsForSource: async () => [],
+        listProjectionsForHost: async () => [],
+        findProjection: async () => null,
+        upsert: async () => undefined,
+        removeForSource: async () => undefined,
+        upsertProjection: async () => 'applied' as const,
+      },
       createMachineConfig(),
       createLayout(threadRoot, dataRoot),
     );
@@ -237,7 +249,13 @@ function createSources(): SourceRegistryPort {
 
 function createLocation(absoluteRoot: string): SourceLocationPort {
   const port: Pick<SourceLocationPort, 'resolve'> = {
-    resolve: async () => ({ sourceId: 'src-1', hostId: HOST_ID, absoluteRoot }),
+    resolve: async () => ({
+      sourceId: 'src-1',
+      hostId: HOST_ID,
+      absoluteRoot,
+      pathKind: 'source',
+      worktreeId: null,
+    }),
   };
   return port as SourceLocationPort;
 }

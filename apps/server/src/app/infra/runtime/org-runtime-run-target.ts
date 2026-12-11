@@ -177,6 +177,7 @@ function directoryNotes(deps: OrgRuntimeDeps, inboxAvailable?: boolean) {
           createDirectoryTeamCardNote({
             orgId: deps.orgId,
             directory: deps.directory,
+            hostId: deps.machineConfig.get().id,
             ...(deps.inbox === undefined ? {} : { inbox: deps.inbox }),
             ...(inboxAvailable === undefined ? {} : { inboxAvailable }),
             agents: deps.agents,

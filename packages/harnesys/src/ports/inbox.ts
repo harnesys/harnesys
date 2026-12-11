@@ -6,7 +6,9 @@ export interface InboxToolItem {
   title: string;
   text: string;
   sourceKind: string | null;
-  sourceId: string | null;
+  source: string | null;
+  sourcePath: string | null;
+  sourceUnavailable: boolean;
   createdAt: string;
   readAt: string | null;
   deliveredAt: string | null;

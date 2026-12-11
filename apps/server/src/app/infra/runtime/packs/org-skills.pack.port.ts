@@ -4,6 +4,7 @@ import type {
   SkillsDeleteSkillInput,
   SkillsInstallSkillInput,
   SkillsListEntry,
+  SkillsListOrigin,
   SkillsPackPorts,
 } from 'harnesys/skills';
 import { CreateOrgSkillUseCase } from '../../../application/skills/create-org-skill.use-case.ts';
@@ -91,21 +92,26 @@ function resolveInstallSelections(
   return only ? [only.subPath] : null;
 }
 
-function originLabel(skill: OrgSkill): string {
+function originOf(skill: OrgSkill): SkillsListOrigin {
   const origin = skill.origin;
   if (origin.kind === 'source') {
-    return `source:${origin.sourceName}`;
+    return {
+      kind: 'source',
+      sourceName: origin.sourceName,
+      sourcePath: origin.sourcePath,
+      relativePath: origin.relativePath,
+    };
   }
   if (origin.kind === 'plugin') {
-    return `plugin:${origin.pluginName}`;
+    return { kind: 'plugin', pluginName: origin.pluginName };
   }
-  return origin.kind;
+  return { kind: origin.kind };
 }
 
 function listEntryOf(skill: OrgSkill): SkillsListEntry {
   return {
     name: skill.name,
-    origin: originLabel(skill),
+    origin: originOf(skill),
     ...(skill.installedFrom === undefined ? {} : { installedFrom: skill.installedFrom }),
     ...(skill.updateAvailable === true ? { updateAvailable: true } : {}),
   };

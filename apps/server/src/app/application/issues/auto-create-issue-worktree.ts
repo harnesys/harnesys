@@ -3,6 +3,7 @@ import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import {
@@ -15,6 +16,7 @@ import {
 export interface AutoCreateIssueWorktreeDeps {
   sources: SourceRegistryPort;
   worktrees: RepositoryWorktreePort;
+  materializations: SourceMaterializationPort;
   machineConfig: MachineConfigPort;
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   events: IssueEventsPort;

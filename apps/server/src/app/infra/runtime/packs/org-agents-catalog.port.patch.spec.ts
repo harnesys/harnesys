@@ -30,7 +30,6 @@ function agentRecord(parts: Partial<AgentRecord> = {}): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {
       graphJson: {
         nodes: {
@@ -82,7 +81,13 @@ function models(): LlmModelPort {
 }
 
 function scope(): CapabilityScope {
-  return { orgId: 'org-1', agentId: 'caller-1', sourceIds: [], threadId: 'thread-1' };
+  return {
+    orgId: 'org-1',
+    agentId: 'caller-1',
+    hostId: 'host-1',
+    sourceIds: [],
+    threadId: 'thread-1',
+  };
 }
 
 function writes(): OrgAgentsCatalogLocalWrites {

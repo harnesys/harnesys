@@ -91,7 +91,6 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
       worktrees: deps.worktrees,
       worktreeEvents: deps.worktreeEvents,
       driver: deps.sourceDriver,
-      layout: deps.layout,
       machineConfig: deps.machineConfig,
     }).catch(() => {});
   }
@@ -196,7 +195,8 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     lifecycle: runLifecycle,
     engine,
     instanceId,
-    withScope: (target, execute) => runInHostToolScope(scopeOf(deps.orgId, target), execute),
+    withScope: (target, execute) =>
+      runInHostToolScope(scopeOf(deps.orgId, target, deps.machineConfig.get().id), execute),
     targets: {
       resolve: async (threadId, runId) => {
         if (runId !== undefined) {

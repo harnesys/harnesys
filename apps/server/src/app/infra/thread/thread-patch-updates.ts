@@ -1,6 +1,5 @@
 import type { ThreadKind, ThreadVisibility } from '@harnesys/contracts';
 import type { ThreadPatch } from '../../domain/thread/thread.ts';
-import { projectLegacyRunDirectory, type SourceRoot } from './legacy-workspace-ref.ts';
 
 export interface ThreadPatchUpdates {
   title?: string;
@@ -11,15 +10,11 @@ export interface ThreadPatchUpdates {
   metadata?: string;
   issue_id?: string | null;
   run_profile_id?: string | null;
-  run_directory?: string | null;
   workspace_ref?: string | null;
   updated_at: string;
 }
 
-export function threadPatchUpdates(
-  patch: ThreadPatch,
-  sourceRoots: ReadonlyArray<SourceRoot> = [],
-): ThreadPatchUpdates {
+export function threadPatchUpdates(patch: ThreadPatch): ThreadPatchUpdates {
   const updates: ThreadPatchUpdates = { updated_at: new Date().toISOString() };
   if (patch.title !== undefined) {
     updates.title = patch.title;
@@ -47,12 +42,6 @@ export function threadPatchUpdates(
   }
   if (patch.workspaceRef !== undefined) {
     updates.workspace_ref = patch.workspaceRef === null ? null : JSON.stringify(patch.workspaceRef);
-    const legacy = projectLegacyRunDirectory(patch.workspaceRef, sourceRoots);
-    if (legacy !== null) {
-      updates.run_directory = legacy;
-    }
-  } else if (patch.runDirectory !== undefined) {
-    updates.run_directory = patch.runDirectory;
   }
   return updates;
 }

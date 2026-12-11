@@ -1,6 +1,7 @@
 import type { Logger } from '@harnesys/brix';
 import type {
   AutomationAdminPort,
+  AutomationWorkspacePort,
   BoardWatchdogPort,
   CapabilityScope,
   DirectoryPort,
@@ -20,7 +21,6 @@ import type { AgentChangeRevertService } from '../../../application/agents/agent
 import type { ListAgentChangesUseCase } from '../../../application/agents/list-agent-changes.use-case.ts';
 import type { ApprovalRequester } from '../../../application/approvals/approval-request.service.ts';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
-import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import type { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
 import type { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
 import type { ThreadAuthoringDeps } from '../../../application/threads/thread-authoring.executor.ts';
@@ -44,10 +44,12 @@ import { PermissionRuleStorePort } from '../../../domain/permissions/permission-
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { PlanEventsPort } from '../../../domain/plan/plan-events.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
-import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
+import { orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
+import type { RepositoryWorktreePort } from '../../../domain/source/repository-worktree.port.ts';
 import { SourceLocationPort } from '../../../domain/source/source-location.port.ts';
+import type { SourceMaterializationPort } from '../../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { TerminalSessionsPort } from '../../../domain/terminal/terminal-session.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
@@ -57,10 +59,11 @@ import type { PersistenceProvider } from '../../persistence/persistence-provider
 import { requireHostToolScope } from '../host-tool-scope.ts';
 import { ModelCatalog } from '../model-catalog.ts';
 import type { OrgPluginRuntimeSource } from '../org-plugin-wiring.ts';
-import type { BrowserLoginRuntimeDeps, OrgRuntimeDeps } from '../org-runtime.types.ts';
-import { hostAgentWrites } from './org-agent-writes.ts';
+import type { BrowserLoginRuntimeDeps } from '../org-runtime.types.ts';
 import type { OrgAgentsCatalogWrites } from './org-agents-catalog.port.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
+import { createOrgAgentPaths } from './org-agents-paths.ts';
+import { createOrgAutomationsWorkspace } from './org-automations-workspace.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgKnowledgeDeps } from './org-knowledge.port.ts';
 import type { OrgManagerDeps } from './org-manager.port.ts';
@@ -70,7 +73,9 @@ import { selfAdminDepsOf } from './org-self-admin-wiring.ts';
 import type { OrgSkillsDeps } from './org-skills.pack.port.ts';
 import type { OrgSourcesDeps } from './org-sources.pack.port.ts';
 import type { SignalToolsDeps } from './signal-tools.holder.ts';
-import { terminalExitReportOf } from './terminal-exit-report.ts';
+import { mergePackRegistry } from './wire-org-packs.inputs.ts';
+
+export { orgPackInputs } from './wire-org-packs.inputs.ts';
 
 export interface WireOrgPacksDeps {
   orgId: string;
@@ -106,6 +111,9 @@ export interface WireOrgPacksDeps {
   manager?: OrgManagerDeps;
   knowledge?: OrgKnowledgeDeps;
   sources?: SourceRegistryPort;
+  materializations?: SourceMaterializationPort;
+  worktrees?: RepositoryWorktreePort;
+  automationWorkspace?: AutomationWorkspacePort;
   sourceLocation?: SourceLocationPort;
   machineConfig?: MachineConfigPort;
   planEvents?: PlanEventsPort;
@@ -170,98 +178,6 @@ export interface WiredOrgPacks {
 
 export { PLACED_AGENT_WRITES_UNAVAILABLE_REASON } from './org-agent-writes.ts';
 
-export function orgPackInputs(
-  deps: OrgRuntimeDeps,
-  engineSnapshot?: HostEngineEntry[],
-  events?: RunEventStore,
-): WireOrgPacksDeps {
-  const dashboards = dashboardsToolsDeps();
-  const reportJobExit = terminalExitReportOf({
-    orgId: deps.orgId,
-    executor: deps.executor,
-    threadMembers: deps.threadMembers,
-    actors: deps.actors,
-    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
-  });
-  return {
-    orgId: deps.orgId,
-    ...(dashboards === undefined ? {} : { dashboards }),
-    ...(engineSnapshot !== undefined ? { engineSnapshot } : {}),
-    layout: deps.layout,
-    persistence: deps.persistence,
-    agents: deps.agents,
-    threads: deps.threads,
-    threadMembers: deps.threadMembers,
-    actors: deps.actors,
-    transactions: deps.transactions,
-    ...(events !== undefined ? { events } : {}),
-    providers: deps.providers,
-    models: deps.models,
-    catalog: deps.catalog,
-    profiles: deps.profiles,
-    sources: deps.sources,
-    sourceLocation: deps.sourceLocation,
-    machineConfig: deps.machineConfig,
-    planEvents: deps.planEvents,
-    ...optionalInputs(deps),
-    writes: hostAgentWrites(deps),
-    ...(deps.agentChangeStore === undefined ? {} : { agentChangeStore: deps.agentChangeStore }),
-    ...(deps.agentChangeRevert === undefined ? {} : { agentChangeRevert: deps.agentChangeRevert }),
-    ...(deps.agentChangeList === undefined ? {} : { agentChangeList: deps.agentChangeList }),
-    ...(deps.approvalRequests === undefined ? {} : { approvalRequests: deps.approvalRequests }),
-    ...(deps.approvals === undefined ? {} : { approvals: deps.approvals }),
-    ...(deps.orgAudit === undefined ? {} : { orgAudit: deps.orgAudit }),
-    plugins: deps.plugins,
-    orgSettings: deps.orgSettings,
-    mcpManage: deps.mcpManage,
-    modes: deps.modes,
-    ...(deps.packRegistry !== undefined ? { packRegistry: deps.packRegistry } : {}),
-    ...(deps.browserLogin !== undefined ? { browserLogin: deps.browserLogin } : {}),
-    ...(reportJobExit === undefined ? {} : { reportJobExit }),
-    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
-  };
-}
-
-function sshHostInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
-  return {
-    ...(deps.hostConnections === undefined ? {} : { hostConnections: deps.hostConnections }),
-    ...(deps.sshMaster === undefined ? {} : { sshMaster: deps.sshMaster }),
-  };
-}
-
-function triggerInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
-  return {
-    ...(deps.triggerInstances ? { triggerInstances: deps.triggerInstances } : {}),
-    ...(deps.automations ? { automations: deps.automations } : {}),
-    ...(deps.threadMembership ? { threadMembership: deps.threadMembership } : {}),
-    ...(deps.threadAuthoring ? { threadAuthoring: deps.threadAuthoring } : {}),
-  };
-}
-
-function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
-  return {
-    ...(deps.modelQuotaFactory === undefined ? {} : { modelQuotaFactory: deps.modelQuotaFactory }),
-    ...(deps.permissionRules !== undefined ? { permissionRules: deps.permissionRules } : {}),
-    ...(deps.terminalSessions !== undefined ? { terminalSessions: deps.terminalSessions } : {}),
-    ...sshHostInputs(deps),
-    ...triggerInputs(deps),
-    ...(deps.deskEvents ? { deskEvents: deps.deskEvents } : {}),
-    ...(deps.secrets ? { secrets: deps.secrets } : {}),
-    ...(deps.knowledge ? { knowledge: deps.knowledge } : {}),
-    ...(deps.issues ? { issues: deps.issues } : {}),
-    ...(deps.boardWatchdog ? { boardWatchdog: deps.boardWatchdog } : {}),
-    directory: deps.directory,
-    orgAdmin: deps.orgAdmin,
-    inbox: deps.inbox,
-    ...(deps.manager ? { manager: deps.manager } : {}),
-    ...(deps.skills ? { skills: deps.skills } : {}),
-    ...(deps.sourcesPack ? { sourcesPack: deps.sourcesPack } : {}),
-    ...(deps.lsp ? { lsp: deps.lsp } : {}),
-    ...(deps.signals ? { signals: deps.signals } : {}),
-    ...(deps.executor ? { executor: deps.executor } : {}),
-  };
-}
-
 export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   const jobs = deps.jobs ?? deps.terminalSessions?.jobRegistry() ?? createProcessJobRegistry();
   const packRegistryBox: { registrations: PackRegistration[] } = { registrations: [] };
@@ -273,6 +189,26 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     threadId: '_',
   });
   const liveScope = (): CapabilityScope => requireHostToolScope();
+
+  const pathDeps =
+    deps.layout !== undefined &&
+    deps.sources !== undefined &&
+    deps.materializations !== undefined &&
+    deps.worktrees !== undefined
+      ? {
+          orgId: deps.orgId,
+          layout: deps.layout,
+          sources: deps.sources,
+          materializations: deps.materializations,
+          worktrees: deps.worktrees,
+        }
+      : undefined;
+  const agentPaths = pathDeps === undefined ? undefined : createOrgAgentPaths(pathDeps);
+  const automationWorkspace =
+    deps.automationWorkspace ??
+    (pathDeps === undefined ? undefined : createOrgAutomationsWorkspace(pathDeps));
+  const wiredDeps: WireOrgPacksDeps =
+    automationWorkspace === undefined ? deps : { ...deps, automationWorkspace };
 
   const agentsPort = new OrgAgentsCatalogPort({
     orgId: deps.orgId,
@@ -287,10 +223,11 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     ...(selfAdmin !== undefined ? { selfAdmin } : {}),
     packRegistrations: () => packRegistryBox.registrations,
     ...(deps.baseRegistry !== undefined ? { baseRegistry: deps.baseRegistry } : {}),
+    ...(agentPaths !== undefined ? { agentPaths } : {}),
   });
 
   const ctx = {
-    deps,
+    deps: wiredDeps,
     jobs,
     agentsPort,
     stubScope,
@@ -306,24 +243,6 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   const merged = mergePackRegistry(registrations, deps.packRegistry);
   packRegistryBox.registrations = merged;
   return { registrations: merged, jobs };
-}
-
-/**
- * Add-on tool packs are registered dynamically in the shared {@link PackRegistryPort}
- * (`tool-pack` family), not by the host pack list. Merge them into the run-time set so
- * an agent that grants an add-on pack actually receives its tools.
- */
-function mergePackRegistry(
-  host: PackRegistration[],
-  registry: PackRegistryPort | undefined,
-): PackRegistration[] {
-  if (registry === undefined) {
-    return host;
-  }
-  const addons = registry
-    .registrations()
-    .filter((registration) => !isHostWired(registration.pack.name));
-  return [...host, ...addons];
 }
 
 export function wireOrgPackNames(deps: WireOrgPackFilter): string[] {

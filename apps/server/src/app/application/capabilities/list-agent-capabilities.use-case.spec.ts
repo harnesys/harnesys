@@ -145,7 +145,6 @@ function agentOf(overrides: Partial<AgentRecord> = {}): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {
       capabilitiesJson: { files: true, shell: false, ghost: true },
       toolsJson: ['read_file'],

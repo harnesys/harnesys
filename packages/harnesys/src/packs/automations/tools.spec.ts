@@ -22,7 +22,13 @@ import { createAutomationTools } from './tools.ts';
 const ctx = {} as ToolContext;
 
 function scope(): CapabilityScope {
-  return { orgId: 'org-1', agentId: 'agent-1', sourceIds: [], threadId: 'thread-1' };
+  return {
+    orgId: 'org-1',
+    agentId: 'agent-1',
+    hostId: 'host-1',
+    sourceIds: [],
+    threadId: 'thread-1',
+  };
 }
 
 class FakeAutomations extends AutomationAdminPort {

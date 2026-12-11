@@ -10,6 +10,8 @@ export const RepositoryWorktreeSchema = z.object({
   sourceId: z.string().uuid(),
   hostId: z.string().uuid(),
   branch: z.string().min(1),
+  path: z.string().min(1),
+  isPrimary: z.boolean(),
   baseCommit: z.string().min(1).nullable(),
   state: RepositoryWorktreeStateSchema,
   activeRunId: z.string().uuid().nullable(),
@@ -31,6 +33,31 @@ export const CreateRepositoryWorktreeBodySchema = z.object({
   from: z.string().min(1).optional(),
 });
 export type CreateRepositoryWorktreeBody = z.infer<typeof CreateRepositoryWorktreeBodySchema>;
+
+export const WorktreePreviewBodySchema = z.object({
+  hostId: z.string().uuid(),
+  branch: z.string().min(1),
+});
+export type WorktreePreviewBody = z.infer<typeof WorktreePreviewBodySchema>;
+
+export const WorktreePreviewResponseSchema = z.object({
+  path: z.string().min(1),
+});
+export type WorktreePreviewResponse = z.infer<typeof WorktreePreviewResponseSchema>;
+
+export const SwitchWorktreeBranchBodySchema = z.object({
+  branch: z.string().min(1),
+  createFrom: z.string().min(1).optional(),
+  releaseIssue: z.boolean().optional(),
+});
+export type SwitchWorktreeBranchBody = z.infer<typeof SwitchWorktreeBranchBodySchema>;
+
+export const SwitchWorktreeBranchResponseSchema = z.object({
+  branch: z.string().min(1),
+  head: z.string().min(1),
+  path: z.string().min(1),
+});
+export type SwitchWorktreeBranchResponse = z.infer<typeof SwitchWorktreeBranchResponseSchema>;
 
 export const ListRepositoryWorktreesResponseSchema = z.object({
   worktrees: z.array(RepositoryWorktreeSchema),

@@ -1,6 +1,7 @@
 import type { GitFileStatus } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { openBranchSwitcherDialog } from '@/features/git-branch';
 import {
   getGitFileStatus,
   getGitStatus,
@@ -145,12 +146,16 @@ export function SourceControlDialog({
       <SourceControlHeader
         branch={git?.branch ?? null}
         detached={git?.detached ?? false}
-        branches={git?.branches?.local ?? []}
         ahead={git?.ahead ?? 0}
         behind={git?.behind ?? 0}
         hasRemote={hasRemote}
         isFetching={mutations.fetchMutation.isPending}
-        onCheckout={(branch) => mutations.checkoutMutation.mutate(branch)}
+        onSwitchBranch={() =>
+          void openBranchSwitcherDialog({
+            sourceId: projectId,
+            currentBranch: git?.branch ?? null,
+          })
+        }
         onFetch={() => mutations.fetchMutation.mutate()}
         onPull={() => mutations.pullMutation.mutate()}
         onPush={() => mutations.pushMutation.mutate()}

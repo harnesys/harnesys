@@ -57,7 +57,9 @@ function catalogDeps(options: {
       : {
           getDetails: async (scope, agentId) => {
             state.detailsCalls.push({ scope, agentId });
-            return options.details ?? null;
+            return options.details === undefined || options.details === null
+              ? null
+              : { ...options.details, sharedSourcePaths: [], sourceLevels: {} };
           },
         }),
   };
@@ -67,6 +69,7 @@ function catalogDeps(options: {
       resolveScope: (): CapabilityScope => ({
         orgId: 'org-1',
         agentId: 'caller-1',
+        hostId: 'host-1',
         sourceIds: [],
         threadId: 'thread-1',
       }),

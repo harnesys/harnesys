@@ -151,7 +151,6 @@ export {
 export {
   type CreateProjectSkillRequest,
   type CreateProjectSkillResponse,
-  createProject,
   createProjectSkill,
   deleteProject,
   deleteProjectMcpServer,
@@ -295,6 +294,7 @@ export {
   getRunEventsStream,
   getThreadEvent,
   getThreadPlan,
+  getThreadWorkspacePath,
   listThreads,
   markThreadRead,
   type RespondRunOptions,
@@ -304,6 +304,7 @@ export {
   retryRun,
   sendThreadRun,
   syncThreadEvents,
+  type ThreadWorkspacePath,
   threadDeleteImpact,
   toStudioSummary,
   type UpdateThreadBindingInput,

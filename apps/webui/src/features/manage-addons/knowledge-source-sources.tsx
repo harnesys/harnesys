@@ -1,21 +1,11 @@
 import type { Source } from '@harnesys/contracts';
 import { useState } from 'react';
+import { openDetachSourceDialog } from '@/features/detach-source';
 import {
   type AddonSourceRefreshResult,
   type AddonSourceRefreshState,
-  detachOrgAddonSource,
   refreshOrgAddonSource,
 } from '@/shared/api/addon-sources';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/shared/ui/alert-dialog';
 import { Button } from '@/shared/ui/button';
 import { RowChip, RowItem } from '@/shared/ui/capability-rows';
 
@@ -39,9 +29,6 @@ export function KnowledgeSourceSources({
 }: KnowledgeSourceSourcesProps) {
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [refreshEntries, setRefreshEntries] = useState<Record<string, RefreshEntry>>({});
-  const [detachTarget, setDetachTarget] = useState<Source | null>(null);
-  const [detachPending, setDetachPending] = useState(false);
-  const [detachError, setDetachError] = useState<string | null>(null);
 
   const refresh = async (source: Source) => {
     setRefreshingId(source.id);
@@ -60,26 +47,29 @@ export function KnowledgeSourceSources({
     }
   };
 
-  const detach = async () => {
-    if (!detachTarget) {
-      return;
-    }
-    setDetachPending(true);
-    setDetachError(null);
-    try {
-      await detachOrgAddonSource(orgId, addonId, detachTarget.id);
+  const detach = (source: Source) => {
+    void openDetachSourceDialog(
+      {
+        id: source.id,
+        name: source.name,
+        managed: source.managed,
+        path: source.path,
+        pathKind: source.pathKind,
+        distributionKind: source.distribution.kind,
+        addonId,
+      },
+      orgId,
+    ).then((detached) => {
+      if (!detached) {
+        return;
+      }
       setRefreshEntries((current) => {
         const next = { ...current };
-        delete next[detachTarget.id];
+        delete next[source.id];
         return next;
       });
-      setDetachTarget(null);
-      await onChanged();
-    } catch (err) {
-      setDetachError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setDetachPending(false);
-    }
+      void onChanged();
+    });
   };
 
   return (
@@ -127,10 +117,7 @@ export function KnowledgeSourceSources({
                   size="xs"
                   variant="ghost"
                   aria-label={`Detach ${source.name}`}
-                  onClick={() => {
-                    setDetachError(null);
-                    setDetachTarget(source);
-                  }}
+                  onClick={() => detach(source)}
                 >
                   Detach
                 </Button>
@@ -140,36 +127,6 @@ export function KnowledgeSourceSources({
           );
         })
       )}
-
-      <AlertDialog
-        open={detachTarget !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            setDetachTarget(null);
-          }
-        }}
-      >
-        <AlertDialogContent size="sm" data-testid="detach-addon-source-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Detach {detachTarget?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The mounted folder and its indexed knowledge are removed from this org. The original
-              folder stays in the drive.
-            </AlertDialogDescription>
-            {detachError ? <p className="text-destructive text-xs">{detachError}</p> : null}
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setDetachTarget(null)}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={detachPending}
-              onClick={() => void detach()}
-            >
-              {detachPending ? 'Detaching...' : 'Detach source'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

@@ -87,7 +87,6 @@ export function toAgentPublic(record: AgentRecord, owner: ActorRef | null = null
     mcpServers: record.mcpServers,
     enabledPlugins: record.enabledPlugins,
     defaultModeId: record.defaultModeId,
-    defaultRunDirectory: record.defaultRunDirectory,
     defaultWorkspaceRef: record.defaultWorkspaceRef ?? null,
     hooks: record.hooks,
     createdAt: record.createdAt,
@@ -192,18 +191,6 @@ export async function validateExecutionProfileId(
     throw new AgentValidationException(`unknown executionProfileId: ${executionProfileId}`);
   }
   return executionProfileId;
-}
-
-export function validateDefaultRunDirectory(defaultRunDirectory: string | null): string | null {
-  if (defaultRunDirectory === null) {
-    return null;
-  }
-  if (!defaultRunDirectory.startsWith('/')) {
-    throw new AgentValidationException(
-      `defaultRunDirectory must be an absolute path: ${defaultRunDirectory}`,
-    );
-  }
-  return defaultRunDirectory;
 }
 
 export async function uniqueAgentName(

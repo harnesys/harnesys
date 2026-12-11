@@ -19,8 +19,6 @@ import { isDatabaseBusy, isUniqueViolation } from '../persistence/db-constraint.
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { ActorsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { sourceRootsOf } from '../persistence/source-roots.query.ts';
-import type { SourceRoot } from '../thread/legacy-workspace-ref.ts';
 import { packConfig, toRecord } from './agent-config-pack.ts';
 import { primaryDepartmentIdOf, primaryDepartmentIds } from './agent-department.query.ts';
 
@@ -43,14 +41,13 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
   async list(orgId: string): Promise<AgentRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readExecutor(orgId, session);
-    const sourceRoots = await sourceRootsOf(executor, orgId);
     const rows = await executor
       .selectFrom('agents')
       .selectAll()
       .where('org_id', '=', orgId)
       .execute();
     const primaryUnits = await primaryDepartmentIds(executor, orgId);
-    const records = rows.map((row) => toRecord(row, sourceRoots, primaryUnits.get(row.id) ?? null));
+    const records = rows.map((row) => toRecord(row, primaryUnits.get(row.id) ?? null));
     return this.pruneAll(executor, orgId, records);
   }
 
@@ -69,11 +66,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     return this.pruneOne(
       executor,
       orgId,
-      toRecord(
-        row,
-        await sourceRootsOf(executor, orgId),
-        await primaryDepartmentIdOf(executor, orgId, id),
-      ),
+      toRecord(row, await primaryDepartmentIdOf(executor, orgId, id)),
     );
   }
 
@@ -92,11 +85,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     return this.pruneOne(
       executor,
       orgId,
-      toRecord(
-        row,
-        await sourceRootsOf(executor, orgId),
-        await primaryDepartmentIdOf(executor, orgId, row.id),
-      ),
+      toRecord(row, await primaryDepartmentIdOf(executor, orgId, row.id)),
     );
   }
 
@@ -120,16 +109,15 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
   }
 
   private async insertWithin(executor: OrgExecutor, rec: AgentRecord): Promise<AgentRecord> {
-    const sourceRoots = await sourceRootsOf(executor, rec.orgId);
     const row = await executor
       .insertInto('agents')
-      .values(toInsert(rec, sourceRoots))
+      .values(toInsert(rec))
       .returningAll()
       .executeTakeFirst();
     if (row === undefined) {
       throw new Error(`agent ${rec.id} was not stored`);
     }
-    return await this.pruneOne(executor, rec.orgId, toRecord(row, sourceRoots, null));
+    return await this.pruneOne(executor, rec.orgId, toRecord(row, null));
   }
 
   async update(orgId: string, id: string, patch: AgentPatch): Promise<AgentRecord> {
@@ -153,7 +141,6 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     id: string,
     patch: AgentPatch,
   ): Promise<AgentRecord> {
-    const sourceRoots = await sourceRootsOf(executor, orgId);
     const existing = await rowLocked(
       executor.selectFrom('agents').selectAll().where('org_id', '=', orgId).where('id', '=', id),
       session,
@@ -162,12 +149,12 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
       throw new AgentNotFoundException(id);
     }
     const merged = applyPatch(
-      toRecord(existing, sourceRoots, await primaryDepartmentIdOf(executor, orgId, id)),
+      toRecord(existing, await primaryDepartmentIdOf(executor, orgId, id)),
       patch,
     );
     const row = await executor
       .updateTable('agents')
-      .set(toInsert(merged, sourceRoots))
+      .set(toInsert(merged))
       .where('org_id', '=', orgId)
       .where('id', '=', id)
       .returningAll()
@@ -178,7 +165,7 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
     return this.pruneOne(
       executor,
       orgId,
-      toRecord(row, sourceRoots, await primaryDepartmentIdOf(executor, orgId, id)),
+      toRecord(row, await primaryDepartmentIdOf(executor, orgId, id)),
     );
   }
 
@@ -257,14 +244,14 @@ function pruneUnknownSources(record: AgentRecord, known: Set<string>): AgentReco
   };
 }
 
-function toInsert(rec: AgentRecord, sourceRoots: SourceRoot[]) {
+function toInsert(rec: AgentRecord) {
   return {
     id: rec.id,
     org_id: rec.orgId,
     name: rec.name,
     role: rec.role,
     instructions: rec.instructions,
-    config: JSON.stringify(packConfig(rec, sourceRoots)),
+    config: JSON.stringify(packConfig(rec)),
     budget_usd_daily: rec.budgetUsdDaily,
     level: rec.level,
     parent_id: rec.parentId,

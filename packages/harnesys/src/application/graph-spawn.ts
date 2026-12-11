@@ -336,27 +336,6 @@ export function parseSpawnSourceLevels(
   }
   return out;
 }
-export function spawnSourcesDeniedError(
-  rawIds: unknown,
-  rawLevels: unknown,
-  sharedSourceIds: readonly string[],
-  label: string,
-): string | null {
-  const sourceIds = parseSpawnSourceIds(rawIds, label);
-  const sourceLevels = parseSpawnSourceLevels(rawLevels, sourceIds, label);
-  const allowed = new Set(sharedSourceIds);
-  for (const id of sourceIds ?? []) {
-    if (!allowed.has(id)) {
-      return `${label}.sourceIds "${id}" is not shared with this run (spawn_sources_denied)`;
-    }
-  }
-  for (const id of Object.keys(sourceLevels ?? {})) {
-    if (!allowed.has(id)) {
-      return `${label}.sourceLevels.${id} is not shared with this run (spawn_source_level_denied)`;
-    }
-  }
-  return null;
-}
 function parseCalls(raw: unknown): SpawnCall[] {
   if (!Array.isArray(raw)) {
     throw codedRunError('spawn_calls_shape', 'calls must be array');
@@ -648,7 +627,7 @@ function delegatedAskError(
   const advice =
     file === undefined
       ? 'grant permissions upfront via the spawn call'
-      : "the path is outside the child's allowed roots — children inherit your shared sources by default; narrow them with sourceIds/sourceLevels or change the run root with workspace, or add a file access rule; fs.read alone does not grant it, and a child can never exceed your own file access";
+      : "the path is outside the child's allowed roots — children inherit your shared sources by default; narrow them with sourcePaths/sourceLevels or change the run root with workspace, or add a file access rule; fs.read alone does not grant it, and a child can never exceed your own file access";
   return {
     agentId: target.call.agentId,
     spawnId: target.spawnId,

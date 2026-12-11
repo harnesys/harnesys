@@ -18,7 +18,6 @@ import {
   SourceMaterializationPort,
   type UpsertMaterializationInput,
 } from '../../domain/source/source-materialization.port.ts';
-import { StubLayout } from '../../infra/runtime/prepare-org-target.fixtures.ts';
 import { readMirrorMeta } from '../../infra/source/drivers/cloud/cloud-mirror-engine.ts';
 import { materializeCloudSourceOnHost } from './materialize-cloud-source.ts';
 
@@ -68,20 +67,14 @@ class FakeDriveBackend extends CloudRemoteBackendPort implements CloudDocumentEx
   }
 }
 
-class FakeLayout extends StubLayout {
-  constructor(private readonly sourceRoot: string) {
-    super(sourceRoot);
-  }
-
-  override ensureOrgSourceDir(): string {
-    return this.sourceRoot;
-  }
-}
-
 class FakeMaterializations extends SourceMaterializationPort {
   readonly records: UpsertMaterializationInput[] = [];
 
   async find(): Promise<null> {
+    return null;
+  }
+
+  async findByOperationId(): Promise<null> {
     return null;
   }
 
@@ -91,6 +84,10 @@ class FakeMaterializations extends SourceMaterializationPort {
 
   async listForSource(): Promise<MaterializationRecord[]> {
     throw new Error('not used');
+  }
+
+  async listForHost(): Promise<MaterializationRecord[]> {
+    return [];
   }
 
   async removeForSource(): Promise<void> {
@@ -103,6 +100,10 @@ class FakeMaterializations extends SourceMaterializationPort {
 
   async listProjectionsForSource(): Promise<MaterializationProjectionRecord[]> {
     throw new Error('not used');
+  }
+
+  async listProjectionsForHost(): Promise<MaterializationProjectionRecord[]> {
+    return [];
   }
 
   async upsertProjection(): Promise<'applied'> {
@@ -131,7 +132,7 @@ describe('materializeCloudSourceOnHost document export', () => {
         hostId: 'host1',
         remoteFolderId: 'folder1',
         getAccessToken: async () => 'token',
-        layout: new FakeLayout(root),
+        destinationPath: path.join(root, 'target'),
         materializations: new FakeMaterializations(),
         createBackend: () => backend,
       },

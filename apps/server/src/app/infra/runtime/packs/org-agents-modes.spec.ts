@@ -13,6 +13,7 @@ const THREAD_ID = 'thread-1';
 const scope: CapabilityScope = {
   orgId: ORG_ID,
   agentId: 'agent-1',
+  hostId: 'host-1',
   sourceIds: [],
   threadId: THREAD_ID,
 };
@@ -154,7 +155,6 @@ function agentOf(defaultModeId: string | null, modes: unknown[] = []): AgentReco
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId,
-    defaultRunDirectory: null,
     config: modes.length === 0 ? {} : { modesJson: modes },
     hooks: [],
     createdAt: now,
@@ -180,7 +180,6 @@ function threadOf(metadata: Record<string, unknown>): ThreadRecord {
     inheritedEventCount: 0,
     metadata,
     runProfileId: null,
-    runDirectory: null,
     workspaceRef: null,
     createdAt: now,
     updatedAt: now,

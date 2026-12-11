@@ -4,6 +4,7 @@ import { runGuard } from '../issues/run-guard.ts';
 import { type AutomationCreateToolInput, createPayloadOf } from './automation-target.ts';
 import { deliveryOf, readbackOf } from './delivery.ts';
 import { type AutomationToolsDeps, CREATE_INPUT_SCHEMA, TARGET_AGENT_RULE } from './schemas.ts';
+import { withWorkspaceView } from './workspace.ts';
 
 interface CreateResult {
   ok: true;
@@ -14,18 +15,20 @@ interface CreateResult {
   createdThread?: { threadId?: string; agentId?: string; title: string };
 }
 
-function createResultOf(
+async function createResultOf(
+  deps: AutomationToolsDeps,
   instance: Parameters<typeof deliveryOf>[0],
   scope: CapabilityScope,
   input: AutomationCreateToolInput,
-): CreateResult {
-  const delivery = deliveryOf(instance, scope);
+): Promise<CreateResult> {
+  const mapped = await withWorkspaceView(deps, scope, instance);
+  const delivery = deliveryOf(mapped, scope);
   return {
     ok: true,
-    instance,
+    instance: mapped,
     delivery,
-    readback: readbackOf(instance),
-    ...(instance.deduplicated === true ? { deduplicated: true as const } : {}),
+    readback: readbackOf(mapped),
+    ...(mapped.deduplicated === true ? { deduplicated: true as const } : {}),
     ...(input.targetKind === 'new'
       ? {
           createdThread: {
@@ -58,9 +61,9 @@ export function createAutomationCreateTools(deps: AutomationToolsDeps): ToolDefi
           const scope = deps.resolveScope();
           const instance = await deps.automations.create(
             scope.orgId,
-            createPayloadOf(input, scope),
+            await createPayloadOf(deps, input, scope),
           );
-          return createResultOf(instance, scope, input);
+          return await createResultOf(deps, instance, scope, input);
         }),
     }),
     tool('automation_create_many', {
@@ -91,14 +94,14 @@ export function createAutomationCreateTools(deps: AutomationToolsDeps): ToolDefi
             try {
               const instance = await deps.automations.create(
                 scope.orgId,
-                createPayloadOf(item, scope),
+                await createPayloadOf(deps, item, scope),
               );
               if (instance.deduplicated === true) {
                 deduplicated += 1;
               } else {
                 created += 1;
               }
-              items.push({ ...createResultOf(instance, scope, item) });
+              items.push(await createResultOf(deps, instance, scope, item));
             } catch (error) {
               items.push({
                 ok: false,

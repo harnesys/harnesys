@@ -1,11 +1,11 @@
-import type { ThreadKind, ThreadVisibility, WorkspaceRef } from '@harnesys/contracts';
+import type { ThreadKind, ThreadVisibility } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { parseThreadPolicy } from '../../domain/thread/thread-policy.ts';
 import type { ThreadsTable } from '../persistence/schema/org-db.ts';
-import { mapLegacyDirectory, parseWorkspaceRef, type SourceRoot } from './legacy-workspace-ref.ts';
+import { parseWorkspaceRef } from './workspace-ref.ts';
 
-export function toThread(row: Selectable<ThreadsTable>, sourceRoots: SourceRoot[]): ThreadRecord {
+export function toThread(row: Selectable<ThreadsTable>): ThreadRecord {
   return {
     id: row.id,
     orgId: row.org_id,
@@ -23,25 +23,10 @@ export function toThread(row: Selectable<ThreadsTable>, sourceRoots: SourceRoot[
     metadata: parseMetadata(row.metadata),
     issueId: row.issue_id ?? null,
     runProfileId: row.run_profile_id ?? null,
-    runDirectory: row.run_directory ?? null,
-    workspaceRef: workspaceRefOf(row, sourceRoots),
+    workspaceRef: parseWorkspaceRef(row.workspace_ref),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-function workspaceRefOf(
-  row: Selectable<ThreadsTable>,
-  sourceRoots: SourceRoot[],
-): WorkspaceRef | null {
-  const stored = parseWorkspaceRef(row.workspace_ref);
-  if (stored !== null) {
-    return stored;
-  }
-  if (row.run_directory === null || row.run_directory.length === 0) {
-    return null;
-  }
-  return mapLegacyDirectory({ runDirectory: row.run_directory, sourceRoots });
 }
 
 function parseMetadata(raw: string): Record<string, unknown> {

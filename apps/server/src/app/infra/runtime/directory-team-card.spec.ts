@@ -180,6 +180,7 @@ describe('createDirectoryTeamCardNote', () => {
       directory,
       agents,
       inbox,
+      hostId: 'host-1',
     });
     const notes = await provider({
       agentId: 'agent-1',
@@ -197,6 +198,7 @@ describe('createDirectoryTeamCardNote', () => {
       directory,
       agents: agentsWith(agentRecord({ packs: { core: false, files: true } })),
       inbox,
+      hostId: 'host-1',
     });
     const omitted = await withoutCore({
       agentId: 'agent-1',
@@ -260,7 +262,6 @@ function agentRecord(config: Record<string, unknown>): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config,
     hooks: [],
     createdAt: '2026-12-03T00:00:00.000Z',

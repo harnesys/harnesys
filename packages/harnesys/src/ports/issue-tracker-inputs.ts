@@ -18,7 +18,7 @@ export interface IssueCreateInput {
   parentIssueId?: string;
   dueDate?: string | null;
   dependencies?: Array<{ dependsOnIssueId: string; type?: IssueDependencyType }>;
-  sourceId?: string;
+  sourcePath?: string;
   workspaceSubpath?: string;
   branch?: string;
   worktreeOnStatus?: string;
@@ -35,7 +35,7 @@ export interface IssueUpdateInput {
   assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
   dueDate?: string | null;
-  sourceId?: string | null;
+  sourcePath?: string | null;
   workspaceSubpath?: string | null;
   branch?: string | null;
   worktreeOnStatus?: string | null;
@@ -72,8 +72,8 @@ export interface IssueListFilter {
 }
 
 export interface IssueSourceAttachmentInput {
-  sourceId: string;
-  sourcePath: string;
+  sourceRoot?: string;
+  filePath: string;
   name?: string;
 }
 

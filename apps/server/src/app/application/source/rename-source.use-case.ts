@@ -6,12 +6,14 @@ import {
 } from '../../domain/source/source.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryEventsPort } from '../../domain/source/source-registry-events.port.ts';
+import { SourcePathView } from './source-path-view.ts';
 import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface RenameSourceInput {
   orgId: string;
   sourceId: string;
   name: string;
+  surfaceHostId?: string | null;
 }
 
 @Injectable()
@@ -20,6 +22,7 @@ export class RenameSourceUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly registryEvents: SourceRegistryEventsPort,
     private readonly sourceView: SourceViewMapper,
+    private readonly sourcePathView: SourcePathView,
   ) {}
 
   async execute(input: RenameSourceInput): Promise<Source> {
@@ -33,6 +36,11 @@ export class RenameSourceUseCase {
     }
     await this.sources.updateName(input.orgId, input.sourceId, name);
     this.registryEvents.emit({ orgId: input.orgId, sourceId: input.sourceId });
-    return this.sourceView.toPublicSource({ ...row, name }, new Date().toISOString());
+    const sourcePath = await this.sourcePathView.view(
+      input.orgId,
+      input.sourceId,
+      input.surfaceHostId ?? null,
+    );
+    return this.sourceView.toPublicSource({ ...row, name }, new Date().toISOString(), sourcePath);
   }
 }

@@ -25,7 +25,7 @@ export async function refreshSourceVcs(
     return row.vcs;
   }
   const mat = await deps.materializations.find(orgId, sourceId, deps.localHostId);
-  if (mat?.state !== 'ready' || mat.localPath === null) {
+  if (mat?.state !== 'ready' || mat.localPath === null || mat.layoutVersion < 2) {
     return row.vcs;
   }
   let probe: VcsProbeRaw | { error: true };

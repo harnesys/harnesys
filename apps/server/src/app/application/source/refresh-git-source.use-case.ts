@@ -1,15 +1,16 @@
 import { Injectable } from '@harnesys/brix';
 import type { Source } from '@harnesys/contracts';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import {
   SourceCapabilityUnavailableException,
   SourceDriverMismatchException,
   SourceMaterializationAbsentException,
   SourceNotFoundException,
   SourcePathInvalidException,
+  SourcePrimaryWorktreeMissingException,
 } from '../../domain/source/source.error.ts';
 import {
   sourceCapabilities,
@@ -17,9 +18,9 @@ import {
 } from '../../domain/source/source-capabilities.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { sourcePathKey } from '../../domain/source/source-path.ts';
 import { type SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
-import { refreshSourceVcs, type SourceVcsRefresherDeps } from './refresh-source-vcs.ts';
 import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface RefreshGitSourceInput {
@@ -34,7 +35,7 @@ export class RefreshGitSourceUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
     private readonly connections: HostConnectionRepositoryPort,
     private readonly git: GitVcsPort,
@@ -65,43 +66,51 @@ export class RefreshGitSourceUseCase {
     if (!materialization || materialization.state === 'absent') {
       throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
     }
-    if (materialization.origin !== 'managed') {
-      // Attached local repo: the managed bare/machine layout does not apply here.
-      // Re-probe VCS metadata in place and leave the user's working tree untouched.
-      const localPath = materialization.localPath ?? '';
-      if (!localPath) {
-        throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
-      }
-      await refreshSourceVcs(this.deps(), input.orgId, input.sourceId);
-      return this.sourceView.toPublicSource(
-        (await this.sources.findById(input.orgId, input.sourceId)) ?? row,
-      );
+    if (materialization.layoutVersion < 2 || !materialization.localPath) {
+      throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
     }
-    const gitLayout = {
-      bareRepoPath: this.layout.orgSourceDir(input.orgId, input.sourceId),
-      worktreesRoot: this.layout.sourceWorktreesDir(input.orgId, input.sourceId),
-    };
-    const worktreeId =
-      input.worktreeId?.trim() ||
-      (materialization.localPath ? basenameId(materialization.localPath) : '');
-    if (!worktreeId) {
-      throw new SourcePathInvalidException('worktreeId is required');
+    const repoPath = materialization.localPath;
+    const requested = input.worktreeId?.trim();
+    const worktree = requested
+      ? await this.worktrees.findById(input.orgId, requested)
+      : await this.worktrees.findPrimary(input.orgId, input.sourceId, input.hostId);
+    if (!worktree) {
+      throw new SourcePrimaryWorktreeMissingException(input.sourceId, input.hostId);
     }
-    const activeBranch = row.vcs?.defaultBranch?.trim() || 'main';
-    await this.driver.refresh(gitLayout, worktreeId, activeBranch);
-    const contentRoot = this.driver.resolveContentRoot(gitLayout, worktreeId);
+    if (
+      worktree.sourceId !== input.sourceId ||
+      worktree.hostId !== input.hostId ||
+      worktree.layoutVersion < 2 ||
+      worktree.state !== 'ready'
+    ) {
+      throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
+    }
+    await this.driver.refresh({
+      repoPath,
+      worktreePath: worktree.path,
+      branch: worktree.branch,
+    });
     const updatedAt = new Date().toISOString();
     await this.materializations.upsert({
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,
-      origin: 'managed',
-      localPath: contentRoot,
+      origin: materialization.origin,
+      localPath: repoPath,
+      pathKey: materialization.pathKey ?? sourcePathKey(repoPath),
+      layoutVersion: 2,
+      operationId: materialization.operationId ?? worktree.operationId,
       state: 'ready',
       revision: materialization.revision + 1,
       updatedAt,
+      lastError: null,
+      lastConflictPaths: materialization.lastConflictPaths,
+      refreshRequired: false,
     });
-    return this.sourceView.toPublicSource(row, updatedAt);
+    return this.sourceView.toPublicSource(row, updatedAt, {
+      path: repoPath,
+      pathKind: 'local',
+    });
   }
 
   private async assertGitCapability(
@@ -123,18 +132,4 @@ export class RefreshGitSourceUseCase {
       sourceCapabilityRemedy(source.distribution, 'git', name),
     );
   }
-
-  private deps(): SourceVcsRefresherDeps {
-    return {
-      sources: this.sources,
-      materializations: this.materializations,
-      git: this.git,
-      localHostId: this.machineConfig.get().id,
-    };
-  }
-}
-
-function basenameId(path: string): string {
-  const parts = path.split(/[/\\]/).filter(Boolean);
-  return parts[parts.length - 1] ?? '';
 }

@@ -110,10 +110,10 @@ export class TestAgentHookUseCase {
           })
         ).absoluteRoot;
       } catch {
-        return this.layout.orgWorkspacePath(orgId);
+        return this.layout.orgWorkspaceSourcePath(orgId);
       }
     }
-    return this.layout.orgWorkspacePath(orgId);
+    return this.layout.orgWorkspaceSourcePath(orgId);
   }
 
   private async validate(

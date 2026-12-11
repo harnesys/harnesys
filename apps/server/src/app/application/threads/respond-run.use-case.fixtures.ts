@@ -25,7 +25,6 @@ export function makeThread(): ThreadRecord {
     inheritedEventCount: 0,
     metadata: {},
     runProfileId: null,
-    runDirectory: null,
     workspaceRef: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

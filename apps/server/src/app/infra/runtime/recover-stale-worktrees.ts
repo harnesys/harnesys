@@ -1,5 +1,4 @@
 import { settleWorktree } from '../../application/source/settle-worktree.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
@@ -12,7 +11,6 @@ export interface RecoverStaleWorktreesDeps {
   worktrees: RepositoryWorktreePort;
   worktreeEvents: WorktreeEventsPort;
   driver: SourceDriverPort;
-  layout: HostFsLayoutPort;
   machineConfig: MachineConfigPort;
 }
 
@@ -60,13 +58,7 @@ export async function recoverStaleWorktrees(
 
 async function observeHead(deps: RecoverStaleWorktreesDeps, row: RepositoryWorktree) {
   try {
-    const observation = await deps.driver.observeWorktree(
-      {
-        bareRepoPath: deps.layout.orgSourceDir(deps.orgId, row.sourceId),
-        worktreesRoot: deps.layout.sourceWorktreesDir(deps.orgId, row.sourceId),
-      },
-      row.id,
-    );
+    const observation = await deps.driver.observeWorktree(row.path);
     if (!observation.head) {
       return null;
     }

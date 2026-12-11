@@ -39,9 +39,17 @@ export interface PluginCatalogEntriesTable {
   updated_at: string;
 }
 
+export interface SourcePathOwnersTable {
+  host_id: string;
+  path_key: string;
+  org_id: string;
+  source_id: string;
+}
+
 export interface MachineDB {
   presets: PresetsTable;
   eula_consents: EulaConsentsTable;
   plugin_registries: PluginRegistriesTable;
   plugin_catalog_entries: PluginCatalogEntriesTable;
+  source_path_owners: SourcePathOwnersTable;
 }

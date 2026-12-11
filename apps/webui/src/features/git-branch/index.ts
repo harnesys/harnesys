@@ -3,5 +3,6 @@ export {
   type CreateBranchOutput,
   createBranchSchema,
 } from './model/git-branch';
-export { openNewBranchDialog } from './model/git-branch-dialogs';
+export { openBranchSwitcherDialog, openNewBranchDialog } from './model/git-branch-dialogs';
+export { BranchSwitcherDialog } from './ui/branch-switcher-dialog';
 export { NewBranchDialog } from './ui/git-branch-dialog';

@@ -1,7 +1,16 @@
+import { agentSourceErrorMessage, isSourceDomainError } from '../agent-source-boundary.ts';
+
 export interface BatchOutcome<TItem, TFailure> {
   done: number;
   items: TItem[];
   failed: TFailure[];
+}
+
+function batchErrorMessage(error: unknown): string {
+  if (isSourceDomainError(error)) {
+    return agentSourceErrorMessage(error);
+  }
+  return error instanceof Error ? error.message : 'issue tool failed';
 }
 
 export async function runBatch<TEntry, TItem, TFailure>(
@@ -19,7 +28,7 @@ export async function runBatch<TEntry, TItem, TFailure>(
     try {
       items.push(await apply(entry));
     } catch (error) {
-      failed.push(toFailure(entry, error instanceof Error ? error.message : String(error)));
+      failed.push(toFailure(entry, batchErrorMessage(error)));
     }
   }
   return { done: items.length, items, failed };

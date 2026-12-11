@@ -22,11 +22,18 @@ export function decideSnapshotApply(raw: unknown): SnapshotApplyDecision {
       typeof (raw as { revision: unknown }).revision === 'number'
         ? (raw as { revision: number }).revision
         : 0;
+    const legacy =
+      raw !== null &&
+      typeof raw === 'object' &&
+      'schemaVersion' in raw &&
+      (raw as { schemaVersion: unknown }).schemaVersion === 1;
     return {
       status: 'incompatible',
       revision,
       snapshot: null,
-      reason: 'snapshot schema validation failed',
+      reason: legacy
+        ? 'legacy schemaVersion 1 snapshots are not supported'
+        : 'snapshot schema validation failed',
     };
   }
   if (parsed.data.schemaVersion !== ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION) {
@@ -44,11 +51,19 @@ export function decideSnapshotApply(raw: unknown): SnapshotApplyDecision {
   };
 }
 
+export function hasCurrentSnapshotSchema(raw: unknown): boolean {
+  const parsed = OrgExecutionSnapshotSchema.safeParse(raw);
+  return parsed.success && parsed.data.schemaVersion === ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION;
+}
+
 export function isReplicaReadyForRevision(
-  accepted: { revision: number; status: SnapshotAckStatus } | null,
+  accepted: { revision: number; status: SnapshotAckStatus; payload: unknown } | null,
   configRevision: number,
 ): boolean {
   return (
-    accepted !== null && accepted.status === 'accepted' && accepted.revision === configRevision
+    accepted !== null &&
+    accepted.status === 'accepted' &&
+    accepted.revision === configRevision &&
+    hasCurrentSnapshotSchema(accepted.payload)
   );
 }

@@ -65,15 +65,11 @@ export class StubLayout extends HostFsLayoutPort {
     return notUsed();
   }
 
-  orgWorkspacePath(): string {
+  orgWorkspaceSourcePath(): string {
     return notUsed();
   }
 
-  orgSourceDir(): string {
-    return notUsed();
-  }
-
-  sourceWorktreesDir(): string {
+  orgSourcesDir(): string {
     return notUsed();
   }
 
@@ -139,15 +135,11 @@ export class StubLayout extends HostFsLayoutPort {
 
   ensureOrgDataDir(): void {}
 
-  ensureOrgWorkspace(): string {
+  ensureOrgSourcesDir(): string {
     return notUsed();
   }
 
-  ensureOrgSourceDir(): string {
-    return notUsed();
-  }
-
-  ensureSourceWorktreesDir(): string {
+  ensureOrgWorkspaceSource(): string {
     return notUsed();
   }
 
@@ -192,7 +184,6 @@ export function threadRecord(runMode: string | undefined): ThreadRecord {
     inheritedEventCount: 0,
     metadata: runMode === undefined ? {} : { runMode },
     runProfileId: null,
-    runDirectory: null,
     workspaceRef: null,
     createdAt: now,
     updatedAt: now,
@@ -221,7 +212,6 @@ export function agentRecord(sharedSourceIds: string[] = []): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: 'plan',
-    defaultRunDirectory: null,
     config: { permissionsJson: { 'fs.write': 'allow', process: 'allow' } },
     hooks: [],
     createdAt: now,

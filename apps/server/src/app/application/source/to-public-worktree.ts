@@ -14,6 +14,8 @@ export function toPublicWorktree(
     sourceId: row.sourceId,
     hostId: row.hostId,
     branch: row.branch,
+    path: row.path,
+    isPrimary: row.isPrimary,
     baseCommit: row.baseCommit,
     state: row.state,
     activeRunId: row.activeRunId,

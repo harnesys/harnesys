@@ -71,7 +71,7 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
     tool('list_skills', {
       group: 'skills',
       description:
-        'List skills visible to the current organization across all tiers (org, system, host, sources, plugins). Compact entries only: name, origin (tier, with source or plugin name), installedFrom when the skill came from a repository, and updateAvailable when an update is pending. No bodies — use load_skill for the full text.',
+        'List skills visible to the current organization across all tiers (org, system, host, sources, plugins). Compact entries only: name, origin (tier; source origins carry sourceName, absolute sourcePath and relativePath; plugin origins carry pluginName), installedFrom when the skill came from a repository, and updateAvailable when an update is pending. No bodies — use load_skill for the full text.',
       sideEffect: 'read',
       input: { type: 'object' },
       async execute() {

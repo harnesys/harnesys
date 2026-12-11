@@ -67,6 +67,14 @@ export async function removeOrgRows(
   const session = await provider.openOrg(orgIds[0] ?? 'cleanup');
   const db = session.kysely;
   await db
+    .deleteFrom('source_path_locks')
+    .where('org_id', 'in', [...orgIds])
+    .execute();
+  await db
+    .deleteFrom('source_backup_selection')
+    .where('org_id', 'in', [...orgIds])
+    .execute();
+  await db
     .deleteFrom('source_materialization_projections')
     .where('org_id', 'in', [...orgIds])
     .execute();

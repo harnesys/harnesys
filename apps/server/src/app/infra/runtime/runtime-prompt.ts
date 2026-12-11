@@ -149,7 +149,7 @@ async function promptSourcesOf(
     }
     const record = await deps.sources.findById(deps.orgId, sourceId);
     out.push({
-      name: record?.name ?? sourceId,
+      name: record?.name ?? 'Unavailable',
       path: materialization.localPath,
       description: record?.description ?? null,
       indexState: await indexStateOf(deps, sourceId),
@@ -186,7 +186,7 @@ async function worktreeOf(
   const source = await deps.sources.findById(deps.orgId, ref.sourceId);
   const worktree = await deps.worktrees?.findById(deps.orgId, ref.worktreeId);
   return {
-    repository: source?.vcs?.remoteUrl ?? source?.name ?? ref.sourceId,
+    repository: source?.vcs?.remoteUrl ?? source?.name ?? ref.root,
     branch: worktree?.branch ?? source?.vcs?.defaultBranch ?? '',
     path: ref.root,
   };

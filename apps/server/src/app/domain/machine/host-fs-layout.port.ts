@@ -9,9 +9,8 @@ export abstract class HostFsLayoutPort {
   abstract orgDir(orgId: string): string;
   abstract orgDbPath(orgId: string): string;
   abstract orgDataDir(orgId: string): string;
-  abstract orgWorkspacePath(orgId: string): string;
-  abstract orgSourceDir(orgId: string, sourceId: string): string;
-  abstract sourceWorktreesDir(orgId: string, sourceId: string): string;
+  abstract orgSourcesDir(orgId: string): string;
+  abstract orgWorkspaceSourcePath(orgId: string): string;
   abstract skillsDir(orgId: string): string;
   abstract systemSkillsDir(): string;
   abstract hostAgentSkillsDir(): string;
@@ -29,9 +28,8 @@ export abstract class HostFsLayoutPort {
   abstract ensureMarketplacesDir(): string;
   abstract ensureOrgDir(orgId: string): void;
   abstract ensureOrgDataDir(orgId: string): void;
-  abstract ensureOrgWorkspace(orgId: string): string;
-  abstract ensureOrgSourceDir(orgId: string, sourceId: string): string;
-  abstract ensureSourceWorktreesDir(orgId: string, sourceId: string): string;
+  abstract ensureOrgSourcesDir(orgId: string): string;
+  abstract ensureOrgWorkspaceSource(orgId: string): string;
   abstract ensureSkillsDir(orgId: string): string;
   abstract ensurePluginsDir(orgId: string): string;
   abstract ensureThreadDir(orgId: string, threadId: string): string;

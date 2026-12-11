@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { siblingRefreshFlag } from '../../domain/source/cloud-materialization-state.ts';
 import { MaterializationEventsPort } from '../../domain/source/materialization-events.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { sourcePathKey } from '../../domain/source/source-path.ts';
 
 export async function markSiblingCloudCopiesRefreshRequired(input: {
   materializations: SourceMaterializationPort;
@@ -36,7 +38,7 @@ export async function markSiblingCloudCopiesRefreshRequired(input: {
     if (!siblingRefreshFlag(local.hostId, input.syncedHostId)) {
       continue;
     }
-    if (local.state !== 'ready') {
+    if (local.state !== 'ready' || local.layoutVersion < 2 || !local.localPath) {
       continue;
     }
     await input.materializations.upsert({
@@ -45,6 +47,9 @@ export async function markSiblingCloudCopiesRefreshRequired(input: {
       hostId: local.hostId,
       origin: local.origin,
       localPath: local.localPath,
+      pathKey: local.pathKey ?? sourcePathKey(local.localPath),
+      layoutVersion: 2,
+      operationId: local.operationId ?? randomUUID(),
       state: local.state,
       lastError: local.lastError,
       revision: local.revision + 1,

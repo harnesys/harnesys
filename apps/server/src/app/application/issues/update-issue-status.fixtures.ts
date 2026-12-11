@@ -25,7 +25,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -86,7 +85,6 @@ function agentRecord(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -210,7 +208,6 @@ export async function buildHarness(parts: {
     new StubWake(),
     createWorktrees(),
     new StubMachineConfig(),
-    createLayout(),
     createDriver(),
     contentProxy,
     new StubCreateIssueWorktree(),

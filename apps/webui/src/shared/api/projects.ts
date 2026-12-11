@@ -11,17 +11,9 @@ import type {
 import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError } from './client';
-import { listHosts } from './hosts';
 import { projectQueryKey, resolveOrgId } from './project-base';
-import type { HostView, Source, SourceCapabilities, SourceDistributionKind } from './sources';
-import {
-  attachLocalFolder,
-  detachSource,
-  listSources,
-  renameSource,
-  sourceBoundHostId,
-  sourceDisplayPath,
-} from './sources';
+import type { Source, SourceCapabilities, SourceDistributionKind } from './sources';
+import { detachSource, listSources, renameSource, sourceBoundHostId } from './sources';
 
 export * from './project-mcp';
 export * from './project-skills';
@@ -42,7 +34,9 @@ export interface ProjectCapabilitiesResponse {
   capabilities: ProjectCapability[];
 }
 
-export type BridgedProject = ProjectRecord & {
+export type BridgedProject = Omit<ProjectRecord, 'path'> & {
+  path: string | null;
+  pathKind: 'local' | 'remote' | null;
   managed?: boolean;
   driver?: SourceDistributionKind;
   addonId?: string;
@@ -55,11 +49,12 @@ export type BridgedProject = ProjectRecord & {
   gitRemote: string | null;
 };
 
-function toBridgedProject(source: Source, hosts: readonly HostView[] = []): BridgedProject {
+function toBridgedProject(source: Source): BridgedProject {
   return {
     id: source.id,
     name: source.name,
-    path: sourceDisplayPath(source, hosts),
+    path: source.path,
+    pathKind: source.pathKind,
     createdAt: source.createdAt,
     color: null,
     managed: source.managed,
@@ -81,40 +76,16 @@ export async function listProjects(): Promise<BridgedProject[]> {
     throw new ApiError(503, 'Organization is not activated yet');
   }
   const { sources } = await listSources(orgId);
-  const hosts = sources.some((source) => source.distribution.kind === 'ssh')
-    ? await listHosts(orgId).catch(() => [])
-    : [];
-  return sources.map((source) => toBridgedProject(source, hosts));
+  return sources.map((source) => toBridgedProject(source));
 }
 
 export function pickProjectFolder(): Promise<{ path: string } | undefined> {
   return Promise.reject(new ApiError(501, 'Native folder picker not available yet'));
 }
-export async function createProject(input: {
-  path?: string;
-  name?: string;
-  nodeId?: string;
-}): Promise<BridgedProject> {
-  const orgId = getActiveOrgId();
-  if (!orgId) {
-    throw new ApiError(400, 'No active org');
-  }
-  const path = input.path?.trim();
-  if (!path) {
-    throw new ApiError(400, 'Folder path is required');
-  }
-  const source = await attachLocalFolder(orgId, {
-    absolutePath: path,
-    ...(input.name?.trim() ? { name: input.name.trim() } : {}),
-    ...(input.nodeId ? { hostId: input.nodeId } : {}),
-  });
-  return toBridgedProject(source);
-}
 export async function updateProject(
   id: string,
   input: {
     name?: string;
-    path?: string;
     color?: string | null;
   },
 ): Promise<BridgedProject> {

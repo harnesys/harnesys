@@ -44,7 +44,6 @@ export function agentDraftFromPreset(preset: AgentPresetRecord): Agent {
     hooks: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     defaultWorkspaceRef: null,
     executionProfileId: null,
     modes: [],

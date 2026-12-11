@@ -2,12 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useThreadWorktreeStore } from '@/entities/thread';
 import { useSelectedThread } from '@/features/desk';
+import { ApiError } from '@/shared/api/client';
+import { revealProjectEntry } from '@/shared/api/files';
 import { selfNodeCached } from '@/shared/api/fleet';
 import {
   createRepositoryWorktree,
   deleteRepositoryWorktree,
   listRepositoryWorktrees,
+  previewRepositoryWorktree,
   type RepositoryWorktree,
+  repositoryWorktreeDeleteFailureText,
   repositoryWorktreesQueryKey,
 } from '@/shared/api/repository-worktrees';
 import { listGitBranches } from '@/shared/api/sources';
@@ -23,6 +27,16 @@ interface SourceWorktreesPanelProps {
   sourceId: string;
 }
 
+interface CreateError {
+  message: string;
+  existingWorktreeId?: string;
+}
+
+interface ErrorBody {
+  errorCode?: string;
+  details?: { worktreeId?: string; occupantPath?: string };
+}
+
 export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelProps) {
   const queryClient = useQueryClient();
   const hostId = selfNodeCached() ?? '';
@@ -31,6 +45,8 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
   const [branch, setBranch] = useState('');
   const [createBranch, setCreateBranch] = useState(false);
   const [newBranch, setNewBranch] = useState('');
+  const [preview, setPreview] = useState<{ branch: string; path: string } | null>(null);
+  const [createError, setCreateError] = useState<CreateError | null>(null);
   const worktreesQuery = useQuery({
     queryKey: repositoryWorktreesQueryKey(orgId, sourceId),
     queryFn: () => listRepositoryWorktrees(orgId, sourceId),
@@ -41,12 +57,33 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
     queryFn: () => listGitBranches(orgId, sourceId, hostId),
     enabled: Boolean(orgId && sourceId && hostId),
   });
+  const targetBranch = createBranch ? newBranch.trim() : branch;
+  const previewReady = preview !== null && preview.branch === targetBranch;
+  const resetPreview = () => {
+    setPreview(null);
+    setCreateError(null);
+  };
+  const previewMutation = useMutation({
+    mutationFn: async () => {
+      const branch = targetBranch;
+      const result = await previewRepositoryWorktree(sourceId, { hostId, branch });
+      return { branch, path: result.path };
+    },
+    onSuccess: (result) => {
+      setPreview(result);
+      setCreateError(null);
+    },
+    onError: (error: unknown) => {
+      setPreview(null);
+      setCreateError(createErrorOf(error));
+    },
+  });
   const createMutation = useMutation({
     mutationFn: () =>
       createRepositoryWorktree(orgId, sourceId, {
         hostId,
         operationId: randomUUID(),
-        branch: createBranch ? newBranch.trim() : branch,
+        branch: targetBranch,
         createBranch,
         ...(createBranch && branch ? { from: branch } : {}),
       }),
@@ -54,18 +91,22 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
       await queryClient.invalidateQueries({
         queryKey: repositoryWorktreesQueryKey(orgId, sourceId),
       });
+      resetPreview();
       setNewBranch('');
       toast.add({ title: 'Worktree created' });
     },
     onError: (error) => {
-      toast.add({
-        title: 'Create worktree failed',
-        description: error instanceof Error ? error.message : 'Unknown error',
-      });
+      setCreateError(createErrorOf(error));
     },
   });
   const deleteMutation = useMutation({
-    mutationFn: (worktreeId: string) => deleteRepositoryWorktree(orgId, sourceId, worktreeId),
+    mutationFn: async (row: RepositoryWorktree) => {
+      const response = await deleteRepositoryWorktree(orgId, sourceId, row.id);
+      if (response.result !== 'removed') {
+        throw new Error(`${repositoryWorktreeDeleteFailureText(response.errorCode)}: ${row.path}`);
+      }
+      return response;
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: repositoryWorktreesQueryKey(orgId, sourceId),
@@ -73,15 +114,17 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
       toast.add({ title: 'Worktree deleted' });
     },
     onError: (error) => {
-      toast.add({
-        title: 'Delete worktree failed',
-        description: error instanceof Error ? error.message : 'Unknown error',
-      });
+      const description = error instanceof Error ? error.message : 'Unknown error';
+      toast.add({ title: 'Delete worktree failed', description, type: 'error' });
     },
   });
-  const worktrees = worktreesQuery.data?.worktrees ?? [];
+  const listedWorktrees = worktreesQuery.data?.worktrees ?? [];
+  const worktrees = listedWorktrees.filter((row) => !row.isPrimary);
   const branches = branchesQuery.data?.branches ?? [];
-
+  const existingWorktree =
+    createError?.existingWorktreeId === undefined
+      ? null
+      : (listedWorktrees.find((row) => row.id === createError.existingWorktreeId) ?? null);
   return (
     <section className="flex flex-col gap-3" data-testid="source-worktrees-panel">
       <div>
@@ -98,6 +141,7 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
             onValueChange={(value) => {
               if (typeof value === 'string') {
                 setBranch(value);
+                resetPreview();
               }
             }}
           >
@@ -120,29 +164,75 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
           <input
             type="checkbox"
             checked={createBranch}
-            onChange={(event) => setCreateBranch(event.target.checked)}
+            onChange={(event) => {
+              setCreateBranch(event.target.checked);
+              resetPreview();
+            }}
           />
           Create new branch from selected
         </label>
         {createBranch ? (
           <Field>
             <FieldLabel>New branch name</FieldLabel>
-            <Input value={newBranch} onChange={(event) => setNewBranch(event.target.value)} />
+            <Input
+              value={newBranch}
+              onChange={(event) => {
+                setNewBranch(event.target.value);
+                resetPreview();
+              }}
+            />
           </Field>
         ) : null}
-        <Button
-          type="button"
-          size="sm"
-          disabled={
-            !hostId ||
-            createMutation.isPending ||
-            (!createBranch && !branch) ||
-            (createBranch && !newBranch.trim())
-          }
-          onClick={() => createMutation.mutate()}
-        >
-          Create worktree
-        </Button>
+        {preview && previewReady ? (
+          <p className="rounded-md border bg-muted/40 px-2.5 py-2 text-xs">
+            Worktree path: <span className="break-all font-mono">{preview.path}</span>
+          </p>
+        ) : null}
+        {createError ? (
+          <div className="flex flex-col gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs">
+            <span className="break-all">{createError.message}</span>
+            {existingWorktree ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="break-all text-muted-foreground">
+                  Branch is open in {existingWorktree.path}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void revealProjectEntry(sourceId, '', existingWorktree.id)}
+                >
+                  Open
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!hostId || !targetBranch || previewMutation.isPending}
+            onClick={() => previewMutation.mutate()}
+          >
+            Preview path
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={
+              !hostId ||
+              createMutation.isPending ||
+              !targetBranch ||
+              !previewReady ||
+              (createBranch && !newBranch.trim())
+            }
+            onClick={() => createMutation.mutate()}
+          >
+            Create worktree
+          </Button>
+        </div>
       </FieldGroup>
       <div className="overflow-hidden rounded-md border">
         <table className="w-full text-left text-sm">
@@ -150,6 +240,7 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
             <tr>
               <th className="px-3 py-2">Branch</th>
               <th className="px-3 py-2">State</th>
+              <th className="px-3 py-2">Path</th>
               <th className="px-3 py-2">Git</th>
               <th className="px-3 py-2" />
             </tr>
@@ -157,7 +248,7 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
           <tbody>
             {worktrees.length === 0 ? (
               <tr>
-                <td className="px-3 py-3 text-muted-foreground" colSpan={4}>
+                <td className="px-3 py-3 text-muted-foreground" colSpan={5}>
                   No standalone worktrees yet.
                 </td>
               </tr>
@@ -178,7 +269,7 @@ export function SourceWorktreesPanel({ orgId, sourceId }: SourceWorktreesPanelPr
                     });
                     toast.add({ title: `Bound ${row.branch} to chat` });
                   }}
-                  onDelete={() => deleteMutation.mutate(row.id)}
+                  onDelete={() => deleteMutation.mutate(row)}
                   deleting={deleteMutation.isPending}
                 />
               ))
@@ -214,6 +305,9 @@ function WorktreeRow({
     <tr className="border-t" data-testid={`source-worktree-${row.id}`}>
       <td className="px-3 py-2 font-mono text-xs">{row.branch}</td>
       <td className="px-3 py-2 text-xs">{row.state}</td>
+      <td className="max-w-64 px-3 py-2 font-mono text-xs">
+        <span className="break-all">{row.path}</span>
+      </td>
       <td className="px-3 py-2 text-muted-foreground text-xs">{gitLabel}</td>
       <td className="px-3 py-2">
         <div className="flex justify-end gap-2">
@@ -240,4 +334,17 @@ function WorktreeRow({
       </td>
     </tr>
   );
+}
+
+function createErrorOf(error: unknown): CreateError {
+  if (error instanceof ApiError) {
+    const body = error.body as ErrorBody | undefined;
+    return {
+      message: error.message,
+      ...(body?.errorCode === 'BRANCH_IN_USE' && body.details?.worktreeId
+        ? { existingWorktreeId: body.details.worktreeId }
+        : {}),
+    };
+  }
+  return { message: error instanceof Error ? error.message : 'Unknown error' };
 }

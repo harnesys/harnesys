@@ -50,7 +50,24 @@ const MACHINE_GLOBAL_MIGRATION: PostgresMigration = {
   ],
 };
 
-const MACHINE_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [MACHINE_GLOBAL_MIGRATION];
+const MACHINE_SOURCE_PATH_OWNERS_MIGRATION: PostgresMigration = {
+  version: '0013_source_path_owners',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS source_path_owners (
+  host_id text NOT NULL,
+  path_key text NOT NULL,
+  org_id text NOT NULL,
+  source_id text NOT NULL,
+  PRIMARY KEY (host_id, path_key)
+)`,
+    'CREATE INDEX IF NOT EXISTS source_path_owners_org_idx ON source_path_owners(org_id)',
+  ],
+};
+
+const MACHINE_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
+  MACHINE_GLOBAL_MIGRATION,
+  MACHINE_SOURCE_PATH_OWNERS_MIGRATION,
+];
 
 export async function migrateMachineSchema(database: Kysely<MachineDB>): Promise<void> {
   await runPostgresMigrations(

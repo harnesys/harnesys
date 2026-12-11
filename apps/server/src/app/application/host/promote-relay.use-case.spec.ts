@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  FakeBackupSelection,
   FakeDataPack,
   FakeIdentities,
   FakeIdentitySessions,
@@ -8,6 +9,7 @@ import {
   FakeNodes,
   FakeOrgDb,
   FakePromoteSessions,
+  FakeSources,
   FakeStorage,
   FakeStore,
   FakeTicketKeys,
@@ -68,6 +70,8 @@ describe('PromoteRelayUseCase identity slice', () => {
       new FakeOrgDb(),
       new FakeStorage(),
       new FakeTransactions(),
+      new FakeSources(),
+      new FakeBackupSelection(),
     );
 
     const slice = await useCase.exportIdentitySlice('org-1');
@@ -233,6 +237,8 @@ export function promotionHarness(mode: 'sqlite' | 'postgres'): PromotionHarness 
     orgDb,
     new FakeStorage(mode),
     new FakeTransactions(),
+    new FakeSources(),
+    new FakeBackupSelection(),
   );
   return { nodes, store, identities, dataPack, orgDb, sessions, useCase };
 }

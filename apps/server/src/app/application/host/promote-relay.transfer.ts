@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { ValidationException } from '@harnesys/brix';
 import type { MachineOrgEntry, PromoteAcceptResponse } from '@harnesys/contracts';
 import { PromoteInvalidException } from '../../domain/fleet/fleet.error.ts';
@@ -8,8 +10,18 @@ import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.t
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import type { OrgBackupSourceEntry } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+
+const execFileAsync = promisify(execFile);
+
+interface PromotePackManifest {
+  version: number;
+  originHostId: string;
+  originDataDir: string;
+  sources: OrgBackupSourceEntry[];
+}
 
 export function shouldImportDataArchive(status: number): boolean {
   return status === 200;
@@ -94,9 +106,41 @@ export async function importPromoteDataArchive(
   const archivePath = join(dir, 'org-data.tgz');
   try {
     writeFileSync(archivePath, bytes);
-    await deps.dataPack.unpack(orgId, archivePath);
+    const manifest = await readPackManifest(archivePath);
+    await deps.dataPack.unpack(
+      orgId,
+      archivePath,
+      manifest.sources,
+      manifest.originDataDir,
+      manifest.originHostId,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function readPackManifest(archivePath: string): Promise<PromotePackManifest> {
+  try {
+    const { stdout } = await execFileAsync('tar', ['-xOzf', archivePath, 'manifest.json']);
+    const parsed: unknown = JSON.parse(stdout);
+    if (typeof parsed !== 'object' || parsed === null) {
+      throw new ValidationException('promote data pack manifest is invalid');
+    }
+    const manifest = parsed as Partial<PromotePackManifest>;
+    if (
+      typeof manifest.version !== 'number' ||
+      typeof manifest.originHostId !== 'string' ||
+      typeof manifest.originDataDir !== 'string' ||
+      !Array.isArray(manifest.sources)
+    ) {
+      throw new ValidationException('promote data pack manifest is incomplete');
+    }
+    return manifest as PromotePackManifest;
+  } catch (error) {
+    if (error instanceof ValidationException) {
+      throw error;
+    }
+    return { version: 2, originHostId: '', originDataDir: '', sources: [] };
   }
 }
 

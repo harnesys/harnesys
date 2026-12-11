@@ -60,12 +60,6 @@ export class UpdateThreadBindingUseCase {
     if (request.body.runProfileId) {
       await this.assertProfile(request.orgId, request.body.runProfileId);
     }
-    if (request.body.runDirectory && request.body.workspaceRef) {
-      throw new ThreadValidationException('runDirectory and workspaceRef are mutually exclusive');
-    }
-    if (request.body.runDirectory) {
-      assertAbsoluteDirectory(request.body.runDirectory);
-    }
     const workspaceRef =
       request.body.workspaceRef !== undefined
         ? await this.resolveWorkspaceRef(request.orgId, request.body.workspaceRef)
@@ -82,9 +76,6 @@ export class UpdateThreadBindingUseCase {
       const patched = await this.threads.patch(request.orgId, thread.id, {
         ...(request.body.runProfileId !== undefined
           ? { runProfileId: request.body.runProfileId }
-          : {}),
-        ...(request.body.runDirectory !== undefined
-          ? { runDirectory: request.body.runDirectory }
           : {}),
         ...(workspaceRef !== undefined ? { workspaceRef } : {}),
       });
@@ -173,7 +164,6 @@ function bindingChanged(
   request: UpdateThreadBindingRequest,
   thread: {
     runProfileId: string | null;
-    runDirectory: string | null;
     workspaceRef: WorkspaceRef | null;
   },
   workspaceRef: WorkspaceRef | null | undefined,
@@ -181,12 +171,6 @@ function bindingChanged(
   if (
     request.body.runProfileId !== undefined &&
     request.body.runProfileId !== thread.runProfileId
-  ) {
-    return true;
-  }
-  if (
-    request.body.runDirectory !== undefined &&
-    request.body.runDirectory !== thread.runDirectory
   ) {
     return true;
   }
@@ -202,11 +186,5 @@ function isDirectory(path: string): boolean {
     return statSync(path).isDirectory();
   } catch {
     return false;
-  }
-}
-
-function assertAbsoluteDirectory(directory: string): void {
-  if (!isAbsolute(directory)) {
-    throw new ThreadValidationException(`runDirectory must be an absolute path: ${directory}`);
   }
 }

@@ -1,6 +1,8 @@
 import type { Credentials } from '../../domain/apps/provider-module.ts';
 import { SourceAccountUnavailableException } from '../../domain/source/source.error.ts';
 
+export const SOURCE_OPERATION_GRANT_TTL_MS = 5 * 60_000;
+
 export interface AccountTokenReader {
   access(
     orgId: string,

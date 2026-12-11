@@ -1,38 +1,82 @@
-import type { GitRepositoryLayout } from './git-repository-layout.ts';
+import type { WorktreeGitObservation } from './repository-worktree.ts';
 
-export type { GitRepositoryLayout };
+export type { GitRepoPaths } from './git-repo-paths.ts';
 
 export interface EnsureMaterializedInput {
-  orgId: string;
-  sourceId: string;
+  sourcePath: string;
   url: string;
-  worktreeId: string;
   branch?: string;
-  layout: GitRepositoryLayout;
-  credentialUrl?: string;
+  operationId: string;
 }
 
 export interface EnsureMaterializedResult {
-  activeBranch: string;
-  contentRoot: string;
-  layout: GitRepositoryLayout;
-}
-
-export interface SwitchBranchResult {
-  activeBranch: string;
-  contentRoot: string;
-}
-
-export interface CreateBranchInput {
-  name: string;
-  checkout: boolean;
-  from?: string;
+  branch: string;
+  head: string;
 }
 
 export interface ConfigureCredentialHelperInput {
-  layout: GitRepositoryLayout;
+  repoPath: string;
   remoteUrl: string;
   credentialUrl: string;
+}
+
+export interface GitRefreshInput {
+  repoPath: string;
+  worktreePath: string;
+  branch: string;
+}
+
+export interface GitSwitchBranchInput {
+  repoPath: string;
+  worktreePath: string;
+  branch: string;
+  createFrom?: string;
+}
+
+export interface GitSwitchBranchResult {
+  branch: string;
+  head: string;
+}
+
+export interface GitCreateBranchInput {
+  repoPath: string;
+  name: string;
+  from?: string;
+}
+
+export interface GitCreateBranchResult {
+  branch: string;
+  baseCommit: string;
+}
+
+export interface GitCreateStandaloneWorktreeInput {
+  repoPath: string;
+  worktreePath: string;
+  branch: string;
+  createBranch?: boolean;
+  from?: string;
+}
+
+export interface GitCreateStandaloneWorktreeResult {
+  path: string;
+  branch: string;
+  baseCommit: string;
+}
+
+export interface GitRemoveStandaloneWorktreeInput {
+  repoPath: string;
+  worktreePath: string;
+}
+
+export interface GitDeleteLocalBranchInput {
+  repoPath: string;
+  branch: string;
+}
+
+export interface GitCheckedOutBranch {
+  path: string;
+  branch: string | null;
+  head: string | null;
 }
 
 export abstract class SourceDriverPort {
@@ -42,46 +86,23 @@ export abstract class SourceDriverPort {
 
   abstract configureCredentialHelper(input: ConfigureCredentialHelperInput): Promise<void>;
 
-  abstract resolveContentRoot(layout: GitRepositoryLayout, worktreeId: string): string;
+  abstract refresh(input: GitRefreshInput): Promise<void>;
 
-  abstract refresh(
-    layout: GitRepositoryLayout,
-    worktreeId: string,
-    activeBranch: string,
-  ): Promise<void>;
+  abstract switchBranch(input: GitSwitchBranchInput): Promise<GitSwitchBranchResult>;
 
-  abstract switchBranch(
-    layout: GitRepositoryLayout,
-    worktreeId: string,
-    branch: string,
-  ): Promise<SwitchBranchResult>;
+  abstract createBranch(input: GitCreateBranchInput): Promise<GitCreateBranchResult>;
 
-  abstract createBranch(
-    layout: GitRepositoryLayout,
-    worktreeId: string,
-    input: CreateBranchInput,
-  ): Promise<SwitchBranchResult | null>;
+  abstract listLocalBranches?(repoPath: string): Promise<string[]>;
 
-  abstract listLocalBranches?(layout: GitRepositoryLayout): Promise<string[]>;
+  abstract createStandaloneWorktree(
+    input: GitCreateStandaloneWorktreeInput,
+  ): Promise<GitCreateStandaloneWorktreeResult>;
 
-  abstract createStandaloneWorktree(input: {
-    layout: GitRepositoryLayout;
-    worktreeId: string;
-    branch: string;
-    createBranch?: boolean;
-    from?: string;
-  }): Promise<{ contentRoot: string; branch: string; baseCommit: string }>;
+  abstract removeStandaloneWorktree(input: GitRemoveStandaloneWorktreeInput): Promise<void>;
 
-  abstract removeStandaloneWorktree(layout: GitRepositoryLayout, worktreeId: string): Promise<void>;
+  abstract deleteLocalBranch(input: GitDeleteLocalBranchInput): Promise<void>;
 
-  abstract deleteLocalBranch(layout: GitRepositoryLayout, branch: string): Promise<void>;
+  abstract listCheckedOutBranches(repoPath: string): Promise<GitCheckedOutBranch[]>;
 
-  abstract listCheckedOutBranches(
-    layout: GitRepositoryLayout,
-  ): Promise<Array<{ path: string; branch: string | null; head: string | null }>>;
-
-  abstract observeWorktree(
-    layout: GitRepositoryLayout,
-    worktreeId: string,
-  ): Promise<{ dirty: boolean; unpushed: boolean; branch: string | null; head: string | null }>;
+  abstract observeWorktree(worktreePath: string): Promise<WorktreeGitObservation>;
 }

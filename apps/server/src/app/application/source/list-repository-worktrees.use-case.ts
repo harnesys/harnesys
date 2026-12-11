@@ -1,6 +1,5 @@
 import { Injectable } from '@harnesys/brix';
 import type { ListRepositoryWorktreesResponse } from '@harnesys/contracts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import {
@@ -22,7 +21,6 @@ export class ListRepositoryWorktreesUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly worktrees: RepositoryWorktreePort,
-    private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly driver: SourceDriverPort,
   ) {}
@@ -45,11 +43,7 @@ export class ListRepositoryWorktreesUseCase {
         worktrees.push(toPublicWorktree(row, null));
         continue;
       }
-      const gitLayout = {
-        bareRepoPath: this.layout.orgSourceDir(input.orgId, input.sourceId),
-        worktreesRoot: this.layout.sourceWorktreesDir(input.orgId, input.sourceId),
-      };
-      const observation = await this.driver.observeWorktree(gitLayout, row.id).catch(() => null);
+      const observation = await this.driver.observeWorktree(row.path).catch(() => null);
       worktrees.push(toPublicWorktree(row, observation));
     }
     return { worktrees };

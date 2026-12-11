@@ -3,10 +3,12 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type { AutomationAdminPort } from '../../ports/automation-admin.ts';
 import { AUTOMATION_TARGET_KINDS } from './automation-target.ts';
 import { GATE_ARMS_SHAPE } from './gate-shape.ts';
+import type { AutomationWorkspacePort } from './workspace.ts';
 
 export interface AutomationToolsDeps {
   automations: AutomationAdminPort;
   resolveScope: () => CapabilityScope;
+  workspace?: AutomationWorkspacePort;
 }
 
 export const TARGET_AGENT_RULE =
@@ -42,7 +44,31 @@ export const SCRIPTS_SCHEMA: JsonSchema = {
 export const WORKSPACE_SCHEMA: JsonSchema = {
   type: 'object',
   description:
-    'Workspace binding: { kind: inherit | thread | folder { path } | source { sourceId, subpath? } | worktree { sourceId, worktreeId, subpath? } }. Applies to the target thread.',
+    'Workspace binding for the target thread: { kind: inherit } | { kind: thread } | { kind: source|worktree|folder, path, subpath? }. path is an absolute path on the host that runs this agent (the caller host): an exact source root resolves to that source, a path inside a source resolves to the source plus the relative subpath, a path inside a worktree resolves to the worktree plus the subpath, and a path outside every source is a folder outside protected roots. A "new" target stores the resolved source/worktree/folder reference and validates it on the target host when the automation fires; list/get return path only when the target thread host is this host, otherwise pathUnavailable explains why.',
+  oneOf: [
+    {
+      type: 'object',
+      properties: { kind: { const: 'inherit' } },
+      required: ['kind'],
+      additionalProperties: false,
+    },
+    {
+      type: 'object',
+      properties: { kind: { const: 'thread' } },
+      required: ['kind'],
+      additionalProperties: false,
+    },
+    {
+      type: 'object',
+      properties: {
+        kind: { enum: ['source', 'worktree', 'folder'] },
+        path: { type: 'string', minLength: 1 },
+        subpath: { type: 'string', minLength: 1 },
+      },
+      required: ['kind', 'path'],
+      additionalProperties: false,
+    },
+  ],
 };
 
 const TARGET_KIND_SCHEMA: JsonSchema = {

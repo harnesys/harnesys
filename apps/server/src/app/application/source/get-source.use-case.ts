@@ -3,6 +3,7 @@ import type { Source } from '@harnesys/contracts';
 import { SourceNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { isSourceVisibleToSurface } from '../../domain/source/ui-visibility.policy.ts';
+import { SourcePathView } from './source-path-view.ts';
 import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface GetSourceInput {
@@ -16,6 +17,7 @@ export class GetSourceUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly sourceView: SourceViewMapper,
+    private readonly sourcePathView: SourcePathView,
   ) {}
 
   async execute(input: GetSourceInput): Promise<Source> {
@@ -23,6 +25,11 @@ export class GetSourceUseCase {
     if (!row || !isSourceVisibleToSurface(row, input.surfaceHostId)) {
       throw new SourceNotFoundException(input.sourceId);
     }
-    return this.sourceView.toPublicSource(row);
+    const sourcePath = await this.sourcePathView.view(
+      input.orgId,
+      input.sourceId,
+      input.surfaceHostId,
+    );
+    return this.sourceView.toPublicSource(row, undefined, sourcePath);
   }
 }

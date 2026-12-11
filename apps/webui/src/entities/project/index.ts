@@ -1,5 +1,4 @@
 export {
-  useCreateProject,
   useDeleteProject,
   usePickProjectFolder,
   useProjects,

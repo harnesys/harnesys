@@ -4,7 +4,6 @@ import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { MemoryIssues } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createSources,
   createWorktrees,
@@ -145,7 +144,6 @@ function capDispatchInput(parts: {
     events: parts.events,
     worktrees: createWorktrees(null),
     machineConfig: new StubMachineConfig(),
-    layout: createLayout(),
     driver: createDriver('main'),
     createIssueWorktree: stubCreateIssueWorktree(),
     logger: new SilentLogger(),

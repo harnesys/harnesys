@@ -58,7 +58,7 @@ export class FilesHostService implements HostServiceModule {
       }
       return { path: this.layout.ensureThreadDir(ctx.orgId, ctx.threadId) };
     }
-    return { path: this.layout.ensureOrgWorkspace(ctx.orgId) };
+    return { path: this.layout.ensureOrgWorkspaceSource(ctx.orgId) };
   }
 
   private async stat(
@@ -154,7 +154,7 @@ export class FilesHostService implements HostServiceModule {
       }
       return { absolute, echo: absolute };
     }
-    const root = this.layout.ensureOrgWorkspace(ctx.orgId);
+    const root = this.layout.ensureOrgWorkspaceSource(ctx.orgId);
     let absolute: string;
     let base: string;
     try {

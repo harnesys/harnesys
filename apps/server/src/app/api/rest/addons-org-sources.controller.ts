@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
-import type { Source } from '@harnesys/contracts';
+import { type DetachSourceBody, DetachSourceBodySchema, type Source } from '@harnesys/contracts';
 import { z } from 'zod';
 import { AttachAddonSourceUseCase } from '../../application/addons/sources/attach-addon-source.use-case.ts';
 import { BrowseAddonCloudFolderUseCase } from '../../application/addons/sources/browse-addon-cloud-folder.use-case.ts';
@@ -23,6 +23,9 @@ const AttachBodySchema = z.object({
   folderId: z.string().min(1),
   name: z.string().min(1).optional(),
   accountId: z.string().min(1).optional(),
+  destinationPath: z.string().min(1).optional(),
+  operationId: z.string().uuid().optional(),
+  hostId: z.string().min(1).optional(),
 });
 
 interface AddonSourceKindResponse {
@@ -118,6 +121,9 @@ export class AddonsOrgSourcesController {
       folderId: body.folderId,
       name: body.name,
       accountId: body.accountId,
+      destinationPath: body.destinationPath,
+      operationId: body.operationId,
+      hostId: body.hostId,
     });
   }
 
@@ -135,6 +141,7 @@ export class AddonsOrgSourcesController {
     @Param('orgId') orgId: string,
     @Param('addonId') addonId: string,
     @Param('sourceId') sourceId: string,
+    @Body(DetachSourceBodySchema.optional()) body: DetachSourceBody | undefined,
   ): Promise<void> {
     const owned = (await this.listSources.execute({ orgId, addonId })).some(
       (source) => source.id === sourceId,
@@ -146,7 +153,12 @@ export class AddonsOrgSourcesController {
         `source ${sourceId} is not attached to ${addonId}`,
       );
     }
-    await this.detachSource.execute({ orgId, sourceId });
+    await this.detachSource.execute({
+      orgId,
+      sourceId,
+      deleteFiles: body?.deleteFiles,
+      confirmedPaths: body?.confirmedPaths,
+    });
   }
 
   @Post('sources/:sourceId/refresh')

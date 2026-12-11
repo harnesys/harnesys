@@ -19,8 +19,8 @@ const NODES_DIR = 'nodes';
 const RUN_DIR = 'run';
 const SSH_DIR = 'ssh';
 const ORG_DB_FILE = 'org.db';
-const WORKSPACE_DIR = 'workspace';
 const SOURCES_DIR = 'sources';
+const WORKSPACE_SOURCE_NAME = 'Workspace';
 const SKILLS_DIR = 'skills';
 const SETTINGS_FILE = 'settings.json';
 const SKILLS_STAGING_DIR = 'skills-staging';
@@ -127,20 +127,13 @@ export class HostFsLayoutAdapter extends HostFsLayoutPort {
     return join(this.root, DATA_DIR, ORGS_DIR, orgId);
   }
 
-  orgWorkspacePath(orgId: string): string {
-    return join(this.orgDataDir(orgId), WORKSPACE_DIR);
+  orgSourcesDir(orgId: string): string {
+    assertSafeId('orgId', orgId);
+    return join(this.orgDataDir(orgId), SOURCES_DIR);
   }
 
-  orgSourceDir(orgId: string, sourceId: string): string {
-    assertSafeId('orgId', orgId);
-    assertSafeId('sourceId', sourceId);
-    return join(this.orgDataDir(orgId), SOURCES_DIR, sourceId);
-  }
-
-  sourceWorktreesDir(orgId: string, sourceId: string): string {
-    assertSafeId('orgId', orgId);
-    assertSafeId('sourceId', sourceId);
-    return join(this.orgDataDir(orgId), SOURCES_DIR, `${sourceId}.worktrees`);
+  orgWorkspaceSourcePath(orgId: string): string {
+    return join(this.orgSourcesDir(orgId), WORKSPACE_SOURCE_NAME);
   }
 
   skillsDir(orgId: string): string {
@@ -247,25 +240,17 @@ export class HostFsLayoutAdapter extends HostFsLayoutPort {
     chmodSync(dir, DIR_MODE);
   }
 
-  ensureOrgWorkspace(orgId: string): string {
+  ensureOrgSourcesDir(orgId: string): string {
     this.ensureOrgDataDir(orgId);
-    const dir = this.orgWorkspacePath(orgId);
+    const dir = this.orgSourcesDir(orgId);
     mkdirSync(dir, { recursive: true, mode: DIR_MODE });
     chmodSync(dir, DIR_MODE);
     return dir;
   }
 
-  ensureOrgSourceDir(orgId: string, sourceId: string): string {
-    this.ensureOrgDataDir(orgId);
-    const dir = this.orgSourceDir(orgId, sourceId);
-    mkdirSync(dir, { recursive: true, mode: DIR_MODE });
-    chmodSync(dir, DIR_MODE);
-    return dir;
-  }
-
-  ensureSourceWorktreesDir(orgId: string, sourceId: string): string {
-    this.ensureOrgDataDir(orgId);
-    const dir = this.sourceWorktreesDir(orgId, sourceId);
+  ensureOrgWorkspaceSource(orgId: string): string {
+    this.ensureOrgSourcesDir(orgId);
+    const dir = this.orgWorkspaceSourcePath(orgId);
     mkdirSync(dir, { recursive: true, mode: DIR_MODE });
     chmodSync(dir, DIR_MODE);
     return dir;

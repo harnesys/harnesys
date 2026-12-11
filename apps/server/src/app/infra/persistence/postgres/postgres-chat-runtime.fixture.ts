@@ -1,26 +1,8 @@
-import type { SkillRegistry, SkillSummary } from 'harnesys';
 import { AppConfigSchema } from '../../../../config.schema.ts';
 import { CreateRelayOrgUseCase } from '../../../application/org-machine/create-relay-org.use-case.ts';
 import { EnsureWorkspaceUseCase } from '../../../application/source/ensure-workspace.use-case.ts';
 import { SendThreadMessageUseCase } from '../../../application/threads/send-thread-message.use-case.ts';
 import { ThreadMentionNotifier } from '../../../application/threads/thread-mention.notifier.ts';
-import { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
-import {
-  type HostConnectionRecord,
-  HostConnectionRepositoryPort,
-} from '../../../domain/host/host-connection-repository.port.ts';
-import {
-  type MembershipRecord,
-  MembershipRepository,
-} from '../../../domain/identity/membership-repository.port.ts';
-import type { UpsertMembershipInput } from '../../../domain/identity/user-repository.port.ts';
-import { PluginRuntimePort } from '../../../domain/plugin/plugin-runtime.port.ts';
-import {
-  type WorkspaceContainerEnsureInput,
-  WorkspaceContainerPort,
-  type WorkspaceContainerRef,
-} from '../../../domain/process-runtime/workspace-container.port.ts';
-import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { AgentRegistryAdapter } from '../../agent/agent-registry.adapter.ts';
 import { ApprovalStoreAdapter } from '../../approvals/approval-store.adapter.ts';
 import { DeskEventsAdapter } from '../../desk/desk-events.adapter.ts';
@@ -54,6 +36,16 @@ import { ThreadMemberRepositoryAdapter } from '../../thread/thread-member-reposi
 import { ThreadMessageQueueAdapter } from '../../thread/thread-message-queue.adapter.ts';
 import { ThreadParticipantRepositoryAdapter } from '../../thread/thread-participant-repository.adapter.ts';
 import { ThreadRepositoryAdapter } from '../../thread/thread-repository.adapter.ts';
+import {
+  FakeContainers,
+  FakeHostConnections,
+  FakeMemberships,
+  FakePackRegistry,
+  FakePathOwners,
+  FakePluginRuntime,
+  FakeSecrets,
+  FakeSourcePathLocks,
+} from './postgres-chat-runtime.fakes.ts';
 import { PostgresPersistenceProvider } from './postgres-persistence-provider.ts';
 
 class RuntimeExecutor {
@@ -62,110 +54,6 @@ class RuntimeExecutor {
   async drainMessageQueue(orgId: string, threadId: string) {
     return (await this.runtimeOf(orgId)).drainMessageQueue(threadId);
   }
-}
-
-class NoopSkills implements SkillRegistry {
-  async list(): Promise<SkillSummary[]> {
-    return [];
-  }
-  async load(): Promise<unknown> {
-    return null;
-  }
-  async loadFile(): Promise<never> {
-    throw new Error('no skills');
-  }
-  reload(): void {}
-}
-
-class FakePluginRuntime extends PluginRuntimePort {
-  async bundle() {
-    return {
-      entries: [],
-      skills: new NoopSkills(),
-      mcpJson: { mcpServers: {} },
-      agents: [],
-      lspServers: [],
-    };
-  }
-  invalidate(): void {}
-}
-
-class FakePackRegistry extends PackRegistryPort {
-  register(): void {}
-  unregister(): void {}
-  registrations() {
-    return [];
-  }
-  find() {
-    return undefined;
-  }
-  revision(): number {
-    return 0;
-  }
-}
-
-class FakeSecrets extends SecretStorePort {
-  async get(): Promise<string | null> {
-    return null;
-  }
-  async set(): Promise<void> {}
-  async delete(): Promise<void> {}
-  async listKeys(): Promise<string[]> {
-    return [];
-  }
-}
-
-class FakeContainers extends WorkspaceContainerPort {
-  async ensure(_input: WorkspaceContainerEnsureInput): Promise<WorkspaceContainerRef> {
-    throw new Error('containers are not used by the chat e2e');
-  }
-  async release(): Promise<void> {}
-  async reconcile(): Promise<void> {}
-  async probe(): Promise<boolean> {
-    return false;
-  }
-  async describe(): Promise<null> {
-    return null;
-  }
-}
-
-class FakeMemberships extends MembershipRepository {
-  async upsert(_membership: UpsertMembershipInput): Promise<void> {}
-  async upsertSync(_membership: MembershipRecord): Promise<void> {}
-  async findByUserAndOrg(): Promise<MembershipRecord | null> {
-    return null;
-  }
-  async listByUser(): Promise<MembershipRecord[]> {
-    return [];
-  }
-  async listByOrg(): Promise<MembershipRecord[]> {
-    return [];
-  }
-  async remove(): Promise<void> {}
-}
-
-class FakeHostConnections extends HostConnectionRepositoryPort {
-  async list(): Promise<HostConnectionRecord[]> {
-    return [];
-  }
-  async findById(): Promise<HostConnectionRecord | null> {
-    return null;
-  }
-  async findByName(): Promise<HostConnectionRecord | null> {
-    return null;
-  }
-  async insert(): Promise<never> {
-    throw new Error('host connections are not used by the chat e2e');
-  }
-  async update(): Promise<never> {
-    throw new Error('host connections are not used by the chat e2e');
-  }
-  async remove(): Promise<void> {}
-  async setNodeId(): Promise<void> {}
-  async setStatus(): Promise<void> {}
-  async setFacts(): Promise<void> {}
-  async setFleet(): Promise<void> {}
-  async setHostKeys(): Promise<void> {}
 }
 
 export interface ChatRuntimeHarness {
@@ -223,13 +111,13 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
   const modes = new ModePresetRegistryAdapter(provider);
   const sources = new SourceRegistryAdapter(provider, orgs, logger);
   const materializations = new SourceMaterializationAdapter(provider);
+  const worktrees = new RepositoryWorktreeAdapter(provider);
   const sourceLocation = new SourceLocationAdapter(
     sources,
     materializations,
-    layout,
+    worktrees,
     new FakeHostConnections(),
   );
-  const worktrees = new RepositoryWorktreeAdapter(provider);
   const providers = new LlmProviderAdapter(provider);
   const models = new LlmModelAdapter(provider);
   const profiles = new ExecutionProfileAdapter(provider, transactions);
@@ -249,6 +137,8 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
     materializations,
     machineConfig,
     transactions,
+    new FakeSourcePathLocks(),
+    new FakePathOwners(),
   );
   const createOrg = new CreateRelayOrgUseCase(
     orgs,

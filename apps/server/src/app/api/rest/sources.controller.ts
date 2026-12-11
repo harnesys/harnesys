@@ -6,22 +6,27 @@ import {
   AttachSshSourceBodySchema,
   type DeleteGitBranchBody,
   DeleteGitBranchBodySchema,
+  type DetachSourceBody,
+  DetachSourceBodySchema,
   type GitHostQuery,
   GitHostQuerySchema,
   type RefreshGitSourceBody,
   RefreshGitSourceBodySchema,
+  type RelocateSourceBody,
+  RelocateSourceBodySchema,
   type RenameSourceBody,
   RenameSourceBodySchema,
   type SetSourceVisibilityBody,
   SetSourceVisibilityBodySchema,
   type Source,
+  type SourceDestinationDefaultQuery,
+  SourceDestinationDefaultQuerySchema,
+  type SourceDestinationDefaultResponse,
   type SourceHostStatusResponse,
   type SourceLocationQuery,
   SourceLocationQuerySchema,
   type SourceLocationResponse,
   type SourcesListResponse,
-  type SwitchGitBranchBody,
-  SwitchGitBranchBodySchema,
 } from '@harnesys/contracts';
 import { AttachGitUseCase } from '../../application/source/attach-git.use-case.ts';
 import { AttachSshSourceUseCase } from '../../application/source/attach-ssh-source.use-case.ts';
@@ -36,9 +41,11 @@ import {
 } from '../../application/source/list-git-branches.use-case.ts';
 import { ListSourcesUseCase } from '../../application/source/list-sources.use-case.ts';
 import { RefreshGitSourceUseCase } from '../../application/source/refresh-git-source.use-case.ts';
+import type { RelocateSourceResult } from '../../application/source/relocate-source.use-case.ts';
+import { RelocateSourceUseCase } from '../../application/source/relocate-source.use-case.ts';
 import { RenameSourceUseCase } from '../../application/source/rename-source.use-case.ts';
 import { SetSourceVisibilityUseCase } from '../../application/source/set-source-visibility.use-case.ts';
-import { SwitchGitBranchUseCase } from '../../application/source/switch-git-branch.use-case.ts';
+import { GetSourceDestinationDefaultUseCase } from '../../application/source/source-destination-default.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { SurfaceHostIdHeader } from '../surface-host.ts';
@@ -50,10 +57,11 @@ export class SourcesController {
     private readonly getSource: GetSourceUseCase,
     private readonly getSourceHostStatus: GetSourceHostStatusUseCase,
     private readonly getSourceLocation: GetSourceLocationUseCase,
+    private readonly destinationDefault: GetSourceDestinationDefaultUseCase,
     private readonly attachGit: AttachGitUseCase,
     private readonly attachSsh: AttachSshSourceUseCase,
     private readonly refreshGit: RefreshGitSourceUseCase,
-    private readonly switchGitBranch: SwitchGitBranchUseCase,
+    private readonly relocateSource: RelocateSourceUseCase,
     private readonly deleteGitBranch: DeleteGitBranchUseCase,
     private readonly listGitBranches: ListGitBranchesUseCase,
     private readonly detachSource: DetachSourceUseCase,
@@ -85,6 +93,8 @@ export class SourcesController {
       credRef: body.credRef,
       accountId: body.accountId,
       repo: body.repo,
+      destinationPath: body.destinationPath,
+      operationId: body.operationId,
     });
   }
 
@@ -102,6 +112,18 @@ export class SourcesController {
       remotePath: body.remotePath,
       name: body.name,
       uiVisibility: body.uiVisibility,
+    });
+  }
+
+  @Get('destination-default')
+  destinationDefaultPath(
+    @Param('orgId') orgId: string,
+    @Query(SourceDestinationDefaultQuerySchema) query: SourceDestinationDefaultQuery,
+  ): Promise<SourceDestinationDefaultResponse> {
+    return this.destinationDefault.execute({
+      orgId,
+      hostId: query.hostId,
+      name: query.name,
     });
   }
 
@@ -132,6 +154,21 @@ export class SourcesController {
     return await this.getSourceLocation.execute({ orgId, sourceId, hostId: query.hostId });
   }
 
+  @Post(':sourceId/relocate')
+  relocate(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+    @Body(RelocateSourceBodySchema) body: RelocateSourceBody,
+  ): Promise<RelocateSourceResult> {
+    return this.relocateSource.execute({
+      orgId,
+      sourceId,
+      hostId: body.hostId,
+      mode: body.mode,
+      targetPath: body.destinationPath,
+    });
+  }
+
   @Post(':sourceId/git/refresh')
   refreshGitSource(
     @Param('orgId') orgId: string,
@@ -155,21 +192,6 @@ export class SourcesController {
     return this.listGitBranches.execute({ orgId, sourceId, hostId: query.hostId });
   }
 
-  @Post(':sourceId/git/branch')
-  switchBranch(
-    @Param('orgId') orgId: string,
-    @Param('sourceId') sourceId: string,
-    @Body(SwitchGitBranchBodySchema) body: SwitchGitBranchBody,
-  ): Promise<Source> {
-    return this.switchGitBranch.execute({
-      orgId,
-      sourceId,
-      hostId: body.hostId,
-      worktreeId: body.worktreeId,
-      branch: body.branch,
-    });
-  }
-
   @Post(':sourceId/git/branch/delete')
   deleteBranch(
     @Param('orgId') orgId: string,
@@ -186,8 +208,17 @@ export class SourcesController {
 
   @Delete(':sourceId')
   @HttpCode(204)
-  async detach(@Param('orgId') orgId: string, @Param('sourceId') sourceId: string): Promise<void> {
-    await this.detachSource.execute({ orgId, sourceId });
+  async detach(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+    @Body(DetachSourceBodySchema.optional()) body: DetachSourceBody | undefined,
+  ): Promise<void> {
+    await this.detachSource.execute({
+      orgId,
+      sourceId,
+      deleteFiles: body?.deleteFiles,
+      confirmedPaths: body?.confirmedPaths,
+    });
   }
 
   @Patch(':sourceId/visibility')
@@ -195,11 +226,13 @@ export class SourcesController {
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(SetSourceVisibilityBodySchema) body: SetSourceVisibilityBody,
+    @SurfaceHostIdHeader() surfaceHostId: string | null,
   ): Promise<Source> {
     return await this.setVisibility.execute({
       orgId,
       sourceId,
       uiVisibility: body.uiVisibility,
+      surfaceHostId,
     });
   }
 
@@ -208,11 +241,13 @@ export class SourcesController {
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(RenameSourceBodySchema) body: RenameSourceBody,
+    @SurfaceHostIdHeader() surfaceHostId: string | null,
   ): Promise<Source> {
     return await this.renameSource.execute({
       orgId,
       sourceId,
       name: body.name,
+      surfaceHostId,
     });
   }
 }

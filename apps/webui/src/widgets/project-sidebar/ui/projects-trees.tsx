@@ -235,7 +235,7 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
         icon={HardDriveIcon}
         actionLabel="Add source"
         onAction={() => {
-          void openAddSourceDialog();
+          void openAddSourceDialog({ tab: 'folder' });
         }}
         testId="projects-empty-add"
       />

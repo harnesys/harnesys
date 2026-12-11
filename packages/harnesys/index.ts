@@ -560,6 +560,11 @@ export { agentsCapability } from './src/packs/agents/index.ts';
 export { knownBackgroundAgentsText } from './src/packs/agents/run-control-tools.ts';
 export type { AutomationsCapabilityPorts } from './src/packs/automations/index.ts';
 export { automationsCapability } from './src/packs/automations/index.ts';
+export type {
+  AutomationPathUnavailable,
+  AutomationWorkspacePort,
+  AutomationWorkspaceView,
+} from './src/packs/automations/workspace.ts';
 export { filesCapability, shellCapability } from './src/packs/base.ts';
 export { coreCapability } from './src/packs/core/index.ts';
 export { type DashboardsPackPorts, dashboardsCapability } from './src/packs/dashboards/index.ts';
@@ -632,6 +637,7 @@ export type {
 } from './src/packs/shell/terminal-targets.ts';
 export type { SignalsCapabilityPorts } from './src/packs/signals/index.ts';
 export { signalsCapability } from './src/packs/signals/index.ts';
+export { skillsCapability } from './src/packs/skills/index.ts';
 export type { SourcesCapabilityPorts } from './src/packs/sources/index.ts';
 export { sourcesCapability } from './src/packs/sources/index.ts';
 export {
@@ -873,7 +879,9 @@ export type {
   IssueListFilter,
   IssueListSort,
   IssueMoveInput,
+  IssueNudgeResult,
   IssueRecord,
+  IssueRecordWorktree,
   IssueSourceAttachmentInput,
   IssueSourceSummary,
   IssueTrackerPort,
@@ -927,6 +935,7 @@ export type {
   KnowledgeReadResult,
   KnowledgeReindexInput,
   KnowledgeSearchInput,
+  KnowledgeSourceRef,
   MemoryEmbeddingState,
   MemoryRecord,
   MemoryRecordSource,
@@ -1089,12 +1098,25 @@ export { SignalStorePort } from './src/ports/signal-store.ts';
 export { SignalWakePort } from './src/ports/signal-wake.ts';
 export type { SkillRegistry } from './src/ports/skills.ts';
 export type {
+  AgentSourcePathPort,
+  AgentSourceView,
+  AgentSourceViewRequest,
+  AgentWorkspaceInput,
+  ResolvedSourcePathRef,
+  ResolvedSourceWorktreeRef,
+  SourcePathAllow,
+  SourcePathResolveRequest,
   SourcesAttachFolderInput,
+  SourcesAttachGitInput,
+  SourcesKind,
+  SourcesPathKind,
+  SourcesPathUnavailable,
   SourcesPort,
   SourcesSummary,
   SourcesUiVisibility,
   SourcesUpdateInput,
 } from './src/ports/sources.ts';
+export { AgentWorkspaceInputSchema } from './src/ports/sources.ts';
 export type { TeamBootstrapRunClaim } from './src/ports/team-bootstrap-run.ts';
 export { TeamBootstrapRunPort } from './src/ports/team-bootstrap-run.ts';
 export type {

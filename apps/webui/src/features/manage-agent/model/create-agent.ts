@@ -33,7 +33,6 @@ export async function createAgent(
       ? { selfAdministrationEnabled: draft.selfAdministrationEnabled }
       : {}),
     defaultModeId: draft.defaultModeId ?? null,
-    defaultRunDirectory: draft.defaultRunDirectory ?? null,
     defaultWorkspaceRef: draft.defaultWorkspaceRef ?? null,
     sharedSourceIds: draft.sharedSourceIds ?? [],
     sourceLevels: draft.sourceLevels ?? {},

@@ -96,13 +96,10 @@ function createLayout(home: string): HostFsLayoutPort {
     orgDir: (orgId) => join(home, 'orgs', orgId),
     orgDbPath: (orgId) => join(home, 'orgs', orgId, 'org.db'),
     orgDataDir: (orgId) => join(home, 'data', 'orgs', orgId),
-    orgWorkspacePath: (orgId) => join(home, 'data', 'orgs', orgId, 'workspace'),
-    orgSourceDir: (orgId: string, sourceId: string) =>
-      join(home, 'data', 'orgs', orgId, 'sources', sourceId),
-    sourceWorktreesDir: (orgId: string, sourceId: string) =>
-      join(home, 'data', 'orgs', orgId, 'sources', `${sourceId}.worktrees`),
-    ensureSourceWorktreesDir: (orgId: string, sourceId: string) =>
-      join(home, 'data', 'orgs', orgId, 'sources', `${sourceId}.worktrees`),
+    orgSourcesDir: (orgId) => join(home, 'data', 'orgs', orgId, 'sources'),
+    ensureOrgSourcesDir: (orgId) => join(home, 'data', 'orgs', orgId, 'sources'),
+    orgWorkspaceSourcePath: (orgId) => join(home, 'data', 'orgs', orgId, 'sources', 'Workspace'),
+    ensureOrgWorkspaceSource: (orgId) => join(home, 'data', 'orgs', orgId, 'sources', 'Workspace'),
     skillsDir: (orgId) => join(home, 'orgs', orgId, 'skills'),
     systemSkillsDir: () => join(home, 'skills'),
     hostAgentSkillsDir: () => join(home, '.agents', 'skills'),
@@ -125,8 +122,6 @@ function createLayout(home: string): HostFsLayoutPort {
     },
     ensureOrgDir: () => undefined,
     ensureOrgDataDir: () => undefined,
-    ensureOrgWorkspace: (orgId) => join(home, 'data', 'orgs', orgId, 'workspace'),
-    ensureOrgSourceDir: (orgId, sourceId) => join(home, 'data', 'orgs', orgId, 'sources', sourceId),
     ensureSkillsDir: (orgId) => join(home, 'orgs', orgId, 'skills'),
     ensurePluginsDir: (orgId) => join(home, 'orgs', orgId, 'plugins'),
     ensureThreadDir: (orgId, threadId) => join(home, 'orgs', orgId, 'threads', threadId),

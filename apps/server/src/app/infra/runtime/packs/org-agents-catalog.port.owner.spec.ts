@@ -32,7 +32,6 @@ function agentRecord(ownerActorId: string | null): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -107,7 +106,7 @@ function modelPort(): LlmModelPort {
 }
 
 function scope(): CapabilityScope {
-  return { orgId: ORG, agentId: 'caller-1', sourceIds: [], threadId: 'thread-1' };
+  return { orgId: ORG, agentId: 'caller-1', hostId: 'host-1', sourceIds: [], threadId: 'thread-1' };
 }
 
 async function user(actors: MemoryActorStore, status: 'active' | 'departed'): Promise<ActorRecord> {

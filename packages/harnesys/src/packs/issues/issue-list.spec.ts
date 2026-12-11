@@ -18,6 +18,7 @@ function toolOf(tools: ToolDefinition[], name: string): ToolDefinition {
 const scope: CapabilityScope = {
   orgId: 'org-1',
   agentId: 'agent-1',
+  hostId: 'host-1',
   sourceIds: [],
   threadId: 'thread-1',
 };
@@ -44,10 +45,12 @@ function listRecord(index: number, over: Partial<IssueRecord> = {}): IssueRecord
     dueDate: null,
     closedAt: null,
     fireTrail: [],
-    sourceId: null,
+    sourceName: null,
+    sourcePath: null,
     workspaceSubpath: null,
     branch: null,
     worktreeOnStatus: null,
+    worktree: null,
     archivedAt: null,
     createdAt: `2026-01-${String(index).padStart(2, '0')}T00:00:00.000Z`,
     updatedAt: `2026-01-${String(index).padStart(2, '0')}T00:00:00.000Z`,

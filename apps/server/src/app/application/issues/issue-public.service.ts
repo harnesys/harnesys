@@ -3,7 +3,6 @@ import type { IssueDispatchState, IssuePublic } from '@harnesys/contracts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { IssueDispatchReader } from './issue-dispatch-reader.ts';
@@ -11,7 +10,6 @@ import { toIssuePublic } from './issue-mappers.ts';
 
 interface IssuePublicMapperDeps {
   worktrees: RepositoryWorktreePort;
-  layout: HostFsLayoutPort;
   hostId: string;
   dispatch: (issue: IssueRecord) => Promise<IssueDispatchState>;
 }
@@ -23,7 +21,6 @@ export class IssuePublicService {
     private readonly dispatch: IssueDispatchReader,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
   ) {}
 
   async one(orgId: string, issue: IssueRecord): Promise<IssuePublic> {
@@ -48,7 +45,6 @@ export class IssuePublicService {
   private deps(states: Map<string, IssueDispatchState>): IssuePublicMapperDeps {
     return {
       worktrees: this.worktrees,
-      layout: this.layout,
       hostId: this.machineConfig.get().id,
       dispatch: async (issue) => states.get(issue.id) ?? { kind: 'none' },
     };

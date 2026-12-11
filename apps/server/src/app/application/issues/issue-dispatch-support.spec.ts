@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
-import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
-import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
-import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { issueRecord } from './dispatch-issue-execution.fakes.ts';
+import {
+  createDriver,
+  createSources,
+  createWorktrees,
+  sourceRecord,
+  workspaceInput,
+} from './issue-dispatch-support.fixtures.ts';
 import {
   blockedWorktreeNotificationText,
   checkoutSiblingNotificationText,
@@ -20,99 +22,6 @@ import {
 } from './issue-dispatch-support.ts';
 
 const NOW = new Date(0).toISOString();
-
-function sourceRecord(id: string): SourceRecord {
-  return {
-    id,
-    orgId: 'org-1',
-    name: id,
-    description: null,
-    distribution: { kind: 'host-bound', hostId: 'host-1' },
-    uiVisibility: 'org',
-    managed: true,
-    vcs: null,
-    availability: { hostIds: [] },
-    lspJson: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
-}
-
-function createSources(parts: {
-  byId?: SourceRecord | null;
-  workspace?: SourceRecord | null;
-}): SourceRegistryPort {
-  const port: Pick<SourceRegistryPort, 'findById' | 'findManagedWorkspace'> = {
-    findById: async (_orgId, sourceId) => (parts.byId?.id === sourceId ? parts.byId : null),
-    findManagedWorkspace: async () => parts.workspace ?? null,
-  };
-  return port as SourceRegistryPort;
-}
-
-function createWorktrees(active: RepositoryWorktree | null): RepositoryWorktreePort {
-  const port: Pick<RepositoryWorktreePort, 'findActiveByBranch' | 'listForHost'> = {
-    findActiveByBranch: async () => active,
-    listForHost: async () => [],
-  };
-  return port as RepositoryWorktreePort;
-}
-
-function createMaterializations(localPath: string | null): SourceMaterializationPort {
-  const port: Pick<SourceMaterializationPort, 'find'> = {
-    find: async () =>
-      localPath === null
-        ? null
-        : {
-            orgId: 'org-1',
-            sourceId: 'src-1',
-            hostId: 'host-1',
-            origin: 'managed',
-            localPath,
-            state: 'ready',
-            revision: 1,
-            updatedAt: NOW,
-            lastError: null,
-            lastConflictPaths: [],
-            refreshRequired: false,
-          },
-  };
-  return port as SourceMaterializationPort;
-}
-
-function createDriver(branch: string | null, seen: { layout?: unknown } = {}): SourceDriverPort {
-  const port: Pick<SourceDriverPort, 'kind' | 'observeWorktree'> = {
-    kind: 'git',
-    observeWorktree: (layout) => {
-      seen.layout = layout;
-      return Promise.resolve({ dirty: false, unpushed: false, branch, head: null });
-    },
-  };
-  return port as SourceDriverPort;
-}
-
-const layout = {
-  orgSourceDir: () => '/org/src',
-  sourceWorktreesDir: () => '/org/wt',
-} as never;
-
-function workspaceInput(parts: {
-  issue: IssueRecord;
-  sources: SourceRegistryPort;
-  worktrees?: RepositoryWorktreePort;
-  materializations?: SourceMaterializationPort;
-  driver?: SourceDriverPort;
-}) {
-  return {
-    orgId: 'org-1',
-    localHostId: 'host-1',
-    issue: parts.issue,
-    sources: parts.sources,
-    worktrees: parts.worktrees ?? createWorktrees(null),
-    materializations: parts.materializations ?? createMaterializations('/org/wt/checkout'),
-    layout,
-    driver: parts.driver ?? createDriver('main'),
-  };
-}
 
 describe('issueBranchOf', () => {
   test('trims and normalizes blank branch to null', () => {
@@ -174,7 +83,7 @@ describe('resolveIssueWorkspace', () => {
       }),
     );
     expect(resolved.plan).toBe('checkout');
-    expect(resolved.worktree).toBe(null);
+    expect(resolved.worktree?.id).toBe('wt-primary');
   });
 
   test('blocked when the checkout sits on another branch', async () => {
@@ -202,30 +111,34 @@ describe('resolveIssueWorkspace', () => {
 });
 
 describe('resolveCheckoutBranch', () => {
-  test('observes the materialized checkout directory via the driver', async () => {
-    const seen: { layout?: unknown } = {};
-    const branch = await resolveCheckoutBranch({
+  test('observes the primary worktree path via the driver', async () => {
+    const seen: { path?: string } = {};
+    const checkout = await resolveCheckoutBranch({
       orgId: 'org-1',
       sourceId: 'src-1',
+      hostId: 'host-1',
       localHostId: 'host-1',
-      materializations: createMaterializations('/org/wt/checkout'),
-      layout,
+      worktrees: createWorktrees(null),
       driver: createDriver('main', seen),
     });
-    expect(branch).toBe('main');
-    expect(seen.layout).toEqual({ bareRepoPath: '/org/src', worktreesRoot: '/org/wt' });
+    expect(checkout?.branch).toBe('main');
+    expect(checkout?.primary.id).toBe('wt-primary');
+    expect(seen.path).toBe('/org/src');
   });
 
-  test('null when the source is not materialized or the driver fails', async () => {
+  test('null when the source has no primary worktree row', async () => {
     const absent = await resolveCheckoutBranch({
       orgId: 'org-1',
       sourceId: 'src-1',
+      hostId: 'host-1',
       localHostId: 'host-1',
-      materializations: createMaterializations(null),
-      layout,
+      worktrees: createWorktrees(null, null),
       driver: createDriver('main'),
     });
     expect(absent).toBe(null);
+  });
+
+  test('null branch when the driver fails', async () => {
     const failingDriver: Pick<SourceDriverPort, 'kind' | 'observeWorktree'> = {
       kind: 'git',
       observeWorktree: () => Promise.reject(new Error('no git')),
@@ -233,12 +146,12 @@ describe('resolveCheckoutBranch', () => {
     const failed = await resolveCheckoutBranch({
       orgId: 'org-1',
       sourceId: 'src-1',
+      hostId: 'host-1',
       localHostId: 'host-1',
-      materializations: createMaterializations('/org/wt/checkout'),
-      layout,
+      worktrees: createWorktrees(null),
       driver: failingDriver as SourceDriverPort,
     });
-    expect(failed).toBe(null);
+    expect(failed?.branch).toBe(null);
   });
 });
 

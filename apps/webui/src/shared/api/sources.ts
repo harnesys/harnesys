@@ -8,11 +8,23 @@ import type {
   SourceHostStatusResponse,
   SourceVcs,
 } from '@harnesys/contracts';
-import { queryOptions } from '@tanstack/react-query';
-import { apiUrl } from './client';
-import { selfNodeCached } from './fleet';
-import { authenticatedFetch } from './session';
+import { apiJson } from './sources-api';
 
+export {
+  getSourceDestinationDefault,
+  getSourceHostStatus,
+  listSources,
+  type SourceDestinationDefault,
+  type SourcesListResponse,
+} from './sources-fetchers';
+export {
+  listSourcesQuery,
+  sourceDestinationDefaultQuery,
+  sourceDestinationDefaultQueryKey,
+  sourceHostStatusQuery,
+  sourceHostStatusQueryKey,
+  sourcesListQueryKey,
+} from './sources-queries';
 export type {
   HostView,
   Source,
@@ -24,15 +36,12 @@ export type {
   SourceVcs,
 };
 
-export interface SourcesListResponse {
-  sources: Source[];
-}
-
 export interface AttachLocalFolderInput {
   absolutePath: string;
   name?: string;
   hostId?: string;
   uiVisibility?: 'org' | 'host';
+  operationId?: string;
 }
 
 export interface AttachGitInput {
@@ -44,95 +53,19 @@ export interface AttachGitInput {
   credRef?: string;
   accountId?: string;
   repo?: string;
+  destinationPath?: string;
+  operationId?: string;
 }
 
-async function apiJson<T>(path: string, init?: RequestInit & { orgId?: string }): Promise<T> {
-  const headers = new Headers(init?.headers);
-  if (init?.orgId) {
-    headers.set('X-Org-Id', init.orgId);
-  }
-  const surfaceHostId = selfNodeCached();
-  if (surfaceHostId) {
-    headers.set('X-Surface-Host-Id', surfaceHostId);
-  }
-  if (init?.body !== undefined && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-  const { orgId: _orgId, ...rest } = init ?? {};
-  const response = await authenticatedFetch(apiUrl(path), { ...rest, headers });
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  const body = await readBody(response);
-  if (!response.ok) {
-    throw makeApiError(response, body);
-  }
-  return body as T;
+export interface DetachSourceInput {
+  deleteFiles?: boolean;
+  confirmedPaths?: string[];
 }
 
-async function readBody(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) {
-    return null;
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
-function makeApiError(response: Response, body: unknown): Error {
-  const message =
-    body && typeof body === 'object' && 'message' in body && typeof body.message === 'string'
-      ? body.message
-      : response.statusText || `request failed (${response.status})`;
-  const errorCode =
-    body && typeof body === 'object' && 'errorCode' in body && typeof body.errorCode === 'string'
-      ? body.errorCode
-      : null;
-  const err = new Error(message) as Error & { status?: number; errorCode?: string | null };
-  err.status = response.status;
-  err.errorCode = errorCode;
-  return err;
-}
-
-export function listSources(orgId: string): Promise<SourcesListResponse> {
-  return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/sources`);
-}
-
-export function sourcesListQueryKey(orgId: string) {
-  return ['sources', orgId, 'list'] as const;
-}
-
-export function listSourcesQuery(orgId: string) {
-  return queryOptions({
-    queryKey: sourcesListQueryKey(orgId),
-    queryFn: () => listSources(orgId),
-    enabled: Boolean(orgId),
-    staleTime: 5 * 60_000,
-  });
-}
-
-export function sourceHostStatusQueryKey(orgId: string, sourceId: string) {
-  return ['sources', orgId, sourceId, 'host-status'] as const;
-}
-
-export function getSourceHostStatus(
-  orgId: string,
-  sourceId: string,
-): Promise<SourceHostStatusResponse> {
-  return apiJson(
-    `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/host-status`,
-  );
-}
-
-export function sourceHostStatusQuery(orgId: string, sourceId: string) {
-  return queryOptions({
-    queryKey: sourceHostStatusQueryKey(orgId, sourceId),
-    queryFn: () => getSourceHostStatus(orgId, sourceId),
-    enabled: Boolean(orgId && sourceId),
-  });
+export interface RelocateSourceInput {
+  mode: 'move' | 'adopt';
+  destinationPath: string;
+  hostId: string;
 }
 
 export interface PrepareGitSourceResponse {
@@ -141,18 +74,25 @@ export interface PrepareGitSourceResponse {
   operationId: string;
   state: 'absent' | 'materializing' | 'ready' | 'failed';
   worktreeId: string | null;
+  path: string;
 }
 
 export function prepareGitSource(
   orgId: string,
   sourceId: string,
   hostId: string,
+  destinationPath?: string,
+  operationId?: string,
 ): Promise<PrepareGitSourceResponse> {
   return apiJson(
     `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/prepare`,
     {
       method: 'POST',
-      body: JSON.stringify({ hostId }),
+      body: JSON.stringify({
+        hostId,
+        ...(destinationPath ? { destinationPath } : {}),
+        ...(operationId ? { operationId } : {}),
+      }),
     },
   );
 }
@@ -247,10 +187,29 @@ export function listGitBranches(
   );
 }
 
-export function detachSource(orgId: string, sourceId: string): Promise<void> {
+export function detachSource(
+  orgId: string,
+  sourceId: string,
+  input: DetachSourceInput = {},
+): Promise<void> {
   return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}`, {
     method: 'DELETE',
+    body: JSON.stringify(input),
   });
+}
+
+export function relocateSource(
+  orgId: string,
+  sourceId: string,
+  input: RelocateSourceInput,
+): Promise<Source> {
+  return apiJson(
+    `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/relocate`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
 }
 
 export function setSourceVisibility(
@@ -296,19 +255,6 @@ export function sourceBoundHostId(source: Source): string | null {
   return source.distribution.kind === 'host-bound' ? source.distribution.hostId : null;
 }
 
-export function sourceDisplayPath(source: Source, hosts: readonly HostView[] = []): string {
-  if (source.distribution.kind === 'host-bound') {
-    return `host:${source.distribution.hostId}`;
-  }
-  if (source.distribution.kind === 'ssh') {
-    const { connectionId, remotePath } = source.distribution;
-    const host = hosts.find((item) => item.connection?.id === connectionId);
-    const summary = host?.connection?.summary;
-    if (summary) {
-      const port = summary.port === 22 ? '' : `:${summary.port}`;
-      return `${summary.username}@${summary.host}${port}:${remotePath}`;
-    }
-    return host ? `${host.name}:${remotePath}` : remotePath;
-  }
-  return `remote:${source.distribution.remoteFolderId}`;
+export function sourceDisplayPath(source: Source): string {
+  return source.path ?? 'Unavailable';
 }

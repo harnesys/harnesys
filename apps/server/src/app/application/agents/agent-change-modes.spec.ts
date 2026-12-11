@@ -45,7 +45,6 @@ function target(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: { toolsJson: ['read_file', 'shell'] },
     hooks: [],
     createdAt: '2026-01-01T00:00:00.000Z',

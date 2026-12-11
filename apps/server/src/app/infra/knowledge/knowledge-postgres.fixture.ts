@@ -110,6 +110,9 @@ export class FakeMaterializations extends SourceMaterializationPort {
       hostId: KNOWLEDGE_HOST_ID,
       origin: 'attached',
       localPath: '/tmp/knowledge-source',
+      pathKey: '/tmp/knowledge-source',
+      layoutVersion: 2,
+      operationId: 'op-1',
       state: 'ready',
       lastError: null,
       revision: 1,
@@ -119,7 +122,15 @@ export class FakeMaterializations extends SourceMaterializationPort {
     };
   }
 
+  async findByOperationId(): Promise<MaterializationRecord | null> {
+    return null;
+  }
+
   async listForSource(): Promise<MaterializationRecord[]> {
+    return [];
+  }
+
+  async listForHost(): Promise<MaterializationRecord[]> {
     return [];
   }
 
@@ -136,6 +147,10 @@ export class FakeMaterializations extends SourceMaterializationPort {
   }
 
   async listProjectionsForSource(): Promise<MaterializationProjectionRecord[]> {
+    return [];
+  }
+
+  async listProjectionsForHost(): Promise<MaterializationProjectionRecord[]> {
     return [];
   }
 

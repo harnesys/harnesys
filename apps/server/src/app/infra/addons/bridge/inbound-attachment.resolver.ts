@@ -64,7 +64,7 @@ async function readWorkspaceFile(
   orgId: string,
   path: string,
 ): Promise<Uint8Array> {
-  const root = layout.ensureOrgWorkspace(orgId);
+  const root = layout.ensureOrgWorkspaceSource(orgId);
   let absolute: string;
   try {
     absolute = resolveWorkspaceFilePath(root, path);

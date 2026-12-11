@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { createMemoryActorDirectory } from '../../application/actors/actor-directory.fixture.ts';
 import { CollaborationActorResolver } from '../../application/actors/collaboration-actor.resolver.ts';
+import type { SourcePathView } from '../../application/source/source-path-view.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type {
   NotificationAppendResult,
@@ -9,6 +10,7 @@ import type {
   NotificationUnreadSummary,
 } from '../../domain/notifications/notification.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
+import type { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { InboxToolAdapter } from './inbox-tool.adapter.ts';
 
 const ORG = 'org-1';
@@ -108,12 +110,15 @@ function agentRecord(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: { packs: { core: {} } },
     hooks: [],
     createdAt: NOW,
     updatedAt: NOW,
   };
+}
+
+function fakePort<T>(value: object): T {
+  return value as T;
 }
 
 async function setup() {
@@ -125,11 +130,25 @@ async function setup() {
   }
   const store = new InboxStore();
   store.seed({ id: 'notification-1', title: 'Assigned', recipientActorId: actor.id });
+  const sources = fakePort<SourceRegistryPort>({
+    findById: async () => null,
+  });
+  const sourcePaths = fakePort<SourcePathView>({
+    view: async () => ({ path: null, pathKind: null, state: null, primaryWorktreeId: null }),
+  });
   const adapter = new InboxToolAdapter(
     store,
     new CollaborationActorResolver(harness.actors, harness.directory),
+    sources,
+    sourcePaths,
   );
-  const scope = { orgId: ORG, agentId: 'agent-1', sourceIds: [], threadId: '' };
+  const scope = {
+    orgId: ORG,
+    agentId: 'agent-1',
+    hostId: 'host-1',
+    sourceIds: [],
+    threadId: '',
+  };
   return { store, adapter, scope };
 }
 

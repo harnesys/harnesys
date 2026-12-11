@@ -98,7 +98,7 @@ export async function sharedSourcesOf(
   const out: SharedSourceRef[] = [];
   for (const id of agent.sharedSourceIds) {
     const record = await deps.sources.findById(deps.orgId, id);
-    out.push({ id, name: record?.name ?? id, description: record?.description ?? null });
+    out.push({ id, name: record?.name ?? 'Unavailable', description: record?.description ?? null });
   }
   return out;
 }

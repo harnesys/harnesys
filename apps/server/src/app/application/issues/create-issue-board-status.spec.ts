@@ -27,7 +27,6 @@ import {
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -159,7 +158,6 @@ function buildUseCase(issues: MemoryIssues, dependencies: IssueDependencyReposit
     new StubProfiles(),
     createWorktrees(),
     new StubMachineConfig(),
-    createLayout(),
     createDriver(),
     createMaterializations(),
     stubAssignments(issues),

@@ -15,7 +15,7 @@ interface MyInboxInput {
 }
 
 export const MY_INBOX_DESCRIPTION =
-  'Read and acknowledge the acting agent inbox. action=list returns the latest personal notifications and marks them delivered (deliveredAt); action=acknowledge takes ids from a previous list and marks them read (readAt). Pass limit (1-50, default 20) and includeRead=true to list items already read. Org notices are shared and never acknowledged by this tool.';
+  'Read and acknowledge the acting agent inbox. action=list returns the latest personal notifications and marks them delivered (deliveredAt); each item carries the source name and absolute sourcePath when the run host can resolve one, else both null with sourceUnavailable=true. action=acknowledge takes ids from a previous list and marks them read (readAt). Pass limit (1-50, default 20) and includeRead=true to list items already read. Org notices are shared and never acknowledged by this tool.';
 
 export function myInboxTool(deps: MyInboxToolDeps): ToolDefinition {
   return tool('my_inbox', {
@@ -50,7 +50,7 @@ export function myInboxTool(deps: MyInboxToolDeps): ToolDefinition {
       try {
         return await runMyInbox(deps, (raw ?? {}) as MyInboxInput);
       } catch (err) {
-        return { error: err instanceof Error ? err.message : String(err) };
+        return { error: err instanceof Error ? err.message : 'my_inbox failed' };
       }
     },
   });

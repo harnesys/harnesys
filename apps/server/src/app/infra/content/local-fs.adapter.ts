@@ -14,13 +14,13 @@ import {
   type ContentWriteResult,
   OrgContentPort,
 } from '../../domain/content/org-content.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { WorktreeNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { createContentEngine } from './content-engine.ts';
 import { LocalContentFs } from './local-content-fs.ts';
 import { downloadLocalDirectory, importContent, revealContent } from './local-content-ops.ts';
-import { resolveWorktreeContentRoot } from './worktree-content-root.ts';
 
 @Injectable()
 export class LocalFsContentAdapter extends OrgContentPort {
@@ -32,7 +32,7 @@ export class LocalFsContentAdapter extends OrgContentPort {
   constructor(
     private readonly sourceLocation: SourceLocationPort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly worktrees: RepositoryWorktreePort,
   ) {
     super();
   }
@@ -200,10 +200,18 @@ export class LocalFsContentAdapter extends OrgContentPort {
 
   async contentRoot(orgId: string, sourceId: string, worktreeId?: string): Promise<string> {
     if (worktreeId !== undefined) {
-      return resolveWorktreeContentRoot(
-        this.layout.sourceWorktreesDir(orgId, sourceId),
-        worktreeId,
-      );
+      const row = await this.worktrees.findById(orgId, worktreeId);
+      if (
+        row === null ||
+        row.state !== 'ready' ||
+        row.layoutVersion !== 2 ||
+        row.sourceId !== sourceId ||
+        row.hostId !== this.machineConfig.get().id ||
+        row.path.length === 0
+      ) {
+        throw new WorktreeNotFoundException(worktreeId);
+      }
+      return row.path;
     }
     return (
       await this.sourceLocation.resolve({

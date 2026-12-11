@@ -1,17 +1,22 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ClipboardIcon,
+  GitBranchIcon,
   MoreHorizontalIcon,
+  PlusIcon,
   RefreshCwIcon,
   ScanSearchIcon,
   TrashIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { openBranchSwitcherDialog, openNewBranchDialog } from '@/features/git-branch';
 import { useIdeStore } from '@/features/ide';
 import { revealProjectEntry } from '@/shared/api/files';
+import { invalidateGitCheckout } from '@/shared/api/git';
 import {
   deleteRepositoryWorktree,
   type RepositoryWorktree,
+  repositoryWorktreeDeleteFailureText,
   repositoryWorktreesQueryKey,
 } from '@/shared/api/repository-worktrees';
 import { Button } from '@/shared/ui/button';
@@ -78,13 +83,22 @@ export function WorktreeRootMenuItems({
   const qc = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const deleteMutation = useMutation({
-    mutationFn: () => deleteRepositoryWorktree(orgId, projectId, worktree.id),
+    mutationFn: async () => {
+      const response = await deleteRepositoryWorktree(orgId, projectId, worktree.id);
+      if (response.result !== 'removed') {
+        throw new Error(
+          `${repositoryWorktreeDeleteFailureText(response.errorCode)}: ${worktree.path}`,
+        );
+      }
+      return response;
+    },
     onSuccess: async () => {
       for (const tab of useIdeStore.getState().workspace.tabs) {
         if (tab.projectId === projectId && tab.worktreeId === worktree.id) {
           useIdeStore.getState().closeTab(tab.id);
         }
       }
+      invalidateGitCheckout(qc, projectId);
       await qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, projectId) });
       await qc.invalidateQueries({
         queryKey: worktreeFilesTreeQueryKey(projectId, worktree.id),
@@ -143,15 +157,45 @@ export function WorktreeRootMenuItems({
         </DropdownMenuItem>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuItem
-        variant="destructive"
-        data-testid={`worktree-delete-${worktree.id}`}
-        closeOnClick={false}
-        onClick={() => setConfirming(true)}
-      >
-        <TrashIcon className="size-3.5" />
-        Delete worktree...
-      </DropdownMenuItem>
+      <DropdownMenuGroup>
+        <DropdownMenuItem
+          onClick={() =>
+            void openBranchSwitcherDialog({
+              sourceId: projectId,
+              worktreeId: worktree.id,
+              currentBranch: worktree.branch,
+            })
+          }
+        >
+          <GitBranchIcon className="size-3.5" />
+          Switch branch...
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() =>
+            void openNewBranchDialog({
+              sourceId: projectId,
+              worktreeId: worktree.id,
+            })
+          }
+        >
+          <PlusIcon className="size-3.5" />
+          New branch...
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+      {worktree.isPrimary ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            data-testid={`worktree-delete-${worktree.id}`}
+            closeOnClick={false}
+            onClick={() => setConfirming(true)}
+          >
+            <TrashIcon className="size-3.5" />
+            Delete worktree...
+          </DropdownMenuItem>
+        </>
+      )}
     </>
   );
 }

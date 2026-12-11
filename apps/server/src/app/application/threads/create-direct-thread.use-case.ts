@@ -83,7 +83,6 @@ export class CreateDirectThreadUseCase {
         inheritedEventCount: 0,
         metadata: {},
         runProfileId: null,
-        runDirectory: null,
         workspaceRef: null,
         createdAt: now,
         updatedAt: now,

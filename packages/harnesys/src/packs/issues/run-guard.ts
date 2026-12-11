@@ -1,3 +1,5 @@
+import { agentSourceError, isSourceDomainError } from '../agent-source-boundary.ts';
+
 export async function runGuard<T>(fn: () => Promise<T>): Promise<
   | T
   | {
@@ -7,6 +9,9 @@ export async function runGuard<T>(fn: () => Promise<T>): Promise<
   try {
     return await fn();
   } catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) };
+    if (isSourceDomainError(err)) {
+      return agentSourceError(err);
+    }
+    return { error: err instanceof Error ? err.message : 'issue tool failed' };
   }
 }

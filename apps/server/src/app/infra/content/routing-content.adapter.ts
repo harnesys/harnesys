@@ -19,11 +19,17 @@ import { HostNotFoundException } from '../../domain/host/host.error.ts';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
 import { SftpPort } from '../../domain/host/sftp.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
-import { SourceNotFoundException } from '../../domain/source/source.error.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import {
+  LegacyLayoutUnsupportedException,
+  SourceMaterializationAbsentException,
+  SourceNotFoundException,
+  WorktreeNotFoundException,
+} from '../../domain/source/source.error.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { LocalFsContentAdapter } from './local-fs.adapter.ts';
-import { fleetContentPort } from './routing-content.fleet.ts';
+import { type ContentPaths, fleetContentPort } from './routing-content.fleet.ts';
 import {
   contentRouteTarget,
   findSourceForContentRoute,
@@ -37,6 +43,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     private readonly local: LocalFsContentAdapter,
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
+    private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
     private readonly proxy: FleetContentProxyPort,
     private readonly replica: OrgExecutionReplicaPort,
@@ -247,10 +254,64 @@ export class RoutingContentAdapter extends OrgContentPort {
       case 'local':
         return this.local;
       case 'fleet':
-        return fleetContentPort(this.proxy, target.hostId);
+        return fleetContentPort(this.proxy, target.hostId, (worktreeId) =>
+          this.storedPaths(orgId, sourceId, target.hostId, worktreeId),
+        );
       case 'ssh':
         return await this.ssh(orgId, target.connectionId, target.remotePath);
     }
+  }
+
+  private async storedPaths(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+    worktreeId: string | undefined,
+  ): Promise<ContentPaths> {
+    const sourcePath = await this.storedSourcePath(orgId, sourceId, hostId);
+    if (worktreeId === undefined) {
+      return { sourcePath };
+    }
+    return {
+      sourcePath,
+      worktreePath: await this.storedWorktreePath(orgId, sourceId, hostId, worktreeId),
+    };
+  }
+
+  private async storedSourcePath(orgId: string, sourceId: string, hostId: string): Promise<string> {
+    const local = await this.materializations.find(orgId, sourceId, hostId);
+    const projection =
+      local ?? (await this.materializations.findProjection(orgId, sourceId, hostId));
+    if (projection === null) {
+      throw new SourceMaterializationAbsentException(sourceId, hostId);
+    }
+    if (projection.layoutVersion !== 2) {
+      throw new LegacyLayoutUnsupportedException(`source ${sourceId} on host ${hostId}`);
+    }
+    if (projection.state !== 'ready' || projection.localPath === null) {
+      throw new SourceMaterializationAbsentException(sourceId, hostId);
+    }
+    return projection.localPath;
+  }
+
+  private async storedWorktreePath(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+    worktreeId: string,
+  ): Promise<string> {
+    const row = await this.worktrees.findById(orgId, worktreeId);
+    if (
+      row === null ||
+      row.sourceId !== sourceId ||
+      row.hostId !== hostId ||
+      row.layoutVersion !== 2 ||
+      row.state !== 'ready' ||
+      row.path.length === 0
+    ) {
+      throw new WorktreeNotFoundException(worktreeId);
+    }
+    return row.path;
   }
 
   private async ssh(

@@ -146,3 +146,5 @@ export class WorktreeSourceNotReadyException extends DomainException {
     });
   }
 }
+
+export * from './source-path.error.ts';

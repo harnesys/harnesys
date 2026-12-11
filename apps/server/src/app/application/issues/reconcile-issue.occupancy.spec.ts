@@ -16,7 +16,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   issueRecord,
@@ -94,7 +93,6 @@ function agent(id: string): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -240,7 +238,6 @@ function fixture(parts: {
     events,
     createWorktrees(null),
     new StubMachineConfig(),
-    createLayout(),
     createDriver(null),
     {} as never,
     new MemorySources(null),

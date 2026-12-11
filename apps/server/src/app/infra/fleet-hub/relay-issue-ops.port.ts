@@ -1,5 +1,6 @@
 import type { IssueNudgeResponse, WorkerOrgOperation } from '@harnesys/contracts';
 import {
+  codedRunError,
   type IssueAttachmentRecord,
   type IssueCommentRecord,
   type IssueDependencyType,
@@ -62,16 +63,22 @@ export class RelayIssueOpsPort {
     await this.post({ kind: 'issue.removeDependency', issueId, dependsOnIssueId });
   }
 
-  addSourceAttachment(
+  async addSourceAttachment(
     issueId: string,
     input: IssueSourceAttachmentInput,
   ): Promise<IssueAttachmentRecord> {
+    if (input.sourceRoot === undefined) {
+      throw codedRunError(
+        'SOURCE_PATH_UNAVAILABLE',
+        'snapshot attachments must include a source root; pass sourceRoot with the absolute source path (SOURCE_PATH_UNAVAILABLE)',
+      );
+    }
     return this.post({
       kind: 'issue.addSourceAttachment',
       issueId,
       body: {
-        sourceId: input.sourceId,
-        sourcePath: input.sourcePath,
+        sourceRoot: input.sourceRoot,
+        filePath: input.filePath,
         ...(input.name ? { name: input.name } : {}),
       },
     }) as Promise<IssueAttachmentRecord>;

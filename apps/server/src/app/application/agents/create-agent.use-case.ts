@@ -37,7 +37,6 @@ import {
   stripHookConfig,
   toAgentPublic,
   validateDefaultModeId,
-  validateDefaultRunDirectory,
   validateExecutionProfileId,
   withExposureConfig,
   withSelfAdministrationConfig,
@@ -127,7 +126,6 @@ export class CreateAgentUseCase {
       name,
       config,
       defaultModeId,
-      defaultRunDirectory: validateDefaultRunDirectory(request.body.defaultRunDirectory ?? null),
       defaultWorkspaceRef: await this.workspaceRefOf(request),
       executionProfileId,
       hooks,
@@ -181,12 +179,6 @@ export class CreateAgentUseCase {
   }
 
   private async workspaceRefOf(request: CreateAgentRequest): Promise<WorkspaceRef | null> {
-    const body = request.body;
-    if (body.defaultWorkspaceRef !== undefined && body.defaultRunDirectory !== undefined) {
-      throw new AgentValidationException(
-        'defaultRunDirectory and defaultWorkspaceRef are mutually exclusive',
-      );
-    }
     return await validateAgentWorkspaceRef(
       {
         orgId: request.orgId,
@@ -194,7 +186,7 @@ export class CreateAgentUseCase {
         layout: this.layout,
         localHostId: this.machineConfig.get().id,
       },
-      body.defaultWorkspaceRef ?? null,
+      request.body.defaultWorkspaceRef ?? null,
     );
   }
 
@@ -221,7 +213,6 @@ interface BuildCreateRecordInput {
   name: string;
   config: Record<string, unknown>;
   defaultModeId: string | null;
-  defaultRunDirectory: string | null;
   defaultWorkspaceRef: WorkspaceRef | null;
   executionProfileId: string | null;
   hooks: AgentHook[];
@@ -251,7 +242,6 @@ function buildCreateRecord(input: BuildCreateRecordInput): AgentRecord {
     mcpServers: body.mcpServers ?? [],
     enabledPlugins: body.enabledPlugins ?? {},
     defaultModeId: input.defaultModeId,
-    defaultRunDirectory: input.defaultRunDirectory,
     defaultWorkspaceRef: input.defaultWorkspaceRef,
     config: input.config,
     hooks: input.hooks,

@@ -256,11 +256,18 @@ export const AddIssueDependencyBodySchema = z.object({
 });
 export type AddIssueDependencyBody = z.infer<typeof AddIssueDependencyBodySchema>;
 
-export const AddIssueSourceAttachmentBodySchema = z.object({
-  sourceId: z.string().min(1),
-  sourcePath: z.string().min(1),
-  name: z.string().trim().optional(),
-});
+export const AddIssueSourceAttachmentBodySchema = z.union([
+  z.object({
+    sourceId: z.string().min(1),
+    sourcePath: z.string().min(1),
+    name: z.string().trim().optional(),
+  }),
+  z.object({
+    sourceRoot: z.string().min(1),
+    filePath: z.string().min(1),
+    name: z.string().trim().optional(),
+  }),
+]);
 export type AddIssueSourceAttachmentBody = z.infer<typeof AddIssueSourceAttachmentBodySchema>;
 
 export const LabelColorSchema = HexColorSchema;

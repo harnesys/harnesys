@@ -73,6 +73,9 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
       hostId: HOST_1,
       origin: 'managed',
       localPath: '/srv/src-1',
+      pathKey: '/srv/src-1',
+      layoutVersion: 2,
+      operationId: 'op-1',
       state: 'ready',
       revision: 3,
       updatedAt: NOW,
@@ -92,6 +95,9 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
       hostId: HOST_1,
       origin: 'managed',
       localPath: '/stale',
+      pathKey: '/stale',
+      layoutVersion: 2,
+      operationId: 'op-2',
       state: 'failed',
       revision: 2,
       updatedAt: NOW,
@@ -108,6 +114,9 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
       hostId: HOST_1,
       origin: 'managed',
       localPath: '/srv/src-1',
+      pathKey: '/srv/src-1',
+      layoutVersion: 2,
+      operationId: 'op-1',
       state: 'failed',
       revision: 3,
       updatedAt: NOW,
@@ -121,6 +130,9 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
       hostId: HOST_2,
       origin: 'attached',
       localPath: '/mnt/src-1',
+      pathKey: '/mnt/src-1',
+      layoutVersion: 2,
+      operationId: 'op-3',
       state: 'ready',
       revision: 1,
       updatedAt: NOW,
@@ -193,12 +205,20 @@ function sourceSuite(createHarness: () => PersistenceHarness): void {
       hostId: HOST_1,
       origin: 'managed' as const,
       localPath: '/srv/shared',
+      pathKey: '/srv/shared',
+      layoutVersion: 2 as const,
+      operationId: 'op-shared',
       state: 'ready' as const,
       revision: 1,
       updatedAt: NOW,
     };
     await materializations.upsert({ ...input, orgId: orgA });
-    await materializations.upsert({ ...input, orgId: orgB, localPath: '/srv/other' });
+    await materializations.upsert({
+      ...input,
+      orgId: orgB,
+      localPath: '/srv/other',
+      pathKey: '/srv/other',
+    });
 
     expect((await materializations.find(orgA, 'src-shared', HOST_1))?.localPath).toBe(
       '/srv/shared',

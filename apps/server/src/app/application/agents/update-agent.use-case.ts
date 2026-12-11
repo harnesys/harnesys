@@ -28,7 +28,6 @@ import {
   stripHookConfig,
   toAgentPublic,
   validateDefaultModeId,
-  validateDefaultRunDirectory,
   validateExecutionProfileId,
   withExposureConfig,
   withSelfAdministrationConfig,
@@ -203,9 +202,6 @@ async function buildUpdatePatch(
       request.orgId,
       body.executionProfileId,
     );
-  }
-  if (body.defaultRunDirectory !== undefined) {
-    patch.defaultRunDirectory = validateDefaultRunDirectory(body.defaultRunDirectory);
   }
   if (body.defaultWorkspaceRef !== undefined) {
     patch.defaultWorkspaceRef = await validateAgentWorkspaceRef(

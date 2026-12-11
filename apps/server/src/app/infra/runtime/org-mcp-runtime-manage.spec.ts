@@ -9,7 +9,13 @@ import type { McpServerInfo, StdioEntry, UrlEntry } from 'harnesys';
 import { OrgMcpPort } from '../../domain/mcp/org-mcp.port.ts';
 import { type RuntimeMcpTarget, runtimeMcpManageOf } from './org-mcp-runtime-manage.ts';
 
-const SCOPE = { orgId: 'org-1', agentId: 'agent-1', sourceIds: [], threadId: 'thread-1' };
+const SCOPE = {
+  orgId: 'org-1',
+  agentId: 'agent-1',
+  hostId: 'host-1',
+  sourceIds: [],
+  threadId: 'thread-1',
+};
 
 class FakeMcpConfig extends OrgMcpPort {
   removed: string[] = [];

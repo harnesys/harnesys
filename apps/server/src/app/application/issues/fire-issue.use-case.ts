@@ -19,6 +19,7 @@ import type { IssueFireRequest, IssueFireResult } from '../../domain/issue/issue
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { RunConflictException } from '../../domain/thread/thread.error.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
@@ -60,6 +61,7 @@ export class FireIssueUseCase {
     private readonly boards: IssueBoardRepositoryPort,
     private readonly labels: IssueLabelRepositoryPort,
     private readonly attachments: IssueAttachmentRepositoryPort,
+    private readonly sources: SourceRegistryPort,
     private readonly threads: ThreadRepositoryPort,
     private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly actors: ActorDirectoryPort,
@@ -227,26 +229,36 @@ export class FireIssueUseCase {
   private async sourceRefs(
     orgId: string,
     issueId: string,
-  ): Promise<Array<{ sourceId: string; relativePath: string }>> {
-    const refs: Array<{ sourceId: string; relativePath: string }> = [];
+  ): Promise<Array<{ name: string; relativePath: string }>> {
+    const refs: Array<{ name: string; relativePath: string }> = [];
     for (const row of await this.attachments.listByIssue(orgId, issueId)) {
       if (row.kind !== 'source' || !row.sourceId || !row.sourcePath) {
         continue;
       }
-      refs.push({ sourceId: row.sourceId, relativePath: row.sourcePath });
+      const source = await this.sources.findById(orgId, row.sourceId);
+      refs.push({ name: source?.name ?? 'Unavailable', relativePath: row.sourcePath });
     }
     return refs;
   }
 
   private descriptionWithSources(
     description: string,
-    refs: Array<{ sourceId: string; relativePath: string }>,
+    refs: Array<{ name: string; relativePath: string }>,
   ): string {
     if (refs.length === 0) {
       return description;
     }
-    const lines = refs.map((ref) => `- source:${ref.sourceId}:${ref.relativePath}`);
-    const block = `Source attachments:\n${lines.join('\n')}`;
+    const lines = refs.map((ref) => `- ${ref.name}: ${ref.relativePath}`);
+    const duplicateNames = new Set(
+      refs
+        .filter((ref, index) => refs.findIndex((other) => other.name === ref.name) !== index)
+        .map((ref) => ref.name),
+    );
+    const hint =
+      duplicateNames.size > 0
+        ? "\nSome attachments share a source name; use issue_get for each attachment's absolute path."
+        : '';
+    const block = `Source attachments:\n${lines.join('\n')}${hint}`;
     return description.trim() ? `${description.trim()}\n\n${block}` : block;
   }
 

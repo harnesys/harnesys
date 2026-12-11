@@ -1,10 +1,5 @@
-import type {
-  ActorRef,
-  EscalationIssuePreview,
-  IssueNudgeResponse,
-  IssuePublic,
-} from '@harnesys/contracts';
-import type { IssueAssigneeRef, IssueRecord } from '../../ports/issue-tracker.ts';
+import type { ActorRef, EscalationIssuePreview, IssuePublic } from '@harnesys/contracts';
+import type { IssueAssigneeRef, IssueNudgeResult, IssueRecord } from '../../ports/issue-tracker.ts';
 
 export interface IssueToolActorRef extends IssueAssigneeRef {
   handle: string | null;
@@ -16,14 +11,8 @@ export interface IssueToolRow extends Omit<IssueRecord, 'assignee' | 'assignedBy
   createdBy: IssueToolActorRef | null;
 }
 
-export type IssueToolPublicIssue = Omit<IssuePublic, 'assignee' | 'assignedBy' | 'createdBy'> & {
-  assignee: IssueToolActorRef | null;
-  assignedBy: IssueToolActorRef | null;
-  createdBy: IssueToolActorRef | null;
-};
-
-export type IssueToolNudgeResponse = Omit<IssueNudgeResponse, 'issue'> & {
-  issue: IssueToolPublicIssue;
+export type IssueToolNudgeResponse = Omit<IssueNudgeResult, 'issue'> & {
+  issue: IssueToolRow;
 };
 
 export type IssueToolEscalationPreview = Omit<EscalationIssuePreview, 'targets'> & {
@@ -47,18 +36,27 @@ export function toIssueToolActorRefs(refs: readonly ActorRef[]): IssueToolActorR
   return refs.map(toolActorRefOf);
 }
 
-export function toIssueToolPublicIssue(issue: IssuePublic): IssueToolPublicIssue {
-  const { assignee, assignedBy, createdBy, ...rest } = issue;
+function recordOfNudgeIssue(issue: IssueRecord | IssuePublic): IssueRecord {
+  if (!('sourceId' in issue)) {
+    return issue;
+  }
+  const sanitized = { ...issue };
+  delete (sanitized as { sourceId?: unknown }).sourceId;
   return {
-    ...rest,
-    assignee: toolActorRef(assignee),
-    assignedBy: toolActorRef(assignedBy),
-    createdBy: toolActorRef(createdBy),
+    ...sanitized,
+    assigneeAgentId:
+      issue.assignee?.kind === 'agent' && issue.dispatch.kind === 'agent'
+        ? issue.dispatch.agentId
+        : null,
+    sourceName: null,
+    sourcePath: null,
+    worktree:
+      issue.worktree === null ? null : { branch: issue.worktree.branch, path: issue.worktree.path },
   };
 }
 
-export function toIssueToolNudgeResponse(response: IssueNudgeResponse): IssueToolNudgeResponse {
-  return { ...response, issue: toIssueToolPublicIssue(response.issue) };
+export function toIssueToolNudgeResponse(response: IssueNudgeResult): IssueToolNudgeResponse {
+  return { ...response, issue: toIssueToolRow(recordOfNudgeIssue(response.issue)) };
 }
 
 export function toIssueToolEscalationPreview(

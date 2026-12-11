@@ -1,20 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { type UseFormReturn, useForm } from 'react-hook-form';
+import { openDetachSourceDialog } from '@/features/detach-source';
 import { fleetNodesQuery, hostsQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { projectQueryKey } from '@/shared/api/projects';
+import { selfNodeCached } from '@/shared/api/fleet';
+import { type BridgedProject, projectQuery } from '@/shared/api/projects';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
+import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
-import { toast } from '@/shared/ui/toast';
-import { AddonSourcePicker } from '@/widgets/addon-source-picker';
-import { FolderBrowser } from '@/widgets/folder-browser';
 import {
   type AddSourceFieldsInput,
   type AddSourceFieldsOutput,
@@ -22,294 +22,403 @@ import {
   type AddSourceTab,
   addSourceFieldsSchema,
   emptyAddSourceFields,
+  tabLabel,
 } from '../model/add-source-fields';
-import { createSourceFromFields } from '../model/attach-source-mutation';
+import { folderNameFromPath } from '../model/folder-name';
 import {
   buildHostOptions,
-  routeForValue,
+  type HostOption,
+  hostOptionsForMode,
   selectionFor,
   targetValueFor,
-  withRoute,
 } from '../model/source-targets';
-import { resolveTabs, useAddonSourceTabs } from '../model/use-addon-source-tabs';
+import { type FailedAttach, useAddSourceMutation } from '../model/use-add-source-mutation';
+import { useAddonSourceKinds } from '../model/use-addon-source-tabs';
+import { AddonSourceSelect, type AddonSourceSelection } from './addon-source-select';
+import { GitSourceFields } from './git-source-fields';
+import { SourceDestinationField } from './source-destination-field';
 
-const visibilityItems = [
-  { value: 'org', label: 'Org' },
-  { value: 'host', label: 'Host' },
-];
+type AddSourceForm = UseFormReturn<AddSourceFieldsInput, unknown, AddSourceFieldsOutput>;
+
+function hostModeForTab(tab: AddSourceTab): 'folder' | 'clone' | 'local' {
+  if (tab === 'folder') {
+    return 'folder';
+  }
+  if (tab === 'addon-cloud') {
+    return 'local';
+  }
+  return 'clone';
+}
+
+function selectHost(form: AddSourceForm, next: string, options: readonly HostOption[]): void {
+  const selection = selectionFor(next, options);
+  form.setValue('hostId', selection.hostId);
+  form.setValue('connectionId', selection.connectionId);
+  form.setValue('destinationPath', '');
+  if (selection.connectionId) {
+    form.setValue('tab', 'folder');
+  }
+}
+
+function clearAddonFields(form: AddSourceForm): void {
+  form.setValue('addonId', '');
+  form.setValue('sourceKindId', '');
+  form.setValue('folderId', '');
+}
+
+function applyTabSelection(
+  form: AddSourceForm,
+  next: string,
+  sshSelected: boolean,
+  options: readonly HostOption[],
+): AddSourceTab | null {
+  const value = next as AddSourceTab;
+  if (sshSelected && value !== 'folder') {
+    return null;
+  }
+  form.setValue('tab', value);
+  if (value === 'addon-cloud') {
+    const local = hostOptionsForMode(options, 'local')[0];
+    if (local) {
+      form.setValue('hostId', local.hostId ?? '');
+      form.setValue('connectionId', '');
+      form.setValue('destinationPath', '');
+    }
+  }
+  if (value !== 'addon-cloud' && value !== 'addon-git') {
+    clearAddonFields(form);
+  }
+  return value;
+}
+
+function setDefaultName(form: AddSourceForm, next: string): void {
+  if (!(form.getValues('name') ?? '').trim()) {
+    form.setValue('name', next);
+  }
+}
+
+function selectAddon(form: AddSourceForm, selection: AddonSourceSelection | null): void {
+  if (!selection) {
+    form.setValue('folderId', '');
+    return;
+  }
+  form.setValue('addonId', selection.addonId);
+  form.setValue('sourceKindId', selection.sourceKindId);
+  form.setValue('folderId', selection.folderId);
+  form.setValue('accountId', selection.accountId ?? '');
+  setDefaultName(form, selection.name);
+}
+
+function changeDestination(form: AddSourceForm, next: string, tab: AddSourceTab): void {
+  form.setValue('destinationPath', next);
+  if (tab === 'folder' && !(form.getValues('name') ?? '').trim()) {
+    form.setValue('name', folderNameFromPath(next));
+  }
+}
+
+function failedProject(
+  projects: readonly BridgedProject[],
+  failed: FailedAttach | null,
+): BridgedProject | null {
+  if (failed === null) {
+    return null;
+  }
+  return (
+    projects.find((project) => project.path !== null && project.path === failed.path.trim()) ?? null
+  );
+}
+
+async function detachFailedSource(source: BridgedProject, orgId: string): Promise<boolean | null> {
+  return await openDetachSourceDialog(
+    {
+      id: source.id,
+      name: source.name,
+      managed: source.managed === true,
+      path: source.path,
+      pathKind: source.pathKind,
+      distributionKind: source.driver ?? 'host-bound',
+      ...(source.addonId ? { addonId: source.addonId } : {}),
+    },
+    orgId,
+  );
+}
+
+function runDetach(source: BridgedProject | null, orgId: string | null, onDone: () => void): void {
+  if (!source || !orgId) {
+    return;
+  }
+  void detachFailedSource(source, orgId).then((detached) => {
+    if (detached) {
+      onDone();
+    }
+  });
+}
 
 export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolean, AddSourceSeed>) {
-  const queryClient = useQueryClient();
   const orgId = getActiveOrgId();
   const seed = data ?? {};
   const { data: nodes } = useQuery(fleetNodesQuery);
   const { data: hosts } = useQuery({ ...hostsQuery(orgId ?? ''), enabled: Boolean(orgId) });
-  const hostItems = buildHostOptions(nodes ?? [], hosts ?? []);
-  const showHostSelect = hostItems.length > 1;
+  const selfNodeId = selfNodeCached();
+  const allHostOptions = buildHostOptions(nodes ?? [], hosts ?? [], selfNodeId);
+  const projects = useQuery(projectQuery).data ?? [];
+  const kinds = useAddonSourceKinds(orgId ?? '');
   const form = useForm<AddSourceFieldsInput, unknown, AddSourceFieldsOutput>({
     resolver: zodResolver(addSourceFieldsSchema),
     defaultValues: emptyAddSourceFields(seed),
   });
-  const [activeTab, setActiveTab] = useState<string>(
-    seed.connectionId ? 'folder' : (seed.tab ?? 'folder'),
-  );
+  const [failed, setFailed] = useState<FailedAttach | null>(null);
+  const [addonValue, setAddonValue] = useState('');
+  const tab = form.watch('tab');
   const hostId = form.watch('hostId') ?? '';
   const connectionId = form.watch('connectionId') ?? '';
-  const targetValue = targetValueFor(hostId, connectionId, hostItems);
-  const route = routeForValue(targetValue, hostId, connectionId, hostItems);
+  const destinationPath = form.watch('destinationPath') ?? '';
+  const name = form.watch('name') ?? '';
+  const hostValue = targetValueFor(hostId, connectionId, allHostOptions);
+  const route = selectionFor(hostValue, allHostOptions);
   const sshSelected = Boolean(route.connectionId);
-  const selectedSummary = (hosts ?? []).find(
-    (host) => host.kind === 'ssh' && host.connection?.id === route.connectionId,
-  )?.connection?.summary;
-  const selectTarget = (next: string | null) => {
-    if (next === null) {
-      return;
-    }
-    const selection = selectionFor(next, hostItems);
-    form.setValue('hostId', selection.hostId);
-    form.setValue('connectionId', selection.connectionId);
-    if (selection.connectionId && activeTab !== 'folder') {
-      setActiveTab('folder');
-      form.setValue('tab', 'folder');
-    }
-    const nextRoute = routeForValue(next, selection.hostId, selection.connectionId, hostItems);
-    if (nextRoute.hostId !== route.hostId || nextRoute.connectionId !== route.connectionId) {
-      form.setValue('absolutePath', '');
-    }
-  };
-  const mutation = useMutation({
-    mutationFn: (values: AddSourceFieldsOutput) =>
-      createSourceFromFields(orgId, withRoute(values, route)),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: projectQueryKey });
-      toast.add({ title: 'Source added' });
-      onResolve?.(true);
+  const hostOptions = hostOptionsForMode(allHostOptions, hostModeForTab(tab));
+  const mutation = useAddSourceMutation(orgId, {
+    onFailed: setFailed,
+    onReset: () => {
+      setFailed(null);
     },
-    onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Attach failed';
-      toast.add({ title: 'Attach failed', description: msg });
+    onResolved: (added) => {
+      onResolve?.(added);
     },
   });
-  const sourceTabs = useAddonSourceTabs(orgId);
-  const { tabsValue, selectedSourceTab, isGit } = resolveTabs(activeTab, sshSelected, sourceTabs);
-  const handlePickerAttached = async () => {
-    await queryClient.invalidateQueries({ queryKey: projectQueryKey });
-    toast.add({ title: 'Source added' });
-    onResolve?.(true);
+  const failedSource = failedProject(projects, failed);
+  const changeHost = (next: string) => {
+    selectHost(form, next, allHostOptions);
   };
-  const cancelButton = (
-    <Button type="button" variant="outline" onClick={() => onResolve?.()}>
-      Cancel
-    </Button>
-  );
+  const changeTab = (next: string) => {
+    const value = applyTabSelection(form, next, sshSelected, allHostOptions);
+    if (value === null) {
+      return;
+    }
+    setFailed(null);
+    if (value !== 'addon-cloud' && value !== 'addon-git') {
+      setAddonValue('');
+    }
+  };
   return (
-    <Tabs
-      className="gap-4"
-      value={tabsValue}
-      onValueChange={(value) => {
-        setActiveTab(value);
-        if (value === 'folder' || value === 'git') {
-          form.setValue('tab', value satisfies AddSourceTab);
-        }
-      }}
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={form.handleSubmit((values) => {
+        mutation.mutate(values);
+      })}
     >
-      <TabsList className="w-full">
-        <TabsTrigger value="folder" className="flex-1">
-          Folder
-        </TabsTrigger>
-        {sshSelected ? null : (
-          <TabsTrigger value="git" className="flex-1">
-            Remote Git
-          </TabsTrigger>
-        )}
-        {sourceTabs.map((tab) => (
-          <TabsTrigger key={tab.value} value={tab.value} className="flex-1">
-            {tab.kind.title}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {selectedSourceTab ? (
-        <>
-          <TabsContent value={selectedSourceTab.value}>
-            <AddonSourcePicker
-              orgId={orgId ?? ''}
-              addonId={selectedSourceTab.addonId}
-              kind={selectedSourceTab.kind}
-              onChanged={handlePickerAttached}
+      <Tabs className="gap-4" value={tab} onValueChange={changeTab}>
+        <SourceTabTriggers
+          sshSelected={sshSelected}
+          cloudCount={kinds.cloud.length}
+          gitCount={kinds.git.length}
+        />
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="add-source-name">Name</FieldLabel>
+            <Input
+              id="add-source-name"
+              value={name}
+              placeholder="Optional display name"
+              onChange={(event) => {
+                form.setValue('name', event.target.value);
+              }}
             />
-          </TabsContent>
-          <DialogFooter>{cancelButton}</DialogFooter>
-        </>
-      ) : (
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={form.handleSubmit((values) => {
-            mutation.mutate(values);
-          })}
-        >
-          <TabsContent value="folder">
-            <FieldGroup>
-              <Controller
-                control={form.control}
-                name="absolutePath"
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid || undefined}>
-                    <FieldLabel htmlFor="add-source-folder-path">Folder path</FieldLabel>
-                    <FolderBrowser
-                      key={`${route.hostId}:${route.connectionId}`}
-                      orgId={orgId ?? undefined}
-                      hostId={route.hostId || undefined}
-                      connectionId={route.connectionId || undefined}
-                      autoFocus
-                      inputId="add-source-folder-path"
-                      invalid={fieldState.invalid || undefined}
-                      onChange={field.onChange}
-                    />
-                    <FieldDescription>
-                      Browse the selected host and pick a folder, or type a path and press Apply.
-                    </FieldDescription>
-                    {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
-                  </Field>
-                )}
-              />
-            </FieldGroup>
-          </TabsContent>
-          {sshSelected ? null : (
-            <TabsContent value="git">
-              <FieldGroup>
-                <Controller
-                  control={form.control}
-                  name="url"
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid || undefined}>
-                      <FieldLabel htmlFor="add-source-git-url">Repository URL</FieldLabel>
-                      <Input
-                        {...field}
-                        id="add-source-git-url"
-                        placeholder="https://github.com/org/repo.git"
-                        autoFocus={isGit}
-                        aria-invalid={fieldState.invalid || undefined}
-                      />
-                      <FieldDescription>Public HTTPS URL (no token in config).</FieldDescription>
-                      {fieldState.error ? (
-                        <FieldError>{fieldState.error.message}</FieldError>
-                      ) : null}
-                    </Field>
-                  )}
-                />
-                <Controller
-                  control={form.control}
-                  name="branch"
-                  render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="add-source-git-branch">Branch</FieldLabel>
-                      <Input
-                        {...field}
-                        id="add-source-git-branch"
-                        placeholder="Default branch if empty"
-                      />
-                      <FieldDescription>
-                        Leave empty to use the remote default branch.
-                      </FieldDescription>
-                    </Field>
-                  )}
-                />
-                <Controller
-                  control={form.control}
-                  name="credRef"
-                  render={({ field }) => (
-                    <Field>
-                      <FieldLabel htmlFor="add-source-git-cred">Credential reference</FieldLabel>
-                      <Input
-                        {...field}
-                        id="add-source-git-cred"
-                        placeholder="Optional credential reference"
-                      />
-                      <FieldDescription>
-                        Reference to a stored credential for private repositories.
-                      </FieldDescription>
-                    </Field>
-                  )}
-                />
-              </FieldGroup>
-            </TabsContent>
-          )}
-          <FieldGroup>
-            <Controller
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel htmlFor="add-source-name">Name</FieldLabel>
-                  <Input {...field} id="add-source-name" placeholder="Optional display name" />
-                  <FieldDescription>Defaults to the folder or repository name.</FieldDescription>
-                </Field>
-              )}
-            />
-            {showHostSelect ? (
-              <Field>
-                <FieldLabel htmlFor="add-source-host">Host</FieldLabel>
-                <Select items={hostItems} value={targetValue} onValueChange={selectTarget}>
-                  <SelectTrigger id="add-source-host" size="sm" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="w-full" align="start">
-                    {hostItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  {selectedSummary
-                    ? `Browse ${selectedSummary.username}@${selectedSummary.host}:${selectedSummary.port} over SFTP. Remote Git requires a fleet node.`
-                    : 'Host that owns the folder or materializes the clone.'}
-                </FieldDescription>
-              </Field>
-            ) : null}
-            <Controller
-              control={form.control}
-              name="uiVisibility"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel htmlFor="add-source-visibility">Visibility</FieldLabel>
-                  <Select
-                    items={visibilityItems}
-                    value={field.value}
-                    onValueChange={(next) => {
-                      if (next === 'org' || next === 'host') {
-                        field.onChange(next);
-                      }
-                    }}
-                  >
-                    <SelectTrigger id="add-source-visibility" size="sm" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="w-full" align="start">
-                      {visibilityItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldDescription>
-                    Org shows the source to everyone; Host keeps it visible on the selected host
-                    only.
-                  </FieldDescription>
-                </Field>
-              )}
-            />
-          </FieldGroup>
-          <DialogFooter>
-            {cancelButton}
-            <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? 'Adding...' : 'Add source'}
-            </Button>
-          </DialogFooter>
-        </form>
+            <FieldDescription>Defaults to the folder or repository name.</FieldDescription>
+          </Field>
+          <SourceDestinationField
+            orgId={orgId ?? ''}
+            idPrefix="add-source"
+            hostOptions={hostOptions}
+            hostValue={hostValue}
+            onHostChange={changeHost}
+            hostId={route.hostId}
+            connectionId={route.connectionId}
+            defaultHostId={route.hostId || selfNodeId || undefined}
+            defaultName={name}
+            destination={destinationPath}
+            onDestinationChange={(next) => {
+              changeDestination(form, next, tab);
+            }}
+            required={tab === 'folder'}
+            label={tab === 'folder' ? 'Folder path' : 'Destination folder (optional)'}
+            invalid={form.formState.errors.destinationPath !== undefined}
+            error={form.formState.errors.destinationPath?.message ?? null}
+          />
+          <VisibilityField form={form} />
+        </FieldGroup>
+        <TabsContent value="folder">
+          <p className="text-muted-foreground text-xs">
+            The selected folder becomes the source. Its absolute path is shown above.
+          </p>
+        </TabsContent>
+        {sshSelected ? null : <GitTabContent form={form} />}
+        <TabsContent value="addon-cloud">
+          <AddonSourceSelect
+            orgId={orgId ?? ''}
+            options={kinds.cloud}
+            selectedValue={addonValue}
+            onSelectKind={setAddonValue}
+            accountId={form.watch('accountId') || undefined}
+            onAccountChange={(next) => form.setValue('accountId', next ?? '')}
+            onSelection={(selection) => {
+              selectAddon(form, selection);
+            }}
+            onDefaultName={(next) => {
+              setDefaultName(form, next);
+            }}
+          />
+        </TabsContent>
+        <TabsContent value="addon-git">
+          <AddonSourceSelect
+            orgId={orgId ?? ''}
+            options={kinds.git}
+            selectedValue={addonValue}
+            onSelectKind={setAddonValue}
+            accountId={form.watch('accountId') || undefined}
+            onAccountChange={(next) => form.setValue('accountId', next ?? '')}
+            onSelection={(selection) => {
+              selectAddon(form, selection);
+            }}
+            onDefaultName={(next) => {
+              setDefaultName(form, next);
+            }}
+          />
+        </TabsContent>
+        {failed ? (
+          <FailedSourcePanel
+            failure={failed}
+            sourceId={failedSource?.id ?? null}
+            pending={mutation.isPending}
+            onRetry={() => mutation.mutate(failed.values)}
+            onDetach={() => {
+              runDetach(failedSource, orgId, () => setFailed(null));
+            }}
+          />
+        ) : null}
+      </Tabs>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={() => onResolve?.()}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? 'Adding...' : 'Add source'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function FailedSourcePanel({
+  failure,
+  sourceId,
+  pending,
+  onRetry,
+  onDetach,
+}: {
+  failure: FailedAttach;
+  sourceId: string | null;
+  pending: boolean;
+  onRetry: () => void;
+  onDetach: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3">
+      <SettingsErrorBanner message={`Source failed: ${failure.message}`} />
+      <p className="text-muted-foreground text-xs">
+        Path: <span className="font-mono">{failure.path || 'Unavailable'}</span>
+      </p>
+      <div className="flex gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onRetry}>
+          Retry
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={!sourceId} onClick={onDetach}>
+          Detach
+        </Button>
+      </div>
+      {sourceId ? null : (
+        <p className="text-muted-foreground text-xs">
+          Detach becomes available once the failed source appears in the source list.
+        </p>
       )}
-    </Tabs>
+    </div>
+  );
+}
+
+function VisibilityField({ form }: { form: AddSourceForm }) {
+  return (
+    <Field>
+      <FieldLabel htmlFor="add-source-visibility">Visibility</FieldLabel>
+      <Select
+        items={[
+          { value: 'org', label: 'Entire org' },
+          { value: 'host', label: 'This host only' },
+        ]}
+        value={form.watch('uiVisibility')}
+        onValueChange={(next) => {
+          if (next === 'org' || next === 'host') {
+            form.setValue('uiVisibility', next);
+          }
+        }}
+      >
+        <SelectTrigger id="add-source-visibility" size="sm" className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="w-full" align="start">
+          <SelectItem value="org">Entire org</SelectItem>
+          <SelectItem value="host">This host only</SelectItem>
+        </SelectContent>
+      </Select>
+      <FieldDescription>
+        Host-only hides this source from other machines in the org.
+      </FieldDescription>
+    </Field>
+  );
+}
+
+function SourceTabTriggers({
+  sshSelected,
+  cloudCount,
+  gitCount,
+}: {
+  sshSelected: boolean;
+  cloudCount: number;
+  gitCount: number;
+}) {
+  return (
+    <TabsList className="w-full">
+      <TabsTrigger value="folder" className="flex-1">
+        {tabLabel('folder')}
+      </TabsTrigger>
+      {sshSelected ? null : (
+        <TabsTrigger value="git" className="flex-1">
+          {tabLabel('git')}
+        </TabsTrigger>
+      )}
+      {sshSelected || cloudCount === 0 ? null : (
+        <TabsTrigger value="addon-cloud" className="flex-1">
+          {tabLabel('addon-cloud')}
+        </TabsTrigger>
+      )}
+      {sshSelected || gitCount === 0 ? null : (
+        <TabsTrigger value="addon-git" className="flex-1">
+          {tabLabel('addon-git')}
+        </TabsTrigger>
+      )}
+    </TabsList>
+  );
+}
+
+function GitTabContent({ form }: { form: AddSourceForm }) {
+  return (
+    <TabsContent value="git">
+      <GitSourceFields
+        form={form}
+        onDefaultName={(next) => {
+          setDefaultName(form, next);
+        }}
+      />
+    </TabsContent>
   );
 }

@@ -26,11 +26,10 @@ import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { trace } from '../../libs/trace.ts';
-import { resolveContentRoot as resolveExistingContentRoot } from '../content/content-root.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import { knowledgeQueryVectorOf } from '../persistence/knowledge/knowledge-search.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { materializedRootOf } from '../source/source-location.adapter.ts';
+import { resolveKnowledgeContentRoot } from './knowledge-content-root.ts';
 import { modelRefFromSettings } from './knowledge-embeddings.ts';
 import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import { KnowledgeIndexer } from './knowledge-indexer.ts';
@@ -226,7 +225,21 @@ export class KnowledgeAdapter
     sourceId: string,
     watchEnabled: boolean,
   ): Promise<void> {
-    const contentRoot = await this.resolveContentRoot(orgId, sourceId);
+    let contentRoot: string | undefined;
+    try {
+      contentRoot = await resolveKnowledgeContentRoot(
+        this.machine,
+        this.materializations,
+        orgId,
+        sourceId,
+      );
+    } catch (err) {
+      trace('knowledge', 'watch skipped: source path unavailable', {
+        orgId,
+        sourceId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     this.sourceWatch.sync({
       orgId,
       sourceId,
@@ -244,32 +257,6 @@ export class KnowledgeAdapter
         });
       },
     });
-  }
-
-  private async resolveContentRoot(orgId: string, sourceId: string): Promise<string | undefined> {
-    const hostId = this.machine.get().id;
-    try {
-      const materialization = await this.materializations.find(orgId, sourceId, hostId);
-      if (!materialization) {
-        return undefined;
-      }
-      const root = materializedRootOf(
-        {
-          state: materialization.state,
-          localPath: materialization.localPath,
-          origin: materialization.origin,
-        },
-        this.layout.orgSourceDir(orgId, sourceId),
-      );
-      return root === null ? undefined : resolveExistingContentRoot(root);
-    } catch (err) {
-      trace('knowledge', 'content root unresolved', {
-        orgId,
-        sourceId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return undefined;
-    }
   }
 
   async search(orgId: string, sourceId: string, query: string, limit = 5): Promise<KnowledgeHit[]> {
@@ -315,7 +302,8 @@ export class KnowledgeAdapter
     const embeddings = new StudioEmbeddings(this.embeddingsDeps(orgId));
     const embeddingsDeps = this.embeddingsDeps(orgId);
     const indexer = new KnowledgeIndexer(repo, {
-      resolveProjectPath: (sourceId) => this.resolveContentRoot(orgId, sourceId),
+      resolveProjectPath: (sourceId) =>
+        resolveKnowledgeContentRoot(this.machine, this.materializations, orgId, sourceId),
       listEnabledRoots: async (sourceId) => {
         const settings = await repo.getSettingsOrDefault(sourceId);
         if (settings.entireSource) {

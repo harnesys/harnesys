@@ -6,11 +6,13 @@ import { OrgBackupArchivePort } from '../../domain/machine/org-backup-archive.po
 import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
+import { SourcePathOwnerPort } from '../../domain/source/source-path-owner.port.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import { OrgBackupArchiveAdapter } from '../fs-layout/org-backup-archive.adapter.ts';
 import { OrgDataPackAdapter } from '../fs-layout/org-data-pack.adapter.ts';
 import { MachineConfigAdapter } from '../machine-json/machine-config.adapter.ts';
 import { OrgMachineStoreAdapter } from '../machine-json/org-machine-store.adapter.ts';
+import { SourcePathOwnerAdapter } from '../machine-sqlite/source-path-owner.adapter.ts';
 import { NodeRepositoryAdapter } from '../org-sqlite/node-repository.adapter.ts';
 import { OrgDbAdapter } from '../persistence/org-db.adapter.ts';
 
@@ -24,6 +26,7 @@ import { OrgDbAdapter } from '../persistence/org-db.adapter.ts';
     { provide: OrgMachineStore, useClass: OrgMachineStoreAdapter },
     { provide: NodeRepository, useClass: NodeRepositoryAdapter },
     { provide: OrgDbPort, useClass: OrgDbAdapter },
+    { provide: SourcePathOwnerPort, useClass: SourcePathOwnerAdapter },
   ],
   exports: [
     HostFsLayoutPort,
@@ -33,6 +36,7 @@ import { OrgDbAdapter } from '../persistence/org-db.adapter.ts';
     OrgMachineStore,
     NodeRepository,
     OrgDbPort,
+    SourcePathOwnerPort,
   ],
 })
 export class MachineHomeModule {}

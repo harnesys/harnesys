@@ -193,6 +193,7 @@ describe('FireIssueUseCase bookkeeping after run acceptance', () => {
       new MemoryBoards(boardRecord()),
       new MemoryLabels(),
       { listByIssue: async () => [] } as never,
+      { findById: async () => null } as never,
       threads,
       new MemoryThreadMembers(),
       stubActorDirectory(),

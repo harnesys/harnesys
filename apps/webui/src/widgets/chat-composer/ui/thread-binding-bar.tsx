@@ -79,11 +79,11 @@ export function ThreadBindingBar({
   });
   const dirSources: DirSource[] = sources.map((source, index) => ({
     source,
-    absoluteRoot: locations[index]?.data?.absoluteRoot ?? null,
+    absoluteRoot: locations[index]?.data?.path ?? null,
   }));
   const { issueWorkspace, issueRef } = useIssueWorkspaceRef(orgId, thread, sources);
   const sourceNameOf = (sourceId: string) =>
-    sources.find((source) => source.id === sourceId)?.name ?? sourceId.slice(0, 8);
+    sources.find((source) => source.id === sourceId)?.name ?? 'Unavailable';
   const layers = workspaceLayers({ issueWorkspace, issueRef, threadRef, agent });
   const environment = resolveEnvironment({ layers, issue: issueWorkspace });
   const resolved = issueWorkspace || threadRef !== null || agent !== null;

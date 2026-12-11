@@ -2,43 +2,41 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { type AddonSourceKind, orgAddonSourceKindsQuery } from '@/shared/api/addon-sources';
 import { orgAddonsQuery } from '@/shared/api/addons';
 
-export interface AddonSourceTab {
+export interface AddonSourceKindOption {
   addonId: string;
+  addonTitle: string;
   kind: AddonSourceKind;
-  value: string;
 }
 
-export function useAddonSourceTabs(orgId: string | null): AddonSourceTab[] {
-  const { data: addons } = useQuery(orgAddonsQuery(orgId ?? ''));
-  const enabledAddonIds = (addons?.items ?? [])
+export interface AddonSourceKinds {
+  cloud: AddonSourceKindOption[];
+  git: AddonSourceKindOption[];
+}
+
+export function useAddonSourceKinds(orgId: string): AddonSourceKinds {
+  const { data: addons } = useQuery(orgAddonsQuery(orgId));
+  const enabledAddons = (addons?.items ?? [])
     .filter((addon) => addon.enabled)
-    .map((addon) => addon.addonId)
-    .sort((a, b) => a.localeCompare(b));
+    .sort((a, b) => a.addonId.localeCompare(b.addonId));
   return useQueries({
-    queries: enabledAddonIds.map((addonId) => orgAddonSourceKindsQuery(orgId ?? '', addonId)),
-    combine: (results) =>
-      enabledAddonIds.flatMap((addonId, index) => {
-        const kinds = results[index]?.data?.kinds ?? [];
-        return [...kinds]
-          .sort((a, b) => a.id.localeCompare(b.id))
-          .map((kind): AddonSourceTab => ({ addonId, kind, value: `addon:${addonId}:${kind.id}` }));
-      }),
+    queries: enabledAddons.map((addon) => orgAddonSourceKindsQuery(orgId, addon.addonId)),
+    combine: (results) => {
+      const cloud: AddonSourceKindOption[] = [];
+      const git: AddonSourceKindOption[] = [];
+      enabledAddons.forEach((addon, index) => {
+        const kinds = [...(results[index]?.data?.kinds ?? [])].sort((a, b) =>
+          a.id.localeCompare(b.id),
+        );
+        for (const kind of kinds) {
+          const option = { addonId: addon.addonId, addonTitle: addon.title, kind };
+          if (kind.mount === 'git') {
+            git.push(option);
+          } else {
+            cloud.push(option);
+          }
+        }
+      });
+      return { cloud, git };
+    },
   });
-}
-
-export function resolveTabs(
-  activeTab: string,
-  sshSelected: boolean,
-  sourceTabs: readonly AddonSourceTab[],
-) {
-  const effectiveTab = sshSelected && activeTab === 'git' ? 'folder' : activeTab;
-  const staticTabActive = effectiveTab === 'folder' || effectiveTab === 'git';
-  const selectedSourceTab = staticTabActive
-    ? null
-    : (sourceTabs.find((tab) => tab.value === effectiveTab) ?? null);
-  return {
-    tabsValue: staticTabActive || selectedSourceTab ? effectiveTab : 'folder',
-    selectedSourceTab,
-    isGit: effectiveTab === 'git',
-  };
 }

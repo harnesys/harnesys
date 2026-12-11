@@ -189,7 +189,7 @@ function WorktreeSummary({ worktree }: { worktree: RepositoryWorktree | null }) 
   return (
     <div className="space-y-0.5">
       <Row label="Branch" value={worktree.branch} />
-      <Row label="Node" value={worktree.hostId.slice(0, 8)} />
+      <Row label="Path" value={worktree.path} />
       <Row
         label="State"
         value={`${worktree.state}${worktree.dirty ? ' · dirty' : ''}${worktree.unpushed ? ' · unpushed' : ''}`}

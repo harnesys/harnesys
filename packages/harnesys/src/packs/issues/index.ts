@@ -27,7 +27,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'source_list',
         description:
-          'List sources an issue can bind to (git or folder); marks the managed workspace source.',
+          'List sources an issue can bind to (git or folder) with name, absolute source path on this run host, kind, default branch and the managed workspace flag. Pass path as sourcePath to issue_create/issue_update.',
       },
       {
         name: 'board_create',
@@ -88,7 +88,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_create',
         description:
-          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. Optional sourceId/branch bind the run workspace.',
+          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. Optional sourcePath/branch bind the run workspace.',
       },
       {
         name: 'issue_move',
@@ -128,7 +128,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_get',
         description:
-          'Full issue view: comments, subtasks, dependencies, attachments and board automation rules. assignee is {id, kind, displayName}; dispatch names the run state explicitly.',
+          'Full issue view: comments, subtasks, dependencies, attachments and board automation rules. assignee is {id, kind, displayName}; dispatch names the run state explicitly. sourcePath is the absolute source root on this host, worktree is {branch, path}; attachments carry source name, source root and relative path.',
       },
       {
         name: 'issue_list',
@@ -147,7 +147,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_attachment_add',
         description:
-          'Attach files to issues: source-root paths stay live pointers, run-root files are copied as snapshots; accepts an attachments batch.',
+          'Attach files to issues: sourceRoot (absolute source root) + filePath stays a live pointer into that source; omit sourceRoot to snapshot filePath from the run root; accepts an attachments batch.',
       },
       { name: 'label_list', description: 'List dispatch labels.' },
       {

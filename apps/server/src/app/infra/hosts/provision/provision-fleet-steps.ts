@@ -8,6 +8,7 @@ import type {
   ProvisionStep,
   TunnelStep,
 } from '../../../domain/host/provision-plan.ts';
+import { sourcePathKey } from '../../../domain/source/source-path.ts';
 import {
   ensureMaster,
   failStep,
@@ -163,12 +164,17 @@ export async function runMigrateSources(
       kind: 'host-bound',
       hostId: nodeId,
     });
+    const operationId = randomUUID();
+    const pathKey = sourcePathKey(remotePath);
     await context.materializations.upsert({
       orgId: context.orgId,
       sourceId: source.id,
       hostId: nodeId,
       origin: 'attached',
       localPath: remotePath,
+      pathKey,
+      layoutVersion: 2,
+      operationId,
       state: 'materializing',
       revision: 1,
       updatedAt: now,
@@ -178,6 +184,10 @@ export async function runMigrateSources(
       sourceId: source.id,
       hostId: nodeId,
       state: 'materializing',
+      localPath: remotePath,
+      pathKey,
+      layoutVersion: 2,
+      operationId,
       revision: 1,
       lastConfirmedAt: now,
       lastErrorCode: null,
@@ -186,9 +196,13 @@ export async function runMigrateSources(
     });
     const command: WorkerCommand = {
       type: 'SOURCE_ATTACH',
-      operationId: randomUUID(),
+      operationId,
       sourceId: source.id,
       localPath: remotePath,
+      pathKey,
+      layoutVersion: 2,
+      branch: null,
+      baseCommit: null,
       revision: 1,
     };
     await context.commands.enqueue(context.orgId, nodeId, command);

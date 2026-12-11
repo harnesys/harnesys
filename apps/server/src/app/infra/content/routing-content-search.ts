@@ -4,6 +4,7 @@ import type {
   ContentSearchOptions,
 } from '../../domain/content/org-content.port.ts';
 import type { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import { type ContentPaths, pathFields } from './routing-content-read.ts';
 import { proxyWorkerJson } from './worker-content-proxy.ts';
 
 export interface ProxySearchInput {
@@ -12,6 +13,7 @@ export interface ProxySearchInput {
   sourceId: string;
   query: string;
   options: ContentSearchOptions;
+  paths: ContentPaths;
   worktreeId?: string;
 }
 
@@ -20,11 +22,12 @@ export interface ProxyReplaceInput {
   hostId: string;
   sourceId: string;
   request: ContentReplaceRequest;
+  paths: ContentPaths;
   worktreeId?: string;
 }
 
 export function proxySearch(input: ProxySearchInput): Promise<ContentSearchSourceResult> {
-  const { proxy, hostId, sourceId, query, options, worktreeId } = input;
+  const { proxy, hostId, sourceId, query, options, paths, worktreeId } = input;
   return proxyWorkerJson<ContentSearchSourceResult>(proxy, hostId, {
     op: 'search',
     sourceId,
@@ -35,12 +38,13 @@ export function proxySearch(input: ProxySearchInput): Promise<ContentSearchSourc
     regex: options.regex,
     mask: options.mask.join(','),
     limit: options.limit,
-    ...(worktreeId ? { worktreeId } : {}),
+    ...pathFields(paths),
+    ...(worktreeId !== undefined ? { worktreeId } : {}),
   });
 }
 
 export function proxyReplace(input: ProxyReplaceInput): Promise<ContentReplaceSourceResult> {
-  const { proxy, hostId, sourceId, request, worktreeId } = input;
+  const { proxy, hostId, sourceId, request, paths, worktreeId } = input;
   const options = request.options;
   return proxyWorkerJson<ContentReplaceSourceResult>(proxy, hostId, {
     op: 'replace',
@@ -54,6 +58,7 @@ export function proxyReplace(input: ProxyReplaceInput): Promise<ContentReplaceSo
     mask: options.mask.join(','),
     dryRun: options.dryRun,
     ...(options.targets ? { targets: options.targets } : {}),
-    ...(worktreeId ? { worktreeId } : {}),
+    ...pathFields(paths),
+    ...(worktreeId !== undefined ? { worktreeId } : {}),
   });
 }

@@ -132,7 +132,7 @@ describe('ThreadAccessService private thread 403', () => {
         orgId: ORG,
         threadId: THREAD,
         principal: VIEWER,
-        body: { runDirectory: '/tmp' },
+        body: { runProfileId: null },
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });

@@ -20,13 +20,10 @@ import type {
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { gitWorktreePath } from '../../domain/source/git-repository-layout.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 
 export interface IssuePublicDeps {
   worktrees: RepositoryWorktreePort;
-  layout: HostFsLayoutPort;
   hostId: string;
   dispatch: (issue: IssueRecord) => Promise<IssueDispatchState>;
 }
@@ -103,7 +100,7 @@ export function toIssueLastRun(execution: IssueExecution): IssueLastRun {
 
 async function issueWorktreeRef(
   record: IssueRecord,
-  deps: Pick<IssuePublicDeps, 'worktrees' | 'layout' | 'hostId'>,
+  deps: Pick<IssuePublicDeps, 'worktrees' | 'hostId'>,
 ): Promise<IssueWorktreeRef | null> {
   const branch = record.branch?.trim();
   if (!record.sourceId || !branch) {
@@ -121,13 +118,7 @@ async function issueWorktreeRef(
   return {
     id: row.id,
     branch: row.branch,
-    path: gitWorktreePath(
-      {
-        bareRepoPath: deps.layout.orgSourceDir(record.orgId, record.sourceId),
-        worktreesRoot: deps.layout.sourceWorktreesDir(record.orgId, record.sourceId),
-      },
-      row.id,
-    ),
+    path: row.path,
   };
 }
 

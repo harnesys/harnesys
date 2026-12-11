@@ -288,9 +288,23 @@ export function markThreadRead(id: string): Promise<ThreadSummary> {
     method: 'POST',
   }).then(toStudioSummary);
 }
+
+export interface ThreadWorkspacePath {
+  path: string | null;
+}
+
+export function getThreadWorkspacePath(
+  orgId: string,
+  threadId: string,
+  hostId?: string,
+): Promise<ThreadWorkspacePath> {
+  const qs = hostId ? `?hostId=${encodeURIComponent(hostId)}` : '';
+  return apiJson<ThreadWorkspacePath>(
+    `${threadsBase(orgId)}/${encodeURIComponent(threadId)}/workspace-path${qs}`,
+  );
+}
 export interface UpdateThreadBindingInput {
   runProfileId?: string | null;
-  runDirectory?: string | null;
   workspaceRef?: WorkspaceRef | null;
 }
 

@@ -47,7 +47,6 @@ function agent(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: 'wide',
-    defaultRunDirectory: null,
     config: {
       tools: ['a', 'b'],
       modesJson: [

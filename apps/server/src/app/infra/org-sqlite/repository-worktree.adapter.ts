@@ -17,6 +17,7 @@ import { type OrgSession, PersistenceProvider } from '../persistence/persistence
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
+import { mapRepositoryWorktreeRow } from './repository-worktree-rows.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -35,8 +36,38 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       .selectAll()
       .where('org_id', '=', orgId)
       .where('id', '=', worktreeId)
+      .where('layout_version', '=', 2)
       .executeTakeFirst();
-    return row ? mapRow(row) : null;
+    return row ? mapRepositoryWorktreeRow(row) : null;
+  }
+
+  async findByIdForCleanup(orgId: string, worktreeId: string): Promise<RepositoryWorktree | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('id', '=', worktreeId)
+      .executeTakeFirst();
+    return row ? mapRepositoryWorktreeRow(row) : null;
+  }
+
+  async findPrimary(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ): Promise<RepositoryWorktree | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('source_id', '=', sourceId)
+      .where('host_id', '=', hostId)
+      .where('is_primary', '=', true)
+      .where('layout_version', '=', 2)
+      .executeTakeFirst();
+    return row ? mapRepositoryWorktreeRow(row) : null;
   }
 
   async findByOperationId(orgId: string, operationId: string): Promise<RepositoryWorktree | null> {
@@ -47,7 +78,7 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       .where('org_id', '=', orgId)
       .where('operation_id', '=', operationId)
       .executeTakeFirst();
-    return row ? mapRow(row) : null;
+    return row ? mapRepositoryWorktreeRow(row) : null;
   }
 
   async findActiveByBranch(
@@ -65,9 +96,10 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       .where('host_id', '=', hostId)
       .where('branch', '=', branch)
       .where('state', 'in', ACTIVE_STATES)
+      .where('layout_version', '=', 2)
       .execute();
     const active = rows.find((row) => isActiveWorktreeState(row.state as RepositoryWorktreeState));
-    return active ? mapRow(active) : null;
+    return active ? mapRepositoryWorktreeRow(active) : null;
   }
 
   async listCreating(orgId: string): Promise<RepositoryWorktree[]> {
@@ -77,8 +109,9 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       .selectAll()
       .where('org_id', '=', orgId)
       .where('state', '=', 'creating')
+      .where('layout_version', '=', 2)
       .execute();
-    return rows.map(mapRow);
+    return rows.map(mapRepositoryWorktreeRow);
   }
 
   async listForSource(orgId: string, sourceId: string): Promise<RepositoryWorktree[]> {
@@ -89,8 +122,9 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       .where('org_id', '=', orgId)
       .where('source_id', '=', sourceId)
       .where('state', '!=', 'failed')
+      .where('layout_version', '=', 2)
       .execute();
-    return rows.map(mapRow);
+    return rows.map(mapRepositoryWorktreeRow);
   }
 
   async listForHost(
@@ -105,8 +139,21 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       .where('org_id', '=', orgId)
       .where('source_id', '=', sourceId)
       .where('host_id', '=', hostId)
+      .where('layout_version', '=', 2)
       .execute();
-    return rows.map(mapRow);
+    return rows.map(mapRepositoryWorktreeRow);
+  }
+
+  async listForOrgHost(orgId: string, hostId: string): Promise<RepositoryWorktree[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('repository_worktrees')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('host_id', '=', hostId)
+      .where('layout_version', '=', 2)
+      .execute();
+    return rows.map(mapRepositoryWorktreeRow);
   }
 
   async listForIssue(orgId: string, issueId: string): Promise<RepositoryWorktree[]> {
@@ -117,8 +164,9 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
       .where('org_id', '=', orgId)
       .where('issue_id', '=', issueId)
       .where('state', '!=', 'failed')
+      .where('layout_version', '=', 2)
       .execute();
-    return rows.map(mapRow);
+    return rows.map(mapRepositoryWorktreeRow);
   }
 
   async upsert(input: UpsertRepositoryWorktreeInput): Promise<RepositoryWorktree> {
@@ -133,6 +181,10 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
           host_id: input.hostId,
           branch: input.branch,
           base_commit: input.baseCommit ?? null,
+          path: input.path,
+          path_key: input.pathKey,
+          is_primary: input.isPrimary,
+          layout_version: input.layoutVersion,
           state: input.state,
           active_run_id: input.activeRunId ?? null,
           operation_id: input.operationId,
@@ -151,6 +203,10 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
                 host_id: values.host_id,
                 branch: values.branch,
                 base_commit: values.base_commit,
+                path: values.path,
+                path_key: values.path_key,
+                is_primary: values.is_primary,
+                layout_version: values.layout_version,
                 state: values.state,
                 active_run_id: values.active_run_id,
                 operation_id: values.operation_id,
@@ -162,9 +218,9 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
             .returningAll()
             .executeTakeFirst();
           if (row === undefined) {
-            return mapRow(values);
+            return mapRepositoryWorktreeRow(values);
           }
-          return mapRow(row);
+          return mapRepositoryWorktreeRow(row);
         } catch (error) {
           if (!isUniqueViolation(error)) {
             throw error;
@@ -270,36 +326,4 @@ export class RepositoryWorktreeAdapter extends RepositoryWorktreePort {
   private reader(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
   }
-}
-
-function mapRow(row: {
-  id: string;
-  org_id: string;
-  source_id: string;
-  host_id: string;
-  branch: string;
-  base_commit: string | null;
-  state: string;
-  active_run_id: string | null;
-  operation_id: string;
-  issue_id: string | null;
-  last_error_code: string | null;
-  created_at: string;
-  updated_at: string;
-}): RepositoryWorktree {
-  return {
-    id: row.id,
-    orgId: row.org_id,
-    sourceId: row.source_id,
-    hostId: row.host_id,
-    branch: row.branch,
-    baseCommit: row.base_commit,
-    state: row.state as RepositoryWorktreeState,
-    activeRunId: row.active_run_id,
-    operationId: row.operation_id,
-    issueId: row.issue_id,
-    lastErrorCode: row.last_error_code,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
 }

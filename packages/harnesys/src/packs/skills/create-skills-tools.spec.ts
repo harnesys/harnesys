@@ -22,9 +22,18 @@ function fakePorts(overrides?: Partial<SkillsPackPorts>): SkillsPackPorts & {
       calls.push({ orgId });
       return Promise.resolve({
         skills: [
-          { name: 'my-skill', origin: 'org' },
-          { name: 'automations', origin: 'system' },
-          { name: 'repo-skill', origin: 'source:acme/repo', installedFrom: 'acme/repo' },
+          { name: 'my-skill', origin: { kind: 'org' } },
+          { name: 'automations', origin: { kind: 'system' } },
+          {
+            name: 'repo-skill',
+            origin: {
+              kind: 'source',
+              sourceName: 'Acme',
+              sourcePath: '/srv/acme/repo',
+              relativePath: '.agents/skills/repo-skill',
+            },
+            installedFrom: 'acme/repo',
+          },
         ],
       });
     },
@@ -96,9 +105,18 @@ describe('skills pack tools', () => {
       skills: Record<string, unknown>[];
     };
     expect(result.skills).toEqual([
-      { name: 'my-skill', origin: 'org' },
-      { name: 'automations', origin: 'system' },
-      { name: 'repo-skill', origin: 'source:acme/repo', installedFrom: 'acme/repo' },
+      { name: 'my-skill', origin: { kind: 'org' } },
+      { name: 'automations', origin: { kind: 'system' } },
+      {
+        name: 'repo-skill',
+        origin: {
+          kind: 'source',
+          sourceName: 'Acme',
+          sourcePath: '/srv/acme/repo',
+          relativePath: '.agents/skills/repo-skill',
+        },
+        installedFrom: 'acme/repo',
+      },
     ]);
   });
 

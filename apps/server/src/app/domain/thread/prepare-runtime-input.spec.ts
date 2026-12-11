@@ -20,6 +20,8 @@ function createSourceLocation(): SourceLocationPort {
       sourceId: input.sourceId,
       hostId: input.hostId,
       absoluteRoot: join(ROOT, 'sources', input.sourceId),
+      pathKind: 'source',
+      worktreeId: null,
     }),
   };
   return port as SourceLocationPort;

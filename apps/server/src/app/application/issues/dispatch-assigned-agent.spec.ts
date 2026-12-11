@@ -13,7 +13,6 @@ import {
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   issueRecord,
@@ -68,7 +67,6 @@ function agent(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -95,7 +93,6 @@ function service(parts: {
     createMaterializations(),
     createWorktrees(null),
     new StubMachineConfig(),
-    createLayout(),
     createDriver(null),
     stubCreateIssueWorktree(),
     new SilentLogger(),

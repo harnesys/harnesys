@@ -15,6 +15,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { WorkerContentHandler } from '../content/worker-content.handler.ts';
@@ -59,6 +60,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     private readonly machineConfig: MachineConfigPort,
     private readonly driver: SourceDriverPort,
     private readonly materializations: SourceMaterializationPort,
+    private readonly worktrees: RepositoryWorktreePort,
     private readonly secrets: SecretStorePort,
     private readonly containers: WorkspaceContainerPort,
     @Configuration() readonly _appConfig: AppConfig,
@@ -318,20 +320,21 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
   private matDeps() {
     return {
       replica: this.replica,
-      layout: this.layout,
       machineConfig: this.machineConfig,
       driver: this.driver,
       materializations: this.materializations,
+      worktrees: this.worktrees,
       secrets: this.secrets,
     } as const;
   }
 
   private worktreeDeps() {
     return {
-      layout: this.layout,
       machineConfig: this.machineConfig,
       driver: this.driver,
       containers: this.containers,
+      materializations: this.materializations,
+      worktrees: this.worktrees,
       log: this.log,
     } as const;
   }

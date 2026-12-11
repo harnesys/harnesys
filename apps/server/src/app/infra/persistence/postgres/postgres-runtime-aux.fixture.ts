@@ -72,6 +72,8 @@ export class PostgresAuxHarness {
         'org_config_revisions',
         'source_operation_grants',
         'source_write_leases',
+        'source_path_locks',
+        'source_backup_selection',
       ] as const) {
         await this.session.kysely.deleteFrom(table).where('org_id', 'in', this.orgs).execute();
       }

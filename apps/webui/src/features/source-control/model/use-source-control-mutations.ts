@@ -1,18 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { openNewBranchDialog } from '@/features/git-branch';
-import { sourceFilesTreeQueryKey } from '@/shared/api/files';
 import {
-  checkoutGitBranch,
   commitGit,
-  createGitBranch,
   discardGit,
   fetchGit,
   generateCommitMessage,
-  gitStatusQueryKey,
-  invalidateGitOrgSummary,
+  invalidateGitCheckout,
   pullGit,
   pushGit,
-  refreshGitFileStatus,
   revertGit,
   stageGit,
   unstageGit,
@@ -22,12 +17,7 @@ import { toast } from '@/shared/ui/toast';
 export function useSourceControlMutations(projectId: string) {
   const qc = useQueryClient();
   const invalidateAll = () => {
-    void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
-    refreshGitFileStatus(qc, projectId);
-    void qc.invalidateQueries({ queryKey: ['sources', projectId, 'git', 'diff'] });
-    void qc.invalidateQueries({ queryKey: ['sources', projectId, 'git', 'log'] });
-    void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
-    invalidateGitOrgSummary(qc);
+    invalidateGitCheckout(qc, projectId);
   };
   const stageMutation = useMutation({
     mutationFn: (paths: string[]) => stageGit(projectId, paths),
@@ -93,16 +83,6 @@ export function useSourceControlMutations(projectId: string) {
       toast.add({ title: 'Fetch failed', description: errorMessage(err) });
     },
   });
-  const checkoutMutation = useMutation({
-    mutationFn: (branch: string) => checkoutGitBranch(projectId, branch),
-    onSuccess: (_result, branch) => {
-      invalidateAll();
-      toast.add({ title: `Switched to ${branch}` });
-    },
-    onError: (err: unknown) => {
-      toast.add({ title: 'Checkout failed', description: errorMessage(err) });
-    },
-  });
   const pullMutation = useMutation({
     mutationFn: () => pullGit(projectId),
     onSuccess: () => {
@@ -134,21 +114,9 @@ export function useSourceControlMutations(projectId: string) {
     },
   });
   const handleBranchFrom = (sha: string) => {
-    void openNewBranchDialog(sha.slice(0, 7)).then(async (result) => {
-      if (!result) {
-        return;
-      }
-      try {
-        await createGitBranch(projectId, {
-          name: result.name,
-          checkout: result.checkout,
-          from: sha,
-        });
-        invalidateAll();
-        toast.add({ title: `Created ${result.name}` });
-      } catch (err: unknown) {
-        toast.add({ title: 'Create branch failed', description: errorMessage(err) });
-      }
+    void openNewBranchDialog({
+      sourceId: projectId,
+      from: sha.slice(0, 7),
     });
   };
   return {
@@ -158,7 +126,6 @@ export function useSourceControlMutations(projectId: string) {
     generateMutation,
     commitMutation,
     fetchMutation,
-    checkoutMutation,
     pullMutation,
     pushMutation,
     revertMutation,

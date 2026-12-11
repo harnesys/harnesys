@@ -114,7 +114,6 @@ function agentRecord(packs: Record<string, boolean>): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: { packs },
     hooks: [],
     createdAt: NOW,

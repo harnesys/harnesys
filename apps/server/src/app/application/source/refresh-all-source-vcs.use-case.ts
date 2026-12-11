@@ -1,6 +1,5 @@
 import { Configuration, Injectable, Logger } from '@harnesys/brix';
 import type { AppConfig } from '../../../config.schema.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
@@ -21,7 +20,6 @@ export class RefreshAllSourceVcsUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly git: GitVcsPort,
     private readonly driver: SourceDriverPort,
-    private readonly layout: HostFsLayoutPort,
     @Configuration() private readonly config: AppConfig & { server?: { port?: number } },
     logger: Logger,
   ) {
@@ -36,10 +34,10 @@ export class RefreshAllSourceVcsUseCase {
           continue;
         }
         const mat = await this.materializations.find(org.orgId, source.id, deps.localHostId);
-        if (mat?.state !== 'ready' || mat.localPath === null) {
+        if (mat?.state !== 'ready' || mat.localPath === null || mat.layoutVersion < 2) {
           continue;
         }
-        await this.refreshSource(org.orgId, source, deps);
+        await this.refreshSource(org.orgId, source, mat.localPath, deps);
       }
     }
   }
@@ -47,10 +45,11 @@ export class RefreshAllSourceVcsUseCase {
   private async refreshSource(
     orgId: string,
     source: SourceRecord,
+    repoPath: string,
     deps: SourceVcsRefresherDeps,
   ): Promise<void> {
     try {
-      await this.healGitCredential(orgId, source);
+      await this.healGitCredential(orgId, source, repoPath);
     } catch (error) {
       this.log.warn({ error, orgId, sourceId: source.id }, 'git credential helper setup failed');
     }
@@ -61,7 +60,11 @@ export class RefreshAllSourceVcsUseCase {
     }
   }
 
-  private async healGitCredential(orgId: string, source: SourceRecord): Promise<void> {
+  private async healGitCredential(
+    orgId: string,
+    source: SourceRecord,
+    repoPath: string,
+  ): Promise<void> {
     const vcs = source.vcs;
     if (!vcs?.remoteUrl || vcs.accountId == null) {
       return;
@@ -71,10 +74,7 @@ export class RefreshAllSourceVcsUseCase {
       await this.sources.updateVcs(orgId, source.id, { ...vcs, credentialKey: key });
     }
     await this.driver.configureCredentialHelper({
-      layout: {
-        bareRepoPath: this.layout.orgSourceDir(orgId, source.id),
-        worktreesRoot: this.layout.sourceWorktreesDir(orgId, source.id),
-      },
+      repoPath,
       remoteUrl: vcs.remoteUrl,
       credentialUrl: gitCredentialUrl(this.config, orgId, source.id, key),
     });

@@ -17,7 +17,8 @@ export interface HostNetworkResponse {
 export interface ProjectRecord {
   id: string;
   name: string;
-  path: string;
+  path: string | null;
+  pathKind: 'local' | 'remote' | null;
   createdAt: string;
   color?: string | null;
   status?: HostNodeStatus;

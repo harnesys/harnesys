@@ -71,7 +71,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
 
   async listSources(_scope: CapabilityScope): Promise<IssueSourceSummary[]> {
     const res = (await this.post({ kind: 'issue.listSources' })) as { sources: Source[] };
-    return res.sources.map(issueSourceSummaryOf);
+    return res.sources.map((source) => issueSourceSummaryOf(source));
   }
 
   async list(_scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {

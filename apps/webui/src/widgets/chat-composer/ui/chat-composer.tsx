@@ -255,10 +255,10 @@ export function ChatComposer({
         queryFn: () => getSourceLocation(sourceId),
       })
       .then((location) => {
-        if (!location) {
+        if (!location || location.path === null) {
           throw new Error('Source location unavailable');
         }
-        return location.absoluteRoot;
+        return location.path;
       });
   }
   function attachDropPrompt() {

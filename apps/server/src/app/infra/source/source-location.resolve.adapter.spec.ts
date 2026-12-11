@@ -1,15 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
-import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import {
   bindOrgTransactions,
   unbindOrgTransactions,
 } from '../../domain/persistence/transaction-context.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { SourceMaterializationAbsentException } from '../../domain/source/source.error.ts';
+import { sourcePathKey } from '../../domain/source/source-path.ts';
 import {
   type PersistenceHarness,
   postgresHarness,
@@ -35,20 +37,11 @@ function connectionPort(): HostConnectionRepositoryPort {
   return port as HostConnectionRepositoryPort;
 }
 
-function layoutOf(): HostFsLayoutPort {
-  const layout: Pick<HostFsLayoutPort, 'orgSourceDir' | 'sourceWorktreesDir'> = {
-    orgSourceDir: (orgId: string, sourceId: string) => {
-      const dir = join(BASE, 'managed', orgId, sourceId);
-      mkdirSync(dir, { recursive: true });
-      return dir;
-    },
-    sourceWorktreesDir: (orgId: string, sourceId: string) => {
-      const dir = join(BASE, 'worktrees', orgId, sourceId);
-      mkdirSync(dir, { recursive: true });
-      return dir;
-    },
+function worktreeOf(rows: Map<string, RepositoryWorktree>): RepositoryWorktreePort {
+  const port: Pick<RepositoryWorktreePort, 'findById'> = {
+    findById: async (_orgId: string, worktreeId: string) => rows.get(worktreeId) ?? null,
   };
-  return layout as HostFsLayoutPort;
+  return port as RepositoryWorktreePort;
 }
 
 function locationSuite(createHarness: () => PersistenceHarness): void {
@@ -57,6 +50,7 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
   let materializations: SourceMaterializationAdapter;
   let adapter: SourceLocationAdapter;
   const orgIds: string[] = [];
+  const worktrees = new Map<string, RepositoryWorktree>();
 
   function org(label: string): string {
     const id = harness.orgId(label);
@@ -76,7 +70,12 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
     const orgStore = { list: () => orgIds.map((orgId) => ({ orgId })) } as OrgMachineStore;
     sources = new SourceRegistryAdapter(harness.provider, orgStore, new RecordingLogger());
     materializations = new SourceMaterializationAdapter(harness.provider);
-    adapter = new SourceLocationAdapter(sources, materializations, layoutOf(), connectionPort());
+    adapter = new SourceLocationAdapter(
+      sources,
+      materializations,
+      worktreeOf(worktrees),
+      connectionPort(),
+    );
   });
 
   afterAll(async () => {
@@ -101,7 +100,7 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
   async function seed(
     orgId: string,
     sourceId: string,
-    input: { state: 'ready' | 'failed'; localPath: string | null },
+    input: { state: 'ready' | 'failed'; localPath: string },
   ): Promise<void> {
     await seedSource(orgId, sourceId);
     await materializations.upsert({
@@ -110,6 +109,9 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
       hostId: HOST_1,
       origin: 'managed',
       localPath: input.localPath,
+      pathKey: sourcePathKey(input.localPath),
+      layoutVersion: 2,
+      operationId: `op-${orgId}-${sourceId}`,
       state: input.state,
       lastError: input.state === 'failed' ? 'clone failed' : null,
       revision: 1,
@@ -122,28 +124,44 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
     const path = localPath(orgId, 'src-1');
     await seed(orgId, 'src-1', { state: 'ready', localPath: path });
     const resolved = await adapter.resolve({ orgId, sourceId: 'src-1', hostId: HOST_1 });
-    expect(resolved.absoluteRoot).toBe(realpathSync(path));
+    expect(resolved.absoluteRoot).toBe(path);
+    expect(resolved.pathKind).toBe('source');
+    expect(resolved.worktreeId).toBeNull();
   });
 
-  test('uses the managed root when a ready source has no local path', async () => {
-    const orgId = org('managed-root');
-    await seed(orgId, 'src-1', { state: 'ready', localPath: null });
-    const resolved = await adapter.resolve({ orgId, sourceId: 'src-1', hostId: HOST_1 });
-    expect(resolved.absoluteRoot).toBe(realpathSync(join(BASE, 'managed', orgId, 'src-1')));
-  });
-
-  test('resolves a worktree under the source worktrees root', async () => {
+  test('resolves a worktree from the stored worktree path', async () => {
     const orgId = org('worktree');
     await seed(orgId, 'src-1', { state: 'ready', localPath: localPath(orgId, 'src-1') });
     const worktreeDir = join(BASE, 'worktrees', orgId, 'src-1', 'wt-1');
     mkdirSync(worktreeDir, { recursive: true });
+    worktrees.set('wt-1', {
+      id: 'wt-1',
+      orgId,
+      sourceId: 'src-1',
+      hostId: HOST_1,
+      branch: 'feature',
+      baseCommit: null,
+      path: worktreeDir,
+      pathKey: sourcePathKey(worktreeDir),
+      isPrimary: false,
+      layoutVersion: 2,
+      state: 'ready',
+      activeRunId: null,
+      operationId: 'op-wt-1',
+      issueId: null,
+      lastErrorCode: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
     const resolved = await adapter.resolve({
       orgId,
       sourceId: 'src-1',
       hostId: HOST_1,
       worktreeId: 'wt-1',
     });
-    expect(resolved.absoluteRoot).toBe(realpathSync(worktreeDir));
+    expect(resolved.absoluteRoot).toBe(worktreeDir);
+    expect(resolved.pathKind).toBe('worktree');
+    expect(resolved.worktreeId).toBe('wt-1');
   });
 
   test('throws when the materialization is missing', async () => {
@@ -180,10 +198,10 @@ function locationSuite(createHarness: () => PersistenceHarness): void {
 
     expect(
       (await adapter.resolve({ orgId: orgA, sourceId: 'src-shared', hostId: HOST_1 })).absoluteRoot,
-    ).toBe(realpathSync(pathA));
+    ).toBe(pathA);
     expect(
       (await adapter.resolve({ orgId: orgB, sourceId: 'src-shared', hostId: HOST_1 })).absoluteRoot,
-    ).toBe(realpathSync(pathB));
+    ).toBe(pathB);
   });
 }
 

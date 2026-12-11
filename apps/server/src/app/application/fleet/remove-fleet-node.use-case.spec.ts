@@ -251,10 +251,13 @@ function fakeBuildSnapshot(): BuildOrgExecutionSnapshotUseCase {
     BuildOrgExecutionSnapshotUseCase.prototype,
   ) as BuildOrgExecutionSnapshotUseCase;
   fake.execute = async () => ({
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 1,
     agents: [],
     sources: [],
+    repositoryWorktrees: [],
+    hosts: [],
+    connections: [],
     providers: [],
     models: [],
     fileAccessRules: [],

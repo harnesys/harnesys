@@ -54,6 +54,8 @@ import { DeleteThreadPlanUseCase } from '../../application/threads/delete-thread
 import type { GetThreadEventResponse } from '../../application/threads/get-thread-event.use-case.ts';
 import { GetThreadEventUseCase } from '../../application/threads/get-thread-event.use-case.ts';
 import { GetThreadPlanUseCase } from '../../application/threads/get-thread-plan.use-case.ts';
+import type { ThreadWorkspacePath } from '../../application/threads/get-thread-workspace-path.use-case.ts';
+import { GetThreadWorkspacePathUseCase } from '../../application/threads/get-thread-workspace-path.use-case.ts';
 import { ListThreadsUseCase } from '../../application/threads/list-threads.use-case.ts';
 import { MarkThreadReadUseCase } from '../../application/threads/mark-thread-read.use-case.ts';
 import { RemoveThreadAgentUseCase } from '../../application/threads/remove-thread-agent.use-case.ts';
@@ -63,7 +65,6 @@ import {
   webRespondRunRequest,
 } from '../../application/threads/respond-run-request.ts';
 import { RetryRunUseCase } from '../../application/threads/retry-run.use-case.ts';
-import { userRunStart } from '../../application/threads/run-attribution.ts';
 import { SendThreadRunUseCase } from '../../application/threads/send-thread-run.use-case.ts';
 import { StreamRunEventsUseCase } from '../../application/threads/stream-run-events.use-case.ts';
 import { UpdateThreadBindingUseCase } from '../../application/threads/update-thread-binding.use-case.ts';
@@ -75,6 +76,12 @@ import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { streamRunSse } from './thread-run-sse.ts';
+import {
+  type ThreadWorkspacePathQuery,
+  ThreadWorkspacePathQuerySchema,
+} from './thread-workspace-path-query.schema.ts';
+import { sendThreadRunRequest, threadEventRequest } from './threads.controller.requests.ts';
+
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/threads')
 export class ThreadsController {
@@ -88,6 +95,7 @@ export class ThreadsController {
     private readonly retryRun: RetryRunUseCase,
     private readonly markThreadRead: MarkThreadReadUseCase,
     private readonly getThreadPlan: GetThreadPlanUseCase,
+    private readonly getThreadWorkspacePath: GetThreadWorkspacePathUseCase,
     private readonly getThreadEvent: GetThreadEventUseCase,
     private readonly deleteThreadPlan: DeleteThreadPlanUseCase,
     private readonly streamRunEvents: StreamRunEventsUseCase,
@@ -179,6 +187,15 @@ export class ThreadsController {
     return this.updateThreadBinding.execute({ orgId, threadId, body, principal });
   }
 
+  @Get(':threadId/workspace-path')
+  workspacePath(
+    @Param('orgId') orgId: string,
+    @Param('threadId') threadId: string,
+    @Query(ThreadWorkspacePathQuerySchema) query: ThreadWorkspacePathQuery,
+  ): Promise<ThreadWorkspacePath> {
+    return this.getThreadWorkspacePath.execute({ orgId, threadId, hostId: query.hostId });
+  }
+
   @Get(':threadId/plan')
   plan(
     @Param('orgId') orgId: string,
@@ -215,12 +232,7 @@ export class ThreadsController {
     @Param('threadSeq') threadSeq: string,
     @SessionPrincipal() principal: Principal,
   ): Promise<GetThreadEventResponse> {
-    return this.getThreadEvent.execute({
-      orgId,
-      threadId,
-      threadSeq: Number(threadSeq),
-      principal,
-    });
+    return threadEventRequest(this.getThreadEvent, orgId, threadId, Number(threadSeq), principal);
   }
 
   @Delete(':threadId/events/:threadSeq')
@@ -248,13 +260,7 @@ export class ThreadsController {
     @SessionPrincipal() principal: Principal,
     @Body(SendThreadRunBodySchema) body: SendThreadRunBody,
   ): Promise<AcceptedRunResponse> {
-    return this.sendThreadRun.execute({
-      orgId,
-      threadId,
-      body,
-      principal,
-      attribution: userRunStart(principal),
-    });
+    return sendThreadRunRequest({ useCase: this.sendThreadRun, orgId, threadId, body, principal });
   }
 
   @Post(':threadId/send')
@@ -265,13 +271,7 @@ export class ThreadsController {
     @SessionPrincipal() principal: Principal,
     @Body(SendThreadRunBodySchema) body: SendThreadRunBody,
   ): Promise<AcceptedRunResponse> {
-    return this.sendThreadRun.execute({
-      orgId,
-      threadId,
-      body,
-      principal,
-      attribution: userRunStart(principal),
-    });
+    return this.sendRun(orgId, threadId, principal, body);
   }
 
   @Post(':threadId/runs/:runId/cancel')

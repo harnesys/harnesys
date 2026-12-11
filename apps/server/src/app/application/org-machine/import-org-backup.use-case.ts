@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { MachineOrgEntry, OrgBackupFileDigest, OrgBackupManifest } from '@harnesys/contracts';
-import { OrgBackupManifestSchema } from '@harnesys/contracts';
+import { ORG_BACKUP_VERSION, OrgBackupManifestSchema } from '@harnesys/contracts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { ROLE_PRESETS } from '../../domain/identity/role-presets.ts';
@@ -29,6 +29,8 @@ import {
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { LegacyBackupUnsupportedException } from '../../domain/source/source-path.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
 import { reindexVectorSourcesAfterRestore } from './reindex-restored-org.ts';
@@ -36,6 +38,7 @@ import { reindexVectorSourcesAfterRestore } from './reindex-restored-org.ts';
 export interface ImportOrgBackupInput {
   bytes: Uint8Array;
   userId: string;
+  externalRemap?: Array<{ from: string; to: string }>;
 }
 
 @Injectable()
@@ -53,6 +56,7 @@ export class ImportOrgBackupUseCase {
     private readonly memberships: MembershipRepository,
     private readonly ensureWorkspace: EnsureWorkspaceUseCase,
     private readonly sources: SourceRegistryPort,
+    private readonly materializations: SourceMaterializationPort,
     private readonly knowledge: KnowledgeStorePort,
     private readonly indexer: KnowledgeIndexerPort,
     private readonly storage: DeploymentStoragePort,
@@ -79,12 +83,21 @@ export class ImportOrgBackupUseCase {
       }
       await this.orgDb.restore(manifest.orgId, join(unpacked, 'org.db'));
       restoredOrgId = manifest.orgId;
-      if (manifest.data) {
-        await this.dataPack.unpack(manifest.orgId, join(unpacked, 'data.tgz'));
+      if (manifest.data === null) {
+        throw new OrgBackupInvalidException('data.tgz is missing from the manifest');
       }
+      await this.dataPack.unpack(
+        manifest.orgId,
+        join(unpacked, 'data.tgz'),
+        manifest.sources,
+        manifest.originDataDir,
+        manifest.originHostId,
+        externalRemapMap(input.externalRemap),
+      );
       const entry = await this.registerOrg(manifest.orgId, manifest.orgName, input.userId);
       await reindexVectorSourcesAfterRestore(manifest.orgId, {
         sources: this.sources,
+        materializations: this.materializations,
         knowledge: this.knowledge,
         indexer: this.indexer,
         storage: this.storage,
@@ -112,6 +125,13 @@ export class ImportOrgBackupUseCase {
       raw = JSON.parse(readFileSync(manifestPath, 'utf8'));
     } catch {
       throw new OrgBackupInvalidException('manifest.json is not valid JSON');
+    }
+    const version =
+      typeof raw === 'object' && raw !== null && 'version' in raw
+        ? (raw as { version?: unknown }).version
+        : undefined;
+    if (version !== ORG_BACKUP_VERSION) {
+      throw new LegacyBackupUnsupportedException(typeof version === 'number' ? version : null);
     }
     const parsed = OrgBackupManifestSchema.safeParse(raw);
     if (!parsed.success) {
@@ -167,4 +187,13 @@ export class ImportOrgBackupUseCase {
       this.layout.removeOrgDataDir(orgId);
     });
   }
+}
+
+function externalRemapMap(
+  entries: Array<{ from: string; to: string }> | undefined,
+): ReadonlyMap<string, string> | undefined {
+  if (entries === undefined || entries.length === 0) {
+    return undefined;
+  }
+  return new Map(entries.map((entry) => [entry.from, entry.to]));
 }

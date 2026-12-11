@@ -110,7 +110,13 @@ export class WriteFileUseCase {
         return;
       }
       const existing = await this.materializations.find(orgId, sourceId, hostId);
-      if (!existing) {
+      if (
+        !existing ||
+        existing.localPath === null ||
+        existing.pathKey === null ||
+        existing.layoutVersion !== 2 ||
+        existing.operationId === null
+      ) {
         return;
       }
       const next = applyCloudSyncOutcome(
@@ -131,6 +137,9 @@ export class WriteFileUseCase {
         hostId,
         origin: existing.origin,
         localPath: existing.localPath,
+        pathKey: existing.pathKey,
+        layoutVersion: existing.layoutVersion,
+        operationId: existing.operationId,
         state: next.state,
         lastError: next.errorCode,
         revision,
@@ -165,15 +174,29 @@ export class WriteFileUseCase {
         'cloud sync failed after local write',
       );
       const existing = await this.materializations.find(orgId, sourceId, hostId);
-      if (existing) {
+      if (
+        existing &&
+        existing.localPath !== null &&
+        existing.pathKey !== null &&
+        existing.layoutVersion === 2 &&
+        existing.operationId !== null
+      ) {
         const revision = existing.revision + 1;
         const updatedAt = new Date().toISOString();
         await this.materializations.upsert({
-          ...existing,
+          orgId,
+          sourceId,
+          hostId,
+          origin: existing.origin,
+          localPath: existing.localPath,
+          pathKey: existing.pathKey,
+          layoutVersion: existing.layoutVersion,
+          operationId: existing.operationId,
           state: existing.state,
           lastError: 'CLOUD_SYNC_FAILED',
           revision,
           updatedAt,
+          lastConflictPaths: existing.lastConflictPaths,
           refreshRequired: true,
         });
         await this.materializations.upsertProjection({

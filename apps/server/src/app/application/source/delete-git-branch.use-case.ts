@@ -1,17 +1,9 @@
 import { Injectable } from '@harnesys/brix';
 import type { Source } from '@harnesys/contracts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import {
-  SourceDriverMismatchException,
-  SourceMaterializationAbsentException,
-  SourceNotFoundException,
-  SourcePathInvalidException,
-} from '../../domain/source/source.error.ts';
+import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
-import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
-import { resolveStandaloneRepoRoot } from './resolve-git-worktree.ts';
+import { GitWorktreeResolver } from './git-worktree-resolver.ts';
+import { mapGitVcsError } from './map-git-vcs-error.ts';
 import { SourceViewMapper } from './source-view.mapper.ts';
 
 export interface DeleteGitBranchInput {
@@ -24,9 +16,7 @@ export interface DeleteGitBranchInput {
 @Injectable()
 export class DeleteGitBranchUseCase {
   constructor(
-    private readonly sources: SourceRegistryPort,
-    private readonly materializations: SourceMaterializationPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly worktrees: GitWorktreeResolver,
     private readonly driver: SourceDriverPort,
     private readonly sourceView: SourceViewMapper,
   ) {}
@@ -36,31 +26,14 @@ export class DeleteGitBranchUseCase {
     if (!branch) {
       throw new SourcePathInvalidException('branch is required');
     }
-    const record = await this.sources.findById(input.orgId, input.sourceId);
-    if (!record) {
-      throw new SourceNotFoundException(input.sourceId);
-    }
-    if (!hasGitVcs(record)) {
-      throw new SourceDriverMismatchException(input.sourceId, 'git', 'no-vcs');
-    }
-    const mat = await this.materializations.find(input.orgId, input.sourceId, input.hostId);
-    if (mat?.state !== 'ready') {
-      throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
-    }
-    const repoRoot = resolveStandaloneRepoRoot({
-      sourceId: input.sourceId,
+    const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
-      origin: mat.origin,
-      localPath: mat.localPath,
-      managedBarePath: this.layout.orgSourceDir(input.orgId, input.sourceId),
     });
-    await this.driver.deleteLocalBranch(
-      {
-        bareRepoPath: repoRoot,
-        worktreesRoot: this.layout.sourceWorktreesDir(input.orgId, input.sourceId),
-      },
-      branch,
-    );
-    return this.sourceView.toPublicSource(record, new Date().toISOString());
+    try {
+      await this.driver.deleteLocalBranch({ repoPath: resolved.repoPath, branch });
+    } catch (err) {
+      return mapGitVcsError(err);
+    }
+    return this.sourceView.toPublicSource(resolved.record, new Date().toISOString());
   }
 }

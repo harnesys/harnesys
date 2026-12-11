@@ -6,6 +6,7 @@ export interface CapabilityScope {
   orgId: string;
   agentId: string;
   agentName?: string;
+  hostId?: string;
   sourceIds: string[];
   threadId: string;
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
 import {
+  ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION,
   type OrgExecutionSnapshot,
   OrgExecutionSnapshotSchema,
   type ProviderSnapshot,
@@ -9,7 +10,9 @@ import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
+import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { OrgConfigRevisionPort } from '../../domain/fleet/org-config-revision.port.ts';
+import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import {
   LEGACY_PROVIDER_SECRET_PREFIX,
@@ -17,6 +20,7 @@ import {
   VAULT_SECRET_PREFIX,
 } from '../../domain/secret/vault-keys.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ownerRefsOf, toAgentPublic } from '../agents/agent.helpers.ts';
 
@@ -32,6 +36,9 @@ export class BuildOrgExecutionSnapshotUseCase {
     private readonly hub: FleetHubPort,
     private readonly fileRules: FileAccessRulePort,
     private readonly actors: ActorDirectoryPort,
+    private readonly nodes: NodeRepository,
+    private readonly connections: HostConnectionRepositoryPort,
+    private readonly worktrees: RepositoryWorktreePort,
   ) {}
 
   async execute(orgId: string): Promise<OrgExecutionSnapshot> {
@@ -51,8 +58,29 @@ export class BuildOrgExecutionSnapshotUseCase {
       distribution: source.distribution,
       uiVisibility: source.uiVisibility,
       managed: source.managed,
+      vcs: source.vcs,
+      availability: source.availability,
       createdAt: source.createdAt,
       updatedAt: source.updatedAt,
+    }));
+    const repositoryWorktrees = (
+      await Promise.all(sources.map((source) => this.worktrees.listForSource(orgId, source.id)))
+    )
+      .flat()
+      .filter((worktree) => worktree.layoutVersion === 2)
+      .map((worktree) => ({
+        id: worktree.id,
+        sourceId: worktree.sourceId,
+        hostId: worktree.hostId,
+        branch: worktree.branch,
+        path: worktree.path,
+        isPrimary: worktree.isPrimary,
+        state: worktree.state,
+      }));
+    const hosts = (await this.nodes.list(orgId)).map((node) => ({ id: node.id, name: node.name }));
+    const connections = (await this.connections.list(orgId)).map((connection) => ({
+      id: connection.id,
+      name: connection.name,
     }));
     const providerRows = await this.providers.list(orgId);
     const providers: ProviderSnapshot[] = providerRows.map((provider) => ({
@@ -87,6 +115,9 @@ export class BuildOrgExecutionSnapshotUseCase {
     const contentHash = hashSnapshotContent({
       agents,
       sources,
+      repositoryWorktrees,
+      hosts,
+      connections,
       providers,
       models,
       fileAccessRules,
@@ -99,10 +130,13 @@ export class BuildOrgExecutionSnapshotUseCase {
     });
     const { revision, bumped } = await this.revisions.sync(orgId, contentHash);
     const snapshot = OrgExecutionSnapshotSchema.parse({
-      schemaVersion: 1,
+      schemaVersion: ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION,
       revision,
       agents,
       sources,
+      repositoryWorktrees,
+      hosts,
+      connections,
       providers,
       models,
       fileAccessRules,

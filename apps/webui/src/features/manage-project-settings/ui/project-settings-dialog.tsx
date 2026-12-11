@@ -58,7 +58,7 @@ export function ProjectSettingsDialog({
               className="mb-2 truncate text-muted-foreground text-xs"
               data-testid="project-settings-node"
             >
-              {project.driver ?? 'source'} · {project.name}
+              {project.name} · {project.path ?? 'Unavailable'}
             </p>
           ) : null}
           <ProjectSettingsCategoryPanes

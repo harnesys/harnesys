@@ -16,7 +16,6 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -71,7 +70,6 @@ export class UpdateIssueStatusUseCase {
     private readonly wake: SignalWakePort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
     private readonly contentProxy: FleetContentProxyPort,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
@@ -155,6 +153,7 @@ export class UpdateIssueStatusUseCase {
       {
         sources: this.sources,
         worktrees: this.worktrees,
+        materializations: this.materializations,
         machineConfig: this.machineConfig,
         createIssueWorktree: this.createIssueWorktree,
         events: this.events,
@@ -180,7 +179,6 @@ export class UpdateIssueStatusUseCase {
         materializations: this.materializations,
         worktrees: this.worktrees,
         machineConfig: this.machineConfig,
-        layout: this.layout,
         driver: this.driver,
         createIssueWorktree: this.createIssueWorktree,
         log: this.log,

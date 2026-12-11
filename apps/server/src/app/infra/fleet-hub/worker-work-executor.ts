@@ -183,11 +183,7 @@ export class WorkerWorkExecutor {
     const providers = createSnapshotProviderPort(snapshot);
     const models = createSnapshotModelPort(snapshot);
     const sources = createSnapshotSourceRegistry(snapshot);
-    const sourceLocation = createSnapshotSourceLocation(
-      sources,
-      this.materializations,
-      this.layout,
-    );
+    const sourceLocation = createSnapshotSourceLocation(sources, this.materializations, snapshot);
     const orgSettings = createSnapshotOrgSettings(snapshot);
     const tracker = new RelayIssueTrackerPort({
       relayUrl: identity.relayUrl,

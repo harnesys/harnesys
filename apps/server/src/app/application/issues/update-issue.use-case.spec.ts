@@ -22,7 +22,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -80,7 +79,6 @@ function agentRecord(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -194,7 +192,6 @@ async function buildHarness(
     new MemorySources(null),
     createWorktrees(),
     new StubMachineConfig(),
-    createLayout(),
     new StubProfiles(),
     createMaterializations(),
     createDriver(),
@@ -277,7 +274,6 @@ describe('UpdateIssueUseCase manual reassign dispatch', () => {
       new MemorySources(null),
       createWorktrees(),
       new StubMachineConfig(),
-      createLayout(),
       new StubProfiles(),
       createMaterializations(),
       createDriver(),

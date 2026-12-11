@@ -174,7 +174,6 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
         departmentId: null,
         ownerActorId: null,
         executionProfileId: null,
-        defaultRunDirectory: null,
         status: 'active',
         sharedSourceIds: [],
         sourceLevels: {},

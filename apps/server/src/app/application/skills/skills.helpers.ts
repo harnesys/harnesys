@@ -161,7 +161,7 @@ async function sourceSkills(
     }
     const scan = await deps.sourceSkills.scan(root);
     for (const dir of scan.skillDirs) {
-      const skill = sourceSkillOf(source, dir, autoLoad);
+      const skill = sourceSkillOf(source, root, dir, autoLoad);
       if (skill !== undefined) {
         out.push(skill);
       }
@@ -194,6 +194,7 @@ async function sourceSkillRoot(
 
 function sourceSkillOf(
   source: SourceRecord,
+  sourcePath: string,
   dir: SourceSkillDir,
   autoLoad: boolean,
 ): OrgSkill | undefined {
@@ -207,7 +208,7 @@ function sourceSkillOf(
     ...(summary.whenToUse !== undefined ? { whenToUse: summary.whenToUse } : {}),
     origin: {
       kind: 'source',
-      sourceId: source.id,
+      sourcePath,
       sourceName: source.name,
       relativePath: dir.relativePath,
       outsideContainer: dir.outsideContainer,

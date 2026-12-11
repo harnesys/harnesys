@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@harnesys/brix';
 import type { DeleteRepositoryWorktreeResponse } from '@harnesys/contracts';
 import { HostOfflineException } from '../../domain/content/content.error.ts';
@@ -5,10 +6,11 @@ import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { OrgConfigRevisionPort } from '../../domain/fleet/org-config-revision.port.ts';
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
+import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import {
   canDeleteWorktree,
   explainWorktreeDeleteBlock,
@@ -16,6 +18,7 @@ import {
 } from '../../domain/source/repository-worktree.ts';
 import {
   SourceDriverMismatchException,
+  SourceMutationUnsupportedException,
   SourceNotFoundException,
   WorktreeNotCleanException,
   WorktreeNotFoundException,
@@ -25,7 +28,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
-import { resolveStandaloneRepoRoot } from './resolve-git-worktree.ts';
+import { resolveReadySourcePath } from './resolve-git-worktree.ts';
 import { settleWorktree } from './settle-worktree.ts';
 
 export interface DeleteRepositoryWorktreeInput {
@@ -42,13 +45,13 @@ export class DeleteRepositoryWorktreeUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly worktrees: RepositoryWorktreePort,
-    private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly driver: SourceDriverPort,
     private readonly commands: NodeCommandQueuePort,
     private readonly hub: FleetHubPort,
     private readonly revisions: OrgConfigRevisionPort,
     private readonly containers: WorkspaceContainerPort,
+    private readonly locks: SourcePathLockPort,
     private readonly worktreeEvents: WorktreeEventsPort,
     logger: Logger,
   ) {
@@ -67,106 +70,128 @@ export class DeleteRepositoryWorktreeUseCase {
     if (!row || row.sourceId !== input.sourceId) {
       throw new WorktreeNotFoundException(input.worktreeId);
     }
+    if (row.isPrimary) {
+      throw new SourceMutationUnsupportedException(
+        'the primary worktree cannot be deleted; detach the source instead',
+      );
+    }
     if (row.activeRunId) {
       throw new WorktreeNotCleanException(
         input.worktreeId,
-        explainWorktreeDeleteBlock({ activeRun: true, dirty: false, unpushed: false }) ??
-          'worktree has active run',
+        `${explainWorktreeDeleteBlock({ activeRun: true, dirty: false, unpushed: false }) ?? 'worktree has active run'} (${row.path})`,
       );
     }
-    const localHostId = this.machineConfig.get().id;
-    if (row.hostId === localHostId) {
-      return this.deleteLocal(input, row.operationId);
-    }
-    if (!this.hub.hasPeer(row.hostId)) {
+    const isLocalHost = row.hostId === this.machineConfig.get().id;
+    if (!isLocalHost && !this.hub.hasPeer(row.hostId)) {
       throw new HostOfflineException(row.hostId);
     }
-    const now = new Date().toISOString();
+    const lockId = randomUUID();
+    await this.locks.acquire({
+      orgId: input.orgId,
+      hostId: row.hostId,
+      operationId: lockId,
+      kind: 'worktree.remove',
+      sourceId: input.sourceId,
+      worktreeId: input.worktreeId,
+      now: new Date().toISOString(),
+    });
+    if (isLocalHost) {
+      return await this.deleteLocal(input, row, lockId);
+    }
+    return await this.dispatchRemote(input, row.operationId, lockId);
+  }
+
+  private async deleteLocal(
+    input: DeleteRepositoryWorktreeInput,
+    row: RepositoryWorktree,
+    lockId: string,
+  ): Promise<DeleteRepositoryWorktreeResponse> {
+    const worktreePath = row.path;
+    const operationId = row.operationId;
+    try {
+      const repoPath = await resolveReadySourcePath({
+        materializations: this.materializations,
+        orgId: input.orgId,
+        sourceId: input.sourceId,
+        hostId: row.hostId,
+      });
+      const observation = await this.driver.observeWorktree(worktreePath);
+      const blockers = worktreeDeleteBlockers({ activeRunId: null, observation });
+      if (!canDeleteWorktree(blockers)) {
+        throw new WorktreeNotCleanException(
+          input.worktreeId,
+          `${explainWorktreeDeleteBlock(blockers) ?? 'worktree is not clean'}: ${worktreePath}`,
+        );
+      }
+      await this.worktrees.setState(input.orgId, input.worktreeId, {
+        state: 'removing',
+        updatedAt: new Date().toISOString(),
+      });
+      await this.driver.removeStandaloneWorktree({ repoPath, worktreePath });
+      await this.worktrees.remove(input.orgId, input.worktreeId);
+      await this.releaseContainer(input.orgId, input.worktreeId);
+      return { worktreeId: input.worktreeId, operationId, result: 'removed' };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await settleWorktree(
+        { worktrees: this.worktrees, worktreeEvents: this.worktreeEvents },
+        {
+          orgId: input.orgId,
+          worktreeId: input.worktreeId,
+          sourceId: input.sourceId,
+          branch: row.branch,
+          issueId: row.issueId,
+          state: row.state,
+          lastErrorCode: 'WORKTREE_NOT_CLEAN',
+        },
+        {},
+        new Date().toISOString(),
+      );
+      if (err instanceof WorktreeNotCleanException) {
+        throw err;
+      }
+      throw new WorktreeNotCleanException(input.worktreeId, `${message}: ${worktreePath}`);
+    } finally {
+      await this.locks.release(input.orgId, row.hostId, lockId).catch(() => undefined);
+    }
+  }
+
+  private async dispatchRemote(
+    input: DeleteRepositoryWorktreeInput,
+    operationId: string,
+    lockId: string,
+  ): Promise<DeleteRepositoryWorktreeResponse> {
+    const row = await this.worktrees.findById(input.orgId, input.worktreeId);
+    if (!row) {
+      throw new WorktreeNotFoundException(input.worktreeId);
+    }
     await this.worktrees.setState(input.orgId, input.worktreeId, {
       state: 'removing',
-      updatedAt: now,
+      updatedAt: new Date().toISOString(),
+    });
+    const repoPath = await resolveReadySourcePath({
+      materializations: this.materializations,
+      orgId: input.orgId,
+      sourceId: input.sourceId,
+      hostId: row.hostId,
     });
     const command: WorkerCommand = {
       type: 'SOURCE_WORKTREE_REMOVE',
       operationId: row.operationId,
       sourceId: input.sourceId,
       sourceRevision: (await this.revisions.get(input.orgId)).revision,
+      repoPath,
+      worktreePath: row.path,
       worktreeId: input.worktreeId,
     };
-    await this.commands.enqueue(input.orgId, row.hostId, command);
-    await this.hub.routeCommand(row.hostId, command);
-    return {
-      worktreeId: input.worktreeId,
-      operationId: row.operationId,
-      result: 'removed',
-    };
-  }
-
-  private async deleteLocal(
-    input: DeleteRepositoryWorktreeInput,
-    operationId: string,
-  ): Promise<DeleteRepositoryWorktreeResponse> {
-    const row = await this.worktrees.findById(input.orgId, input.worktreeId);
-    const mat = row
-      ? await this.materializations.find(input.orgId, input.sourceId, row.hostId)
-      : null;
-    const gitLayout = {
-      bareRepoPath: mat
-        ? resolveStandaloneRepoRoot({
-            sourceId: input.sourceId,
-            hostId: row?.hostId ?? this.machineConfig.get().id,
-            origin: mat.origin,
-            localPath: mat.localPath,
-            managedBarePath: this.layout.orgSourceDir(input.orgId, input.sourceId),
-          })
-        : this.layout.orgSourceDir(input.orgId, input.sourceId),
-      worktreesRoot: this.layout.sourceWorktreesDir(input.orgId, input.sourceId),
-    };
-    const observation = await this.driver.observeWorktree(gitLayout, input.worktreeId);
-    const blockers = worktreeDeleteBlockers({
-      activeRunId: null,
-      observation,
-    });
-    if (!canDeleteWorktree(blockers)) {
-      throw new WorktreeNotCleanException(
-        input.worktreeId,
-        explainWorktreeDeleteBlock(blockers) ?? 'worktree is not clean',
-      );
-    }
-    const now = new Date().toISOString();
-    await this.worktrees.setState(input.orgId, input.worktreeId, {
-      state: 'removing',
-      updatedAt: now,
-    });
     try {
-      await this.driver.removeStandaloneWorktree(gitLayout, input.worktreeId);
-      await this.worktrees.remove(input.orgId, input.worktreeId);
-      await this.releaseContainer(input.orgId, input.worktreeId);
-      return {
-        worktreeId: input.worktreeId,
-        operationId,
-        result: 'removed',
-      };
+      await this.commands.enqueue(input.orgId, row.hostId, command);
+      await this.hub.routeCommand(row.hostId, command);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      if (row !== null) {
-        await settleWorktree(
-          { worktrees: this.worktrees, worktreeEvents: this.worktreeEvents },
-          {
-            orgId: input.orgId,
-            worktreeId: input.worktreeId,
-            sourceId: input.sourceId,
-            branch: row.branch,
-            issueId: row.issueId,
-            state: row.state,
-            lastErrorCode: 'WORKTREE_NOT_CLEAN',
-          },
-          {},
-          new Date().toISOString(),
-        );
-      }
-      throw new WorktreeNotCleanException(input.worktreeId, message);
+      await this.locks.release(input.orgId, row.hostId, lockId).catch(() => undefined);
+      throw err;
     }
+    return { worktreeId: input.worktreeId, operationId, result: 'removed' };
   }
 
   private async releaseContainer(orgId: string, worktreeId: string): Promise<void> {

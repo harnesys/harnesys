@@ -18,7 +18,7 @@ export class WorkspaceAttachmentSourceAdapter extends AddonAttachmentSourcePort 
   }
 
   override async read(input: AttachmentSourceInput): Promise<AttachmentSourceResult> {
-    const root = this.layout.ensureOrgWorkspace(input.orgId);
+    const root = this.layout.ensureOrgWorkspaceSource(input.orgId);
     let absolute: string;
     try {
       absolute = resolveWorkspaceFilePath(root, input.path);

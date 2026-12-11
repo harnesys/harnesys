@@ -48,8 +48,8 @@ export const knowledgeMemoryCapability = definePack<KnowledgeMemoryPorts, Record
         if (!hasCorpus) {
           return [];
         }
-        const indexed = await ctx.ports.knowledge.indexedSources(ctx.scope.sourceIds);
-        if (indexed.length === 0) {
+        const corpus = await ctx.ports.knowledge.corpus();
+        if (!corpus.some((source) => source.indexed)) {
           return [];
         }
         return [

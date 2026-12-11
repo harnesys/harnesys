@@ -1,9 +1,11 @@
 import { definePack } from '../../domain/pack.ts';
 import type { AutomationAdminPort } from '../../ports/automation-admin.ts';
 import { createAutomationTools } from './tools.ts';
+import type { AutomationWorkspacePort } from './workspace.ts';
 
 export interface AutomationsCapabilityPorts {
   automations: AutomationAdminPort;
+  workspace?: AutomationWorkspacePort;
 }
 
 export const automationsCapability = definePack<
@@ -96,6 +98,7 @@ export const automationsCapability = definePack<
     tools: createAutomationTools({
       automations: ctx.ports.automations,
       resolveScope: () => ctx.scope,
+      ...(ctx.ports.workspace === undefined ? {} : { workspace: ctx.ports.workspace }),
     }),
     notes: () => [
       {

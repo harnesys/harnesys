@@ -42,7 +42,6 @@ export function baseThreadOf(id: string, overrides: Partial<ThreadInsert> = {}):
     inheritedEventCount: 0,
     metadata: {},
     runProfileId: null,
-    runDirectory: null,
     createdAt: T0,
     updatedAt: T0,
     ...overrides,

@@ -70,7 +70,6 @@ export const agentFieldsSchema = z.object({
   budgetExtendPercent: optionalPositiveInt,
   departmentId: z.string().nullable(),
   defaultModeId: z.string().nullable(),
-  defaultRunDirectory: z.string().nullable(),
   defaultWorkspaceRef: WorkspaceRefSchema.nullable(),
   executionProfileId: z.string().nullable(),
   modes: agentModesSchema,
@@ -132,7 +131,6 @@ export function emptyAgentFields(): AgentFieldsInput {
     budgetExtendPercent: '',
     departmentId: null,
     defaultModeId: null,
-    defaultRunDirectory: null,
     defaultWorkspaceRef: null,
     executionProfileId: null,
     modes: [],
@@ -154,7 +152,6 @@ export function agentFieldsFrom(agent: {
   budgetUsdDaily?: number | null;
   selfAdministrationEnabled?: boolean;
   defaultModeId?: string | null;
-  defaultRunDirectory?: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
   executionProfileId?: string | null;
   departmentId?: string | null;
@@ -173,7 +170,6 @@ export function agentFieldsFrom(agent: {
     effort: null,
     departmentId: agent.departmentId ?? null,
     defaultModeId: agent.defaultModeId ?? null,
-    defaultRunDirectory: agent.defaultRunDirectory ?? null,
     defaultWorkspaceRef: agent.defaultWorkspaceRef ?? null,
     executionProfileId: agent.executionProfileId ?? null,
     modes: (agent.modes ?? []).map(modeToFields),
@@ -228,7 +224,6 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   selfAdministrationEnabled: boolean;
   departmentId: string | null;
   defaultModeId: string | null;
-  defaultRunDirectory: string | null;
   defaultWorkspaceRef: WorkspaceRef | null;
   executionProfileId: string | null;
   modes: AgentMode[];
@@ -269,7 +264,6 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     role: values.role,
     instructions: values.instructions,
     defaultModeId: values.defaultModeId,
-    defaultRunDirectory: values.defaultRunDirectory,
     defaultWorkspaceRef: values.defaultWorkspaceRef,
     executionProfileId: values.executionProfileId,
     modes: values.modes.map(fieldsToMode),

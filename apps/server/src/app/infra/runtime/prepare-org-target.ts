@@ -69,14 +69,15 @@ export function runtimeOptionsOf(
   return { environment, mode, groupHistory, groupMembers };
 }
 
-export function scopeOf(orgId: string, target: RunTarget): CapabilityScope {
+export function scopeOf(orgId: string, target: RunTarget, hostId: string): CapabilityScope {
   const fromTarget = target.scope;
   if (fromTarget && typeof fromTarget === 'object') {
-    return fromTarget as CapabilityScope;
+    return { ...(fromTarget as CapabilityScope), hostId };
   }
   return {
     orgId,
     agentId: target.agent.id,
+    hostId,
     sourceIds: [],
     threadId: target.state.sessionId,
   };
@@ -134,6 +135,7 @@ export async function prepareTarget(
   const scope: CapabilityScope = {
     orgId: deps.orgId,
     agentId: agent.id,
+    hostId,
     sourceIds: agent.sharedSourceIds,
     threadId,
     ...(agent.name ? { agentName: agent.name } : {}),
@@ -216,7 +218,7 @@ async function primarySourceRefOf(
   return {
     sourceId,
     root,
-    name: record?.name ?? sourceId,
+    name: record?.name ?? 'Unavailable',
     kind: record?.vcs != null ? 'git' : 'folder',
   };
 }

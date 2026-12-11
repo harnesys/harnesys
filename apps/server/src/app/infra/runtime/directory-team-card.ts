@@ -22,6 +22,7 @@ export interface DirectoryTeamCardNoteDeps {
   agents?: AgentRegistryPort;
   inbox?: InboxToolPort;
   inboxAvailable?: boolean;
+  hostId?: string;
 }
 
 export function createDirectoryTeamCardNote(deps: DirectoryTeamCardNoteDeps): LlmNoteProvider {
@@ -63,9 +64,10 @@ async function inboxSummary(
   deps: DirectoryTeamCardNoteDeps,
   agentId: string,
 ): Promise<InboxToolSummary | null> {
-  if (deps.inbox === undefined || deps.agents === undefined) {
+  if (deps.inbox === undefined || deps.agents === undefined || deps.hostId === undefined) {
     return null;
   }
+  const hostId = deps.hostId;
   const agent = await deps.agents.findById(deps.orgId, agentId);
   const available =
     deps.inboxAvailable === undefined
@@ -77,6 +79,7 @@ async function inboxSummary(
   const scope: CapabilityScope = {
     orgId: deps.orgId,
     agentId,
+    hostId,
     sourceIds: [],
     threadId: '',
   };

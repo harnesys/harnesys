@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  createProject,
   deleteProject,
   pickProjectFolder,
   projectQuery,
@@ -16,27 +15,11 @@ export function usePickProjectFolder() {
     mutationFn: pickProjectFolder,
   });
 }
-export function useCreateProject() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { path?: string; name?: string; nodeId?: string }) => createProject(input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: projectQueryKey });
-    },
-  });
-}
 export function useUpdateProject() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      ...input
-    }: {
-      id: string;
-      name?: string;
-      path?: string;
-      color?: string | null;
-    }) => updateProject(id, input),
+    mutationFn: ({ id, ...input }: { id: string; name?: string; color?: string | null }) =>
+      updateProject(id, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectQueryKey });
     },

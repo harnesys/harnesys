@@ -167,9 +167,7 @@ function nextFireTargetLabel(input: {
     issue: true,
   });
   const sourceNameOf = (sourceId: string) =>
-    sourceId === input.sourceId && input.sourceName !== null
-      ? input.sourceName
-      : sourceId.slice(0, 8);
+    sourceId === input.sourceId && input.sourceName !== null ? input.sourceName : 'Unavailable';
   if (environment.provenance === 'run') {
     return describeEnvironment(environment, sourceNameOf);
   }

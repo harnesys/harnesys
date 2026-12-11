@@ -27,6 +27,7 @@ const TRANSIENT_NODE_TABLES = [
   ['event_claims', 'node_id'],
   ['source_operation_grants', 'node_id'],
   ['source_write_leases', 'node_id'],
+  ['source_path_locks', 'host_id'],
   ['node_commands', 'node_id'],
   ['node_snapshot_acks', 'node_id'],
   ['host_jobs', 'host_id'],

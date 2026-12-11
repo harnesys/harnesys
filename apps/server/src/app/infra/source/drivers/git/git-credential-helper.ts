@@ -10,20 +10,14 @@ export function credentialHelperScript(credentialUrl: string): string {
   );
 }
 
-export function gitCredentialArgs(credentialUrl?: string): string[] {
-  return credentialUrl === undefined
-    ? []
-    : ['-c', `credential.helper=${credentialHelperScript(credentialUrl)}`];
-}
-
 export async function applyCredentialHelper(
-  bareRepoPath: string,
+  repoPath: string,
   remoteUrl: string,
   credentialUrl: string,
 ): Promise<void> {
-  const bare = resolve(bareRepoPath);
-  if (!existsSync(bare)) {
-    throw new GitOperationException(`bare repo missing: ${bare}`);
+  const repo = resolve(repoPath);
+  if (!existsSync(repo)) {
+    throw new GitOperationException(`clone root missing: ${repo}`);
   }
   const parsed = new URL(remoteUrl);
   if (parsed.protocol !== 'https:') {
@@ -32,6 +26,6 @@ export async function applyCredentialHelper(
   parsed.username = '';
   parsed.password = '';
   const configKey = `credential.${parsed.protocol}//${parsed.host}.helper`;
-  await runGit(['remote', 'set-url', 'origin', parsed.toString()], bare);
-  await runGit(['config', '--replace-all', configKey, credentialHelperScript(credentialUrl)], bare);
+  await runGit(['remote', 'set-url', 'origin', parsed.toString()], repo);
+  await runGit(['config', '--replace-all', configKey, credentialHelperScript(credentialUrl)], repo);
 }

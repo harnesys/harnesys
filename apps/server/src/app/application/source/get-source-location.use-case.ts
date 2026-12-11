@@ -1,8 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { SourceLocationResponse } from '@harnesys/contracts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
-import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
-import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourcePathView } from './source-path-view.ts';
 
 export interface GetSourceLocationInput {
   orgId: string;
@@ -13,23 +12,33 @@ export interface GetSourceLocationInput {
 @Injectable()
 export class GetSourceLocationUseCase {
   constructor(
-    private readonly sourceLocation: SourceLocationPort,
-    private readonly materializations: SourceMaterializationPort,
+    private readonly sourcePathView: SourcePathView,
     private readonly machineConfig: MachineConfigPort,
   ) {}
 
   async execute(input: GetSourceLocationInput): Promise<SourceLocationResponse> {
-    const hostId = input.hostId ?? this.machineConfig.get().id;
-    const location = await this.sourceLocation.resolve({
-      orgId: input.orgId,
-      sourceId: input.sourceId,
-      hostId,
-    });
-    const materialization = await this.materializations.find(input.orgId, input.sourceId, hostId);
+    const localHostId = this.machineConfig.get().id;
+    const hostId = input.hostId ?? localHostId;
+    const view = await this.sourcePathView.view(input.orgId, input.sourceId, hostId);
     return {
-      absoluteRoot: location.absoluteRoot,
-      state: materialization?.state ?? 'ready',
-      revision: materialization?.revision ?? 0,
+      path: view.path,
+      pathKind: pathKindOf(view.pathKind, view.path, hostId === localHostId),
+      state: view.state === 'legacy' || view.state === null ? 'failed' : view.state,
+      primaryWorktreeId: view.primaryWorktreeId,
     };
   }
+}
+
+function pathKindOf(
+  kind: 'local' | 'remote' | null,
+  path: string | null,
+  local: boolean,
+): 'local' | 'remote' | null {
+  if (kind === 'remote') {
+    return 'remote';
+  }
+  if (!path) {
+    return null;
+  }
+  return local ? 'local' : 'remote';
 }

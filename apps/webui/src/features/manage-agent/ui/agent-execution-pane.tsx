@@ -1,11 +1,10 @@
-import type { WorkspaceRef } from '@harnesys/contracts';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import type { Source, WorkspaceRef } from '@harnesys/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
 import type { Agent } from '@/entities/agent';
 import { executionProfilesQuery, LOCAL_EXECUTION_PROFILE_ID } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { listSources } from '@/shared/api/sources';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldError, FieldLabel } from '@/shared/ui/field';
@@ -29,8 +28,14 @@ interface AgentExecutionPaneProps {
 
 interface SourceRootOption {
   sourceId: string;
-  root: string;
-  label: string;
+  name: string;
+  path: string | null;
+}
+
+type SourceWithPath = Source & { path?: string | null };
+
+function sourcePathOf(source: Source): string | null {
+  return (source as SourceWithPath).path ?? null;
 }
 
 export function AgentExecutionPane({ form, activeAgent }: AgentExecutionPaneProps) {
@@ -48,18 +53,10 @@ export function AgentExecutionPane({ form, activeAgent }: AgentExecutionPaneProp
     enabled: Boolean(orgId),
   });
   const sources = sourcesQuery.data?.sources ?? [];
-  const locations = useQueries({
-    queries: sources.map((source) => ({
-      queryKey: sourceLocationQueryKey(source.id),
-      queryFn: () => getSourceLocation(source.id),
-      enabled: sources.length > 0,
-      staleTime: 600000,
-    })),
-  });
-  const sourceOptions: SourceRootOption[] = sources.map((source, index) => ({
+  const sourceOptions: SourceRootOption[] = sources.map((source) => ({
     sourceId: source.id,
-    root: locations[index]?.data?.absoluteRoot ?? '',
-    label: source.name,
+    name: source.name,
+    path: sourcePathOf(source),
   }));
 
   return (
@@ -160,15 +157,9 @@ function DefaultWorkspaceField({
   const [customPath, setCustomPath] = useState('');
   const [subpathDraft, setSubpathDraft] = useState<string | null>(null);
   const workspaceRef = useWatch({ control: form.control, name: 'defaultWorkspaceRef' }) ?? null;
-  const legacyRunDirectory =
-    useWatch({ control: form.control, name: 'defaultRunDirectory' }) ?? null;
   const workspaceValue = workspaceValueOf(workspaceRef);
   const subpathValue = subpathDraft ?? subpathOf(workspaceRef);
   const workspaceDetail = workspaceDetailOf(workspaceRef, sourceOptions);
-  const legacyLabel = legacyRunDirectory
-    ? (sourceOptions.find((option) => option.root === legacyRunDirectory)?.label ??
-      legacyRunDirectory)
-    : null;
   const items = workspaceItems(workspaceRef, sourceOptions);
   const subpathInvalid = subpathValue.trim().startsWith('/');
   const saveWorkspace = (ref: WorkspaceRef) => {
@@ -185,7 +176,6 @@ function DefaultWorkspaceField({
       return;
     }
     setCustomOpen(false);
-    form.setValue('defaultRunDirectory', null, { shouldDirty: true });
     if (value === THREAD_MODE_VALUE) {
       saveWorkspace({ kind: 'thread' });
       return;
@@ -254,7 +244,7 @@ function DefaultWorkspaceField({
           </div>
         ) : null}
         {subpathInvalid ? <FieldError>Subfolder must not start with a slash</FieldError> : null}
-        <WorkspaceHint detail={workspaceDetail} legacyLabel={legacyLabel} />
+        <WorkspaceHint detail={workspaceDetail} />
       </Field>
       {customOpen ? (
         <Popover open onOpenChange={(open) => (open ? undefined : setCustomOpen(false))}>
@@ -281,7 +271,6 @@ function DefaultWorkspaceField({
                     if (!trimmed.startsWith('/')) {
                       return;
                     }
-                    form.setValue('defaultRunDirectory', null, { shouldDirty: true });
                     saveWorkspace({ kind: 'folder', path: trimmed });
                     setCustomOpen(false);
                   }}
@@ -307,22 +296,9 @@ function isSubpathRef(
   return ref.kind === 'source' || ref.kind === 'worktree';
 }
 
-function WorkspaceHint({
-  detail,
-  legacyLabel,
-}: {
-  detail: string | null;
-  legacyLabel: string | null;
-}) {
+function WorkspaceHint({ detail }: { detail: string | null }) {
   if (detail) {
     return <p className="font-mono text-[11px] text-muted-foreground leading-snug">{detail}</p>;
-  }
-  if (legacyLabel) {
-    return (
-      <p className="text-muted-foreground text-xs leading-snug">
-        Legacy default run directory: <span className="font-mono">{legacyLabel}</span> (read-only)
-      </p>
-    );
   }
   return (
     <p className="text-muted-foreground text-xs leading-snug">
@@ -341,12 +317,16 @@ function workspaceValueOf(ref: WorkspaceRef | null): string {
   return `${SOURCE_PREFIX}${ref.sourceId}`;
 }
 
+function sourceOptionLabel(option: SourceRootOption): string {
+  return option.path ? `${option.name} · ${option.path}` : option.name;
+}
+
 function workspaceItems(ref: WorkspaceRef | null, roots: SourceRootOption[]) {
   const items = [
     { value: THREAD_MODE_VALUE, label: 'Thread directory' },
     ...roots.map((option) => ({
       value: `${SOURCE_PREFIX}${option.sourceId}`,
-      label: option.label,
+      label: sourceOptionLabel(option),
     })),
   ];
   if (
@@ -361,7 +341,7 @@ function workspaceItems(ref: WorkspaceRef | null, roots: SourceRootOption[]) {
   ) {
     items.push({
       value: `${SOURCE_PREFIX}${ref.sourceId}`,
-      label: ref.sourceId.slice(0, 8),
+      label: 'Unavailable',
     });
   }
   items.push({ value: CUSTOM_DIRECTORY_VALUE, label: 'Custom path...' });
@@ -375,8 +355,12 @@ function workspaceDetailOf(ref: WorkspaceRef | null, roots: SourceRootOption[]):
   if (ref.kind === 'folder') {
     return ref.path;
   }
-  const label = roots.find((option) => option.sourceId === ref.sourceId)?.label ?? ref.sourceId;
-  return ref.subpath !== undefined ? `${label}/${ref.subpath}` : label;
+  const option = roots.find((item) => item.sourceId === ref.sourceId);
+  if (!option) {
+    return 'Unavailable';
+  }
+  const base = option.path ?? option.name;
+  return ref.subpath !== undefined ? `${base}/${ref.subpath}` : base;
 }
 
 function withoutSubpath(ref: Extract<WorkspaceRef, { kind: 'source' | 'worktree' }>): WorkspaceRef {

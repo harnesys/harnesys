@@ -9,12 +9,7 @@ import { AgentHookSchema, HookEventNameSchema } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { AgentsTable } from '../persistence/schema/org-db.ts';
-import {
-  mapLegacyDirectory,
-  parseWorkspaceRef,
-  projectLegacyRunDirectory,
-  type SourceRoot,
-} from '../thread/legacy-workspace-ref.ts';
+import { parseWorkspaceRef } from '../thread/workspace-ref.ts';
 
 const CONFIG_SKILLS = 'skills';
 const CONFIG_MCP = 'mcpServers';
@@ -28,19 +23,14 @@ const CONFIG_SHARED_SOURCES = 'sharedSourceIds';
 const CONFIG_SOURCE_LEVELS = 'sourceLevels';
 const CONFIG_SECRET_NAMES = 'secretNames';
 
-export function packConfig(rec: AgentRecord, sourceRoots: SourceRoot[]): Record<string, unknown> {
-  const defaultWorkspaceRef = rec.defaultWorkspaceRef ?? null;
+export function packConfig(rec: AgentRecord): Record<string, unknown> {
   return {
     ...rec.config,
     [CONFIG_SKILLS]: rec.skills,
     [CONFIG_MCP]: rec.mcpServers,
     [CONFIG_PLUGINS]: rec.enabledPlugins,
     [CONFIG_DEFAULT_MODE]: rec.defaultModeId,
-    [CONFIG_DEFAULT_RUN_DIRECTORY]:
-      (defaultWorkspaceRef === null
-        ? null
-        : projectLegacyRunDirectory(defaultWorkspaceRef, sourceRoots)) ?? rec.defaultRunDirectory,
-    [CONFIG_DEFAULT_WORKSPACE_REF]: defaultWorkspaceRef,
+    [CONFIG_DEFAULT_WORKSPACE_REF]: rec.defaultWorkspaceRef ?? null,
     [CONFIG_HOOKS]: rec.hooks,
     [CONFIG_SHARED_SOURCES]: rec.sharedSourceIds,
     [CONFIG_SOURCE_LEVELS]: rec.sourceLevels,
@@ -48,11 +38,7 @@ export function packConfig(rec: AgentRecord, sourceRoots: SourceRoot[]): Record<
   };
 }
 
-export function toRecord(
-  row: Selectable<AgentsTable>,
-  sourceRoots: SourceRoot[],
-  departmentId: string | null,
-): AgentRecord {
+export function toRecord(row: Selectable<AgentsTable>, departmentId: string | null): AgentRecord {
   const packed = parseObject(row.config);
   const skills = parseStringArray(packed[CONFIG_SKILLS]);
   const mcpServers = parseStringArray(packed[CONFIG_MCP]);
@@ -62,7 +48,6 @@ export function toRecord(
   const sharedSourceIds = parseStringArray(packed[CONFIG_SHARED_SOURCES]);
   const sourceLevels = parseLevelRecord(packed[CONFIG_SOURCE_LEVELS]);
   const secretNames = parseStringArray(packed[CONFIG_SECRET_NAMES]);
-  const defaultRunDirectory = parseNullableString(packed[CONFIG_DEFAULT_RUN_DIRECTORY]);
   const config = omitConfigKeys(packed, [
     CONFIG_SKILLS,
     CONFIG_MCP,
@@ -96,8 +81,7 @@ export function toRecord(
     mcpServers,
     enabledPlugins,
     defaultModeId,
-    defaultRunDirectory,
-    defaultWorkspaceRef: workspaceRefOf(packed, defaultRunDirectory, sourceRoots),
+    defaultWorkspaceRef: workspaceRefOf(packed),
     config,
     hooks,
     createdAt: row.created_at,
@@ -105,19 +89,8 @@ export function toRecord(
   };
 }
 
-function workspaceRefOf(
-  packed: Record<string, unknown>,
-  defaultRunDirectory: string | null,
-  sourceRoots: SourceRoot[],
-): WorkspaceRef | null {
-  const parsed = parseWorkspaceRef(packed[CONFIG_DEFAULT_WORKSPACE_REF]);
-  if (parsed !== null) {
-    return parsed;
-  }
-  if (defaultRunDirectory === null || defaultRunDirectory.length === 0) {
-    return null;
-  }
-  return mapLegacyDirectory({ runDirectory: defaultRunDirectory, sourceRoots });
+function workspaceRefOf(packed: Record<string, unknown>): WorkspaceRef | null {
+  return parseWorkspaceRef(packed[CONFIG_DEFAULT_WORKSPACE_REF]);
 }
 
 function parseHooks(value: unknown, agentId: string): AgentHook[] {

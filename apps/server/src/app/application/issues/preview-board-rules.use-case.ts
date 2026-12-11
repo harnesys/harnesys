@@ -31,7 +31,6 @@ import {
 } from '../../domain/issue/resolve-fire.ts';
 import type { RuleEvent } from '../../domain/issue/rule-engine.types.ts';
 import { type RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -79,7 +78,6 @@ export class PreviewBoardRulesUseCase {
     private readonly journal: IssueExecutionJournalPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
@@ -266,7 +264,6 @@ export class PreviewBoardRulesUseCase {
       materializations: this.materializations,
       worktrees: this.worktrees,
       machineConfig: this.machineConfig,
-      layout: this.layout,
       driver: this.driver,
       contentProxy: this.contentProxy,
     });

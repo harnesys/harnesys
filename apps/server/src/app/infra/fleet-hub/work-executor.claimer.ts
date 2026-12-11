@@ -107,6 +107,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
   const scope: CapabilityScope = {
     orgId: input.orgId,
     agentId: input.agentId,
+    hostId: deps.machineConfig.get().id,
     sourceIds: [],
     threadId: input.threadId,
     ...(input.agentName !== undefined ? { agentName: input.agentName } : {}),

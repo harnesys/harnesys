@@ -33,7 +33,6 @@ function record(id: string, name: string): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: '2026-12-03T00:00:00.000Z',

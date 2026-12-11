@@ -36,7 +36,7 @@ import { SkillRow } from './ui/skill-row';
 const rowId = (skill: OrgSkill): string => {
   switch (skill.origin.kind) {
     case 'source':
-      return `source:${skill.origin.sourceId}:${skill.origin.relativePath}`;
+      return `source:${skill.origin.sourcePath}:${skill.origin.relativePath}`;
     case 'plugin':
       return `plugin:${skill.origin.pluginName}:${skill.name}`;
     default:

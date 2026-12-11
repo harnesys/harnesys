@@ -1,152 +1,69 @@
-import { MaterializationStateFrameSchema } from '@harnesys/contracts';
 import type { WSContext } from 'hono/ws';
-import { markSiblingCloudCopiesRefreshRequired } from '../../application/source/mark-cloud-siblings-refresh.ts';
-import { settleWorktree } from '../../application/source/settle-worktree.ts';
-import { MaterializationEventsPort } from '../../domain/source/materialization-events.port.ts';
-import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
-import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
+import type { PeerLink, SourceFrameDeps } from './fleet-worker.source-frame-types.ts';
 
-interface PeerLink {
-  get(): { orgId: string; nodeId: string } | null;
-}
+export type { PeerLink, SourceFrameDeps } from './fleet-worker.source-frame-types.ts';
+export { handleSourceMaterialization } from './fleet-worker.source-materialization-frames.ts';
+export {
+  handleSourceSwitchBranch,
+  handleSourceWorktree,
+} from './fleet-worker.source-worktree-frames.ts';
 
-export async function handleSourceMaterialization(
+export async function handleSourceOperationHeartbeat(
   frame: Record<string, unknown>,
   ws: WSContext,
   link: PeerLink,
-  materializations: SourceMaterializationPort,
-  materializationEvents: MaterializationEventsPort,
+  deps: SourceFrameDeps,
 ): Promise<void> {
   const current = link.get();
   if (current === null) {
     ws.close(1008, 'connect first');
     return;
   }
-  const parsed = MaterializationStateFrameSchema.safeParse({
-    sourceId: frame.sourceId,
-    hostId: frame.hostId ?? current.nodeId,
-    revision: frame.revision,
-    state: frame.state,
-    lastErrorCode: frame.lastErrorCode,
-    lastConflictPaths: frame.lastConflictPaths,
-    refreshRequired: frame.refreshRequired,
-    sourceChanged: frame.sourceChanged,
-  });
-  if (!parsed.success) {
+  if (typeof frame.operationId !== 'string') {
     return;
   }
-  if (parsed.data.hostId !== current.nodeId) {
+  const operationId = frame.operationId;
+  const lock = await deps.locks.find(current.orgId, current.nodeId);
+  if (!lock || lock.operationId !== operationId) {
     return;
   }
-  const decision = await materializations.upsertProjection({
-    orgId: current.orgId,
-    sourceId: parsed.data.sourceId,
-    hostId: parsed.data.hostId,
-    state: parsed.data.state,
-    revision: parsed.data.revision,
-    lastConfirmedAt: new Date().toISOString(),
-    lastErrorCode: parsed.data.lastErrorCode ?? null,
-    lastConflictPaths: parsed.data.lastConflictPaths ?? [],
-    refreshRequired: parsed.data.refreshRequired === true,
-  });
-  try {
-    ws.send(
-      JSON.stringify({
-        kind: 'SOURCE_MATERIALIZATION_ACK',
-        sourceId: parsed.data.sourceId,
-        hostId: parsed.data.hostId,
-        revision: parsed.data.revision,
-        decision,
-      }),
-    );
-  } catch {
-    // ignore
+  const worktree =
+    lock.worktreeId === null ? null : await deps.worktrees.findById(current.orgId, lock.worktreeId);
+  const liveWorktree =
+    worktree !== null && (lock.sourceId === null || lock.sourceId === worktree.sourceId);
+  const liveMaterialization =
+    !liveWorktree && lock.sourceId !== null
+      ? (await deps.materializations.find(current.orgId, lock.sourceId, current.nodeId)) !== null
+      : false;
+  if (!liveWorktree && !liveMaterialization) {
+    return;
   }
-  if (decision === 'applied') {
-    if (parsed.data.sourceChanged) {
-      await markSiblingCloudCopiesRefreshRequired({
-        materializations,
-        materializationEvents,
-        orgId: current.orgId,
-        sourceId: parsed.data.sourceId,
-        syncedHostId: parsed.data.hostId,
-      });
-    }
-    materializationEvents.emit({
-      orgId: current.orgId,
-      sourceId: parsed.data.sourceId,
-      hostId: parsed.data.hostId,
-    });
-  }
+  await deps.locks
+    .renew(current.orgId, current.nodeId, operationId, new Date().toISOString())
+    .catch(() => undefined);
 }
 
-export async function handleSourceWorktree(
+export function handleSourceOperationAck(
   frame: Record<string, unknown>,
-  ws: WSContext,
   link: PeerLink,
-  worktrees: RepositoryWorktreePort,
-  worktreeEvents: WorktreeEventsPort,
-): Promise<void> {
+  deps: SourceFrameDeps,
+  kind: string,
+): void {
   const current = link.get();
   if (current === null) {
-    ws.close(1008, 'connect first');
     return;
   }
-  if (typeof frame.worktreeId !== 'string' || typeof frame.operationId !== 'string') {
+  if (typeof frame.errorCode === 'string') {
+    deps.log.warn(
+      { orgId: current.orgId, hostId: current.nodeId, kind, errorCode: frame.errorCode },
+      'source worker operation failed',
+    );
     return;
   }
-  const existing = await worktrees.findById(current.orgId, frame.worktreeId);
-  if (!existing || existing.hostId !== current.nodeId) {
-    return;
-  }
-  const now = new Date().toISOString();
-  const settleDeps = { worktrees, worktreeEvents };
-  if (frame.result === 'ready') {
-    await settleWorktree(
-      settleDeps,
-      {
-        orgId: current.orgId,
-        worktreeId: existing.id,
-        sourceId: existing.sourceId,
-        branch: existing.branch,
-        issueId: existing.issueId,
-        state: 'ready',
-        lastErrorCode: null,
-      },
-      {
-        baseCommit: typeof frame.baseCommit === 'string' ? frame.baseCommit : existing.baseCommit,
-      },
-      now,
+  if (kind === 'SOURCE_REPO_STATE') {
+    deps.log.info(
+      { orgId: current.orgId, hostId: current.nodeId, operationId: frame.operationId },
+      'source repo state observed',
     );
-  } else if (frame.result === 'removed') {
-    await worktrees.remove(current.orgId, frame.worktreeId);
-  } else if (frame.result === 'failed') {
-    const errorCode = typeof frame.errorCode === 'string' ? frame.errorCode : 'WORKTREE_FAILED';
-    await settleWorktree(
-      settleDeps,
-      {
-        orgId: current.orgId,
-        worktreeId: existing.id,
-        sourceId: existing.sourceId,
-        branch: existing.branch,
-        issueId: existing.issueId,
-        state: existing.state === 'removing' ? 'ready' : 'failed',
-        lastErrorCode: errorCode,
-      },
-      {},
-      now,
-    );
-  }
-  try {
-    ws.send(
-      JSON.stringify({
-        kind: 'SOURCE_WORKTREE_ACK',
-        worktreeId: frame.worktreeId,
-        operationId: frame.operationId,
-      }),
-    );
-  } catch {
-    // ignore
   }
 }

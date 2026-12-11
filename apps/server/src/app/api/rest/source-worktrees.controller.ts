@@ -5,10 +5,18 @@ import {
   type DeleteRepositoryWorktreeResponse,
   type ListRepositoryWorktreesResponse,
   type RepositoryWorktree,
+  type SwitchWorktreeBranchBody,
+  SwitchWorktreeBranchBodySchema,
+  type SwitchWorktreeBranchResponse,
+  type WorktreePreviewBody,
+  WorktreePreviewBodySchema,
+  type WorktreePreviewResponse,
 } from '@harnesys/contracts';
 import { CreateRepositoryWorktreeUseCase } from '../../application/source/create-repository-worktree.use-case.ts';
 import { DeleteRepositoryWorktreeUseCase } from '../../application/source/delete-repository-worktree.use-case.ts';
 import { ListRepositoryWorktreesUseCase } from '../../application/source/list-repository-worktrees.use-case.ts';
+import { PreviewRepositoryWorktreeUseCase } from '../../application/source/preview-repository-worktree.use-case.ts';
+import { SwitchWorktreeBranchUseCase } from '../../application/source/switch-worktree-branch.use-case.ts';
 
 @Controller('orgs/:orgId/sources/:sourceId/worktrees')
 export class SourceWorktreesController {
@@ -16,6 +24,8 @@ export class SourceWorktreesController {
     private readonly listWorktrees: ListRepositoryWorktreesUseCase,
     private readonly createWorktree: CreateRepositoryWorktreeUseCase,
     private readonly deleteWorktree: DeleteRepositoryWorktreeUseCase,
+    private readonly previewWorktree: PreviewRepositoryWorktreeUseCase,
+    private readonly switchBranch: SwitchWorktreeBranchUseCase,
   ) {}
 
   @Get()
@@ -40,6 +50,37 @@ export class SourceWorktreesController {
       branch: body.branch,
       createBranch: body.createBranch,
       from: body.from,
+    });
+  }
+
+  @Post('preview')
+  preview(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+    @Body(WorktreePreviewBodySchema) body: WorktreePreviewBody,
+  ): Promise<WorktreePreviewResponse> {
+    return this.previewWorktree.execute({
+      orgId,
+      sourceId,
+      hostId: body.hostId,
+      branch: body.branch,
+    });
+  }
+
+  @Post(':worktreeId/switch')
+  switchWorktree(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+    @Param('worktreeId') worktreeId: string,
+    @Body(SwitchWorktreeBranchBodySchema) body: SwitchWorktreeBranchBody,
+  ): Promise<SwitchWorktreeBranchResponse> {
+    return this.switchBranch.execute({
+      orgId,
+      sourceId,
+      worktreeId,
+      branch: body.branch,
+      createFrom: body.createFrom,
+      releaseIssue: body.releaseIssue,
     });
   }
 

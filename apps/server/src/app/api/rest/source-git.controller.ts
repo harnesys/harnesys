@@ -1,5 +1,4 @@
 import { Body, Controller, Get, Param, Post, Query } from '@harnesys/brix';
-import { CheckoutGitUseCase } from '../../application/source/checkout-git.use-case.ts';
 import { CommitGitUseCase } from '../../application/source/commit-git.use-case.ts';
 import {
   type CreateGitBranchResult,
@@ -51,7 +50,6 @@ export class SourceGitController {
     private readonly pushGit: PushGitUseCase,
     private readonly pullGit: PullGitUseCase,
     private readonly fetchGit: FetchGitUseCase,
-    private readonly checkoutGit: CheckoutGitUseCase,
     private readonly mergeGitBranch: MergeGitBranchUseCase,
     private readonly createGitBranch: CreateGitBranchUseCase,
     private readonly initGit: InitGitUseCase,
@@ -266,21 +264,6 @@ export class SourceGitController {
     });
   }
 
-  @Post('checkout')
-  checkout(
-    @Param('orgId') orgId: string,
-    @Param('sourceId') sourceId: string,
-    @Body(gitSchema.CheckoutGitBodySchema) body: gitSchema.CheckoutGitBody,
-  ): Promise<{ ok: true }> {
-    return this.checkoutGit.execute({
-      orgId,
-      sourceId,
-      hostId: body.hostId,
-      worktreeId: body.worktreeId,
-      branch: body.branch,
-    });
-  }
-
   @Post('merge')
   merge(
     @Param('orgId') orgId: string,
@@ -308,7 +291,6 @@ export class SourceGitController {
       hostId: body.hostId,
       worktreeId: body.worktreeId,
       name: body.name,
-      checkout: body.checkout,
       from: body.from,
     });
   }

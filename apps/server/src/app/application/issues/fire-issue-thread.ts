@@ -48,7 +48,6 @@ export async function ensureIssueThread(
         metadata: {},
         issueId: request.issueId,
         runProfileId: null,
-        runDirectory: null,
         workspaceRef: null,
         createdAt: now,
         updatedAt: now,

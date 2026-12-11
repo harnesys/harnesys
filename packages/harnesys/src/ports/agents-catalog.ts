@@ -3,6 +3,7 @@ import type {
   CreateModePresetBody,
   ModePresetPublic,
   UpdateModePresetBody,
+  WorkspaceRef,
 } from '@harnesys/contracts';
 import type {
   AgentChangeRevertResult,
@@ -22,6 +23,7 @@ import type {
 } from '../domain/agent-definition.ts';
 import type { CapabilityScope, PackAssignment, PackAvailability } from '../domain/pack.ts';
 import type { PermissionMap } from './permissions.ts';
+import type { AgentWorkspaceInput } from './sources.ts';
 import type { SideEffect, ToolExposure, ToolState } from './tools.ts';
 
 export interface AgentCatalogSummary {
@@ -131,6 +133,17 @@ export interface AgentLocalModes {
 }
 export type AgentChangeSetEffectiveFrom = 'next-run' | 'after-approval';
 
+export interface AgentResolvedSourcePath {
+  path: string;
+  sourceId: string;
+}
+
+export type AgentCatalogDetails = AgentDetails & {
+  sharedSourcePaths: string[];
+  sourceLevels: Record<string, 'read' | 'edit'>;
+  sourcesPathUnavailable?: number;
+};
+
 export interface AgentChangeSetCatalogResult extends AgentChangeSetResult {
   effectiveFrom: AgentChangeSetEffectiveFrom;
   note: string;
@@ -174,7 +187,16 @@ export interface AgentsCatalogPort {
     runId: string | null,
     threadId?: string | null,
   ): Promise<AgentChangeSetCatalogResult>;
-  getDetails?(scope: CapabilityScope, agentId: string): Promise<AgentDetails | null>;
+  resolveWorkspace?(scope: CapabilityScope, input: AgentWorkspaceInput): Promise<WorkspaceRef>;
+  resolveSourcePaths?(
+    scope: CapabilityScope,
+    paths: readonly string[],
+  ): Promise<AgentResolvedSourcePath[]>;
+  sourcePathsByIds?(
+    scope: CapabilityScope,
+    sourceIds: readonly string[],
+  ): Promise<Record<string, string | null>>;
+  getDetails?(scope: CapabilityScope, agentId: string): Promise<AgentCatalogDetails | null>;
   listChanges?(
     scope: CapabilityScope,
     filter?: { agentId?: string; status?: AgentChangeStatus; limit?: number },

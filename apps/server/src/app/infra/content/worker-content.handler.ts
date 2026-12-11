@@ -4,22 +4,23 @@ import { DomainException, HttpException, Injectable } from '@harnesys/brix';
 import { MAX_SEARCH_MATCHES, type SourceVcs } from '@harnesys/contracts';
 import type { ContentFs } from '../../domain/content/content-fs.ts';
 import {
+  type WorkerContentRequest,
   type WorkerHostBrowseRequest,
   type WorkerRequest,
   WorkerRequestSchema,
 } from '../../domain/content/worker-content.protocol.ts';
 import type { ProxyHttpResult } from '../../domain/fleet/fleet-hub.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { decideSourceVcsUpdate } from '../../domain/source/decide-source-vcs.ts';
 import type { VcsProbeRaw } from '../../domain/source/git-vcs.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
-import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
+import {
+  SourcePathNotFoundException,
+  SourcePathNotLocalException,
+} from '../../domain/source/source-path.error.ts';
 import { type ContentEngine, createContentEngine } from './content-engine.ts';
 import { listHostDirectories } from './list-host-directories.ts';
 import { LocalContentFs } from './local-content-fs.ts';
 import { downloadLocalDirectory, revealContent } from './local-content-ops.ts';
-import { resolveWorktreeContentRoot } from './worktree-content-root.ts';
 
 const DOMAIN_STATUS: Record<string, number> = {
   ENTITY_NOT_FOUND: 404,
@@ -31,6 +32,9 @@ const DOMAIN_STATUS: Record<string, number> = {
   SOURCE_HOST_MISMATCH: 422,
   SOURCE_MATERIALIZATION_ABSENT: 404,
   SOURCE_MATERIALIZATION_FAILED: 500,
+  SOURCE_PATH_NOT_LOCAL: 400,
+  SOURCE_PATH_NOT_FOUND: 404,
+  SOURCE_PATH_MISSING: 409,
 };
 
 @Injectable()
@@ -40,14 +44,9 @@ export class WorkerContentHandler {
     zipDirectory: (root, relPath) => downloadLocalDirectory(this.fs, root, relPath),
   });
 
-  constructor(
-    private readonly sourceLocation: SourceLocationPort,
-    private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
-    private readonly git: GitVcsPort,
-  ) {}
+  constructor(private readonly git: GitVcsPort) {}
 
-  async handle(orgId: string, rawBody: string | null | undefined): Promise<ProxyHttpResult> {
+  async handle(_orgId: string, rawBody: string | null | undefined): Promise<ProxyHttpResult> {
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawBody ?? '');
@@ -59,12 +58,9 @@ export class WorkerContentHandler {
       return errorResult(400, 'VALIDATION_ERROR', 'invalid worker content request');
     }
     try {
-      const payload = await executeOp(orgId, body.data, {
+      const payload = await executeOp(body.data, {
         engine: this.engine,
         fs: this.fs,
-        sourceLocation: this.sourceLocation,
-        machineConfig: this.machineConfig,
-        layout: this.layout,
         git: this.git,
       });
       return {
@@ -97,29 +93,14 @@ export class WorkerContentHandler {
 interface ContentOpDeps {
   engine: ContentEngine;
   fs: ContentFs;
-  sourceLocation: SourceLocationPort;
-  machineConfig: MachineConfigPort;
-  layout: HostFsLayoutPort;
   git: GitVcsPort;
 }
 
-async function executeOp(orgId: string, req: WorkerRequest, deps: ContentOpDeps): Promise<unknown> {
+async function executeOp(req: WorkerRequest, deps: ContentOpDeps): Promise<unknown> {
   if (isHostBrowseRequest(req)) {
     return executeHostOp(req, deps.git);
   }
-  const root =
-    req.worktreeId !== undefined
-      ? resolveWorktreeContentRoot(
-          deps.layout.sourceWorktreesDir(orgId, req.sourceId),
-          req.worktreeId,
-        )
-      : (
-          await deps.sourceLocation.resolve({
-            orgId,
-            sourceId: req.sourceId,
-            hostId: deps.machineConfig.get().id,
-          })
-        ).absoluteRoot;
+  const root = contentRootOf(req);
   switch (req.op) {
     case 'tree':
       return await deps.engine.tree(root, req.relPath, {
@@ -185,6 +166,22 @@ async function executeOp(orgId: string, req: WorkerRequest, deps: ContentOpDeps)
     default:
       throw new HttpException(400, 'VALIDATION_ERROR', `unknown op`);
   }
+}
+
+function contentRootOf(req: WorkerContentRequest): string {
+  if (req.worktreeId !== undefined) {
+    if (req.worktreePath === undefined) {
+      throw new SourcePathNotLocalException(req.worktreeId);
+    }
+    if (!existsSync(req.worktreePath) || !statSync(req.worktreePath).isDirectory()) {
+      throw new SourcePathNotFoundException(req.worktreePath);
+    }
+    return req.worktreePath;
+  }
+  if (req.sourcePath === undefined) {
+    throw new SourcePathNotLocalException(req.sourceId);
+  }
+  return req.sourcePath;
 }
 
 function maskList(mask: string | undefined): string[] {

@@ -10,6 +10,7 @@ const ctx = {} as ToolContext;
 const scope: CapabilityScope = {
   orgId: 'org-1',
   agentId: 'agent-1',
+  hostId: 'host-1',
   sourceIds: [],
   threadId: 'thread-1',
 };

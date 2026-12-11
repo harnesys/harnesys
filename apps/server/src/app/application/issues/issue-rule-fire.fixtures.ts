@@ -16,7 +16,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -226,7 +225,6 @@ export function deps(
       mcpServers: [],
       enabledPlugins: {},
       defaultModeId: null,
-      defaultRunDirectory: null,
       config: {},
       hooks: [],
       createdAt: NOW,
@@ -241,7 +239,6 @@ export function deps(
     profiles: new StubProfiles(),
     worktrees: createWorktrees(),
     machineConfig: new StubMachineConfig(),
-    layout: createLayout(),
     driver: createDriver(),
     materializations: createMaterializations(),
     wake: new StubWake(),

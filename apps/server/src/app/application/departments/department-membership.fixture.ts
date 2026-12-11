@@ -54,7 +54,6 @@ export function agentRecord(id: string): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     defaultWorkspaceRef: null,
     config: {},
     hooks: [],

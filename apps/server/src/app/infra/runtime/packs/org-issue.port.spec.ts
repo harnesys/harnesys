@@ -6,6 +6,7 @@ import { OrgIssuePort } from './org-issue.port.ts';
 const SCOPE: CapabilityScope = {
   orgId: 'org-1',
   agentId: 'agent-1',
+  hostId: 'host-1',
   sourceIds: [],
   threadId: 'thread-1',
 };
@@ -64,7 +65,10 @@ function issuePublic(id: string, over: Partial<IssuePublic> = {}): IssuePublic {
 }
 
 function port(deps: Record<string, { execute: (request: never) => Promise<unknown> }>) {
-  return new OrgIssuePort(deps as never);
+  return new OrgIssuePort({
+    listSources: { execute: async () => ({ sources: [] }) },
+    ...deps,
+  } as never);
 }
 
 function expectNoAvatars(payload: unknown) {
@@ -192,5 +196,29 @@ describe('OrgIssuePort tool payloads (W3-4)', () => {
       expectCanonicalRef(row.createdBy);
       expect(row.assigneeAgentId).toBe('agent-9');
     }
+  });
+
+  test('issue read rows carry the run-host source path instead of the source id', async () => {
+    const rows = await port({
+      listIssues: {
+        execute: async () => ({ items: [issuePublic('issue-1', { sourceId: 'source-9' })] }),
+      },
+      listSources: {
+        execute: async () => ({
+          sources: [
+            {
+              id: 'source-9',
+              name: 'Repo',
+              path: '/srv/repo',
+              pathKind: 'local',
+              vcs: { defaultBranch: 'main' },
+            },
+          ],
+        }),
+      },
+    }).list(SCOPE);
+    expect(rows[0]?.sourcePath).toBe('/srv/repo');
+    expect(rows[0]?.sourceName).toBe('Repo');
+    expect(JSON.stringify(rows)).not.toContain('source-9');
   });
 });

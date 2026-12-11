@@ -2,6 +2,7 @@ import type {
   CreateModePresetBody,
   ModePresetPublic,
   UpdateModePresetBody,
+  WorkspaceRef,
 } from '@harnesys/contracts';
 import type {
   AgentChangeRevertResult,
@@ -10,9 +11,11 @@ import type {
   AgentChangeStatus,
   AgentChangeSummary,
   AgentDetails,
+  AgentWorkspaceInput,
   CapabilityScope,
   ThreadModeSwitchInput,
 } from 'harnesys';
+import { codedRunError } from 'harnesys';
 import { resolveAgentTarget } from '../../../application/agents/agent-change-input.ts';
 import type { AgentChangeRevertService } from '../../../application/agents/agent-change-revert.service.ts';
 import type { AgentChangeSetService } from '../../../application/agents/agent-change-set.service.ts';
@@ -33,6 +36,13 @@ import {
   type OrgAgentsCatalogBaseDeps,
   OrgAgentsCatalogBasePort,
 } from './org-agents-catalog.base.ts';
+import type { OrgAgentPaths } from './org-agents-paths.ts';
+
+type CatalogDetails = AgentDetails & {
+  sharedSourcePaths: string[];
+  sourceLevels: Record<string, 'read' | 'edit'>;
+  sourcesPathUnavailable?: number;
+};
 
 export type {
   OrgAgentsCatalogLocalWrites,
@@ -56,6 +66,7 @@ export interface OrgAgentsSelfAdminDeps {
 
 export interface OrgAgentsCatalogDeps extends OrgAgentsCatalogBaseDeps {
   selfAdmin?: OrgAgentsSelfAdminDeps;
+  agentPaths?: OrgAgentPaths;
 }
 
 export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
@@ -121,7 +132,25 @@ export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
     );
   }
 
-  async getDetails(scope: CapabilityScope, agentId: string): Promise<AgentDetails | null> {
+  async resolveWorkspace(
+    scope: CapabilityScope,
+    input: AgentWorkspaceInput,
+  ): Promise<WorkspaceRef> {
+    return await this.requireAgentPaths('workspace path resolution').resolveWorkspace(scope, input);
+  }
+
+  async resolveSourcePaths(scope: CapabilityScope, paths: readonly string[]) {
+    return await this.requireAgentPaths('source path resolution').resolveSourcePaths(scope, paths);
+  }
+
+  async sourcePathsByIds(scope: CapabilityScope, sourceIds: readonly string[]) {
+    return await this.requireAgentPaths('source path resolution').sourcePathsByIds(
+      scope,
+      sourceIds,
+    );
+  }
+
+  async getDetails(scope: CapabilityScope, agentId: string): Promise<CatalogDetails | null> {
     const selfAdmin = this.requireSelfAdmin('agents_get');
     const agent = await resolveAgentTarget(this.deps.agents, scope.orgId, agentId);
     const snapshot = await selfAdmin.snapshotOf(agent);
@@ -129,11 +158,62 @@ export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
       agent.ownerActorId === null
         ? null
         : await selfAdmin.actors.findById(scope.orgId, agent.ownerActorId);
-    return agentDetailsOf(
+    const details = agentDetailsOf(
       agent,
       snapshot,
       owner === null ? null : { actorId: owner.id, name: owner.displayName },
     );
+    return await this.withSourcePaths(scope, agent, details);
+  }
+
+  private async withSourcePaths(
+    scope: CapabilityScope,
+    agent: AgentRecord,
+    details: AgentDetails,
+  ): Promise<CatalogDetails> {
+    const sourceIds = agent.sharedSourceIds;
+    if (sourceIds.length === 0) {
+      return { ...details, sharedSourcePaths: [], sourceLevels: {} };
+    }
+    const agentPaths = this.catalogDeps.agentPaths;
+    if (agentPaths === undefined) {
+      return {
+        ...details,
+        sharedSourcePaths: [],
+        sourceLevels: {},
+        sourcesPathUnavailable: sourceIds.length,
+      };
+    }
+    const paths = await agentPaths.sourcePathsByIds(scope, sourceIds);
+    const sharedSourcePaths: string[] = [];
+    const sourceLevels: Record<string, 'read' | 'edit'> = {};
+    let unavailable = 0;
+    for (const sourceId of sourceIds) {
+      const path = paths[sourceId] ?? null;
+      if (path === null) {
+        unavailable += 1;
+        continue;
+      }
+      sharedSourcePaths.push(path);
+      sourceLevels[path] = agent.sourceLevels[sourceId] ?? 'edit';
+    }
+    return {
+      ...details,
+      sharedSourcePaths,
+      sourceLevels,
+      ...(unavailable === 0 ? {} : { sourcesPathUnavailable: unavailable }),
+    };
+  }
+
+  private requireAgentPaths(feature: string): OrgAgentPaths {
+    const paths = this.catalogDeps.agentPaths;
+    if (paths === undefined) {
+      throw codedRunError(
+        'RUN_HOST_UNKNOWN',
+        `${feature} is unavailable: this host does not expose source path resolution`,
+      );
+    }
+    return paths;
   }
 
   async listModePresets(scope: CapabilityScope): Promise<ModePresetPublic[]> {

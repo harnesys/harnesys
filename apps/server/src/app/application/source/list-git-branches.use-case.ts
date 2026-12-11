@@ -7,6 +7,7 @@ export interface ListGitBranchesInput {
   orgId: string;
   sourceId: string;
   hostId: string;
+  worktreeId?: string;
 }
 
 export interface ListGitBranchesResult {
@@ -25,20 +26,14 @@ export class ListGitBranchesUseCase {
   async execute(input: ListGitBranchesInput): Promise<ListGitBranchesResult> {
     const resolved = await this.worktrees.resolve(input.orgId, input.sourceId, {
       hostId: input.hostId,
+      ...(input.worktreeId ? { worktreeId: input.worktreeId } : {}),
     });
-    if (resolved.kind === 'inplace') {
-      const listed = await this.git.listBranches(resolved.cwd);
-      const current = listed.local.find((b) => b.current)?.name ?? '';
-      return {
-        branches: listed.local.map((b) => b.name),
-        activeBranch: current,
-      };
-    }
-    const list = this.driver.listLocalBranches;
-    const branches = list ? await list.call(this.driver, resolved.config.layout) : [];
+    const branches =
+      (await this.driver.listLocalBranches?.(resolved.repoPath)) ??
+      (await this.git.listBranches(resolved.cwd)).local.map((entry) => entry.name);
     return {
       branches,
-      activeBranch: resolved.config.activeBranch,
+      activeBranch: resolved.worktree.branch,
     };
   }
 }

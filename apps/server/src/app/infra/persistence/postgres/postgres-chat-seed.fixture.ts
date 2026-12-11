@@ -149,6 +149,8 @@ export async function cleanupChatOrg(provider: PersistenceProvider, orgId: strin
     'org_config_revisions',
     'source_operation_grants',
     'source_write_leases',
+    'source_path_locks',
+    'source_backup_selection',
     'org_settings',
   ] as const;
   for (const table of tables) {

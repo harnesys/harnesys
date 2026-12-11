@@ -1,3 +1,5 @@
+import type { LayoutVersion } from './source-path.ts';
+
 export type RepositoryWorktreeState = 'creating' | 'ready' | 'failed' | 'removing';
 
 export interface RepositoryWorktree {
@@ -7,6 +9,10 @@ export interface RepositoryWorktree {
   hostId: string;
   branch: string;
   baseCommit: string | null;
+  path: string;
+  pathKey: string;
+  isPrimary: boolean;
+  layoutVersion: LayoutVersion;
   state: RepositoryWorktreeState;
   activeRunId: string | null;
   operationId: string;

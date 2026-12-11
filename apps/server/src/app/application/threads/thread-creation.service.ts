@@ -134,7 +134,6 @@ export class ThreadCreationService {
       inheritedEventCount: fork.inheritedEventCount,
       metadata: threadMetadataOf(request.body, resolved.agent),
       runProfileId: null,
-      runDirectory: null,
       workspaceRef: null,
       ...(resolved.issueId !== null ? { issueId: resolved.issueId } : {}),
       createdAt: now,

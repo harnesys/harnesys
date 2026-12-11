@@ -1,34 +1,38 @@
 import { describe, expect, test } from 'bun:test';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type { KnowledgePort } from '../../ports/memory.ts';
+import type { KnowledgePort, KnowledgeSourceRef } from '../../ports/memory.ts';
 import { createKnowledgeTools } from './create-knowledge-tools.ts';
 
 const scope: CapabilityScope = {
   orgId: 'org-1',
   agentId: 'agent-1',
+  hostId: 'host-1',
   sourceIds: ['src-shared', 'src-other'],
   threadId: 'thread-1',
 };
 
+const SHARED: KnowledgeSourceRef = {
+  name: 'Design Docs',
+  path: '/srv/design',
+  pathUnavailable: null,
+  indexed: true,
+};
+const OTHER: KnowledgeSourceRef = {
+  name: 'Other',
+  path: '/srv/other',
+  pathUnavailable: null,
+  indexed: false,
+};
+
 function fakePort(
-  indexed: readonly string[] = [],
-  names: Record<string, string> = {},
-): KnowledgePort & { calls: { sourceId?: string }[] } {
-  const calls: { sourceId?: string }[] = [];
+  corpus: KnowledgeSourceRef[],
+): KnowledgePort & { calls: { sourcePath?: string }[] } {
+  const calls: { sourcePath?: string }[] = [];
   return {
     calls,
-    indexedSources: (sourceIds) => Promise.resolve(sourceIds.filter((id) => indexed.includes(id))),
-    sourceNames: (sourceIds) =>
-      Promise.resolve(
-        Object.fromEntries(
-          sourceIds.flatMap((id) => {
-            const name = names[id];
-            return name === undefined ? [] : [[id, name]];
-          }),
-        ),
-      ),
+    corpus: () => Promise.resolve(corpus),
     search: (input) => {
-      calls.push({ sourceId: input.sourceId });
+      calls.push({ sourcePath: input.sourcePath });
       return Promise.resolve([]);
     },
   };
@@ -36,26 +40,34 @@ function fakePort(
 
 const ctx = { cwd: '/tmp', paths: { allow: [] }, agentId: 'agent-1' };
 
+async function searchOf(port: KnowledgePort) {
+  const tool = createKnowledgeTools({ port, resolveScope: () => scope }).find(
+    (entry) => entry.name === 'knowledge_search',
+  );
+  if (tool === undefined) {
+    throw new Error('knowledge_search missing');
+  }
+  return tool;
+}
+
 describe('knowledge tools source scope', () => {
-  test('explicit source outside scope is reported as not shared', async () => {
-    const port = fakePort(['src-shared', 'src-other']);
-    const tools = createKnowledgeTools({ port, resolveScope: () => scope });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    const result = (await search?.execute({ query: 'q', sourceId: 'src-external' }, ctx)) as {
+  test('explicit source path outside scope is reported as not shared', async () => {
+    const port = fakePort([SHARED]);
+    const search = await searchOf(port);
+    const result = (await search.execute({ query: 'q', sourcePath: '/srv/private' }, ctx)) as {
       code?: string;
       message?: string;
     };
     expect(result.code).toBe('KNOWLEDGE_SOURCE_NOT_SHARED');
-    expect(result.message).toContain('"src-external"');
-    expect(result.message).toContain('share it: Sources page');
+    expect(result.message).toContain('/srv/private');
+    expect(result.message).toContain('"Design Docs" (/srv/design)');
     expect(port.calls).toEqual([]);
   });
 
   test('empty scope answers with setup steps, never an empty list', async () => {
-    const port = fakePort();
-    const tools = createKnowledgeTools({ port, resolveScope: () => ({ ...scope, sourceIds: [] }) });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    const result = (await search?.execute({ query: 'q' }, ctx)) as {
+    const port = fakePort([]);
+    const search = await searchOf(port);
+    const result = (await search.execute({ query: 'q' }, ctx)) as {
       code?: string;
       message?: string;
     };
@@ -64,66 +76,49 @@ describe('knowledge tools source scope', () => {
     expect(port.calls).toEqual([]);
   });
 
-  test('explicit source cannot bypass an empty scope', async () => {
-    const port = fakePort();
-    const tools = createKnowledgeTools({ port, resolveScope: () => ({ ...scope, sourceIds: [] }) });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    const result = (await search?.execute({ query: 'q', sourceId: 'src-any' }, ctx)) as {
-      code?: string;
-    };
-    expect(result.code).toBe('KNOWLEDGE_NOT_CONFIGURED');
-    expect(port.calls).toEqual([]);
-  });
-
   test('shared but not indexed answers with reindex steps instead of []', async () => {
-    const port = fakePort([], { 'src-shared': 'Design Docs' });
-    const tools = createKnowledgeTools({ port, resolveScope: () => scope });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    const result = (await search?.execute({ query: 'q' }, ctx)) as {
+    const port = fakePort([OTHER]);
+    const search = await searchOf(port);
+    const result = (await search.execute({ query: 'q' }, ctx)) as {
       code?: string;
       message?: string;
     };
     expect(result.code).toBe('KNOWLEDGE_SOURCE_NOT_INDEXED');
-    expect(result.message).toContain('"Design Docs" (src-shared)');
-    expect(result.message).toContain('"src-other"');
+    expect(result.message).toContain('"Other" (/srv/other)');
     expect(result.message).toContain('reindex');
     expect(port.calls).toEqual([]);
   });
 
-  test('explicit shared source without an index names that source', async () => {
-    const port = fakePort(['src-other'], { 'src-shared': 'Design Docs' });
-    const tools = createKnowledgeTools({ port, resolveScope: () => scope });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    const result = (await search?.execute({ query: 'q', sourceId: 'src-shared' }, ctx)) as {
+  test('explicit shared source without an index names that source path', async () => {
+    const port = fakePort([OTHER]);
+    const search = await searchOf(port);
+    const result = (await search.execute({ query: 'q', sourcePath: '/srv/other' }, ctx)) as {
       code?: string;
       message?: string;
     };
     expect(result.code).toBe('KNOWLEDGE_SOURCE_NOT_INDEXED');
-    expect(result.message).toContain('"Design Docs" (src-shared)');
+    expect(result.message).toContain('/srv/other');
     expect(port.calls).toEqual([]);
   });
 
-  test('indexed hits path: explicit source inside scope passes through', async () => {
-    const port = fakePort(['src-shared', 'src-other']);
-    const tools = createKnowledgeTools({ port, resolveScope: () => scope });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    await search?.execute({ query: 'q', sourceId: 'src-shared' }, ctx);
-    expect(port.calls).toEqual([{ sourceId: 'src-shared' }]);
+  test('explicit indexed source path passes through', async () => {
+    const port = fakePort([SHARED, OTHER]);
+    const search = await searchOf(port);
+    await search.execute({ query: 'q', sourcePath: '/srv/design/' }, ctx);
+    expect(port.calls).toEqual([{ sourcePath: '/srv/design' }]);
   });
 
   test('fallback uses the first indexed shared source', async () => {
-    const port = fakePort(['src-other']);
-    const tools = createKnowledgeTools({ port, resolveScope: () => scope });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    await search?.execute({ query: 'q' }, ctx);
-    expect(port.calls).toEqual([{ sourceId: 'src-other' }]);
+    const port = fakePort([OTHER, { ...SHARED, indexed: true }]);
+    const search = await searchOf(port);
+    await search.execute({ query: 'q' }, ctx);
+    expect(port.calls).toEqual([{ sourcePath: '/srv/design' }]);
   });
 
   test('indexed source with no matches still returns an empty list', async () => {
-    const port = fakePort(['src-shared', 'src-other']);
-    const tools = createKnowledgeTools({ port, resolveScope: () => scope });
-    const search = tools.find((tool) => tool.name === 'knowledge_search');
-    const result = await search?.execute({ query: 'no-such-topic' }, ctx);
+    const port = fakePort([SHARED]);
+    const search = await searchOf(port);
+    const result = await search.execute({ query: 'no-such-topic' }, ctx);
     expect(result).toEqual([]);
   });
 });

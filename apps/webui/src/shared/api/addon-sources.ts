@@ -44,6 +44,14 @@ export interface AttachAddonSourceBody {
   folderId: string;
   name?: string;
   accountId?: string;
+  destinationPath?: string;
+  hostId?: string;
+  operationId?: string;
+}
+
+export interface DetachAddonSourceBody {
+  deleteFiles?: boolean;
+  confirmedPaths?: string[];
 }
 
 export interface AddonSourcesResponse {
@@ -121,8 +129,10 @@ export function detachOrgAddonSource(
   orgId: string,
   addonId: string,
   sourceId: string,
+  body: DetachAddonSourceBody = {},
 ): Promise<void> {
   return apiJson<void>(`${addonBase(orgId, addonId)}/sources/${encodeURIComponent(sourceId)}`, {
     method: 'DELETE',
+    body: JSON.stringify(body),
   });
 }

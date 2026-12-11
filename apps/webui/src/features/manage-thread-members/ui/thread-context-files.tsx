@@ -1,8 +1,9 @@
 import { DEFAULT_CONTEXT_FILES, type ThreadContextFile } from '@harnesys/studio-shared';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDownIcon, ArrowUpIcon, FolderOpenIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Thread } from '@/entities/thread';
-import { updateThreadPolicy } from '@/shared/api';
+import { getThreadWorkspacePath, selfNodeCached, updateThreadPolicy } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -57,6 +58,14 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
   const rows = rowsOf(thread);
   const [draft, setDraft] = useState('');
   const [browsing, setBrowsing] = useState(false);
+  const orgId = thread.orgId ?? '';
+  const hostId = selfNodeCached() ?? undefined;
+  const workspacePathQuery = useQuery({
+    queryKey: ['threads', orgId, thread.id, 'workspace-path', hostId ?? null] as const,
+    queryFn: () => getThreadWorkspacePath(orgId, thread.id, hostId),
+    enabled: Boolean(orgId),
+  });
+  const runRoot = workspacePathQuery.data?.path ?? null;
 
   const save = (next: ThreadContextFile[]) => {
     void mutateThread(() => updateThreadPolicy(thread.id, { contextFiles: next }));
@@ -80,7 +89,7 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
   };
 
   const add = () => {
-    const relative = toRelative(draft, thread.runDirectory);
+    const relative = toRelative(draft, runRoot);
     if (relative === null) {
       toast.add({ title: RELATIVE_TOAST, description: draft.trim() || undefined });
       return;
@@ -186,21 +195,19 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
             Add
           </Button>
         </div>
-        {thread.runDirectory ? null : (
-          <FieldDescription>Paths are relative to the run root.</FieldDescription>
-        )}
+        {runRoot ? null : <FieldDescription>Paths are relative to the run root.</FieldDescription>}
       </Field>
       {browsing ? (
         <FolderBrowserDialog
           {...(thread.orgId ? { orgId: thread.orgId } : {})}
-          {...(thread.runDirectory ? { initialPath: thread.runDirectory } : {})}
+          {...(runRoot ? { initialPath: runRoot } : {})}
           files
           onResolve={(path) => {
             setBrowsing(false);
             if (!path) {
               return;
             }
-            const relative = toRelative(path, thread.runDirectory);
+            const relative = toRelative(path, runRoot);
             if (relative === null) {
               toast.add({ title: RELATIVE_TOAST, description: path });
               return;

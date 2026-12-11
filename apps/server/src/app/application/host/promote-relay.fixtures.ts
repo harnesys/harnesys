@@ -2,10 +2,6 @@ import type { MachineOrgEntry } from '@harnesys/contracts';
 import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.ts';
 import type { NodeRecord } from '../../domain/fleet/node-repository.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
-import {
-  type PromoteSession,
-  PromoteSessionStore,
-} from '../../domain/fleet/promote-session.port.ts';
 import type { MembershipRecord } from '../../domain/identity/membership-repository.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import type {
@@ -13,7 +9,6 @@ import type {
   SessionRecord,
 } from '../../domain/identity/session-store.port.ts';
 import { SessionStore } from '../../domain/identity/session-store.port.ts';
-import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
 import type { UserRecord } from '../../domain/identity/user-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -23,6 +18,11 @@ import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { StorageMode } from '../../domain/persistence/storage-mode.ts';
+import {
+  SourceBackupSelectionPort,
+  type SourceBackupSelectionRecord,
+} from '../../domain/source/source-backup-selection.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 export class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
@@ -111,34 +111,6 @@ export class FakeIdentitySessions extends SessionStore {
     return null;
   }
   async replaceAccessHash(): Promise<void> {}
-}
-
-export class FakeTicketKeys extends TicketKeyStore {
-  async get(): Promise<string | null> {
-    return null;
-  }
-  async ensure(orgId: string): Promise<string> {
-    return `key:${orgId}`;
-  }
-  async rotate(orgId: string): Promise<string> {
-    return `rotated:${orgId}`;
-  }
-}
-
-export class FakePromoteSessions extends PromoteSessionStore {
-  readonly sessions = new Map<string, PromoteSession>();
-
-  create(session: PromoteSession): void {
-    this.sessions.set(session.token, session);
-  }
-  get(token: string) {
-    return this.sessions.get(token) ?? null;
-  }
-  consume(token: string) {
-    const session = this.sessions.get(token) ?? null;
-    this.sessions.delete(token);
-    return session;
-  }
 }
 
 export class FakeNodes extends NodeRepository {
@@ -249,12 +221,62 @@ export class FakeMachineConfig extends MachineConfigPort {
 export class FakeDataPack extends OrgDataPackPort {
   readonly unpacked: string[] = [];
 
-  async pack(_orgId: string, _outPath: string): Promise<boolean> {
-    return false;
+  async pack(
+    _input: { orgId: string; includeSourceIds: ReadonlySet<string> },
+    _outPath: string,
+  ): Promise<null> {
+    return null;
   }
-  async unpack(orgId: string, _archivePath: string): Promise<void> {
+  async unpack(
+    orgId: string,
+    _archivePath: string,
+    _sources: unknown[],
+    _originDataDir: string,
+    _originHostId: string,
+  ): Promise<void> {
     this.unpacked.push(orgId);
   }
+}
+
+export class FakeSources extends SourceRegistryPort {
+  async list(): Promise<[]> {
+    return [];
+  }
+  async findById(): Promise<null> {
+    return null;
+  }
+  async findBySourceId(): Promise<null> {
+    return null;
+  }
+  async findManagedWorkspace(): Promise<null> {
+    return null;
+  }
+  async insert(): Promise<void> {}
+  async updateVisibility(): Promise<void> {}
+  async updateName(): Promise<void> {}
+  async updateDistribution(): Promise<void> {}
+  async updateVcs(): Promise<void> {}
+  async updateAvailability(): Promise<void> {}
+  async updateLspJson(): Promise<void> {}
+  async remove(): Promise<void> {}
+}
+
+export class FakeBackupSelection extends SourceBackupSelectionPort {
+  readonly rows: SourceBackupSelectionRecord[] = [];
+
+  async listForOrg(orgId: string): Promise<SourceBackupSelectionRecord[]> {
+    return this.rows.filter((row) => row.orgId === orgId);
+  }
+  async setInclude(
+    orgId: string,
+    sourceId: string,
+    include: boolean,
+    updatedAt: string,
+  ): Promise<void> {
+    this.rows.push({ orgId, sourceId, include, updatedAt });
+  }
+  async ensureWorkspaceRow(): Promise<void> {}
+  async removeForSource(): Promise<void> {}
 }
 
 export class FakeOrgDb extends OrgDbPort {
@@ -319,3 +341,5 @@ export function sessionRecord(id: string, familyId: string, userId: string): Ses
     revokedReason: null,
   };
 }
+
+export { FakePromoteSessions, FakeTicketKeys } from './promote-relay.session-fixtures.ts';

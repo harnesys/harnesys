@@ -35,7 +35,6 @@ function agentRecord(overrides: Partial<AgentRecord> & Pick<AgentRecord, 'id'>):
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,

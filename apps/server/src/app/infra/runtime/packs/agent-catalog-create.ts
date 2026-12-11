@@ -80,7 +80,6 @@ async function createAgentFromCatalog(
     departmentId: null,
     ownerActorId: creator?.ownerActorId ?? null,
     executionProfileId: null,
-    defaultRunDirectory: null,
     status: 'active',
     sharedSourceIds: [],
     sourceLevels: {},

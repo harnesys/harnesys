@@ -1,38 +1,22 @@
 import type { CapabilityScope, HostEngineEntry, ProcessJobRegistry } from 'harnesys';
 import {
   agentsCapability,
-  automationsCapability,
   coreCapability,
-  dashboardsCapability,
   decisionCapability,
-  directoryCapability,
   filesCapability,
   imageCapability,
-  issuesCapability,
-  managerCapability,
-  mcpCapability,
-  orgAdminCapability,
-  planCapability,
   registerPack,
   shellCapability,
-  signalsCapability,
-  sourcesCapability,
 } from 'harnesys';
 import { lspCapability } from 'harnesys/lsp';
-import { skillsCapability } from 'harnesys/skills';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import { scopedLspPort } from '../../lsp/scoped-lsp.port.ts';
 import { OrgMemorySettingsStore } from '../../memory/org-memory-settings.store.ts';
-import { ThreadPlanStoreAdapter } from '../../thread/thread-plan-store.adapter.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
-import { OrgBoardPort } from './org-board.port.ts';
-import { OrgDashboardsPackPort } from './org-dashboards.pack.port.ts';
 import { OrgDecisionPort } from './org-decision.port.ts';
 import { OrgImageGenerationPort } from './org-image.port.ts';
-import { OrgIssuePort } from './org-issue.port.ts';
-import { OrgManagerPort } from './org-manager.port.ts';
 import {
   knowledgeRegistration,
   memoryRegistration,
@@ -41,9 +25,19 @@ import {
   threadsRegistration,
   webRegistration,
 } from './org-pack-registrations.helpers.ts';
-import { OrgPlanPort } from './org-plan.port.ts';
-import { OrgSkillsPackPort } from './org-skills.pack.port.ts';
-import { OrgSourcesPort } from './org-sources.pack.port.ts';
+import { issuesRegistration, planRegistration } from './org-pack-registrations.issue-plan.ts';
+import {
+  automationsRegistration,
+  dashboardsRegistration,
+  directoryRegistration,
+  managerRegistration,
+  mcpRegistration,
+  orgAdminRegistration,
+  signalsRegistration,
+  skillsRegistration,
+  sourcesRegistration,
+} from './org-pack-registrations.packs.ts';
+
 import { sshHostGateOf } from './ssh-host-gate.ts';
 import { sshTargetResolverOf } from './ssh-target-resolver.ts';
 import type { WireOrgPacksDeps } from './wire-org-packs.ts';
@@ -225,126 +219,5 @@ function lspRegistration(ctx: WireOrgPackContext) {
   return registerPack(lspCapability, {
     ports: { lsp: scopedLspPort(ctx.lsp) },
     resolveScope: ctx.stubScope,
-  });
-}
-
-function planRegistration(ctx: WireOrgPackContext) {
-  if (!ctx.deps.persistence) {
-    return undefined;
-  }
-  return registerPack(planCapability, {
-    ports: {
-      plan: new OrgPlanPort(new ThreadPlanStoreAdapter(ctx.deps.persistence), ctx.deps.planEvents),
-    },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function issuesRegistration(ctx: WireOrgPackContext) {
-  const tracker =
-    ctx.deps.issueTracker ?? (ctx.deps.issues ? new OrgIssuePort(ctx.deps.issues) : null);
-  const watchdog =
-    ctx.deps.boardWatchdog ?? (ctx.deps.issues ? new OrgBoardPort(ctx.deps.issues) : null);
-  if (!tracker || !watchdog) {
-    return undefined;
-  }
-  return registerPack(issuesCapability, {
-    ports: { issues: tracker, watchdog },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function directoryRegistration(ctx: WireOrgPackContext) {
-  const directory = ctx.deps.directory;
-  if (!directory) {
-    return undefined;
-  }
-  return registerPack(directoryCapability, {
-    ports: { directory },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function orgAdminRegistration(ctx: WireOrgPackContext) {
-  const admin = ctx.deps.orgAdmin;
-  if (!admin) {
-    return undefined;
-  }
-  return registerPack(orgAdminCapability, {
-    ports: { admin },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function signalsRegistration(ctx: WireOrgPackContext) {
-  const tools = ctx.deps.signals;
-  if (!tools) {
-    return undefined;
-  }
-  return registerPack(signalsCapability, {
-    ports: { signals: tools.store, wake: tools.wake },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function automationsRegistration(ctx: WireOrgPackContext) {
-  const automations = ctx.deps.automations;
-  if (!automations) {
-    return undefined;
-  }
-  return registerPack(automationsCapability, {
-    ports: { automations },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function managerRegistration(ctx: WireOrgPackContext) {
-  if (!ctx.deps.manager) {
-    return undefined;
-  }
-  return registerPack(managerCapability, {
-    ports: { observation: new OrgManagerPort(ctx.deps.manager) },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function dashboardsRegistration(ctx: WireOrgPackContext) {
-  const deps = ctx.deps.dashboards;
-  if (!deps) {
-    return undefined;
-  }
-  return registerPack(dashboardsCapability, {
-    ports: { dashboards: new OrgDashboardsPackPort(deps) },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function skillsRegistration(ctx: WireOrgPackContext) {
-  if (!ctx.deps.skills) {
-    return undefined;
-  }
-  return registerPack(skillsCapability, {
-    ports: new OrgSkillsPackPort(ctx.deps.skills),
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function sourcesRegistration(ctx: WireOrgPackContext) {
-  if (!ctx.deps.sourcesPack) {
-    return undefined;
-  }
-  return registerPack(sourcesCapability, {
-    ports: { sources: new OrgSourcesPort(ctx.deps.sourcesPack) },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-function mcpRegistration(ctx: WireOrgPackContext) {
-  if (!ctx.deps.mcpManage) {
-    return undefined;
-  }
-  return registerPack(mcpCapability, {
-    ports: { mcp: ctx.deps.mcpManage },
-    resolveScope: ctx.liveScope,
   });
 }

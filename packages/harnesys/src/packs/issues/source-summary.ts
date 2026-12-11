@@ -1,11 +1,18 @@
 import type { Source } from '@harnesys/contracts';
 import type { IssueSourceSummary } from '../../ports/issue-tracker.ts';
-export function issueSourceSummaryOf(source: Source): IssueSourceSummary {
+
+export function issueSourceSummaryOf(
+  source: Source,
+  host: string | null = null,
+): IssueSourceSummary {
+  const local = source.pathKind === 'local';
   return {
-    id: source.id,
     name: source.name,
-    kind: source.vcs !== null ? 'git' : 'folder',
+    path: local ? source.path : null,
+    pathKind: source.pathKind,
     defaultBranch: source.vcs?.defaultBranch ?? null,
     isWorkspace: source.managed,
+    host,
+    hostUnavailable: host === null,
   };
 }

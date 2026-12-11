@@ -34,7 +34,6 @@ function threadRecord() {
     inheritedEventCount: 0,
     metadata: {},
     runProfileId: null,
-    runDirectory: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });

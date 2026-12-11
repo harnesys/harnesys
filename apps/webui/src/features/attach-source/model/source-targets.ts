@@ -1,5 +1,4 @@
 import type { FleetNode, HostView } from '@harnesys/contracts';
-import type { AddSourceFieldsOutput } from './add-source-fields';
 
 const THIS_MACHINE_TARGET = 'this-machine';
 const NODE_TARGET_PREFIX = 'node:';
@@ -21,9 +20,19 @@ export interface SourceRoute {
 export function buildHostOptions(
   nodes: readonly FleetNode[],
   hosts: readonly HostView[],
+  selfNodeId?: string | null,
 ): HostOption[] {
-  const options: HostOption[] = [{ value: THIS_MACHINE_TARGET, label: 'This machine' }];
+  const options: HostOption[] = [
+    {
+      value: THIS_MACHINE_TARGET,
+      label: 'This machine',
+      ...(selfNodeId ? { hostId: selfNodeId } : {}),
+    },
+  ];
   for (const node of nodes) {
+    if (selfNodeId && node.id === selfNodeId) {
+      continue;
+    }
     options.push({
       value: `${NODE_TARGET_PREFIX}${node.id}`,
       label: node.name,
@@ -53,18 +62,38 @@ export function buildHostOptions(
   return options;
 }
 
+export function hostOptionsForMode(
+  options: readonly HostOption[],
+  mode: 'folder' | 'clone' | 'local',
+): HostOption[] {
+  if (mode === 'local') {
+    return options.filter((option) => option.value === THIS_MACHINE_TARGET);
+  }
+  if (mode === 'clone') {
+    return options.filter((option) => !option.connectionId);
+  }
+  return [...options];
+}
+
 export function targetValueFor(
   hostId: string,
   connectionId: string,
   options: readonly HostOption[],
 ): string {
   if (connectionId) {
-    const linked = options.find((option) => option.connectionId === connectionId && option.hostId);
+    const linked = options.find(
+      (option) => option.connectionId === connectionId && option.hostId === hostId,
+    );
     if (linked) {
       return linked.value;
     }
     const ssh = options.find((option) => option.connectionId === connectionId);
-    return ssh?.value ?? `${SSH_TARGET_PREFIX}${connectionId}`;
+    if (ssh) {
+      return ssh.value;
+    }
+    return hostId
+      ? `${LINKED_TARGET_PREFIX}${connectionId}:${hostId}`
+      : `${SSH_TARGET_PREFIX}${connectionId}`;
   }
   if (hostId) {
     const node =
@@ -81,7 +110,7 @@ export function selectionFor(value: string, options: readonly HostOption[]): Sou
   if (option) {
     return {
       hostId: option.hostId ?? '',
-      connectionId: option.hostId ? '' : (option.connectionId ?? ''),
+      connectionId: option.connectionId ?? '',
     };
   }
   if (value.startsWith(NODE_TARGET_PREFIX)) {
@@ -91,31 +120,4 @@ export function selectionFor(value: string, options: readonly HostOption[]): Sou
     return { hostId: '', connectionId: value.slice(SSH_TARGET_PREFIX.length) };
   }
   return { hostId: '', connectionId: '' };
-}
-
-export function routeForValue(
-  value: string,
-  hostId: string,
-  connectionId: string,
-  options: readonly HostOption[],
-): SourceRoute {
-  const selected = options.find((option) => option.value === value);
-  if (!selected) {
-    return { hostId, connectionId };
-  }
-  if (selected.hostId) {
-    return { hostId: selected.hostId, connectionId: '' };
-  }
-  return { hostId: '', connectionId: selected.connectionId ?? '' };
-}
-
-export function withRoute(
-  values: AddSourceFieldsOutput,
-  route: SourceRoute,
-): AddSourceFieldsOutput {
-  return {
-    ...values,
-    hostId: route.hostId,
-    connectionId: route.connectionId,
-  };
 }

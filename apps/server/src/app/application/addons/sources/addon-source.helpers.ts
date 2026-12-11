@@ -3,6 +3,12 @@ import { AddonException } from '../../../domain/addons/errors.ts';
 import type { AddonCloudBackendRef } from '../../../domain/addons/ports/addon-cloud-backend.port.ts';
 import type { BindingRepositoryPort } from '../../../domain/addons/ports/binding-repository.port.ts';
 import type { CloudSyncSourceDistribution } from '../../../domain/source/cloud-sync-back.port.ts';
+import {
+  SourcePathOwnedByOtherOrgException,
+  SourcePathTakenException,
+} from '../../../domain/source/source.error.ts';
+import type { SourcePathOwnerPort } from '../../../domain/source/source-path-owner.port.ts';
+import type { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 
 export function unusedAccessToken(): Promise<string> {
   return Promise.reject(
@@ -27,6 +33,35 @@ export function addonCloudBackendRefOf(
     sourceKindId: distribution.sourceKindId,
     accountId: distribution.accountId,
   };
+}
+
+export async function assertAddonPathAvailable(input: {
+  owners: SourcePathOwnerPort;
+  sources: SourceRegistryPort;
+  orgId: string;
+  hostId: string;
+  path: string;
+  pathKey: string;
+}): Promise<void> {
+  const owner = await input.owners.findOwner(input.pathKey, input.hostId);
+  if (!owner) {
+    return;
+  }
+  if (owner.orgId !== input.orgId) {
+    throw new SourcePathOwnedByOtherOrgException(input.path, owner.orgId);
+  }
+  if (await input.sources.findById(input.orgId, owner.sourceId)) {
+    throw new SourcePathTakenException(input.path);
+  }
+}
+
+export function isUniqueSourcePathViolation(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return (
+    message.includes('UNIQUE constraint failed') ||
+    message.includes('23505') ||
+    message.includes('duplicate key')
+  );
 }
 
 export async function resolveAddonAccount(input: {

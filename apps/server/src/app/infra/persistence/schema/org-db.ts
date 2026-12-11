@@ -120,8 +120,10 @@ import type { OrgSettingsTable } from './org-db.settings.ts';
 import type {
   PermissionRulesTable,
   RepositoryWorktreesTable,
+  SourceBackupSelectionTable,
   SourceMaterializationProjectionsTable,
   SourceMaterializationsTable,
+  SourcePathLocksTable,
   SourcesTable,
 } from './org-db.sources.ts';
 import type {
@@ -227,9 +229,11 @@ export type {
   RunsTable,
   SecretsTable,
   SignalsTable,
+  SourceBackupSelectionTable,
   SourceMaterializationProjectionsTable,
   SourceMaterializationsTable,
   SourceOperationGrantsTable,
+  SourcePathLocksTable,
   SourcesTable,
   SourceWriteLeasesTable,
   TeamBootstrapRunsTable,
@@ -280,6 +284,8 @@ export interface OrgDB extends AddonTables {
   source_materializations: SourceMaterializationsTable;
   source_materialization_projections: SourceMaterializationProjectionsTable;
   repository_worktrees: RepositoryWorktreesTable;
+  source_path_locks: SourcePathLocksTable;
+  source_backup_selection: SourceBackupSelectionTable;
   permission_rules: PermissionRulesTable;
   secrets: SecretsTable;
   usage: UsageTable;

@@ -59,7 +59,6 @@ export function targetAgent(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {
       selfAdministrationEnabled: true,
       modesJson: [
@@ -268,7 +267,6 @@ function threadRecord(runMode: string | null): ThreadRecord {
     inheritedEventCount: 0,
     metadata: runMode === null ? {} : { runMode },
     runProfileId: null,
-    runDirectory: null,
     workspaceRef: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',

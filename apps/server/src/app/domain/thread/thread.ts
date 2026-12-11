@@ -17,7 +17,6 @@ export interface ThreadRecord {
   metadata: Record<string, unknown>;
   issueId?: string | null;
   runProfileId: string | null;
-  runDirectory: string | null;
   workspaceRef: WorkspaceRef | null;
   createdAt: string;
   updatedAt: string;
@@ -129,7 +128,6 @@ export type ThreadPatch = Partial<{
   metadata: Record<string, unknown>;
   issueId: string | null;
   runProfileId: string | null;
-  runDirectory: string | null;
   workspaceRef: WorkspaceRef | null;
 }>;
 

@@ -8,7 +8,6 @@ import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -48,7 +47,6 @@ export interface DispatchIssueExecutionInput {
   events: IssueEventsPort;
   worktrees: RepositoryWorktreePort;
   machineConfig: MachineConfigPort;
-  layout: HostFsLayoutPort;
   driver: SourceDriverPort;
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   logger: Logger;

@@ -1,3 +1,5 @@
+export type { AgentSourceErrorContext } from './agent-source-boundary.ts';
+export { agentSourceError, agentSourceErrorMessage } from './agent-source-boundary.ts';
 export type { AgentsCapabilityPorts } from './agents/index.ts';
 export { agentsCapability } from './agents/index.ts';
 export type { AutomationsCapabilityPorts } from './automations/index.ts';

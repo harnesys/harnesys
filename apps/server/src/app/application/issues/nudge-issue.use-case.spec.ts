@@ -19,7 +19,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   MemoryIssueExecutions,
@@ -134,7 +133,6 @@ function harness(parts: {
       mcpServers: [],
       enabledPlugins: {},
       defaultModeId: null,
-      defaultRunDirectory: null,
       config: {},
       hooks: [],
       createdAt: NOW,
@@ -147,7 +145,6 @@ function harness(parts: {
     fire,
     createWorktrees(),
     new StubMachineConfig(),
-    createLayout(),
     createDriver(),
     contentProxy,
     new MemorySources(null),

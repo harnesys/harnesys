@@ -1,45 +1,34 @@
-import type { MaterializationOrigin } from '@harnesys/contracts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import type { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import {
-  type GitRepositoryLayout,
-  gitWorktreePath,
-} from '../../domain/source/git-repository-layout.ts';
-import {
+  LegacyLayoutUnsupportedException,
   SourceDriverMismatchException,
+  SourceHostMismatchException,
   SourceMaterializationAbsentException,
   SourceNotFoundException,
-  SourcePathInvalidException,
+  SourcePrimaryWorktreeMissingException,
+  WorktreeNotFoundException,
+  WorktreeSourceNotReadyException,
 } from '../../domain/source/source.error.ts';
-import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
-import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { hasGitRemote, hasGitVcs } from '../../domain/source/vcs-capability.ts';
+import type { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import type { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import type { SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 
-export interface ManagedGitLayout {
-  url: string;
-  activeBranch: string;
-  layout: GitRepositoryLayout;
-  worktreeId: string;
+export interface ResolvedGitWorktree {
+  kind: 'inplace' | 'standalone';
+  cwd: string;
+  repoPath: string;
+  record: SourceRecord;
+  worktree: RepositoryWorktree;
 }
-
-export type ResolvedGitWorktree =
-  | {
-      kind: 'managed';
-      cwd: string;
-      record: SourceRecord;
-      config: ManagedGitLayout;
-    }
-  | {
-      kind: 'inplace';
-      cwd: string;
-      record: SourceRecord;
-    };
 
 export interface ResolveGitWorktreeDeps {
   sources: SourceRegistryPort;
   materializations: SourceMaterializationPort;
-  layout: HostFsLayoutPort;
-  hostId: string;
+  worktrees: RepositoryWorktreePort;
+  driver: SourceDriverPort;
+  isLocalHost: boolean;
 }
 
 export interface ResolveGitWorktreeOptions {
@@ -51,7 +40,7 @@ export async function resolveGitWorktree(
   deps: ResolveGitWorktreeDeps,
   orgId: string,
   sourceId: string,
-  options?: { worktreeId?: string },
+  options: ResolveGitWorktreeOptions,
 ): Promise<ResolvedGitWorktree> {
   const record = await deps.sources.findById(orgId, sourceId);
   if (!record) {
@@ -60,65 +49,90 @@ export async function resolveGitWorktree(
   if (!hasGitVcs(record)) {
     throw new SourceDriverMismatchException(sourceId, 'git', 'no-vcs');
   }
-  const materialization = await deps.materializations.find(orgId, sourceId, deps.hostId);
-  if (materialization?.state !== 'ready') {
-    throw new SourceMaterializationAbsentException(sourceId, deps.hostId);
-  }
-  if (materialization.origin === 'managed' && hasGitRemote(record)) {
-    const layout: GitRepositoryLayout = {
-      bareRepoPath: deps.layout.orgSourceDir(orgId, sourceId),
-      worktreesRoot: deps.layout.sourceWorktreesDir(orgId, sourceId),
-    };
-    const activeBranch = record.vcs?.defaultBranch?.trim() || 'main';
-    const worktreeId = options?.worktreeId?.trim() || inferWorktreeId(materialization.localPath);
-    if (!worktreeId) {
-      throw new SourcePathInvalidException('worktreeId is required for git checkout operations');
-    }
-    const cwd = gitWorktreePath(layout, worktreeId);
-    return {
-      kind: 'managed',
-      cwd,
-      record,
-      config: {
-        url: record.vcs?.remoteUrl ?? '',
-        activeBranch,
-        layout,
-        worktreeId,
-      },
-    };
-  }
-  const cwd = materialization.localPath;
-  if (!cwd) {
-    throw new SourceMaterializationAbsentException(sourceId, deps.hostId);
-  }
+  const row = await loadWorktreeRow(deps, orgId, sourceId, options);
+  const repoPath = await resolveReadySourcePath({
+    materializations: deps.materializations,
+    orgId,
+    sourceId,
+    hostId: options.hostId,
+  });
+  const observed =
+    deps.isLocalHost && row.state === 'ready'
+      ? await deps.driver.observeWorktree(row.path).catch(() => null)
+      : null;
   return {
-    kind: 'inplace',
-    cwd,
+    kind: row.isPrimary ? 'inplace' : 'standalone',
+    cwd: row.path,
+    repoPath,
     record,
+    worktree: observed?.branch ? { ...row, branch: observed.branch } : row,
   };
 }
 
-function inferWorktreeId(localPath: string | null): string | null {
-  if (!localPath) {
-    return null;
+async function loadWorktreeRow(
+  deps: ResolveGitWorktreeDeps,
+  orgId: string,
+  sourceId: string,
+  options: ResolveGitWorktreeOptions,
+): Promise<RepositoryWorktree> {
+  const requestedId = options.worktreeId?.trim();
+  const row = requestedId
+    ? await deps.worktrees.findById(orgId, requestedId)
+    : await deps.worktrees.findPrimary(orgId, sourceId, options.hostId);
+  if (!row) {
+    if (requestedId) {
+      throw new WorktreeNotFoundException(requestedId);
+    }
+    throw new SourcePrimaryWorktreeMissingException(sourceId, options.hostId);
   }
-  const parts = localPath.split(/[/\\]/).filter(Boolean);
-  const last = parts[parts.length - 1];
-  return last || null;
+  if (row.sourceId !== sourceId) {
+    throw new WorktreeNotFoundException(row.id);
+  }
+  if (row.hostId !== options.hostId) {
+    throw new SourceHostMismatchException(sourceId, row.hostId, options.hostId);
+  }
+  if (row.layoutVersion !== 2) {
+    throw new LegacyLayoutUnsupportedException(row.id);
+  }
+  if (row.state !== 'ready') {
+    throw new WorktreeSourceNotReadyException(sourceId, row.hostId);
+  }
+  return row;
 }
 
-export function resolveStandaloneRepoRoot(options: {
+export interface ReadySourcePathInput {
+  materializations: SourceMaterializationPort;
+  orgId: string;
   sourceId: string;
   hostId: string;
-  origin: MaterializationOrigin | null | undefined;
-  localPath: string | null;
-  managedBarePath: string;
-}): string {
-  if (options.origin === 'managed') {
-    return options.managedBarePath;
+}
+
+export async function resolveReadySourcePath(input: ReadySourcePathInput): Promise<string> {
+  const materialization = await input.materializations.find(
+    input.orgId,
+    input.sourceId,
+    input.hostId,
+  );
+  if (
+    materialization?.state === 'ready' &&
+    materialization.layoutVersion === 2 &&
+    materialization.localPath
+  ) {
+    return materialization.localPath;
   }
-  if (!options.localPath) {
-    throw new SourceMaterializationAbsentException(options.sourceId, options.hostId);
+  if (materialization?.layoutVersion === 1) {
+    throw new LegacyLayoutUnsupportedException(input.sourceId);
   }
-  return options.localPath;
+  const projection = await input.materializations.findProjection(
+    input.orgId,
+    input.sourceId,
+    input.hostId,
+  );
+  if (projection?.state === 'ready' && projection.layoutVersion === 2 && projection.localPath) {
+    return projection.localPath;
+  }
+  if (projection?.layoutVersion === 1) {
+    throw new LegacyLayoutUnsupportedException(input.sourceId);
+  }
+  throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
 }

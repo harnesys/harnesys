@@ -73,7 +73,7 @@ describe('findSourceForContentRoute', () => {
   };
 
   const snapshot: OrgExecutionSnapshot = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     revision: 4,
     runtime: {
       skillsSourceAutoLoad: true,
@@ -100,6 +100,9 @@ describe('findSourceForContentRoute', () => {
         updatedAt: '2026-10-09T00:00:00.000Z',
       },
     ],
+    repositoryWorktrees: [],
+    hosts: [],
+    connections: [],
   };
 
   test('prefers local registry over snapshot', async () => {

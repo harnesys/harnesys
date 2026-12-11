@@ -13,7 +13,13 @@ import { OrgIssuePort } from './org-issue.port.ts';
 const ORG = 'org-1';
 const NOW = '2026-01-01T00:00:00.000Z';
 const RULE_ID = '55555555-5555-4555-8555-555555555555';
-const SCOPE = { orgId: ORG, agentId: 'agent-1', sourceIds: [], threadId: 'thread-1' };
+const SCOPE = {
+  orgId: ORG,
+  agentId: 'agent-1',
+  hostId: 'host-1',
+  sourceIds: [],
+  threadId: 'thread-1',
+};
 
 function actor(id: string, kind: 'user' | 'agent'): ActorRecord {
   return {
@@ -114,7 +120,6 @@ const snapshot: RuleDirectorySnapshot = {
       mcpServers: [],
       enabledPlugins: {},
       defaultModeId: null,
-      defaultRunDirectory: null,
       config: {},
       hooks: [],
       createdAt: NOW,
@@ -162,7 +167,6 @@ function realPreviewUseCase(updates: IssueRecord[]): PreviewBoardRulesUseCase {
     { getAttemptsSnapshot: async () => ({ status: 0, assignee: 0, byRule: {} }) } as never,
     {} as never,
     { get: () => ({ id: 'host-1', name: 'local', listen: '127.0.0.1:0', token: 't' }) } as never,
-    {} as never,
     {} as never,
     { findById: async () => null, findManagedWorkspace: async () => null } as never,
     {} as never,

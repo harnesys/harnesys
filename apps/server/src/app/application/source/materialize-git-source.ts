@@ -1,18 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import type { MaterializationState } from '@harnesys/contracts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { LegacyLayoutUnsupportedException } from '../../domain/source/source.error.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
-import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import {
+  type MaterializationRecord,
+  SourceMaterializationPort,
+} from '../../domain/source/source-materialization.port.ts';
+import { sourcePathKey } from '../../domain/source/source-path.ts';
 
 export interface MaterializeGitSourceInput {
   orgId: string;
   sourceId: string;
   hostId: string;
+  sourcePath: string;
   url: string;
   branch?: string;
-  worktreeId: string;
-  layout: HostFsLayoutPort;
+  operationId: string;
   driver: SourceDriverPort;
   materializations: SourceMaterializationPort;
+  worktrees: RepositoryWorktreePort;
   resolveCredential: ((credRef: string) => Promise<string | null>) | null;
   credRef?: string;
   accountId?: string;
@@ -22,6 +29,7 @@ export interface MaterializeGitSourceInput {
 export interface MaterializeGitSourceResult {
   state: MaterializationState;
   worktreeId: string | null;
+  path: string | null;
   revision: number;
   errorCode?: string;
 }
@@ -30,37 +38,31 @@ export async function materializeGitSourceOnHost(
   input: MaterializeGitSourceInput,
 ): Promise<MaterializeGitSourceResult> {
   const existing = await input.materializations.find(input.orgId, input.sourceId, input.hostId);
-  if (existing?.state === 'ready') {
-    if (input.accountId && input.credentialUrl) {
-      await input.driver
-        .configureCredentialHelper({
-          layout: {
-            bareRepoPath: input.layout.orgSourceDir(input.orgId, input.sourceId),
-            worktreesRoot: input.layout.sourceWorktreesDir(input.orgId, input.sourceId),
-          },
-          remoteUrl: input.url,
-          credentialUrl: input.credentialUrl,
-        })
-        .catch(() => {});
-    }
-    return {
-      state: 'ready',
-      worktreeId: existing.localPath ? basenameId(existing.localPath) : input.worktreeId,
-      revision: existing.revision,
-    };
+  if (existing && existing.layoutVersion < 2) {
+    throw new LegacyLayoutUnsupportedException(input.sourceId);
+  }
+  const early = await existingReadyResult(input, existing);
+  if (early !== null) {
+    return early;
   }
   const nextRevision = (existing?.revision ?? 0) + 1;
   const now = new Date().toISOString();
+  const pathKey = sourcePathKey(input.sourcePath);
   await input.materializations.upsert({
     orgId: input.orgId,
     sourceId: input.sourceId,
     hostId: input.hostId,
     origin: 'managed',
-    localPath: null,
+    localPath: input.sourcePath,
+    pathKey,
+    layoutVersion: 2,
+    operationId: input.operationId,
     state: 'materializing',
     revision: nextRevision,
     updatedAt: now,
     lastError: null,
+    lastConflictPaths: existing?.lastConflictPaths ?? [],
+    refreshRequired: false,
   });
   try {
     let url = input.url;
@@ -70,19 +72,11 @@ export async function materializeGitSourceOnHost(
         url = embedCredential(url, secret);
       }
     }
-    input.layout.ensureOrgDataDir(input.orgId);
-    const gitLayout = {
-      bareRepoPath: input.layout.orgSourceDir(input.orgId, input.sourceId),
-      worktreesRoot: input.layout.ensureSourceWorktreesDir(input.orgId, input.sourceId),
-    };
     const materialized = await input.driver.ensureMaterialized({
-      orgId: input.orgId,
-      sourceId: input.sourceId,
+      sourcePath: input.sourcePath,
       url,
-      worktreeId: input.worktreeId,
       branch: input.branch,
-      layout: gitLayout,
-      ...(input.credentialUrl ? { credentialUrl: input.credentialUrl } : {}),
+      operationId: input.operationId,
     });
     const readyAt = new Date().toISOString();
     const readyRevision = nextRevision + 1;
@@ -91,44 +85,111 @@ export async function materializeGitSourceOnHost(
       sourceId: input.sourceId,
       hostId: input.hostId,
       origin: 'managed',
-      localPath: materialized.contentRoot,
+      localPath: input.sourcePath,
+      pathKey,
+      layoutVersion: 2,
+      operationId: input.operationId,
       state: 'ready',
       revision: readyRevision,
       updatedAt: readyAt,
       lastError: null,
+      lastConflictPaths: existing?.lastConflictPaths ?? [],
+      refreshRequired: false,
     });
-    return {
-      state: 'ready',
-      worktreeId: input.worktreeId,
-      revision: readyRevision,
-    };
-  } catch (err) {
-    const failedAt = new Date().toISOString();
-    const errorCode = sanitizeMaterializeError(err);
-    const failedRevision = nextRevision + 1;
-    await input.materializations.upsert({
+    const primary = await input.worktrees.findPrimary(input.orgId, input.sourceId, input.hostId);
+    const byOperation =
+      primary === null
+        ? await input.worktrees.findByOperationId(input.orgId, input.operationId)
+        : null;
+    const primaryId = primary?.id ?? byOperation?.id ?? randomUUID();
+    await input.worktrees.upsert({
+      id: primaryId,
       orgId: input.orgId,
       sourceId: input.sourceId,
       hostId: input.hostId,
-      origin: 'managed',
-      localPath: null,
-      state: 'failed',
-      revision: failedRevision,
-      updatedAt: failedAt,
-      lastError: errorCode,
+      branch: materialized.branch,
+      baseCommit: materialized.head,
+      path: input.sourcePath,
+      pathKey,
+      isPrimary: true,
+      layoutVersion: 2,
+      state: 'ready',
+      activeRunId: null,
+      operationId: input.operationId,
+      issueId: null,
+      lastErrorCode: null,
+      createdAt: primary?.createdAt ?? readyAt,
+      updatedAt: readyAt,
     });
     return {
-      state: 'failed',
-      worktreeId: null,
-      revision: failedRevision,
-      errorCode,
+      state: 'ready',
+      worktreeId: primaryId,
+      path: input.sourcePath,
+      revision: readyRevision,
     };
+  } catch (err) {
+    return await failMaterialization(input, existing, nextRevision, pathKey, err);
   }
 }
 
-function basenameId(path: string): string {
-  const parts = path.split(/[/\\]/).filter(Boolean);
-  return parts[parts.length - 1] ?? '';
+async function existingReadyResult(
+  input: MaterializeGitSourceInput,
+  existing: MaterializationRecord | null,
+): Promise<MaterializeGitSourceResult | null> {
+  if (existing?.state !== 'ready' || !existing.localPath) {
+    return null;
+  }
+  if (input.accountId && input.credentialUrl) {
+    await input.driver
+      .configureCredentialHelper({
+        repoPath: existing.localPath,
+        remoteUrl: input.url,
+        credentialUrl: input.credentialUrl,
+      })
+      .catch(() => undefined);
+  }
+  const primary = await input.worktrees.findPrimary(input.orgId, input.sourceId, input.hostId);
+  return {
+    state: 'ready',
+    worktreeId: primary?.id ?? null,
+    path: existing.localPath,
+    revision: existing.revision,
+  };
+}
+
+async function failMaterialization(
+  input: MaterializeGitSourceInput,
+  existing: MaterializationRecord | null,
+  nextRevision: number,
+  pathKey: string,
+  err: unknown,
+): Promise<MaterializeGitSourceResult> {
+  const failedAt = new Date().toISOString();
+  const errorCode = sanitizeMaterializeError(err);
+  const failedRevision = nextRevision + 1;
+  await input.materializations.upsert({
+    orgId: input.orgId,
+    sourceId: input.sourceId,
+    hostId: input.hostId,
+    origin: 'managed',
+    localPath: input.sourcePath,
+    pathKey,
+    layoutVersion: 2,
+    operationId: input.operationId,
+    state: 'failed',
+    revision: failedRevision,
+    updatedAt: failedAt,
+    lastError: errorCode,
+    lastConflictPaths: existing?.lastConflictPaths ?? [],
+    refreshRequired: false,
+  });
+  return {
+    state: 'failed',
+    worktreeId: null,
+    path: input.sourcePath,
+    revision: failedRevision,
+    errorCode,
+  };
 }
 
 function sanitizeMaterializeError(err: unknown): string {

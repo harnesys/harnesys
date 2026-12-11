@@ -73,7 +73,7 @@ export function SpawnLocationChip({
   });
   const dirSources: DirSource[] = sources.map((source, index) => ({
     source,
-    absoluteRoot: locations[index]?.data?.absoluteRoot ?? null,
+    absoluteRoot: locations[index]?.data?.path ?? null,
   }));
   const { issueWorkspace, issueRef } = useIssueWorkspaceRef(orgId, thread ?? null, sources);
   if (!thread) {
@@ -91,7 +91,7 @@ export function SpawnLocationChip({
     return null;
   }
   const sourceNameOf = (sourceId: string) =>
-    sources.find((source) => source.id === sourceId)?.name ?? sourceId.slice(0, 8);
+    sources.find((source) => source.id === sourceId)?.name ?? 'Unavailable';
   const label = describeEnvironment(environment, sourceNameOf);
   const anchor = environment.anchor;
   const chipSource = anchorSource(anchor, sources, dirSources);

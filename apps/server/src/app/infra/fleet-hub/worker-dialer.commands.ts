@@ -12,8 +12,14 @@ import {
   isOrgDeletedCommand,
   isRunPlaceCommand,
   isSourceAttachCommand,
+  isSourceCancelCommand,
   isSourceMaterializeCommand,
+  isSourceOperationHeartbeatCommand,
   isSourceRefreshCommand,
+  isSourceRelocateCommand,
+  isSourceRemoveCommand,
+  isSourceRepoStateCommand,
+  isSourceSwitchBranchCommand,
   isSourceWorktreeCreateCommand,
   isSourceWorktreeRemoveCommand,
   isWorkAskResumeCommand,
@@ -22,23 +28,27 @@ import {
 import type { WorkerMaterializeDeps } from './worker-dialer.materialize.ts';
 import {
   runSourceAttach,
+  runSourceCancel,
   runSourceMaterialize,
-  runSourceRefresh,
 } from './worker-dialer.materialize.ts';
 import { placeWorkerRun } from './worker-dialer.place-run.ts';
+import { runSourceRefresh } from './worker-dialer.refresh.ts';
 import type { DialerSession } from './worker-dialer.session.ts';
 import { persistRunEventBatch } from './worker-dialer.sync.ts';
 import { isHttpProxyCommand, sendWorkerProxyResult } from './worker-dialer.util.ts';
 import {
+  runSourceRelocate,
+  runSourceRemove,
+  runSourceRepoState,
+  runSourceSwitchBranch,
   runSourceWorktreeCreate,
   runSourceWorktreeRemove,
   type WorkerWorktreeDeps,
 } from './worker-dialer.worktree.ts';
 import type { WorkerWorkExecutor } from './worker-work-executor.ts';
 
-export function handleWorkerCommand(input: {
+export interface WorkerCommandInput {
   session: DialerSession;
-  frame: Record<string, unknown>;
   log: Logger;
   contentHandler: WorkerContentHandler;
   workExecutor: WorkerWorkExecutor;
@@ -49,7 +59,11 @@ export function handleWorkerCommand(input: {
   onOrgDropped: (orgId: string) => void;
   matDeps: WorkerMaterializeDeps;
   worktreeDeps: WorkerWorktreeDeps;
-}): void {
+}
+
+export function handleWorkerCommand(
+  input: WorkerCommandInput & { frame: Record<string, unknown> },
+): void {
   const { session, frame } = input;
   if (typeof frame.commandId !== 'string') {
     return;
@@ -62,50 +76,15 @@ export function handleWorkerCommand(input: {
       (orgId, raw) => input.contentHandler.handle(orgId, raw),
       (message) => input.log.warn({ err: message }, 'worker content proxy failed'),
     );
-  } else if (isRunPlaceCommand(frame.command)) {
-    const placeCommand = frame.command;
-    void placeWorkerRun({
-      session,
-      envelope: placeCommand.envelope,
-      log: input.log,
-      workExecutor: input.workExecutor,
-      pendingEvents: input.pendingEvents,
-      layout: input.layout,
-    }).catch((err: unknown) => {
-      input.log.warn({ err, runId: placeCommand.envelope.runId }, 'RUN_PLACE failed');
-    });
-  } else if (isWorkCancelCommand(frame.command)) {
-    input.workExecutor.cancel(frame.command.runId, frame.command.reason);
-  } else if (isWorkAskResumeCommand(frame.command)) {
-    const command = frame.command;
-    void input.workExecutor.resumeAsk(command, resumeCtxOf(input)).catch((err: unknown) => {
-      input.log.warn({ err, runId: command.runId }, 'WORK_ASK_RESUME failed');
-    });
-  } else if (isApprovalResumeCommand(frame.command)) {
-    const command = frame.command;
-    void input.workExecutor.resumeApproval(command, resumeCtxOf(input)).catch((err: unknown) => {
-      input.log.warn({ err, runId: command.runId }, 'APPROVAL_RESUME failed');
-    });
-  } else if (isSourceMaterializeCommand(frame.command)) {
-    const command = frame.command;
-    void runSourceMaterialize(input.matDeps, session, command).catch((err: unknown) => {
-      input.log.warn({ err, command: command.type }, 'SOURCE_MATERIALIZE failed');
-    });
-  } else if (isSourceAttachCommand(frame.command)) {
-    const command = frame.command;
-    void runSourceAttach(input.matDeps, session, command).catch((err: unknown) => {
-      input.log.warn({ err, command: command.type }, 'SOURCE_ATTACH failed');
-    });
-  } else if (isSourceRefreshCommand(frame.command)) {
-    const command = frame.command;
-    void runSourceRefresh(input.matDeps, session, command).catch((err: unknown) => {
-      input.log.warn({ err, command: command.type }, 'SOURCE_REFRESH failed');
-    });
-  } else if (isSourceWorktreeCreateCommand(frame.command)) {
-    void runSourceWorktreeCreate(input.worktreeDeps, session, frame.command);
-  } else if (isSourceWorktreeRemoveCommand(frame.command)) {
-    void runSourceWorktreeRemove(input.worktreeDeps, session, frame.command);
-  } else if (isNodeRemovedCommand(frame.command) || isOrgDeletedCommand(frame.command)) {
+    return;
+  }
+  if (handleWorkCommand(input, frame.command)) {
+    return;
+  }
+  if (handleSourceCommand(input, frame.command)) {
+    return;
+  }
+  if (isNodeRemovedCommand(frame.command) || isOrgDeletedCommand(frame.command)) {
     const orgId = frame.command.orgId;
     void dropLocalOrg({
       orgId,
@@ -117,6 +96,92 @@ export function handleWorkerCommand(input: {
       input.log.warn({ orgId, err }, 'worker org teardown failed');
     });
   }
+}
+
+function handleWorkCommand(input: WorkerCommandInput, command: unknown): boolean {
+  if (isRunPlaceCommand(command)) {
+    void placeWorkerRun({
+      session: input.session,
+      envelope: command.envelope,
+      log: input.log,
+      workExecutor: input.workExecutor,
+      pendingEvents: input.pendingEvents,
+      layout: input.layout,
+    }).catch((err: unknown) => {
+      input.log.warn({ err, runId: command.envelope.runId }, 'RUN_PLACE failed');
+    });
+    return true;
+  }
+  if (isWorkCancelCommand(command)) {
+    input.workExecutor.cancel(command.runId, command.reason);
+    return true;
+  }
+  if (isWorkAskResumeCommand(command)) {
+    void input.workExecutor.resumeAsk(command, resumeCtxOf(input)).catch((err: unknown) => {
+      input.log.warn({ err, runId: command.runId }, 'WORK_ASK_RESUME failed');
+    });
+    return true;
+  }
+  if (isApprovalResumeCommand(command)) {
+    void input.workExecutor.resumeApproval(command, resumeCtxOf(input)).catch((err: unknown) => {
+      input.log.warn({ err, runId: command.runId }, 'APPROVAL_RESUME failed');
+    });
+    return true;
+  }
+  return false;
+}
+
+function handleSourceCommand(input: WorkerCommandInput, command: unknown): boolean {
+  if (isSourceMaterializeCommand(command)) {
+    void runSourceMaterialize(input.matDeps, input.session, command).catch((err: unknown) => {
+      input.log.warn({ err, command: command.type }, 'SOURCE_MATERIALIZE failed');
+    });
+    return true;
+  }
+  if (isSourceAttachCommand(command)) {
+    void runSourceAttach(input.matDeps, input.session, command).catch((err: unknown) => {
+      input.log.warn({ err, command: command.type }, 'SOURCE_ATTACH failed');
+    });
+    return true;
+  }
+  if (isSourceRefreshCommand(command)) {
+    void runSourceRefresh(input.matDeps, input.session, command).catch((err: unknown) => {
+      input.log.warn({ err, command: command.type }, 'SOURCE_REFRESH failed');
+    });
+    return true;
+  }
+  if (isSourceWorktreeCreateCommand(command)) {
+    void runSourceWorktreeCreate(input.worktreeDeps, input.session, command);
+    return true;
+  }
+  if (isSourceWorktreeRemoveCommand(command)) {
+    void runSourceWorktreeRemove(input.worktreeDeps, input.session, command);
+    return true;
+  }
+  if (isSourceSwitchBranchCommand(command)) {
+    void runSourceSwitchBranch(input.worktreeDeps, input.session, command);
+    return true;
+  }
+  if (isSourceRepoStateCommand(command)) {
+    void runSourceRepoState(input.worktreeDeps, input.session, command);
+    return true;
+  }
+  if (isSourceRemoveCommand(command)) {
+    void runSourceRemove(input.worktreeDeps, input.session, command);
+    return true;
+  }
+  if (isSourceRelocateCommand(command)) {
+    void runSourceRelocate(input.worktreeDeps, input.session, command);
+    return true;
+  }
+  if (isSourceCancelCommand(command)) {
+    runSourceCancel(input.matDeps, input.session, command);
+    return true;
+  }
+  if (isSourceOperationHeartbeatCommand(command)) {
+    return true;
+  }
+  return false;
 }
 
 function resumeCtxOf(input: {

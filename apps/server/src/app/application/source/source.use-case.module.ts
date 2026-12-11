@@ -3,7 +3,6 @@ import { AttachGitUseCase } from './attach-git.use-case.ts';
 import { AttachLocalFolderUseCase } from './attach-local-folder.use-case.ts';
 import { AttachSshSourceUseCase } from './attach-ssh-source.use-case.ts';
 import { BrowseHostDirsUseCase } from './browse-host-dirs.use-case.ts';
-import { CheckoutGitUseCase } from './checkout-git.use-case.ts';
 import { CommitGitUseCase } from './commit-git.use-case.ts';
 import { CreateGitBranchUseCase } from './create-git-branch.use-case.ts';
 import { CreateHostDirUseCase } from './create-host-dir.use-case.ts';
@@ -34,21 +33,26 @@ import { ListRepositoryWorktreesUseCase } from './list-repository-worktrees.use-
 import { ListSourcesUseCase } from './list-sources.use-case.ts';
 import { MergeGitBranchUseCase } from './merge-git-branch.use-case.ts';
 import { PrepareGitSourceUseCase } from './prepare-git-source.use-case.ts';
+import { PreviewRepositoryWorktreeUseCase } from './preview-repository-worktree.use-case.ts';
 import { PullGitUseCase } from './pull-git.use-case.ts';
 import { PushGitUseCase } from './push-git.use-case.ts';
 import { RefreshAllSourceVcsUseCase } from './refresh-all-source-vcs.use-case.ts';
 import { RefreshGitSourceUseCase } from './refresh-git-source.use-case.ts';
 import { RefreshSourceVcsUseCase } from './refresh-source-vcs.use-case.ts';
+import { RelocateSourceUseCase } from './relocate-source.use-case.ts';
 import { RenameSourceUseCase } from './rename-source.use-case.ts';
 import { RevertGitUseCase } from './revert-git.use-case.ts';
 import { SetGitIdentityUseCase } from './set-git-identity.use-case.ts';
 import { SetGitRemoteUseCase } from './set-git-remote.use-case.ts';
 import { SetSourceAvailabilityUseCase } from './set-source-availability.use-case.ts';
 import { SetSourceVisibilityUseCase } from './set-source-visibility.use-case.ts';
+import { GetSourceDestinationDefaultUseCase } from './source-destination-default.use-case.ts';
+import { SourcePathResolver } from './source-path-resolver.ts';
+import { SourcePathView } from './source-path-view.ts';
 import { SourceViewMapper } from './source-view.mapper.ts';
 import { SourcesToolsProvider } from './sources-tools.provider.ts';
 import { StageGitUseCase } from './stage-git.use-case.ts';
-import { SwitchGitBranchUseCase } from './switch-git-branch.use-case.ts';
+import { SwitchWorktreeBranchUseCase } from './switch-worktree-branch.use-case.ts';
 import { UnstageGitUseCase } from './unstage-git.use-case.ts';
 
 @Module({
@@ -58,6 +62,9 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     GetSourceUseCase,
     GetSourceHostStatusUseCase,
     GetSourceLocationUseCase,
+    SourcePathView,
+    SourcePathResolver,
+    GetSourceDestinationDefaultUseCase,
     BrowseHostDirsUseCase,
     CreateHostDirUseCase,
     AttachLocalFolderUseCase,
@@ -70,7 +77,9 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     RefreshAllSourceVcsUseCase,
     RefreshSourceVcsUseCase,
     RefreshGitSourceUseCase,
-    SwitchGitBranchUseCase,
+    RelocateSourceUseCase,
+    PreviewRepositoryWorktreeUseCase,
+    SwitchWorktreeBranchUseCase,
     ListGitBranchesUseCase,
     GetGitStatusUseCase,
     GetGitFileStatusUseCase,
@@ -89,7 +98,6 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     PullGitUseCase,
     FetchGitUseCase,
     RevertGitUseCase,
-    CheckoutGitUseCase,
     MergeGitBranchUseCase,
     CreateGitBranchUseCase,
     DeleteGitBranchUseCase,
@@ -111,6 +119,9 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     GetSourceUseCase,
     GetSourceHostStatusUseCase,
     GetSourceLocationUseCase,
+    SourcePathView,
+    SourcePathResolver,
+    GetSourceDestinationDefaultUseCase,
     BrowseHostDirsUseCase,
     CreateHostDirUseCase,
     AttachLocalFolderUseCase,
@@ -123,7 +134,9 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     RefreshAllSourceVcsUseCase,
     RefreshSourceVcsUseCase,
     RefreshGitSourceUseCase,
-    SwitchGitBranchUseCase,
+    RelocateSourceUseCase,
+    PreviewRepositoryWorktreeUseCase,
+    SwitchWorktreeBranchUseCase,
     ListGitBranchesUseCase,
     GetGitStatusUseCase,
     GetGitFileStatusUseCase,
@@ -142,7 +155,6 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     PullGitUseCase,
     FetchGitUseCase,
     RevertGitUseCase,
-    CheckoutGitUseCase,
     MergeGitBranchUseCase,
     CreateGitBranchUseCase,
     DeleteGitBranchUseCase,

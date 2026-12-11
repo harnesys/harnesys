@@ -14,7 +14,10 @@ import { IssueAttachmentStoragePort } from '../../domain/issue/issue-attachment-
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { SourcePathNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { sourcePathKey } from '../../domain/source/source-path.ts';
 import { type SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { kindFromMediaType, sanitizeFileName } from '../../domain/thread/attachment.ts';
 import { resolveThreadEntryPath } from '../threads/thread-files-paths.ts';
@@ -43,26 +46,60 @@ export class AddIssueSourceAttachmentUseCase {
     private readonly storage: IssueAttachmentStoragePort,
     private readonly sources: SourceRegistryPort,
     private readonly sourceLocation: SourceLocationPort,
+    private readonly materializations: SourceMaterializationPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
   ) {}
 
   async execute(request: AddIssueSourceAttachmentRequest): Promise<IssueAttachmentPublic> {
     const issue = await loadActiveIssue(this.issues, this.boards, request.orgId, request.issueId);
-    const source = await resolveSource(this.sources, request.orgId, request.body.sourceId);
+    const target = await this.resolveTarget(request);
+    const file = this.statFile(request, target.sourceRoot, target.relativePath);
+    if (file.sizeBytes > MAX_ISSUE_ATTACHMENT_BYTES) {
+      throw new IssueValidationException('attachment exceeds the size limit');
+    }
+    if (file.root === 'source') {
+      return this.insertPointer(request, issue.id, target.sourceId, file);
+    }
+    return this.insertSnapshot(request, issue.id, file);
+  }
+
+  private async resolveTarget(request: AddIssueSourceAttachmentRequest): Promise<{
+    sourceId: string;
+    sourceRoot: string;
+    relativePath: string;
+  }> {
+    const body = request.body;
+    if ('sourceRoot' in body) {
+      const hostId = this.machineConfig.get().id;
+      const key = sourcePathKey(body.sourceRoot);
+      for (const source of await this.sources.list(request.orgId)) {
+        const materialization = await this.materializations.find(request.orgId, source.id, hostId);
+        if (
+          materialization?.layoutVersion === 2 &&
+          materialization.localPath !== null &&
+          sourcePathKey(materialization.localPath) === key
+        ) {
+          return {
+            sourceId: source.id,
+            sourceRoot: materialization.localPath,
+            relativePath: body.filePath,
+          };
+        }
+      }
+      throw new SourcePathNotFoundException(body.sourceRoot);
+    }
+    const source = await resolveSource(this.sources, request.orgId, body.sourceId);
     const location = await this.sourceLocation.resolve({
       orgId: request.orgId,
       sourceId: source.id,
       hostId: this.machineConfig.get().id,
     });
-    const file = this.statFile(request, location.absoluteRoot);
-    if (file.sizeBytes > MAX_ISSUE_ATTACHMENT_BYTES) {
-      throw new IssueValidationException('attachment exceeds the size limit');
-    }
-    if (file.root === 'source') {
-      return this.insertPointer(request, issue.id, source.id, file);
-    }
-    return this.insertSnapshot(request, issue.id, file);
+    return {
+      sourceId: source.id,
+      sourceRoot: location.absoluteRoot,
+      relativePath: body.sourcePath,
+    };
   }
 
   private async insertPointer(
@@ -121,8 +158,12 @@ export class AddIssueSourceAttachmentUseCase {
     return toAttachmentPublic(record);
   }
 
-  private statFile(request: AddIssueSourceAttachmentRequest, sourceRoot: string): ResolvedFile {
-    const sourcePath = request.body.sourcePath;
+  private statFile(
+    request: AddIssueSourceAttachmentRequest,
+    sourceRoot: string,
+    relativePathInput: string,
+  ): ResolvedFile {
+    const sourcePath = relativePathInput;
     const relativePath = normalizeSourcePath(sourceRoot, sourcePath);
     const sourceAbs = resolve(join(sourceRoot, relativePath));
     if (!sourceAbs.startsWith(sourceRoot + sep)) {

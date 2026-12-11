@@ -25,9 +25,21 @@ export interface SkillsSearchResult {
   hint?: string;
 }
 
+export type SkillsListOrigin =
+  | { kind: 'org' }
+  | { kind: 'system' }
+  | { kind: 'host' }
+  | {
+      kind: 'source';
+      sourceName: string;
+      sourcePath: string;
+      relativePath: string;
+    }
+  | { kind: 'plugin'; pluginName: string };
+
 export interface SkillsListEntry {
   name: string;
-  origin: string;
+  origin: SkillsListOrigin;
   installedFrom?: string;
   updateAvailable?: boolean;
 }

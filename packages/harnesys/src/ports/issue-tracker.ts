@@ -18,6 +18,7 @@ import type {
   IssueLastRun,
   IssueNext,
   IssueNudgeResponse,
+  IssuePublic,
   RuleAction,
   RuleCondition,
   RuleSkipReason,
@@ -94,6 +95,7 @@ export type {
   IssueLastRun,
   IssueNext,
   IssueNudgeResponse,
+  IssuePublic,
   RuleAction,
   RuleCondition,
   RuleSkipReason,
@@ -106,6 +108,10 @@ export interface IssueAssigneeRef {
   kind: 'user' | 'agent';
   displayName: string;
   handle?: string | null;
+}
+export interface IssueRecordWorktree {
+  branch: string;
+  path: string;
 }
 export interface IssueRecord {
   id: string;
@@ -138,10 +144,12 @@ export interface IssueRecord {
   }>;
   blockedReason?: string | null;
   retryAt?: string | null;
-  sourceId: string | null;
+  sourceName: string | null;
+  sourcePath: string | null;
   workspaceSubpath: string | null;
   branch: string | null;
   worktreeOnStatus: string | null;
+  worktree: IssueRecordWorktree | null;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -166,11 +174,13 @@ export interface IssueDetail {
   rules: BoardRuleRecord[];
 }
 export interface IssueSourceSummary {
-  id: string;
   name: string;
-  kind: 'git' | 'folder';
+  path: string | null;
+  pathKind: 'local' | 'remote' | null;
   defaultBranch: string | null;
   isWorkspace: boolean;
+  host: string | null;
+  hostUnavailable: boolean;
 }
 export interface IssueEscalationPreviewInput {
   event?: EscalationEventKind;
@@ -206,6 +216,13 @@ export interface IssueTransitionResult extends IssueRecord {
   created?: boolean;
   fireSuppressed?: IssueFireSuppression;
   ruleTrace?: RuleTrace;
+}
+
+export interface IssueNudgeResult {
+  issue: IssueRecord | IssuePublic;
+  outcome: 'fired' | 'thread-busy' | 'waiting' | 'failed';
+  retryAt: string | null;
+  message: string | null;
 }
 
 export interface IssueTrackerPort {
@@ -248,7 +265,7 @@ export interface IssueTrackerPort {
     issueId: string,
     input: IssueEscalationFireInput,
   ): Promise<IssueEscalationFireResult>;
-  nudge(scope: CapabilityScope, issueId: string): Promise<IssueNudgeResponse>;
+  nudge(scope: CapabilityScope, issueId: string): Promise<IssueNudgeResult>;
   redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord>;
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord>;
   addDependency(

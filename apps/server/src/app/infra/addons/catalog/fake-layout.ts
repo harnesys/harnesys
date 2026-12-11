@@ -50,16 +50,12 @@ export class FakeLayout extends HostFsLayoutPort {
     return this.resolve('data', 'orgs', orgId);
   }
 
-  override orgWorkspacePath(orgId: string): string {
-    return this.resolve('data', 'orgs', orgId, 'workspace');
+  override orgWorkspaceSourcePath(orgId: string): string {
+    return this.resolve('data', 'orgs', orgId, 'sources', 'Workspace');
   }
 
-  override orgSourceDir(orgId: string, sourceId: string): string {
-    return this.resolve('data', 'orgs', orgId, 'sources', sourceId);
-  }
-
-  override sourceWorktreesDir(orgId: string, sourceId: string): string {
-    return this.resolve('data', 'orgs', orgId, `sources/${sourceId}.worktrees`);
+  override orgSourcesDir(orgId: string): string {
+    return this.resolve('data', 'orgs', orgId, 'sources');
   }
 
   override skillsDir(orgId: string): string {
@@ -131,19 +127,14 @@ export class FakeLayout extends HostFsLayoutPort {
     mkdirSync(this.orgDataDir(orgId), { recursive: true });
   }
 
-  override ensureOrgWorkspace(orgId: string): string {
-    mkdirSync(this.orgWorkspacePath(orgId), { recursive: true });
-    return this.orgWorkspacePath(orgId);
+  override ensureOrgSourcesDir(orgId: string): string {
+    mkdirSync(this.orgSourcesDir(orgId), { recursive: true });
+    return this.orgSourcesDir(orgId);
   }
 
-  override ensureOrgSourceDir(orgId: string, sourceId: string): string {
-    mkdirSync(this.orgSourceDir(orgId, sourceId), { recursive: true });
-    return this.orgSourceDir(orgId, sourceId);
-  }
-
-  override ensureSourceWorktreesDir(orgId: string, sourceId: string): string {
-    mkdirSync(this.sourceWorktreesDir(orgId, sourceId), { recursive: true });
-    return this.sourceWorktreesDir(orgId, sourceId);
+  override ensureOrgWorkspaceSource(orgId: string): string {
+    mkdirSync(this.orgWorkspaceSourcePath(orgId), { recursive: true });
+    return this.orgWorkspaceSourcePath(orgId);
   }
 
   override ensureSkillsDir(orgId: string): string {

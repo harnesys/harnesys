@@ -32,7 +32,6 @@ export interface AgentRecord {
   mcpServers: string[];
   enabledPlugins: Record<string, boolean>;
   defaultModeId: string | null;
-  defaultRunDirectory: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
   config: Record<string, unknown>;
   hooks: AgentHook[];
@@ -57,7 +56,6 @@ export type AgentPatch = Partial<{
   mcpServers: string[];
   enabledPlugins: Record<string, boolean>;
   defaultModeId: string | null;
-  defaultRunDirectory: string | null;
   defaultWorkspaceRef: WorkspaceRef | null;
   config: Record<string, unknown>;
   hooks: AgentHook[];

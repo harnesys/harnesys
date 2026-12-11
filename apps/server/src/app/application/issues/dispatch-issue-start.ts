@@ -30,6 +30,7 @@ async function gateBlockedWorktree(
     {
       sources: input.sources,
       worktrees: input.worktrees,
+      materializations: input.materializations,
       machineConfig: input.machineConfig,
       createIssueWorktree: input.createIssueWorktree,
       logger: input.logger,

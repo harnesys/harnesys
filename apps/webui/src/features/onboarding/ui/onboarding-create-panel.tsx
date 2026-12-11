@@ -3,15 +3,12 @@ import { createOrg, type MachineOrgEntry } from '@/shared/api/orgs';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Label } from '@/shared/ui/label';
-import { FolderBrowserDialog } from '@/widgets/folder-browser';
 import {
   CREATE_NAME_HINT,
   CREATE_NAME_LABEL,
   CREATE_PANEL_BODY,
   CREATE_PANEL_TITLE,
   CREATE_SUBMIT,
-  CREATE_WORKSPACE_HINT,
-  CREATE_WORKSPACE_LABEL,
   ONBOARDING_BACK,
 } from '../model/onboarding-copy';
 import { CREATE_RAIL } from '../model/onboarding-steps';
@@ -25,8 +22,6 @@ export function OnboardingCreatePanel({
   onCreated: (entry: MachineOrgEntry) => void;
 }) {
   const [name, setName] = useState('');
-  const [workspacePath, setWorkspacePath] = useState('');
-  const [browsing, setBrowsing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,14 +31,10 @@ export function OnboardingCreatePanel({
       setError('Name is required');
       return;
     }
-    const folder = workspacePath.trim();
     setBusy(true);
     setError(null);
     try {
-      const entry = await createOrg({
-        name: trimmed,
-        ...(folder ? { workspacePath: folder } : {}),
-      });
+      const entry = await createOrg({ name: trimmed });
       onCreated(entry);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -86,38 +77,6 @@ export function OnboardingCreatePanel({
             />
             <p className="text-muted-foreground text-xs">{CREATE_NAME_HINT}</p>
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="onboarding-org-workspace">{CREATE_WORKSPACE_LABEL} (optional)</Label>
-            <div className="flex gap-2">
-              <Input
-                id="onboarding-org-workspace"
-                value={workspacePath}
-                onChange={(event) => setWorkspacePath(event.target.value)}
-                placeholder="/absolute/path/on/this/host"
-                data-testid="create-org-workspace"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setBrowsing(true)}
-                data-testid="create-org-browse"
-              >
-                Browse…
-              </Button>
-            </div>
-            <p className="text-muted-foreground text-xs">{CREATE_WORKSPACE_HINT}</p>
-          </div>
-          {browsing ? (
-            <FolderBrowserDialog
-              hostOnly
-              onResolve={(folder) => {
-                setBrowsing(false);
-                if (folder) {
-                  setWorkspacePath(folder);
-                }
-              }}
-            />
-          ) : null}
           {error ? <p className="text-destructive text-sm">{error}</p> : null}
           <Button type="submit" className="w-full" disabled={busy} data-testid="create-org-submit">
             {busy ? 'Creating…' : CREATE_SUBMIT}

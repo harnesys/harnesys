@@ -32,7 +32,6 @@ export interface Thread {
   pinned?: boolean;
   runMode?: string;
   runProfileId?: string | null;
-  runDirectory?: string | null;
   workspaceRef: WorkspaceRef | null;
   bindingLocked?: boolean;
   activeRunId?: string | null;

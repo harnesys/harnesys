@@ -7,6 +7,8 @@ const RUNTIME_AUX_ORG_TABLES = [
   'signals',
   'compaction_requests',
   'source_write_leases',
+  'source_path_locks',
+  'source_backup_selection',
 ] as const;
 
 export function migrateRuntimeAuxOrgId(

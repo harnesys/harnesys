@@ -43,8 +43,8 @@ export function SourceBranches({
   const summaries = useOrgGitSummaries();
   const activeBranch =
     summaries?.find((row) => row.sourceId === projectId && row.isGit)?.branch ?? null;
-  const ready = (data?.worktrees ?? []).filter((row) => row.state === 'ready');
-  if (!hasGit || hidden || (ready.length === 0 && !isPending)) {
+  const ready = (data?.worktrees ?? []).filter((row) => row.state === 'ready' && !row.isPrimary);
+  if (!hasGit || hidden) {
     return <ExplorerContent projectId={projectId} depthOffset={depthOffset} />;
   }
   if (isPending) {

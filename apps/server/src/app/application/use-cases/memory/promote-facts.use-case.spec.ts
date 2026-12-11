@@ -40,7 +40,6 @@ const agent: AgentRecord = {
   mcpServers: [],
   enabledPlugins: {},
   defaultModeId: null,
-  defaultRunDirectory: null,
   config: { memoryPolicyJson: { promote: true, promoteThreshold: 8 } },
   hooks: [],
   createdAt: STAMP,

@@ -4,14 +4,42 @@ import { FileRulePublicSchema } from './file-access.ts';
 import { OrgIdSchema } from './org-machine.ts';
 import { OrgSettingsSchema } from './org-settings.ts';
 import { SourceSchema } from './source.ts';
+import { RepositoryWorktreeStateSchema } from './source-worktree.ts';
 
-export const ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION = 1 as const;
+export const ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION = 2 as const;
 
 export const AgentSnapshotSchema = AgentPublicSchema;
 export type AgentSnapshot = z.infer<typeof AgentSnapshotSchema>;
 
-export const SourceSnapshotSchema = SourceSchema.omit({ capabilities: true });
+export const SourceSnapshotSchema = SourceSchema.omit({
+  capabilities: true,
+  path: true,
+  pathKind: true,
+});
 export type SourceSnapshot = z.infer<typeof SourceSnapshotSchema>;
+
+export const SnapshotRepositoryWorktreeSchema = z.object({
+  id: z.string().uuid(),
+  sourceId: z.string().uuid(),
+  hostId: z.string().uuid(),
+  branch: z.string().min(1),
+  path: z.string().min(1),
+  isPrimary: z.boolean(),
+  state: RepositoryWorktreeStateSchema,
+});
+export type SnapshotRepositoryWorktree = z.infer<typeof SnapshotRepositoryWorktreeSchema>;
+
+export const SnapshotHostSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+});
+export type SnapshotHost = z.infer<typeof SnapshotHostSchema>;
+
+export const SnapshotConnectionSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+});
+export type SnapshotConnection = z.infer<typeof SnapshotConnectionSchema>;
 
 export const ProviderSnapshotSchema = z.object({
   id: z.string().uuid(),
@@ -52,6 +80,9 @@ export const OrgExecutionSnapshotSchema = z.object({
   revision: z.number().int().nonnegative(),
   agents: z.array(AgentSnapshotSchema),
   sources: z.array(SourceSnapshotSchema),
+  repositoryWorktrees: z.array(SnapshotRepositoryWorktreeSchema),
+  hosts: z.array(SnapshotHostSchema),
+  connections: z.array(SnapshotConnectionSchema),
   providers: z.array(ProviderSnapshotSchema),
   models: z.array(ModelSnapshotSchema),
   fileAccessRules: z.array(FileRulePublicSchema).default([]),

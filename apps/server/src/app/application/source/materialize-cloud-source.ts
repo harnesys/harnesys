@@ -1,23 +1,29 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { MaterializationState } from '@harnesys/contracts';
 import { isAddonError } from '@harnesys/sdk';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type {
   CloudRemoteBackendPort,
   CloudRemoteEntry,
 } from '../../domain/source/cloud-remote-backend.port.ts';
-import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { SourcePathInvalidException } from '../../domain/source/source.error.ts';
+import {
+  type MaterializationRecord,
+  SourceMaterializationPort,
+} from '../../domain/source/source-materialization.port.ts';
+import { sourcePathKey } from '../../domain/source/source-path.ts';
 import type { MirrorMetaFile } from '../../infra/source/drivers/cloud/cloud-mirror-engine.ts';
 import {
   assertSafeCloudName,
   conflictLocalName,
   contentHash,
-  ensureMirrorRoot,
   hydratePath,
   readMirrorMeta,
 } from '../../infra/source/drivers/cloud/cloud-mirror-engine.ts';
 import { pruneRemovedRemoteEntries } from '../../infra/source/drivers/cloud/cloud-mirror-reconcile.ts';
+
+const MIRROR_METADATA_DIR = '.harnesys-mirror';
 
 export interface MaterializeCloudSourceInput {
   orgId: string;
@@ -25,8 +31,9 @@ export interface MaterializeCloudSourceInput {
   hostId: string;
   remoteFolderId: string;
   getAccessToken: () => Promise<string>;
-  layout: HostFsLayoutPort;
+  destinationPath?: string;
   materializations: SourceMaterializationPort;
+  operationId?: string;
   force?: boolean;
   createBackend: (getToken: () => Promise<string>) => CloudRemoteBackendPort;
 }
@@ -42,13 +49,15 @@ export async function materializeCloudSourceOnHost(
   input: MaterializeCloudSourceInput,
 ): Promise<MaterializeCloudSourceResult> {
   const existing = await input.materializations.find(input.orgId, input.sourceId, input.hostId);
-  if (existing?.state === 'ready' && !existing.refreshRequired && !input.force) {
-    return {
-      state: 'ready',
-      revision: existing.revision,
-      localPath: existing.localPath,
-    };
+  const early = earlyResult(existing, input.force);
+  if (early !== null) {
+    return early;
   }
+  const targetPath = input.destinationPath ?? existing?.localPath ?? null;
+  if (!targetPath) {
+    throw new SourcePathInvalidException('destinationPath is required');
+  }
+  const operationId = input.operationId ?? randomUUID();
   const nextRevision = (existing?.revision ?? 0) + 1;
   const now = new Date().toISOString();
   await input.materializations.upsert({
@@ -56,7 +65,10 @@ export async function materializeCloudSourceOnHost(
     sourceId: input.sourceId,
     hostId: input.hostId,
     origin: 'managed',
-    localPath: existing?.localPath ?? null,
+    localPath: targetPath,
+    pathKey: sourcePathKey(targetPath),
+    layoutVersion: 2,
+    operationId,
     state: 'materializing',
     revision: nextRevision,
     updatedAt: now,
@@ -64,13 +76,21 @@ export async function materializeCloudSourceOnHost(
     lastConflictPaths: existing?.lastConflictPaths ?? [],
     refreshRequired: false,
   });
+  const partialPath = `${targetPath}.harnesys-partial-${operationId}`;
+  const initializing = !existsSync(targetPath);
+  const root = initializing ? partialPath : targetPath;
   try {
-    const materializeRoot = input.layout.ensureOrgSourceDir(input.orgId, input.sourceId);
-    const mirror = ensureMirrorRoot(materializeRoot);
+    const mirror = ensureMirrorDirectory(root);
     const drive = input.createBackend(input.getAccessToken);
     const remotePaths = new Set<string>();
     await hydrateCloudChildren(drive, mirror, input.remoteFolderId, '', remotePaths);
     pruneRemovedRemoteEntries(mirror, remotePaths);
+    if (initializing) {
+      if (existsSync(targetPath)) {
+        rmSync(targetPath, { recursive: true, force: true });
+      }
+      renameSync(root, targetPath);
+    }
     const readyRevision = nextRevision + 1;
     const readyAt = new Date().toISOString();
     await input.materializations.upsert({
@@ -78,7 +98,10 @@ export async function materializeCloudSourceOnHost(
       sourceId: input.sourceId,
       hostId: input.hostId,
       origin: 'managed',
-      localPath: mirror,
+      localPath: targetPath,
+      pathKey: sourcePathKey(targetPath),
+      layoutVersion: 2,
+      operationId,
       state: 'ready',
       revision: readyRevision,
       updatedAt: readyAt,
@@ -89,31 +112,77 @@ export async function materializeCloudSourceOnHost(
     return {
       state: 'ready',
       revision: readyRevision,
-      localPath: mirror,
+      localPath: targetPath,
     };
   } catch (err) {
-    const failedRevision = nextRevision + 1;
-    const errorCode = classifyCloudError(err);
-    await input.materializations.upsert({
-      orgId: input.orgId,
-      sourceId: input.sourceId,
-      hostId: input.hostId,
-      origin: 'managed',
-      localPath: existing?.localPath ?? null,
-      state: 'failed',
-      revision: failedRevision,
-      updatedAt: new Date().toISOString(),
-      lastError: errorCode,
-      lastConflictPaths: existing?.lastConflictPaths ?? [],
-      refreshRequired: false,
+    if (initializing) {
+      rmSync(partialPath, { recursive: true, force: true });
+    }
+    return await failCloudMaterialization({
+      input,
+      existing,
+      targetPath,
+      operationId,
+      nextRevision,
+      error: err,
     });
+  }
+}
+
+function earlyResult(
+  existing: MaterializationRecord | null,
+  force: boolean | undefined,
+): MaterializeCloudSourceResult | null {
+  if (existing && existing.layoutVersion < 2) {
     return {
       state: 'failed',
-      revision: failedRevision,
-      errorCode,
-      localPath: existing?.localPath ?? null,
+      revision: existing.revision,
+      errorCode: 'LEGACY_LAYOUT_UNSUPPORTED',
+      localPath: existing.localPath,
     };
   }
+  if (existing?.state === 'ready' && !existing.refreshRequired && !force) {
+    return {
+      state: 'ready',
+      revision: existing.revision,
+      localPath: existing.localPath,
+    };
+  }
+  return null;
+}
+
+async function failCloudMaterialization(params: {
+  input: MaterializeCloudSourceInput;
+  existing: MaterializationRecord | null;
+  targetPath: string;
+  operationId: string;
+  nextRevision: number;
+  error: unknown;
+}): Promise<MaterializeCloudSourceResult> {
+  const failedRevision = params.nextRevision + 1;
+  const errorCode = classifyCloudError(params.error);
+  await params.input.materializations.upsert({
+    orgId: params.input.orgId,
+    sourceId: params.input.sourceId,
+    hostId: params.input.hostId,
+    origin: 'managed',
+    localPath: params.targetPath,
+    pathKey: sourcePathKey(params.targetPath),
+    layoutVersion: 2,
+    operationId: params.operationId,
+    state: 'failed',
+    revision: failedRevision,
+    updatedAt: new Date().toISOString(),
+    lastError: errorCode,
+    lastConflictPaths: params.existing?.lastConflictPaths ?? [],
+    refreshRequired: false,
+  });
+  return {
+    state: 'failed',
+    revision: failedRevision,
+    errorCode,
+    localPath: params.targetPath,
+  };
 }
 
 export function classifyCloudError(err: unknown): string {
@@ -133,6 +202,11 @@ export function classifyCloudError(err: unknown): string {
     return 'CLOUD_QUOTA_EXCEEDED';
   }
   return raw.slice(0, 200) || 'materialize_failed';
+}
+
+function ensureMirrorDirectory(root: string): string {
+  mkdirSync(join(root, MIRROR_METADATA_DIR), { recursive: true });
+  return root;
 }
 
 async function hydrateCloudChildren(

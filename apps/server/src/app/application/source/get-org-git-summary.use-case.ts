@@ -1,7 +1,9 @@
 import { access } from 'node:fs/promises';
 import { Injectable } from '@harnesys/brix';
+import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
 import type { GitStatusCounts, GitStatusResponse } from '../../domain/source/git-vcs.types.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import {
@@ -19,22 +21,36 @@ export interface GetOrgGitSummaryInput {
 export class GetOrgGitSummaryUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
-    private readonly worktrees: GitWorktreeResolver,
+    private readonly worktrees: RepositoryWorktreePort,
+    private readonly resolver: GitWorktreeResolver,
+    private readonly machineConfig: MachineConfigPort,
     private readonly git: GitVcsPort,
   ) {}
 
   async execute(input: GetOrgGitSummaryInput): Promise<GitSourceSummary[]> {
-    const records = (await this.sources.list(input.orgId)).filter((r) => hasGitVcs(r));
+    const hostId = this.machineConfig.get().id;
+    const records = (await this.sources.list(input.orgId)).filter((record) => hasGitVcs(record));
     const results = await Promise.all(
-      records.map((record) => this.summarizeOne(input.orgId, record.id)),
+      records.map((record) => this.summarizeOne(input.orgId, record.id, hostId)),
     );
     return mergeSummaryResults(results);
   }
 
-  private async summarizeOne(orgId: string, sourceId: string): Promise<GitSourceSummary> {
+  private async summarizeOne(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ): Promise<GitSourceSummary> {
+    const primary = await this.worktrees.findPrimary(orgId, sourceId, hostId);
+    if (!primary) {
+      return { sourceId, isGit: false, skipped: 'not-materialized' };
+    }
     let cwd: string;
     try {
-      ({ cwd } = await this.worktrees.resolve(orgId, sourceId));
+      ({ cwd } = await this.resolver.resolve(orgId, sourceId, {
+        hostId,
+        worktreeId: primary.id,
+      }));
     } catch {
       return { sourceId, isGit: false, skipped: 'git-error' };
     }

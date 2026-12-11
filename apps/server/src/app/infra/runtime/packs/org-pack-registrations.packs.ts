@@ -1,0 +1,117 @@
+import {
+  automationsCapability,
+  dashboardsCapability,
+  directoryCapability,
+  managerCapability,
+  mcpCapability,
+  orgAdminCapability,
+  registerPack,
+  signalsCapability,
+  skillsCapability,
+  sourcesCapability,
+} from 'harnesys';
+import { OrgDashboardsPackPort } from './org-dashboards.pack.port.ts';
+import { OrgManagerPort } from './org-manager.port.ts';
+import type { WireOrgPackContext } from './org-pack-registrations.ts';
+import { OrgSkillsPackPort } from './org-skills.pack.port.ts';
+import { OrgSourcesPort } from './org-sources.pack.port.ts';
+
+export function directoryRegistration(ctx: WireOrgPackContext) {
+  const directory = ctx.deps.directory;
+  if (!directory) {
+    return undefined;
+  }
+  return registerPack(directoryCapability, {
+    ports: { directory },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function orgAdminRegistration(ctx: WireOrgPackContext) {
+  const admin = ctx.deps.orgAdmin;
+  if (!admin) {
+    return undefined;
+  }
+  return registerPack(orgAdminCapability, {
+    ports: { admin },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function signalsRegistration(ctx: WireOrgPackContext) {
+  const tools = ctx.deps.signals;
+  if (!tools) {
+    return undefined;
+  }
+  return registerPack(signalsCapability, {
+    ports: { signals: tools.store, wake: tools.wake },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function automationsRegistration(ctx: WireOrgPackContext) {
+  const automations = ctx.deps.automations;
+  if (!automations) {
+    return undefined;
+  }
+  return registerPack(automationsCapability, {
+    ports: {
+      automations,
+      ...(ctx.deps.automationWorkspace === undefined
+        ? {}
+        : { workspace: ctx.deps.automationWorkspace }),
+    },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function managerRegistration(ctx: WireOrgPackContext) {
+  if (!ctx.deps.manager) {
+    return undefined;
+  }
+  return registerPack(managerCapability, {
+    ports: { observation: new OrgManagerPort(ctx.deps.manager) },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function dashboardsRegistration(ctx: WireOrgPackContext) {
+  const deps = ctx.deps.dashboards;
+  if (!deps) {
+    return undefined;
+  }
+  return registerPack(dashboardsCapability, {
+    ports: { dashboards: new OrgDashboardsPackPort(deps) },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function skillsRegistration(ctx: WireOrgPackContext) {
+  if (!ctx.deps.skills) {
+    return undefined;
+  }
+  return registerPack(skillsCapability, {
+    ports: new OrgSkillsPackPort(ctx.deps.skills),
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function sourcesRegistration(ctx: WireOrgPackContext) {
+  if (!ctx.deps.sourcesPack) {
+    return undefined;
+  }
+  return registerPack(sourcesCapability, {
+    ports: { sources: new OrgSourcesPort(ctx.deps.sourcesPack) },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function mcpRegistration(ctx: WireOrgPackContext) {
+  if (!ctx.deps.mcpManage) {
+    return undefined;
+  }
+  return registerPack(mcpCapability, {
+    ports: { mcp: ctx.deps.mcpManage },
+    resolveScope: ctx.liveScope,
+  });
+}

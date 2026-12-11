@@ -19,8 +19,8 @@ interface IssueDependencyToolInput extends Partial<IssueDependencyEntry> {
 }
 interface IssueAttachmentEntry {
   issueId: string;
-  sourceId: string;
-  sourcePath: string;
+  sourceRoot?: string;
+  filePath: string;
   name?: string;
 }
 interface IssueAttachmentToolInput extends Partial<IssueAttachmentEntry> {
@@ -34,8 +34,16 @@ const issueDependencyProperties = {
 };
 const issueAttachmentProperties = {
   issueId: { type: 'string' },
-  sourceId: { type: 'string' },
-  sourcePath: { type: 'string' },
+  sourceRoot: {
+    type: 'string',
+    description:
+      'Absolute source root from source_list for a live pointer; omit to snapshot a file from the run root',
+  },
+  filePath: {
+    type: 'string',
+    description:
+      'File path relative to sourceRoot for a live pointer, or relative to the run root when sourceRoot is omitted',
+  },
   name: { type: 'string' },
 };
 export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefinition[] {
@@ -59,8 +67,8 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
   };
   const attachmentEntry = (scope: CapabilityScope, entry: IssueAttachmentEntry) =>
     deps.issues.addSourceAttachment(scope, entry.issueId, {
-      sourceId: entry.sourceId,
-      sourcePath: entry.sourcePath,
+      ...(entry.sourceRoot !== undefined ? { sourceRoot: entry.sourceRoot } : {}),
+      filePath: entry.filePath,
       name: entry.name,
     });
   return [
@@ -119,7 +127,7 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
     }),
     tool('issue_attachment_add', {
       group: 'issues',
-      description: `Attach files to issues (sourceId + sourcePath). sourcePath resolves against the source root first (find files with grep/glob when those tools are granted) and stays a live pointer there; a path inside the current run root — the thread directory your file tools write to (relative, e.g. report.md) — is attached as a copied snapshot that outlives the run. issue_get lists attachments. One issueId/sourceId/sourcePath or an attachments batch ({ attached, failed }).`,
+      description: `Attach a file to an issue. With sourceRoot (the absolute source root from source_list) and a filePath relative to it, the attachment is a live pointer into that source. Omit sourceRoot to snapshot a filePath relative to the current run root — the thread directory your file tools write to — so the copy outlives the run. issue_get lists each attachment with its source name, source root and relative path. One issueId/filePath or an attachments batch ({ attached, failed }).`,
       input: {
         type: 'object',
         properties: {
@@ -129,7 +137,7 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
             items: {
               type: 'object',
               properties: issueAttachmentProperties,
-              required: ['issueId', 'sourceId', 'sourcePath'],
+              required: ['issueId', 'filePath'],
             },
           },
         },
@@ -139,35 +147,24 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
           const scope = deps.resolveScope();
           const input = raw as IssueAttachmentToolInput;
           if (input.attachments !== undefined) {
-            if (
-              input.issueId !== undefined ||
-              input.sourceId !== undefined ||
-              input.sourcePath !== undefined
-            ) {
-              throw new Error(
-                'Provide either issueId/sourceId/sourcePath or attachments, not both',
-              );
+            if (input.issueId !== undefined || input.filePath !== undefined) {
+              throw new Error('Provide either issueId/filePath or attachments, not both');
             }
             const outcome = await runBatch(
               input.attachments,
               'attachments',
               (entry) => attachmentEntry(scope, entry),
-              (entry, error) => ({ issueId: entry.issueId, sourcePath: entry.sourcePath, error }),
+              (entry, error) => ({ issueId: entry.issueId, filePath: entry.filePath, error }),
             );
             return { attached: outcome.done, failed: outcome.failed };
           }
-          if (
-            input.issueId === undefined ||
-            input.sourceId === undefined ||
-            input.sourcePath === undefined
-          ) {
-            throw new Error('Provide issueId, sourceId and sourcePath, or an attachments array');
+          if (input.issueId === undefined || input.filePath === undefined) {
+            throw new Error('Provide issueId and filePath, or an attachments array');
           }
           return await attachmentEntry(scope, {
             ...input,
             issueId: input.issueId,
-            sourceId: input.sourceId,
-            sourcePath: input.sourcePath,
+            filePath: input.filePath,
           });
         }),
     }),

@@ -1,5 +1,7 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { AutomationCreateInput, AutomationUpdateInput } from '../../ports/automation-admin.ts';
+import type { AutomationToolsDeps } from './schemas.ts';
+import { resolveAutomationWorkspace } from './workspace.ts';
 
 export const AUTOMATION_TARGET_KINDS = ['current', 'new', 'existing', 'notify'] as const;
 export type AutomationTargetKind = (typeof AUTOMATION_TARGET_KINDS)[number];
@@ -123,10 +125,14 @@ function notifyTargetOf(input: NotifyFields): Record<string, unknown> {
   return { kind: 'notify', channel: input.channel, recipient: input.recipient };
 }
 
-export function createPayloadOf(
+export async function createPayloadOf(
+  deps: AutomationToolsDeps,
   input: AutomationCreateToolInput,
   scope: CapabilityScope,
-): AutomationCreateInput {
+): Promise<AutomationCreateInput> {
+  const workspace = await resolveAutomationWorkspace(deps, scope, input.workspace);
+  const targetInput: AutomationCreateToolInput =
+    workspace === undefined ? input : { ...input, workspace: workspace as Record<string, unknown> };
   if (
     input.targetKind !== 'notify' &&
     (input.channel !== undefined || input.recipient !== undefined)
@@ -146,7 +152,7 @@ export function createPayloadOf(
     target:
       input.targetKind === 'notify'
         ? notifyTargetOf(input)
-        : threadTargetFor(input.targetKind, input, scope),
+        : threadTargetFor(input.targetKind, targetInput, scope),
     ...(input.targetKind === 'new' ? { originThreadId: scope.threadId } : {}),
     ...(input.clientKey === undefined ? {} : { clientKey: input.clientKey }),
   };
@@ -180,10 +186,14 @@ export function updateTargetPayloadOf(
   };
 }
 
-export function updateRequestOf(
+export async function updateRequestOf(
+  deps: AutomationToolsDeps,
   input: AutomationUpdateToolInput,
   scope: CapabilityScope,
-): AutomationUpdateInput {
+): Promise<AutomationUpdateInput> {
+  const workspace = await resolveAutomationWorkspace(deps, scope, input.workspace);
+  const targetInput: AutomationUpdateToolInput =
+    workspace === undefined ? input : { ...input, workspace: workspace as Record<string, unknown> };
   return {
     instanceId: input.instanceId,
     ...(input.label === undefined ? {} : { label: input.label }),
@@ -191,7 +201,7 @@ export function updateRequestOf(
     ...(input.instructions === undefined ? {} : { instructions: input.instructions }),
     ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
     ...(input.once === undefined ? {} : { once: input.once }),
-    ...updateTargetPayloadOf(input, scope),
+    ...updateTargetPayloadOf(targetInput, scope),
   };
 }
 

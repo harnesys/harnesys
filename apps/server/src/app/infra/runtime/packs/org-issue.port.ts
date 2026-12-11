@@ -1,47 +1,61 @@
 import type { BoardRulePreview, EscalationIssuePreview } from '@harnesys/contracts';
-import {
-  type BoardRuleInput,
-  type BoardStatusInput,
-  type CapabilityScope,
-  type IssueAssignInput,
-  type IssueAttachmentRecord,
-  type IssueBoardCreateInput,
-  type IssueBoardRecord,
-  type IssueBoardUpdateInput,
-  type IssueCommentRecord,
-  type IssueCreateInput,
-  type IssueDependencyType,
-  type IssueDetail,
-  type IssueEscalationFireInput,
-  type IssueEscalationFireResult,
-  type IssueEscalationPreviewInput,
-  type IssueLabelRecord,
-  type IssueListFilter,
-  type IssueMoveInput,
-  type IssueRecord,
-  type IssueSourceAttachmentInput,
-  type IssueSourceSummary,
-  type IssueTrackerPort,
-  type IssueTransitionResult,
-  type IssueUpdateInput,
-  issueSourceSummaryOf,
+import type {
+  BoardRuleInput,
+  BoardStatusInput,
+  CapabilityScope,
+  IssueAssignInput,
+  IssueAttachmentRecord,
+  IssueBoardCreateInput,
+  IssueBoardRecord,
+  IssueBoardUpdateInput,
+  IssueCommentRecord,
+  IssueCreateInput,
+  IssueDependencyType,
+  IssueDetail,
+  IssueEscalationFireInput,
+  IssueEscalationFireResult,
+  IssueEscalationPreviewInput,
+  IssueLabelRecord,
+  IssueListFilter,
+  IssueMoveInput,
+  IssueNudgeResult,
+  IssueRecord,
+  IssueSourceAttachmentInput,
+  IssueSourceSummary,
+  IssueTrackerPort,
+  IssueTransitionResult,
+  IssueUpdateInput,
 } from 'harnesys';
 import { OrgBoardPort } from './org-board.port.ts';
+import type { OrgIssueDeps } from './org-issue.deps.ts';
 import { addIssueCommentAsAgent } from './org-issue-comment.ts';
 import { OrgIssueEscalation } from './org-issue-escalation.ts';
-import { filterIssueList, issueListRequest } from './org-issue-list.ts';
-import { issueCreateBody, issueMoveBody, issueUpdateBody } from './org-issue-payload.ts';
-import { toToolIssue, toToolTransition } from './org-issue-tool-mappers.ts';
+import { issueMoveBody } from './org-issue-payload.ts';
+import { getIssueForTool, listIssuesForTool, listSourcesForTool } from './org-issue-read.ts';
+import type { OrgIssuePortOptions } from './org-issue-scope.ts';
+import { sourceLabels } from './org-issue-scope.ts';
+import { toToolIssue } from './org-issue-tool-mappers.ts';
+import {
+  addAttachmentForTool,
+  assignIssueForTool,
+  createIssueForTool,
+  moveIssueForTool,
+  nudgeIssueForTool,
+  redispatchIssueForTool,
+  updateIssueForTool,
+} from './org-issue-write.ts';
 
 export type { OrgIssueDeps } from './org-issue.deps.ts';
-
-import type { OrgIssueDeps } from './org-issue.deps.ts';
+export type { OrgIssuePortOptions } from './org-issue-scope.ts';
 
 export class OrgIssuePort implements IssueTrackerPort {
   private readonly escalation: OrgIssueEscalation;
   private readonly board: OrgBoardPort;
 
-  constructor(private readonly deps: OrgIssueDeps) {
+  constructor(
+    private readonly deps: OrgIssueDeps,
+    private readonly options: OrgIssuePortOptions = {},
+  ) {
     this.escalation = new OrgIssueEscalation(deps.escalateIssue);
     this.board = new OrgBoardPort(deps);
   }
@@ -50,74 +64,46 @@ export class OrgIssuePort implements IssueTrackerPort {
     return (await this.deps.listBoards.execute(scope.orgId)).items;
   }
 
-  async listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]> {
-    const res = await this.deps.listSources.execute({ orgId: scope.orgId, surfaceHostId: null });
-    return res.sources.map(issueSourceSummaryOf);
+  listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]> {
+    return listSourcesForTool(this.deps, this.options, scope);
   }
 
-  async list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
-    const res = await this.deps.listIssues.execute(issueListRequest(scope.orgId, filter));
-    return filterIssueList(res.items.map(toToolIssue), filter);
+  list(scope: CapabilityScope, filter?: IssueListFilter): Promise<IssueRecord[]> {
+    return listIssuesForTool(this.deps, scope, filter);
   }
 
-  async get(
+  get(
     scope: CapabilityScope,
     issueId: string,
     options?: { statusKey?: string },
   ): Promise<IssueDetail> {
-    const res = await this.deps.getIssue.execute({
-      orgId: scope.orgId,
-      issueId,
-      statusKey: options?.statusKey,
-    });
-    return { ...res, issue: toToolIssue(res.issue), subtasks: res.subtasks.map(toToolIssue) };
+    return getIssueForTool(this.deps, scope, issueId, options?.statusKey);
   }
-  async create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
-    const res = await this.deps.createIssue.execute({
-      orgId: scope.orgId,
-      actorAgentId: scope.agentId,
-      body: issueCreateBody(input),
-    });
-    return {
-      ...toToolIssue(res.issue),
-      created: res.created,
-      ...(res.fireSuppressed !== undefined ? { fireSuppressed: res.fireSuppressed } : {}),
-    };
+
+  create(scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
+    return createIssueForTool(this.deps, this.options, scope, input);
   }
-  async update(
-    scope: CapabilityScope,
-    issueId: string,
-    patch: IssueUpdateInput,
-  ): Promise<IssueRecord> {
-    const res = await this.deps.updateIssue.execute({
-      orgId: scope.orgId,
-      issueId,
-      actorAgentId: scope.agentId,
-      body: issueUpdateBody(patch),
-    });
-    return toToolIssue(res);
+
+  update(scope: CapabilityScope, issueId: string, patch: IssueUpdateInput): Promise<IssueRecord> {
+    return updateIssueForTool(this.deps, this.options, scope, issueId, patch);
   }
+
   async archive(scope: CapabilityScope, issueId: string, archived: boolean): Promise<IssueRecord> {
+    const sources = await sourceLabels(this.deps, scope);
     return toToolIssue(
       (await this.deps.setIssueArchive.execute({ orgId: scope.orgId, issueId, archived })).issue,
+      sources,
     );
   }
-  async move(
+
+  move(
     scope: CapabilityScope,
     issueId: string,
     input: IssueMoveInput,
   ): Promise<IssueTransitionResult> {
-    const moved = await this.deps.updateStatus.execute({
-      orgId: scope.orgId,
-      issueId,
-      actorAgentId: scope.agentId,
-      body: issueMoveBody(input),
-    });
-    if (input.comment) {
-      await this.comment(scope, issueId, input.comment);
-    }
-    return toToolTransition(moved);
+    return moveIssueForTool(this.deps, scope, issueId, input);
   }
+
   async previewMove(
     scope: CapabilityScope,
     issueId: string,
@@ -150,23 +136,15 @@ export class OrgIssuePort implements IssueTrackerPort {
       })
       .then((res) => res.preview);
   }
-  async assign(
+
+  assign(
     scope: CapabilityScope,
     issueId: string,
     input: IssueAssignInput,
   ): Promise<IssueTransitionResult> {
-    const res = await this.deps.assignIssue.execute({
-      orgId: scope.orgId,
-      issueId,
-      actorAgentId: scope.agentId,
-      body: {
-        target: input.target,
-        ...(input.note !== undefined ? { note: input.note } : {}),
-        ...(input.stopActiveRun === true ? { stopActiveRun: true } : {}),
-      },
-    });
-    return toToolIssue(res.issue);
+    return assignIssueForTool(this.deps, scope, issueId, input);
   }
+
   previewEscalation(
     scope: CapabilityScope,
     issueId: string,
@@ -183,22 +161,12 @@ export class OrgIssuePort implements IssueTrackerPort {
     return this.escalation.fire(scope, issueId, input);
   }
 
-  nudge(scope: CapabilityScope, issueId: string) {
-    return this.deps.nudgeIssue.execute({
-      orgId: scope.orgId,
-      issueId,
-      actorAgentId: scope.agentId,
-    });
+  nudge(scope: CapabilityScope, issueId: string): Promise<IssueNudgeResult> {
+    return nudgeIssueForTool(this.deps, scope, issueId);
   }
 
   redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
-    return this.deps.redispatchIssue
-      .execute({
-        orgId: scope.orgId,
-        issueId,
-        body: agentId ? { agentId } : {},
-      })
-      .then(toToolIssue);
+    return redispatchIssueForTool(this.deps, scope, issueId, agentId);
   }
 
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord> {
@@ -231,16 +199,7 @@ export class OrgIssuePort implements IssueTrackerPort {
     issueId: string,
     input: IssueSourceAttachmentInput,
   ): Promise<IssueAttachmentRecord> {
-    return this.deps.addSourceAttachment.execute({
-      orgId: scope.orgId,
-      issueId,
-      threadId: scope.threadId,
-      body: {
-        sourceId: input.sourceId,
-        sourcePath: input.sourcePath,
-        ...(input.name ? { name: input.name } : {}),
-      },
-    });
+    return addAttachmentForTool(this.deps, this.options, scope, issueId, input);
   }
 
   async listLabels(scope: CapabilityScope): Promise<IssueLabelRecord[]> {

@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import type { WorkspaceRef } from '@harnesys/contracts';
 import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
 import type { RunToolControl, ToolContext } from '../../ports/tools.ts';
 import { SPAWN_TOOL_DESCRIPTION, spawnAgentTool } from './spawn-agents-tool.ts';
+
+const PATHS: Record<string, { path: string; sourceId: string }> = {
+  '/srv/src-a': { path: '/srv/src-a', sourceId: 'src-a' },
+};
 
 const deps = {
   agents: {
@@ -10,10 +15,20 @@ const deps = {
     create: async () => {
       throw new Error('not used');
     },
+    resolveSourcePaths: async (_scope: unknown, paths: readonly string[]) =>
+      paths.map((path) => PATHS[path] ?? { path, sourceId: 'missing' }),
+    resolveWorkspace: async (
+      _scope: unknown,
+      input: { kind: string; path?: string },
+    ): Promise<WorkspaceRef> =>
+      input.kind === 'folder'
+        ? { kind: 'folder', path: input.path ?? '', hostId: 'host-1' }
+        : { kind: 'thread' },
   },
   resolveScope: () => ({
     orgId: 'org-1',
     agentId: 'agent-1',
+    hostId: 'host-1',
     sourceIds: [],
     threadId: 'thread-1',
   }),
@@ -170,12 +185,13 @@ describe('agents_spawn tool', () => {
     expect(String((out as { error?: string }).error ?? '')).toContain('placed on a fleet worker');
   });
 
-  test('accepts workspace and source narrowing and echoes them', async () => {
+  test('resolves workspace and source paths to internal refs', async () => {
     const tool = spawnAgentTool({
       ...deps,
       resolveScope: () => ({
         orgId: 'org-1',
         agentId: 'agent-1',
+        hostId: 'host-1',
         sourceIds: ['src-a'],
         threadId: 'thread-1',
       }),
@@ -187,30 +203,40 @@ describe('agents_spawn tool', () => {
           input: 'do it',
           budget: { maxSteps: 10 },
           workspace: { kind: 'folder', path: '/tmp/child-workspace' },
-          sourceIds: ['src-a'],
-          sourceLevels: { 'src-a': 'read' },
+          sourcePaths: ['/srv/src-a'],
+          sourceLevels: { '/srv/src-a': 'read' },
         },
       ],
     };
     const out = await tool.execute(raw, ctx);
-    expect(out).toEqual({ calls: raw.calls });
+    expect(out).toEqual({
+      calls: [
+        {
+          agentId: 'child',
+          input: 'do it',
+          budget: { maxSteps: 10 },
+          workspace: { kind: 'folder', path: '/tmp/child-workspace', hostId: 'host-1' },
+          sourceIds: ['src-a'],
+          sourceLevels: { 'src-a': 'read' },
+        },
+      ],
+    });
   });
 
-  test('rejects a source id outside this run shared sources', async () => {
+  test('rejects a source path outside this run shared sources', async () => {
     const tool = spawnAgentTool({
       ...deps,
       resolveScope: () => ({
         orgId: 'org-1',
         agentId: 'agent-1',
+        hostId: 'host-1',
         sourceIds: ['src-a'],
         threadId: 'thread-1',
       }),
     });
     const raw = {
-      calls: [call('child')],
+      calls: [{ ...call('child'), sourcePaths: ['/srv/src-b'] }],
     };
-    const callRow = raw.calls[0] as Record<string, unknown>;
-    callRow.sourceIds = ['src-b'];
     const out = await tool.execute(raw, ctx);
     expect((out as { error?: string }).error).toContain('spawn_sources_denied');
   });
@@ -221,6 +247,7 @@ describe('agents_spawn tool', () => {
       resolveScope: () => ({
         orgId: 'org-1',
         agentId: 'agent-1',
+        hostId: 'host-1',
         sourceIds: ['src-a'],
         threadId: 'thread-1',
       }),

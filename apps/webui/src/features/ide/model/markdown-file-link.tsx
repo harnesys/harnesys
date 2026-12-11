@@ -40,10 +40,10 @@ export function useFileLinkComponents(): Components {
           queryKey: sourceLocationQueryKey(project.id),
           queryFn: () => getSourceLocation(project.id),
         });
-        if (!location) {
+        if (!location || location.path === null) {
           throw new Error(`Source location unavailable for project ${project.id}`);
         }
-        return { projectId: project.id, root: location.absoluteRoot };
+        return { projectId: project.id, root: location.path };
       }),
     );
     let best: { projectId: string; root: string } | null = null;

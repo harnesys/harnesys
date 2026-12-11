@@ -91,7 +91,6 @@ export const ThreadSummarySchema = z.object({
   pinned: z.boolean(),
   runMode: z.string().optional(),
   runProfileId: z.string().nullable(),
-  runDirectory: z.string().nullable(),
   workspaceRef: WorkspaceRefSchema.nullable(),
   bindingLocked: z.boolean(),
   activeRun: ThreadActiveRunSchema.nullable(),
@@ -302,28 +301,17 @@ export type SetThreadParticipantRoleBody = z.infer<typeof SetThreadParticipantRo
 export const UpdateThreadBindingBodySchema = z
   .object({
     runProfileId: ExecutionProfileIdSchema.nullable().optional(),
-    runDirectory: z
-      .string()
-      .trim()
-      .min(1)
-      .refine((value) => value.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(value), {
-        message: 'runDirectory must be an absolute path',
-      })
-      .nullable()
-      .optional(),
     workspaceRef: WorkspaceRefSchema.nullable().optional(),
   })
-  .refine(
-    (body) =>
-      body.runProfileId !== undefined ||
-      body.runDirectory !== undefined ||
-      body.workspaceRef !== undefined,
-    { message: 'at least one of runProfileId, runDirectory or workspaceRef is required' },
-  )
-  .refine((body) => !(body.runDirectory != null && body.workspaceRef != null), {
-    message: 'runDirectory and workspaceRef are mutually exclusive',
+  .refine((body) => body.runProfileId !== undefined || body.workspaceRef !== undefined, {
+    message: 'at least one of runProfileId or workspaceRef is required',
   });
 export type UpdateThreadBindingBody = z.infer<typeof UpdateThreadBindingBodySchema>;
+
+export const ThreadWorkspacePathResponseSchema = z.object({
+  path: z.string().min(1).nullable(),
+});
+export type ThreadWorkspacePathResponse = z.infer<typeof ThreadWorkspacePathResponseSchema>;
 
 export const ListThreadsResponseSchema = z.object({
   items: z.array(ThreadSummarySchema),

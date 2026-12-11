@@ -31,7 +31,6 @@ export function insertDedicatedThread(deps: DedicatedThreadDeps, input: Dedicate
       inheritedEventCount: 0,
       metadata: {},
       runProfileId: null,
-      runDirectory: null,
       createdAt: now,
       updatedAt: now,
     },

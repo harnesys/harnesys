@@ -8,13 +8,19 @@ import type {
   KnowledgeStats,
   UpsertKnowledgeSettingsRequest,
 } from '@harnesys/studio-shared';
-import type { CapabilityScope, KnowledgeHit, KnowledgeReadResult } from 'harnesys';
+import type {
+  AgentSourcePathPort,
+  CapabilityScope,
+  KnowledgeHit,
+  KnowledgeReadResult,
+} from 'harnesys';
 import { KnowledgeSourceNotFoundException } from '../../../domain/knowledge/knowledge.error.ts';
 import { KnowledgeSearchPort } from '../../../domain/knowledge/knowledge-search.port.ts';
 import {
   KnowledgeStorePort,
   type UpsertKnowledgeRootInput,
 } from '../../../domain/knowledge/knowledge-store.port.ts';
+import { SourcePathNotFoundException } from '../../../domain/source/source-path.error.ts';
 import type { SourceRecord } from '../../../domain/source/source-registry.port.ts';
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { OrgKnowledgePort } from './org-knowledge.port.ts';
@@ -22,6 +28,7 @@ import { OrgKnowledgePort } from './org-knowledge.port.ts';
 const SCOPE: CapabilityScope = {
   orgId: 'org-1',
   agentId: 'agent-1',
+  hostId: 'host-1',
   threadId: 'thread-0',
   sourceIds: ['src-1'],
 };
@@ -91,7 +98,7 @@ class MemoryKnowledgeStore extends KnowledgeStorePort {
   async deleteRoot(): Promise<void> {}
 
   countChunks(): Promise<number> {
-    return Promise.resolve(0);
+    return Promise.resolve(1);
   }
 
   countFilesByStatus(): Promise<KnowledgeFilesByStatus> {
@@ -182,6 +189,27 @@ class MemorySources extends SourceRegistryPort {
   async remove(): Promise<void> {}
 }
 
+function pathsFake(): AgentSourcePathPort {
+  return {
+    resolvePath: async (input) => {
+      if (input.path !== '/srv/repo') {
+        throw new SourcePathNotFoundException(input.path, ['Repo (/srv/repo)']);
+      }
+      return {
+        kind: 'source',
+        sourceId: 'src-1',
+        sourceName: 'Repo',
+        sourcePath: '/srv/repo',
+        worktree: null,
+      };
+    },
+    sourceView: async (input) =>
+      input.sourceId === 'src-1'
+        ? { name: 'Repo', path: '/srv/repo', pathUnavailable: null }
+        : null,
+  };
+}
+
 function setup(scope: CapabilityScope = SCOPE) {
   const search = new MemoryKnowledgeSearch();
   const store = new MemoryKnowledgeStore();
@@ -192,42 +220,49 @@ function setup(scope: CapabilityScope = SCOPE) {
     store,
     sources,
     resolveScope: () => scope,
+    paths: pathsFake(),
   });
   return { search, store, port };
 }
 
 describe('OrgKnowledgePort', () => {
-  test('search delegates to the knowledge port with the same query', async () => {
+  test('corpus reports the run-host path and index state', async () => {
+    const { port } = setup();
+    await expect(port.corpus()).resolves.toEqual([
+      { name: 'Repo', path: '/srv/repo', pathUnavailable: null, indexed: true },
+    ]);
+  });
+
+  test('search resolves the absolute source path to the internal source', async () => {
     const { search, port } = setup();
-    const hits = await port.search({ sourceId: 'src-1', query: 'hello' });
+    const hits = await port.search({ sourcePath: '/srv/repo', query: 'hello' });
     expect(hits).toEqual([{ id: 'chunk-1', text: 'hello world' }]);
     expect(search.calls).toEqual([{ orgId: 'org-1', sourceId: 'src-1', query: 'hello' }]);
   });
 
-  test('search falls back to scope sourceIds[0]', async () => {
+  test('search falls back to the first indexed shared source', async () => {
     const { search, port } = setup();
-    await port.search({ sourceId: '', query: 'hello' });
+    await port.search({ query: 'hello' });
     expect(search.calls).toEqual([{ orgId: 'org-1', sourceId: 'src-1', query: 'hello' }]);
   });
 
-  test('empty scope throws knowledge-memory error', async () => {
+  test('empty scope explains how to share a source', async () => {
     const { port } = setup(EMPTY_SCOPE);
-    await expect(
-      Promise.resolve().then(() => port.search({ sourceId: '', query: 'hello' })),
-    ).rejects.toThrow('knowledge-memory: no source in scope');
+    await expect(Promise.resolve().then(() => port.search({ query: 'hello' }))).rejects.toThrow(
+      'no knowledge source is shared with this run',
+    );
   });
 
-  test('search rejects unknown source', async () => {
+  test('a path outside the shared sources names the path, never an id', async () => {
     const { search, port } = setup();
-    await expect(
-      Promise.resolve().then(() => port.search({ sourceId: 'ghost', query: 'hello' })),
-    ).rejects.toThrow(KnowledgeSourceNotFoundException);
+    const failure = port.search({ sourcePath: '/srv/private', query: 'hello' });
+    await expect(failure).rejects.toThrow('/srv/private');
     expect(search.calls).toEqual([]);
   });
 
   test('read returns the seeded chunk text', async () => {
     const { port } = setup();
-    await expect(port.read({ sourceId: 'src-1', id: 'chunk-1' })).resolves.toEqual({
+    await expect(port.read({ sourcePath: '/srv/repo', id: 'chunk-1' })).resolves.toEqual({
       id: 'chunk-1',
       text: 'hello world',
       uri: 'docs/hello.md',
@@ -237,14 +272,7 @@ describe('OrgKnowledgePort', () => {
   test('read rejects unknown chunk with the store not-found error', async () => {
     const { port } = setup();
     await expect(
-      Promise.resolve().then(() => port.read({ sourceId: 'src-1', id: 'missing' })),
+      Promise.resolve().then(() => port.read({ sourcePath: '/srv/repo', id: 'missing' })),
     ).rejects.toThrow('knowledge chunk not found');
-  });
-
-  test('read rejects unknown source', async () => {
-    const { port } = setup();
-    await expect(
-      Promise.resolve().then(() => port.read({ sourceId: 'ghost', id: 'chunk-1' })),
-    ).rejects.toThrow(KnowledgeSourceNotFoundException);
   });
 });

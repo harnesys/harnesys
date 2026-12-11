@@ -14,7 +14,6 @@ import {
 } from './create-issue.use-case.fakes.ts';
 import {
   createDriver,
-  createLayout,
   createMaterializations,
   createWorktrees,
   issueRecord,
@@ -78,7 +77,6 @@ function agent(): AgentRecord {
     mcpServers: [],
     enabledPlugins: {},
     defaultModeId: null,
-    defaultRunDirectory: null,
     config: {},
     hooks: [],
     createdAt: NOW,
@@ -122,7 +120,6 @@ describe('ReconcileIssueUseCase human assignment', () => {
       new RecordingEvents(),
       createWorktrees(null),
       new StubMachineConfig(),
-      createLayout(),
       createDriver(null),
       {} as never,
       new MemorySources(null),

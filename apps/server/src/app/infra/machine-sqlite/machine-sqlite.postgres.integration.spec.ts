@@ -57,19 +57,23 @@ describePostgres('machine store on Postgres', () => {
     await admin?.end();
   });
 
-  test('runs the machine migration once and creates four global tables', async () => {
+  test('runs the machine migration once and creates five global tables', async () => {
     const session = await provider.openMachine();
     expect(session.dialect).toBe('postgres');
     const ledger = await sql<{ version: string }>`
       SELECT version FROM machine_schema_migrations ORDER BY version
     `.execute(session.kysely);
-    expect(ledger.rows.map((row) => row.version)).toEqual(['0012_machine_global']);
+    expect(ledger.rows.map((row) => row.version)).toEqual([
+      '0012_machine_global',
+      '0013_source_path_owners',
+    ]);
 
     const tables = await sql<{ table_name: string }>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = ${schema}
         AND table_name IN (
-          'presets', 'eula_consents', 'plugin_registries', 'plugin_catalog_entries'
+          'presets', 'eula_consents', 'plugin_registries', 'plugin_catalog_entries',
+          'source_path_owners'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -78,6 +82,7 @@ describePostgres('machine store on Postgres', () => {
       'plugin_catalog_entries',
       'plugin_registries',
       'presets',
+      'source_path_owners',
     ]);
 
     const indexes = await sql<{ indexname: string }>`
@@ -109,7 +114,7 @@ describePostgres('machine store on Postgres', () => {
       const applied = await sql<{ version: string }>`
         SELECT version FROM machine_schema_migrations
       `.execute(session.kysely);
-      expect(applied.rows).toHaveLength(1);
+      expect(applied.rows).toHaveLength(2);
     } finally {
       await second.onModuleDestroy();
     }

@@ -7,6 +7,7 @@ export type {
   SkillsDeleteSkillInput,
   SkillsInstallSkillInput,
   SkillsListEntry,
+  SkillsListOrigin,
   SkillsPackPorts,
   SkillsSearchResult,
 } from './skills-ports.ts';

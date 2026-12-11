@@ -9,7 +9,6 @@ import { OrgSettingsSchema } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type {
   LlmModel,
   LlmModelPort,
@@ -17,15 +16,19 @@ import type {
   LlmProviderPort,
 } from '../../domain/provider/llm-provider.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+import type {
+  RepositoryWorktree,
+  RepositoryWorktreeState,
+} from '../../domain/source/repository-worktree.ts';
 import {
   type ResolvedSourceLocation,
   type ResolveSourceLocationInput,
   SourceLocationPort,
 } from '../../domain/source/source-location.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { sourcePathKey } from '../../domain/source/source-path.ts';
 import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { resolveContentRoot } from '../content/content-root.ts';
 import { resolveSourceLocation } from '../source/source-location.adapter.ts';
 
 export function agentRecordFromSnapshot(agent: AgentSnapshot): AgentRecord {
@@ -41,7 +44,6 @@ export function agentRecordFromSnapshot(agent: AgentSnapshot): AgentRecord {
     departmentId: null,
     ownerActorId: null,
     executionProfileId: agent.executionProfileId,
-    defaultRunDirectory: agent.defaultRunDirectory,
     defaultWorkspaceRef: agent.defaultWorkspaceRef ?? null,
     status: agent.status,
     sharedSourceIds: agent.sharedSourceIds,
@@ -196,16 +198,32 @@ export function createSnapshotSourceRegistry(snapshot: OrgExecutionSnapshot): So
 export function createSnapshotSourceLocation(
   sources: SourceRegistryPort,
   materializations: SourceMaterializationPort,
-  layout: HostFsLayoutPort,
+  snapshot: OrgExecutionSnapshot,
 ): SourceLocationPort {
-  return new SnapshotSourceLocation(sources, materializations, layout);
+  return new SnapshotSourceLocation(sources, materializations, snapshot);
+}
+
+export interface SnapshotNameLookup {
+  sourceName(sourceId: string): string | null;
+  hostName(hostId: string): string | null;
+  connectionName(connectionId: string): string | null;
+}
+
+export function createSnapshotNameLookup(snapshot: OrgExecutionSnapshot): SnapshotNameLookup {
+  return {
+    sourceName: (sourceId) =>
+      snapshot.sources.find((source) => source.id === sourceId)?.name ?? null,
+    hostName: (hostId) => snapshot.hosts.find((host) => host.id === hostId)?.name ?? null,
+    connectionName: (connectionId) =>
+      snapshot.connections.find((connection) => connection.id === connectionId)?.name ?? null,
+  };
 }
 
 class SnapshotSourceLocation extends SourceLocationPort {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly snapshot: OrgExecutionSnapshot,
   ) {
     super();
   }
@@ -216,13 +234,50 @@ class SnapshotSourceLocation extends SourceLocationPort {
         findSource: (orgId, sourceId) => this.sources.findById(orgId, sourceId),
         findMaterialization: (orgId, sourceId, hostId) =>
           this.materializations.find(orgId, sourceId, hostId),
-        managedRoot: (orgId, sourceId) => this.layout.orgSourceDir(orgId, sourceId),
-        worktreesRoot: (orgId, sourceId) => this.layout.sourceWorktreesDir(orgId, sourceId),
+        findProjection: (orgId, sourceId, hostId) =>
+          this.materializations.findProjection(orgId, sourceId, hostId),
+        findWorktree: async (orgId, worktreeId) => {
+          const row = this.snapshot.repositoryWorktrees.find(
+            (worktree) => worktree.id === worktreeId,
+          );
+          return row === undefined ? null : snapshotWorktreeRecord(orgId, row);
+        },
       },
       input,
-      resolveContentRoot,
     );
   }
+}
+
+interface SnapshotWorktreeRow {
+  id: string;
+  sourceId: string;
+  hostId: string;
+  branch: string;
+  path: string;
+  isPrimary: boolean;
+  state: RepositoryWorktreeState;
+}
+
+function snapshotWorktreeRecord(orgId: string, row: SnapshotWorktreeRow): RepositoryWorktree {
+  return {
+    id: row.id,
+    orgId,
+    sourceId: row.sourceId,
+    hostId: row.hostId,
+    branch: row.branch,
+    baseCommit: null,
+    path: row.path,
+    pathKey: sourcePathKey(row.path),
+    isPrimary: row.isPrimary,
+    layoutVersion: 2,
+    state: row.state,
+    activeRunId: null,
+    operationId: '',
+    issueId: null,
+    lastErrorCode: null,
+    createdAt: '',
+    updatedAt: '',
+  };
 }
 
 export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSettingsPort {

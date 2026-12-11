@@ -9,7 +9,6 @@ import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -35,7 +34,6 @@ export class IssueAssignmentDispatchService {
     private readonly materializations: SourceMaterializationPort,
     private readonly worktrees: RepositoryWorktreePort,
     private readonly machineConfig: MachineConfigPort,
-    private readonly layout: HostFsLayoutPort,
     private readonly driver: SourceDriverPort,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
@@ -98,7 +96,6 @@ export class IssueAssignmentDispatchService {
       events: this.events,
       worktrees: this.worktrees,
       machineConfig: this.machineConfig,
-      layout: this.layout,
       driver: this.driver,
       createIssueWorktree: this.createIssueWorktree,
       logger: this.log,

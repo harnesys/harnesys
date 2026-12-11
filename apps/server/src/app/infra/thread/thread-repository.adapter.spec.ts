@@ -97,12 +97,10 @@ describe('ThreadRepositoryAdapter', () => {
     expect((await patch({ metadata: { a: 1 } })).metadata).toEqual({ a: 1 });
     expect((await patch({ issueId: ISSUE_ID })).issueId).toBe(ISSUE_ID);
     expect((await patch({ runProfileId: 'profile-1' })).runProfileId).toBe('profile-1');
-    expect((await patch({ runDirectory: '/legacy/run' })).runDirectory).toBe('/legacy/run');
 
     const workspaceRef: WorkspaceRef = { kind: 'folder', path: '/work/folder' };
     const workspace = await patch({ workspaceRef });
     expect(workspace.workspaceRef).toEqual(workspaceRef);
-    expect(workspace.runDirectory).toBe('/work/folder');
 
     expect((await patch({ visibility: 'members' })).visibility).toBe('members');
     expect(await repo.findById(ORG_1, 'thread-patch')).toMatchObject({
@@ -112,46 +110,38 @@ describe('ThreadRepositoryAdapter', () => {
       autoReplyAgentId: AGENT_A,
       issueId: ISSUE_ID,
       runProfileId: 'profile-1',
-      runDirectory: '/work/folder',
     });
   });
 
-  test('workspaceRef projects run_directory and null clears only workspace_ref', async () => {
+  test('workspaceRef round-trips through insert, patch and setWorkspaceRef', async () => {
     h.seedSource(SOURCE_ID, '/srv/sources/api');
     const repo = h.adapter;
-    const inserted = await repo.insert(h.baseThread('thread-ws', { runDirectory: '/legacy/dir' }));
+    const inserted = await repo.insert(
+      h.baseThread('thread-ws', { workspaceRef: { kind: 'folder', path: '/legacy/dir' } }),
+    );
     expect(inserted.workspaceRef).toEqual({ kind: 'folder', path: '/legacy/dir' });
 
     const projected = await repo.patch(ORG_1, 'thread-ws', {
       workspaceRef: { kind: 'source', sourceId: SOURCE_ID, subpath: 'apps' },
     });
-    expect(projected).toMatchObject({
-      runDirectory: '/srv/sources/api/apps',
-      workspaceRef: { kind: 'source', sourceId: SOURCE_ID, subpath: 'apps' },
-    });
-
-    const cleared = await repo.patch(ORG_1, 'thread-ws', { workspaceRef: null });
-    expect(h.rawThread('thread-ws')).toMatchObject({
-      workspaceRef: null,
-      runDirectory: '/srv/sources/api/apps',
-    });
-    expect(cleared.workspaceRef).toEqual({
+    expect(projected.workspaceRef).toEqual({
       kind: 'source',
       sourceId: SOURCE_ID,
       subpath: 'apps',
     });
 
+    const cleared = await repo.patch(ORG_1, 'thread-ws', { workspaceRef: null });
+    expect(h.rawThread('thread-ws')).toMatchObject({ workspaceRef: null });
+    expect(cleared.workspaceRef).toBeNull();
+
     const set = await repo.setWorkspaceRef(ORG_1, 'thread-ws', {
       kind: 'folder',
       path: '/work/folder',
     });
-    expect(set.runDirectory).toBe('/work/folder');
+    expect(set.workspaceRef).toEqual({ kind: 'folder', path: '/work/folder' });
     const clearedSet = await repo.setWorkspaceRef(ORG_1, 'thread-ws', null);
-    expect(h.rawThread('thread-ws')).toMatchObject({
-      workspaceRef: null,
-      runDirectory: '/work/folder',
-    });
-    expect(clearedSet.workspaceRef).toEqual({ kind: 'folder', path: '/work/folder' });
+    expect(h.rawThread('thread-ws')).toMatchObject({ workspaceRef: null });
+    expect(clearedSet.workspaceRef).toBeNull();
     await expect(repo.patch(ORG_1, 'missing', { title: 'x' })).rejects.toThrow(
       ThreadNotFoundException,
     );

@@ -7,8 +7,9 @@ export const SourceLocationQuerySchema = z.object({
 export type SourceLocationQuery = z.infer<typeof SourceLocationQuerySchema>;
 
 export const SourceLocationResponseSchema = z.object({
-  absoluteRoot: z.string().min(1),
+  path: z.string().min(1).nullable(),
+  pathKind: z.enum(['local', 'remote']).nullable(),
   state: MaterializationStateSchema,
-  revision: z.number().int().nonnegative(),
+  primaryWorktreeId: z.string().min(1).nullable(),
 });
 export type SourceLocationResponse = z.infer<typeof SourceLocationResponseSchema>;

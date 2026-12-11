@@ -1,12 +1,15 @@
 import { Injectable } from '@harnesys/brix';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { gitWorktreePath } from '../../domain/source/git-repository-layout.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import {
+  LegacyLayoutUnsupportedException,
   SourceCapabilityUnavailableException,
   SourceHostMismatchException,
   SourceMaterializationAbsentException,
   SourceMaterializationFailedException,
+  WorktreeNotFoundException,
+  WorktreeSourceNotReadyException,
 } from '../../domain/source/source.error.ts';
 import { sourceCapabilityRemedy } from '../../domain/source/source-capabilities.ts';
 import {
@@ -14,14 +17,16 @@ import {
   type ResolveSourceLocationInput,
   SourceLocationPort,
 } from '../../domain/source/source-location.port.ts';
-import type { MaterializationRecord } from '../../domain/source/source-materialization.port.ts';
+import type {
+  MaterializationProjectionRecord,
+  MaterializationRecord,
+} from '../../domain/source/source-materialization.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import type { SourceRecord } from '../../domain/source/source-registry.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { boundHostId } from '../../domain/source/ui-visibility.policy.ts';
-import { resolveContentRoot } from '../content/content-root.ts';
 
-export type ResolveContentRootFn = (absolutePath: string) => string;
+type MaterializationStateRecord = MaterializationRecord | MaterializationProjectionRecord;
 
 export interface ResolveSourceLocationDeps {
   findSource: (orgId: string, sourceId: string) => Promise<SourceRecord | null>;
@@ -30,8 +35,12 @@ export interface ResolveSourceLocationDeps {
     sourceId: string,
     hostId: string,
   ) => Promise<MaterializationRecord | null>;
-  managedRoot: (orgId: string, sourceId: string) => string;
-  worktreesRoot?: (orgId: string, sourceId: string) => string;
+  findProjection: (
+    orgId: string,
+    sourceId: string,
+    hostId: string,
+  ) => Promise<MaterializationProjectionRecord | null>;
+  findWorktree: (orgId: string, worktreeId: string) => Promise<RepositoryWorktree | null>;
   connectionName?: (orgId: string, connectionId: string) => Promise<string | null>;
 }
 
@@ -40,7 +49,7 @@ export class SourceLocationAdapter extends SourceLocationPort {
   constructor(
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
-    private readonly layout: HostFsLayoutPort,
+    private readonly worktrees: RepositoryWorktreePort,
     private readonly connections: HostConnectionRepositoryPort,
   ) {
     super();
@@ -52,13 +61,13 @@ export class SourceLocationAdapter extends SourceLocationPort {
         findSource: (orgId, sourceId) => this.sources.findById(orgId, sourceId),
         findMaterialization: (orgId, sourceId, hostId) =>
           this.materializations.find(orgId, sourceId, hostId),
-        managedRoot: (orgId, sourceId) => this.layout.orgSourceDir(orgId, sourceId),
-        worktreesRoot: (orgId, sourceId) => this.layout.sourceWorktreesDir(orgId, sourceId),
+        findProjection: (orgId, sourceId, hostId) =>
+          this.materializations.findProjection(orgId, sourceId, hostId),
+        findWorktree: (orgId, worktreeId) => this.worktrees.findById(orgId, worktreeId),
         connectionName: async (orgId, connectionId) =>
           (await this.connections.findById(orgId, connectionId))?.name ?? null,
       },
       input,
-      resolveContentRoot,
     );
   }
 }
@@ -86,71 +95,101 @@ async function assertLocalSourcePath(
   }
 }
 
+function assertLayoutVersion(subject: string, record: MaterializationStateRecord): void {
+  if (record.layoutVersion < 2) {
+    throw new LegacyLayoutUnsupportedException(subject);
+  }
+}
+
+async function requireReadySourcePath(
+  deps: ResolveSourceLocationDeps,
+  input: ResolveSourceLocationInput,
+): Promise<string> {
+  const materialization = await deps.findMaterialization(input.orgId, input.sourceId, input.hostId);
+  const projection = materialization
+    ? null
+    : await deps.findProjection(input.orgId, input.sourceId, input.hostId);
+  const record: MaterializationStateRecord | null = materialization ?? projection;
+  if (!record) {
+    throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
+  }
+  assertLayoutVersion(`source ${input.sourceId} on host ${input.hostId}`, record);
+  if (record.state === 'failed') {
+    const cause =
+      'lastError' in record
+        ? (record.lastError ?? 'materialization failed')
+        : (record.lastErrorCode ?? 'materialization failed');
+    throw new SourceMaterializationFailedException(input.sourceId, input.hostId, cause);
+  }
+  if (record.state !== 'ready') {
+    throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
+  }
+  const path = record.localPath?.trim() ?? '';
+  if (!path) {
+    throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
+  }
+  return path;
+}
+
+function resolveWorktreePath(
+  worktree: RepositoryWorktree,
+  input: ResolveSourceLocationInput,
+): string {
+  if (worktree.layoutVersion < 2) {
+    throw new LegacyLayoutUnsupportedException(`worktree ${worktree.id}`);
+  }
+  if (worktree.hostId !== input.hostId) {
+    throw new SourceHostMismatchException(input.sourceId, worktree.hostId, input.hostId);
+  }
+  if (worktree.state !== 'ready') {
+    throw new WorktreeSourceNotReadyException(input.sourceId, input.hostId);
+  }
+  const path = worktree.path.trim();
+  if (!path) {
+    throw new WorktreeSourceNotReadyException(input.sourceId, input.hostId);
+  }
+  return path;
+}
+
 export async function resolveSourceLocation(
   deps: ResolveSourceLocationDeps,
   input: ResolveSourceLocationInput,
-  resolveRoot: ResolveContentRootFn,
 ): Promise<ResolvedSourceLocation> {
   const source = await deps.findSource(input.orgId, input.sourceId);
   await assertLocalSourcePath(source, input, deps);
-  const materialization = await deps.findMaterialization(input.orgId, input.sourceId, input.hostId);
-  if (!source && (materialization?.state !== 'ready' || !materialization?.localPath)) {
-    throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
-  }
-  if (
-    !materialization ||
-    materialization.state === 'absent' ||
-    materialization.state === 'materializing'
-  ) {
-    throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
-  }
-  if (materialization.state === 'failed') {
-    throw new SourceMaterializationFailedException(
-      input.sourceId,
-      input.hostId,
-      materialization.lastError ?? 'materialization failed',
-    );
-  }
-  const absolutePath = resolveMaterializedPath(deps, input, materialization);
-  if (!absolutePath) {
-    throw new SourceMaterializationAbsentException(input.sourceId, input.hostId);
-  }
-  try {
-    const absoluteRoot = resolveRoot(absolutePath);
-    return { sourceId: input.sourceId, hostId: input.hostId, absoluteRoot };
-  } catch (err) {
-    const cause = err instanceof Error ? err.message : String(err);
-    throw new SourceMaterializationFailedException(input.sourceId, input.hostId, cause);
-  }
-}
-
-function resolveMaterializedPath(
-  deps: ResolveSourceLocationDeps,
-  input: ResolveSourceLocationInput,
-  materialization: MaterializationRecord,
-): string | null {
   const worktreeId = input.worktreeId?.trim();
-  if (worktreeId && deps.worktreesRoot) {
-    return gitWorktreePath(
-      {
-        bareRepoPath: deps.managedRoot(input.orgId, input.sourceId),
-        worktreesRoot: deps.worktreesRoot(input.orgId, input.sourceId),
-      },
-      worktreeId,
-    );
+  if (worktreeId) {
+    const worktree = await deps.findWorktree(input.orgId, worktreeId);
+    if (!worktree || worktree.sourceId !== input.sourceId) {
+      throw new WorktreeNotFoundException(worktreeId);
+    }
+    const absoluteRoot = resolveWorktreePath(worktree, input);
+    await requireReadySourcePath(deps, input);
+    return {
+      sourceId: input.sourceId,
+      hostId: input.hostId,
+      absoluteRoot,
+      pathKind: 'worktree',
+      worktreeId: worktree.id,
+    };
   }
-  return materializedRootOf(materialization, deps.managedRoot(input.orgId, input.sourceId));
+  const absoluteRoot = await requireReadySourcePath(deps, input);
+  return {
+    sourceId: input.sourceId,
+    hostId: input.hostId,
+    absoluteRoot,
+    pathKind: 'source',
+    worktreeId: null,
+  };
 }
 
-export function materializedRootOf(
-  materialization: { state: string; localPath: string | null; origin: string },
-  managedRoot: string,
-): string | null {
+export function materializedRootOf(materialization: {
+  state: string;
+  localPath: string | null;
+}): string | null {
   if (materialization.state !== 'ready') {
     return null;
   }
-  if (materialization.localPath) {
-    return materialization.localPath;
-  }
-  return materialization.origin === 'managed' ? managedRoot : null;
+  const path = materialization.localPath?.trim() ?? '';
+  return path || null;
 }

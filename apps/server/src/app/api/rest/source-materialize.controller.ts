@@ -97,6 +97,8 @@ export class SourceMaterializeController {
         orgId,
         sourceId,
         hostId: verified.claims.nodeId,
+        destinationPath: body.destinationPath,
+        operationId: body.operationId,
       });
     }
     const source = await this.getSource.execute({ orgId, sourceId, surfaceHostId });
@@ -111,6 +113,8 @@ export class SourceMaterializeController {
       orgId,
       sourceId,
       hostId: body.hostId,
+      destinationPath: body.destinationPath,
+      operationId: body.operationId,
     });
   }
 }

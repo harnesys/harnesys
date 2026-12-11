@@ -1,6 +1,4 @@
 import { Injectable } from '@harnesys/brix';
-import type { MaterializationOrigin, MaterializationState } from '@harnesys/contracts';
-import { MaterializationOriginSchema, MaterializationStateSchema } from '@harnesys/contracts';
 import { type Kysely, type SqlBool, sql, type Transaction } from 'kysely';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import {
@@ -10,9 +8,14 @@ import {
   type MaterializationRevisionDecision,
   SourceMaterializationPort,
   type UpsertMaterializationInput,
+  type UpsertMaterializationProjectionInput,
 } from '../../domain/source/source-materialization.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import {
+  mapMaterializationRow,
+  mapProjectionRow,
+} from '../org-sqlite/source-materialization-rows.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 
@@ -37,7 +40,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
       .where('source_id', '=', sourceId)
       .where('host_id', '=', hostId)
       .executeTakeFirst();
-    return row ? mapMaterialization(row) : null;
+    return row ? mapMaterializationRow(row) : null;
   }
 
   async listForSource(orgId: string, sourceId: string): Promise<MaterializationRecord[]> {
@@ -48,7 +51,34 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
       .where('org_id', '=', orgId)
       .where('source_id', '=', sourceId)
       .execute();
-    return rows.map(mapMaterialization);
+    return rows.map(mapMaterializationRow);
+  }
+
+  async listForHost(orgId: string, hostId: string): Promise<MaterializationRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('source_materializations')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('host_id', '=', hostId)
+      .execute();
+    return rows.map(mapMaterializationRow);
+  }
+
+  async findByOperationId(
+    orgId: string,
+    hostId: string,
+    operationId: string,
+  ): Promise<MaterializationRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('source_materializations')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('host_id', '=', hostId)
+      .where('operation_id', '=', operationId)
+      .executeTakeFirst();
+    return row ? mapMaterializationRow(row) : null;
   }
 
   async upsert(input: UpsertMaterializationInput): Promise<void> {
@@ -70,6 +100,9 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
             host_id: input.hostId,
             origin: input.origin,
             local_path: input.localPath ?? null,
+            path_key: input.pathKey,
+            layout_version: input.layoutVersion,
+            operation_id: input.operationId,
             state: input.state,
             last_error: input.lastError ?? null,
             revision: input.revision,
@@ -83,6 +116,9 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
               .doUpdateSet({
                 origin: input.origin,
                 local_path: input.localPath ?? null,
+                path_key: input.pathKey,
+                layout_version: input.layoutVersion,
+                operation_id: input.operationId,
                 state: input.state,
                 last_error: input.lastError ?? null,
                 revision: input.revision,
@@ -136,7 +172,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
       .where('source_id', '=', sourceId)
       .where('host_id', '=', hostId)
       .executeTakeFirst();
-    return row ? mapProjection(row) : null;
+    return row ? mapProjectionRow(row) : null;
   }
 
   async listProjectionsForSource(
@@ -150,11 +186,25 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
       .where('org_id', '=', orgId)
       .where('source_id', '=', sourceId)
       .execute();
-    return rows.map(mapProjection);
+    return rows.map(mapProjectionRow);
+  }
+
+  async listProjectionsForHost(
+    orgId: string,
+    hostId: string,
+  ): Promise<MaterializationProjectionRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.reader(orgId, session)
+      .selectFrom('source_materialization_projections')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('host_id', '=', hostId)
+      .execute();
+    return rows.map(mapProjectionRow);
   }
 
   async upsertProjection(
-    input: MaterializationProjectionRecord,
+    input: UpsertMaterializationProjectionInput,
   ): Promise<MaterializationRevisionDecision> {
     return await orgTransactions().runInTransaction(
       input.orgId,
@@ -170,6 +220,10 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
             source_id: input.sourceId,
             host_id: input.hostId,
             state: input.state,
+            local_path: input.localPath ?? null,
+            path_key: input.pathKey ?? null,
+            layout_version: input.layoutVersion ?? 1,
+            operation_id: input.operationId ?? null,
             revision: input.revision,
             last_confirmed_at: input.lastConfirmedAt,
             last_error_code: input.lastErrorCode,
@@ -179,14 +233,7 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
           .onConflict((conflict) =>
             conflict
               .columns(['org_id', 'source_id', 'host_id'])
-              .doUpdateSet({
-                state: input.state,
-                revision: input.revision,
-                last_confirmed_at: input.lastConfirmedAt,
-                last_error_code: input.lastErrorCode,
-                last_conflict_paths: conflictPaths,
-                refresh_required: refreshRequired,
-              })
+              .doUpdateSet(projectionConflictSet(input, conflictPaths, refreshRequired))
               .where(sql<SqlBool>`excluded.revision > source_materialization_projections.revision`),
           )
           .returning('revision')
@@ -212,79 +259,33 @@ export class SourceMaterializationAdapter extends SourceMaterializationPort {
   }
 }
 
-function mapMaterialization(row: {
-  org_id: string;
-  source_id: string;
-  host_id: string;
-  origin: string;
-  local_path: string | null;
-  state: string;
-  last_error: string | null;
-  revision: number;
-  updated_at: string;
-  last_conflict_paths: string;
-  refresh_required: number;
-}): MaterializationRecord {
+function projectionConflictSet(
+  input: UpsertMaterializationProjectionInput,
+  conflictPaths: string,
+  refreshRequired: number,
+) {
+  const keepLocalPath = input.localPath === undefined;
+  const keepPathKey = input.pathKey === undefined;
+  const keepLayoutVersion = input.layoutVersion === undefined;
+  const keepOperationId = input.operationId === undefined || input.operationId === null;
   return {
-    orgId: row.org_id,
-    sourceId: row.source_id,
-    hostId: row.host_id,
-    origin: asOrigin(row.origin),
-    localPath: row.local_path,
-    state: asState(row.state),
-    lastError: row.last_error,
-    revision: row.revision,
-    updatedAt: row.updated_at,
-    lastConflictPaths: parseConflictPaths(row.last_conflict_paths),
-    refreshRequired: row.refresh_required === 1,
+    state: input.state,
+    ...(keepLocalPath
+      ? { local_path: sql<string | null>`source_materialization_projections.local_path` }
+      : { local_path: input.localPath ?? null }),
+    ...(keepPathKey
+      ? { path_key: sql<string | null>`source_materialization_projections.path_key` }
+      : { path_key: input.pathKey ?? null }),
+    ...(keepLayoutVersion
+      ? { layout_version: sql<number>`source_materialization_projections.layout_version` }
+      : { layout_version: input.layoutVersion ?? 1 }),
+    ...(keepOperationId
+      ? { operation_id: sql<string | null>`source_materialization_projections.operation_id` }
+      : { operation_id: input.operationId ?? null }),
+    revision: input.revision,
+    last_confirmed_at: input.lastConfirmedAt,
+    last_error_code: input.lastErrorCode,
+    last_conflict_paths: conflictPaths,
+    refresh_required: refreshRequired,
   };
-}
-
-function mapProjection(row: {
-  org_id: string;
-  source_id: string;
-  host_id: string;
-  state: string;
-  revision: number;
-  last_confirmed_at: string;
-  last_error_code: string | null;
-  last_conflict_paths: string;
-  refresh_required: number;
-}): MaterializationProjectionRecord {
-  return {
-    orgId: row.org_id,
-    sourceId: row.source_id,
-    hostId: row.host_id,
-    state: asState(row.state),
-    revision: row.revision,
-    lastConfirmedAt: row.last_confirmed_at,
-    lastErrorCode: row.last_error_code,
-    lastConflictPaths: parseConflictPaths(row.last_conflict_paths),
-    refreshRequired: row.refresh_required === 1,
-  };
-}
-
-function asOrigin(value: string): MaterializationOrigin {
-  const parsed = MaterializationOriginSchema.safeParse(value);
-  return parsed.success ? parsed.data : 'attached';
-}
-
-function asState(value: string): MaterializationState {
-  const parsed = MaterializationStateSchema.safeParse(value);
-  return parsed.success ? parsed.data : 'absent';
-}
-
-function parseConflictPaths(raw: string | null | undefined): string[] {
-  if (!raw) {
-    return [];
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0);
-  } catch {
-    return [];
-  }
 }

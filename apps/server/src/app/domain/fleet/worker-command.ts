@@ -60,10 +60,12 @@ export type WorkerCommand =
       operationId: string;
       sourceId: string;
       sourceRevision: number;
-
       projectionRevision: number;
+      sourcePath: string;
+      destinationPath: string;
       worktreeId?: string;
-
+      branch?: string;
+      credential?: string;
       secretName?: string;
     }
   | {
@@ -71,6 +73,10 @@ export type WorkerCommand =
       operationId: string;
       sourceId: string;
       localPath: string;
+      pathKey: string;
+      layoutVersion: 2;
+      branch: string | null;
+      baseCommit: string | null;
       revision: number;
     }
   | {
@@ -79,8 +85,9 @@ export type WorkerCommand =
       sourceId: string;
       sourceRevision: number;
       projectionRevision: number;
+      repoPath: string;
+      worktreePath: string;
       worktreeId?: string;
-
       secretName?: string;
     }
   | {
@@ -88,6 +95,8 @@ export type WorkerCommand =
       operationId: string;
       sourceId: string;
       sourceRevision: number;
+      repoPath: string;
+      worktreePath: string;
       worktreeId: string;
       branch: string;
       createBranch: boolean;
@@ -98,7 +107,45 @@ export type WorkerCommand =
       operationId: string;
       sourceId: string;
       sourceRevision: number;
+      repoPath: string;
+      worktreePath: string;
       worktreeId: string;
+    }
+  | {
+      type: 'SOURCE_SWITCH_BRANCH';
+      operationId: string;
+      repoPath: string;
+      worktreePath: string;
+      branch: string;
+      createFrom?: string;
+    }
+  | {
+      type: 'SOURCE_OPERATION_HEARTBEAT';
+      operationId: string;
+    }
+  | {
+      type: 'SOURCE_CANCEL';
+      operationId: string;
+    }
+  | {
+      type: 'SOURCE_REPO_STATE';
+      operationId: string;
+      repoPath: string;
+      worktreePath?: string;
+    }
+  | {
+      type: 'SOURCE_REMOVE';
+      operationId: string;
+      paths: string[];
+      deleteFiles: boolean;
+    }
+  | {
+      type: 'SOURCE_RELOCATE';
+      operationId: string;
+      mode: 'move' | 'adopt';
+      oldPath: string;
+      newPath: string;
+      worktrees: Array<{ id: string; oldPath: string; newPath: string }>;
     };
 
 export function isQueueableCommand(command: WorkerCommand): boolean {
@@ -112,6 +159,12 @@ export function isQueueableCommand(command: WorkerCommand): boolean {
     command.type === 'SOURCE_ATTACH' ||
     command.type === 'SOURCE_REFRESH' ||
     command.type === 'SOURCE_WORKTREE_CREATE' ||
-    command.type === 'SOURCE_WORKTREE_REMOVE'
+    command.type === 'SOURCE_WORKTREE_REMOVE' ||
+    command.type === 'SOURCE_SWITCH_BRANCH' ||
+    command.type === 'SOURCE_OPERATION_HEARTBEAT' ||
+    command.type === 'SOURCE_CANCEL' ||
+    command.type === 'SOURCE_REPO_STATE' ||
+    command.type === 'SOURCE_REMOVE' ||
+    command.type === 'SOURCE_RELOCATE'
   );
 }

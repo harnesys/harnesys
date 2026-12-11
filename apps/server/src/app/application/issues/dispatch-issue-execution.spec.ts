@@ -4,7 +4,6 @@ import { IssueExecutionActiveException } from '../../domain/issue/issue.error.ts
 import {
   createDriver,
   createIssues,
-  createLayout,
   createMaterializations,
   createSources,
   createWorktrees,
@@ -52,7 +51,6 @@ function buildInput(parts: {
     events: parts.events,
     worktrees: parts.worktrees ?? createWorktrees(null),
     machineConfig: new StubMachineConfig(),
-    layout: createLayout(),
     driver: parts.driver ?? createDriver('main'),
     createIssueWorktree: stubCreateIssueWorktree(),
     logger: new SilentLogger(),
@@ -103,7 +101,7 @@ describe('dispatchIssueExecution', () => {
     expect(events.notifications).toEqual([]);
   });
 
-  test('checkout plan → fire carries sourceId only, execution without worktree', async () => {
+  test('checkout plan → fire carries the primary worktree row', async () => {
     const executions = new MemoryIssueExecutions();
     const fire = new StubIssueFire();
     const events = new RecordingEvents();
@@ -118,8 +116,8 @@ describe('dispatchIssueExecution', () => {
     );
     expect(result).toEqual({ kind: 'dispatched', runId: 'run-1', outcome: 'fired' });
     expect(fire.requests[0]?.sourceId).toBe('src-1');
-    expect(fire.requests[0]?.worktreeId).toBeUndefined();
-    expect(executions.single()?.worktreeId).toBeNull();
+    expect(fire.requests[0]?.worktreeId).toBe('wt-primary');
+    expect(executions.single()?.worktreeId).toBe('wt-primary');
   });
 
   test('blocked plan → no fire, rule-notification emitted, nothing reserved', async () => {

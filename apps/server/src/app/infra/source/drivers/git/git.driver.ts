@@ -1,107 +1,81 @@
 import { Injectable } from '@harnesys/brix';
-import type { GitRepositoryLayout } from '../../../../domain/source/git-repository-layout.ts';
+import type { WorktreeGitObservation } from '../../../../domain/source/repository-worktree.ts';
 import {
   type ConfigureCredentialHelperInput,
-  type CreateBranchInput,
   type EnsureMaterializedInput,
   type EnsureMaterializedResult,
+  type GitCheckedOutBranch,
+  type GitCreateBranchInput,
+  type GitCreateBranchResult,
+  type GitCreateStandaloneWorktreeInput,
+  type GitCreateStandaloneWorktreeResult,
+  type GitDeleteLocalBranchInput,
+  type GitRefreshInput,
+  type GitRemoveStandaloneWorktreeInput,
+  type GitSwitchBranchInput,
+  type GitSwitchBranchResult,
   SourceDriverPort,
-  type SwitchBranchResult,
 } from '../../../../domain/source/source-driver.port.ts';
 import { applyCredentialHelper } from './git-credential-helper.ts';
 import {
-  createWorktreeBranch,
+  createBranchRef,
+  deleteLocalBranch,
   ensureMaterialized,
+  listCheckedOutBranches,
   listLocalBranches,
+  observeWorktreeGit,
   refreshWorktree,
   switchWorktreeBranch,
-  worktreePath,
 } from './git-engine.ts';
-import {
-  createStandaloneWorktree,
-  deleteLocalBranch,
-  listCheckedOutBranches,
-  observeWorktreeGit,
-  removeStandaloneWorktree,
-} from './git-standalone-worktree.ts';
+import { createStandaloneWorktree, removeStandaloneWorktree } from './git-standalone-worktree.ts';
 
 @Injectable()
 export class GitDriver extends SourceDriverPort {
   readonly kind = 'git' as const;
 
   ensureMaterialized(input: EnsureMaterializedInput): Promise<EnsureMaterializedResult> {
-    return ensureMaterialized({
-      url: input.url,
-      layout: input.layout,
-      worktreeId: input.worktreeId,
-      branch: input.branch,
-      ...(input.credentialUrl ? { credentialUrl: input.credentialUrl } : {}),
-    });
+    return ensureMaterialized(input);
   }
 
   configureCredentialHelper(input: ConfigureCredentialHelperInput): Promise<void> {
-    return applyCredentialHelper(input.layout.bareRepoPath, input.remoteUrl, input.credentialUrl);
+    return applyCredentialHelper(input.repoPath, input.remoteUrl, input.credentialUrl);
   }
 
-  resolveContentRoot(layout: GitRepositoryLayout, worktreeId: string): string {
-    return worktreePath(layout, worktreeId);
+  refresh(input: GitRefreshInput): Promise<void> {
+    return refreshWorktree(input);
   }
 
-  refresh(layout: GitRepositoryLayout, worktreeId: string, activeBranch: string): Promise<void> {
-    return refreshWorktree(layout, worktreeId, activeBranch);
+  switchBranch(input: GitSwitchBranchInput): Promise<GitSwitchBranchResult> {
+    return switchWorktreeBranch(input);
   }
 
-  switchBranch(
-    layout: GitRepositoryLayout,
-    worktreeId: string,
-    branch: string,
-  ): Promise<SwitchBranchResult> {
-    return switchWorktreeBranch(layout, worktreeId, branch);
+  createBranch(input: GitCreateBranchInput): Promise<GitCreateBranchResult> {
+    return createBranchRef(input);
   }
 
-  createBranch(
-    layout: GitRepositoryLayout,
-    worktreeId: string,
-    input: CreateBranchInput,
-  ): Promise<SwitchBranchResult | null> {
-    return createWorktreeBranch(layout, worktreeId, input.name, {
-      checkout: input.checkout,
-      from: input.from,
-    });
+  listLocalBranches(repoPath: string): Promise<string[]> {
+    return listLocalBranches(repoPath);
   }
 
-  listLocalBranches(layout: GitRepositoryLayout): Promise<string[]> {
-    return listLocalBranches(layout.bareRepoPath);
-  }
-
-  createStandaloneWorktree(input: {
-    layout: GitRepositoryLayout;
-    worktreeId: string;
-    branch: string;
-    createBranch?: boolean;
-    from?: string;
-  }): Promise<{ contentRoot: string; branch: string; baseCommit: string }> {
+  createStandaloneWorktree(
+    input: GitCreateStandaloneWorktreeInput,
+  ): Promise<GitCreateStandaloneWorktreeResult> {
     return createStandaloneWorktree(input);
   }
 
-  removeStandaloneWorktree(layout: GitRepositoryLayout, worktreeId: string): Promise<void> {
-    return removeStandaloneWorktree(layout, worktreeId);
+  removeStandaloneWorktree(input: GitRemoveStandaloneWorktreeInput): Promise<void> {
+    return removeStandaloneWorktree(input);
   }
 
-  deleteLocalBranch(layout: GitRepositoryLayout, branch: string): Promise<void> {
-    return deleteLocalBranch(layout.bareRepoPath, branch);
+  deleteLocalBranch(input: GitDeleteLocalBranchInput): Promise<void> {
+    return deleteLocalBranch(input.repoPath, input.branch);
   }
 
-  listCheckedOutBranches(
-    layout: GitRepositoryLayout,
-  ): Promise<Array<{ path: string; branch: string | null; head: string | null }>> {
-    return listCheckedOutBranches(layout.bareRepoPath);
+  listCheckedOutBranches(repoPath: string): Promise<GitCheckedOutBranch[]> {
+    return listCheckedOutBranches(repoPath);
   }
 
-  observeWorktree(
-    layout: GitRepositoryLayout,
-    worktreeId: string,
-  ): Promise<{ dirty: boolean; unpushed: boolean; branch: string | null; head: string | null }> {
-    return observeWorktreeGit(worktreePath(layout, worktreeId));
+  observeWorktree(worktreePath: string): Promise<WorktreeGitObservation> {
+    return observeWorktreeGit(worktreePath);
   }
 }

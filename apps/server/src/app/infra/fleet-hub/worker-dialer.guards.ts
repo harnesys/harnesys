@@ -93,118 +93,19 @@ export function isApprovalResumeCommand(value: unknown): value is {
   );
 }
 
-export function isSourceMaterializeCommand(value: unknown): value is {
-  type: 'SOURCE_MATERIALIZE';
-  operationId: string;
-  sourceId: string;
-  sourceRevision: number;
-  projectionRevision: number;
-  worktreeId?: string;
-  secretName?: string;
-} {
-  if (value === null || typeof value !== 'object') {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return (
-    record.type === 'SOURCE_MATERIALIZE' &&
-    typeof record.operationId === 'string' &&
-    typeof record.sourceId === 'string' &&
-    typeof record.sourceRevision === 'number' &&
-    typeof record.projectionRevision === 'number' &&
-    (record.worktreeId === undefined || typeof record.worktreeId === 'string') &&
-    (record.secretName === undefined || typeof record.secretName === 'string')
-  );
-}
-
-export function isSourceAttachCommand(value: unknown): value is {
-  type: 'SOURCE_ATTACH';
-  operationId: string;
-  sourceId: string;
-  localPath: string;
-  revision: number;
-} {
-  if (value === null || typeof value !== 'object') {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return (
-    record.type === 'SOURCE_ATTACH' &&
-    typeof record.operationId === 'string' &&
-    typeof record.sourceId === 'string' &&
-    typeof record.localPath === 'string' &&
-    typeof record.revision === 'number'
-  );
-}
-
-export function isSourceRefreshCommand(value: unknown): value is {
-  type: 'SOURCE_REFRESH';
-  operationId: string;
-  sourceId: string;
-  sourceRevision: number;
-  projectionRevision: number;
-  worktreeId?: string;
-  secretName?: string;
-} {
-  if (value === null || typeof value !== 'object') {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return (
-    record.type === 'SOURCE_REFRESH' &&
-    typeof record.operationId === 'string' &&
-    typeof record.sourceId === 'string' &&
-    typeof record.sourceRevision === 'number' &&
-    typeof record.projectionRevision === 'number' &&
-    (record.worktreeId === undefined || typeof record.worktreeId === 'string') &&
-    (record.secretName === undefined || typeof record.secretName === 'string')
-  );
-}
-
-export function isSourceWorktreeCreateCommand(value: unknown): value is {
-  type: 'SOURCE_WORKTREE_CREATE';
-  operationId: string;
-  sourceId: string;
-  sourceRevision: number;
-  worktreeId: string;
-  branch: string;
-  createBranch: boolean;
-  from?: string;
-} {
-  if (value === null || typeof value !== 'object') {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return (
-    record.type === 'SOURCE_WORKTREE_CREATE' &&
-    typeof record.operationId === 'string' &&
-    typeof record.sourceId === 'string' &&
-    typeof record.sourceRevision === 'number' &&
-    typeof record.worktreeId === 'string' &&
-    typeof record.branch === 'string' &&
-    typeof record.createBranch === 'boolean'
-  );
-}
-
-export function isSourceWorktreeRemoveCommand(value: unknown): value is {
-  type: 'SOURCE_WORKTREE_REMOVE';
-  operationId: string;
-  sourceId: string;
-  sourceRevision: number;
-  worktreeId: string;
-} {
-  if (value === null || typeof value !== 'object') {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return (
-    record.type === 'SOURCE_WORKTREE_REMOVE' &&
-    typeof record.operationId === 'string' &&
-    typeof record.sourceId === 'string' &&
-    typeof record.sourceRevision === 'number' &&
-    typeof record.worktreeId === 'string'
-  );
-}
+export {
+  isSourceAttachCommand,
+  isSourceCancelCommand,
+  isSourceMaterializeCommand,
+  isSourceOperationHeartbeatCommand,
+  isSourceRefreshCommand,
+  isSourceRelocateCommand,
+  isSourceRemoveCommand,
+  isSourceRepoStateCommand,
+  isSourceSwitchBranchCommand,
+  isSourceWorktreeCreateCommand,
+  isSourceWorktreeRemoveCommand,
+} from './worker-dialer.source-guards.ts';
 
 export function isNodeRemovedCommand(
   value: unknown,

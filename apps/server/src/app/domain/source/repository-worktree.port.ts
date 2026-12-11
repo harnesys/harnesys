@@ -7,6 +7,10 @@ export interface UpsertRepositoryWorktreeInput {
   hostId: string;
   branch: string;
   baseCommit?: string | null;
+  path: string;
+  pathKey: string;
+  isPrimary: boolean;
+  layoutVersion: 2;
   state: RepositoryWorktreeState;
   activeRunId?: string | null;
   operationId: string;
@@ -18,9 +22,18 @@ export interface UpsertRepositoryWorktreeInput {
 
 export abstract class RepositoryWorktreePort {
   abstract findById(orgId: string, worktreeId: string): Promise<RepositoryWorktree | null>;
+  abstract findByIdForCleanup(
+    orgId: string,
+    worktreeId: string,
+  ): Promise<RepositoryWorktree | null>;
   abstract findByOperationId(
     orgId: string,
     operationId: string,
+  ): Promise<RepositoryWorktree | null>;
+  abstract findPrimary(
+    orgId: string,
+    sourceId: string,
+    hostId: string,
   ): Promise<RepositoryWorktree | null>;
   abstract findActiveByBranch(
     orgId: string,
@@ -35,6 +48,7 @@ export abstract class RepositoryWorktreePort {
     sourceId: string,
     hostId: string,
   ): Promise<RepositoryWorktree[]>;
+  abstract listForOrgHost(orgId: string, hostId: string): Promise<RepositoryWorktree[]>;
   abstract listForIssue(orgId: string, issueId: string): Promise<RepositoryWorktree[]>;
   abstract upsert(input: UpsertRepositoryWorktreeInput): Promise<RepositoryWorktree>;
   abstract setState(

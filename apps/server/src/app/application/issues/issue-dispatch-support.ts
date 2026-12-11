@@ -1,11 +1,11 @@
-import { basename, dirname } from 'node:path';
 import type { Logger } from '@harnesys/brix';
+import type { ListRepositoryWorktreesResponse } from '@harnesys/contracts';
+import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import {
   type IssueWorkspacePlan,
   resolveIssueWorkspacePlan,
 } from '../../domain/issue/issue-worktree-binding.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
@@ -14,7 +14,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { hasGitVcs } from '../../domain/source/vcs-capability.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
-import { pickRunnableWorktree } from './issue-worktree-binding.ts';
+import { pickReadyHost, pickRunnableWorktree } from './issue-worktree-binding.ts';
 
 export type IssueDispatchPlan = IssueWorkspacePlan | 'unbound';
 
@@ -32,8 +32,8 @@ export interface ResolveIssueWorkspaceInput {
   sources: SourceRegistryPort;
   worktrees: RepositoryWorktreePort;
   materializations: SourceMaterializationPort;
-  layout: HostFsLayoutPort;
   driver: SourceDriverPort;
+  contentProxy?: FleetContentProxyPort;
 }
 
 export interface OpenIssueRef {
@@ -70,43 +70,63 @@ export async function resolveIssueWorkspace(
   if (sourceId === null) {
     return { plan: 'blocked', sourceId: null, branch, worktree: null };
   }
-  const active = await input.worktrees.findActiveByBranch(
-    input.orgId,
-    sourceId,
-    input.localHostId,
-    branch,
-  );
-  if (active !== null) {
-    if (active.state === 'creating') {
-      return { plan: 'pending', sourceId, branch, worktree: active };
-    }
-    const worktree = pickRunnableWorktree([active]);
-    if (worktree !== null) {
-      return { plan: 'worktree', sourceId, branch, worktree };
-    }
-  }
-  const activeBranch = await resolveCheckoutBranch({
+  const hostId = await pickReadyHost({
     orgId: input.orgId,
     sourceId,
-    localHostId: input.localHostId,
     materializations: input.materializations,
-    layout: input.layout,
-    driver: input.driver,
+    localHostId: input.localHostId,
   });
-  const plan = resolveIssueWorkspacePlan({ branch, activeBranch, hasWorktree: false });
+  if (hostId === null) {
+    return { plan: 'blocked', sourceId, branch, worktree: null };
+  }
+  const active = await resolveActiveBranch(input, sourceId, hostId, branch);
+  if (active !== null) {
+    return active;
+  }
+  const checkout = await resolveCheckoutBranch({
+    orgId: input.orgId,
+    sourceId,
+    hostId,
+    localHostId: input.localHostId,
+    worktrees: input.worktrees,
+    driver: input.driver,
+    ...(input.contentProxy ? { contentProxy: input.contentProxy } : {}),
+  });
+  const plan = resolveIssueWorkspacePlan({
+    branch,
+    activeBranch: checkout?.branch ?? null,
+    hasWorktree: false,
+  });
+  if (plan === 'checkout' && checkout !== null) {
+    return { plan, sourceId, branch, worktree: checkout.primary };
+  }
   if (plan === 'blocked') {
-    const failed = await pickFailedWorktree(
-      input.orgId,
-      sourceId,
-      input.localHostId,
-      branch,
-      input.worktrees,
-    );
+    const failed = await pickFailedWorktree(input.orgId, sourceId, hostId, branch, input.worktrees);
     if (failed !== null) {
       return { plan: 'failed', sourceId, branch, worktree: failed };
     }
   }
   return { plan, sourceId, branch, worktree: null };
+}
+
+async function resolveActiveBranch(
+  input: ResolveIssueWorkspaceInput,
+  sourceId: string,
+  hostId: string,
+  branch: string,
+): Promise<IssueWorkspaceResolution | null> {
+  const active = await input.worktrees.findActiveByBranch(input.orgId, sourceId, hostId, branch);
+  if (active === null) {
+    return null;
+  }
+  if (active.state === 'creating') {
+    return { plan: 'pending', sourceId, branch, worktree: active };
+  }
+  const worktree = pickRunnableWorktree([active]);
+  if (worktree === null) {
+    return null;
+  }
+  return { plan: 'worktree', sourceId, branch, worktree };
 }
 
 async function pickFailedWorktree(
@@ -120,33 +140,60 @@ async function pickFailedWorktree(
   return rows.find((row) => row.state === 'failed' && row.branch === branch) ?? null;
 }
 
+export interface CheckoutObservation {
+  primary: RepositoryWorktree;
+  branch: string | null;
+}
+
 export async function resolveCheckoutBranch(input: {
   orgId: string;
   sourceId: string;
+  hostId: string;
   localHostId: string;
-  materializations: SourceMaterializationPort;
-  layout: HostFsLayoutPort;
+  worktrees: RepositoryWorktreePort;
   driver: SourceDriverPort;
-}): Promise<string | null> {
-  const materialization = await input.materializations.find(
-    input.orgId,
-    input.sourceId,
-    input.localHostId,
-  );
-  const localPath = materialization?.state === 'ready' ? materialization.localPath : null;
-  if (!localPath) {
+  contentProxy?: FleetContentProxyPort;
+}): Promise<CheckoutObservation | null> {
+  const primary = await input.worktrees.findPrimary(input.orgId, input.sourceId, input.hostId);
+  if (primary === null) {
     return null;
   }
-  const observation = await input.driver
-    .observeWorktree(
-      {
-        bareRepoPath: input.layout.orgSourceDir(input.orgId, input.sourceId),
-        worktreesRoot: dirname(localPath),
-      },
-      basename(localPath),
-    )
-    .catch(() => null);
+  const branch =
+    primary.hostId === input.localHostId
+      ? await observeLocalBranch(input.driver, primary.path)
+      : await observeRemoteBranch(input.contentProxy, input.orgId, primary);
+  return { primary, branch };
+}
+
+async function observeLocalBranch(
+  driver: SourceDriverPort,
+  worktreePath: string,
+): Promise<string | null> {
+  const observation = await driver.observeWorktree(worktreePath).catch(() => null);
   return observation?.branch ?? null;
+}
+
+async function observeRemoteBranch(
+  contentProxy: FleetContentProxyPort | undefined,
+  orgId: string,
+  primary: RepositoryWorktree,
+): Promise<string | null> {
+  if (!contentProxy) {
+    return null;
+  }
+  try {
+    const response = await contentProxy.requestProxy(primary.hostId, {
+      method: 'GET',
+      path: `/api/orgs/${orgId}/sources/${primary.sourceId}/worktrees`,
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const body = (await response.json()) as ListRepositoryWorktreesResponse;
+    return body.worktrees.find((item) => item.id === primary.id)?.branch ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function pickCheckoutSibling(
@@ -199,6 +246,7 @@ export function shouldAutoCreateWorktree(input: {
 export interface EnsureIssueWorktreeDeps {
   sources: SourceRegistryPort;
   worktrees: RepositoryWorktreePort;
+  materializations: SourceMaterializationPort;
   machineConfig: MachineConfigPort;
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   logger: Logger;
@@ -223,8 +271,16 @@ export async function ensureIssueWorktree(
   if (source === null || branch === null || !hasGitVcs(source)) {
     return { kind: 'inapplicable' };
   }
-  const hostId = deps.machineConfig.get().id;
-  if ((await deps.worktrees.findActiveByBranch(orgId, source.id, hostId, branch)) !== null) {
+  const hostId = await pickReadyHost({
+    orgId,
+    sourceId: source.id,
+    materializations: deps.materializations,
+    localHostId: deps.machineConfig.get().id,
+  });
+  if (
+    hostId !== null &&
+    (await deps.worktrees.findActiveByBranch(orgId, source.id, hostId, branch)) !== null
+  ) {
     return { kind: 'active' };
   }
   try {
@@ -240,14 +296,16 @@ export async function ensureIssueWorktree(
         'worktree auto-create failed',
       );
     });
-    if (started.reserved.hostId !== hostId) {
+    if (hostId !== null && started.reserved.hostId !== hostId) {
       return { kind: 'inapplicable' };
     }
     return { kind: 'started' };
   } catch (error: unknown) {
-    const concurrent = await deps.worktrees.findActiveByBranch(orgId, source.id, hostId, branch);
-    if (concurrent !== null) {
-      return { kind: 'active' };
+    if (hostId !== null) {
+      const concurrent = await deps.worktrees.findActiveByBranch(orgId, source.id, hostId, branch);
+      if (concurrent !== null) {
+        return { kind: 'active' };
+      }
     }
     return {
       kind: 'failed',

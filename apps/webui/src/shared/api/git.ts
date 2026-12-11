@@ -1,6 +1,4 @@
 import type {
-  EventsWatchGitFileStatusFrame,
-  EventsWatchGitSummaryFrame,
   GitCommitDetail,
   GitCommitSummary,
   GitDiffResponse,
@@ -13,9 +11,9 @@ import type {
 import type { QueryClient } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson } from './client';
-import { eventsWatchUrl, watchEventSource } from './events';
 import { selfNodeCached } from './fleet';
-import { getSourceHostStatus, refreshGitSource, switchGitBranch } from './sources';
+import { repositoryWorktreesQueryKey } from './repository-worktrees';
+import { getSourceHostStatus, refreshGitSource } from './sources';
 
 function orgSourceGitPath(sourceId: string, suffix: string): string {
   const orgId = getActiveOrgId();
@@ -37,12 +35,11 @@ async function resolveGitLocation(
     throw new ApiError(400, 'No active org');
   }
   const status = await getSourceHostStatus(orgId, sourceId);
-  const row = status.statuses.find((item) => item.hostId === hostId) ?? status.statuses[0];
-  const worktreeId = row?.defaultWorktreeId;
-  if (!worktreeId) {
+  const row = status.statuses.find((item) => item.hostId === hostId);
+  if (!row?.defaultWorktreeId) {
     throw new ApiError(400, 'Prepare this source on the node before git operations');
   }
-  return { hostId: row?.hostId ?? hostId, worktreeId };
+  return { hostId, worktreeId: row.defaultWorktreeId };
 }
 
 export async function getGitStatus(projectId: string): Promise<GitStatusResponse> {
@@ -75,14 +72,38 @@ export async function getGitFileStatus(
   return apiJson(orgSourceGitPath(projectId, `file-status?${q.toString()}`));
 }
 
-export async function checkoutGitBranch(projectId: string, branch: string): Promise<{ ok: true }> {
+export function getCheckoutGitStatus(
+  sourceId: string,
+  checkout: { hostId: string; worktreeId: string },
+): Promise<GitStatusResponse> {
+  const q = new URLSearchParams(checkout);
+  return apiJson(orgSourceGitPath(sourceId, `status?${q.toString()}`));
+}
+
+export function getCheckoutGitFileStatus(
+  sourceId: string,
+  checkout: { hostId: string; worktreeId: string },
+): Promise<GitFileStatusResponse> {
+  const q = new URLSearchParams(checkout);
+  return apiJson(orgSourceGitPath(sourceId, `file-status?${q.toString()}`));
+}
+
+export const checkoutGitStatusQueryKey = (sourceId: string, worktreeId: string) =>
+  ['sources', sourceId, 'git', 'status', worktreeId] as const;
+export const checkoutGitFileStatusQueryKey = (sourceId: string, worktreeId: string) =>
+  ['sources', sourceId, 'git', 'file-status', worktreeId] as const;
+
+export function invalidateGitCheckout(qc: QueryClient, sourceId: string): void {
   const orgId = getActiveOrgId();
-  if (!orgId) {
-    throw new ApiError(400, 'No active org');
+  void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'git'] });
+  void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'files-tree'] });
+  void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'worktrees'] });
+  void qc.invalidateQueries({ queryKey: ['source-file-content', sourceId] });
+  if (orgId) {
+    void qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, sourceId) });
   }
-  const location = await resolveGitLocation(projectId);
-  await switchGitBranch(orgId, projectId, branch, location.hostId, location.worktreeId);
-  return { ok: true };
+  refreshGitFileStatus(qc, sourceId);
+  invalidateGitOrgSummary(qc);
 }
 
 export async function mergeGitBranch(projectId: string, branch: string): Promise<{ ok: true }> {
@@ -101,7 +122,6 @@ export async function createGitBranch(
   projectId: string,
   input: {
     name: string;
-    checkout?: boolean;
     from?: string;
   },
 ): Promise<{ ok: true }> {
@@ -241,42 +261,7 @@ export function getOrgGitFileStatus(orgId: string): Promise<GitOrgFileStatus[]> 
   return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/git/file-status`);
 }
 
-export function watchGitSummary(
-  onData: (summaries: GitSourceSummary[]) => void,
-  orgId?: string,
-): () => void {
-  return watchEventSource(
-    eventsWatchUrl,
-    'git-summary',
-    (data) => {
-      try {
-        const frame = JSON.parse(data) as EventsWatchGitSummaryFrame;
-        onData(frame.summaries);
-      } catch {
-        // ignore malformed frames
-      }
-    },
-    orgId === undefined ? undefined : { orgId },
-  );
-}
-
-export function watchGitFileStatus(
-  onData: (frame: EventsWatchGitFileStatusFrame) => void,
-  orgId?: string,
-): () => void {
-  return watchEventSource(
-    eventsWatchUrl,
-    'git-file-status',
-    (data) => {
-      try {
-        onData(JSON.parse(data) as EventsWatchGitFileStatusFrame);
-      } catch {
-        // ignore malformed frames
-      }
-    },
-    orgId === undefined ? undefined : { orgId },
-  );
-}
+export { watchGitFileStatus, watchGitSummary } from './git-watch';
 
 export const gitStatusQueryKey = (projectId: string) =>
   ['sources', projectId, 'git', 'status'] as const;

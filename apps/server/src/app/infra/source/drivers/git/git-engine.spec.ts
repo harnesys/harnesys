@@ -1,14 +1,15 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ensureMaterialized,
+  observeWorktreeGit,
   refreshWorktree,
   switchWorktreeBranch,
-  worktreePath,
 } from './git-engine.ts';
 import { sanitizeGitText } from './git-run.ts';
+import { createStandaloneWorktree, removeStandaloneWorktree } from './git-standalone-worktree.ts';
 
 const roots: string[] = [];
 
@@ -22,13 +23,6 @@ function tempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   roots.push(dir);
   return dir;
-}
-
-function layoutFor(root: string) {
-  return {
-    bareRepoPath: join(root, 'bare'),
-    worktreesRoot: join(root, 'bare.worktrees'),
-  };
 }
 
 async function run(args: string[], cwd: string): Promise<void> {
@@ -67,98 +61,122 @@ async function createRemoteFixture(): Promise<{ remoteUrl: string; remoteDir: st
 }
 
 describe('git-engine', () => {
-  test('ensureMaterialized reclones empty pre-created bare directory', async () => {
+  test('clones into a pre-created empty directory and reports the checkout', async () => {
     const { remoteUrl } = await createRemoteFixture();
     const root = tempDir('harnesys-git-precreate-');
-    const layout = layoutFor(root);
-    mkdirSync(layout.bareRepoPath, { recursive: true });
-    expect(existsSync(layout.bareRepoPath)).toBe(true);
-    expect(existsSync(join(layout.bareRepoPath, 'HEAD'))).toBe(false);
+    const sourcePath = join(root, 'my-repo');
     const result = await ensureMaterialized({
+      sourcePath,
       url: remoteUrl,
-      layout,
-      worktreeId: 'wt-heal',
+      operationId: 'op-1',
     });
-    expect(existsSync(join(layout.bareRepoPath, 'HEAD'))).toBe(true);
-    expect(existsSync(join(result.contentRoot, 'readme.md'))).toBe(true);
+    expect(result.branch).toBe('main');
+    expect(result.head).toHaveLength(40);
+    expect(existsSync(join(sourcePath, '.git'))).toBe(true);
+    expect(readFileSync(join(sourcePath, 'readme.md'), 'utf8')).toBe('main-v1\n');
+    expect(existsSync(`${sourcePath}.harnesys-partial-op-1`)).toBe(false);
+  });
+
+  test('returns the observed checkout for an existing clone', async () => {
+    const { remoteUrl } = await createRemoteFixture();
+    const root = tempDir('harnesys-git-existing-');
+    const sourcePath = join(root, 'my-repo');
+    const first = await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    const second = await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-2' });
+    expect(second).toEqual(first);
+  });
+
+  test('refuses a non-empty directory that is not a working tree', async () => {
+    const { remoteUrl } = await createRemoteFixture();
+    const root = tempDir('harnesys-git-blocked-');
+    const sourcePath = join(root, 'my-repo');
+    writeFileSync(join(root, 'my-repo'), 'occupied\n');
+    await expect(
+      ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' }),
+    ).rejects.toThrow(/not a git working tree/);
   });
 
   test('sanitizeGitText strips credentials from urls', () => {
     expect(
-      sanitizeGitText(
-        'git clone --bare https://x-access-token:s3cret@github.com/org/repo.git failed',
-      ),
-    ).toBe('git clone --bare https://github.com/org/repo.git failed');
+      sanitizeGitText('git clone https://x-access-token:s3cret@github.com/org/repo.git failed'),
+    ).toBe('git clone https://github.com/org/repo.git failed');
   });
 
-  test('ensureMaterialized content root is worktree by id not bare', async () => {
-    const { remoteUrl } = await createRemoteFixture();
-    const root = tempDir('harnesys-git-mat-');
-    const layout = layoutFor(root);
-    const result = await ensureMaterialized({
-      url: remoteUrl,
-      layout,
-      worktreeId: 'wt-main',
-    });
-    expect(result.activeBranch).toBe('main');
-    expect(result.contentRoot).toBe(worktreePath(layout, 'wt-main'));
-    expect(result.contentRoot.includes('.worktrees')).toBe(true);
-    expect(existsSync(join(result.contentRoot, 'readme.md'))).toBe(true);
-    expect(readFileSync(join(result.contentRoot, 'readme.md'), 'utf8')).toBe('main-v1\n');
-  });
-
-  test('switchBranch reuses worktree id path', async () => {
+  test('switchBranch tracks a remote-only branch', async () => {
     const { remoteUrl } = await createRemoteFixture();
     const root = tempDir('harnesys-git-switch-');
-    const layout = layoutFor(root);
-    const first = await ensureMaterialized({
-      url: remoteUrl,
-      layout,
-      worktreeId: 'wt-1',
+    const sourcePath = join(root, 'my-repo');
+    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    const switched = await switchWorktreeBranch({
+      repoPath: sourcePath,
+      worktreePath: sourcePath,
+      branch: 'feature',
     });
-    const switched = await switchWorktreeBranch(first.layout, 'wt-1', 'feature');
-    expect(switched.activeBranch).toBe('feature');
-    expect(switched.contentRoot).toBe(first.contentRoot);
-    expect(existsSync(join(switched.contentRoot, 'feature.txt'))).toBe(true);
-    expect(readFileSync(join(switched.contentRoot, 'feature.txt'), 'utf8')).toBe('feature-only\n');
+    expect(switched.branch).toBe('feature');
+    expect(readFileSync(join(sourcePath, 'feature.txt'), 'utf8')).toBe('feature-only\n');
   });
 
-  test('refresh fast-forwards worktree after remote update', async () => {
+  test('switchBranch refuses a dirty tracked worktree', async () => {
+    const { remoteUrl } = await createRemoteFixture();
+    const root = tempDir('harnesys-git-dirty-');
+    const sourcePath = join(root, 'my-repo');
+    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    writeFileSync(join(sourcePath, 'readme.md'), 'dirty\n');
+    await expect(
+      switchWorktreeBranch({ repoPath: sourcePath, worktreePath: sourcePath, branch: 'feature' }),
+    ).rejects.toThrow(/tracked changes/);
+  });
+
+  test('refresh fast-forwards after remote update', async () => {
     const { remoteUrl, remoteDir } = await createRemoteFixture();
     const root = tempDir('harnesys-git-refresh-');
-    const layout = layoutFor(root);
+    const sourcePath = join(root, 'my-repo');
     const materialized = await ensureMaterialized({
+      sourcePath,
       url: remoteUrl,
-      layout,
-      worktreeId: 'wt-ff',
+      operationId: 'op-1',
     });
     writeFileSync(join(remoteDir, 'readme.md'), 'main-v2\n');
     await run(['add', 'readme.md'], remoteDir);
     await run(['commit', '-m', 'main v2'], remoteDir);
-    await refreshWorktree(materialized.layout, 'wt-ff', materialized.activeBranch);
-    expect(readFileSync(join(materialized.contentRoot, 'readme.md'), 'utf8')).toBe('main-v2\n');
+    await refreshWorktree({
+      repoPath: sourcePath,
+      worktreePath: sourcePath,
+      branch: materialized.branch,
+    });
+    expect(readFileSync(join(sourcePath, 'readme.md'), 'utf8')).toBe('main-v2\n');
   });
 
-  test('worktree id is a single path component even for nested branches', async () => {
-    const remoteDir = tempDir('harnesys-git-nested-remote-');
-    await run(['init', '-b', 'main'], remoteDir);
-    await run(['config', 'user.email', 'test@example.com'], remoteDir);
-    await run(['config', 'user.name', 'test'], remoteDir);
-    writeFileSync(join(remoteDir, 'a.txt'), 'a\n');
-    await run(['add', 'a.txt'], remoteDir);
-    await run(['commit', '-m', 'init'], remoteDir);
-    await run(['checkout', '-b', 'feat/nested'], remoteDir);
-    mkdirSync(join(remoteDir, 'nested'), { recursive: true });
-    writeFileSync(join(remoteDir, 'nested', 'b.txt'), 'b\n');
-    await run(['add', 'nested/b.txt'], remoteDir);
-    await run(['commit', '-m', 'nested'], remoteDir);
-    await run(['checkout', 'main'], remoteDir);
+  test('creates and removes a standalone worktree sibling', async () => {
+    const { remoteUrl } = await createRemoteFixture();
+    const root = tempDir('harnesys-git-worktree-');
+    const sourcePath = join(root, 'my-repo');
+    const worktreePath = join(root, 'my-repo.feature');
+    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    const created = await createStandaloneWorktree({
+      repoPath: sourcePath,
+      worktreePath,
+      branch: 'feature',
+    });
+    expect(created.path).toBe(worktreePath);
+    expect(created.branch).toBe('feature');
+    expect(readFileSync(join(worktreePath, 'feature.txt'), 'utf8')).toBe('feature-only\n');
+    const observation = await observeWorktreeGit(worktreePath);
+    expect(observation.dirty).toBe(false);
+    expect(observation.branch).toBe('feature');
+    await removeStandaloneWorktree({ repoPath: sourcePath, worktreePath });
+    expect(existsSync(worktreePath)).toBe(false);
+  });
 
-    const root = tempDir('harnesys-git-nested-mat-');
-    const layout = layoutFor(root);
-    await ensureMaterialized({ url: remoteDir, layout, worktreeId: 'wt-nested' });
-    const switched = await switchWorktreeBranch(layout, 'wt-nested', 'feat/nested');
-    expect(switched.contentRoot).toBe(join(layout.worktreesRoot, 'wt-nested'));
-    expect(existsSync(join(switched.contentRoot, 'nested', 'b.txt'))).toBe(true);
+  test('refuses a worktree path that already exists', async () => {
+    const { remoteUrl } = await createRemoteFixture();
+    const root = tempDir('harnesys-git-taken-');
+    const sourcePath = join(root, 'my-repo');
+    const worktreePath = join(root, 'my-repo.feature');
+    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    writeFileSync(worktreePath, 'occupied\n');
+    await expect(
+      createStandaloneWorktree({ repoPath: sourcePath, worktreePath, branch: 'feature' }),
+    ).rejects.toThrow(/already taken/);
   });
 });

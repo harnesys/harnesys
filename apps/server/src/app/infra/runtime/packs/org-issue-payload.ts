@@ -1,7 +1,10 @@
 import type { CreateIssueBody, UpdateIssueBody, UpdateIssueStatusBody } from '@harnesys/contracts';
 import type { IssueCreateInput, IssueMoveInput, IssueUpdateInput } from 'harnesys';
 
-export function issueCreateBody(input: IssueCreateInput): CreateIssueBody {
+export function issueCreateBody(
+  input: IssueCreateInput,
+  sourceId: string | undefined = undefined,
+): CreateIssueBody {
   return {
     boardId: input.boardId,
     title: input.title,
@@ -15,7 +18,7 @@ export function issueCreateBody(input: IssueCreateInput): CreateIssueBody {
     ...(input.parentIssueId ? { parentIssueId: input.parentIssueId } : {}),
     ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
     ...(input.dependencies ? { dependencies: input.dependencies } : {}),
-    ...(input.sourceId !== undefined ? { sourceId: input.sourceId } : {}),
+    ...(sourceId !== undefined ? { sourceId } : {}),
     ...(input.workspaceSubpath !== undefined ? { workspaceSubpath: input.workspaceSubpath } : {}),
     ...(input.branch !== undefined ? { branch: input.branch } : {}),
     ...(input.worktreeOnStatus !== undefined ? { worktreeOnStatus: input.worktreeOnStatus } : {}),
@@ -23,7 +26,10 @@ export function issueCreateBody(input: IssueCreateInput): CreateIssueBody {
   };
 }
 
-export function issueUpdateBody(patch: IssueUpdateInput): UpdateIssueBody {
+export function issueUpdateBody(
+  patch: IssueUpdateInput,
+  sourceId: string | null | undefined = undefined,
+): UpdateIssueBody {
   return {
     ...(patch.boardId ? { boardId: patch.boardId } : {}),
     ...(patch.title !== undefined ? { title: patch.title } : {}),
@@ -34,7 +40,7 @@ export function issueUpdateBody(patch: IssueUpdateInput): UpdateIssueBody {
     ...(patch.assigneeActorId !== undefined ? { assigneeActorId: patch.assigneeActorId } : {}),
     ...(patch.assigneeAgentId !== undefined ? { assigneeAgentId: patch.assigneeAgentId } : {}),
     ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
-    ...(patch.sourceId !== undefined ? { sourceId: patch.sourceId } : {}),
+    ...(sourceId !== undefined ? { sourceId } : {}),
     ...(patch.workspaceSubpath !== undefined ? { workspaceSubpath: patch.workspaceSubpath } : {}),
     ...(patch.branch !== undefined ? { branch: patch.branch } : {}),
     ...(patch.worktreeOnStatus !== undefined ? { worktreeOnStatus: patch.worktreeOnStatus } : {}),
