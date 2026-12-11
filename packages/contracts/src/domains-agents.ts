@@ -49,6 +49,8 @@ export {
   HookTestResponseSchema,
 } from './agent-hooks.ts';
 export {
+  type AgentChangeApprovalContext,
+  AgentChangeApprovalContextSchema,
   APPROVAL_PARK_SOURCES,
   type ApprovalBudget,
   type ApprovalBudgetKind,
