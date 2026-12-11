@@ -11,6 +11,7 @@ export interface WorktreeSelection {
 export interface PrimaryTarget {
   directory: string;
   requireDirectory: boolean;
+  kind: 'thread' | 'directory' | 'worktree' | 'source';
 }
 
 export async function primaryTargetOf(
@@ -21,16 +22,20 @@ export async function primaryTargetOf(
   const environment = input.environment;
   if (environment === undefined) {
     if (input.directory !== undefined) {
-      return { directory: input.directory, requireDirectory: true };
+      return { directory: input.directory, requireDirectory: true, kind: 'directory' };
     }
-    return { directory: worktreeRoot ?? threadDir, requireDirectory: false };
+    return {
+      directory: worktreeRoot ?? threadDir,
+      requireDirectory: false,
+      kind: worktreeRoot === undefined ? 'thread' : 'worktree',
+    };
   }
   const anchor = environment.anchor;
   if (anchor === null || environment.cwd === 'thread') {
-    return { directory: threadDir, requireDirectory: false };
+    return { directory: threadDir, requireDirectory: false, kind: 'thread' };
   }
   if (anchor.kind === 'folder') {
-    return { directory: anchor.path, requireDirectory: true };
+    return { directory: anchor.path, requireDirectory: true, kind: 'directory' };
   }
   const root =
     worktreeRoot ??
@@ -48,7 +53,11 @@ export async function primaryTargetOf(
   if (environment.subpath !== undefined) {
     mkdirSync(primary.primaryDirectory, { recursive: true });
   }
-  return { directory: primary.primaryDirectory, requireDirectory: false };
+  return {
+    directory: primary.primaryDirectory,
+    requireDirectory: false,
+    kind: primary.primaryKind,
+  };
 }
 
 export function worktreeSelectionOf(

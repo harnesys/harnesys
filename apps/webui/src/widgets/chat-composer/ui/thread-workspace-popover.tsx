@@ -102,6 +102,11 @@ export function WorkspacePopoverBody({
           onApply={applySubpath}
         />
       ) : null}
+      {workspaceRef?.kind === 'folder' ? (
+        <p className="mt-1 border-t pt-2 text-[11px] text-muted-foreground">
+          Location only — file reads and edits still follow this agent's file access rules.
+        </p>
+      ) : null}
     </div>
   );
 }

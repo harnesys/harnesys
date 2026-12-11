@@ -16,6 +16,7 @@ export function resolveFileAccess(input: {
   canonicalPath: string;
   action: FileAction;
   primaryDirectory: string;
+  primaryAllows?: boolean;
   hostId: string;
   agentId: string;
   rules: FileRuleInput[];
@@ -31,11 +32,23 @@ export function resolveFileAccess(input: {
       return { decision: 'deny', reason: `denied by file rule ${rule.pathPattern}` };
     }
   }
-  if (isInsidePrimary(input.canonicalPath, input.primaryDirectory)) {
+  if (
+    input.primaryAllows !== false &&
+    isInsidePrimary(input.canonicalPath, input.primaryDirectory)
+  ) {
     return { decision: 'allow' };
   }
   if (matching.length > 0 || readableByEditRule(input)) {
     return { decision: 'allow' };
+  }
+  if (
+    input.primaryAllows === false &&
+    isInsidePrimary(input.canonicalPath, input.primaryDirectory)
+  ) {
+    return {
+      decision: 'ask',
+      subject: { file: { path: input.canonicalPath, action: input.action } },
+    };
   }
   if (
     input.action === 'edit' &&

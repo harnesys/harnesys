@@ -204,7 +204,11 @@ interface PlacedAccessTargetRef {
     sourceLevels: Record<string, AgentSourceLevel>;
   };
   paths: { cwd: string; threadDir: string };
-  runtime: { hostId: string; primaryDirectory: string };
+  runtime: {
+    hostId: string;
+    primaryDirectory: string;
+    primaryKind: 'thread' | 'directory' | 'worktree' | 'source';
+  };
 }
 
 async function placedAccessOf(
@@ -226,6 +230,7 @@ async function placedAccessOf(
     runtime: {
       hostId: deps.machineConfig.get().id,
       primaryDirectory: prepared.paths.cwd,
+      primaryKind: prepared.primaryKind,
     },
   };
   if (fileRules === undefined) {

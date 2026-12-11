@@ -155,7 +155,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'workspace_switch',
         description:
-          'Move this thread to an absolute directory for future runs. path is an absolute path on this run host: an exact source root, a path inside a source or worktree (relative subpath included), a plain folder, or this thread directory to reset the location. On an issue thread the issue owns the location: only a connected source or worktree, and no switch while the issue has an attached worktree. Always a pending owner approval: this run parks, and the decision starts a new run in the new location. reason is required.',
+          'Move this thread to an absolute directory for future runs. path is an absolute path on this run host: an exact source root, a path inside a source or worktree (relative subpath included), a plain folder, or this thread directory to reset the location. A plain folder is a location only: reads and edits there still need file access rules. On an issue thread the issue owns the location: only a connected source or worktree, and no switch while the issue has an attached worktree. Always a pending owner approval: this run parks, and the decision starts a new run in the new location. reason is required.',
       },
       ...CHANGE_META_TOOLS,
     ],

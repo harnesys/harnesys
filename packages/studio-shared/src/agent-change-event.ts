@@ -215,8 +215,14 @@ function isThreadModeDiff(diff: AgentChangeDiff): boolean {
   return keys.length === 1 && keys[0] === 'runMode';
 }
 
+function isThreadWorkspaceDiff(diff: AgentChangeDiff): boolean {
+  const keys = Object.keys(diff);
+  return keys.length === 1 && keys[0] === 'workspace';
+}
+
 export function agentChangeWakeText(input: AgentChangeWakeInput): string {
   const threadMode = isThreadModeDiff(input.diff);
+  const threadWorkspace = isThreadWorkspaceDiff(input.diff);
   return threadEventText({
     kind: 'approval',
     source: 'agent_change',
@@ -224,13 +230,33 @@ export function agentChangeWakeText(input: AgentChangeWakeInput): string {
     status: input.outcome,
     badge: input.requestedBy,
     ...(input.at === undefined ? {} : { at: input.at }),
-    title: threadMode ? THREAD_MODE_TITLES[input.outcome] : TITLES[input.outcome],
+    title: wakeTitle(input.outcome, threadMode, threadWorkspace),
     fields: agentChangeSummaryLines(input.diff),
     body: input.reason,
-    instructions: threadMode
-      ? THREAD_MODE_INSTRUCTIONS[input.outcome]
-      : INSTRUCTIONS[input.outcome],
+    instructions: wakeInstructions(input.outcome, threadMode, threadWorkspace),
   });
+}
+
+function wakeTitle(
+  outcome: AgentChangeWakeOutcome,
+  threadMode: boolean,
+  threadWorkspace: boolean,
+): string {
+  if (threadMode) {
+    return THREAD_MODE_TITLES[outcome];
+  }
+  return threadWorkspace ? THREAD_WORKSPACE_TITLES[outcome] : TITLES[outcome];
+}
+
+function wakeInstructions(
+  outcome: AgentChangeWakeOutcome,
+  threadMode: boolean,
+  threadWorkspace: boolean,
+): string {
+  if (threadMode) {
+    return THREAD_MODE_INSTRUCTIONS[outcome];
+  }
+  return threadWorkspace ? THREAD_WORKSPACE_INSTRUCTIONS[outcome] : INSTRUCTIONS[outcome];
 }
 
 const TITLES: Record<AgentChangeWakeOutcome, string> = {
@@ -243,6 +269,12 @@ const THREAD_MODE_TITLES: Record<AgentChangeWakeOutcome, string> = {
   approved: 'Thread mode approved',
   denied: 'Thread mode denied',
   expired: 'Thread mode expired',
+};
+
+const THREAD_WORKSPACE_TITLES: Record<AgentChangeWakeOutcome, string> = {
+  approved: 'Thread workspace approved',
+  denied: 'Thread workspace denied',
+  expired: 'Thread workspace expired',
 };
 
 const INSTRUCTIONS: Record<AgentChangeWakeOutcome, string> = {
@@ -261,4 +293,13 @@ const THREAD_MODE_INSTRUCTIONS: Record<AgentChangeWakeOutcome, string> = {
     'The owner denied the mode switch, so the thread keeps its current mode. Continue without the other mode and do not repeat the request unless the owner asks for it.',
   expired:
     'The mode switch expired without a decision, so the thread keeps its current mode. Continue without it; ask the owner before requesting it again.',
+};
+
+const THREAD_WORKSPACE_INSTRUCTIONS: Record<AgentChangeWakeOutcome, string> = {
+  approved:
+    'The thread now runs in the new location. This run starts there; continue the task you were working on and do not repeat work that is already done.',
+  denied:
+    'The owner denied the workspace switch, so the thread keeps its current location. Continue there and do not repeat the request unless the owner asks for it.',
+  expired:
+    'The workspace switch expired without a decision, so the thread keeps its current location. Continue there; ask the owner before requesting it again.',
 };

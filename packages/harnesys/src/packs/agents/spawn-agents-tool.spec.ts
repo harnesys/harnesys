@@ -42,8 +42,22 @@ const RUN_CONTROL: RunToolControl = {
 
 const ctx = { runControl: RUN_CONTROL, threadId: 'thread-1' } as ToolContext;
 
-function call(agentId: string): { agentId: string; input: string; budget: { maxSteps: number } } {
-  return { agentId, input: 'do it', budget: { maxSteps: 10 } };
+function call(agentId: string): {
+  agentId: string;
+  input: string;
+  budget: { maxSteps: number };
+  workspace: { kind: 'folder'; path: string };
+} {
+  return {
+    agentId,
+    input: 'do it',
+    budget: { maxSteps: 10 },
+    workspace: { kind: 'folder', path: '/tmp/child-workspace' },
+  };
+}
+
+function resolvedCall<T extends { workspace: { kind: string; path: string } }>(input: T) {
+  return { ...input, workspace: { ...input.workspace, hostId: 'host-1' } };
 }
 
 describe('agents_spawn tool', () => {
@@ -68,14 +82,14 @@ describe('agents_spawn tool', () => {
     const tool = spawnAgentTool(deps);
     const raw = { calls: [call('child'), call('child')] };
     const out = await tool.execute(raw, ctx);
-    expect(out).toEqual({ calls: raw.calls });
+    expect(out).toEqual({ calls: raw.calls.map(resolvedCall) });
   });
 
   test('accepts a JSON-encoded calls string', async () => {
     const tool = spawnAgentTool(deps);
     const calls = [call('child'), call('child')];
     const out = await tool.execute({ calls: JSON.stringify(calls) }, ctx);
-    expect(out).toEqual({ calls });
+    expect(out).toEqual({ calls: calls.map(resolvedCall) });
   });
 
   test('rejects a string that does not decode to an array', async () => {
@@ -92,11 +106,12 @@ describe('agents_spawn tool', () => {
           agentId: 'child',
           input: { messages: [{ role: 'user', content: 'do it' }] },
           budget: { maxSteps: 10 },
+          workspace: { kind: 'folder', path: '/tmp/child-workspace' },
         },
       ],
     };
     const out = await tool.execute(raw, ctx);
-    expect(out).toEqual({ calls: raw.calls });
+    expect(out).toEqual({ calls: raw.calls.map(resolvedCall) });
   });
 
   test('rejects a guessed input shape instead of handing the child nothing', async () => {
@@ -134,12 +149,13 @@ describe('agents_spawn tool', () => {
           agentId: 'child',
           input: 'do it',
           budget: { maxSteps: 10 },
+          workspace: { kind: 'folder', path: '/tmp/child-workspace' },
           permissions: { 'fs.write': 'allow' },
         },
       ],
     };
     const out = await tool.execute(raw, ctx);
-    expect(out).toEqual({ calls: raw.calls });
+    expect(out).toEqual({ calls: raw.calls.map(resolvedCall) });
   });
 
   test('rejects an invalid permission gate value', async () => {

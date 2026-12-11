@@ -62,7 +62,7 @@ describe('runTargetFileAccess', () => {
       {
         agent: { id: 'agent-1', sharedSourceIds: [], sourceLevels: {} },
         paths: { threadDir: '/data/threads/t1' },
-        runtime: { hostId: 'host-1', primaryDirectory: '/primary' },
+        runtime: { hostId: 'host-1', primaryDirectory: '/primary', primaryKind: 'source' },
       },
     );
 
@@ -101,7 +101,7 @@ describe('runTargetFileAccess', () => {
           sourceLevels: { 'src-1': 'read' },
         },
         paths: { threadDir: '/data/threads/t1' },
-        runtime: { hostId: 'host-1', primaryDirectory: '/primary' },
+        runtime: { hostId: 'host-1', primaryDirectory: '/primary', primaryKind: 'source' },
       },
     );
 

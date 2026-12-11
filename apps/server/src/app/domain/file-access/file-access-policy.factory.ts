@@ -7,6 +7,7 @@ export interface CreateFileAccessPolicyInput {
   hostId: string;
   agentId: string;
   primaryDirectory: string;
+  primaryAllows?: boolean;
 }
 
 export function createFileAccessPolicy(input: CreateFileAccessPolicyInput): FileAccessPolicy {
@@ -16,6 +17,7 @@ export function createFileAccessPolicy(input: CreateFileAccessPolicyInput): File
       canonicalPath: request.path,
       action: request.action,
       primaryDirectory: input.primaryDirectory,
+      ...(input.primaryAllows === undefined ? {} : { primaryAllows: input.primaryAllows }),
       hostId: input.hostId,
       agentId: input.agentId,
       rules,

@@ -32,7 +32,12 @@ interface PreparedTargetRef {
     sourceLevels: Record<string, AgentSourceLevel>;
   };
   paths: { threadDir: string };
-  runtime: { hostId: string; primaryDirectory: string };
+  runtime: {
+    hostId: string;
+    primaryDirectory: string;
+    primaryKind: 'thread' | 'directory' | 'worktree' | 'source';
+    primaryAllows?: boolean;
+  };
 }
 
 interface WorkspaceRootDeps {
@@ -62,6 +67,8 @@ export async function runTargetFileAccess(
     hostId: prepared.runtime.hostId,
     agentId: prepared.agent.id,
     primaryDirectory: prepared.runtime.primaryDirectory,
+    primaryAllows:
+      prepared.runtime.primaryAllows ?? prepared.runtime.primaryKind !== 'directory',
   });
 }
 export async function resolveWorkspaceRoot(

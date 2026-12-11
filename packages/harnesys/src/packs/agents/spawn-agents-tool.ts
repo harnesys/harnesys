@@ -50,6 +50,7 @@ export const SPAWN_TOOL_DESCRIPTION =
   'agents_status gives a current snapshot; agents_status with spawnId and output: true is the only full-output collection path. ' +
   'A child can offer only what its own agent row grants: it can call only the tools listed in its own tools list plus its core tools (load_tools/load_skill/Skill; on a placed or fleet run load_tools is always there and load_skill/Skill only with core) and, through its own mcpServers, parent-side MCP tools. Your tools are never inherited, and host run-context tools (e.g. threads_history) attach only to spawns from a main-thread run. ' +
   'Children never ask: ask-gated calls, approvals and ask_user are denied, and a child that hits an ask gate settles as failed with error.code delegated_ask naming the tool and operation, with blocked listing the call — pre-approve what the child must do via permissions per call. ' +
+  'Every call must set workspace to an explicit {kind:"source"|"worktree"|"folder", path} on this run host; inherited and thread locations are rejected, so each child states where it runs. ' +
   "A file-path ask is not a permission gate: the path must be inside the child's allowed roots. Narrow or widen that with sourcePaths/sourceLevels, workspace, sharing the source or folder with the child, or a file access rule — fs.read alone does not grant it. " +
   'agentId accepts an exact id, a unique id prefix (8+ chars), or a name. Targets resolve at spawn time and one bad call never blocks its siblings: an unknown or ambiguous target fails that call alone with error.code spawn_target_missing plus the agent list, reported as a settled child. ' +
   'modeId picks an agent-local or org preset mode for that child run; an unknown mode fails that call with spawn_mode_missing and the child keeps the target default mode when the field is omitted. ' +
@@ -132,31 +133,15 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               },
               workspace: {
                 description:
-                  'Optional child run root (not just its cwd). Omit or {kind:"inherit"}: your primary directory; {kind:"thread"}: this thread\'s directory; {kind:"source"|"worktree"|"folder", path, subpath?}: an absolute path on this run host. An exact source root resolves to that source; a path inside a source (outside any worktree) resolves to the source plus the relative subpath; a path inside a worktree resolves to the worktree plus the subpath; a path outside every source is a folder and must be an existing directory outside protected roots. The path must be one you can read and never grants more than you have; your primary is not an implicit allow root when an override is used; container-isolated parents accept only overrides inside their mounted primary/thread directory.',
-                oneOf: [
-                  {
-                    type: 'object',
-                    properties: { kind: { const: 'inherit' } },
-                    required: ['kind'],
-                    additionalProperties: false,
-                  },
-                  {
-                    type: 'object',
-                    properties: { kind: { const: 'thread' } },
-                    required: ['kind'],
-                    additionalProperties: false,
-                  },
-                  {
-                    type: 'object',
-                    properties: {
-                      kind: { enum: ['source', 'worktree', 'folder'] },
-                      path: { type: 'string', minLength: 1 },
-                      subpath: { type: 'string', minLength: 1 },
-                    },
-                    required: ['kind', 'path'],
-                    additionalProperties: false,
-                  },
-                ],
+                  'Required child run root (not just its cwd): {kind:"source"|"worktree"|"folder", path, subpath?} with an absolute path on this run host. An exact source root resolves to that source; a path inside a source (outside any worktree) resolves to the source plus the relative subpath; a path inside a worktree resolves to the worktree plus the subpath; a path outside every source is a folder and must be an existing directory outside protected roots. Inheritance is not accepted: every child must state where it runs. The path must be one you can read and never grants more than you have; your primary is not an implicit allow root when an override is used; container-isolated parents accept only overrides inside their mounted primary/thread directory.',
+                type: 'object',
+                properties: {
+                  kind: { enum: ['source', 'worktree', 'folder'] },
+                  path: { type: 'string', minLength: 1 },
+                  subpath: { type: 'string', minLength: 1 },
+                },
+                required: ['kind', 'path'],
+                additionalProperties: false,
               },
               sourcePaths: {
                 type: 'array',
@@ -171,7 +156,7 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
                   'Optional per-source read|edit override for the child, keyed by the same absolute source roots as sourcePaths; may only lower your level (a higher one fails with spawn_source_level_denied). Keys must be shared sources and, when sourcePaths is given, listed there.',
               },
             },
-            required: ['agentId', 'budget'],
+            required: ['agentId', 'budget', 'workspace'],
           },
         },
       },

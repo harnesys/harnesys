@@ -72,15 +72,18 @@ function spawnBudgetError(raw: unknown, idx: number): string | null {
 
 function spawnWorkspaceShapeError(raw: unknown, idx: number): string | null {
   if (raw === undefined) {
-    return null;
+    return `calls[${idx}].workspace is required: pass { kind: "source"|"worktree"|"folder", path } with the absolute child run path (spawn_workspace_required)`;
   }
   const parsed = AgentWorkspaceInputSchema.safeParse(raw);
-  if (parsed.success) {
-    return null;
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const at = issue === undefined ? '' : `${issue.path.join('.')}: ${issue.message}`;
+    return `calls[${idx}].workspace is invalid${at === '' ? '' : ` (${at})`} (spawn_workspace_invalid)`;
   }
-  const issue = parsed.error.issues[0];
-  const at = issue === undefined ? '' : `${issue.path.join('.')}: ${issue.message}`;
-  return `calls[${idx}].workspace is invalid${at === '' ? '' : ` (${at})`} (spawn_workspace_invalid)`;
+  if (parsed.data.kind === 'inherit' || parsed.data.kind === 'thread') {
+    return `calls[${idx}].workspace must be an explicit path ({ kind: "source"|"worktree"|"folder", path }); inherited and thread locations are not accepted (spawn_workspace_required)`;
+  }
+  return null;
 }
 
 function sourcePathsShapeError(raw: unknown, idx: number): string | null {

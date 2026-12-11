@@ -101,7 +101,7 @@ export async function requestThreadWorkspaceChange(
         diff,
         delta,
         expiresAt,
-        question: `Agent "${caller.name}" requests moving this thread to ${describeWorkspace(input.workspace)}: ${reason}`,
+        question: `Agent "${caller.name}" requests moving this thread to ${describeWorkspace(input.workspace)}${folderNoteOf(input.workspace)}: ${reason}`,
       });
       await support.insert({
         id: changeId,
@@ -163,6 +163,12 @@ function emptyCapabilityDelta(): CapabilityDelta {
     mcpServersAdded: [],
     modeChanged: false,
   };
+}
+
+function folderNoteOf(ref: WorkspaceRef): string {
+  return ref.kind === 'folder'
+    ? ' (location only; file reads and edits still need file access rules)'
+    : '';
 }
 
 function describeWorkspace(ref: WorkspaceRef): string {

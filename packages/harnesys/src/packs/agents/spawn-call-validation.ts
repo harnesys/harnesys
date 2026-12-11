@@ -181,7 +181,10 @@ async function resolveSpawnWorkspace(
   label: string,
 ): Promise<unknown> {
   if (raw === undefined) {
-    return undefined;
+    throw codedRunError(
+      'spawn_workspace_required',
+      `${label}.workspace is required: pass an absolute path for the child run`,
+    );
   }
   const parsed = AgentWorkspaceInputSchema.safeParse(raw);
   if (!parsed.success) {
@@ -193,7 +196,10 @@ async function resolveSpawnWorkspace(
     );
   }
   if (parsed.data.kind === 'inherit' || parsed.data.kind === 'thread') {
-    return parsed.data;
+    throw codedRunError(
+      'spawn_workspace_required',
+      `${label}.workspace must be an explicit {kind:"source"|"worktree"|"folder", path}; inherited and thread locations are not accepted`,
+    );
   }
   const resolve = deps.agents.resolveWorkspace;
   if (resolve === undefined) {

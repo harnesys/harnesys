@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import type { AgentSourceLevel, RunEnvironment, ThreadKind } from '@harnesys/contracts';
 import {
   codedRunError,
@@ -22,13 +21,12 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import type { ThreadRuntimeContext } from '../../domain/thread/thread-runtime-context.ts';
+import { childFileAccess, childPaths } from './delegated-run-child-access.ts';
 import {
   canonicalExistingDirectory,
   isInsideDirectory,
   type ResolvedWorkspaceRoot,
   resolveWorkspaceRoot,
-  runTargetFileAccess,
-  withReadOnlyRoots,
 } from './org-runtime-file-access.ts';
 import { type RuntimePromptDeps, runRuntimePromptInfo } from './runtime-prompt.ts';
 
@@ -59,7 +57,7 @@ export interface DelegatedAccessParent {
   environment?: RunEnvironment;
 }
 
-interface SourceGrants {
+export interface SourceGrants {
   sourceIds: string[];
   sourceLevels: Record<string, AgentSourceLevel>;
 }
@@ -102,7 +100,14 @@ async function resolveDelegatedAccess(
   }
   const writable =
     workspace === null || parent.fileAccess({ path: cwd, action: 'edit' }).decision === 'allow';
-  const fileAccess = await childFileAccess(deps, parent, request, grants, cwd);
+  const fileAccess = await childFileAccess(
+    deps,
+    parent,
+    request,
+    grants,
+    cwd,
+    workspace?.primaryKind ?? parent.runtimeContext?.primaryKind ?? 'thread',
+  );
   const paths = workspace === null ? undefined : childPaths(parent, cwd, writable);
   const runtime = await childRuntimePrompt(deps, parent, {
     agentId: request.agent.id,
@@ -187,48 +192,6 @@ function assertWorkspaceAllowed(
   }
 }
 
-async function childFileAccess(
-  deps: DelegatedAccessRuntimeDeps,
-  parent: DelegatedAccessParent,
-  request: DelegatedAccessRequest,
-  grants: SourceGrants,
-  cwd: string,
-): Promise<FileAccessPolicy> {
-  const hostId = deps.machineConfig.get().id;
-  const policy = await runTargetFileAccess(
-    {
-      orgId: deps.orgId,
-      fileRules: deps.fileRules,
-      sources: deps.sources,
-      sourceLocation: deps.sourceLocation,
-    },
-    {
-      agent: {
-        id: request.agent.id,
-        sharedSourceIds: grants.sourceIds,
-        sourceLevels: grants.sourceLevels,
-      },
-      paths: { threadDir: parent.paths.threadDir },
-      runtime: { hostId, primaryDirectory: cwd },
-    },
-  );
-  const readOnlyRoots = await readOnlySourceRoots(deps, grants, hostId);
-  return withReadOnlyRoots(intersectFileAccess(policy, parent.fileAccess), readOnlyRoots);
-}
-
-function childPaths(
-  parent: DelegatedAccessParent,
-  cwd: string,
-  writable: boolean,
-): { allow: string[]; write: string[]; cwd: string; threadDir: string } {
-  return {
-    allow: unique([join(parent.paths.threadDir, 'attachments'), cwd]),
-    write: writable ? [cwd] : [],
-    cwd,
-    threadDir: parent.paths.threadDir,
-  };
-}
-
 async function childRuntimePrompt(
   deps: DelegatedAccessRuntimeDeps,
   parent: DelegatedAccessParent,
@@ -296,49 +259,4 @@ function sameGrantSet(parent: SourceGrants, grants: SourceGrants): boolean {
 
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
-}
-
-function intersectFileAccess(child: FileAccessPolicy, parent: FileAccessPolicy): FileAccessPolicy {
-  return (request) => {
-    const childGate = child(request);
-    const parentGate = parent(request);
-    if (childGate.decision === 'deny') {
-      return childGate;
-    }
-    if (parentGate.decision === 'deny') {
-      return parentGate;
-    }
-    if (childGate.decision === 'allow' && parentGate.decision === 'allow') {
-      return childGate;
-    }
-    if (childGate.decision === 'allow' && parentGate.decision === 'ask') {
-      return {
-        decision: 'deny',
-        reason: `parent access to ${request.path} requires a user ask, which a delegate cannot make`,
-      };
-    }
-    return childGate.decision === 'ask' ? childGate : parentGate;
-  };
-}
-
-async function readOnlySourceRoots(
-  deps: Pick<DelegatedAccessRuntimeDeps, 'orgId' | 'sourceLocation'>,
-  grants: { sourceIds: string[]; sourceLevels: Record<string, AgentSourceLevel> },
-  hostId: string,
-): Promise<string[]> {
-  const roots: string[] = [];
-  for (const sourceId of grants.sourceIds) {
-    if ((grants.sourceLevels[sourceId] ?? 'edit') !== 'read') {
-      continue;
-    }
-    try {
-      const location = await deps.sourceLocation.resolve({
-        orgId: deps.orgId,
-        sourceId,
-        hostId,
-      });
-      roots.push(location.absoluteRoot);
-    } catch {}
-  }
-  return roots;
 }
