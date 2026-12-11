@@ -15,6 +15,8 @@ class RecordingHub extends EventsWatchHubPort {
   subscribe(): EventsWatchSubscription {
     return { drain: () => [], close: () => {} };
   }
+
+  resync(): void {}
 }
 
 function notification(recipientActorId: string | null): NotificationRecord {

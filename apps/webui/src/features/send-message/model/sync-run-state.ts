@@ -18,6 +18,12 @@ export function syncRunStateFromThread(threadId: string, activeRun: ThreadActive
     return;
   }
 
+  // The optimistic run has no server id yet: the POST response owns arming it,
+  // so a summary fetched before dispatch answered must not cancel it.
+  if (tracked.runId === '') {
+    return;
+  }
+
   if (tracked.runId && activeRun !== null && activeRun.runId !== tracked.runId) {
     return;
   }

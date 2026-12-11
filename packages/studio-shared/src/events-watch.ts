@@ -199,7 +199,7 @@ export interface EventsWatchThreadLogChangedFrame {
   serverMax: number;
 }
 
-export type EventsWatchResyncReason = 'gap' | 'ahead' | 'slow';
+export type EventsWatchResyncReason = 'gap' | 'ahead' | 'slow' | 'dropped';
 
 export interface EventsWatchResyncFrame {
   orgId: OrgId;

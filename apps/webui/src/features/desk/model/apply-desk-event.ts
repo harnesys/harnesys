@@ -9,6 +9,7 @@ import { useSessionStore } from '@/entities/session';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { useIssueDrawerStore } from '@/features/manage-issues/model/issue-drawer.store';
 import { useThreadQueueStore } from '@/features/message-queue';
+import { syncRunStateFromThread } from '@/features/send-message/model/sync-run-state';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { toStudioSummary } from '@/shared/api/thread-summary';
 import { studioPath } from '@/shared/config/routes';
@@ -89,6 +90,7 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
         inheritedEventCount: existing?.inheritedEventCount ?? 0,
       };
       useThreadStore.getState().upsert(toClientThread(studio));
+      syncRunStateFromThread(event.thread.id, studio.activeRun ?? null);
       patchDeskThreads(nav?.queryClient, studio);
       if (useSessionStore.getState().history[event.thread.id] !== undefined) {
         void refreshThread(event.thread.id);

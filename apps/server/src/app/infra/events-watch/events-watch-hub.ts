@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type { EventsWatchResyncReason } from '@harnesys/studio-shared';
 import type { EventsWatchAudience } from '../../domain/events-watch/events-watch-audience.ts';
 import {
   audienceIncludes,
@@ -101,12 +102,13 @@ export class EventsWatchHub extends EventsWatchHubPort {
       data: JSON.stringify(data),
       audience: resolved,
     };
-    this.append(state, frame);
-    for (const subscriber of state.subscribers) {
-      if (audienceIncludes(frame.audience, subscriber.actorId)) {
-        subscriber.push(frame, state.seq);
-      }
-    }
+    this.broadcast(state, frame);
+  }
+
+  resync(orgId: string, reason: EventsWatchResyncReason): void {
+    const state = this.stateOf(orgId);
+    state.seq += 1;
+    this.broadcast(state, buildResyncFrame(orgId, state.seq, reason));
   }
 
   subscribe(
@@ -172,6 +174,15 @@ export class EventsWatchHub extends EventsWatchHubPort {
       }
       if (!subscriber.push(frame, state.seq)) {
         break;
+      }
+    }
+  }
+
+  private broadcast(state: OrgState, frame: EventsWatchFrame): void {
+    this.append(state, frame);
+    for (const subscriber of state.subscribers) {
+      if (audienceIncludes(frame.audience, subscriber.actorId)) {
+        subscriber.push(frame, state.seq);
       }
     }
   }

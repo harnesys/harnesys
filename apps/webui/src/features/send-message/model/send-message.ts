@@ -1,6 +1,6 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import type { ThreadAttachment } from '@harnesys/studio-shared';
-import { useSessionStore } from '@/entities/session';
+import { TERMINAL_EVENT_TYPES, useSessionStore } from '@/entities/session';
 import { useThreadStore, useThreadWorktreeStore } from '@/entities/thread';
 import { useThreadQueueStore } from '@/features/message-queue';
 import { ApiError, cancelRun, sendThreadRun } from '@/shared/api';
@@ -70,12 +70,7 @@ export async function sendMessage(options: SendMessageOptions) {
       return;
     }
     useThreadStore.getState().touch(threadId);
-    const store = useSessionStore.getState();
-    if (store.activeRuns[threadId]) {
-      store.setRunId(threadId, accepted.runId);
-    } else {
-      store.startRun(threadId, new AbortController(), accepted.runId);
-    }
+    trackAcceptedRun(threadId, accepted.runId);
     trace('client', 'POST accepted', { runId: accepted.runId, status: accepted.status });
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
@@ -90,6 +85,34 @@ export async function sendMessage(options: SendMessageOptions) {
     }
     reportSendFailure(threadId, startedHere, error, onFailure);
   }
+}
+
+function trackAcceptedRun(threadId: string, runId: string): void {
+  // A terminal frame can beat the POST response; re-arming then would leave the
+  // thread streaming a run that is already over until the page is reloaded.
+  if (runAlreadyTerminal(threadId, runId)) {
+    return;
+  }
+  const store = useSessionStore.getState();
+  if (store.activeRuns[threadId]) {
+    store.setRunId(threadId, runId);
+    return;
+  }
+  store.startRun(threadId, new AbortController(), runId);
+}
+
+function runAlreadyTerminal(threadId: string, runId: string): boolean {
+  const events = useSessionStore.getState().eventsOf(threadId);
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event?.runId !== runId) {
+      continue;
+    }
+    if (TERMINAL_EVENT_TYPES.has(event.type)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function appendUserEvent(queued: QueuedSend): void {
