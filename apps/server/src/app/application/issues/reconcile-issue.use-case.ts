@@ -31,6 +31,7 @@ import {
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
+  ruleAssigningActor,
   toEngineIssue,
 } from './issue-rule-support.ts';
 import {
@@ -312,6 +313,14 @@ export class ReconcileIssueUseCase {
         ownerUserId: assignment.ownerUserId,
       };
     }
-    return null;
+    if ((await this.executions.findLatestByIssue(orgId, issue.id)) !== null) {
+      return null;
+    }
+    const matched = ruleAssigningActor(board, issue, refs);
+    return {
+      agentId: issue.assigneeAgentId,
+      actorId: issue.assigneeActorId,
+      ...matched,
+    };
   }
 }
