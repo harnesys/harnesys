@@ -5,6 +5,7 @@ import { toClientAutomation, useAutomationStore } from '@/entities/automation';
 import { toClientDepartment, useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
 import { toClientThread, useThreadStore } from '@/entities/thread';
+import { syncRunStateFromThread } from '@/features/send-message/model/sync-run-state';
 import { archivedAutomationsQueryKey } from '@/shared/api/automations';
 import { watchAutomationsEvents } from '@/shared/api/events';
 import {
@@ -181,6 +182,9 @@ export function useDeskStoreSync(
       return;
     }
     useThreadStore.getState().replaceOrg(scopeId, threads.map(toClientThread));
+    for (const thread of threads) {
+      syncRunStateFromThread(thread.id, thread.activeRun ?? null);
+    }
   }, [scopeId, threads]);
   useEffect(() => {
     if (!scopeId || !departments) {

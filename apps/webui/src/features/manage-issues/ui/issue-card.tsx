@@ -14,6 +14,7 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ActorAvatar } from '@/entities/actor';
 import { useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
@@ -32,10 +33,21 @@ import {
   priorityMeta,
   toDateInputValue,
 } from '../model/issue-meta';
-import { failedLastRun, failedRunLabel } from '../model/issue-runs';
+import {
+  failedLastRun,
+  failedRunLabel,
+  type IssueCardTone,
+  issueCardTone,
+} from '../model/issue-runs';
 import { archiveIssue, setIssuePriority } from '../model/issues';
 import { useOpenIssueThread } from '../model/use-open-issue-thread';
 import { useSourceFileDrop } from '../model/use-source-file-drop';
+
+const CARD_TONE_CLASSES: Record<IssueCardTone, string> = {
+  live: 'border-live/60 bg-live/5 ring-1 ring-live',
+  warn: 'border-status-warn/50 bg-status-warn/5 ring-1 ring-status-warn/50',
+  danger: 'border-destructive/50 bg-destructive/5 ring-1 ring-destructive/40',
+};
 
 export function IssueCard({
   issue,
@@ -54,10 +66,17 @@ export function IssueCard({
 }) {
   const timeZone = useOrgTimeZone();
   const assignee = issue.assignee;
+  const issueThreadIds = useThreadStore(
+    useShallow((state) =>
+      state.items.filter((item) => item.issueId === issue.id).map((item) => item.id),
+    ),
+  );
   const thread = useThreadStore((state) => state.items.find((item) => item.issueId === issue.id));
-  const sessionRunning = useSessionStore((s) => Boolean(thread && s.activeRuns[thread.id]));
-  const running =
-    issue.dispatch?.kind === 'agent' && (issue.dispatch.state === 'running' || sessionRunning);
+  const sessionRunning = useSessionStore((s) =>
+    issueThreadIds.some((threadId) => Boolean(s.activeRuns[threadId])),
+  );
+  const tone = issueCardTone(issue, issue.dispatch?.kind === 'agent' && sessionRunning);
+  const running = tone === 'live';
   const waiting = issueWaitingForFreeRun(issue);
   const failedRun = running ? null : failedLastRun(issue);
   const openIssueThread = useOpenIssueThread();
@@ -91,8 +110,7 @@ export function IssueCard({
         type="button"
         className={cn(
           'w-full cursor-pointer rounded-lg border bg-card p-3 text-left shadow-xs transition-all duration-150 hover:bg-accent/30',
-          running && 'border-live/60 bg-live/5 ring-1 ring-live',
-          failedRun && 'border-destructive/50 bg-destructive/5 ring-1 ring-destructive/40',
+          tone === null ? null : CARD_TONE_CLASSES[tone],
         )}
         data-testid={`issue-card-open-${issue.id}`}
         data-running={running ? 'true' : 'false'}

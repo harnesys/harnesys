@@ -1,7 +1,16 @@
-import type { RunSettledOutcome } from '@harnesys/contracts';
+import type { IssueDispatchAgentState, RunSettledOutcome } from '@harnesys/contracts';
 import type { IssueRecord } from '@harnesys/studio-shared';
+import { issueWaitingForFreeRun } from './issue-assignment';
 
 export type FailedRunOutcome = Extract<RunSettledOutcome, 'failed' | 'budget-exhausted'>;
+
+export type IssueCardTone = 'live' | 'warn' | 'danger';
+
+const RUNNING_DISPATCH_STATES: readonly IssueDispatchAgentState[] = [
+  'queued',
+  'running',
+  'handoff',
+];
 
 export interface FailedRun {
   outcome: FailedRunOutcome;
@@ -27,4 +36,18 @@ export function failedLastRun(issue: IssueRecord): FailedRun | null {
 
 export function failedRunLabel(outcome: FailedRunOutcome): string {
   return outcome === 'budget-exhausted' ? 'budget exhausted' : 'failed';
+}
+
+export function issueCardTone(issue: IssueRecord, sessionRunning: boolean): IssueCardTone | null {
+  const dispatch = issue.dispatch?.kind === 'agent' ? issue.dispatch : null;
+  if (sessionRunning || (dispatch !== null && RUNNING_DISPATCH_STATES.includes(dispatch.state))) {
+    return 'live';
+  }
+  if (dispatch?.state === 'needs_input' || issueWaitingForFreeRun(issue)) {
+    return 'warn';
+  }
+  if (dispatch?.state === 'blocked' || issue.blockedReason || failedLastRun(issue) !== null) {
+    return 'danger';
+  }
+  return null;
 }
