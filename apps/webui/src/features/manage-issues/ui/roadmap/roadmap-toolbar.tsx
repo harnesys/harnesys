@@ -52,6 +52,20 @@ export function RoadmapToolbar({
   const listLabel = settings.listOpen ? 'Hide issue list' : 'Show issue list';
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+      <Button
+        size="icon-sm"
+        variant="outline"
+        data-testid="roadmap-list-toggle"
+        title={listLabel}
+        aria-label={listLabel}
+        onClick={() => onSettingsChange({ listOpen: !settings.listOpen })}
+      >
+        {settings.listOpen ? (
+          <PanelLeftCloseIcon className="size-3.5" />
+        ) : (
+          <PanelLeftOpenIcon className="size-3.5" />
+        )}
+      </Button>
       <ToggleGroup
         size="sm"
         variant="segment"
@@ -96,23 +110,7 @@ export function RoadmapToolbar({
         <Maximize2Icon className="size-3.5" />
         Fit
       </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className="w-8 px-0"
-        data-testid="roadmap-list-toggle"
-        title={listLabel}
-        aria-label={listLabel}
-        onClick={() => onSettingsChange({ listOpen: !settings.listOpen })}
-      >
-        {settings.listOpen ? (
-          <PanelLeftCloseIcon className="size-3.5" />
-        ) : (
-          <PanelLeftOpenIcon className="size-3.5" />
-        )}
-      </Button>
       <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-        Group by
         <Select
           items={GROUP_OPTIONS}
           value={settings.groupBy}
