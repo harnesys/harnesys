@@ -12,6 +12,7 @@ import {
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueNotFoundException,
+  IssueParentCycleException,
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
 import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
@@ -267,38 +268,28 @@ export class UpdateIssueUseCase {
     if (body.boardId !== undefined && body.boardId !== issue.boardId) {
       patch.boardId = await this.validatedBoardId(request, body.boardId);
     }
-    if (body.title !== undefined) {
-      patch.title = body.title;
-    }
-    if (body.description !== undefined) {
-      patch.description = body.description;
-    }
-    if (body.priority !== undefined) {
-      patch.priority = body.priority;
-    }
-    if (body.type !== undefined) {
-      patch.type = body.type;
+    Object.assign(patch, {
+      ...(body.title !== undefined ? { title: body.title } : {}),
+      ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.priority !== undefined ? { priority: body.priority } : {}),
+      ...(body.type !== undefined ? { type: body.type } : {}),
+      ...(body.startDate !== undefined ? { startDate: body.startDate } : {}),
+      ...(body.dueDate !== undefined ? { dueDate: body.dueDate } : {}),
+      ...(body.worktreeOnStatus !== undefined ? { worktreeOnStatus: body.worktreeOnStatus } : {}),
+    });
+    if (body.parentIssueId !== undefined) {
+      patch.parentIssueId =
+        body.parentIssueId === null
+          ? null
+          : await this.validatedParentId(request.orgId, issue.id, body.parentIssueId);
     }
     if (body.labels !== undefined) {
       patch.labels = await this.validatedLabels(request, body.labels);
     }
-    if (body.startDate !== undefined) {
-      patch.startDate = body.startDate;
-    }
-    if (body.dueDate !== undefined) {
-      patch.dueDate = body.dueDate;
-    }
-    if (body.worktreeOnStatus !== undefined) {
-      patch.worktreeOnStatus = body.worktreeOnStatus;
-    }
     const location = await this.workspace.issueLocationPatch(
       request.orgId,
       issue,
-      {
-        ...(body.sourceId !== undefined ? { sourceId: body.sourceId } : {}),
-        ...(body.branch !== undefined ? { branch: body.branch } : {}),
-        ...(body.workspaceSubpath !== undefined ? { workspaceSubpath: body.workspaceSubpath } : {}),
-      },
+      { sourceId: body.sourceId, branch: body.branch, workspaceSubpath: body.workspaceSubpath },
       { allowActiveRun: false },
     );
     Object.assign(patch, location);
@@ -310,6 +301,29 @@ export class UpdateIssueUseCase {
       patch.workspaceSubpath = null;
     }
     return patch;
+  }
+
+  private async validatedParentId(
+    orgId: string,
+    issueId: string,
+    parentId: string,
+  ): Promise<string> {
+    if (parentId === issueId) {
+      throw new IssueParentCycleException();
+    }
+    if (!(await this.issues.findById(orgId, parentId))) {
+      throw new IssueNotFoundException(parentId);
+    }
+    let current: string | null = parentId;
+    const visited = new Set<string>();
+    while (current !== null && !visited.has(current)) {
+      if (current === issueId) {
+        throw new IssueParentCycleException();
+      }
+      visited.add(current);
+      current = (await this.issues.findById(orgId, current))?.parentIssueId ?? null;
+    }
+    return parentId;
   }
 
   private async validatedBoardId(request: UpdateIssueRequest, boardId: string): Promise<string> {

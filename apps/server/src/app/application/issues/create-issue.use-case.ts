@@ -18,7 +18,6 @@ import {
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueClientKeyDuplicateException,
-  IssueDepthException,
   IssueNotFoundException,
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
@@ -290,9 +289,6 @@ export class CreateIssueUseCase {
       const parent = await this.issues.findById(orgId, body.parentIssueId);
       if (!parent) {
         throw new IssueNotFoundException(body.parentIssueId);
-      }
-      if (parent.parentIssueId !== null) {
-        throw new IssueDepthException();
       }
     }
     const assignmentTarget = await assignmentTargetFromInput(body, this.actorDirectory, orgId);

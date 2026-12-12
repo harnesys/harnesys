@@ -49,6 +49,7 @@ export function issueUpdateBody(
     ...(patch.labels ? { labels: patch.labels } : {}),
     ...(patch.assigneeActorId !== undefined ? { assigneeActorId: patch.assigneeActorId } : {}),
     ...(patch.assigneeAgentId !== undefined ? { assigneeAgentId: patch.assigneeAgentId } : {}),
+    ...(patch.parentIssueId !== undefined ? { parentIssueId: patch.parentIssueId } : {}),
     ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
     ...(patch.startDate !== undefined ? { startDate: patch.startDate } : {}),
     ...(sourceId !== undefined ? { sourceId } : {}),

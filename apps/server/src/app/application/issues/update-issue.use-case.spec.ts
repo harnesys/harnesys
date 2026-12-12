@@ -263,6 +263,44 @@ describe('UpdateIssueUseCase label resolution', () => {
   });
 });
 
+describe('UpdateIssueUseCase parent hierarchy', () => {
+  test('re-parents an issue under its grandparent epic and stores the new parent', async () => {
+    const { useCase, issues } = await buildHarness(new MemoryLabels());
+    await issues.insert(issueRecord({ id: 'epic-1' }));
+    await issues.insert(issueRecord({ id: 'story-1', parentIssueId: 'epic-1' }));
+    await issues.update(ORG_ID, 'issue-1', { parentIssueId: 'story-1' });
+
+    const issue = await useCase.execute({
+      orgId: ORG_ID,
+      issueId: 'issue-1',
+      body: updateBody({ parentIssueId: 'epic-1' }),
+    });
+
+    expect(issue.parentIssueId).toBe('epic-1');
+    expect(issues.rows.get('issue-1')?.parentIssueId).toBe('epic-1');
+  });
+
+  test('a self or descendant parent is rejected as a cycle', async () => {
+    const { useCase, issues } = await buildHarness(new MemoryLabels());
+    await issues.insert(issueRecord({ id: 'issue-child', parentIssueId: 'issue-1' }));
+
+    await expect(
+      useCase.execute({
+        orgId: ORG_ID,
+        issueId: 'issue-1',
+        body: updateBody({ parentIssueId: 'issue-1' }),
+      }),
+    ).rejects.toThrow('Issue parent would create a hierarchy cycle');
+    await expect(
+      useCase.execute({
+        orgId: ORG_ID,
+        issueId: 'issue-1',
+        body: updateBody({ parentIssueId: 'issue-child' }),
+      }),
+    ).rejects.toThrow('Issue parent would create a hierarchy cycle');
+  });
+});
+
 describe('UpdateIssueUseCase manual reassign dispatch', () => {
   test('a manual reassign is explicit: the run cap is lifted once and the run starts', async () => {
     const journal = new MemoryIssueExecutionJournal([

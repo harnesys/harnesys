@@ -36,9 +36,27 @@ export const useIssueStore = create<IssueStore>((set, get) => ({
   },
   remove: (issueId) => {
     set((state) => {
-      const { [issueId]: _revision, ...detailRevision } = state.detailRevision;
+      const children = new Map<string, string[]>();
+      for (const item of state.items) {
+        if (item.parentIssueId === null) {
+          continue;
+        }
+        children.set(item.parentIssueId, [...(children.get(item.parentIssueId) ?? []), item.id]);
+      }
+      const removed = new Set<string>();
+      const pending = [issueId];
+      for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+        if (removed.has(id)) {
+          continue;
+        }
+        removed.add(id);
+        pending.push(...(children.get(id) ?? []));
+      }
+      const detailRevision = Object.fromEntries(
+        Object.entries(state.detailRevision).filter(([id]) => !removed.has(id)),
+      );
       return {
-        items: state.items.filter((item) => item.id !== issueId && item.parentIssueId !== issueId),
+        items: state.items.filter((item) => !removed.has(item.id)),
         detailRevision,
       };
     });

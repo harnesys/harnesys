@@ -57,9 +57,9 @@ export class IssueDependencyCycleException extends BusinessRuleException {
   }
 }
 
-export class IssueDepthException extends ValidationException {
+export class IssueParentCycleException extends ValidationException {
   constructor() {
-    super('Issue parent already has a parent');
+    super('Issue parent would create a hierarchy cycle', { code: 'PARENT_CYCLE' });
   }
 }
 

@@ -54,6 +54,7 @@ function issueUpdatePatch(input: IssueUpdateEntry | IssueUpdateToolInput): Issue
     workspaceSubpath: clearable(input.workspaceSubpath),
     branch: clearable(input.branch),
     worktreeOnStatus: clearable(input.worktreeOnStatus),
+    parentIssueId: clearable(input.parentIssueId),
   };
 }
 export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams): ToolDefinition[] {
@@ -166,7 +167,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
     }),
     tool('issue_update', {
       group: 'issues',
-      description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, startDate, dueDate, boardId, location (sourcePath/branch), worktreeOnStatus. startDate is the planned start day (YYYY-MM-DD) the roadmap draws the bar from; dueDate stays the deadline and drives escalation. The location belongs to the issue: every agent it is handed to runs in the same place. sourcePath is the absolute source root from source_list; a worktree path is rejected. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }.`,
+      description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, startDate, dueDate, parentIssueId, boardId, location (sourcePath/branch), worktreeOnStatus. parentIssueId re-parents under an existing issue, "clear" detaches to the top level; arbitrary depth is allowed and a self or descendant parent is rejected as a cycle. startDate is the planned start day (YYYY-MM-DD) the roadmap draws the bar from; dueDate stays the deadline and drives escalation. The location belongs to the issue: every agent it is handed to runs in the same place. sourcePath is the absolute source root from source_list; a worktree path is rejected. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }.`,
       input: {
         type: 'object',
         properties: {

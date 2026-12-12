@@ -44,6 +44,7 @@ export interface IssueUpdateInput {
   labels?: string[];
   assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
+  parentIssueId?: string | null;
   startDate?: string | null;
   dueDate?: string | null;
   sourcePath?: string | null;

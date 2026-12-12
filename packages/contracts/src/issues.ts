@@ -22,11 +22,10 @@ import {
 export { ExecutionProfileIdSchema } from './execution-profile.ts';
 export type { IssuePriority, IssueType } from './issue-fields.ts';
 export { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
+export * from './issue-reliability.ts';
 
 export const IssueAttachmentKindSchema = z.enum(['file', 'source']);
 export type IssueAttachmentKind = z.infer<typeof IssueAttachmentKindSchema>;
-
-export * from './issue-reliability.ts';
 
 export const IssueBoardStatusSchema = z.enum(['active', 'archived']);
 export type IssueBoardStatus = z.infer<typeof IssueBoardStatusSchema>;
@@ -226,6 +225,7 @@ export const UpdateIssueBodySchema = z.object({
   labels: z.array(z.string().uuid()).optional(),
   assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
+  parentIssueId: z.string().uuid().nullable().optional(),
   startDate: IssueDayKeySchema.nullable().optional(),
   dueDate: z.string().nullable().optional(),
   sourceId: z.string().uuid().nullable().optional(),

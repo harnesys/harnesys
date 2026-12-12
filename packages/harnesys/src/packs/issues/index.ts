@@ -98,7 +98,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_update',
         description:
-          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), startDate and dueDate ("clear"), or move between boards; accepts an updates batch. startDate is the planned start day (YYYY-MM-DD); dueDate stays the deadline that drives escalation.',
+          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), startDate and dueDate ("clear"), parentIssueId (re-parent under an existing issue id, "clear" detaches to the top level, arbitrary depth, cycles rejected), or move between boards; accepts an updates batch. startDate is the planned start day (YYYY-MM-DD); dueDate stays the deadline that drives escalation.',
       },
       {
         name: 'issue_assign',

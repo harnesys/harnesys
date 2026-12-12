@@ -37,6 +37,7 @@ export interface IssueUpdateEntry {
   labels?: string[];
   assigneeActorId?: string;
   assigneeAgentId?: string;
+  parentIssueId?: string;
   startDate?: string;
   dueDate?: string;
   sourcePath?: string;
@@ -77,7 +78,10 @@ export const issueCreateProperties = {
     type: 'string',
     description: 'Deprecated alias for an agent assignee; mapped to the agent actor.',
   },
-  parentIssueId: { type: 'string' },
+  parentIssueId: {
+    type: 'string',
+    description: 'Parent issue id; any issue may be a parent (no depth limit).',
+  },
   startDate: {
     type: 'string',
     description:
@@ -141,6 +145,11 @@ export const issueUpdateProperties = {
   assigneeAgentId: {
     type: 'string',
     description: 'Deprecated agent alias; use "unassign" to clear.',
+  },
+  parentIssueId: {
+    type: 'string',
+    description:
+      'Re-parent under an existing issue id; "clear" detaches to the top level. Arbitrary depth is allowed; a self or descendant parent is rejected as a cycle.',
   },
   dueDate: { type: 'string', description: '"clear" unsets the due date' },
   startDate: {
