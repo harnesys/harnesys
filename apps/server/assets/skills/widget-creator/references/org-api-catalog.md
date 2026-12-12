@@ -364,6 +364,7 @@ Query:
 | `items[].dispatch.runId` | string \| null |
 | `items[].labels` | array of string |
 | `items[].parentIssueId` | string \| null |
+| `items[].startDate` | string \| null |
 | `items[].dueDate` | string \| null |
 | `items[].closedAt` | string \| null |
 | `items[].fireTrail` | array of object |
