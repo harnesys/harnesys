@@ -72,12 +72,19 @@ export function CategoryLandingActions({ children }: { children: ReactNode }) {
 export function CategoryLandingSectionLabel({
   children,
   icon,
+  className,
 }: {
   children: ReactNode;
   icon?: ReactNode;
+  className?: string;
 }) {
   return (
-    <p className="mb-2.5 flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground uppercase tracking-[0.14em]">
+    <p
+      className={cn(
+        'mb-2.5 flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground uppercase tracking-[0.14em]',
+        className,
+      )}
+    >
       {icon ? <span className="size-3 [&_svg]:size-3">{icon}</span> : null}
       {children}
     </p>

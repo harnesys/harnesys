@@ -37,7 +37,25 @@ export function AgentBulletList({
   const atLimit = bullets.length >= AGENT_BULLETS_LIMIT;
   return (
     <section>
-      <CategoryLandingSectionLabel>Start with</CategoryLandingSectionLabel>
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <CategoryLandingSectionLabel className="mb-0">Start with</CategoryLandingSectionLabel>
+        {editable && !adding ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="-mr-1.5 text-muted-foreground"
+            disabled={atLimit}
+            title={atLimit ? `Up to ${AGENT_BULLETS_LIMIT} bullets` : 'Add bullet'}
+            onClick={() => {
+              setEditIndex(null);
+              setAdding(true);
+            }}
+          >
+            <PlusIcon />
+            Add bullet
+          </Button>
+        ) : null}
+      </div>
       {bullets.length === 0 && !adding ? (
         <p className="rounded-md border border-dashed px-3 py-2.5 text-muted-foreground text-sm leading-snug">
           No bullets yet. Add one here, or save any message as a bullet.
@@ -137,22 +155,6 @@ export function AgentBulletList({
           ) : null}
         </div>
       )}
-      {editable && !adding ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="mt-1.5 text-muted-foreground"
-          disabled={atLimit}
-          title={atLimit ? `Up to ${AGENT_BULLETS_LIMIT} bullets` : 'Add bullet'}
-          onClick={() => {
-            setEditIndex(null);
-            setAdding(true);
-          }}
-        >
-          <PlusIcon />
-          Add bullet
-        </Button>
-      ) : null}
     </section>
   );
 }
