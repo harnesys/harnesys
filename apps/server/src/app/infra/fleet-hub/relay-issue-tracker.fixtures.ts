@@ -33,6 +33,7 @@ export function record(over: Partial<IssueRecord> & Pick<IssueRecord, 'id'>): Is
     dispatch: { kind: 'none' },
     labels: [],
     parentIssueId: null,
+    startDate: null,
     dueDate: null,
     closedAt: null,
     fireTrail: [],

@@ -1,5 +1,5 @@
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
-import { isClosedCategory, statusOf } from './board-columns';
+import { issueIsClosed } from './board-columns';
 
 export type IssueGraphEdgeType = 'blocks' | 'relates' | 'duplicate';
 
@@ -34,14 +34,6 @@ export interface IssueGraphInput {
   statuses: BoardStatus[];
   issues: IssueRecord[];
   includeArchived?: boolean;
-}
-
-function issueIsClosed(issue: IssueRecord, statuses: BoardStatus[]): boolean {
-  if (issue.closedAt !== null || issue.archivedAt !== null) {
-    return true;
-  }
-  const status = statusOf(statuses, issue.statusKey);
-  return status !== undefined && isClosedCategory(status);
 }
 
 function undirectedPair(left: string, right: string): { source: string; target: string } {

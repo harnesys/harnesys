@@ -39,6 +39,7 @@ export const issuesTable = sqliteTable(
     ),
     labels: text('labels').notNull().default('[]'),
     parentIssueId: text('parent_issue_id'),
+    startDate: text('start_date'),
     dueDate: text('due_date'),
     closedAt: text('closed_at'),
     fireTrail: text('fire_trail').notNull().default('[]'),

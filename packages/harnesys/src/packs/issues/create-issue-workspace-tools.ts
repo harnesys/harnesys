@@ -49,6 +49,7 @@ function issueUpdatePatch(input: IssueUpdateEntry | IssueUpdateToolInput): Issue
     assigneeAgentId:
       input.assigneeAgentId === 'unassign' ? null : (input.assigneeAgentId ?? undefined),
     dueDate: clearable(input.dueDate),
+    startDate: clearable(input.startDate),
     sourcePath: clearable(input.sourcePath),
     workspaceSubpath: clearable(input.workspaceSubpath),
     branch: clearable(input.branch),
@@ -68,6 +69,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       ...(entry.assigneeActorId !== undefined ? { assigneeActorId: entry.assigneeActorId } : {}),
       ...(entry.assigneeAgentId !== undefined ? { assigneeAgentId: entry.assigneeAgentId } : {}),
       parentIssueId: entry.parentIssueId,
+      startDate: entry.startDate ?? null,
       dueDate: entry.dueDate ?? null,
       dependencies: entry.dependencies,
       sourcePath: entry.sourcePath,
@@ -164,7 +166,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
     }),
     tool('issue_update', {
       group: 'issues',
-      description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, dueDate, boardId, location (sourcePath/branch), worktreeOnStatus. The location belongs to the issue: every agent it is handed to runs in the same place. sourcePath is the absolute source root from source_list; a worktree path is rejected. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }.`,
+      description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, startDate, dueDate, boardId, location (sourcePath/branch), worktreeOnStatus. startDate is the planned start day (YYYY-MM-DD) the roadmap draws the bar from; dueDate stays the deadline and drives escalation. The location belongs to the issue: every agent it is handed to runs in the same place. sourcePath is the absolute source root from source_list; a worktree path is rejected. Reassigning in a work column fires the new agent. One issueId or an updates batch; a batch reports { updated, failed }.`,
       input: {
         type: 'object',
         properties: {

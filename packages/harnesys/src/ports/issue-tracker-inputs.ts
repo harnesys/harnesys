@@ -16,6 +16,7 @@ export interface IssueCreateInput {
   assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
   parentIssueId?: string;
+  startDate?: string | null;
   dueDate?: string | null;
   dependencies?: Array<{ dependsOnIssueId: string; type?: IssueDependencyType }>;
   sourcePath?: string;
@@ -34,6 +35,7 @@ export interface IssueUpdateInput {
   labels?: string[];
   assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
+  startDate?: string | null;
   dueDate?: string | null;
   sourcePath?: string | null;
   workspaceSubpath?: string | null;

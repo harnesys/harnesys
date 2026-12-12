@@ -12,6 +12,7 @@ export interface IssueCreateInput {
   assigneeActorId?: string;
   assigneeAgentId?: string;
   parentIssueId?: string;
+  startDate?: string;
   dueDate?: string;
   dependencies?: Array<{ dependsOnIssueId: string; type?: IssueDependencyType }>;
   sourcePath?: string;
@@ -36,6 +37,7 @@ export interface IssueUpdateEntry {
   labels?: string[];
   assigneeActorId?: string;
   assigneeAgentId?: string;
+  startDate?: string;
   dueDate?: string;
   sourcePath?: string;
   workspaceSubpath?: string;
@@ -76,6 +78,11 @@ export const issueCreateProperties = {
     description: 'Deprecated alias for an agent assignee; mapped to the agent actor.',
   },
   parentIssueId: { type: 'string' },
+  startDate: {
+    type: 'string',
+    description:
+      'Planned start day (YYYY-MM-DD): the roadmap draws the bar from startDate to dueDate. Omit for an unscheduled issue.',
+  },
   dueDate: { type: 'string' },
   sourcePath: {
     type: 'string',
@@ -136,6 +143,10 @@ export const issueUpdateProperties = {
     description: 'Deprecated agent alias; use "unassign" to clear.',
   },
   dueDate: { type: 'string', description: '"clear" unsets the due date' },
+  startDate: {
+    type: 'string',
+    description: 'Planned start day (YYYY-MM-DD); "clear" unsets it.',
+  },
   sourcePath: {
     type: 'string',
     description:

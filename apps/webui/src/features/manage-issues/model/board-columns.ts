@@ -42,6 +42,14 @@ export function isClosedCategory(status: BoardStatus): boolean {
   return status.category === 'finished' || status.category === 'cancelled';
 }
 
+export function issueIsClosed(issue: IssueRecord, statuses: BoardStatus[]): boolean {
+  if (issue.closedAt !== null || issue.archivedAt !== null) {
+    return true;
+  }
+  const status = statusOf(statuses, issue.statusKey);
+  return status !== undefined && isClosedCategory(status);
+}
+
 export function canQuickCreate(status: BoardStatus): boolean {
   return !isClosedCategory(status);
 }

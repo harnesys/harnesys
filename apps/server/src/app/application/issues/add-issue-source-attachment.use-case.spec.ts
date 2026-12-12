@@ -178,6 +178,7 @@ function issueRecord(): IssueRecord {
     createdBy: null,
     labels: [],
     parentIssueId: null,
+    startDate: null,
     dueDate: null,
     closedAt: null,
     fireTrail: [],

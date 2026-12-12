@@ -1,5 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { DownloadIcon, KanbanIcon, ListIcon, NetworkIcon, PlusIcon } from 'lucide-react';
+import {
+  ChartGanttIcon,
+  DownloadIcon,
+  KanbanIcon,
+  ListIcon,
+  NetworkIcon,
+  PlusIcon,
+} from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
@@ -24,6 +31,7 @@ import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
 import { BoardSortPopover } from './board-sort-popover';
 import { IssueDrawer } from './issue-drawer';
+import { BoardRoadmap } from './roadmap/board-roadmap';
 
 export function BoardSurface({ projectId, boardId }: { projectId: string; boardId: string }) {
   const orgId = useOrgId() ?? projectId;
@@ -82,7 +90,12 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               value={[settings.mode]}
               onValueChange={(value) => {
                 const next = value[0];
-                if (next === 'kanban' || next === 'list' || next === 'diagram') {
+                if (
+                  next === 'kanban' ||
+                  next === 'list' ||
+                  next === 'diagram' ||
+                  next === 'roadmap'
+                ) {
                   setViewMode(next);
                 }
               }}
@@ -101,11 +114,20 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               >
                 <NetworkIcon className="size-3.5" />
               </ToggleGroupItem>
+              <ToggleGroupItem
+                value="roadmap"
+                title="Roadmap — schedule, duration and deadlines"
+                data-testid="issue-view-roadmap"
+              >
+                <ChartGanttIcon className="size-3.5" />
+              </ToggleGroupItem>
             </ToggleGroup>
-            <BoardSortPopover
-              sort={settings.sort}
-              onToggle={(field) => useIssueViewStore.getState().setSort(boardId, field)}
-            />
+            {settings.mode === 'roadmap' ? null : (
+              <BoardSortPopover
+                sort={settings.sort}
+                onToggle={(field) => useIssueViewStore.getState().setSort(boardId, field)}
+              />
+            )}
             <BoardColumnsPopover
               statuses={statuses}
               hiddenStatuses={settings.hiddenStatuses}
@@ -176,6 +198,17 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           agents={agents}
           actors={actors}
           departments={departments}
+        />
+      ) : null}
+      {settings.mode === 'roadmap' ? (
+        <BoardRoadmap
+          boardId={boardId}
+          orgId={orgId}
+          issues={filtered}
+          statuses={statuses}
+          hiddenStatuses={settings.hiddenStatuses}
+          settings={settings.roadmap}
+          onSettingsChange={(patch) => useIssueViewStore.getState().setRoadmap(boardId, patch)}
         />
       ) : null}
       {settings.mode === 'list' ? (

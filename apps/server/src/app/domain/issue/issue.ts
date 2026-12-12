@@ -30,6 +30,7 @@ export interface IssueRecord {
   createdBy: ActorRef | null;
   labels: string[];
   parentIssueId: string | null;
+  startDate: string | null;
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];
@@ -58,6 +59,7 @@ export interface IssueInsert {
   createdByActorId: string | null;
   labels: string[];
   parentIssueId: string | null;
+  startDate: string | null;
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];
@@ -112,6 +114,7 @@ export type IssuePatch = Partial<{
   type: IssueType;
   labels: string[];
   parentIssueId: string | null;
+  startDate: string | null;
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];
@@ -206,6 +209,21 @@ export type {
 };
 
 export const ISSUE_FIRE_TRAIL_LIMIT = 10;
+
+const ISSUE_DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function issueDateRangeError(
+  startDate: string | null,
+  dueDate: string | null,
+): string | null {
+  if (startDate === null || dueDate === null) {
+    return null;
+  }
+  if (!ISSUE_DAY_KEY_PATTERN.test(startDate) || !ISSUE_DAY_KEY_PATTERN.test(dueDate)) {
+    return null;
+  }
+  return startDate > dueDate ? 'startDate must not be after dueDate' : null;
+}
 
 export function appendFireTrail(
   trail: IssueFireTrailEntry[],

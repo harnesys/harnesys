@@ -47,6 +47,7 @@ export const ISSUES_TABLE_BODY_SQL = `
   created_by_actor_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
   labels TEXT NOT NULL DEFAULT '[]',
   parent_issue_id TEXT REFERENCES issues(id) ON DELETE CASCADE,
+  start_date TEXT,
   due_date TEXT,
   closed_at TEXT,
   fire_trail TEXT NOT NULL DEFAULT '[]',

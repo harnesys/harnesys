@@ -21,6 +21,7 @@ function record(over: Partial<IssueRecord> & Pick<IssueRecord, 'id'>): IssueReco
     dispatch: { kind: 'none' },
     labels: [],
     parentIssueId: null,
+    startDate: null,
     dueDate: null,
     closedAt: null,
     fireTrail: [],

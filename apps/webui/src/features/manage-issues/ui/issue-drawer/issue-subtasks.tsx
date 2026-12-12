@@ -139,6 +139,7 @@ function SubtaskCreateForm({
       priority,
       type,
       labels: [],
+      startDate: null,
       dueDate: null,
       sourceId: parent.sourceId ?? '',
       branch: null,

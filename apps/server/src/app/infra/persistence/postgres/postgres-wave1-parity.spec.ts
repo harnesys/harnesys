@@ -52,6 +52,7 @@ const WAVE1_VERSIONS = [
   '0057_drop_delta_events',
   '0059_actor_last_seen',
   '0067_issue_reliability',
+  '0071_issue_start_date',
 ] as const;
 
 const SQLITE_DDL = [
@@ -190,6 +191,7 @@ const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {
     'created_by_actor_id',
     'status_entered_at',
     'client_key',
+    'start_date',
   ],
   issue_boards: ['department_id', 'max_runs_per_status'],
   board_statuses: ['max_runs_per_status'],

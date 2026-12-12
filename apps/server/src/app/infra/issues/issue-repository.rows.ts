@@ -73,6 +73,7 @@ export function toIssue(
       row.created_by_actor_id === null ? null : (actors.get(row.created_by_actor_id)?.ref ?? null),
     labels: parseLabels(row.labels),
     parentIssueId: row.parent_issue_id,
+    startDate: row.start_date,
     dueDate: row.due_date,
     closedAt: row.closed_at,
     fireTrail: parseFireTrail(row.fire_trail),
@@ -109,6 +110,7 @@ export function toRow(rec: IssueInsert): IssueRow {
     created_by_actor_id: rec.createdByActorId,
     labels: JSON.stringify(rec.labels),
     parent_issue_id: rec.parentIssueId,
+    start_date: rec.startDate,
     due_date: rec.dueDate,
     closed_at: rec.closedAt,
     fire_trail: JSON.stringify(rec.fireTrail),
@@ -181,6 +183,9 @@ function applyIssueLinks(updates: IssueUpdate, patch: IssuePatch): void {
 }
 
 function applyIssueFlags(updates: IssueUpdate, patch: IssuePatch): void {
+  if (patch.startDate !== undefined) {
+    updates.start_date = patch.startDate;
+  }
   if (patch.dueDate !== undefined) {
     updates.due_date = patch.dueDate;
   }

@@ -104,6 +104,7 @@ export interface IssueRecord {
   dispatch?: IssueDispatchState;
   labels: string[];
   parentIssueId: string | null;
+  startDate: string | null;
   dueDate: string | null;
   closedAt: string | null;
   fireTrail: IssueFireTrailEntry[];

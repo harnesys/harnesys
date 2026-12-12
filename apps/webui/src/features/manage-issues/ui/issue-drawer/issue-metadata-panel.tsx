@@ -17,9 +17,11 @@ import {
   ISSUE_PRIORITY_OPTIONS,
   issueTypeIcon,
   priorityMeta,
+  toDateInputValue,
 } from '../../model/issue-meta';
 import { IssueAssignmentField } from './issue-assignment-field';
 import { IssueBlockedNotice } from './issue-blocked-notice';
+import { IssueDateField } from './issue-date-field';
 import { IssueDueDate } from './issue-due-date';
 import { IssueFireTrail } from './issue-fire-trail';
 import { IssueLabelField } from './issue-label-input';
@@ -255,10 +257,31 @@ export function IssueMetadataPanel({
         </Select>
       </MetaField>
 
+      <MetaField title="Start date">
+        <IssueDateField
+          value={draft.startDate}
+          onChange={(startDate) => {
+            const startKey = toDateInputValue(startDate);
+            const dueKey = toDateInputValue(draft.dueDate);
+            const clampDue = startKey !== '' && dueKey !== '' && startKey > dueKey;
+            onDraftChange({ ...draft, startDate, ...(clampDue ? { dueDate: startDate } : {}) });
+          }}
+          emptyLabel="No start date"
+          testIdPrefix="issue-drawer-start"
+          readOnly={readOnly}
+        />
+      </MetaField>
+
       <MetaField title="Due Date">
         <IssueDueDate
           value={draft.dueDate}
-          onChange={(dueDate) => onDraftChange({ ...draft, dueDate })}
+          onChange={(dueDate) => {
+            const dueKey = toDateInputValue(dueDate);
+            const startKey = toDateInputValue(draft.startDate);
+            const clampStart = dueKey !== '' && startKey !== '' && dueKey < startKey;
+            onDraftChange({ ...draft, dueDate, ...(clampStart ? { startDate: dueDate } : {}) });
+          }}
+          readOnly={readOnly}
         />
       </MetaField>
 

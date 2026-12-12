@@ -197,6 +197,7 @@ describe('0043_structure migration', () => {
         { version: '0057_drop_delta_events' },
         { version: '0059_actor_last_seen' },
         { version: '0067_issue_reliability' },
+        { version: '0071_issue_start_date' },
       ]);
     } finally {
       sqlite.close();

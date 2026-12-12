@@ -42,6 +42,7 @@ function listRecord(index: number, over: Partial<IssueRecord> = {}): IssueRecord
     dispatch: { kind: 'none' },
     labels: [],
     parentIssueId: null,
+    startDate: null,
     dueDate: null,
     closedAt: null,
     fireTrail: [],

@@ -59,6 +59,7 @@ export interface IssuesTable {
   created_by_actor_id: string | null;
   labels: string;
   parent_issue_id: string | null;
+  start_date: string | null;
   due_date: string | null;
   closed_at: string | null;
   fire_trail: string;

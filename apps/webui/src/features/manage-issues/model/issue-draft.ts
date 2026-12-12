@@ -8,6 +8,7 @@ export interface IssueFormDraft {
   priority: number;
   type: IssueType;
   labels: string[];
+  startDate: string | null;
   dueDate: string | null;
   sourceId: string;
   branch: string | null;
@@ -25,6 +26,7 @@ export function emptyIssueDraft(statusKey = ''): IssueFormDraft {
     priority: ISSUE_DRAFT_DEFAULT_PRIORITY,
     type: ISSUE_DRAFT_DEFAULT_TYPE,
     labels: [],
+    startDate: null,
     dueDate: null,
     sourceId: '',
     branch: null,
@@ -39,6 +41,7 @@ export function draftFromIssue(issue: IssueRecord): IssueFormDraft {
     priority: issue.priority,
     type: issue.type,
     labels: [...issue.labels],
+    startDate: issue.startDate,
     dueDate: issue.dueDate,
     sourceId: issue.sourceId ?? '',
     branch: issue.branch,
@@ -99,6 +102,9 @@ export function draftDiff(issue: IssueRecord, draft: IssueFormDraft): UpdateIssu
   }
   if (draft.labels.join() !== issue.labels.join()) {
     body.labels = draft.labels;
+  }
+  if (draft.startDate !== issue.startDate) {
+    body.startDate = draft.startDate;
   }
   if (draft.dueDate !== issue.dueDate) {
     body.dueDate = draft.dueDate;

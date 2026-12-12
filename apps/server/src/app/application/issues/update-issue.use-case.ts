@@ -15,6 +15,7 @@ import {
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
 import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
+import { issueDateRangeError } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
@@ -91,6 +92,13 @@ export class UpdateIssueUseCase {
     }
     if (board.status === 'archived') {
       throw new IssueBoardArchivedException(board.id);
+    }
+    const nextStartDate =
+      request.body.startDate !== undefined ? request.body.startDate : issue.startDate;
+    const nextDueDate = request.body.dueDate !== undefined ? request.body.dueDate : issue.dueDate;
+    const dateError = issueDateRangeError(nextStartDate, nextDueDate);
+    if (dateError !== null) {
+      throw new IssueValidationException(dateError);
     }
     const patch = await this.buildPatch(request, issue);
     await this.guardClosedBoardChange(request, issue, board, patch);
@@ -273,6 +281,9 @@ export class UpdateIssueUseCase {
     }
     if (body.labels !== undefined) {
       patch.labels = await this.validatedLabels(request, body.labels);
+    }
+    if (body.startDate !== undefined) {
+      patch.startDate = body.startDate;
     }
     if (body.dueDate !== undefined) {
       patch.dueDate = body.dueDate;

@@ -1,6 +1,19 @@
 import type { CreateIssueBody, UpdateIssueBody, UpdateIssueStatusBody } from '@harnesys/contracts';
 import type { IssueCreateInput, IssueMoveInput, IssueUpdateInput } from 'harnesys';
 
+function optionalCreateFields(
+  input: IssueCreateInput,
+  sourceId: string | undefined,
+): Partial<CreateIssueBody> {
+  return {
+    ...(sourceId !== undefined ? { sourceId } : {}),
+    ...(input.workspaceSubpath !== undefined ? { workspaceSubpath: input.workspaceSubpath } : {}),
+    ...(input.branch !== undefined ? { branch: input.branch } : {}),
+    ...(input.worktreeOnStatus !== undefined ? { worktreeOnStatus: input.worktreeOnStatus } : {}),
+    ...(input.clientKey !== undefined ? { clientKey: input.clientKey } : {}),
+  };
+}
+
 export function issueCreateBody(
   input: IssueCreateInput,
   sourceId: string | undefined = undefined,
@@ -16,13 +29,10 @@ export function issueCreateBody(
     ...(input.assigneeActorId !== undefined ? { assigneeActorId: input.assigneeActorId } : {}),
     ...(input.assigneeAgentId !== undefined ? { assigneeAgentId: input.assigneeAgentId } : {}),
     ...(input.parentIssueId ? { parentIssueId: input.parentIssueId } : {}),
+    ...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
     ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
     ...(input.dependencies ? { dependencies: input.dependencies } : {}),
-    ...(sourceId !== undefined ? { sourceId } : {}),
-    ...(input.workspaceSubpath !== undefined ? { workspaceSubpath: input.workspaceSubpath } : {}),
-    ...(input.branch !== undefined ? { branch: input.branch } : {}),
-    ...(input.worktreeOnStatus !== undefined ? { worktreeOnStatus: input.worktreeOnStatus } : {}),
-    ...(input.clientKey !== undefined ? { clientKey: input.clientKey } : {}),
+    ...optionalCreateFields(input, sourceId),
   };
 }
 
@@ -40,6 +50,7 @@ export function issueUpdateBody(
     ...(patch.assigneeActorId !== undefined ? { assigneeActorId: patch.assigneeActorId } : {}),
     ...(patch.assigneeAgentId !== undefined ? { assigneeAgentId: patch.assigneeAgentId } : {}),
     ...(patch.dueDate !== undefined ? { dueDate: patch.dueDate } : {}),
+    ...(patch.startDate !== undefined ? { startDate: patch.startDate } : {}),
     ...(sourceId !== undefined ? { sourceId } : {}),
     ...(patch.workspaceSubpath !== undefined ? { workspaceSubpath: patch.workspaceSubpath } : {}),
     ...(patch.branch !== undefined ? { branch: patch.branch } : {}),

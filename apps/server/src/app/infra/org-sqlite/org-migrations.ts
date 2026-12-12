@@ -36,6 +36,10 @@ import {
   ISSUE_RELIABILITY_MIGRATION_VERSION,
 } from './org-migrations.issue-reliability.ts';
 import {
+  applyIssueStartDateMigration,
+  ISSUE_START_DATE_MIGRATION_VERSION,
+} from './org-migrations.issue-start-date.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -203,6 +207,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ISSUE_RELIABILITY_MIGRATION_VERSION,
     run: (sqlite) => {
       applyIssueReliabilityMigration(sqlite);
+    },
+  },
+  {
+    version: ISSUE_START_DATE_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyIssueStartDateMigration(sqlite);
     },
   },
 ];

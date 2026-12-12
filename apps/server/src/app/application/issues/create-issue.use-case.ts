@@ -23,6 +23,7 @@ import {
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
 import type { IssueInsert, IssueRecord } from '../../domain/issue/issue.ts';
+import { issueDateRangeError } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -42,6 +43,7 @@ import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts'
 import { insertIssueDependencies } from './insert-issue-dependencies.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { fireIssueRules, type IssueFireResult } from './issue-rule-fire.ts';
+import { boardStatusIsClosed } from './issue-rule-support.ts';
 import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
@@ -152,8 +154,7 @@ export class CreateIssueUseCase {
     const { orgId, body } = request;
     const statusKey = this.initialStatusKey(board, body);
     const now = new Date().toISOString();
-    const category = board.statuses.find((status) => status.key === statusKey)?.category;
-    const closed = category === 'finished' || category === 'cancelled';
+    const closed = boardStatusIsClosed(board, statusKey);
     const record: IssueInsert = {
       id: crypto.randomUUID(),
       orgId,
@@ -166,6 +167,7 @@ export class CreateIssueUseCase {
       createdByActorId: byActorId,
       labels,
       parentIssueId: body.parentIssueId ?? null,
+      startDate: body.startDate ?? null,
       dueDate: body.dueDate ?? null,
       closedAt: closed ? now : null,
       fireTrail: [],
@@ -196,7 +198,6 @@ export class CreateIssueUseCase {
     }
     return issue;
   }
-
   private actingActorId(request: CreateIssueRequest): Promise<string | null> {
     return this.actingActors.resolve({
       orgId: request.orgId,
@@ -204,7 +205,6 @@ export class CreateIssueUseCase {
       ...(request.actorAgentId === undefined ? {} : { agentId: request.actorAgentId }),
     });
   }
-
   async commit(request: {
     orgId: string;
     issueId: string;
@@ -242,8 +242,7 @@ export class CreateIssueUseCase {
     if (!keys.includes(statusKey)) {
       throw new UnknownBoardStatusException(statusKey, keys);
     }
-    const category = board.statuses.find((status) => status.key === statusKey)?.category;
-    const closed = category === 'finished' || category === 'cancelled';
+    const closed = boardStatusIsClosed(board, statusKey);
     return await this.issues.update(orgId, issue.id, {
       statusKey,
       closedAt: closed ? (issue.closedAt ?? new Date().toISOString()) : null,
@@ -282,6 +281,10 @@ export class CreateIssueUseCase {
     }
     if (board.status === 'archived') {
       throw new IssueBoardArchivedException(board.id);
+    }
+    const dateError = issueDateRangeError(body.startDate ?? null, body.dueDate ?? null);
+    if (dateError !== null) {
+      throw new IssueValidationException(dateError);
     }
     if (body.parentIssueId !== undefined) {
       const parent = await this.issues.findById(orgId, body.parentIssueId);

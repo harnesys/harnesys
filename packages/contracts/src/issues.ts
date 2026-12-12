@@ -8,7 +8,7 @@ import {
 } from './boards.ts';
 import { HexColorSchema } from './entity-colors.ts';
 import { IssueDispatchStateSchema } from './issue-assignment.ts';
-import { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
+import { IssueDayKeySchema, IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
 import {
   IssueBoardMaxRunsPerStatusSchema,
   IssueFireSuppressionSchema,
@@ -76,6 +76,7 @@ export const IssuePublicSchema = z.object({
   dispatch: IssueDispatchStateSchema,
   labels: z.array(z.string().uuid()),
   parentIssueId: z.string().uuid().nullable(),
+  startDate: z.string().nullable(),
   dueDate: z.string().nullable(),
   closedAt: z.string().nullable(),
   fireTrail: z.array(IssueFireTrailEntrySchema),
@@ -192,6 +193,7 @@ export const CreateIssueBodySchema = z.object({
   assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
   parentIssueId: z.string().uuid().optional(),
+  startDate: IssueDayKeySchema.nullable().optional(),
   dueDate: z.string().nullable().optional(),
   dependencies: z
     .array(
@@ -224,6 +226,7 @@ export const UpdateIssueBodySchema = z.object({
   labels: z.array(z.string().uuid()).optional(),
   assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
+  startDate: IssueDayKeySchema.nullable().optional(),
   dueDate: z.string().nullable().optional(),
   sourceId: z.string().uuid().nullable().optional(),
   workspaceSubpath: z.string().trim().min(1).nullable().optional(),

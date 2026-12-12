@@ -88,7 +88,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_create',
         description:
-          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. Optional sourcePath/branch bind the run workspace.',
+          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. startDate is the planned start day (YYYY-MM-DD) the roadmap draws the bar from, dueDate the deadline; both are optional. startDate is not used by rules or escalation — only dueDate is. Optional sourcePath/branch bind the run workspace.',
       },
       {
         name: 'issue_move',
@@ -98,7 +98,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_update',
         description:
-          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), dueDate ("clear"), or move between boards; accepts an updates batch.',
+          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), startDate and dueDate ("clear"), or move between boards; accepts an updates batch. startDate is the planned start day (YYYY-MM-DD); dueDate stays the deadline that drives escalation.',
       },
       {
         name: 'issue_assign',

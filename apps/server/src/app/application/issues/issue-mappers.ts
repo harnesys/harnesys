@@ -49,6 +49,7 @@ export async function toIssuePublic(
     dispatch: await deps.dispatch(record),
     labels: record.labels,
     parentIssueId: record.parentIssueId,
+    startDate: record.startDate,
     dueDate: record.dueDate,
     closedAt: record.closedAt,
     fireTrail: record.fireTrail,

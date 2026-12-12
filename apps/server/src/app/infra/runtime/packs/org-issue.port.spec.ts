@@ -47,6 +47,7 @@ function issuePublic(id: string, over: Partial<IssuePublic> = {}): IssuePublic {
     },
     labels: [],
     parentIssueId: null,
+    startDate: null,
     dueDate: null,
     closedAt: null,
     fireTrail: [],

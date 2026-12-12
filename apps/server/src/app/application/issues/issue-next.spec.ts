@@ -173,6 +173,7 @@ function issue(parts: Partial<IssueRecord> = {}): IssueRecord {
     createdBy: null,
     labels: [],
     parentIssueId: null,
+    startDate: null,
     dueDate: null,
     closedAt: null,
     fireTrail: [],

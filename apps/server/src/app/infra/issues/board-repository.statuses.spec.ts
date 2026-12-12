@@ -97,6 +97,7 @@ describe('IssueBoardRepositoryAdapter statuses (sqlite)', () => {
       createdByActorId: null,
       labels: [],
       parentIssueId: null,
+      startDate: null,
       dueDate: null,
       closedAt: null,
       fireTrail: [],
