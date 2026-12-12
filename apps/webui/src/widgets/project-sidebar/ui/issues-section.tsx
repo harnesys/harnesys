@@ -120,7 +120,6 @@ export function IssuesSection({
             ) : null}
             {isSearchableQuery(query) && sorted.length > 0 && visibleBoards.length === 0 ? (
               <SectionSearchEmpty
-                variant="inline"
                 onClear={() => setQuery('issues', '')}
                 testId="issues-boards-search-empty"
               />

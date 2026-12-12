@@ -99,7 +99,6 @@ export function IssueThreadsSection({
   if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
     listContent = (
       <SectionSearchEmpty
-        variant="inline"
         onClear={() => setQuery('issues', '')}
         testId="issue-threads-search-empty"
       />
@@ -107,7 +106,6 @@ export function IssueThreadsSection({
   } else if (total === 0) {
     listContent = (
       <SidebarEmpty
-        variant="inline"
         icon={MessageSquareIcon}
         title="No issue threads"
         hint={
@@ -122,7 +120,6 @@ export function IssueThreadsSection({
     listContent = (
       <div className="flex flex-col gap-0.5">
         <SidebarEmpty
-          variant="inline"
           icon={FilterIcon}
           title="Nothing matches"
           hint="Adjust the board scope or thread filter."

@@ -27,18 +27,9 @@ export function SectionSearch({
   );
 }
 
-export function SectionSearchEmpty({
-  onClear,
-  testId,
-  variant = 'card',
-}: {
-  onClear: () => void;
-  testId: string;
-  variant?: 'card' | 'inline';
-}) {
+export function SectionSearchEmpty({ onClear, testId }: { onClear: () => void; testId: string }) {
   return (
     <SidebarEmpty
-      variant={variant}
       title="Nothing matches"
       hint="Clear the search to see everything."
       icon={SearchXIcon}
