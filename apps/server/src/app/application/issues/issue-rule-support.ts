@@ -244,36 +244,3 @@ export function warnResolvedOutcome(
     'board rule cascade stopped',
   );
 }
-
-export function ruleAssigningActor(
-  board: IssueBoardRecord,
-  issue: IssueRecord,
-  refs: EngineRefs,
-): {
-  ruleId: string | null;
-  executionProfileId: string | null;
-  ownerUserId: string | null;
-  createdByActorId: string | null;
-} {
-  const event = { type: 'status_entered', statusKey: issue.statusKey } as const;
-  for (const rule of board.rules) {
-    if (!rule.enabled || !triggerMatches(rule.trigger, event)) {
-      continue;
-    }
-    for (const action of rule.actions) {
-      if (action.type !== 'assign') {
-        continue;
-      }
-      const resolved = refs.resolveAssignTarget(action.target, issue.assigneeActorId);
-      if (resolved.actor?.id === issue.assigneeActorId) {
-        return {
-          ruleId: rule.id,
-          executionProfileId: action.executionProfileId ?? null,
-          ownerUserId: rule.createdByUserId,
-          createdByActorId: refs.authorActorId(rule),
-        };
-      }
-    }
-  }
-  return { ruleId: null, executionProfileId: null, ownerUserId: null, createdByActorId: null };
-}

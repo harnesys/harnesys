@@ -31,7 +31,6 @@ import {
   engineRefs,
   hasOpenBlockersAsync,
   issueClosedChecker,
-  ruleAssigningActor,
   toEngineIssue,
 } from './issue-rule-support.ts';
 import {
@@ -313,11 +312,6 @@ export class ReconcileIssueUseCase {
         ownerUserId: assignment.ownerUserId,
       };
     }
-    const matched = ruleAssigningActor(board, issue, refs);
-    return {
-      agentId: issue.assigneeAgentId,
-      actorId: issue.assigneeActorId,
-      ...matched,
-    };
+    return null;
   }
 }

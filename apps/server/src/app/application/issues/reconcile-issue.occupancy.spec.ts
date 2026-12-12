@@ -147,13 +147,16 @@ function board(rules: BoardRuleRecord[] = [], maxRunsPerStatus?: number): IssueB
   } as IssueBoardRecord;
 }
 
-function assignRule(guards: RuleGuard[]): BoardRuleRecord {
+function assignRule(
+  guards: RuleGuard[],
+  actorId = 'actor-agent-1',
+): BoardRuleRecord {
   return {
     id: RULE_ID,
     trigger: { type: 'status_entered', statusKey: 'todo' },
     conditions: [],
     guards,
-    actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } }],
+    actions: [{ type: 'assign', target: { kind: 'actor', actorId } }],
     position: 0,
     enabled: true,
     createdByUserId: null,
@@ -283,6 +286,7 @@ describe('reconcile occupancy', () => {
         },
       }),
       journalRows: [executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW })],
+      rules: [assignRule([], 'actor-agent-2')],
     });
     await parts.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
     expect(parts.fire.requests).toHaveLength(1);
@@ -308,6 +312,7 @@ describe('reconcile occupancy', () => {
     const parts = fixture({
       issue: assignedIssue({ statusEnteredAt: NOW }),
       maxRunsPerStatus: 2,
+      rules: [assignRule([])],
       journalRows: [
         executionRow({
           id: 'exec-1',
