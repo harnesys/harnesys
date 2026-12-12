@@ -119,6 +119,9 @@ Query:
 | `items[].context.change.reason` | string |
 | `items[].context.change.requestedBy` | object |
 | `items[].context.change.expiresAt` | string |
+| `items[].context.delegated` | object |
+| `items[].context.delegated.agentId` | string |
+| `items[].context.delegated.name` | string |
 | `items[].status` | "pending" \| "approved" \| "denied" \| "cancelled" \| "superseded" |
 | `items[].target` | object \| null |
 | `items[].target.id` | string |

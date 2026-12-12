@@ -86,18 +86,10 @@ export async function materializeGitSourceOnHost(
         url,
         branch: input.branch,
         operationId: input.operationId,
-        ...(input.credentialUrl === undefined ? {} : { credentialUrl: input.credentialUrl }),
+        credentialUrl: input.credentialUrl,
       });
       heartbeat.assertHeld();
-      if (input.accountId && input.credentialUrl) {
-        await input.driver
-          .configureCredentialHelper({
-            repoPath: input.sourcePath,
-            remoteUrl: input.url,
-            credentialUrl: input.credentialUrl,
-          })
-          .catch(() => undefined);
-      }
+      await configureCloneCredential(input);
       const readyAt = new Date().toISOString();
       const readyRevision = nextRevision + 1;
       await input.materializations.upsert({
@@ -153,6 +145,19 @@ export async function materializeGitSourceOnHost(
   } finally {
     heartbeat.stop();
   }
+}
+
+async function configureCloneCredential(input: MaterializeGitSourceInput): Promise<void> {
+  if (!input.accountId || !input.credentialUrl) {
+    return;
+  }
+  await input.driver
+    .configureCredentialHelper({
+      repoPath: input.sourcePath,
+      remoteUrl: input.url,
+      credentialUrl: input.credentialUrl,
+    })
+    .catch(() => undefined);
 }
 
 async function existingReadyResult(

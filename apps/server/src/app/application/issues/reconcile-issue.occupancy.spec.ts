@@ -147,10 +147,7 @@ function board(rules: BoardRuleRecord[] = [], maxRunsPerStatus?: number): IssueB
   } as IssueBoardRecord;
 }
 
-function assignRule(
-  guards: RuleGuard[],
-  actorId = 'actor-agent-1',
-): BoardRuleRecord {
+function assignRule(guards: RuleGuard[], actorId = 'actor-agent-1'): BoardRuleRecord {
   return {
     id: RULE_ID,
     trigger: { type: 'status_entered', statusKey: 'todo' },

@@ -15,8 +15,8 @@ import type {
   GitSwitchBranchInput,
   GitSwitchBranchResult,
 } from '../../../../domain/source/source-driver.port.ts';
-import { parseWorktreePorcelain } from './git-porcelain.ts';
 import { credentialHelperScript } from './git-credential-helper.ts';
+import { parseWorktreePorcelain } from './git-porcelain.ts';
 import { runGit } from './git-run.ts';
 
 const PARTIAL_SUFFIX = '.harnesys-partial-';

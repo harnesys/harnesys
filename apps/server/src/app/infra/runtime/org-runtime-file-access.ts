@@ -67,8 +67,7 @@ export async function runTargetFileAccess(
     hostId: prepared.runtime.hostId,
     agentId: prepared.agent.id,
     primaryDirectory: prepared.runtime.primaryDirectory,
-    primaryAllows:
-      prepared.runtime.primaryAllows ?? prepared.runtime.primaryKind !== 'directory',
+    primaryAllows: prepared.runtime.primaryAllows ?? prepared.runtime.primaryKind !== 'directory',
   });
 }
 export async function resolveWorkspaceRoot(
