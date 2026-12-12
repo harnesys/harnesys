@@ -10,6 +10,7 @@ import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { issueCode, statusOf } from '../../model/board-columns';
 import { useIssueDrawerStore } from '../../model/issue-drawer.store';
+import { childTypeFor } from '../../model/issue-hierarchy';
 import {
   ISSUE_PRIORITY_META,
   ISSUE_PRIORITY_OPTIONS,
@@ -54,6 +55,7 @@ export function IssueSubtasks({
       </div>
       {isCreating ? (
         <SubtaskCreateForm
+          key={`${issue.id}:${issue.type}`}
           orgId={orgId}
           parent={issue}
           onDone={() => {
@@ -122,7 +124,7 @@ function SubtaskCreateForm({
   onDone: () => void;
 }) {
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<IssueType>('task');
+  const [type, setType] = useState<IssueType>(childTypeFor(parent.type));
   const [priority, setPriority] = useState(2);
   const [pending, setPending] = useState(false);
 

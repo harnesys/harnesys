@@ -40,7 +40,7 @@ export const ISSUES_TABLE_BODY_SQL = `
   status_key TEXT NOT NULL,
   priority INTEGER NOT NULL DEFAULT 3 CHECK(priority BETWEEN 1 AND 4),
   type TEXT NOT NULL DEFAULT 'task'
-    CHECK(type IN ('task', 'bug', 'research', 'feature', 'improvement', 'review')),
+    CHECK(type IN ('initiative', 'epic', 'story', 'task', 'bug', 'research', 'feature', 'improvement', 'review')),
   assignee_actor_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
   assigned_by_actor_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
   assigned_at TEXT,
@@ -79,6 +79,11 @@ CREATE INDEX IF NOT EXISTS issues_open_unassigned_idx
 
 export const CREATE_ISSUES_ASSIGNEE_ACTOR_INDEX_SQL = `
 CREATE INDEX IF NOT EXISTS issues_assignee_actor_idx ON issues(org_id, assignee_actor_id);
+`;
+
+export const CREATE_ISSUES_CLIENT_KEY_INDEX_SQL = `
+CREATE UNIQUE INDEX IF NOT EXISTS issues_board_client_key_unique
+  ON issues(org_id, board_id, client_key);
 `;
 
 export const ISSUES_INDEXES_SQL = `${ISSUES_BASE_INDEXES_SQL}

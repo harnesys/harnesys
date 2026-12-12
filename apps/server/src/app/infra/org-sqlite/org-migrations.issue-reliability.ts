@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { CREATE_ISSUES_CLIENT_KEY_INDEX_SQL } from './org-sql-issues.ts';
 
 export const ISSUE_RELIABILITY_MIGRATION_VERSION = '0067_issue_reliability';
 
@@ -60,8 +61,7 @@ function createIssueReliabilityIndexes(sqlite: Database): void {
   if (!tableHasColumns(sqlite, 'issues', ['org_id', 'board_id', 'client_key'])) {
     return;
   }
-  sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS issues_board_client_key_unique
-    ON issues(org_id, board_id, client_key)`);
+  sqlite.exec(CREATE_ISSUES_CLIENT_KEY_INDEX_SQL);
 }
 
 function tableHasColumns(sqlite: Database, table: string, required: readonly string[]): boolean {

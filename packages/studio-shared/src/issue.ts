@@ -36,7 +36,17 @@ export function statusIsClosed(status: BoardStatus): boolean {
   return CLOSED_STATUS_CATEGORIES.includes(status.category);
 }
 
-export const ISSUE_TYPES = ['task', 'bug', 'research', 'feature', 'improvement', 'review'] as const;
+export const ISSUE_TYPES = [
+  'initiative',
+  'epic',
+  'story',
+  'task',
+  'bug',
+  'research',
+  'feature',
+  'improvement',
+  'review',
+] as const;
 export type IssueType = (typeof ISSUE_TYPES)[number];
 
 export type AssigneeKind = 'user' | 'agent' | 'none';

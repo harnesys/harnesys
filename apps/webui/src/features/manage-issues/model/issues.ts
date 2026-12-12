@@ -1,5 +1,5 @@
 import type { UpdateIssueBody } from '@harnesys/contracts';
-import type { IssuePriority, IssueRecord } from '@harnesys/studio-shared';
+import type { IssuePriority, IssueRecord, IssueType } from '@harnesys/studio-shared';
 import { useIssueStore } from '@/entities/issue';
 import {
   commitIssueRecord,
@@ -50,7 +50,7 @@ export async function createIssueFromDraft(
 
 export async function startCreateIssue(
   orgId: string,
-  input: { boardId: string; statusKey: string; parentIssueId?: string },
+  input: { boardId: string; statusKey: string; parentIssueId?: string; type?: IssueType },
 ): Promise<void> {
   const issue = await createDraftIssue(orgId, input);
   if (issue) {
@@ -60,7 +60,7 @@ export async function startCreateIssue(
 
 export async function createDraftIssue(
   orgId: string,
-  input: { boardId: string; statusKey: string; parentIssueId?: string },
+  input: { boardId: string; statusKey: string; parentIssueId?: string; type?: IssueType },
 ): Promise<IssueRecord | null> {
   try {
     const issue = await createIssueRecord(orgId, {
@@ -68,6 +68,7 @@ export async function createDraftIssue(
       title: NEW_ISSUE_TITLE,
       statusKey: input.statusKey || undefined,
       parentIssueId: input.parentIssueId,
+      type: input.type,
       deferRules: true,
     });
     useIssueStore.getState().upsert(issue);

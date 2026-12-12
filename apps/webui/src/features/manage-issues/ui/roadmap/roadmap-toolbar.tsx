@@ -16,6 +16,7 @@ const GROUP_OPTIONS: { value: RoadmapGroupBy; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'status', label: 'Status' },
   { value: 'assignee', label: 'Assignee' },
+  { value: 'tree', label: 'Tree' },
 ];
 
 function readZoom(value: string): RoadmapZoom | null {
@@ -25,7 +26,9 @@ function readZoom(value: string): RoadmapZoom | null {
 }
 
 function readGroupBy(value: string): RoadmapGroupBy | null {
-  return value === 'none' || value === 'status' || value === 'assignee' ? value : null;
+  return value === 'none' || value === 'status' || value === 'assignee' || value === 'tree'
+    ? value
+    : null;
 }
 
 export function RoadmapToolbar({
@@ -111,6 +114,17 @@ export function RoadmapToolbar({
           onCheckedChange={(next) => onSettingsChange({ showFinished: next === true })}
         />
         Show finished
+      </span>
+      <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+        <Switch
+          size="sm"
+          checked={settings.showLinks}
+          aria-label="Show dependencies"
+          title="Arrows point from a blocker to the issue it blocks"
+          data-testid="roadmap-show-links"
+          onCheckedChange={(next) => onSettingsChange({ showLinks: next === true })}
+        />
+        Dependencies
       </span>
       <span className="ml-auto text-muted-foreground text-xs" data-testid="roadmap-summary">
         {scheduled} scheduled · {overdue} overdue · {unscheduled} unscheduled

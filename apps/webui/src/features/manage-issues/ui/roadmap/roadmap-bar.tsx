@@ -4,11 +4,17 @@ import { formatDayKey } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { issueCode } from '../../model/board-columns';
 import { useIssueDrawerStore } from '../../model/issue-drawer.store';
-import { dayKeyOf, type RoadmapSpan } from '../../model/roadmap-time';
+import {
+  barLeft,
+  barWidth,
+  dayKeyOf,
+  ROADMAP_MILESTONE_SIZE,
+  type RoadmapSpan,
+} from '../../model/roadmap-time';
 import type { RoadmapDragController } from './roadmap-drag';
 
 const LABEL_MIN_WIDTH = 90;
-const RESIZE_HANDLE_MIN_WIDTH = 24;
+const MIN_RESIZE_WIDTH = 16;
 
 function spanTitle(issue: IssueRecord, span: RoadmapSpan): string {
   const start = formatDayKey(dayKeyOf(span.start));
@@ -46,16 +52,20 @@ export function RoadmapBar({
     }
   };
   if (span.kind === 'milestone') {
-    const center = (span.start - rangeStart) * pxPerDay + pxPerDay / 2;
     return (
       <button
         type="button"
         data-testid={`roadmap-bar-${issue.id}`}
         className={cn(
-          'group/bar absolute top-1/2 z-[1] flex size-[18px] -translate-y-1/2 items-center justify-center',
+          'group/bar absolute top-1/2 z-[2] flex -translate-y-1/2 cursor-grab items-center justify-center active:cursor-grabbing',
           closed && 'opacity-60',
         )}
-        style={{ left: center - 9, touchAction: 'none' }}
+        style={{
+          left: barLeft(span, rangeStart, pxPerDay),
+          width: ROADMAP_MILESTONE_SIZE,
+          height: ROADMAP_MILESTONE_SIZE,
+          touchAction: 'none',
+        }}
         title={spanTitle(issue, span)}
         aria-label={issue.title}
         onPointerDown={(event) => drag.handlePointerDown(event, issue, 'move')}
@@ -75,25 +85,25 @@ export function RoadmapBar({
       </button>
     );
   }
-  const left = (span.start - rangeStart) * pxPerDay;
-  const width = Math.max((span.end - span.start + 1) * pxPerDay, 6);
+  const width = barWidth(span, pxPerDay);
+  const handleWidth = Math.min(8, Math.max(4, width * 0.2));
   return (
     <button
       type="button"
       data-testid={`roadmap-bar-${issue.id}`}
       className={cn(
-        'group/bar absolute top-1/2 z-[1] flex h-6 -translate-y-1/2 items-center gap-1 overflow-hidden rounded-md border px-1 text-left text-[10px] shadow-xs transition-opacity',
+        'group/bar absolute top-1/2 z-[2] flex h-6 -translate-y-1/2 cursor-grab items-center gap-1 overflow-hidden rounded-md border px-1 text-left text-[10px] shadow-xs transition-opacity active:cursor-grabbing',
         closed && 'opacity-60',
       )}
       style={{
-        left,
+        left: barLeft(span, rangeStart, pxPerDay),
         width,
         backgroundColor: `${color}26`,
         borderColor: `${color}80`,
         color,
         touchAction: 'none',
       }}
-      title={spanTitle(issue, span)}
+      title={`Drag to reschedule · drag an edge to change the length · ${spanTitle(issue, span)}`}
       aria-label={issue.title}
       onPointerDown={(event) => drag.handlePointerDown(event, issue, 'move')}
       onPointerMove={drag.handlePointerMove}
@@ -112,11 +122,11 @@ export function RoadmapBar({
           {issueCode(issue.id)} · {issue.title}
         </span>
       ) : null}
-      {width < RESIZE_HANDLE_MIN_WIDTH ? null : (
+      {width < MIN_RESIZE_WIDTH ? null : (
         <>
           <span
-            className="absolute inset-y-0 left-0 w-1.5 cursor-ew-resize bg-black/20 opacity-0 transition-opacity group-hover/bar:opacity-100"
-            style={{ touchAction: 'none' }}
+            className="absolute inset-y-0 left-0 z-[3] flex cursor-ew-resize items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover/bar:opacity-100"
+            style={{ width: handleWidth, touchAction: 'none' }}
             aria-hidden
             onPointerDown={(event) => {
               event.stopPropagation();
@@ -125,10 +135,12 @@ export function RoadmapBar({
             onPointerMove={drag.handlePointerMove}
             onPointerUp={drag.handlePointerUp}
             onPointerCancel={drag.handlePointerCancel}
-          />
+          >
+            <span className="h-2.5 w-px rounded bg-black/60" />
+          </span>
           <span
-            className="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize bg-black/20 opacity-0 transition-opacity group-hover/bar:opacity-100"
-            style={{ touchAction: 'none' }}
+            className="absolute inset-y-0 right-0 z-[3] flex cursor-ew-resize items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover/bar:opacity-100"
+            style={{ width: handleWidth, touchAction: 'none' }}
             aria-hidden
             onPointerDown={(event) => {
               event.stopPropagation();
@@ -137,7 +149,9 @@ export function RoadmapBar({
             onPointerMove={drag.handlePointerMove}
             onPointerUp={drag.handlePointerUp}
             onPointerCancel={drag.handlePointerCancel}
-          />
+          >
+            <span className="h-2.5 w-px rounded bg-black/60" />
+          </span>
         </>
       )}
     </button>

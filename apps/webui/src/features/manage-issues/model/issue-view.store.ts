@@ -92,7 +92,7 @@ function readZoom(value: RoadmapZoom | undefined): RoadmapZoom {
 }
 
 function readGroupBy(value: RoadmapGroupBy | undefined): RoadmapGroupBy {
-  return value === 'status' || value === 'assignee' ? value : 'none';
+  return value === 'status' || value === 'assignee' || value === 'tree' ? value : 'none';
 }
 
 function readMode(value: IssueViewMode | undefined): IssueViewMode {
@@ -104,6 +104,7 @@ function readRoadmap(entry: Partial<RoadmapSettings> | undefined): RoadmapSettin
     zoom: readZoom(entry?.zoom),
     groupBy: readGroupBy(entry?.groupBy),
     showFinished: entry?.showFinished === true,
+    showLinks: entry?.showLinks !== false,
   };
 }
 

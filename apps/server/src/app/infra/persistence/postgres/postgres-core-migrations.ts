@@ -647,7 +647,7 @@ const ISSUES_BOARDS_MIGRATION: PostgresMigration = {
   PRIMARY KEY (org_id, id),
   CONSTRAINT issues_priority_check CHECK (priority BETWEEN 1 AND 4),
   CONSTRAINT issues_type_check
-    CHECK (type IN ('task', 'bug', 'research', 'feature', 'improvement', 'review')),
+    CHECK (type IN ('initiative', 'epic', 'story', 'task', 'bug', 'research', 'feature', 'improvement', 'review')),
   CONSTRAINT issues_board_id_fkey
     FOREIGN KEY (org_id, board_id) REFERENCES issue_boards(org_id, id) ON DELETE CASCADE,
   CONSTRAINT issues_parent_issue_id_fkey

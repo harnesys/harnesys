@@ -32,6 +32,11 @@ import {
   GRAPH_MODELS_MIGRATION_VERSION,
 } from './org-migrations.graph-models.ts';
 import {
+  applyIssueHierarchyTypesMigration,
+  ISSUE_HIERARCHY_TYPES_MIGRATION_VERSION,
+  prepareIssueHierarchyTypesMigration,
+} from './org-migrations.issue-hierarchy-types.ts';
+import {
   applyIssueReliabilityMigration,
   ISSUE_RELIABILITY_MIGRATION_VERSION,
 } from './org-migrations.issue-reliability.ts';
@@ -213,6 +218,14 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ISSUE_START_DATE_MIGRATION_VERSION,
     run: (sqlite) => {
       applyIssueStartDateMigration(sqlite);
+    },
+  },
+  {
+    version: ISSUE_HIERARCHY_TYPES_MIGRATION_VERSION,
+    destructive: true,
+    prepare: prepareIssueHierarchyTypesMigration,
+    run: (sqlite) => {
+      applyIssueHierarchyTypesMigration(sqlite);
     },
   },
 ];

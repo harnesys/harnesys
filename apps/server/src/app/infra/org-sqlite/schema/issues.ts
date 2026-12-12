@@ -22,7 +22,19 @@ export const issuesTable = sqliteTable(
     description: text('description').notNull().default(''),
     statusKey: text('status_key').notNull(),
     priority: integer('priority').notNull().default(3),
-    type: text('type', { enum: ['task', 'bug', 'research', 'feature', 'improvement', 'review'] })
+    type: text('type', {
+      enum: [
+        'initiative',
+        'epic',
+        'story',
+        'task',
+        'bug',
+        'research',
+        'feature',
+        'improvement',
+        'review',
+      ],
+    })
       .notNull()
       .default('task'),
     assigneeActorId: text('assignee_actor_id').references((): AnySQLiteColumn => actorsTable.id, {
@@ -57,7 +69,7 @@ export const issuesTable = sqliteTable(
   (table) => ({
     typeCheck: check(
       'issues_type_check',
-      sql`${table.type} IN ('task', 'bug', 'research', 'feature', 'improvement', 'review')`,
+      sql`${table.type} IN ('initiative', 'epic', 'story', 'task', 'bug', 'research', 'feature', 'improvement', 'review')`,
     ),
     priorityCheck: check('issues_priority_check', sql`${table.priority} BETWEEN 1 AND 4`),
     orgIdx: index('issues_org_idx').on(table.orgId, table.statusKey),

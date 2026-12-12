@@ -328,7 +328,7 @@ Query:
 | `items[].description` | string |
 | `items[].statusKey` | string |
 | `items[].priority` | integer |
-| `items[].type` | "task" \| "bug" \| "research" \| "feature" \| "improvement" \| "review" |
+| `items[].type` | "initiative" \| "epic" \| "story" \| "task" \| "bug" \| "research" \| "feature" \| "improvement" \| "review" |
 | `items[].assigneeActorId` | string \| null |
 | `items[].assigneeKind` | "user" \| "agent" \| "none" |
 | `items[].assignee` | object \| null |

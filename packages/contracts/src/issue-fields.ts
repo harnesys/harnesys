@@ -6,6 +6,9 @@ export const IssueDayKeySchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const IssueTypeSchema = z.enum([
+  'initiative',
+  'epic',
+  'story',
   'task',
   'bug',
   'research',

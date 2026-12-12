@@ -6,26 +6,33 @@ import { formatDayKey } from '@/shared/lib/format-clock';
 import { issueIsClosed, parseIssueCardDragId } from '../../model/board-columns';
 import { updateIssuePatch } from '../../model/issues';
 import {
-  buildLanes,
   buildRange,
   buildTicks,
   DAY_MS,
   dayKeyOf,
   isOverdue,
   issueSpan,
+  ROADMAP_LANE_HEADER_HEIGHT,
   ROADMAP_LEFT_WIDTH,
   ROADMAP_WEEKEND_MIN_PX_PER_DAY,
   type RoadmapRange,
   type RoadmapSettings,
   todayIndex,
 } from '../../model/roadmap-time';
+import {
+  buildLanes,
+  buildRowLayout,
+  type RoadmapRowLayout,
+  treeContextIssueIds,
+} from '../../model/roadmap-tree';
 import { dropDates, useRoadmapDrag } from './roadmap-drag';
 import { RoadmapHeader } from './roadmap-header';
+import { RoadmapLinks } from './roadmap-links';
 import { RoadmapRow } from './roadmap-row';
 import { RoadmapToolbar } from './roadmap-toolbar';
 import { RoadmapUnscheduled } from './roadmap-unscheduled';
 
-const LANE_HEADER_HEIGHT = 28;
+const EMPTY_HEIGHT = 96;
 
 function weekendDays(range: RoadmapRange): number[] {
   const days: number[] = [];
@@ -76,6 +83,7 @@ export function BoardRoadmap({
   const allIssues = useIssueStore((state) => state.items);
   const today = todayIndex(timeZone);
   const [dropDay, setDropDay] = useState<number | null>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set<string>());
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const centeredRef = useRef<string | null>(null);
   const boardTopRef = useRef<string | null>(null);
@@ -86,10 +94,18 @@ export function BoardRoadmap({
       (settings.showFinished || !issueIsClosed(issue, statuses)),
   );
   const scheduled = visible.filter((issue) => issueSpan(issue) !== null);
-  const unscheduled = unscheduledIssues(issues, statuses, hiddenStatuses, settings.showFinished);
   const range = buildRange(scheduled, today, settings.zoom);
   const ticks = buildTicks(range, settings.zoom);
-  const lanes = buildLanes(scheduled, settings.groupBy, statuses);
+  const lanes = buildLanes(scheduled, settings.groupBy, statuses, visible);
+  const layout = buildRowLayout(lanes, settings.groupBy, collapsed);
+  const treeContextIds = treeContextIssueIds(layout.rows, settings.groupBy);
+  const unscheduled = unscheduledIssues(
+    issues,
+    statuses,
+    hiddenStatuses,
+    settings.showFinished,
+  ).filter((issue) => !treeContextIds.has(issue.id));
+  const contentHeight = scheduled.length === 0 ? EMPTY_HEIGHT : layout.height;
   const totalDays = range.end - range.start + 1;
   const todayInRange = today >= range.start && today <= range.end;
   const overdue = scheduled.filter((issue) => isOverdue(issue, statuses, today)).length;
@@ -99,6 +115,18 @@ export function BoardRoadmap({
   );
 
   const leftAt = (index: number) => ROADMAP_LEFT_WIDTH + (index - range.start) * range.pxPerDay;
+
+  const toggleCollapsed = (issueId: string) => {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(issueId)) {
+        next.delete(issueId);
+      } else {
+        next.add(issueId);
+      }
+      return next;
+    });
+  };
 
   const centerToday = () => {
     const element = scrollRef.current;
@@ -155,6 +183,25 @@ export function BoardRoadmap({
       return blocker !== undefined && !issueIsClosed(blocker, statuses);
     }).length;
 
+  const renderRow = (row: RoadmapRowLayout) => (
+    <RoadmapRow
+      key={row.issue.id}
+      issue={row.issue}
+      statuses={statuses}
+      today={today}
+      rangeStart={range.start}
+      pxPerDay={range.pxPerDay}
+      blocked={blockerCount(row.issue)}
+      drag={drag}
+      top={row.top}
+      depth={row.depth}
+      hasChildren={row.hasChildren}
+      descendantCount={row.descendantCount}
+      collapsed={collapsed.has(row.issue.id)}
+      onToggle={toggleCollapsed}
+    />
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="board-roadmap">
       <RoadmapToolbar
@@ -171,6 +218,7 @@ export function BoardRoadmap({
           {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer drag-and-drop target; dates are also editable from the issue drawer */}
           <div
             className="relative"
+            style={{ height: contentHeight }}
             onDragOver={(event) => {
               const day = dayFromClientX(event.clientX);
               if (day === null) {
@@ -223,9 +271,16 @@ export function BoardRoadmap({
                   style={{ left: leftAt(today) }}
                 />
               ) : null}
+              <RoadmapLinks
+                showLinks={settings.showLinks}
+                rows={layout.rows}
+                range={range}
+                width={totalDays * range.pxPerDay}
+                height={contentHeight}
+              />
             </div>
             {scheduled.length === 0 ? (
-              <div className="flex border-b" style={{ height: 96 }}>
+              <div className="flex border-b" style={{ height: EMPTY_HEIGHT }}>
                 <div
                   className="sticky left-0 shrink-0 border-r bg-background"
                   style={{ width: ROADMAP_LEFT_WIDTH }}
@@ -236,31 +291,23 @@ export function BoardRoadmap({
                 </div>
               </div>
             ) : null}
-            {lanes.map((lane) => (
+            {layout.lanes.map((lane) => (
               <div key={lane.key}>
-                {settings.groupBy === 'none' ? null : (
-                  <div className="flex border-b bg-muted/30" style={{ height: LANE_HEADER_HEIGHT }}>
+                {lane.headerTop === null ? null : (
+                  <div
+                    className="absolute inset-x-0 flex border-b bg-muted/30"
+                    style={{ top: lane.headerTop, height: ROADMAP_LANE_HEADER_HEIGHT }}
+                  >
                     <div
                       className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r bg-muted px-2 text-[10px] text-muted-foreground uppercase tracking-wide"
                       style={{ width: ROADMAP_LEFT_WIDTH }}
                     >
                       <span className="truncate font-medium">{lane.label}</span>
-                      <span className="tabular-nums">{lane.issues.length}</span>
+                      <span className="tabular-nums">{lane.rows.length}</span>
                     </div>
                   </div>
                 )}
-                {lane.issues.map((issue) => (
-                  <RoadmapRow
-                    key={issue.id}
-                    issue={issue}
-                    statuses={statuses}
-                    today={today}
-                    rangeStart={range.start}
-                    pxPerDay={range.pxPerDay}
-                    blocked={blockerCount(issue)}
-                    drag={drag}
-                  />
-                ))}
+                {lane.rows.map(renderRow)}
               </div>
             ))}
             {dropDay === null ? null : (

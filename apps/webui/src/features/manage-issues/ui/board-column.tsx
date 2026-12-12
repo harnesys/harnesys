@@ -17,6 +17,7 @@ import {
   rulesForStatus,
 } from '../model/board-columns';
 import { confirmArchiveFinishedIssues } from '../model/issue-dialogs';
+import { childTypeFor } from '../model/issue-hierarchy';
 import { archiveIssues, moveIssueStatus, startCreateIssue } from '../model/issues';
 import { openBoardColumnRulesDialog } from './board-column-rules-dialog';
 import { RuleAssignList } from './board-rule-assign-list';
@@ -32,6 +33,8 @@ export function BoardColumn({
   actors,
   departments,
   orgId,
+  archived,
+  scopedParentId,
 }: {
   boardId: string;
   status: BoardStatus;
@@ -42,6 +45,8 @@ export function BoardColumn({
   actors: readonly ActorPublic[];
   departments: readonly Department[];
   orgId: string;
+  archived: boolean;
+  scopedParentId: string | null;
 }) {
   const [dragOver, setDragOver] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -102,14 +107,22 @@ export function BoardColumn({
             {issues.length}
           </span>
         </div>
-        {quick ? (
+        {quick && !archived ? (
           <Button
             variant="ghost"
             size="icon-xs"
             className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-foreground"
             title={`Create issue in ${status.label}`}
             data-testid={`issue-quick-create-${status.key}`}
-            onClick={() => void startCreateIssue(orgId, { boardId, statusKey: status.key })}
+            onClick={() =>
+              void startCreateIssue(orgId, {
+                boardId,
+                statusKey: status.key,
+                ...(scopedParentId === null
+                  ? {}
+                  : { parentIssueId: scopedParentId, type: childTypeFor('epic') }),
+              })
+            }
           >
             <PlusIcon className="size-3.5" />
             <span className="sr-only">Add to {status.label}</span>

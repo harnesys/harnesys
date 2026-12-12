@@ -25,6 +25,7 @@ import {
   CREATE_ISSUE_BOARDS_SQL,
   CREATE_ISSUE_COMMENTS_SQL,
   CREATE_ISSUES_SQL,
+  ISSUES_TABLE_BODY_SQL,
 } from '../../org-sqlite/org-sql-issues.ts';
 import {
   CREATE_AGENT_OWNER_BACKFILL_STATE_SQL,
@@ -53,6 +54,7 @@ const WAVE1_VERSIONS = [
   '0059_actor_last_seen',
   '0067_issue_reliability',
   '0071_issue_start_date',
+  '0072_issue_hierarchy_types',
 ] as const;
 
 const SQLITE_DDL = [
@@ -275,6 +277,17 @@ function tableColumns(sql: string): Map<string, Set<string>> {
   return tables;
 }
 
+function quotedValues(list: string): string[] {
+  return [...list.matchAll(/'([^']+)'/g)].flatMap((match) => match[1] ?? []);
+}
+
+function postgresIssueTypeChecks(sql: string): string[][] {
+  const check = /CONSTRAINT\s+issues_type_check\s+CHECK\s*\(\s*type\s+IN\s*\(([^)]*)\)\s*\)/gi;
+  return [...sql.matchAll(check)]
+    .map((match) => match[1])
+    .flatMap((body) => (body === undefined ? [] : [quotedValues(body)]));
+}
+
 const SQLITE_TABLES = tableColumns(SQLITE_DDL);
 const POSTGRES_TABLES = tableColumns(POSTGRES_DDL);
 
@@ -308,6 +321,17 @@ describe('Wave 1 SQLite/Postgres schema parity', () => {
         expect(sqlite?.has(column), `SQLite ${table}.${column}`).toBe(true);
         expect(postgres?.has(column), `Postgres ${table}.${column}`).toBe(true);
       }
+    }
+  });
+
+  test('Postgres issues_type_check carries the same nine values as the SQLite issues body', () => {
+    const match = /CHECK\s*\(\s*type\s+IN\s*\(([^)]*)\)\s*\)/i.exec(ISSUES_TABLE_BODY_SQL);
+    const sqlite = quotedValues(match?.[1] ?? '');
+    const postgres = postgresIssueTypeChecks(POSTGRES_DDL);
+    expect(sqlite).toHaveLength(9);
+    expect(postgres).toHaveLength(2);
+    for (const values of postgres) {
+      expect(values).toEqual(sqlite);
     }
   });
 

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import {
-  buildLanes,
   buildRange,
   clampDue,
   clampStart,
@@ -101,35 +100,6 @@ describe('roadmap time', () => {
     expect(range.start).toBeLessThanOrEqual(today);
     expect(range.end).toBeGreaterThanOrEqual(today);
     expect(new Date(range.start * 86_400_000).getUTCDay()).toBe(1);
-  });
-
-  test('lanes order by span start, span end and title; status lanes follow board order', () => {
-    const late = issue({ id: 'late', title: 'Late', startDate: '2026-03-20' });
-    const long = issue({
-      id: 'long',
-      title: 'Long',
-      startDate: '2026-03-05',
-      dueDate: '2026-03-25',
-    });
-    const short = issue({
-      id: 'short',
-      title: 'Short',
-      startDate: '2026-03-05',
-      dueDate: '2026-03-08',
-    });
-    const doing = issue({
-      id: 'doing',
-      title: 'Doing',
-      statusKey: 'doing',
-      startDate: '2026-03-01',
-    });
-    expect(
-      buildLanes([late, long, short], 'none', STATUSES)[0]?.issues.map((entry) => entry.id),
-    ).toEqual(['short', 'long', 'late']);
-    expect(buildLanes([doing, late], 'status', STATUSES).map((lane) => lane.key)).toEqual([
-      'todo',
-      'doing',
-    ]);
   });
 
   test('resize clamps keep start before due', () => {

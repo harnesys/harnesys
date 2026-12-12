@@ -6,7 +6,9 @@ import {
   ListIcon,
   NetworkIcon,
   PlusIcon,
+  XIcon,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
@@ -21,6 +23,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { resolveBoardIcon } from '../model/board-icons';
 import { exportBoardIssuesJson } from '../model/export-issues-json';
 import { applyIssueFilters, sortIssues } from '../model/issue-filters';
+import type { EpicOption } from '../model/issue-hierarchy';
+import { childTypeFor, epicOptions, filterToEpic } from '../model/issue-hierarchy';
 import type { IssueViewMode } from '../model/issue-view.store';
 import { useBoardViewSettings, useIssueViewStore } from '../model/issue-view.store';
 import { startCreateIssue } from '../model/issues';
@@ -32,6 +36,14 @@ import { BoardList } from './board-list';
 import { BoardSortPopover } from './board-sort-popover';
 import { IssueDrawer } from './issue-drawer';
 import { BoardRoadmap } from './roadmap/board-roadmap';
+
+function reportMissingEntryStatus(): void {
+  toast.add({
+    title: 'No entry status',
+    description: 'Mark a status as entry in board settings before creating issues.',
+    type: 'error',
+  });
+}
 
 export function BoardSurface({ projectId, boardId }: { projectId: string; boardId: string }) {
   const orgId = useOrgId() ?? projectId;
@@ -47,6 +59,15 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
   const settings = useBoardViewSettings(boardId);
   const setViewMode = (mode: IssueViewMode) =>
     useIssueViewStore.getState().patch(boardId, { mode });
+  const [epicId, setEpicId] = useState<string | null>(null);
+  const boardIssues = items.filter((issue) => issue.boardId === boardId);
+  const epics = epicOptions(boardIssues);
+  useEffect(() => {
+    if (epicId === null || epics.some((epic) => epic.id === epicId)) {
+      return;
+    }
+    setEpicId(null);
+  }, [epicId, epics]);
   if (!board) {
     return (
       <div className="flex flex-1 items-center justify-center text-muted-foreground text-sm">
@@ -60,11 +81,24 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
   const subtitle = [board.description, owningUnit ? `Unit: ${owningUnit.name}` : null]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
-  const boardIssues = items.filter((issue) => issue.boardId === boardId);
-  const filtered = applyIssueFilters(boardIssues, settings.filters);
+  const scoped = epicId === null ? boardIssues : filterToEpic(boardIssues, epicId);
+  const filtered = applyIssueFilters(scoped, settings.filters);
+  const selectedEpic = epics.find((epic) => epic.id === epicId);
   const entryStatus = statuses.find((status) => status.isEntry);
   const IssueIcon = resolveBoardIcon(board.icon);
   const colorClass = entityColorTintClass(board.color ?? null);
+  const createEpicChild = (epic: EpicOption): void => {
+    if (!entryStatus) {
+      reportMissingEntryStatus();
+      return;
+    }
+    void startCreateIssue(orgId, {
+      boardId,
+      statusKey: entryStatus.key,
+      parentIssueId: epic.id,
+      type: childTypeFor('epic'),
+    });
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-board">
       <PageHeader
@@ -84,6 +118,19 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
         subtitle={subtitle || undefined}
         actions={
           <>
+            {selectedEpic ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="max-w-64 gap-1.5"
+                data-testid="epic-filter-chip"
+                title="Clear epic filter"
+                onClick={() => setEpicId(null)}
+              >
+                <span className="truncate">Epic: {selectedEpic.title}</span>
+                <XIcon className="size-3.5 shrink-0" />
+              </Button>
+            ) : null}
             <ToggleGroup
               size="sm"
               variant="segment"
@@ -160,15 +207,16 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
                 data-testid="issue-create-open"
                 onClick={() => {
                   if (!entryStatus) {
-                    toast.add({
-                      title: 'No entry status',
-                      description:
-                        'Mark a status as entry in board settings before creating issues.',
-                      type: 'error',
-                    });
+                    reportMissingEntryStatus();
                     return;
                   }
-                  void startCreateIssue(orgId, { boardId, statusKey: entryStatus.key });
+                  void startCreateIssue(orgId, {
+                    boardId,
+                    statusKey: entryStatus.key,
+                    ...(epicId === null
+                      ? {}
+                      : { parentIssueId: epicId, type: childTypeFor('epic') }),
+                  });
                 }}
               >
                 <PlusIcon className="size-3.5" />
@@ -189,6 +237,12 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           departments={departments}
           orgId={orgId}
           hiddenStatuses={settings.hiddenStatuses}
+          epics={epics}
+          selectedEpicId={epicId}
+          onSelect={setEpicId}
+          onCreateChild={createEpicChild}
+          archived={archived}
+          scopedParentId={epicId}
         />
       ) : null}
       {settings.mode === 'diagram' ? (
@@ -198,6 +252,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           agents={agents}
           actors={actors}
           departments={departments}
+          issues={scoped}
         />
       ) : null}
       {settings.mode === 'roadmap' ? (

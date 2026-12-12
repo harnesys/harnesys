@@ -3,16 +3,19 @@ import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  BookOpenIcon,
   BugIcon,
   CheckSquareIcon,
   CompassIcon,
   CopyIcon,
   FileTextIcon,
   FlameIcon,
+  LayersIcon,
   Link2Icon,
   LockIcon,
   MinusIcon,
   SparklesIcon,
+  TargetIcon,
   TrendingUpIcon,
 } from 'lucide-react';
 import { isDateOnlyValue } from '@/shared/lib/time-zone';
@@ -41,6 +44,9 @@ import type { IssuePriority } from '@harnesys/studio-shared';
 export const ISSUE_PRIORITY_OPTIONS: readonly IssuePriority[] = [1, 2, 3, 4];
 
 export const ISSUE_TYPE_LABELS: Record<IssueType, string> = {
+  initiative: 'Initiative',
+  epic: 'Epic',
+  story: 'Story',
   task: 'Task',
   bug: 'Bug',
   research: 'Research',
@@ -50,6 +56,9 @@ export const ISSUE_TYPE_LABELS: Record<IssueType, string> = {
 };
 
 export const ISSUE_TYPE_OPTIONS: readonly IssueType[] = [
+  'initiative',
+  'epic',
+  'story',
   'task',
   'bug',
   'research',
@@ -59,6 +68,9 @@ export const ISSUE_TYPE_OPTIONS: readonly IssueType[] = [
 ];
 
 const TYPE_ICONS: Record<IssueType, React.ReactNode> = {
+  initiative: <TargetIcon className="size-3.5 text-fuchsia-500" />,
+  epic: <LayersIcon className="size-3.5 text-indigo-500" />,
+  story: <BookOpenIcon className="size-3.5 text-sky-500" />,
   task: <CheckSquareIcon className="size-3.5" />,
   bug: <BugIcon className="size-3.5 text-red-500" />,
   research: <CompassIcon className="size-3.5" />,
@@ -68,6 +80,9 @@ const TYPE_ICONS: Record<IssueType, React.ReactNode> = {
 };
 
 const TYPE_HEADER_ICONS: Record<IssueType, React.ReactNode> = {
+  initiative: <TargetIcon className="size-5 text-fuchsia-400" />,
+  epic: <LayersIcon className="size-5 text-indigo-400" />,
+  story: <BookOpenIcon className="size-5 text-sky-400" />,
   task: <CheckSquareIcon className="size-5 text-blue-400" />,
   bug: <BugIcon className="size-5 text-red-500" />,
   research: <CompassIcon className="size-5 text-purple-400" />,

@@ -1,8 +1,9 @@
 import type { ActorPublic } from '@harnesys/contracts';
+import type { IssueRecord } from '@harnesys/studio-shared';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
-import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
+import { useIssueBoardStore, useIssueLabelStore } from '@/entities/issue';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
 import { sortedStatuses } from '../model/board-columns';
 import { buildBoardEventRules } from '../model/board-event-rules';
@@ -17,15 +18,16 @@ export function BoardDiagram({
   agents,
   actors,
   departments,
+  issues,
 }: {
   boardId: string;
   orgId: string;
   agents: Agent[];
   actors: readonly ActorPublic[];
   departments: readonly Department[];
+  issues: IssueRecord[];
 }) {
   const board = useIssueBoardStore((state) => state.boardById(boardId));
-  const issues = useIssueStore((state) => state.items);
   const labels = useIssueLabelStore((state) => state.items);
   const [openIssueId, setOpenIssueId] = useState<string | null>(null);
   if (!board) {

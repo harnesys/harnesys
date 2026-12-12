@@ -3,7 +3,16 @@ import type { IssueDependencyType } from './issue-board.ts';
 
 export type AssigneeKind = 'user' | 'agent' | 'none';
 
-export type IssueType = 'task' | 'bug' | 'research' | 'feature' | 'improvement' | 'review';
+export type IssueType =
+  | 'initiative'
+  | 'epic'
+  | 'story'
+  | 'task'
+  | 'bug'
+  | 'research'
+  | 'feature'
+  | 'improvement'
+  | 'review';
 
 export interface IssueCreateInput {
   boardId: string;

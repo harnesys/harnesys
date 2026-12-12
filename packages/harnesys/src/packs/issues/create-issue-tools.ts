@@ -13,6 +13,9 @@ import { createIssueEscalationTools } from './create-issue-escalation-tools.ts';
 import { type IssueToolNudgeResponse, toIssueToolNudgeResponse } from './issue-tool-rows.ts';
 import { runGuard } from './run-guard.ts';
 export const ISSUE_TYPES: IssueType[] = [
+  'initiative',
+  'epic',
+  'story',
   'task',
   'bug',
   'research',

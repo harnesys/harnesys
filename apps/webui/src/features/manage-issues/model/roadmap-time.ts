@@ -1,24 +1,29 @@
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { dayKeyInTimeZone } from '@/shared/lib/time-zone';
-import { issueIsClosed, sortedStatuses } from './board-columns';
+import { issueIsClosed } from './board-columns';
 
 export type RoadmapZoom = 'day' | 'week' | 'month' | 'quarter';
-export type RoadmapGroupBy = 'none' | 'status' | 'assignee';
+export type RoadmapGroupBy = 'none' | 'status' | 'assignee' | 'tree';
 
 export interface RoadmapSettings {
   zoom: RoadmapZoom;
   groupBy: RoadmapGroupBy;
   showFinished: boolean;
+  showLinks: boolean;
 }
 
 export const DEFAULT_ROADMAP_SETTINGS: RoadmapSettings = {
   zoom: 'week',
   groupBy: 'none',
   showFinished: false,
+  showLinks: true,
 };
 
 export const ROADMAP_LEFT_WIDTH = 280;
 export const ROADMAP_ROW_HEIGHT = 44;
+export const ROADMAP_LANE_HEADER_HEIGHT = 28;
+export const ROADMAP_MILESTONE_SIZE = 18;
+export const ROADMAP_MIN_BAR_WIDTH = 6;
 export const ROADMAP_DROP_LENGTH_DAYS = 7;
 export const ROADMAP_WEEKEND_MIN_PX_PER_DAY = 6;
 export const DAY_MS = 86_400_000;
@@ -46,14 +51,7 @@ export interface RoadmapTicks {
   ticks: RoadmapTick[];
 }
 
-export interface RoadmapLane {
-  key: string;
-  label: string;
-  issues: IssueRecord[];
-}
-
 const MIN_PAD_DAYS = 14;
-const UNASSIGNED_KEY = '__unassigned';
 
 const ZOOM_CONFIG: Record<RoadmapZoom, { pxPerDay: number; tickDays: number }> = {
   day: { pxPerDay: 28, tickDays: 1 },
@@ -124,6 +122,36 @@ export function issueSpan(issue: IssueRecord): RoadmapSpan | null {
   }
   const single = start ?? due;
   return single === null ? null : { start: single, end: single, kind: 'milestone' };
+}
+
+export function compareIssueSpanOrder(left: IssueRecord, right: IssueRecord): number {
+  const leftSpan = issueSpan(left);
+  const rightSpan = issueSpan(right);
+  const leftStart = leftSpan?.start ?? Number.MAX_SAFE_INTEGER;
+  const rightStart = rightSpan?.start ?? Number.MAX_SAFE_INTEGER;
+  if (leftStart !== rightStart) {
+    return leftStart - rightStart;
+  }
+  const leftEnd = leftSpan?.end ?? Number.MAX_SAFE_INTEGER;
+  const rightEnd = rightSpan?.end ?? Number.MAX_SAFE_INTEGER;
+  if (leftEnd !== rightEnd) {
+    return leftEnd - rightEnd;
+  }
+  return left.title.localeCompare(right.title);
+}
+
+export function barLeft(span: RoadmapSpan, rangeStart: number, pxPerDay: number): number {
+  if (span.kind === 'milestone') {
+    return (span.start - rangeStart) * pxPerDay + pxPerDay / 2 - ROADMAP_MILESTONE_SIZE / 2;
+  }
+  return (span.start - rangeStart) * pxPerDay;
+}
+
+export function barWidth(span: RoadmapSpan, pxPerDay: number): number {
+  if (span.kind === 'milestone') {
+    return ROADMAP_MILESTONE_SIZE;
+  }
+  return Math.max((span.end - span.start + 1) * pxPerDay, ROADMAP_MIN_BAR_WIDTH);
 }
 
 function snapTickStart(index: number, zoom: RoadmapZoom): number {
@@ -235,99 +263,6 @@ function buildSeeds(range: RoadmapRange, zoom: RoadmapZoom): TickSeed[] {
 
 export function buildTicks(range: RoadmapRange, zoom: RoadmapZoom): RoadmapTicks {
   return toTicks(buildSeeds(range, zoom));
-}
-
-function sortBySpan(issues: IssueRecord[]): IssueRecord[] {
-  return [...issues].sort((left, right) => {
-    const leftSpan = issueSpan(left);
-    const rightSpan = issueSpan(right);
-    const leftStart = leftSpan?.start ?? Number.MAX_SAFE_INTEGER;
-    const rightStart = rightSpan?.start ?? Number.MAX_SAFE_INTEGER;
-    if (leftStart !== rightStart) {
-      return leftStart - rightStart;
-    }
-    const leftEnd = leftSpan?.end ?? Number.MAX_SAFE_INTEGER;
-    const rightEnd = rightSpan?.end ?? Number.MAX_SAFE_INTEGER;
-    if (leftEnd !== rightEnd) {
-      return leftEnd - rightEnd;
-    }
-    return left.title.localeCompare(right.title);
-  });
-}
-
-function statusLanes(issues: IssueRecord[], statuses: BoardStatus[]): RoadmapLane[] {
-  const grouped = new Map<string, IssueRecord[]>();
-  for (const issue of issues) {
-    const laneIssues = grouped.get(issue.statusKey);
-    if (laneIssues === undefined) {
-      grouped.set(issue.statusKey, [issue]);
-      continue;
-    }
-    laneIssues.push(issue);
-  }
-  const lanes: RoadmapLane[] = [];
-  for (const status of sortedStatuses(statuses)) {
-    const laneIssues = grouped.get(status.key);
-    if (laneIssues === undefined) {
-      continue;
-    }
-    grouped.delete(status.key);
-    lanes.push({
-      key: status.key,
-      label: status.label,
-      issues: sortBySpan(laneIssues),
-    });
-  }
-  const unknown = [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right));
-  for (const [key, laneIssues] of unknown) {
-    lanes.push({ key, label: key, issues: sortBySpan(laneIssues) });
-  }
-  return lanes;
-}
-
-function assigneeLanes(issues: IssueRecord[]): RoadmapLane[] {
-  const grouped = new Map<string, { label: string; issues: IssueRecord[] }>();
-  for (const issue of issues) {
-    const key = issue.assignee?.id ?? UNASSIGNED_KEY;
-    const lane = grouped.get(key);
-    if (lane === undefined) {
-      grouped.set(key, {
-        label: issue.assignee?.displayName ?? 'Unassigned',
-        issues: [issue],
-      });
-      continue;
-    }
-    lane.issues.push(issue);
-  }
-  return [...grouped.entries()]
-    .map(([key, lane]) => ({
-      key,
-      label: lane.label,
-      issues: sortBySpan(lane.issues),
-    }))
-    .sort((left, right) => {
-      if (left.key === UNASSIGNED_KEY) {
-        return 1;
-      }
-      if (right.key === UNASSIGNED_KEY) {
-        return -1;
-      }
-      return left.label.localeCompare(right.label);
-    });
-}
-
-export function buildLanes(
-  issues: IssueRecord[],
-  groupBy: RoadmapGroupBy,
-  statuses: BoardStatus[],
-): RoadmapLane[] {
-  if (groupBy === 'status') {
-    return statusLanes(issues, statuses);
-  }
-  if (groupBy === 'assignee') {
-    return assigneeLanes(issues);
-  }
-  return [{ key: 'all', label: 'All issues', issues: sortBySpan(issues) }];
 }
 
 export function isOverdue(issue: IssueRecord, statuses: BoardStatus[], today: number): boolean {
