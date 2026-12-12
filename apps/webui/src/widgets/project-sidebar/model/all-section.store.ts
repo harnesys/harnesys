@@ -7,9 +7,12 @@ import {
   type AllFlatSort,
   type AllThreadKind,
   type AllView,
+  DEFAULT_DISPLAY_MODES,
+  DISPLAY_OPTIONS_BY_KIND,
+  type DisplayModes,
+  type FoldableThreadKind,
+  type ThreadsDisplayMode,
 } from './all-threads-view';
-
-export type ThreadsDisplayMode = 'fold' | 'flat';
 
 interface AllSectionState {
   unitScopes: string[];
@@ -19,7 +22,8 @@ interface AllSectionState {
   hiddenKinds: AllThreadKind[];
   collapsedKinds: AllThreadKind[];
   expandedAgents: string[];
-  displayMode: ThreadsDisplayMode;
+  expandedIssues: string[];
+  displayModes: DisplayModes;
   flatSort: AllFlatSort;
   toggleUnitScope: (scope: string) => void;
   toggleView: (view: AllView) => void;
@@ -27,7 +31,8 @@ interface AllSectionState {
   toggleKindHidden: (kind: AllThreadKind) => void;
   toggleKindCollapsed: (kind: AllThreadKind) => void;
   toggleAgentExpanded: (key: string) => void;
-  toggleDisplayMode: () => void;
+  toggleIssueExpanded: (key: string) => void;
+  setDisplayMode: (kind: FoldableThreadKind, mode: ThreadsDisplayMode) => void;
   setFlatSort: (sort: AllFlatSort) => void;
   reorderKind: (kind: AllThreadKind, target: AllThreadKind) => void;
   resetFilters: () => void;
@@ -45,9 +50,32 @@ const SECTION_DEFAULTS = {
   hiddenKinds: [] as AllThreadKind[],
   collapsedKinds: [] as AllThreadKind[],
   expandedAgents: [] as string[],
-  displayMode: 'fold' as ThreadsDisplayMode,
+  expandedIssues: [] as string[],
+  displayModes: { ...DEFAULT_DISPLAY_MODES },
   flatSort: 'time' as AllFlatSort,
 };
+
+function normalizeDisplayModes(
+  stored: Partial<Record<FoldableThreadKind, string>> | undefined,
+  legacy: string | undefined,
+): DisplayModes {
+  const legacyMode = legacy === 'fold' ? 'agent' : legacy;
+  return {
+    agents: normalizeDisplayMode('agents', stored?.agents ?? legacyMode),
+    issues: normalizeDisplayMode('issues', stored?.issues ?? legacyMode),
+    runs: normalizeDisplayMode('runs', stored?.runs ?? legacyMode),
+  };
+}
+
+function normalizeDisplayMode(
+  kind: FoldableThreadKind,
+  value: string | undefined,
+): ThreadsDisplayMode {
+  return (
+    DISPLAY_OPTIONS_BY_KIND[kind].find((option) => option.id === value)?.id ??
+    DEFAULT_DISPLAY_MODES[kind]
+  );
+}
 
 export const useAllSection = create<AllSectionState>()(
   persist(
@@ -95,8 +123,14 @@ export const useAllSection = create<AllSectionState>()(
             ? state.expandedAgents.filter((item) => item !== key)
             : [...state.expandedAgents, key],
         })),
-      toggleDisplayMode: () =>
-        set((state) => ({ displayMode: state.displayMode === 'fold' ? 'flat' : 'fold' })),
+      toggleIssueExpanded: (key) =>
+        set((state) => ({
+          expandedIssues: state.expandedIssues.includes(key)
+            ? state.expandedIssues.filter((item) => item !== key)
+            : [...state.expandedIssues, key],
+        })),
+      setDisplayMode: (kind, mode) =>
+        set((state) => ({ displayModes: { ...state.displayModes, [kind]: mode } })),
       setFlatSort: (sort) => set({ flatSort: sort }),
       reorderKind: (kind, target) =>
         set((state) => {
@@ -117,15 +151,18 @@ export const useAllSection = create<AllSectionState>()(
           hiddenKinds: [],
           collapsedKinds: [],
           expandedAgents: [],
+          expandedIssues: [],
         }),
     }),
     {
       name: ALL_SECTION_STORAGE_KEY,
-      version: 8,
+      version: 10,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<AllSectionState> & {
           unitScope?: string;
           view?: AllView;
+          displayMode?: string;
+          displayModes?: Partial<Record<FoldableThreadKind, string>>;
         };
         const unitScopes: string[] = [ALL_SCOPE_ORG];
         if (Array.isArray(state.unitScopes)) {
@@ -139,12 +176,14 @@ export const useAllSection = create<AllSectionState>()(
         } else if (state.view) {
           views.splice(0, views.length, state.view);
         }
+        const { displayMode: _legacyMode, ...rest } = state;
         return {
-          ...state,
+          ...rest,
           unitScopes,
           views,
-          displayMode: state.displayMode ?? 'fold',
+          displayModes: normalizeDisplayModes(state.displayModes, state.displayMode),
           flatSort: state.flatSort ?? 'time',
+          expandedIssues: state.expandedIssues ?? [],
         } as AllSectionState;
       },
       partialize: (state) => ({
@@ -155,7 +194,8 @@ export const useAllSection = create<AllSectionState>()(
         hiddenKinds: state.hiddenKinds,
         collapsedKinds: state.collapsedKinds,
         expandedAgents: state.expandedAgents,
-        displayMode: state.displayMode,
+        expandedIssues: state.expandedIssues,
+        displayModes: state.displayModes,
         flatSort: state.flatSort,
       }),
     },

@@ -13,12 +13,8 @@ import { useAllSection } from '../model/all-section.store';
 import { ALL_FLAT_SORT_OPTIONS } from '../model/all-threads-view';
 
 export function AllFlatSortMenu() {
-  const displayMode = useAllSection((state) => state.displayMode);
   const flatSort = useAllSection((state) => state.flatSort);
   const setFlatSort = useAllSection((state) => state.setFlatSort);
-  if (displayMode !== 'flat') {
-    return null;
-  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

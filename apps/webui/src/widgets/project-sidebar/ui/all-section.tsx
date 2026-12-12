@@ -1,47 +1,35 @@
-import {
-  ChevronRightIcon,
-  FilterIcon,
-  ListIcon,
-  ListTreeIcon,
-  MessageSquareIcon,
-  PlusIcon,
-} from 'lucide-react';
+import { FilterIcon, MessageSquareIcon, PlusIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
-import { type Department, useDepartmentStore } from '@/entities/department';
+import { useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
 import { useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { useAllSection } from '../model/all-section.store';
 import {
-  ALL_KIND_LABELS,
   ALL_SCOPE_MINE,
   ALL_SCOPE_ORG,
   type AllKindGroup,
   allThreadsView,
+  displayModeForKind,
   threadAgentId,
 } from '../model/all-threads-view';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { createIssueThreadFilter } from '../model/issue-thread-filter';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
-import { foldStats, type RowActivity, threadActivity } from '../model/row-status';
+import { type RowActivity, threadActivity } from '../model/row-status';
 import { useOpenThread } from '../model/thread-actions';
 import { isThreadActive } from '../model/thread-order';
-import { AgentFoldCard } from './agent-fold-card';
-import { ALL_KIND_ICONS } from './all-kind-meta';
+import { AllKindSection } from './all-kind-section';
 import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
 import { ConversationRow } from './conversations-row';
-import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { SidebarEmpty } from './sidebar-empty';
-import { UnreadDot } from './unread-dot';
 
 interface AllSectionProps {
   activeThreadId: string | null;
@@ -79,7 +67,8 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const hiddenKinds = useAllSection((state) => state.hiddenKinds);
   const collapsedKinds = useAllSection((state) => state.collapsedKinds);
   const expandedAgents = useAllSection((state) => state.expandedAgents);
-  const displayMode = useAllSection((state) => state.displayMode);
+  const expandedIssues = useAllSection((state) => state.expandedIssues);
+  const displayModes = useAllSection((state) => state.displayModes);
   const flatSort = useAllSection((state) => state.flatSort);
   const issueFilterState = useIssueThreadsFilter(
     useShallow((state) => ({
@@ -92,11 +81,14 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
   const toggleKindCollapsed = useAllSection((state) => state.toggleKindCollapsed);
   const toggleAgentExpanded = useAllSection((state) => state.toggleAgentExpanded);
+  const toggleIssueExpanded = useAllSection((state) => state.toggleIssueExpanded);
   const resetFilters = useAllSection((state) => state.resetFilters);
   const resetSections = useAllSection((state) => state.resetSections);
   const startChat = useStartChat();
   const agentById = new Map(agents.map((agent) => [agent.id, agent]));
   const departmentById = new Map(departments.map((department) => [department.id, department]));
+  const issueById = new Map(issues.map((issue) => [issue.id, issue]));
+  const boardById = new Map(boards.map((board) => [board.id, board]));
   const effectiveScopes = unitScopes.filter(
     (scope) => scope === ALL_SCOPE_ORG || scope === ALL_SCOPE_MINE || departmentById.has(scope),
   );
@@ -126,7 +118,8 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     kindOrder,
     hiddenKinds,
     isActive,
-    flatSort: displayMode === 'flat' ? flatSort : null,
+    displayModes,
+    flatSort,
     agentNameOf: (thread) => {
       const agentId = threadAgentId(thread);
       return agentId ? (agentById.get(agentId)?.name ?? null) : null;
@@ -150,13 +143,17 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       key={group.kind}
       group={group}
       collapsed={collapsedKinds.includes(group.kind)}
-      flat={displayMode === 'flat'}
+      mode={displayModeForKind(group.kind, displayModes)}
       onToggle={() => toggleKindCollapsed(group.kind)}
       renderRow={renderRow}
       agentById={agentById}
       departmentById={departmentById}
+      issueById={issueById}
+      boardById={boardById}
       expandedAgents={expandedAgents}
+      expandedIssues={expandedIssues}
       onToggleAgent={toggleAgentExpanded}
+      onToggleIssue={toggleIssueExpanded}
       activityOf={activityOf}
     />
   );
@@ -210,131 +207,21 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   );
 }
 
-function AllKindSection({
-  group,
-  collapsed,
-  flat,
-  onToggle,
-  renderRow,
-  agentById,
-  departmentById,
-  expandedAgents,
-  onToggleAgent,
-  activityOf,
-}: {
-  group: AllKindGroup;
-  collapsed: boolean;
-  flat: boolean;
-  onToggle: () => void;
-  renderRow: (thread: Thread, dimmedAvatar?: boolean) => ReactNode;
-  agentById: ReadonlyMap<string, Agent>;
-  departmentById: ReadonlyMap<string, Department>;
-  expandedAgents: readonly string[];
-  onToggleAgent: (key: string) => void;
-  activityOf: (thread: Thread) => RowActivity | null;
-}) {
-  const Icon = ALL_KIND_ICONS[group.kind];
-  const hasUnread = group.threads.some((thread) => thread.unread && thread.mutedAt == null);
-  let content: ReactNode;
-  if (collapsed) {
-    content = null;
-  } else if (flat || group.agentGroups.length === 0) {
-    content = group.threads.map((thread) => renderRow(thread));
-  } else {
-    content = group.agentGroups.map((agentGroup) => {
-      if (!agentGroup.agentId) {
-        return agentGroup.threads.map((thread) => renderRow(thread));
-      }
-      const agent = agentById.get(agentGroup.agentId);
-      if (!agent) {
-        return agentGroup.threads.map((thread) => renderRow(thread));
-      }
-      const key = `${group.kind}:${agent.id}`;
-      return (
-        <AgentFoldCard
-          key={key}
-          agent={agent}
-          unitName={
-            agent.departmentId ? (departmentById.get(agent.departmentId)?.name ?? null) : null
-          }
-          stats={foldStats(agentGroup.threads.map(activityOf))}
-          unread={agentGroup.threads.some((thread) => thread.unread && thread.mutedAt == null)}
-          expanded={expandedAgents.includes(key)}
-          onToggle={() => onToggleAgent(key)}
-        >
-          {agentGroup.threads.map((thread) => renderRow(thread, true))}
-        </AgentFoldCard>
-      );
-    });
-  }
-  return (
-    <div data-testid={`all-kind-${group.kind}`}>
-      <div className="flex items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left"
-          aria-expanded={!collapsed}
-          data-testid={`all-kind-toggle-${group.kind}`}
-          onClick={onToggle}
-        >
-          <ChevronRightIcon
-            className={cn(
-              'size-3.5 shrink-0 text-muted-foreground transition-transform',
-              !collapsed && 'rotate-90',
-            )}
-          />
-          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 truncate font-semibold text-[11px]">
-            {ALL_KIND_LABELS[group.kind]}
-          </span>
-          {hasUnread && collapsed ? <UnreadDot /> : null}
-          <span className="font-mono text-[10px] text-muted-foreground/70">
-            {group.threads.length}
-          </span>
-        </button>
-        {group.kind === 'issues' ? (
-          <IssueThreadsFilterMenu allowCurrentBoard={false} testId="issues-kind-filter" />
-        ) : null}
-      </div>
-      {content}
-    </div>
-  );
-}
-
 export function AllSectionActions() {
   const startChat = useStartChat();
-  const displayMode = useAllSection((state) => state.displayMode);
-  const toggleDisplayMode = useAllSection((state) => state.toggleDisplayMode);
-  const flat = displayMode === 'flat';
-  const modeLabel = flat ? 'Grouped tree' : 'Flat list';
-  const ModeIcon = flat ? ListTreeIcon : ListIcon;
   return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        title="New chat"
-        aria-label="New chat"
-        data-testid="all-create-chat"
-        onClick={startChat}
-      >
-        <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">New chat</span>
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        title={modeLabel}
-        aria-label={modeLabel}
-        data-testid="all-display-mode"
-        onClick={toggleDisplayMode}
-      >
-        <ModeIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">{modeLabel}</span>
-      </Button>
-    </>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      title="New chat"
+      aria-label="New chat"
+      data-testid="all-create-chat"
+      onClick={startChat}
+    >
+      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+      <span className="sr-only">New chat</span>
+    </Button>
   );
 }
 

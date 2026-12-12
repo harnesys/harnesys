@@ -21,6 +21,50 @@ export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
 
 export type AllView = 'all' | 'active' | 'inactive';
 
+export type ThreadsDisplayMode = 'flat' | 'agent' | 'issue';
+
+export type FoldableThreadKind = 'agents' | 'issues' | 'runs';
+
+export interface DisplayOption {
+  id: ThreadsDisplayMode;
+  label: string;
+}
+
+const AGENT_DISPLAY_OPTIONS: readonly DisplayOption[] = [
+  { id: 'flat', label: 'Flat' },
+  { id: 'agent', label: 'By agent' },
+];
+
+const ISSUE_DISPLAY_OPTIONS: readonly DisplayOption[] = [
+  ...AGENT_DISPLAY_OPTIONS,
+  { id: 'issue', label: 'By issue' },
+];
+
+export const DISPLAY_OPTIONS_BY_KIND: Record<FoldableThreadKind, readonly DisplayOption[]> = {
+  agents: AGENT_DISPLAY_OPTIONS,
+  issues: ISSUE_DISPLAY_OPTIONS,
+  runs: AGENT_DISPLAY_OPTIONS,
+};
+
+export const DEFAULT_DISPLAY_MODES: Record<FoldableThreadKind, ThreadsDisplayMode> = {
+  agents: 'agent',
+  issues: 'issue',
+  runs: 'agent',
+};
+
+export type DisplayModes = Record<FoldableThreadKind, ThreadsDisplayMode>;
+
+export function isFoldableThreadKind(kind: AllThreadKind): kind is FoldableThreadKind {
+  return kind === 'agents' || kind === 'issues' || kind === 'runs';
+}
+
+export function displayModeForKind(
+  kind: AllThreadKind,
+  modes: Readonly<DisplayModes>,
+): ThreadsDisplayMode {
+  return isFoldableThreadKind(kind) ? modes[kind] : 'flat';
+}
+
 export type AllFlatSort = 'time' | 'agent';
 
 export const ALL_FLAT_SORT_OPTIONS: readonly { id: AllFlatSort; label: string }[] = [
@@ -58,10 +102,16 @@ export interface AllAgentGroup {
   threads: Thread[];
 }
 
+export interface AllIssueGroup {
+  issueId: string | null;
+  threads: Thread[];
+}
+
 export interface AllKindGroup {
   kind: AllThreadKind;
   threads: Thread[];
   agentGroups: AllAgentGroup[];
+  issueGroups: AllIssueGroup[];
 }
 
 export interface AllThreadsViewInput {
@@ -74,7 +124,8 @@ export interface AllThreadsViewInput {
   kindOrder: readonly AllThreadKind[];
   hiddenKinds: readonly AllThreadKind[];
   isActive: (thread: Thread) => boolean;
-  flatSort: AllFlatSort | null;
+  displayModes: Readonly<DisplayModes>;
+  flatSort: AllFlatSort;
   agentNameOf: (thread: Thread) => string | null;
   issueThreadVisible: (thread: Thread) => boolean;
 }
@@ -110,13 +161,16 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
   for (const kind of visibleKinds) {
     const group = filtered.filter((thread) => allKindOf(thread) === kind);
     if (group.length > 0) {
-      const threads = input.flatSort
-        ? sortFlatThreads(group, input.flatSort, input.agentNameOf)
-        : sortThreadsByActivity(group, input.isActive);
+      const mode = displayModeForKind(kind, input.displayModes);
+      const threads =
+        mode === 'flat'
+          ? sortFlatThreads(group, input.flatSort, input.agentNameOf)
+          : sortThreadsByActivity(group, input.isActive);
       kindGroups.push({
         kind,
         threads,
-        agentGroups: agentThreads(kind) ? groupByAgent(threads) : [],
+        agentGroups: agentFolded(mode, kind) ? groupThreadsByAgent(threads) : [],
+        issueGroups: issueFolded(mode, kind) ? groupThreadsByIssue(threads) : [],
       });
     }
   }
@@ -127,6 +181,17 @@ function agentThreads(kind: AllThreadKind): boolean {
   return kind === 'agents' || kind === 'issues' || kind === 'runs';
 }
 
+function agentFolded(mode: ThreadsDisplayMode, kind: AllThreadKind): boolean {
+  if (!agentThreads(kind)) {
+    return false;
+  }
+  return kind === 'issues' ? mode === 'agent' : mode !== 'flat';
+}
+
+function issueFolded(mode: ThreadsDisplayMode, kind: AllThreadKind): boolean {
+  return mode === 'issue' && kind === 'issues';
+}
+
 export function threadAgentId(thread: Thread): string | null {
   return (
     thread.agentId ??
@@ -135,7 +200,7 @@ export function threadAgentId(thread: Thread): string | null {
   );
 }
 
-function groupByAgent(threads: readonly Thread[]): AllAgentGroup[] {
+export function groupThreadsByAgent(threads: readonly Thread[]): AllAgentGroup[] {
   const byAgent = new Map<string | null, Thread[]>();
   for (const thread of threads) {
     const agentId = threadAgentId(thread);
@@ -144,6 +209,17 @@ function groupByAgent(threads: readonly Thread[]): AllAgentGroup[] {
     byAgent.set(agentId, group);
   }
   return [...byAgent.entries()].map(([agentId, group]) => ({ agentId, threads: group }));
+}
+
+export function groupThreadsByIssue(threads: readonly Thread[]): AllIssueGroup[] {
+  const byIssue = new Map<string | null, Thread[]>();
+  for (const thread of threads) {
+    const issueId = thread.issueId ?? null;
+    const group = byIssue.get(issueId) ?? [];
+    group.push(thread);
+    byIssue.set(issueId, group);
+  }
+  return [...byIssue.entries()].map(([issueId, group]) => ({ issueId, threads: group }));
 }
 
 function sortFlatThreads(

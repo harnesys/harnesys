@@ -2,6 +2,7 @@ import type { IssueBoardRecord } from '@harnesys/studio-shared';
 import { ChevronRightIcon, FilterIcon, MessageSquareIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { useAgentStore } from '@/entities/agent';
 import { type Department, useDepartmentStore } from '@/entities/department';
 import { useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
@@ -10,13 +11,19 @@ import { useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
+import { useAllSection } from '../model/all-section.store';
+import { groupThreadsByAgent, groupThreadsByIssue } from '../model/all-threads-view';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { issueThreadsView } from '../model/issue-threads-view';
+import { foldStats, threadActivity } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive } from '../model/thread-order';
+import { AgentFoldCard } from './agent-fold-card';
 import { type ConversationDepartment, ConversationRow } from './conversations-row';
+import { IssueFoldCard } from './issue-fold-card';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
+import { KindDisplayMenu } from './kind-display-menu';
 import { SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 import { UnreadDot } from './unread-dot';
@@ -45,6 +52,9 @@ export function IssueThreadsSection({
         : [],
     ),
   );
+  const agents = useAgentStore(
+    useShallow((state) => (orgId ? state.items.filter((item) => item.orgId === orgId) : [])),
+  );
   const departments = useDepartmentStore(
     useShallow((state) => (orgId ? state.items.filter((item) => item.orgId === orgId) : [])),
   );
@@ -58,8 +68,13 @@ export function IssueThreadsSection({
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
   const showArchived = useIssueThreadsFilter((state) => state.showArchived);
   const expanded = useIssueThreadsFilter((state) => state.expanded);
+  const displayMode = useAllSection((state) => state.displayModes.issues);
+  const expandedAgents = useAllSection((state) => state.expandedAgents);
+  const expandedIssues = useAllSection((state) => state.expandedIssues);
   const toggleShowFinished = useIssueThreadsFilter((state) => state.toggleShowFinished);
   const toggleExpanded = useIssueThreadsFilter((state) => state.toggleExpanded);
+  const toggleAgentExpanded = useAllSection((state) => state.toggleAgentExpanded);
+  const toggleIssueExpanded = useAllSection((state) => state.toggleIssueExpanded);
   const reset = useIssueThreadsFilter((state) => state.reset);
   const query = useSectionSearchStore((state) => state.queries.issues);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
@@ -90,11 +105,27 @@ export function IssueThreadsSection({
   const { boardId, total, visible, finishedShown, hiddenFinished } = view;
   const hasUnread = visible.some((thread) => thread.unread && thread.mutedAt == null);
   const departmentById = new Map(departments.map((department) => [department.id, department]));
+  const agentById = new Map(agents.map((agent) => [agent.id, agent]));
+  const boardById = new Map(boards.map((board) => [board.id, board]));
   const departmentsOf = (thread: Thread): ConversationDepartment[] =>
     threadDepartments(thread, actorDepartments)
       .map((id) => departmentById.get(id))
       .filter((department): department is Department => department !== undefined)
       .map((department) => ({ id: department.id, name: department.name }));
+  const activityOf = (thread: Thread) =>
+    threadActivity(thread, runningIds.includes(thread.id), waitingIds.has(thread.id));
+  const renderRow = (thread: Thread, dimmedAvatar = false) => (
+    <ConversationRow
+      key={thread.id}
+      thread={thread}
+      viewerActorId={viewerActorId}
+      selected={activeThreadId === thread.id}
+      onSelectDone={onSelectDone}
+      departments={departmentsOf(thread)}
+      statusMode="inline"
+      dimmedAvatar={dimmedAvatar}
+    />
+  );
   let listContent: ReactNode;
   if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
     listContent = (
@@ -135,18 +166,52 @@ export function IssueThreadsSection({
         </button>
       </div>
     );
+  } else if (displayMode === 'flat') {
+    listContent = visible.map((thread) => renderRow(thread));
+  } else if (displayMode === 'issue') {
+    listContent = groupThreadsByIssue(visible).map((group) => {
+      const issue = group.issueId ? issueById.get(group.issueId) : undefined;
+      if (!group.issueId || !issue) {
+        return group.threads.map((thread) => renderRow(thread));
+      }
+      const key = `issues:${issue.id}`;
+      return (
+        <IssueFoldCard
+          key={key}
+          issue={issue}
+          board={boardById.get(issue.boardId) ?? null}
+          stats={foldStats(group.threads.map(activityOf))}
+          unread={group.threads.some((thread) => thread.unread && thread.mutedAt == null)}
+          expanded={expandedIssues.includes(key)}
+          onToggle={() => toggleIssueExpanded(key)}
+        >
+          {group.threads.map((thread) => renderRow(thread, true))}
+        </IssueFoldCard>
+      );
+    });
   } else {
-    listContent = visible.map((thread) => (
-      <ConversationRow
-        key={thread.id}
-        thread={thread}
-        viewerActorId={viewerActorId}
-        selected={activeThreadId === thread.id}
-        onSelectDone={onSelectDone}
-        departments={departmentsOf(thread)}
-        statusMode="inline"
-      />
-    ));
+    listContent = groupThreadsByAgent(visible).map((group) => {
+      const agent = group.agentId ? agentById.get(group.agentId) : undefined;
+      if (!agent) {
+        return group.threads.map((thread) => renderRow(thread));
+      }
+      const key = `issues:${agent.id}`;
+      return (
+        <AgentFoldCard
+          key={key}
+          agent={agent}
+          unitName={
+            agent.departmentId ? (departmentById.get(agent.departmentId)?.name ?? null) : null
+          }
+          stats={foldStats(group.threads.map(activityOf))}
+          unread={group.threads.some((thread) => thread.unread && thread.mutedAt == null)}
+          expanded={expandedAgents.includes(key)}
+          onToggle={() => toggleAgentExpanded(key)}
+        >
+          {group.threads.map((thread) => renderRow(thread, true))}
+        </AgentFoldCard>
+      );
+    });
   }
   return (
     <div className="mt-1.5 flex flex-col gap-0.5" data-testid="issue-threads-section">
@@ -172,6 +237,7 @@ export function IssueThreadsSection({
           ) : null}
         </button>
         <IssueThreadsFilterMenu allowCurrentBoard testId="issue-threads-filter" />
+        <KindDisplayMenu kind="issues" testId="issue-threads-display" />
       </div>
       {expanded ? (
         <div className="flex flex-col gap-0.5" data-testid="issue-threads-list">
