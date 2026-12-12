@@ -1,57 +1,30 @@
 import type { IssueRecord } from '@harnesys/studio-shared';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { buildRange, clampPxPerDay, type RoadmapSettings } from '../../model/roadmap-time';
 import {
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import {
-  buildRange,
-  clampPxPerDay,
-  type RoadmapRange,
-  type RoadmapSettings,
-} from '../../model/roadmap-time';
-import { useRoadmapWheelZoom } from './use-roadmap-wheel';
-import { anchorScrollLeft, dayAtCursorX, type PendingScroll, type ZoomAnchor } from './zoom-anchor';
+  anchoredScrollLeft,
+  dayAtCursorX,
+  fitZoomPlan,
+  rulerTargetPx,
+  wheelAxisDelta,
+  wheelStepPx,
+  type ZoomAnchor,
+} from './zoom-anchor';
 
-const ZOOM_COMMIT_DELAY_MS = 150;
-const RULER_ZOOM_SENSITIVITY = 0.004;
-const RULER_CORNER_SELECTOR = '[data-roadmap-corner]';
+const ZOOM_PERSIST_DELAY_MS = 150;
 
-interface RulerGesture {
+interface RulerDrag {
   pointerId: number;
   startY: number;
-  startPx: number;
+  basePx: number;
   anchor: ZoomAnchor;
 }
 
-interface RoadmapZoomOptions {
-  scrollRef: RefObject<HTMLDivElement | null>;
-  scheduled: IssueRecord[];
-  now: number;
-  timeZone: string;
-  persistedPxPerDay: number;
-  listWidth: number;
-  onSettingsChange: (patch: Partial<RoadmapSettings>) => void;
-}
-
 export interface RoadmapRulerZoom {
-  active: boolean;
-  onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
-  onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
-  onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
-  onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
-}
-
-export interface RoadmapZoom {
-  range: RoadmapRange;
-  pxPerDay: number;
-  active: boolean;
-  ready: boolean;
-  applyPreset: (pxPerDay: number) => void;
-  ruler: RoadmapRulerZoom;
+  begin: (clientX: number, clientY: number, pointerId: number) => boolean;
+  move: (clientY: number, pointerId: number) => void;
+  end: (clientY: number, pointerId: number) => void;
+  cancel: (pointerId: number) => void;
 }
 
 export function useRoadmapZoom({
@@ -62,30 +35,47 @@ export function useRoadmapZoom({
   persistedPxPerDay,
   listWidth,
   onSettingsChange,
-}: RoadmapZoomOptions): RoadmapZoom {
+}: {
+  scrollRef: RefObject<HTMLDivElement | null>;
+  scheduled: IssueRecord[];
+  now: number;
+  timeZone: string;
+  persistedPxPerDay: number;
+  listWidth: number;
+  onSettingsChange: (patch: Partial<RoadmapSettings>) => void;
+}) {
   const [pxPerDay, setPxPerDay] = useState(persistedPxPerDay);
-  const [rulerActive, setRulerActive] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(0);
   const timelineViewport = Math.max(0, viewportWidth - listWidth);
   const range = buildRange(scheduled, now, pxPerDay, timelineViewport, timeZone);
+
+  const inputsRef = useRef({ scheduled, now, timeZone, listWidth, onSettingsChange });
   const rangeRef = useRef(range);
-  const pxRef = useRef(pxPerDay);
-  const listWidthRef = useRef(listWidth);
-  const pendingScrollRef = useRef<PendingScroll | null>(null);
-  const commitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rulerRef = useRef<RulerGesture | null>(null);
+  const committedPxRef = useRef(pxPerDay);
+  const pendingAnchorRef = useRef<ZoomAnchor | null>(null);
+  const wheelDeltaRef = useRef(0);
+  const wheelClientXRef = useRef(0);
+  const wheelFrameRef = useRef<number | null>(null);
+  const rulerRef = useRef<RulerDrag | null>(null);
   const rulerYRef = useRef(0);
   const rulerFrameRef = useRef<number | null>(null);
-  const onSettingsChangeRef = useRef(onSettingsChange);
-
-  useEffect(() => {
-    onSettingsChangeRef.current = onSettingsChange;
-  }, [onSettingsChange]);
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gestureActiveRef = useRef(false);
 
   useLayoutEffect(() => {
-    pxRef.current = pxPerDay;
+    inputsRef.current = { scheduled, now, timeZone, listWidth, onSettingsChange };
     rangeRef.current = range;
-    listWidthRef.current = listWidth;
+    committedPxRef.current = pxPerDay;
+    const anchor = pendingAnchorRef.current;
+    if (anchor === null) {
+      return;
+    }
+    pendingAnchorRef.current = null;
+    const element = scrollRef.current;
+    if (element === null) {
+      return;
+    }
+    element.scrollLeft = anchoredScrollLeft(anchor, range, listWidth, element.clientWidth);
   });
 
   useEffect(() => {
@@ -104,206 +94,254 @@ export function useRoadmapZoom({
     return () => observer.disconnect();
   }, [scrollRef]);
 
-  const scheduleCommit = (next: number) => {
-    if (commitTimerRef.current !== null) {
-      clearTimeout(commitTimerRef.current);
+  const persistValue = (value: number) => {
+    if (persistTimerRef.current !== null) {
+      clearTimeout(persistTimerRef.current);
     }
-    commitTimerRef.current = setTimeout(() => {
-      commitTimerRef.current = null;
-      onSettingsChangeRef.current({ pxPerDay: next });
-    }, ZOOM_COMMIT_DELAY_MS);
+    persistTimerRef.current = null;
+    inputsRef.current.onSettingsChange({ pxPerDay: value });
   };
 
-  const applyZoom = (next: number, anchor: ZoomAnchor): boolean => {
-    const element = scrollRef.current;
-    if (element === null || next === pxRef.current) {
-      return false;
+  const persistSoon = () => {
+    if (persistTimerRef.current !== null) {
+      clearTimeout(persistTimerRef.current);
     }
-    const nextRange = buildRange(scheduled, now, next, timelineViewport, timeZone);
-    const contentWidth = (nextRange.end - nextRange.start) * next + listWidth;
-    const maxScroll = Math.max(0, contentWidth - element.clientWidth);
-    const target = anchorScrollLeft({
-      anchorDay: anchor.day,
-      cursorX: anchor.cursorX,
-      listWidth,
-      rangeStart: nextRange.start,
-      pxPerDay: next,
-      maxScroll,
-    });
-    rangeRef.current = nextRange;
-    pxRef.current = next;
-    pendingScrollRef.current = { px: next, target };
-    element.scrollLeft = target;
-    setPxPerDay(next);
-    return true;
+    persistTimerRef.current = setTimeout(() => {
+      persistTimerRef.current = null;
+      gestureActiveRef.current = rulerRef.current !== null;
+      inputsRef.current.onSettingsChange({ pxPerDay: committedPxRef.current });
+    }, ZOOM_PERSIST_DELAY_MS);
   };
 
-  useRoadmapWheelZoom({
-    scrollRef,
-    listWidthRef,
-    pxRef,
-    rangeRef,
-    pendingScrollRef,
-    applyZoom,
-    scheduleCommit,
-  });
-
-  useLayoutEffect(() => {
-    const pending = pendingScrollRef.current;
-    if (pending === null || pending.px !== pxPerDay) {
-      return;
-    }
-    pendingScrollRef.current = null;
-    const element = scrollRef.current;
-    if (element !== null) {
-      element.scrollLeft = pending.target;
-    }
-  }, [scrollRef, pxPerDay]);
-
-  useEffect(() => {
-    return () => {
-      if (rulerFrameRef.current !== null) {
-        cancelAnimationFrame(rulerFrameRef.current);
-      }
-      if (commitTimerRef.current === null) {
-        return;
-      }
-      clearTimeout(commitTimerRef.current);
-      commitTimerRef.current = null;
-      onSettingsChangeRef.current({ pxPerDay: pxRef.current });
-    };
-  }, []);
-
-  const applyPreset = (presetPxPerDay: number) => {
-    const next = clampPxPerDay(presetPxPerDay);
-    if (next === range.pxPerDay) {
-      return;
-    }
-    const element = scrollRef.current;
-    if (element !== null) {
-      const cursorX = (element.clientWidth + listWidth) / 2;
-      const anchor: ZoomAnchor = {
-        day: dayAtCursorX(
-          cursorX,
-          listWidth,
-          pendingScrollRef.current?.target ?? element.scrollLeft,
-          range.start,
-          range.pxPerDay,
-        ),
-        cursorX,
-      };
-      applyZoom(next, anchor);
-    }
-    if (commitTimerRef.current !== null) {
-      clearTimeout(commitTimerRef.current);
-      commitTimerRef.current = null;
-    }
-    onSettingsChange({ pxPerDay: next });
-  };
-
-  const flushRuler = () => {
-    rulerFrameRef.current = null;
-    const gesture = rulerRef.current;
-    if (gesture === null) {
-      return;
-    }
-    const next = clampPxPerDay(
-      gesture.startPx * Math.exp((rulerYRef.current - gesture.startY) * RULER_ZOOM_SENSITIVITY),
-    );
-    if (applyZoom(next, gesture.anchor)) {
-      scheduleCommit(next);
-    }
-  };
-
-  const onRulerPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.button !== 0) {
-      return;
-    }
-    const target = event.target;
-    if (target instanceof Element && target.closest(RULER_CORNER_SELECTOR) !== null) {
-      return;
-    }
+  const applyZoom = (nextPx: number, anchor: ZoomAnchor) => {
     const element = scrollRef.current;
     if (element === null) {
       return;
     }
-    const rect = element.getBoundingClientRect();
-    const cursorX = Math.max(listWidthRef.current, event.clientX - rect.left);
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    rulerYRef.current = event.clientY;
-    rulerRef.current = {
-      pointerId: event.pointerId,
-      startY: event.clientY,
-      startPx: pxRef.current,
-      anchor: {
-        day: dayAtCursorX(
-          cursorX,
-          listWidthRef.current,
-          pendingScrollRef.current?.target ?? element.scrollLeft,
-          rangeRef.current.start,
-          pxRef.current,
-        ),
-        cursorX,
-      },
-    };
-    setRulerActive(true);
-  };
-
-  const onRulerPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    const gesture = rulerRef.current;
-    if (gesture === null || gesture.pointerId !== event.pointerId) {
+    const clamped = clampPxPerDay(nextPx);
+    const inputs = inputsRef.current;
+    if (clamped === committedPxRef.current) {
+      const activeRange = rangeRef.current;
+      element.scrollLeft = anchoredScrollLeft(
+        anchor,
+        activeRange,
+        inputs.listWidth,
+        element.clientWidth,
+      );
       return;
     }
-    event.preventDefault();
-    rulerYRef.current = event.clientY;
+    pendingAnchorRef.current = anchor;
+    setPxPerDay(clamped);
+  };
+
+  const anchorAt = (clientX: number): ZoomAnchor | null => {
+    const element = scrollRef.current;
+    if (element === null) {
+      return null;
+    }
+    const inputs = inputsRef.current;
+    const cursorX = Math.max(inputs.listWidth, clientX - element.getBoundingClientRect().left);
+    return {
+      day: dayAtCursorX(
+        cursorX,
+        inputs.listWidth,
+        element.scrollLeft,
+        rangeRef.current.start,
+        committedPxRef.current,
+      ),
+      cursorX,
+    };
+  };
+
+  const flushWheel = () => {
+    wheelFrameRef.current = null;
+    const delta = wheelDeltaRef.current;
+    wheelDeltaRef.current = 0;
+    if (delta === 0) {
+      gestureActiveRef.current = false;
+      return;
+    }
+    const anchor = anchorAt(wheelClientXRef.current);
+    if (anchor === null) {
+      return;
+    }
+    applyZoom(wheelStepPx(committedPxRef.current, delta), anchor);
+    persistSoon();
+  };
+
+  const flushRuler = () => {
+    rulerFrameRef.current = null;
+    const drag = rulerRef.current;
+    if (drag !== null) {
+      applyZoom(rulerTargetPx(drag.basePx, drag.startY, rulerYRef.current), drag.anchor);
+      persistSoon();
+    }
+  };
+
+  const cancelRulerFrame = () => {
+    if (rulerFrameRef.current !== null) {
+      cancelAnimationFrame(rulerFrameRef.current);
+    }
+    rulerFrameRef.current = null;
+  };
+
+  const endRuler = (clientY: number, pointerId: number) => {
+    const drag = rulerRef.current;
+    if (drag === null || drag.pointerId !== pointerId) {
+      return;
+    }
+    cancelRulerFrame();
+    rulerRef.current = null;
+    gestureActiveRef.current = false;
+    const nextPx = rulerTargetPx(drag.basePx, drag.startY, clientY);
+    applyZoom(nextPx, drag.anchor);
+    persistValue(nextPx);
+  };
+
+  const cancelRuler = (pointerId: number) => {
+    const drag = rulerRef.current;
+    if (drag === null || drag.pointerId !== pointerId) {
+      return;
+    }
+    cancelRulerFrame();
+    rulerRef.current = null;
+    gestureActiveRef.current = false;
+    applyZoom(drag.basePx, drag.anchor);
+    persistValue(drag.basePx);
+  };
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (element === null) {
+      return;
+    }
+    const handleWheel = (event: WheelEvent) => {
+      if (!(event.ctrlKey || event.metaKey || event.altKey)) {
+        return;
+      }
+      event.preventDefault();
+      wheelDeltaRef.current += wheelAxisDelta(event, element.clientHeight);
+      wheelClientXRef.current = event.clientX;
+      gestureActiveRef.current = true;
+      if (wheelFrameRef.current === null) {
+        wheelFrameRef.current = requestAnimationFrame(flushWheel);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const drag = rulerRef.current;
+      if (event.key !== 'Escape' || drag === null) {
+        return;
+      }
+      event.preventDefault();
+      cancelRuler(drag.pointerId);
+    };
+    element.addEventListener('wheel', handleWheel, { passive: false });
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      element.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  });
+
+  useEffect(() => {
+    return () => {
+      if (wheelFrameRef.current !== null) {
+        cancelAnimationFrame(wheelFrameRef.current);
+      }
+      if (rulerFrameRef.current !== null) {
+        cancelAnimationFrame(rulerFrameRef.current);
+      }
+      if (persistTimerRef.current !== null) {
+        clearTimeout(persistTimerRef.current);
+        inputsRef.current.onSettingsChange({ pxPerDay: committedPxRef.current });
+      }
+    };
+  }, []);
+
+  const applyAnchored = (nextPx: number, anchor: ZoomAnchor) => {
+    cancelRulerFrame();
+    rulerRef.current = null;
+    gestureActiveRef.current = false;
+    const clamped = clampPxPerDay(nextPx);
+    applyZoom(clamped, anchor);
+    persistValue(clamped);
+  };
+
+  const applyPreset = (presetPxPerDay: number) => {
+    const nextPx = clampPxPerDay(presetPxPerDay);
+    const element = scrollRef.current;
+    if (nextPx === committedPxRef.current || element === null) {
+      return;
+    }
+    const inputs = inputsRef.current;
+    const cursorX = (element.clientWidth + inputs.listWidth) / 2;
+    const day = dayAtCursorX(
+      cursorX,
+      inputs.listWidth,
+      element.scrollLeft,
+      rangeRef.current.start,
+      committedPxRef.current,
+    );
+    applyAnchored(nextPx, { day, cursorX });
+  };
+
+  const commitAt = (nextPx: number, anchorDay: number, anchorX: number) => {
+    applyAnchored(nextPx, { day: anchorDay, cursorX: anchorX });
+  };
+
+  const fit = () => {
+    const element = scrollRef.current;
+    if (element === null) {
+      return;
+    }
+    const inputs = inputsRef.current;
+    const viewport = Math.max(0, element.clientWidth - inputs.listWidth);
+    const plan = fitZoomPlan(inputs.scheduled, inputs.timeZone, viewport, inputs.now);
+    commitAt(plan.pxPerDay, plan.anchorDay, (element.clientWidth + inputs.listWidth) / 2);
+  };
+
+  const beginRuler = (clientX: number, clientY: number, pointerId: number): boolean => {
+    if (rulerRef.current !== null) {
+      return false;
+    }
+    const anchor = anchorAt(clientX);
+    if (anchor === null) {
+      return false;
+    }
+    rulerRef.current = {
+      pointerId,
+      startY: clientY,
+      basePx: committedPxRef.current,
+      anchor,
+    };
+    gestureActiveRef.current = true;
+    return true;
+  };
+
+  const moveRuler = (clientY: number, pointerId: number) => {
+    const drag = rulerRef.current;
+    if (drag === null || drag.pointerId !== pointerId) {
+      return;
+    }
+    rulerYRef.current = clientY;
     if (rulerFrameRef.current === null) {
       rulerFrameRef.current = requestAnimationFrame(flushRuler);
     }
   };
 
-  const onRulerPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
-    const gesture = rulerRef.current;
-    if (gesture === null || gesture.pointerId !== event.pointerId) {
-      return;
-    }
-    rulerYRef.current = event.clientY;
-    if (rulerFrameRef.current !== null) {
-      cancelAnimationFrame(rulerFrameRef.current);
-      rulerFrameRef.current = null;
-    }
-    flushRuler();
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    rulerRef.current = null;
-    setRulerActive(false);
-  };
-
-  const onRulerPointerCancel = (event: ReactPointerEvent<HTMLElement>) => {
-    if (rulerRef.current?.pointerId !== event.pointerId) {
-      return;
-    }
-    if (rulerFrameRef.current !== null) {
-      cancelAnimationFrame(rulerFrameRef.current);
-      rulerFrameRef.current = null;
-    }
-    rulerRef.current = null;
-    setRulerActive(false);
-  };
-
   return {
     range,
     pxPerDay,
-    active: rulerActive,
     ready: viewportWidth > 0,
     applyPreset,
+    commitAt,
+    fit,
     ruler: {
-      active: rulerActive,
-      onPointerDown: onRulerPointerDown,
-      onPointerMove: onRulerPointerMove,
-      onPointerUp: onRulerPointerUp,
-      onPointerCancel: onRulerPointerCancel,
+      begin: beginRuler,
+      move: moveRuler,
+      end: endRuler,
+      cancel: cancelRuler,
     },
+    gestureActive: gestureActiveRef,
   };
 }

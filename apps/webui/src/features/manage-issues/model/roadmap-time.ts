@@ -17,6 +17,7 @@ import {
   truncateLocalGrid,
   weekStartKey,
 } from './roadmap-clock';
+import { minuteStepMinutes, ROADMAP_HOUR_TICK_MINUTES } from './roadmap-ticks';
 
 export type RoadmapTickKind = 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter';
 export type RoadmapGroupBy = 'none' | 'status' | 'assignee' | 'tree';
@@ -31,7 +32,7 @@ export interface RoadmapSettings {
 }
 
 export const ROADMAP_MIN_PX_PER_DAY = 0.35;
-export const ROADMAP_MAX_PX_PER_DAY = 2880;
+export const ROADMAP_MAX_PX_PER_DAY = 43200;
 export const DEFAULT_ROADMAP_PX_PER_DAY = 8;
 export const ROADMAP_LIST_DEFAULT_WIDTH = 280;
 export const ROADMAP_LIST_MIN_WIDTH = 180;
@@ -53,7 +54,7 @@ export interface RoadmapZoomPreset {
 }
 
 export const ROADMAP_ZOOM_PRESETS: RoadmapZoomPreset[] = [
-  { id: 'minute', label: 'Minute', pxPerDay: 2160 },
+  { id: 'minute', label: 'Minute', pxPerDay: 21600 },
   { id: 'hour', label: 'Hour', pxPerDay: 720 },
   { id: 'day', label: 'Day', pxPerDay: 28 },
   { id: 'week', label: 'Week', pxPerDay: 8 },
@@ -83,10 +84,6 @@ export function tickKindFor(px: number): RoadmapTickKind {
   return 'quarter';
 }
 
-export function deriveZoomPreset(px: number): RoadmapTickKind {
-  return tickKindFor(px);
-}
-
 export const clampRoadmapListWidth = (width: number): number =>
   Math.min(ROADMAP_LIST_MAX_WIDTH, Math.max(ROADMAP_LIST_MIN_WIDTH, width));
 
@@ -96,9 +93,6 @@ export const ROADMAP_MILESTONE_SIZE = 18;
 export const ROADMAP_MIN_BAR_WIDTH = 6;
 export const ROADMAP_DROP_LENGTH_DAYS = 7;
 export const ROADMAP_WEEKEND_MIN_PX_PER_DAY = 6;
-export const ROADMAP_MINUTE_TICK_MINUTES = 15;
-export const ROADMAP_HOUR_TICK_MINUTES = 60;
-export const ROADMAP_SNAP_MINUTE_MS = 60_000;
 export const ROADMAP_SNAP_FIVE_MINUTES_MS = 300_000;
 export const ROADMAP_SNAP_QUARTER_HOUR_MS = 900_000;
 
@@ -124,8 +118,7 @@ type CalendarTickKind = Exclude<RoadmapTickKind, 'minute' | 'hour'>;
 
 const MIN_PAD_DAYS = 14;
 
-const TICK_PERIOD_DAYS: Record<RoadmapTickKind, number> = {
-  minute: ROADMAP_MINUTE_TICK_MINUTES / 1440,
+const TICK_PERIOD_DAYS: Record<Exclude<RoadmapTickKind, 'minute'>, number> = {
   hour: 1 / 24,
   day: 1,
   week: 7,
@@ -133,19 +126,9 @@ const TICK_PERIOD_DAYS: Record<RoadmapTickKind, number> = {
   quarter: 92,
 };
 
-const SNAP_STEP_MS: Record<RoadmapTickKind, number> = {
-  minute: ROADMAP_SNAP_MINUTE_MS,
-  hour: ROADMAP_SNAP_FIVE_MINUTES_MS,
-  day: ROADMAP_SNAP_QUARTER_HOUR_MS,
-  week: DAY_MS,
-  month: DAY_MS,
-  quarter: DAY_MS,
-};
-
-const GRID_STEP_MINUTES: Record<'minute' | 'hour', number> = {
-  minute: ROADMAP_MINUTE_TICK_MINUTES,
-  hour: ROADMAP_HOUR_TICK_MINUTES,
-};
+function gridStepMinutes(kind: 'minute' | 'hour', pxPerDay: number): number {
+  return kind === 'minute' ? minuteStepMinutes(pxPerDay) : ROADMAP_HOUR_TICK_MINUTES;
+}
 
 export function issueSpan(issue: IssueRecord, timeZone: string): RoadmapSpan | null {
   const start = parseInstant(issue.startDate, 'start', timeZone);
@@ -222,32 +205,32 @@ function nextPeriodKey(dayKey: string, kind: CalendarTickKind): string {
   return shiftDayKey(dayKey, 1);
 }
 
-function snapRangeStart(instant: number, kind: RoadmapTickKind, timeZone: string): number {
+function snapRangeStart(instant: number, kind: RoadmapTickKind, px: number, tz: string): number {
   const whole = Math.round(instant);
   if (kind === 'minute' || kind === 'hour') {
-    return truncateLocalGrid(whole, GRID_STEP_MINUTES[kind], timeZone);
+    return truncateLocalGrid(whole, gridStepMinutes(kind, px), tz);
   }
-  const parts = localParts(timeZone, whole);
+  const parts = localParts(tz, whole);
   if (parts === null) {
     return whole;
   }
-  return instantAtDayStart(timeZone, periodStartKey(parts.dayKey, kind));
+  return instantAtDayStart(tz, periodStartKey(parts.dayKey, kind));
 }
 
-function snapRangeEnd(instant: number, kind: RoadmapTickKind, timeZone: string): number {
+function snapRangeEnd(instant: number, kind: RoadmapTickKind, px: number, tz: string): number {
   const whole = Math.round(instant);
   if (kind === 'minute' || kind === 'hour') {
-    const step = GRID_STEP_MINUTES[kind];
-    const truncated = truncateLocalGrid(whole, step, timeZone);
-    return truncated === whole ? whole : truncateLocalGrid(whole + step * 60_000, step, timeZone);
+    const step = gridStepMinutes(kind, px);
+    const truncated = truncateLocalGrid(whole, step, tz);
+    return truncated === whole ? whole : truncateLocalGrid(whole + step * 60_000, step, tz);
   }
-  const parts = localParts(timeZone, whole);
+  const parts = localParts(tz, whole);
   if (parts === null) {
     return whole;
   }
   const startKey = periodStartKey(parts.dayKey, kind);
-  const boundary = instantAtDayStart(timeZone, startKey);
-  return boundary >= whole ? boundary : instantAtDayStart(timeZone, nextPeriodKey(startKey, kind));
+  const boundary = instantAtDayStart(tz, startKey);
+  return boundary >= whole ? boundary : instantAtDayStart(tz, nextPeriodKey(startKey, kind));
 }
 
 export function buildRange(
@@ -259,7 +242,9 @@ export function buildRange(
 ): RoadmapRange {
   const tickKind = tickKindFor(pxPerDay);
   const viewportDays = viewportPx > 0 ? viewportPx / pxPerDay : 0;
-  const pad = Math.max(MIN_PAD_DAYS + TICK_PERIOD_DAYS[tickKind], viewportDays);
+  const periodDays =
+    tickKind === 'minute' ? minuteStepMinutes(pxPerDay) / 1440 : TICK_PERIOD_DAYS[tickKind];
+  const pad = Math.max(MIN_PAD_DAYS + periodDays, viewportDays);
   let first = now;
   let last = now;
   for (const issue of issues) {
@@ -271,8 +256,8 @@ export function buildRange(
     last = Math.max(last, span.end);
   }
   return {
-    start: fractionalDay(snapRangeStart(instantOfDay(first - pad), tickKind, timeZone)),
-    end: fractionalDay(snapRangeEnd(instantOfDay(last + pad), tickKind, timeZone)),
+    start: fractionalDay(snapRangeStart(instantOfDay(first - pad), tickKind, pxPerDay, timeZone)),
+    end: fractionalDay(snapRangeEnd(instantOfDay(last + pad), tickKind, pxPerDay, timeZone)),
     pxPerDay,
     tickKind,
   };
@@ -331,7 +316,17 @@ export function overdueLabel(overdueMs: number): string {
 }
 
 export function snapStepMs(pxPerDay: number): number {
-  return SNAP_STEP_MS[tickKindFor(pxPerDay)];
+  const kind = tickKindFor(pxPerDay);
+  if (kind === 'minute') {
+    return minuteStepMinutes(pxPerDay) * 60_000;
+  }
+  if (kind === 'hour') {
+    return ROADMAP_SNAP_FIVE_MINUTES_MS;
+  }
+  if (kind === 'day') {
+    return ROADMAP_SNAP_QUARTER_HOUR_MS;
+  }
+  return DAY_MS;
 }
 
 export function snapDay(day: number, pxPerDay: number, timeZone: string): number {

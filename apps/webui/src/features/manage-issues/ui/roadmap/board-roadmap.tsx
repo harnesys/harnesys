@@ -5,17 +5,15 @@ import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { issueIsClosed, parseIssueCardDragId } from '../../model/board-columns';
 import { updateIssuePatch } from '../../model/issues';
 import { formatTimeline, fractionalDay, instantOfDay } from '../../model/roadmap-clock';
-import { buildTicks, sliceTicks } from '../../model/roadmap-ticks';
+import { buildTicks } from '../../model/roadmap-ticks';
 import {
   isOverdue,
   issueSpan,
   ROADMAP_LIST_DEFAULT_WIDTH,
   ROADMAP_LIST_MAX_WIDTH,
   ROADMAP_LIST_MIN_WIDTH,
-  ROADMAP_WEEKEND_MIN_PX_PER_DAY,
   type RoadmapSettings,
   snapDay,
-  weekendSpans,
 } from '../../model/roadmap-time';
 import {
   buildLanes,
@@ -26,7 +24,7 @@ import {
 import { PanelResizer } from './panel-resizer';
 import { dropDates, useRoadmapDrag } from './roadmap-drag';
 import { RoadmapHeader } from './roadmap-header';
-import { RoadmapLinks } from './roadmap-links';
+import { RoadmapTimelineBackground } from './roadmap-links';
 import { RoadmapEmptyState, RoadmapLaneHeader, RoadmapRow } from './roadmap-row';
 import { RoadmapToolbar } from './roadmap-toolbar';
 import { RoadmapUnscheduled, unscheduledIssues } from './roadmap-unscheduled';
@@ -70,7 +68,7 @@ export function BoardRoadmap({
       (settings.showFinished || !issueIsClosed(issue, statuses)),
   );
   const scheduled = visible.filter((issue) => issueSpan(issue, timeZone) !== null);
-  const { range, pxPerDay, active, ready, applyPreset, ruler } = useRoadmapZoom({
+  const { range, pxPerDay, ready, applyPreset, fit, ruler, gestureActive } = useRoadmapZoom({
     scrollRef,
     scheduled,
     now,
@@ -79,9 +77,8 @@ export function BoardRoadmap({
     listWidth,
     onSettingsChange,
   });
-  const ticks = buildTicks(range, timeZone);
   const tickWindow = useRoadmapWindow(scrollRef, range.start, range.pxPerDay, listWidth);
-  const slice = sliceTicks(ticks, tickWindow.start, tickWindow.end, timeZone);
+  const ticks = buildTicks(range, timeZone, tickWindow);
   const lanes = buildLanes(scheduled, settings.groupBy, statuses, visible, timeZone);
   const layout = buildRowLayout(lanes, settings.groupBy, collapsed);
   const treeContextIds = treeContextIssueIds(layout.rows, settings.groupBy, timeZone);
@@ -93,7 +90,7 @@ export function BoardRoadmap({
     timeZone,
   ).filter((issue) => !treeContextIds.has(issue.id));
   const contentHeight = scheduled.length === 0 ? EMPTY_HEIGHT : layout.height;
-  const totalDays = range.end - range.start;
+  const timelineWidth = (range.end - range.start) * range.pxPerDay;
   const todayInRange = now >= range.start && now < range.end;
   const overdue = scheduled.filter((issue) => isOverdue(issue, statuses, now, timeZone)).length;
   const drag = useRoadmapDrag(orgId, range.pxPerDay, timeZone);
@@ -101,7 +98,7 @@ export function BoardRoadmap({
     allIssues.filter((issue) => issue.boardId === boardId).map((issue) => [issue.id, issue]),
   );
 
-  const leftAt = (index: number) => listWidth + (index - range.start) * range.pxPerDay;
+  const contentLeftAt = (index: number) => listWidth + (index - range.start) * range.pxPerDay;
 
   const toggleCollapsed = (issueId: string) => {
     setCollapsed((current) => {
@@ -117,21 +114,20 @@ export function BoardRoadmap({
 
   const centerToday = () => {
     const element = scrollRef.current;
-    if (element === null || active || range.pxPerDay !== settings.pxPerDay) {
+    if (element === null || gestureActive.current || range.pxPerDay !== settings.pxPerDay) {
       return;
     }
     const anchor = Math.max(listWidth + 16, element.clientWidth * 0.25);
-    const target = Math.max(0, leftAt(now) - anchor);
+    const target = Math.max(0, contentLeftAt(now) - anchor);
     element.scrollTo({ left: target, behavior: 'smooth' });
   };
 
   useEffect(() => {
-    if (
-      !ready ||
-      active ||
-      centeredRef.current === boardId ||
-      range.pxPerDay !== settings.pxPerDay
-    ) {
+    if (gestureActive.current) {
+      centeredRef.current = boardId;
+      return;
+    }
+    if (!ready || centeredRef.current === boardId || range.pxPerDay !== settings.pxPerDay) {
       return;
     }
     centeredRef.current = boardId;
@@ -145,7 +141,16 @@ export function BoardRoadmap({
       boardTopRef.current = boardId;
       element.scrollTop = 0;
     }
-  }, [active, boardId, ready, now, listWidth, range.start, range.pxPerDay, settings.pxPerDay]);
+  }, [
+    boardId,
+    gestureActive,
+    ready,
+    now,
+    listWidth,
+    range.start,
+    range.pxPerDay,
+    settings.pxPerDay,
+  ]);
 
   const snappedDayAt = (clientX: number): number | null => {
     const element = scrollRef.current;
@@ -207,23 +212,25 @@ export function BoardRoadmap({
         unscheduled={unscheduled.length}
         onSettingsChange={onSettingsChange}
         onZoomPreset={applyPreset}
+        onFit={fit}
         onToday={() => centerToday()}
       />
       <div className="relative flex min-h-0 flex-1">
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto overscroll-contain">
           <div
             style={{
-              width: listWidth + totalDays * range.pxPerDay,
+              width: listWidth + timelineWidth,
               overflowAnchor: 'none',
             }}
           >
             <RoadmapHeader
-              ticks={ticks}
-              slice={slice}
+              band={ticks.band}
+              slice={ticks.slice}
               pxPerDay={range.pxPerDay}
               todayInRange={todayInRange}
               listWidth={listWidth}
               ruler={ruler}
+              onFit={fit}
             />
             {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer drag-and-drop target; dates are also editable from the issue drawer */}
             <div
@@ -258,42 +265,20 @@ export function BoardRoadmap({
                 void updateIssuePatch(orgId, issueId, dropDates(day, range.pxPerDay, timeZone));
               }}
             >
-              <div className="pointer-events-none absolute inset-0">
-                {range.pxPerDay >= ROADMAP_WEEKEND_MIN_PX_PER_DAY
-                  ? weekendSpans(range, timeZone).map((span) => (
-                      <div
-                        key={`weekend-${span.start}`}
-                        className="absolute inset-y-0 bg-muted/40"
-                        style={{
-                          left: leftAt(span.start),
-                          width: (span.end - span.start) * range.pxPerDay,
-                        }}
-                      />
-                    ))
-                  : null}
-                {slice.items.map((tick) => (
-                  <div
-                    key={`grid-${tick.index}`}
-                    className="absolute inset-y-0 border-border/60 border-l"
-                    style={{ left: leftAt(tick.index) }}
-                  />
-                ))}
-                {todayInRange ? (
-                  <div
-                    className="absolute inset-y-0 z-0 border-destructive border-l"
-                    style={{ left: leftAt(now) }}
-                  />
-                ) : null}
-                <RoadmapLinks
-                  showLinks={settings.showLinks}
-                  rows={layout.rows}
-                  range={range}
-                  timeZone={timeZone}
-                  offsetLeft={listWidth}
-                  width={totalDays * range.pxPerDay}
-                  height={contentHeight}
-                />
-              </div>
+              <RoadmapTimelineBackground
+                showLinks={settings.showLinks}
+                rows={layout.rows}
+                range={range}
+                slice={ticks.slice}
+                now={now}
+                timeZone={timeZone}
+                listWidth={listWidth}
+                width={timelineWidth}
+                height={contentHeight}
+                todayInRange={todayInRange}
+                windowStart={tickWindow.start}
+                windowEnd={tickWindow.end}
+              />
               {scheduled.length === 0 ? (
                 <RoadmapEmptyState listWidth={listWidth} height={EMPTY_HEIGHT} />
               ) : null}
@@ -315,11 +300,11 @@ export function BoardRoadmap({
                 <>
                   <div
                     className="pointer-events-none absolute inset-y-0 z-20 w-px bg-primary"
-                    style={{ left: leftAt(dropAt) }}
+                    style={{ left: contentLeftAt(dropAt) }}
                   />
                   <div
                     className="pointer-events-none absolute top-1 z-20 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground shadow-xs"
-                    style={{ left: leftAt(dropAt) + 4 }}
+                    style={{ left: contentLeftAt(dropAt) + 4 }}
                   >
                     {formatTimeline(instantOfDay(dropAt), timeZone, 'dateTime')}
                   </div>

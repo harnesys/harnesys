@@ -1,11 +1,14 @@
 import { useId } from 'react';
+import type { RoadmapTickSlice } from '../../model/roadmap-ticks';
 import {
   barLeft,
   barWidth,
   issueSpan,
   ROADMAP_ROW_HEIGHT,
+  ROADMAP_WEEKEND_MIN_PX_PER_DAY,
   type RoadmapRange,
   type RoadmapSpan,
+  weekendSpans,
 } from '../../model/roadmap-time';
 import type { RoadmapRowLayout } from '../../model/roadmap-tree';
 
@@ -131,5 +134,76 @@ export function RoadmapLinks({
         />
       ))}
     </svg>
+  );
+}
+
+export function RoadmapTimelineBackground({
+  showLinks,
+  rows,
+  range,
+  slice,
+  now,
+  timeZone,
+  listWidth,
+  width,
+  height,
+  todayInRange,
+  windowStart,
+  windowEnd,
+}: {
+  showLinks: boolean;
+  rows: RoadmapRowLayout[];
+  range: RoadmapRange;
+  slice: RoadmapTickSlice;
+  now: number;
+  timeZone: string;
+  listWidth: number;
+  width: number;
+  height: number;
+  todayInRange: boolean;
+  windowStart: number;
+  windowEnd: number;
+}) {
+  const left = (index: number) => listWidth + (index - range.start) * range.pxPerDay;
+  const weekends = weekendSpans(range, timeZone).filter(
+    (span) => span.end > windowStart - 1 && span.start < windowEnd + 1,
+  );
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      {range.pxPerDay >= ROADMAP_WEEKEND_MIN_PX_PER_DAY
+        ? weekends.map((span) => (
+            <div
+              key={`weekend-${span.start}`}
+              className="absolute inset-y-0 bg-muted/40"
+              style={{
+                left: left(span.start),
+                width: (span.end - span.start) * range.pxPerDay,
+              }}
+            />
+          ))
+        : null}
+      {slice.items.map((tick) => (
+        <div
+          key={`grid-${tick.index}`}
+          className="absolute inset-y-0 border-border/60 border-l"
+          style={{ left: left(tick.index) }}
+        />
+      ))}
+      {todayInRange ? (
+        <div
+          className="absolute inset-y-0 z-0 border-destructive border-l"
+          style={{ left: left(now) }}
+        />
+      ) : null}
+      <RoadmapLinks
+        showLinks={showLinks}
+        rows={rows}
+        range={range}
+        timeZone={timeZone}
+        offsetLeft={listWidth}
+        width={width}
+        height={height}
+      />
+    </div>
   );
 }

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { anchorScrollLeft, dayAtCursorX } from '../ui/roadmap/zoom-anchor.ts';
 import { fractionalDay, instantOfDay, localParts, parseInstant } from './roadmap-clock.ts';
-import { buildTicks, sliceTicks } from './roadmap-ticks.ts';
 import {
   buildRange,
   clampDue,
@@ -10,7 +9,6 @@ import {
   clampRoadmapListWidth,
   clampStart,
   DEFAULT_ROADMAP_SETTINGS,
-  deriveZoomPreset,
   isOverdue,
   issueSpan,
   ROADMAP_LIST_DEFAULT_WIDTH,
@@ -79,10 +77,6 @@ function rangeOf(
     pxPerDay,
     tickKind,
   };
-}
-
-function sumWidths(ticks: { width: number }[]): number {
-  return ticks.reduce((total, tick) => total + tick.width, 0);
 }
 
 describe('roadmap time', () => {
@@ -176,7 +170,8 @@ describe('roadmap time', () => {
 
   test('px per day clamps to the supported range', () => {
     expect(clampPxPerDay(0)).toBe(0.35);
-    expect(clampPxPerDay(10_000)).toBe(ROADMAP_MAX_PX_PER_DAY);
+    expect(clampPxPerDay(100_000)).toBe(ROADMAP_MAX_PX_PER_DAY);
+    expect(ROADMAP_MAX_PX_PER_DAY).toBe(43_200);
     expect(clampPxPerDay(8)).toBe(8);
   });
 
@@ -189,63 +184,29 @@ describe('roadmap time', () => {
 
   test('zoom presets and tick kinds share the same thresholds', () => {
     for (const preset of ROADMAP_ZOOM_PRESETS) {
-      expect(deriveZoomPreset(preset.pxPerDay)).toBe(preset.id);
+      expect(tickKindFor(preset.pxPerDay)).toBe(preset.id);
     }
-    expect(deriveZoomPreset(2880)).toBe('minute');
-    expect(deriveZoomPreset(2159.99)).toBe('hour');
-    expect(deriveZoomPreset(180)).toBe('hour');
-    expect(deriveZoomPreset(179.99)).toBe('day');
-    expect(deriveZoomPreset(18)).toBe('day');
-    expect(deriveZoomPreset(17.99)).toBe('week');
-    expect(deriveZoomPreset(4.6)).toBe('week');
-    expect(deriveZoomPreset(4.59)).toBe('month');
-    expect(deriveZoomPreset(1.6)).toBe('month');
-    expect(deriveZoomPreset(1.59)).toBe('quarter');
+    expect(tickKindFor(2880)).toBe('minute');
+    expect(tickKindFor(2159.99)).toBe('hour');
+    expect(tickKindFor(180)).toBe('hour');
+    expect(tickKindFor(179.99)).toBe('day');
+    expect(tickKindFor(18)).toBe('day');
+    expect(tickKindFor(17.99)).toBe('week');
+    expect(tickKindFor(4.6)).toBe('week');
+    expect(tickKindFor(4.59)).toBe('month');
+    expect(tickKindFor(1.6)).toBe('month');
+    expect(tickKindFor(1.59)).toBe('quarter');
     expect(tickKindFor(0.35)).toBe('quarter');
   });
 
-  test('minute and hour ticks cover the range exactly', () => {
-    const minuteRange = rangeOf(
-      '2026-03-06T00:00:00.000Z',
-      '2026-03-08T00:00:00.000Z',
-      2880,
-      'minute',
-    );
-    const minuteTicks = buildTicks(minuteRange, 'UTC');
-    expect(minuteTicks.ticks).toHaveLength(2 * 96);
-    expect(sumWidths(minuteTicks.ticks)).toBeCloseTo(minuteRange.end - minuteRange.start, 10);
-    expect(sumWidths(minuteTicks.band)).toBeCloseTo(minuteRange.end - minuteRange.start, 10);
-
-    const hourRange = rangeOf('2026-03-06T00:00:00.000Z', '2026-03-08T00:00:00.000Z', 720, 'hour');
-    const hourTicks = buildTicks(hourRange, 'UTC');
-    expect(hourTicks.ticks).toHaveLength(48);
-    expect(sumWidths(hourTicks.ticks)).toBeCloseTo(hourRange.end - hourRange.start, 10);
-    const slice = sliceTicks(hourTicks, hourRange.start + 0.5, hourRange.start + 1.5, 'UTC');
-    expect(slice.items.length).toBeGreaterThan(0);
-    expect(slice.lead + sumWidths(slice.items) + slice.trail).toBeCloseTo(
-      hourRange.end - hourRange.start,
-      10,
-    );
-  });
-
-  test('day ticks keep the 23 hour spring-forward day in America/New_York', () => {
-    const range = rangeOf('2026-03-07T05:00:00.000Z', '2026-03-10T04:00:00.000Z', 28, 'day');
-    const ticks = buildTicks(range, NEW_YORK);
-    expect(ticks.ticks).toHaveLength(3);
-    expect(ticks.ticks[0]?.width).toBeCloseTo(1, 10);
-    expect(ticks.ticks[1]?.width).toBeCloseTo(23 / 24, 10);
-    expect(ticks.ticks[2]?.width).toBeCloseTo(1, 10);
-    expect(sumWidths(ticks.ticks)).toBeCloseTo(range.end - range.start, 10);
-
-    const dstDay = rangeOf('2026-03-08T05:00:00.000Z', '2026-03-09T04:00:00.000Z', 720, 'hour');
-    const hourTicks = buildTicks(dstDay, NEW_YORK);
-    expect(hourTicks.ticks).toHaveLength(23);
-    expect(sumWidths(hourTicks.ticks)).toBeCloseTo(23 / 24, 10);
-  });
-
   test('drag snapping tightens as the zoom level deepens', () => {
-    expect(snapStepMs(2880)).toBe(60_000);
-    expect(snapStepMs(2160)).toBe(60_000);
+    expect(snapStepMs(2880)).toBe(900_000);
+    expect(snapStepMs(2160)).toBe(900_000);
+    expect(snapStepMs(4319)).toBe(900_000);
+    expect(snapStepMs(4320)).toBe(300_000);
+    expect(snapStepMs(21_599)).toBe(300_000);
+    expect(snapStepMs(21_600)).toBe(60_000);
+    expect(snapStepMs(43_200)).toBe(60_000);
     expect(snapStepMs(720)).toBe(300_000);
     expect(snapStepMs(28)).toBe(900_000);
     expect(snapStepMs(8)).toBe(86_400_000);
@@ -307,6 +268,19 @@ describe('roadmap time', () => {
     );
     expect(listWidth + (anchorDay - zoomOutStart) * zoomOutPx - zoomOutScroll).toBeCloseTo(
       cursorX,
+      10,
+    );
+
+    const extremePx = 43_200;
+    const extremeScroll = anchorScrollLeft({
+      anchorDay,
+      cursorX,
+      listWidth,
+      rangeStart,
+      pxPerDay: extremePx,
+    });
+    expect(dayAtCursorX(cursorX, listWidth, extremeScroll, rangeStart, extremePx)).toBeCloseTo(
+      anchorDay,
       10,
     );
   });

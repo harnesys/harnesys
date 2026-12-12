@@ -1,13 +1,18 @@
-import { CalendarDaysIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
+import {
+  CalendarDaysIcon,
+  Maximize2Icon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+} from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Switch } from '@/shared/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
-  deriveZoomPreset,
   ROADMAP_ZOOM_PRESETS,
   type RoadmapGroupBy,
   type RoadmapSettings,
+  tickKindFor,
 } from '../../model/roadmap-time';
 
 const GROUP_OPTIONS: { value: RoadmapGroupBy; label: string }[] = [
@@ -31,6 +36,7 @@ export function RoadmapToolbar({
   unscheduled,
   onSettingsChange,
   onZoomPreset,
+  onFit,
   onToday,
 }: {
   settings: RoadmapSettings;
@@ -40,6 +46,7 @@ export function RoadmapToolbar({
   unscheduled: number;
   onSettingsChange: (patch: Partial<RoadmapSettings>) => void;
   onZoomPreset: (pxPerDay: number) => void;
+  onFit: () => void;
   onToday: () => void;
 }) {
   const listLabel = settings.listOpen ? 'Hide issue list' : 'Show issue list';
@@ -48,7 +55,7 @@ export function RoadmapToolbar({
       <ToggleGroup
         size="sm"
         variant="segment"
-        value={[deriveZoomPreset(pxPerDay)]}
+        value={[tickKindFor(pxPerDay)]}
         onValueChange={(value) => {
           const preset = ROADMAP_ZOOM_PRESETS.find((option) => option.id === value[0]);
           if (preset !== undefined) {
@@ -77,6 +84,17 @@ export function RoadmapToolbar({
       >
         <CalendarDaysIcon className="size-3.5" />
         Today
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className="gap-1.5"
+        data-testid="roadmap-fit"
+        title="Zoom to fit the scheduled issues"
+        onClick={onFit}
+      >
+        <Maximize2Icon className="size-3.5" />
+        Fit
       </Button>
       <Button
         size="sm"

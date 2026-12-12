@@ -3,20 +3,29 @@ import {
   formatTimeline,
   fractionalDay,
   instantAtDayStart,
+  instantOfDay,
   localParts,
   monthStartKey,
   quarterStartKey,
   shiftDayKey,
   shiftMonthKey,
   type TimelineLabelStyle,
+  truncateLocalGrid,
   weekStartKey,
 } from './roadmap-clock';
-import {
-  ROADMAP_HOUR_TICK_MINUTES,
-  ROADMAP_MINUTE_TICK_MINUTES,
-  type RoadmapRange,
-  type RoadmapTickKind,
-} from './roadmap-time';
+import type { RoadmapRange, RoadmapTickKind } from './roadmap-time';
+
+export const ROADMAP_HOUR_TICK_MINUTES = 60;
+
+export function minuteStepMinutes(pxPerDay: number): 1 | 5 | 15 {
+  if (pxPerDay >= 21_600) {
+    return 1;
+  }
+  if (pxPerDay >= 4_320) {
+    return 5;
+  }
+  return 15;
+}
 
 export interface RoadmapTick {
   index: number;
@@ -25,13 +34,6 @@ export interface RoadmapTick {
 
 export interface RoadmapBandTick extends RoadmapTick {
   label: string;
-}
-
-export interface RoadmapTicks {
-  kind: RoadmapTickKind;
-  band: RoadmapBandTick[];
-  ticks: RoadmapTick[];
-  labelEvery: number;
 }
 
 export interface RoadmapVisibleTick extends RoadmapTick {
@@ -44,19 +46,37 @@ export interface RoadmapTickSlice {
   items: RoadmapVisibleTick[];
 }
 
+export interface RoadmapBandSlice {
+  lead: number;
+  trail: number;
+  items: RoadmapBandTick[];
+}
+
+export interface RoadmapTicks {
+  kind: RoadmapTickKind;
+  labelEvery: number;
+  slice: RoadmapTickSlice;
+  band: RoadmapBandSlice;
+}
+
 type CalendarTickKind = Exclude<RoadmapTickKind, 'minute' | 'hour'>;
 
 interface TickSeed {
   index: number;
   width: number;
-  bandKey: string;
+  startMs: number;
+}
+
+interface SeedWindow {
+  fromMs: number;
+  toMs: number;
+  rangeStartMs: number;
+  rangeEndMs: number;
 }
 
 const MINUTES_PER_DAY = 24 * 60;
 const MIN_TICK_LABEL_PX = 26;
 const MAX_TICK_LABEL_SKIP = 4;
-const MINUTE_STEP_MS = ROADMAP_MINUTE_TICK_MINUTES * 60_000;
-const HOUR_STEP_MS = ROADMAP_HOUR_TICK_MINUTES * 60_000;
 
 const TICK_LABEL_STYLE: Record<Exclude<RoadmapTickKind, 'quarter'>, TimelineLabelStyle> = {
   minute: 'time',
@@ -65,6 +85,10 @@ const TICK_LABEL_STYLE: Record<Exclude<RoadmapTickKind, 'quarter'>, TimelineLabe
   week: 'day',
   month: 'monthShort',
 };
+
+function isTimeKind(kind: RoadmapTickKind): kind is 'minute' | 'hour' {
+  return kind === 'minute' || kind === 'hour';
+}
 
 function periodStartKey(dayKey: string, kind: CalendarTickKind): string {
   if (kind === 'week') {
@@ -92,54 +116,85 @@ function nextPeriodKey(dayKey: string, kind: CalendarTickKind): string {
   return shiftDayKey(dayKey, 1);
 }
 
-function bandKeyOf(dayKey: string, kind: CalendarTickKind): string {
-  return kind === 'day' || kind === 'week' ? dayKey.slice(0, 7) : dayKey.slice(0, 4);
+function bandStartKey(dayKey: string, kind: RoadmapTickKind): string {
+  if (kind === 'minute' || kind === 'hour') {
+    return dayKey;
+  }
+  if (kind === 'day' || kind === 'week') {
+    return monthStartKey(dayKey);
+  }
+  return `${dayKey.slice(0, 4)}-01-01`;
+}
+
+function nextBandKey(key: string, kind: RoadmapTickKind): string {
+  if (kind === 'minute' || kind === 'hour') {
+    return shiftDayKey(key, 1);
+  }
+  if (kind === 'day' || kind === 'week') {
+    return shiftMonthKey(key, 1);
+  }
+  return shiftMonthKey(key, 12);
 }
 
 function timeSeeds(
-  start: number,
-  end: number,
+  scope: SeedWindow,
   kind: 'minute' | 'hour',
   timeZone: string,
+  pxPerDay: number,
 ): TickSeed[] {
-  const stepMs = kind === 'minute' ? MINUTE_STEP_MS : HOUR_STEP_MS;
-  const seeds: TickSeed[] = [];
-  let cursor = start;
-  const parts = localParts(timeZone, cursor);
+  const stepMinutes = kind === 'minute' ? minuteStepMinutes(pxPerDay) : ROADMAP_HOUR_TICK_MINUTES;
+  const stepMs = stepMinutes * 60_000;
+  const parts = localParts(timeZone, scope.fromMs);
   let dayKey = parts === null ? '' : parts.dayKey;
-  let dayEnd = dayKey === '' ? end : instantAtDayStart(timeZone, shiftDayKey(dayKey, 1));
-  while (cursor < end) {
+  let dayEnd =
+    dayKey === '' ? scope.rangeEndMs : instantAtDayStart(timeZone, shiftDayKey(dayKey, 1));
+  let cursor = Math.max(scope.rangeStartMs, truncateLocalGrid(scope.fromMs, stepMinutes, timeZone));
+  const seeds: TickSeed[] = [];
+  while (cursor < scope.toMs) {
     if (cursor >= dayEnd) {
       dayKey = shiftDayKey(dayKey, 1);
       dayEnd = instantAtDayStart(timeZone, shiftDayKey(dayKey, 1));
     }
-    const next = Math.min(cursor + stepMs, end);
-    seeds.push({ index: fractionalDay(cursor), width: (next - cursor) / DAY_MS, bandKey: dayKey });
+    const next = Math.min(cursor + stepMs, dayEnd, scope.rangeEndMs);
+    seeds.push({ index: fractionalDay(cursor), width: (next - cursor) / DAY_MS, startMs: cursor });
     cursor = next;
   }
   return seeds;
 }
 
-function calendarSeeds(
-  start: number,
-  end: number,
-  kind: CalendarTickKind,
-  timeZone: string,
-): TickSeed[] {
-  const parts = localParts(timeZone, start);
+function calendarSeeds(scope: SeedWindow, kind: CalendarTickKind, timeZone: string): TickSeed[] {
+  const parts = localParts(timeZone, scope.fromMs);
   if (parts === null) {
     return [];
   }
-  const seeds: TickSeed[] = [];
   let key = periodStartKey(parts.dayKey, kind);
-  let cursor = Math.max(instantAtDayStart(timeZone, key), start);
-  while (cursor < end) {
+  let cursor = Math.max(instantAtDayStart(timeZone, key), scope.rangeStartMs);
+  const seeds: TickSeed[] = [];
+  while (cursor < scope.toMs) {
     const nextKey = nextPeriodKey(key, kind);
-    const next = Math.min(instantAtDayStart(timeZone, nextKey), end);
+    const next = Math.min(instantAtDayStart(timeZone, nextKey), scope.rangeEndMs);
+    seeds.push({ index: fractionalDay(cursor), width: (next - cursor) / DAY_MS, startMs: cursor });
+    cursor = next;
+    key = nextKey;
+  }
+  return seeds;
+}
+
+function bandSeeds(scope: SeedWindow, kind: RoadmapTickKind, timeZone: string): RoadmapBandTick[] {
+  const parts = localParts(timeZone, scope.fromMs);
+  if (parts === null) {
+    return [];
+  }
+  let key = bandStartKey(parts.dayKey, kind);
+  let cursor = Math.max(instantAtDayStart(timeZone, key), scope.rangeStartMs);
+  const seeds: RoadmapBandTick[] = [];
+  while (cursor < scope.toMs) {
+    const nextKey = nextBandKey(key, kind);
+    const next = Math.min(instantAtDayStart(timeZone, nextKey), scope.rangeEndMs);
     seeds.push({
       index: fractionalDay(cursor),
       width: (next - cursor) / DAY_MS,
-      bandKey: bandKeyOf(key, kind),
+      label: bandLabel(kind, cursor, timeZone),
     });
     cursor = next;
     key = nextKey;
@@ -157,31 +212,12 @@ function bandLabel(kind: RoadmapTickKind, instant: number, timeZone: string): st
   return formatTimeline(instant, timeZone, 'year');
 }
 
-function toBand(seeds: TickSeed[], kind: RoadmapTickKind, timeZone: string): RoadmapBandTick[] {
-  const band: RoadmapBandTick[] = [];
-  let bandKey: string | null = null;
-  for (const seed of seeds) {
-    const current = band.at(-1);
-    if (current !== undefined && bandKey === seed.bandKey) {
-      band[band.length - 1] = { ...current, width: current.width + seed.width };
-      continue;
-    }
-    bandKey = seed.bandKey;
-    band.push({
-      index: seed.index,
-      width: seed.width,
-      label: bandLabel(kind, instantOfIndex(seed.index), timeZone),
-    });
-  }
-  return band;
-}
-
 function labelEveryFor(kind: RoadmapTickKind, pxPerDay: number): number {
   if (kind !== 'minute' && kind !== 'hour') {
     return 1;
   }
   const tickPx =
-    kind === 'minute' ? (pxPerDay * ROADMAP_MINUTE_TICK_MINUTES) / MINUTES_PER_DAY : pxPerDay / 24;
+    kind === 'minute' ? (pxPerDay * minuteStepMinutes(pxPerDay)) / MINUTES_PER_DAY : pxPerDay / 24;
   let every = 1;
   while (every < MAX_TICK_LABEL_SKIP && tickPx * every < MIN_TICK_LABEL_PX) {
     every *= 2;
@@ -208,44 +244,91 @@ function tickLabel(kind: RoadmapTickKind, index: number, timeZone: string): stri
   return formatTimeline(instantOfIndex(index), timeZone, TICK_LABEL_STYLE[kind]);
 }
 
-export function buildTicks(range: RoadmapRange, timeZone: string): RoadmapTicks {
-  const start = Math.round(instantOfIndex(range.start));
-  const end = Math.round(instantOfIndex(range.end));
-  const seeds =
-    range.tickKind === 'minute' || range.tickKind === 'hour'
-      ? timeSeeds(start, end, range.tickKind, timeZone)
-      : calendarSeeds(start, end, range.tickKind, timeZone);
+function visibleLabel(
+  kind: RoadmapTickKind,
+  seed: TickSeed,
+  labelEvery: number,
+  pxPerDay: number,
+  timeZone: string,
+): string {
+  if (labelEvery === 1 || !isTimeKind(kind)) {
+    return tickLabel(kind, seed.index, timeZone);
+  }
+  const parts = localParts(timeZone, seed.startMs);
+  if (parts === null) {
+    return '';
+  }
+  const stepMinutes = kind === 'minute' ? minuteStepMinutes(pxPerDay) : ROADMAP_HOUR_TICK_MINUTES;
+  const position =
+    kind === 'minute' ? Math.round((parts.hours * 60 + parts.minutes) / stepMinutes) : parts.hours;
+  return position % labelEvery === 0 ? tickLabel(kind, seed.index, timeZone) : '';
+}
+
+function windowedTicks(items: RoadmapVisibleTick[], range: RoadmapRange): RoadmapTickSlice {
+  const first = items[0];
+  const last = items.at(-1);
   return {
-    kind: range.tickKind,
-    band: toBand(seeds, range.tickKind, timeZone),
-    ticks: seeds.map((seed) => ({ index: seed.index, width: seed.width })),
-    labelEvery: labelEveryFor(range.tickKind, range.pxPerDay),
+    lead: first === undefined ? range.end - range.start : Math.max(0, first.index - range.start),
+    trail: last === undefined ? 0 : Math.max(0, range.end - (last.index + last.width)),
+    items,
   };
 }
 
-export function sliceTicks(
-  ticks: RoadmapTicks,
-  from: number,
-  to: number,
+function windowedBands(items: RoadmapBandTick[], range: RoadmapRange): RoadmapBandSlice {
+  const first = items[0];
+  const last = items.at(-1);
+  return {
+    lead: first === undefined ? range.end - range.start : Math.max(0, first.index - range.start),
+    trail: last === undefined ? 0 : Math.max(0, range.end - (last.index + last.width)),
+    items,
+  };
+}
+
+export function buildTicks(
+  range: RoadmapRange,
   timeZone: string,
-): RoadmapTickSlice {
+  window: { start: number; end: number },
+): RoadmapTicks {
+  const labelEvery = labelEveryFor(range.tickKind, range.pxPerDay);
+  const span = range.end - range.start;
+  if (!Number.isFinite(window.start) || !Number.isFinite(window.end)) {
+    return {
+      kind: range.tickKind,
+      labelEvery,
+      slice: { lead: span, trail: 0, items: [] },
+      band: { lead: span, trail: 0, items: [] },
+    };
+  }
+  const from = Math.max(range.start, Math.min(range.end, window.start));
+  const to = Math.min(range.end, Math.max(from, window.end));
+  const scope: SeedWindow = {
+    fromMs: instantOfDay(from),
+    toMs: instantOfDay(to),
+    rangeStartMs: instantOfDay(range.start),
+    rangeEndMs: instantOfDay(range.end),
+  };
+  const seeds = isTimeKind(range.tickKind)
+    ? timeSeeds(scope, range.tickKind, timeZone, range.pxPerDay)
+    : calendarSeeds(scope, range.tickKind, timeZone);
   const items: RoadmapVisibleTick[] = [];
-  let lead = 0;
-  let trail = 0;
-  for (const [position, tick] of ticks.ticks.entries()) {
-    if (tick.index + tick.width <= from) {
-      lead += tick.width;
+  for (const seed of seeds) {
+    if (seed.index + seed.width <= from) {
       continue;
     }
-    if (tick.index >= to) {
-      trail += tick.width;
-      continue;
+    if (seed.index >= to) {
+      break;
     }
     items.push({
-      index: tick.index,
-      width: tick.width,
-      label: position % ticks.labelEvery === 0 ? tickLabel(ticks.kind, tick.index, timeZone) : '',
+      index: seed.index,
+      width: seed.width,
+      label: visibleLabel(range.tickKind, seed, labelEvery, range.pxPerDay, timeZone),
     });
   }
-  return { lead, trail, items };
+  const bands = bandSeeds(scope, range.tickKind, timeZone);
+  return {
+    kind: range.tickKind,
+    labelEvery,
+    slice: windowedTicks(items, range),
+    band: windowedBands(bands, range),
+  };
 }

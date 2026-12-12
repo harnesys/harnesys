@@ -6,7 +6,12 @@ import { cn } from '@/shared/lib/utils';
 import { issueCode, issueIsClosed, statusOf } from '../../model/board-columns';
 import { useIssueDrawerStore } from '../../model/issue-drawer.store';
 import { issueTypeIcon } from '../../model/issue-meta';
-import { formatTimeline, instantOfDay, parseInstant } from '../../model/roadmap-clock';
+import {
+  formatTimeline,
+  instantOfDay,
+  parseInstant,
+  type TimelineLabelStyle,
+} from '../../model/roadmap-clock';
 import {
   isOverdue,
   issueSpan,
@@ -14,9 +19,18 @@ import {
   ROADMAP_LANE_HEADER_HEIGHT,
   ROADMAP_ROW_HEIGHT,
   type RoadmapSpan,
+  tickKindFor,
 } from '../../model/roadmap-time';
 import { RoadmapBar } from './roadmap-bar';
 import type { RoadmapDragController } from './roadmap-drag';
+
+function detailStyle(pxPerDay: number, value: string | null): TimelineLabelStyle {
+  const kind = tickKindFor(pxPerDay);
+  if (kind !== 'hour' && kind !== 'minute') {
+    return 'date';
+  }
+  return value !== null && !isDateOnlyValue(value) ? 'dateTime' : 'date';
+}
 
 export function RoadmapEmptyState({ listWidth, height }: { listWidth: number; height: number }) {
   return (
@@ -115,6 +129,7 @@ export function RoadmapRow({
   const status = statusOf(statuses, issue.statusKey);
   const closed = issueIsClosed(issue, statuses);
   const overdue = isOverdue(issue, statuses, now, timeZone);
+  const start = parseInstant(issue.startDate, 'start', timeZone);
   const due = parseInstant(issue.dueDate, 'due', timeZone);
   const span = issueSpan(issue, timeZone);
   const preview = drag.preview;
@@ -128,12 +143,29 @@ export function RoadmapRow({
     }
   };
   let dueText: React.ReactNode = null;
-  if (due !== null) {
+  if (start !== null && due !== null) {
+    const startLabel = formatTimeline(start, timeZone, detailStyle(pxPerDay, issue.startDate));
+    const dueLabel = formatTimeline(due, timeZone, detailStyle(pxPerDay, issue.dueDate));
+    dueText = (
+      <span
+        className={cn('max-w-32 truncate text-[10px]', overdue && 'text-destructive')}
+        title={`${startLabel} → ${dueLabel}`}
+      >
+        {startLabel} → {dueLabel}
+      </span>
+    );
+  } else if (due !== null) {
     dueText = overdue ? (
       <span className="text-[10px] text-destructive">{overdueLabel(instantOfDay(now) - due)}</span>
     ) : (
       <span className="text-[10px] text-muted-foreground">
-        {formatTimeline(due, timeZone, isDateOnlyValue(issue.dueDate ?? '') ? 'date' : 'dateTime')}
+        {formatTimeline(due, timeZone, detailStyle(pxPerDay, issue.dueDate))}
+      </span>
+    );
+  } else if (start !== null) {
+    dueText = (
+      <span className="text-[10px] text-muted-foreground">
+        {formatTimeline(start, timeZone, detailStyle(pxPerDay, issue.startDate))}
       </span>
     );
   }
