@@ -1,11 +1,29 @@
-import type { IssueRecord } from '@harnesys/studio-shared';
+import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { ChevronRightIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible';
-import { issueCode } from '../../model/board-columns';
+import { issueCode, issueIsClosed } from '../../model/board-columns';
 import { useIssueDrawerStore } from '../../model/issue-drawer.store';
 import { priorityMeta } from '../../model/issue-meta';
+import { issueSpan } from '../../model/roadmap-time';
+
+export function unscheduledIssues(
+  issues: IssueRecord[],
+  statuses: BoardStatus[],
+  hiddenStatuses: string[],
+  showFinished: boolean,
+): IssueRecord[] {
+  return issues
+    .filter(
+      (issue) =>
+        issueSpan(issue) === null &&
+        issue.archivedAt === null &&
+        !hiddenStatuses.includes(issue.statusKey) &&
+        (showFinished || !issueIsClosed(issue, statuses)),
+    )
+    .sort((left, right) => left.priority - right.priority || left.title.localeCompare(right.title));
+}
 
 export function RoadmapUnscheduled({ issues }: { issues: IssueRecord[] }) {
   const [open, setOpen] = useState(true);

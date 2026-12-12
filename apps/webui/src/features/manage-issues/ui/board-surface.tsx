@@ -3,6 +3,7 @@ import {
   ChartGanttIcon,
   DownloadIcon,
   KanbanIcon,
+  LayersIcon,
   ListIcon,
   NetworkIcon,
   PlusIcon,
@@ -175,6 +176,23 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
                 onToggle={(field) => useIssueViewStore.getState().setSort(boardId, field)}
               />
             )}
+            {epics.length === 0 ? null : (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1.5"
+                data-testid="epic-rail-toggle"
+                title={settings.epicRail.open ? 'Hide epics' : 'Show epics'}
+                onClick={() =>
+                  useIssueViewStore.getState().patch(boardId, {
+                    epicRail: { ...settings.epicRail, open: !settings.epicRail.open },
+                  })
+                }
+              >
+                <LayersIcon className="size-3.5" />
+                Epics
+              </Button>
+            )}
             <BoardColumnsPopover
               statuses={statuses}
               hiddenStatuses={settings.hiddenStatuses}
@@ -243,6 +261,12 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           onCreateChild={createEpicChild}
           archived={archived}
           scopedParentId={epicId}
+          epicRail={settings.epicRail}
+          onEpicRailChange={(patch) =>
+            useIssueViewStore.getState().patch(boardId, {
+              epicRail: { ...settings.epicRail, ...patch },
+            })
+          }
         />
       ) : null}
       {settings.mode === 'diagram' ? (

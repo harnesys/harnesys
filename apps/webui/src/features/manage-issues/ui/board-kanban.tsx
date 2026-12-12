@@ -1,11 +1,20 @@
 import type { ActorPublic } from '@harnesys/contracts';
 import type { BoardRuleRecord, BoardStatus, IssueRecord } from '@harnesys/studio-shared';
+import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { sortedStatuses } from '../model/board-columns';
 import type { EpicOption } from '../model/issue-hierarchy';
+import {
+  clampEpicRailWidth,
+  EPIC_RAIL_DEFAULT_WIDTH,
+  EPIC_RAIL_MAX_WIDTH,
+  EPIC_RAIL_MIN_WIDTH,
+  type EpicRailSettings,
+} from '../model/issue-view.store';
 import { BoardColumn } from './board-column';
 import { EpicRail } from './epic-rail';
+import { PanelResizer } from './roadmap/panel-resizer';
 
 export function BoardKanban({
   boardId,
@@ -23,6 +32,8 @@ export function BoardKanban({
   onCreateChild,
   archived,
   scopedParentId,
+  epicRail,
+  onEpicRailChange,
 }: {
   boardId: string;
   issues: IssueRecord[];
@@ -39,7 +50,11 @@ export function BoardKanban({
   onCreateChild: (epic: EpicOption) => void;
   archived: boolean;
   scopedParentId: string | null;
+  epicRail: EpicRailSettings;
+  onEpicRailChange: (patch: Partial<EpicRailSettings>) => void;
 }) {
+  const [draftRailWidth, setDraftRailWidth] = useState<number | null>(null);
+  const railWidth = clampEpicRailWidth(draftRailWidth ?? epicRail.width);
   const columns = sortedStatuses(statuses).filter((status) => !hiddenStatuses.includes(status.key));
   const columnList = (
     <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto p-3">
@@ -66,13 +81,32 @@ export function BoardKanban({
   }
   return (
     <div className="flex min-h-0 flex-1">
-      <EpicRail
-        epics={epics}
-        selectedId={selectedEpicId}
-        onSelect={onSelect}
-        onCreateChild={onCreateChild}
-        archived={archived}
-      />
+      {epicRail.open ? (
+        <>
+          <EpicRail
+            epics={epics}
+            selectedId={selectedEpicId}
+            onSelect={onSelect}
+            onCreateChild={onCreateChild}
+            archived={archived}
+            width={railWidth}
+            onCollapse={() => onEpicRailChange({ open: false })}
+          />
+          <PanelResizer
+            width={railWidth}
+            min={EPIC_RAIL_MIN_WIDTH}
+            max={EPIC_RAIL_MAX_WIDTH}
+            defaultValue={EPIC_RAIL_DEFAULT_WIDTH}
+            onChange={setDraftRailWidth}
+            onCommit={(width) => {
+              setDraftRailWidth(null);
+              onEpicRailChange({ width });
+            }}
+            label="Resize epics"
+            testId="epic-rail-resizer"
+          />
+        </>
+      ) : null}
       {columnList}
     </div>
   );

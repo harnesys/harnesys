@@ -1,16 +1,14 @@
-import { CalendarDaysIcon } from 'lucide-react';
+import { CalendarDaysIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Switch } from '@/shared/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
-import type { RoadmapGroupBy, RoadmapSettings, RoadmapZoom } from '../../model/roadmap-time';
-
-const ZOOM_OPTIONS: { value: RoadmapZoom; label: string }[] = [
-  { value: 'day', label: 'Day' },
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-  { value: 'quarter', label: 'Quarter' },
-];
+import {
+  deriveZoomPreset,
+  ROADMAP_ZOOM_PRESETS,
+  type RoadmapGroupBy,
+  type RoadmapSettings,
+} from '../../model/roadmap-time';
 
 const GROUP_OPTIONS: { value: RoadmapGroupBy; label: string }[] = [
   { value: 'none', label: 'None' },
@@ -18,12 +16,6 @@ const GROUP_OPTIONS: { value: RoadmapGroupBy; label: string }[] = [
   { value: 'assignee', label: 'Assignee' },
   { value: 'tree', label: 'Tree' },
 ];
-
-function readZoom(value: string): RoadmapZoom | null {
-  return value === 'day' || value === 'week' || value === 'month' || value === 'quarter'
-    ? value
-    : null;
-}
 
 function readGroupBy(value: string): RoadmapGroupBy | null {
   return value === 'none' || value === 'status' || value === 'assignee' || value === 'tree'
@@ -33,38 +25,43 @@ function readGroupBy(value: string): RoadmapGroupBy | null {
 
 export function RoadmapToolbar({
   settings,
+  pxPerDay,
   scheduled,
   overdue,
   unscheduled,
   onSettingsChange,
+  onZoomPreset,
   onToday,
 }: {
   settings: RoadmapSettings;
+  pxPerDay: number;
   scheduled: number;
   overdue: number;
   unscheduled: number;
   onSettingsChange: (patch: Partial<RoadmapSettings>) => void;
+  onZoomPreset: (pxPerDay: number) => void;
   onToday: () => void;
 }) {
+  const listLabel = settings.listOpen ? 'Hide issue list' : 'Show issue list';
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
       <ToggleGroup
         size="sm"
         variant="segment"
-        value={[settings.zoom]}
+        value={[deriveZoomPreset(pxPerDay)]}
         onValueChange={(value) => {
-          const zoom = value[0] === undefined ? null : readZoom(value[0]);
-          if (zoom !== null) {
-            onSettingsChange({ zoom });
+          const preset = ROADMAP_ZOOM_PRESETS.find((option) => option.id === value[0]);
+          if (preset !== undefined) {
+            onZoomPreset(preset.pxPerDay);
           }
         }}
         aria-label="Roadmap zoom"
       >
-        {ZOOM_OPTIONS.map((option) => (
+        {ROADMAP_ZOOM_PRESETS.map((option) => (
           <ToggleGroupItem
-            key={option.value}
-            value={option.value}
-            data-testid={`roadmap-zoom-${option.value}`}
+            key={option.id}
+            value={option.id}
+            data-testid={`roadmap-zoom-${option.id}`}
           >
             {option.label}
           </ToggleGroupItem>
@@ -80,6 +77,21 @@ export function RoadmapToolbar({
       >
         <CalendarDaysIcon className="size-3.5" />
         Today
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className="w-8 px-0"
+        data-testid="roadmap-list-toggle"
+        title={listLabel}
+        aria-label={listLabel}
+        onClick={() => onSettingsChange({ listOpen: !settings.listOpen })}
+      >
+        {settings.listOpen ? (
+          <PanelLeftCloseIcon className="size-3.5" />
+        ) : (
+          <PanelLeftOpenIcon className="size-3.5" />
+        )}
       </Button>
       <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
         Group by

@@ -1,5 +1,5 @@
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
-import { ChevronRightIcon } from 'lucide-react';
+import { ChevronRightIcon, PanelLeftOpenIcon } from 'lucide-react';
 import { ActorAvatar } from '@/entities/actor';
 import { formatDayKey } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
@@ -11,12 +11,73 @@ import {
   dayKeyOf,
   isOverdue,
   issueSpan,
-  ROADMAP_LEFT_WIDTH,
+  ROADMAP_LANE_HEADER_HEIGHT,
   ROADMAP_ROW_HEIGHT,
   type RoadmapSpan,
 } from '../../model/roadmap-time';
 import { RoadmapBar } from './roadmap-bar';
 import type { RoadmapDragController } from './roadmap-drag';
+
+export function RoadmapEmptyState({ listWidth, height }: { listWidth: number; height: number }) {
+  return (
+    <div className="flex border-b" style={{ height }}>
+      {listWidth > 0 ? (
+        <div
+          className="sticky left-0 shrink-0 border-r bg-background"
+          style={{ width: listWidth }}
+        />
+      ) : null}
+      <div className="flex-1 px-4 py-3 text-muted-foreground text-xs">
+        Nothing scheduled yet. Drag a card from Unscheduled onto the timeline or set dates in the
+        issue.
+      </div>
+    </div>
+  );
+}
+
+export function RoadmapLaneHeader({
+  top,
+  label,
+  count,
+  listWidth,
+  onShowList,
+}: {
+  top: number;
+  label: string;
+  count: number;
+  listWidth: number;
+  onShowList: () => void;
+}) {
+  return (
+    <div
+      className="absolute inset-x-0 flex border-b bg-muted/30"
+      style={{ top, height: ROADMAP_LANE_HEADER_HEIGHT }}
+    >
+      {listWidth > 0 ? (
+        <div
+          className="sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r bg-muted px-2 text-[10px] text-muted-foreground uppercase tracking-wide"
+          style={{ width: listWidth }}
+        >
+          <span className="truncate font-medium">{label}</span>
+          <span className="tabular-nums">{count}</span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="sticky left-0 z-10 flex h-full shrink-0 items-center gap-1.5 bg-muted px-2 text-[10px] text-muted-foreground uppercase tracking-wide outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Show issue list"
+          title="Show issue list"
+          data-testid="roadmap-list-open"
+          onClick={onShowList}
+        >
+          <PanelLeftOpenIcon className="size-3" />
+          <span className="truncate font-medium">{label}</span>
+          <span className="tabular-nums">{count}</span>
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function RoadmapRow({
   issue,
@@ -24,6 +85,7 @@ export function RoadmapRow({
   today,
   rangeStart,
   pxPerDay,
+  listWidth,
   blocked,
   drag,
   top,
@@ -38,6 +100,7 @@ export function RoadmapRow({
   today: number;
   rangeStart: number;
   pxPerDay: number;
+  listWidth: number;
   blocked: number;
   drag: RoadmapDragController;
   top: number;
@@ -108,59 +171,61 @@ export function RoadmapRow({
       className="group/row absolute inset-x-0 flex border-b"
       style={{ top, height: ROADMAP_ROW_HEIGHT }}
     >
-      <div
-        className="sticky left-0 z-10 flex shrink-0 items-center border-r bg-background pr-2"
-        style={{ width: ROADMAP_LEFT_WIDTH, paddingLeft: 12 + depth * 14 }}
-        data-testid={`roadmap-row-${issue.id}`}
-      >
-        <span
-          className="pointer-events-none absolute inset-0 z-0 bg-accent/0 transition-colors group-hover/row:bg-accent/15"
-          aria-hidden
-        />
-        <button
-          type="button"
-          className="absolute inset-0 z-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          aria-label={`Open ${issueCode(issue.id)}`}
-          onClick={open}
-        />
-        <span className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2">
-          {leadingSlot}
-          <span className="shrink-0 text-muted-foreground">{issueTypeIcon(issue.type)}</span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1">
-              <span className="shrink-0 font-mono text-[9px] text-muted-foreground uppercase">
-                {issueCode(issue.id)}
-              </span>
-              <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
-                <span
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: status?.color ?? '#94a3b8' }}
-                />
-                <span className="truncate">{status?.label ?? issue.statusKey}</span>
-              </span>
-              {blocked > 0 ? (
-                <span className="shrink-0 rounded bg-destructive/10 px-1 py-0.5 text-[9px] text-destructive">
-                  {blocked} blocked
-                </span>
-              ) : null}
-            </span>
-            <span className="mt-0.5 block truncate font-medium text-xs">{issue.title}</span>
-          </span>
-          <span className="flex shrink-0 flex-col items-end gap-0.5">
-            {issue.assignee ? (
+      {listWidth > 0 ? (
+        <div
+          className="sticky left-0 z-10 flex shrink-0 items-center border-r bg-background pr-2"
+          style={{ width: listWidth, paddingLeft: 12 + depth * 14 }}
+          data-testid={`roadmap-row-${issue.id}`}
+        >
+          <span
+            className="pointer-events-none absolute inset-0 z-0 bg-accent/0 transition-colors group-hover/row:bg-accent/15"
+            aria-hidden
+          />
+          <button
+            type="button"
+            className="absolute inset-0 z-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            aria-label={`Open ${issueCode(issue.id)}`}
+            onClick={open}
+          />
+          <span className="pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-2">
+            {leadingSlot}
+            <span className="shrink-0 text-muted-foreground">{issueTypeIcon(issue.type)}</span>
+            <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1">
-                <ActorAvatar actor={issue.assignee} size="xs" />
-                <span className="max-w-16 truncate text-[10px] text-muted-foreground">
-                  {issue.assignee.displayName}
+                <span className="shrink-0 font-mono text-[9px] text-muted-foreground uppercase">
+                  {issueCode(issue.id)}
                 </span>
+                <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
+                  <span
+                    className="size-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: status?.color ?? '#94a3b8' }}
+                  />
+                  <span className="truncate">{status?.label ?? issue.statusKey}</span>
+                </span>
+                {blocked > 0 ? (
+                  <span className="shrink-0 rounded bg-destructive/10 px-1 py-0.5 text-[9px] text-destructive">
+                    {blocked} blocked
+                  </span>
+                ) : null}
               </span>
-            ) : (
-              <span className="text-[10px] text-muted-foreground italic">Unassigned</span>
-            )}
-            {dueText}
+              <span className="mt-0.5 block truncate font-medium text-xs">{issue.title}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
+              {issue.assignee ? (
+                <span className="flex items-center gap-1">
+                  <ActorAvatar actor={issue.assignee} size="xs" />
+                  <span className="max-w-16 truncate text-[10px] text-muted-foreground">
+                    {issue.assignee.displayName}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-[10px] text-muted-foreground italic">Unassigned</span>
+              )}
+              {dueText}
+            </span>
           </span>
-        </span>
-      </div>
+        </div>
+      ) : null}
       <div className={cn('relative flex-1 overflow-hidden', closed && 'bg-muted/20')}>
         <span
           className="pointer-events-none absolute inset-0 z-0 bg-accent/0 transition-colors group-hover/row:bg-accent/5"

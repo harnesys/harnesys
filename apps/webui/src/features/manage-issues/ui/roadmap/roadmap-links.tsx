@@ -3,7 +3,6 @@ import {
   barLeft,
   barWidth,
   issueSpan,
-  ROADMAP_LEFT_WIDTH,
   ROADMAP_ROW_HEIGHT,
   type RoadmapRange,
   type RoadmapSpan,
@@ -78,12 +77,14 @@ export function RoadmapLinks({
   showLinks,
   rows,
   range,
+  offsetLeft,
   width,
   height,
 }: {
   showLinks: boolean;
   rows: RoadmapRowLayout[];
   range: RoadmapRange;
+  offsetLeft: number;
   width: number;
   height: number;
 }) {
@@ -100,7 +101,7 @@ export function RoadmapLinks({
     <svg
       aria-hidden
       className="pointer-events-none absolute top-0"
-      style={{ left: ROADMAP_LEFT_WIDTH, width, height }}
+      style={{ left: offsetLeft, width, height }}
       viewBox={`0 0 ${width} ${height}`}
     >
       <defs>

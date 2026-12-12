@@ -2,13 +2,30 @@ import type { AssigneeKind, IssueType } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
+  clampPxPerDay,
+  clampRoadmapListWidth,
+  DEFAULT_ROADMAP_PX_PER_DAY,
   DEFAULT_ROADMAP_SETTINGS,
+  ROADMAP_LIST_DEFAULT_WIDTH,
+  ROADMAP_ZOOM_PRESETS,
   type RoadmapGroupBy,
   type RoadmapSettings,
-  type RoadmapZoom,
 } from './roadmap-time';
 
 export type IssueViewMode = 'kanban' | 'list' | 'diagram' | 'roadmap';
+
+export const EPIC_RAIL_DEFAULT_WIDTH = 224;
+export const EPIC_RAIL_MIN_WIDTH = 160;
+export const EPIC_RAIL_MAX_WIDTH = 360;
+
+export interface EpicRailSettings {
+  width: number;
+  open: boolean;
+}
+
+export function clampEpicRailWidth(width: number): number {
+  return Math.min(EPIC_RAIL_MAX_WIDTH, Math.max(EPIC_RAIL_MIN_WIDTH, width));
+}
 
 export interface IssueFilters {
   statuses: string[];
@@ -42,6 +59,7 @@ export interface BoardViewSettings {
   filters: IssueFilters;
   sort: IssueSort;
   roadmap: RoadmapSettings;
+  epicRail: EpicRailSettings;
 }
 
 export const EMPTY_ISSUE_FILTERS: IssueFilters = {
@@ -61,6 +79,7 @@ function defaultSettings(): BoardViewSettings {
     filters: { ...EMPTY_ISSUE_FILTERS },
     sort: { field: 'priority', order: 'asc' },
     roadmap: { ...DEFAULT_ROADMAP_SETTINGS },
+    epicRail: { width: EPIC_RAIL_DEFAULT_WIDTH, open: true },
   };
 }
 
@@ -76,7 +95,25 @@ const DEFAULT_SETTINGS: BoardViewSettings = defaultSettings();
 
 interface PersistedBoardSettings {
   mode?: IssueViewMode;
-  roadmap?: Partial<RoadmapSettings>;
+  roadmap?: PersistedRoadmapSettings;
+  epicRail?: PersistedEpicRailSettings;
+}
+
+type LegacyRoadmapZoom = 'day' | 'week' | 'month' | 'quarter';
+
+interface PersistedRoadmapSettings {
+  pxPerDay?: unknown;
+  zoom?: unknown;
+  groupBy?: RoadmapGroupBy;
+  showFinished?: boolean;
+  showLinks?: boolean;
+  listWidth?: unknown;
+  listOpen?: unknown;
+}
+
+interface PersistedEpicRailSettings {
+  width?: unknown;
+  open?: unknown;
 }
 
 interface PersistedIssueViewState {
@@ -87,24 +124,59 @@ function readSettings(state: IssueViewState, boardId: string): BoardViewSettings
   return state.byBoard[boardId] ?? DEFAULT_SETTINGS;
 }
 
-function readZoom(value: RoadmapZoom | undefined): RoadmapZoom {
-  return value === 'day' || value === 'month' || value === 'quarter' ? value : 'week';
+function readLegacyZoom(value: unknown): LegacyRoadmapZoom | null {
+  return value === 'day' || value === 'week' || value === 'month' || value === 'quarter'
+    ? value
+    : null;
+}
+
+function readPxPerDay(entry: PersistedRoadmapSettings | undefined): number {
+  const px = entry?.pxPerDay;
+  if (typeof px === 'number' && Number.isFinite(px)) {
+    return clampPxPerDay(px);
+  }
+  const legacy = readLegacyZoom(entry?.zoom);
+  const preset = ROADMAP_ZOOM_PRESETS.find((option) => option.id === legacy);
+  return preset?.pxPerDay ?? DEFAULT_ROADMAP_PX_PER_DAY;
 }
 
 function readGroupBy(value: RoadmapGroupBy | undefined): RoadmapGroupBy {
   return value === 'status' || value === 'assignee' || value === 'tree' ? value : 'none';
 }
 
+function readRoadmapListWidth(entry: PersistedRoadmapSettings | undefined): number {
+  const width = entry?.listWidth;
+  return typeof width === 'number' && Number.isFinite(width)
+    ? clampRoadmapListWidth(width)
+    : ROADMAP_LIST_DEFAULT_WIDTH;
+}
+
+function readEpicRailWidth(entry: PersistedEpicRailSettings | undefined): number {
+  const width = entry?.width;
+  return typeof width === 'number' && Number.isFinite(width)
+    ? clampEpicRailWidth(width)
+    : EPIC_RAIL_DEFAULT_WIDTH;
+}
+
+function readEpicRail(entry: PersistedEpicRailSettings | undefined): EpicRailSettings {
+  return {
+    width: readEpicRailWidth(entry),
+    open: entry?.open !== false,
+  };
+}
+
 function readMode(value: IssueViewMode | undefined): IssueViewMode {
   return value === 'list' || value === 'diagram' || value === 'roadmap' ? value : 'kanban';
 }
 
-function readRoadmap(entry: Partial<RoadmapSettings> | undefined): RoadmapSettings {
+function readRoadmap(entry: PersistedRoadmapSettings | undefined): RoadmapSettings {
   return {
-    zoom: readZoom(entry?.zoom),
+    pxPerDay: readPxPerDay(entry),
     groupBy: readGroupBy(entry?.groupBy),
     showFinished: entry?.showFinished === true,
     showLinks: entry?.showLinks !== false,
+    listWidth: readRoadmapListWidth(entry),
+    listOpen: entry?.listOpen !== false,
   };
 }
 
@@ -116,6 +188,7 @@ function mergePersisted(persisted: unknown, current: IssueViewState): IssueViewS
       ...defaultSettings(),
       mode: readMode(entry?.mode),
       roadmap: readRoadmap(entry?.roadmap),
+      epicRail: readEpicRail(entry?.epicRail),
     };
   }
   return { ...current, byBoard };
@@ -169,7 +242,7 @@ export const useIssueViewStore = create<IssueViewState>()(
         byBoard: Object.fromEntries(
           Object.entries(state.byBoard).map(([boardId, settings]) => [
             boardId,
-            { mode: settings.mode, roadmap: settings.roadmap },
+            { mode: settings.mode, roadmap: settings.roadmap, epicRail: settings.epicRail },
           ]),
         ),
       }),

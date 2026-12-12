@@ -2,24 +2,70 @@ import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { dayKeyInTimeZone } from '@/shared/lib/time-zone';
 import { issueIsClosed } from './board-columns';
 
-export type RoadmapZoom = 'day' | 'week' | 'month' | 'quarter';
+export type RoadmapTickKind = 'day' | 'week' | 'month' | 'quarter';
 export type RoadmapGroupBy = 'none' | 'status' | 'assignee' | 'tree';
 
 export interface RoadmapSettings {
-  zoom: RoadmapZoom;
+  pxPerDay: number;
   groupBy: RoadmapGroupBy;
   showFinished: boolean;
   showLinks: boolean;
+  listWidth: number;
+  listOpen: boolean;
 }
 
+export const ROADMAP_MIN_PX_PER_DAY = 0.35;
+export const ROADMAP_MAX_PX_PER_DAY = 48;
+export const DEFAULT_ROADMAP_PX_PER_DAY = 8;
+export const ROADMAP_LIST_DEFAULT_WIDTH = 280;
+export const ROADMAP_LIST_MIN_WIDTH = 180;
+export const ROADMAP_LIST_MAX_WIDTH = 480;
+
 export const DEFAULT_ROADMAP_SETTINGS: RoadmapSettings = {
-  zoom: 'week',
+  pxPerDay: DEFAULT_ROADMAP_PX_PER_DAY,
   groupBy: 'none',
   showFinished: false,
   showLinks: true,
+  listWidth: ROADMAP_LIST_DEFAULT_WIDTH,
+  listOpen: true,
 };
 
-export const ROADMAP_LEFT_WIDTH = 280;
+export interface RoadmapZoomPreset {
+  id: RoadmapTickKind;
+  label: string;
+  pxPerDay: number;
+}
+
+export const ROADMAP_ZOOM_PRESETS: RoadmapZoomPreset[] = [
+  { id: 'day', label: 'Day', pxPerDay: 28 },
+  { id: 'week', label: 'Week', pxPerDay: 8 },
+  { id: 'month', label: 'Month', pxPerDay: 2.6 },
+  { id: 'quarter', label: 'Quarter', pxPerDay: 0.9 },
+];
+
+export const clampPxPerDay = (px: number): number =>
+  Math.min(ROADMAP_MAX_PX_PER_DAY, Math.max(ROADMAP_MIN_PX_PER_DAY, px));
+
+export function tickKindFor(px: number): RoadmapTickKind {
+  if (px >= 18) {
+    return 'day';
+  }
+  if (px >= 4.6) {
+    return 'week';
+  }
+  if (px >= 1.6) {
+    return 'month';
+  }
+  return 'quarter';
+}
+
+export function deriveZoomPreset(px: number): RoadmapTickKind {
+  return tickKindFor(px);
+}
+
+export const clampRoadmapListWidth = (width: number): number =>
+  Math.min(ROADMAP_LIST_MAX_WIDTH, Math.max(ROADMAP_LIST_MIN_WIDTH, width));
+
 export const ROADMAP_ROW_HEIGHT = 44;
 export const ROADMAP_LANE_HEADER_HEIGHT = 28;
 export const ROADMAP_MILESTONE_SIZE = 18;
@@ -38,6 +84,7 @@ export interface RoadmapRange {
   start: number;
   end: number;
   pxPerDay: number;
+  tickKind: RoadmapTickKind;
 }
 
 export interface RoadmapTick {
@@ -53,11 +100,11 @@ export interface RoadmapTicks {
 
 const MIN_PAD_DAYS = 14;
 
-const ZOOM_CONFIG: Record<RoadmapZoom, { pxPerDay: number; tickDays: number }> = {
-  day: { pxPerDay: 28, tickDays: 1 },
-  week: { pxPerDay: 8, tickDays: 7 },
-  month: { pxPerDay: 2.6, tickDays: 31 },
-  quarter: { pxPerDay: 0.9, tickDays: 92 },
+const TICK_DAYS: Record<RoadmapTickKind, number> = {
+  day: 1,
+  week: 7,
+  month: 31,
+  quarter: 92,
 };
 
 function dayIndexFromParts(year: number, month: number, day: number): number {
@@ -154,43 +201,52 @@ export function barWidth(span: RoadmapSpan, pxPerDay: number): number {
   return Math.max((span.end - span.start + 1) * pxPerDay, ROADMAP_MIN_BAR_WIDTH);
 }
 
-function snapTickStart(index: number, zoom: RoadmapZoom): number {
-  if (zoom === 'day') {
+function snapTickStart(index: number, tickKind: RoadmapTickKind): number {
+  if (tickKind === 'day') {
     return index;
   }
   const parts = partsOfDay(index);
-  if (zoom === 'week') {
+  if (tickKind === 'week') {
     return index - ((parts.weekday + 6) % 7);
   }
-  if (zoom === 'month') {
+  if (tickKind === 'month') {
     return dayIndexFromParts(parts.year, parts.month, 1);
   }
   return dayIndexFromParts(parts.year, parts.month - ((parts.month - 1) % 3), 1);
 }
 
-function snapTickEnd(index: number, zoom: RoadmapZoom): number {
-  if (zoom === 'day') {
+function snapTickEnd(index: number, tickKind: RoadmapTickKind): number {
+  if (tickKind === 'day') {
     return index;
   }
-  const start = snapTickStart(index, zoom);
+  const start = snapTickStart(index, tickKind);
   const parts = partsOfDay(start);
-  if (zoom === 'week') {
+  if (tickKind === 'week') {
     return start + 6;
   }
-  if (zoom === 'month') {
+  if (tickKind === 'month') {
     return dayIndexFromParts(parts.year, parts.month + 1, 1) - 1;
   }
   return dayIndexFromParts(parts.year, parts.month + 3, 1) - 1;
 }
 
-export function buildRange(issues: IssueRecord[], today: number, zoom: RoadmapZoom): RoadmapRange {
-  const { pxPerDay, tickDays } = ZOOM_CONFIG[zoom];
+export function buildRange(
+  issues: IssueRecord[],
+  today: number,
+  pxPerDay: number,
+  viewportPx: number = 0,
+): RoadmapRange {
+  const tickKind = tickKindFor(pxPerDay);
+  const tickDays = TICK_DAYS[tickKind];
+  const viewportDays = viewportPx > 0 ? Math.ceil(viewportPx / pxPerDay) : 0;
+  const pad = Math.max(MIN_PAD_DAYS + tickDays, viewportDays);
   const spans = issues.map(issueSpan).filter((span): span is RoadmapSpan => span !== null);
   if (spans.length === 0) {
     return {
-      start: snapTickStart(today - MIN_PAD_DAYS, zoom),
-      end: snapTickEnd(today + MIN_PAD_DAYS, zoom),
+      start: snapTickStart(today - pad, tickKind),
+      end: snapTickEnd(today + pad, tickKind),
       pxPerDay,
+      tickKind,
     };
   }
   let first = today;
@@ -199,8 +255,12 @@ export function buildRange(issues: IssueRecord[], today: number, zoom: RoadmapZo
     first = Math.min(first, span.start);
     last = Math.max(last, span.end);
   }
-  const pad = MIN_PAD_DAYS + tickDays;
-  return { start: snapTickStart(first - pad, zoom), end: snapTickEnd(last + pad, zoom), pxPerDay };
+  return {
+    start: snapTickStart(first - pad, tickKind),
+    end: snapTickEnd(last + pad, tickKind),
+    pxPerDay,
+    tickKind,
+  };
 }
 
 interface TickSeed extends RoadmapTick {
@@ -225,10 +285,10 @@ function toTicks(seeds: TickSeed[]): RoadmapTicks {
   return { band, ticks };
 }
 
-function buildSeeds(range: RoadmapRange, zoom: RoadmapZoom): TickSeed[] {
+function buildSeeds(range: RoadmapRange): TickSeed[] {
   const seeds: TickSeed[] = [];
-  if (zoom === 'day' || zoom === 'week') {
-    const step = zoom === 'day' ? 1 : 7;
+  if (range.tickKind === 'day' || range.tickKind === 'week') {
+    const step = range.tickKind === 'day' ? 1 : 7;
     for (let index = range.start; index <= range.end; index += step) {
       const parts = partsOfDay(index);
       seeds.push({
@@ -245,13 +305,13 @@ function buildSeeds(range: RoadmapRange, zoom: RoadmapZoom): TickSeed[] {
   while (cursor <= range.end) {
     const parts = partsOfDay(cursor);
     const periodEnd =
-      zoom === 'month'
+      range.tickKind === 'month'
         ? dayIndexFromParts(parts.year, parts.month + 1, 1) - 1
         : dayIndexFromParts(parts.year, parts.month + 3, 1) - 1;
     const quarter = Math.floor((parts.month - 1) / 3) + 1;
     seeds.push({
       index: cursor,
-      label: zoom === 'month' ? monthLabel(cursor, 'short') : `Q${quarter}`,
+      label: range.tickKind === 'month' ? monthLabel(cursor, 'short') : `Q${quarter}`,
       width: Math.min(periodEnd, range.end) - cursor + 1,
       bandKey: String(parts.year),
       bandLabel: yearLabel(cursor),
@@ -261,8 +321,19 @@ function buildSeeds(range: RoadmapRange, zoom: RoadmapZoom): TickSeed[] {
   return seeds;
 }
 
-export function buildTicks(range: RoadmapRange, zoom: RoadmapZoom): RoadmapTicks {
-  return toTicks(buildSeeds(range, zoom));
+export function buildTicks(range: RoadmapRange): RoadmapTicks {
+  return toTicks(buildSeeds(range));
+}
+
+export function weekendDays(range: RoadmapRange): number[] {
+  const days: number[] = [];
+  for (let index = range.start; index <= range.end; index += 1) {
+    const weekday = new Date(index * DAY_MS).getUTCDay();
+    if (weekday === 0 || weekday === 6) {
+      days.push(index);
+    }
+  }
+  return days;
 }
 
 export function isOverdue(issue: IssueRecord, statuses: BoardStatus[], today: number): boolean {

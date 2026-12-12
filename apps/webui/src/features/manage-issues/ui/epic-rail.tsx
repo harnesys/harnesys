@@ -1,4 +1,4 @@
-import { LayersIcon, PlusIcon } from 'lucide-react';
+import { LayersIcon, PanelLeftCloseIcon, PlusIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
@@ -14,17 +14,22 @@ export function EpicRail({
   onSelect,
   onCreateChild,
   archived,
+  width,
+  onCollapse,
 }: {
   epics: EpicOption[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onCreateChild: (epic: EpicOption) => void;
   archived: boolean;
+  width: number;
+  onCollapse: () => void;
 }) {
   return (
     <aside
       aria-label="Epics"
-      className="flex w-56 shrink-0 flex-col overflow-hidden border-r bg-sidebar/25"
+      className="flex shrink-0 flex-col overflow-hidden border-r bg-sidebar/25"
+      style={{ width }}
       data-testid="epic-rail"
     >
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3">
@@ -33,6 +38,17 @@ export function EpicRail({
         <span className="rounded bg-muted px-1.5 py-0 font-mono text-[10px] text-muted-foreground">
           {epics.length}
         </span>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="ml-auto size-6 shrink-0 text-muted-foreground hover:text-foreground"
+          title="Hide epics"
+          aria-label="Hide epics"
+          data-testid="epic-rail-collapse"
+          onClick={onCollapse}
+        >
+          <PanelLeftCloseIcon className="size-3.5" />
+        </Button>
       </div>
       <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden p-2">
         <div
