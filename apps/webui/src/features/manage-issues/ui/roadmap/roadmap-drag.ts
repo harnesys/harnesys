@@ -2,16 +2,19 @@ import type { UpdateIssueBody } from '@harnesys/contracts';
 import type { IssueRecord } from '@harnesys/studio-shared';
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 import { useIssueStore } from '@/entities/issue';
-import { formatDayKey } from '@/shared/lib/format-clock';
 import { updateIssuePatch } from '../../model/issues';
 import {
-  addDays,
+  addLocalDays,
+  formatTimeline,
+  instantOfDay,
+  parseInstant,
+} from '../../model/roadmap-clock';
+import {
   clampDue,
   clampStart,
-  dayIndex,
-  dayKeyOf,
   issueSpan,
   ROADMAP_DROP_LENGTH_DAYS,
+  snapDay,
 } from '../../model/roadmap-time';
 
 export type RoadmapDragMode = 'move' | 'start' | 'end';
@@ -51,7 +54,10 @@ interface Gesture {
   originY: number;
   start: number;
   end: number;
+  originalStart: number | null;
+  originalDue: number | null;
   pxPerDay: number;
+  timeZone: string;
   moved: boolean;
 }
 
@@ -64,43 +70,56 @@ const DRAG_THRESHOLD_PX = 3;
 
 function dragSpan(gesture: Gesture, delta: number): DaySpan {
   if (gesture.mode === 'move') {
-    return { start: gesture.start + delta, end: gesture.end + delta };
+    const start = snapDay(gesture.start + delta, gesture.pxPerDay, gesture.timeZone);
+    return { start, end: start + (gesture.end - gesture.start) };
   }
   if (gesture.mode === 'start') {
-    return { start: clampStart(gesture.start + delta, gesture.end), end: gesture.end };
+    const start = snapDay(gesture.start + delta, gesture.pxPerDay, gesture.timeZone);
+    return { start: clampStart(start, gesture.end), end: gesture.end };
   }
-  return { start: gesture.start, end: clampDue(gesture.start, gesture.end + delta) };
+  const end = snapDay(gesture.end + delta, gesture.pxPerDay, gesture.timeZone);
+  return { start: gesture.start, end: clampDue(gesture.start, end) };
 }
 
-function bubbleLabel(kind: 'bar' | 'milestone', span: DaySpan): string {
+function bubbleLabel(kind: 'bar' | 'milestone', span: DaySpan, timeZone: string): string {
+  const start = formatTimeline(instantOfDay(span.start), timeZone, 'dateTime');
   if (kind === 'milestone' || span.start === span.end) {
-    return formatDayKey(dayKeyOf(span.start));
+    return start;
   }
-  return `${formatDayKey(dayKeyOf(span.start))} – ${formatDayKey(dayKeyOf(span.end))}`;
+  const end = formatTimeline(instantOfDay(span.end), timeZone, 'dateTime');
+  return `${start} – ${end}`;
 }
 
-function commitBody(gesture: Gesture, span: DaySpan, live: IssueRecord): UpdateIssueBody | null {
-  const originalStart = dayIndex(live.startDate);
-  const originalDue = dayIndex(live.dueDate);
+function changed(original: number | null, next: number): boolean {
+  return original === null || Math.abs(original - next) >= 1;
+}
+
+function commitBody(gesture: Gesture, span: DaySpan): UpdateIssueBody | null {
+  const nextStart = Math.round(instantOfDay(span.start));
+  const nextDue = Math.round(instantOfDay(span.end));
   const body: UpdateIssueBody = {};
   if (gesture.kind === 'milestone') {
-    if (originalStart !== null && span.start !== originalStart) {
-      body.startDate = dayKeyOf(span.start);
-    } else if (originalDue !== null && span.end !== originalDue) {
-      body.dueDate = dayKeyOf(span.end);
+    if (gesture.originalStart !== null && changed(gesture.originalStart, nextStart)) {
+      body.startDate = new Date(nextStart).toISOString();
+    } else if (gesture.originalDue !== null && changed(gesture.originalDue, nextDue)) {
+      body.dueDate = new Date(nextDue).toISOString();
     }
     return Object.keys(body).length > 0 ? body : null;
   }
-  if (span.start !== originalStart) {
-    body.startDate = dayKeyOf(span.start);
+  if (changed(gesture.originalStart, nextStart)) {
+    body.startDate = new Date(nextStart).toISOString();
   }
-  if (span.end !== originalDue) {
-    body.dueDate = dayKeyOf(span.end);
+  if (changed(gesture.originalDue, nextDue)) {
+    body.dueDate = new Date(nextDue).toISOString();
   }
   return Object.keys(body).length > 0 ? body : null;
 }
 
-export function useRoadmapDrag(orgId: string, pxPerDay: number): RoadmapDragController {
+export function useRoadmapDrag(
+  orgId: string,
+  pxPerDay: number,
+  timeZone: string,
+): RoadmapDragController {
   const gestureRef = useRef<Gesture | null>(null);
   const suppressClickRef = useRef(false);
   const commitTokenRef = useRef(0);
@@ -138,7 +157,7 @@ export function useRoadmapDrag(orgId: string, pxPerDay: number): RoadmapDragCont
     if (event.button !== 0) {
       return;
     }
-    const span = issueSpan(issue);
+    const span = issueSpan(issue, timeZone);
     if (span === null || (span.kind === 'milestone' && mode !== 'move')) {
       return;
     }
@@ -153,7 +172,10 @@ export function useRoadmapDrag(orgId: string, pxPerDay: number): RoadmapDragCont
       originY: event.clientY,
       start: span.start,
       end: span.end,
+      originalStart: parseInstant(issue.startDate, 'start', timeZone),
+      originalDue: parseInstant(issue.dueDate, 'due', timeZone),
       pxPerDay,
+      timeZone,
       moved: false,
     };
     setActive(true);
@@ -170,12 +192,12 @@ export function useRoadmapDrag(orgId: string, pxPerDay: number): RoadmapDragCont
       return;
     }
     gesture.moved = true;
-    const span = dragSpan(gesture, Math.round(dx / gesture.pxPerDay));
+    const span = dragSpan(gesture, dx / gesture.pxPerDay);
     setPreview({ issueId: gesture.issue.id, start: span.start, end: span.end });
     setBubble({
       x: event.clientX,
       y: event.clientY,
-      label: bubbleLabel(gesture.kind, span),
+      label: bubbleLabel(gesture.kind, span, gesture.timeZone),
     });
   };
 
@@ -198,17 +220,14 @@ export function useRoadmapDrag(orgId: string, pxPerDay: number): RoadmapDragCont
     const live = useIssueStore.getState().byId(gesture.issue.id);
     if (
       live === undefined ||
-      dayIndex(live.startDate) !== dayIndex(gesture.issue.startDate) ||
-      dayIndex(live.dueDate) !== dayIndex(gesture.issue.dueDate)
+      parseInstant(live.startDate, 'start', gesture.timeZone) !== gesture.originalStart ||
+      parseInstant(live.dueDate, 'due', gesture.timeZone) !== gesture.originalDue
     ) {
       setPreview(null);
       return;
     }
-    const span = dragSpan(
-      gesture,
-      Math.round((event.clientX - gesture.originX) / gesture.pxPerDay),
-    );
-    const body = commitBody(gesture, span, live);
+    const span = dragSpan(gesture, (event.clientX - gesture.originX) / gesture.pxPerDay);
+    const body = commitBody(gesture, span);
     if (body === null) {
       setPreview(null);
       return;
@@ -252,9 +271,14 @@ export function useRoadmapDrag(orgId: string, pxPerDay: number): RoadmapDragCont
   };
 }
 
-export function dropDates(day: number): { startDate: string; dueDate: string } {
+export function dropDates(
+  day: number,
+  pxPerDay: number,
+  timeZone: string,
+): { startDate: string; dueDate: string } {
+  const start = Math.round(instantOfDay(snapDay(day, pxPerDay, timeZone)));
   return {
-    startDate: dayKeyOf(day),
-    dueDate: dayKeyOf(addDays(day, ROADMAP_DROP_LENGTH_DAYS - 1)),
+    startDate: new Date(start).toISOString(),
+    dueDate: new Date(addLocalDays(start, ROADMAP_DROP_LENGTH_DAYS, timeZone)).toISOString(),
   };
 }

@@ -1,13 +1,13 @@
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { CheckIcon, LockIcon, TriangleAlertIcon } from 'lucide-react';
-import { formatDayKey } from '@/shared/lib/format-clock';
+import { isDateOnlyValue } from '@/shared/lib/time-zone';
 import { cn } from '@/shared/lib/utils';
 import { issueCode } from '../../model/board-columns';
 import { useIssueDrawerStore } from '../../model/issue-drawer.store';
+import { formatTimeline, instantOfDay, type TimelineLabelStyle } from '../../model/roadmap-clock';
 import {
   barLeft,
   barWidth,
-  dayKeyOf,
   ROADMAP_MILESTONE_SIZE,
   type RoadmapSpan,
 } from '../../model/roadmap-time';
@@ -16,12 +16,25 @@ import type { RoadmapDragController } from './roadmap-drag';
 const LABEL_MIN_WIDTH = 90;
 const MIN_RESIZE_WIDTH = 16;
 
-function spanTitle(issue: IssueRecord, span: RoadmapSpan): string {
-  const start = formatDayKey(dayKeyOf(span.start));
+function edgeStyle(raw: string | null): TimelineLabelStyle {
+  return raw !== null && isDateOnlyValue(raw) ? 'date' : 'dateTime';
+}
+
+function spanTitle(issue: IssueRecord, span: RoadmapSpan, timeZone: string): string {
+  const start = formatTimeline(
+    instantOfDay(span.start),
+    timeZone,
+    edgeStyle(issue.startDate ?? issue.dueDate),
+  );
   if (span.kind === 'milestone') {
     return `${issueCode(issue.id)} · ${start}`;
   }
-  return `${issueCode(issue.id)} · ${start} – ${formatDayKey(dayKeyOf(span.end))}`;
+  const end = formatTimeline(
+    instantOfDay(span.end),
+    timeZone,
+    edgeStyle(issue.dueDate ?? issue.startDate),
+  );
+  return `${issueCode(issue.id)} · ${start} – ${end}`;
 }
 
 export function RoadmapBar({
@@ -30,6 +43,7 @@ export function RoadmapBar({
   status,
   rangeStart,
   pxPerDay,
+  timeZone,
   closed,
   overdue,
   blocked,
@@ -40,6 +54,7 @@ export function RoadmapBar({
   status: BoardStatus | undefined;
   rangeStart: number;
   pxPerDay: number;
+  timeZone: string;
   closed: boolean;
   overdue: boolean;
   blocked: number;
@@ -66,7 +81,7 @@ export function RoadmapBar({
           height: ROADMAP_MILESTONE_SIZE,
           touchAction: 'none',
         }}
-        title={spanTitle(issue, span)}
+        title={spanTitle(issue, span, timeZone)}
         aria-label={issue.title}
         onPointerDown={(event) => drag.handlePointerDown(event, issue, 'move')}
         onPointerMove={drag.handlePointerMove}
@@ -103,7 +118,7 @@ export function RoadmapBar({
         color,
         touchAction: 'none',
       }}
-      title={`Drag to reschedule · drag an edge to change the length · ${spanTitle(issue, span)}`}
+      title={`Drag to reschedule · drag an edge to change the length · ${spanTitle(issue, span, timeZone)}`}
       aria-label={issue.title}
       onPointerDown={(event) => drag.handlePointerDown(event, issue, 'move')}
       onPointerMove={drag.handlePointerMove}

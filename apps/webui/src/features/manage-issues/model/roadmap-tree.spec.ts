@@ -69,12 +69,12 @@ describe('roadmap tree', () => {
       startDate: '2026-03-01',
     });
     expect(
-      buildLanes([late, long, short], 'none', STATUSES, [late, long, short])[0]?.rows.map(
+      buildLanes([late, long, short], 'none', STATUSES, [late, long, short], 'UTC')[0]?.rows.map(
         (row) => row.issue.id,
       ),
     ).toEqual(['short', 'long', 'late']);
     expect(
-      buildLanes([doing, late], 'status', STATUSES, [doing, late]).map((lane) => lane.key),
+      buildLanes([doing, late], 'status', STATUSES, [doing, late], 'UTC').map((lane) => lane.key),
     ).toEqual(['todo', 'doing']);
   });
 
@@ -101,7 +101,7 @@ describe('roadmap tree', () => {
     });
     const lonely = issue({ id: 'lonely', title: 'Lonely', startDate: '2026-03-02' });
     const idle = issue({ id: 'idle', title: 'Idle' });
-    const rows = buildTreeRows([epic, parent, childLate, childEarly, lonely, idle]);
+    const rows = buildTreeRows([epic, parent, childLate, childEarly, lonely, idle], 'UTC');
     expect(rows.map((row) => [row.issue.id, row.depth, row.hasChildren])).toEqual([
       ['lonely', 0, false],
       ['epic', 0, true],
@@ -128,7 +128,7 @@ describe('roadmap tree', () => {
       startDate: '2026-03-06',
     });
     const lonely = issue({ id: 'lonely', title: 'Lonely', startDate: '2026-03-02' });
-    const rows = buildTreeRows([epic, parent, child, lonely]);
+    const rows = buildTreeRows([epic, parent, child, lonely], 'UTC');
     expect(filterCollapsedRows(rows, new Set(['parent'])).map((row) => row.issue.id)).toEqual([
       'lonely',
       'epic',
@@ -144,11 +144,13 @@ describe('roadmap tree', () => {
     const todoEarly = issue({ id: 'todo-early', startDate: '2026-03-02' });
     const todoLate = issue({ id: 'todo-late', startDate: '2026-03-04' });
     const doing = issue({ id: 'doing', statusKey: 'doing', startDate: '2026-03-03' });
-    const lanes = buildLanes([todoEarly, todoLate, doing], 'status', STATUSES, [
-      todoEarly,
-      todoLate,
-      doing,
-    ]);
+    const lanes = buildLanes(
+      [todoEarly, todoLate, doing],
+      'status',
+      STATUSES,
+      [todoEarly, todoLate, doing],
+      'UTC',
+    );
     const layout = buildRowLayout(lanes, 'status', new Set());
     expect(layout.lanes.map((lane) => lane.headerTop)).toEqual([
       0,
@@ -163,7 +165,7 @@ describe('roadmap tree', () => {
     ]);
     expect(layout.height).toBe(3 * ROADMAP_ROW_HEIGHT + 2 * ROADMAP_LANE_HEADER_HEIGHT);
     const treeLayout = buildRowLayout(
-      buildLanes([todoEarly, doing], 'tree', STATUSES, [todoEarly, doing]),
+      buildLanes([todoEarly, doing], 'tree', STATUSES, [todoEarly, doing], 'UTC'),
       'tree',
       new Set(),
     );
@@ -184,7 +186,7 @@ describe('roadmap tree', () => {
       parentIssueId: 'first',
       startDate: '2026-03-03',
     });
-    const rows = buildTreeRows([first, second]);
+    const rows = buildTreeRows([first, second], 'UTC');
     expect(
       rows.map((row) => [row.issue.id, row.depth, row.hasChildren, row.descendantCount]),
     ).toEqual([
@@ -208,8 +210,8 @@ describe('roadmap tree', () => {
       parentIssueId: 'context',
       startDate: '2026-03-02',
     });
-    const rows = buildTreeRows([context, child]);
-    expect(treeContextIssueIds(rows, 'tree')).toEqual(new Set(['context']));
-    expect(treeContextIssueIds(rows, 'none')).toEqual(new Set());
+    const rows = buildTreeRows([context, child], 'UTC');
+    expect(treeContextIssueIds(rows, 'tree', 'UTC')).toEqual(new Set(['context']));
+    expect(treeContextIssueIds(rows, 'none', 'UTC')).toEqual(new Set());
   });
 });

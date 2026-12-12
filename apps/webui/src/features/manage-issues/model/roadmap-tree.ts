@@ -1,11 +1,11 @@
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { sortedStatuses } from './board-columns';
 import {
-  compareIssueSpanOrder,
   issueSpan,
   ROADMAP_LANE_HEADER_HEIGHT,
   ROADMAP_ROW_HEIGHT,
   type RoadmapGroupBy,
+  sortByIssueSpan,
 } from './roadmap-time';
 
 export interface RoadmapRow {
@@ -59,11 +59,11 @@ function assignDescendantCounts(rows: RoadmapRow[]): void {
   }
 }
 
-export function buildTreeRows(universe: IssueRecord[]): RoadmapRow[] {
+export function buildTreeRows(universe: IssueRecord[], timeZone: string): RoadmapRow[] {
   const byId = new Map(universe.map((issue) => [issue.id, issue]));
   const included = new Set<string>();
   for (const issue of universe) {
-    if (issueSpan(issue) === null) {
+    if (issueSpan(issue, timeZone) === null) {
       continue;
     }
     let cursor: IssueRecord | undefined = issue;
@@ -97,7 +97,7 @@ export function buildTreeRows(universe: IssueRecord[]): RoadmapRow[] {
       return;
     }
     walked.add(issue.id);
-    const kids = [...(children.get(issue.id) ?? [])].sort(compareIssueSpanOrder);
+    const kids = sortByIssueSpan(children.get(issue.id) ?? [], timeZone);
     rows.push({
       issue,
       depth,
@@ -108,12 +108,13 @@ export function buildTreeRows(universe: IssueRecord[]): RoadmapRow[] {
       visit(kid, depth + 1);
     }
   };
-  for (const root of [...roots].sort(compareIssueSpanOrder)) {
+  for (const root of sortByIssueSpan(roots, timeZone)) {
     visit(root, 0);
   }
-  const orphans = universe
-    .filter((issue) => included.has(issue.id) && !walked.has(issue.id))
-    .sort(compareIssueSpanOrder);
+  const orphans = sortByIssueSpan(
+    universe.filter((issue) => included.has(issue.id) && !walked.has(issue.id)),
+    timeZone,
+  );
   for (const orphan of orphans) {
     visit(orphan, 0);
   }
@@ -148,20 +149,25 @@ export function filterCollapsedRows(
 export function treeContextIssueIds(
   rows: readonly RoadmapRow[],
   groupBy: RoadmapGroupBy,
+  timeZone: string,
 ): ReadonlySet<string> {
   if (groupBy !== 'tree') {
     return new Set<string>();
   }
   const ids = new Set<string>();
   for (const row of rows) {
-    if (issueSpan(row.issue) === null) {
+    if (issueSpan(row.issue, timeZone) === null) {
       ids.add(row.issue.id);
     }
   }
   return ids;
 }
 
-function statusLanes(issues: IssueRecord[], statuses: BoardStatus[]): RoadmapLane[] {
+function statusLanes(
+  issues: IssueRecord[],
+  statuses: BoardStatus[],
+  timeZone: string,
+): RoadmapLane[] {
   const grouped = new Map<string, IssueRecord[]>();
   for (const issue of issues) {
     const laneIssues = grouped.get(issue.statusKey);
@@ -181,17 +187,21 @@ function statusLanes(issues: IssueRecord[], statuses: BoardStatus[]): RoadmapLan
     lanes.push({
       key: status.key,
       label: status.label,
-      rows: [...laneIssues].sort(compareIssueSpanOrder).map(flatRow),
+      rows: sortByIssueSpan(laneIssues, timeZone).map(flatRow),
     });
   }
   const unknown = [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right));
   for (const [key, laneIssues] of unknown) {
-    lanes.push({ key, label: key, rows: [...laneIssues].sort(compareIssueSpanOrder).map(flatRow) });
+    lanes.push({
+      key,
+      label: key,
+      rows: sortByIssueSpan(laneIssues, timeZone).map(flatRow),
+    });
   }
   return lanes;
 }
 
-function assigneeLanes(issues: IssueRecord[]): RoadmapLane[] {
+function assigneeLanes(issues: IssueRecord[], timeZone: string): RoadmapLane[] {
   const grouped = new Map<string, { label: string; issues: IssueRecord[] }>();
   for (const issue of issues) {
     const key = issue.assignee?.id ?? UNASSIGNED_KEY;
@@ -209,7 +219,7 @@ function assigneeLanes(issues: IssueRecord[]): RoadmapLane[] {
     .map(([key, lane]) => ({
       key,
       label: lane.label,
-      rows: [...lane.issues].sort(compareIssueSpanOrder).map(flatRow),
+      rows: sortByIssueSpan(lane.issues, timeZone).map(flatRow),
     }))
     .sort((left, right) => {
       if (left.key === UNASSIGNED_KEY) {
@@ -227,18 +237,23 @@ export function buildLanes(
   groupBy: RoadmapGroupBy,
   statuses: BoardStatus[],
   universe: IssueRecord[],
+  timeZone: string,
 ): RoadmapLane[] {
   if (groupBy === 'tree') {
-    return [{ key: TREE_LANE_KEY, label: 'Hierarchy', rows: buildTreeRows(universe) }];
+    return [{ key: TREE_LANE_KEY, label: 'Hierarchy', rows: buildTreeRows(universe, timeZone) }];
   }
   if (groupBy === 'status') {
-    return statusLanes(issues, statuses);
+    return statusLanes(issues, statuses, timeZone);
   }
   if (groupBy === 'assignee') {
-    return assigneeLanes(issues);
+    return assigneeLanes(issues, timeZone);
   }
   return [
-    { key: 'all', label: 'All issues', rows: [...issues].sort(compareIssueSpanOrder).map(flatRow) },
+    {
+      key: 'all',
+      label: 'All issues',
+      rows: sortByIssueSpan(issues, timeZone).map(flatRow),
+    },
   ];
 }
 

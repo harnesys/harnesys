@@ -1,16 +1,18 @@
-import type { RoadmapTicks } from '../../model/roadmap-time';
+import type { RoadmapTickSlice, RoadmapTicks } from '../../model/roadmap-ticks';
 import type { RoadmapRulerZoom } from './use-roadmap-zoom';
 
 const RULER_TITLE = 'Drag up/down to zoom the timeline';
 
 export function RoadmapHeader({
   ticks,
+  slice,
   pxPerDay,
   todayInRange,
   listWidth,
   ruler,
 }: {
   ticks: RoadmapTicks;
+  slice: RoadmapTickSlice;
   pxPerDay: number;
   todayInRange: boolean;
   listWidth: number;
@@ -61,16 +63,22 @@ export function RoadmapHeader({
             </span>
           </div>
         ) : null}
-        {ticks.ticks.map((tick) => (
+        {slice.lead > 0 ? (
+          <div className="shrink-0" style={{ width: slice.lead * pxPerDay }} />
+        ) : null}
+        {slice.items.map((tick) => (
           <div
             key={`tick-${tick.index}`}
-            className="flex shrink-0 cursor-ns-resize select-none items-center justify-center border-r text-[10px] text-muted-foreground tabular-nums"
+            className="flex shrink-0 cursor-ns-resize select-none items-center justify-center overflow-hidden border-r text-[10px] text-muted-foreground tabular-nums"
             style={{ width: tick.width * pxPerDay }}
             title={RULER_TITLE}
           >
             {tick.label}
           </div>
         ))}
+        {slice.trail > 0 ? (
+          <div className="shrink-0" style={{ width: slice.trail * pxPerDay }} />
+        ) : null}
       </div>
     </div>
   );

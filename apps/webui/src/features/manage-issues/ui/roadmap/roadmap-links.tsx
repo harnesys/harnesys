@@ -31,10 +31,10 @@ function pathFor(from: LinkPoint, to: LinkPoint, height: number): string {
   return `M ${from.x} ${from.y} C ${outX} ${from.y}, ${outX} ${bottom}, ${outX + 20} ${bottom} C ${inX - 20} ${bottom}, ${inX} ${to.y}, ${to.x} ${to.y}`;
 }
 
-function buildEdges(rows: RoadmapRowLayout[], range: RoadmapRange): LinkEdge[] {
+function buildEdges(rows: RoadmapRowLayout[], range: RoadmapRange, timeZone: string): LinkEdge[] {
   const visible = new Map<string, { row: RoadmapRowLayout; span: RoadmapSpan }>();
   for (const row of rows) {
-    const span = issueSpan(row.issue);
+    const span = issueSpan(row.issue, timeZone);
     if (span !== null) {
       visible.set(row.issue.id, { row, span });
     }
@@ -77,6 +77,7 @@ export function RoadmapLinks({
   showLinks,
   rows,
   range,
+  timeZone,
   offsetLeft,
   width,
   height,
@@ -84,6 +85,7 @@ export function RoadmapLinks({
   showLinks: boolean;
   rows: RoadmapRowLayout[];
   range: RoadmapRange;
+  timeZone: string;
   offsetLeft: number;
   width: number;
   height: number;
@@ -93,7 +95,7 @@ export function RoadmapLinks({
     return null;
   }
   const markerId = `roadmap-link-arrow-${instanceId}`;
-  const edges = buildEdges(rows, range);
+  const edges = buildEdges(rows, range, timeZone);
   if (edges.length === 0) {
     return null;
   }

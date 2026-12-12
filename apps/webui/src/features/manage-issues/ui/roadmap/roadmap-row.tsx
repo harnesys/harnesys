@@ -1,16 +1,16 @@
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { ChevronRightIcon, PanelLeftOpenIcon } from 'lucide-react';
 import { ActorAvatar } from '@/entities/actor';
-import { formatDayKey } from '@/shared/lib/format-clock';
+import { isDateOnlyValue } from '@/shared/lib/time-zone';
 import { cn } from '@/shared/lib/utils';
 import { issueCode, issueIsClosed, statusOf } from '../../model/board-columns';
 import { useIssueDrawerStore } from '../../model/issue-drawer.store';
 import { issueTypeIcon } from '../../model/issue-meta';
+import { formatTimeline, instantOfDay, parseInstant } from '../../model/roadmap-clock';
 import {
-  dayIndex,
-  dayKeyOf,
   isOverdue,
   issueSpan,
+  overdueLabel,
   ROADMAP_LANE_HEADER_HEIGHT,
   ROADMAP_ROW_HEIGHT,
   type RoadmapSpan,
@@ -82,7 +82,8 @@ export function RoadmapLaneHeader({
 export function RoadmapRow({
   issue,
   statuses,
-  today,
+  now,
+  timeZone,
   rangeStart,
   pxPerDay,
   listWidth,
@@ -97,7 +98,8 @@ export function RoadmapRow({
 }: {
   issue: IssueRecord;
   statuses: BoardStatus[];
-  today: number;
+  now: number;
+  timeZone: string;
   rangeStart: number;
   pxPerDay: number;
   listWidth: number;
@@ -112,9 +114,9 @@ export function RoadmapRow({
 }) {
   const status = statusOf(statuses, issue.statusKey);
   const closed = issueIsClosed(issue, statuses);
-  const overdue = isOverdue(issue, statuses, today);
-  const due = dayIndex(issue.dueDate);
-  const span = issueSpan(issue);
+  const overdue = isOverdue(issue, statuses, now, timeZone);
+  const due = parseInstant(issue.dueDate, 'due', timeZone);
+  const span = issueSpan(issue, timeZone);
   const preview = drag.preview;
   const renderedSpan: RoadmapSpan | null =
     span !== null && preview !== null && preview.issueId === issue.id
@@ -128,9 +130,11 @@ export function RoadmapRow({
   let dueText: React.ReactNode = null;
   if (due !== null) {
     dueText = overdue ? (
-      <span className="text-[10px] text-destructive">{today - due}d overdue</span>
+      <span className="text-[10px] text-destructive">{overdueLabel(instantOfDay(now) - due)}</span>
     ) : (
-      <span className="text-[10px] text-muted-foreground">{formatDayKey(dayKeyOf(due))}</span>
+      <span className="text-[10px] text-muted-foreground">
+        {formatTimeline(due, timeZone, isDateOnlyValue(issue.dueDate ?? '') ? 'date' : 'dateTime')}
+      </span>
     );
   }
   let leadingSlot: React.ReactNode = null;
@@ -245,6 +249,7 @@ export function RoadmapRow({
             status={status}
             rangeStart={rangeStart}
             pxPerDay={pxPerDay}
+            timeZone={timeZone}
             closed={closed}
             overdue={overdue}
             blocked={blocked}

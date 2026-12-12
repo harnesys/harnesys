@@ -1,8 +1,24 @@
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
-import { dayKeyInTimeZone } from '@/shared/lib/time-zone';
 import { issueIsClosed } from './board-columns';
+import {
+  DAY_MS,
+  dayKeyFromOrdinal,
+  dayOrdinalOfKey,
+  fractionalDay,
+  instantAtDayStart,
+  instantOfDay,
+  localParts,
+  monthStartKey,
+  parseInstant,
+  quarterStartKey,
+  shiftDayKey,
+  shiftMonthKey,
+  snapInstant,
+  truncateLocalGrid,
+  weekStartKey,
+} from './roadmap-clock';
 
-export type RoadmapTickKind = 'day' | 'week' | 'month' | 'quarter';
+export type RoadmapTickKind = 'minute' | 'hour' | 'day' | 'week' | 'month' | 'quarter';
 export type RoadmapGroupBy = 'none' | 'status' | 'assignee' | 'tree';
 
 export interface RoadmapSettings {
@@ -15,7 +31,7 @@ export interface RoadmapSettings {
 }
 
 export const ROADMAP_MIN_PX_PER_DAY = 0.35;
-export const ROADMAP_MAX_PX_PER_DAY = 48;
+export const ROADMAP_MAX_PX_PER_DAY = 2880;
 export const DEFAULT_ROADMAP_PX_PER_DAY = 8;
 export const ROADMAP_LIST_DEFAULT_WIDTH = 280;
 export const ROADMAP_LIST_MIN_WIDTH = 180;
@@ -37,6 +53,8 @@ export interface RoadmapZoomPreset {
 }
 
 export const ROADMAP_ZOOM_PRESETS: RoadmapZoomPreset[] = [
+  { id: 'minute', label: 'Minute', pxPerDay: 2160 },
+  { id: 'hour', label: 'Hour', pxPerDay: 720 },
   { id: 'day', label: 'Day', pxPerDay: 28 },
   { id: 'week', label: 'Week', pxPerDay: 8 },
   { id: 'month', label: 'Month', pxPerDay: 2.6 },
@@ -47,6 +65,12 @@ export const clampPxPerDay = (px: number): number =>
   Math.min(ROADMAP_MAX_PX_PER_DAY, Math.max(ROADMAP_MIN_PX_PER_DAY, px));
 
 export function tickKindFor(px: number): RoadmapTickKind {
+  if (px >= 2160) {
+    return 'minute';
+  }
+  if (px >= 180) {
+    return 'hour';
+  }
   if (px >= 18) {
     return 'day';
   }
@@ -72,7 +96,11 @@ export const ROADMAP_MILESTONE_SIZE = 18;
 export const ROADMAP_MIN_BAR_WIDTH = 6;
 export const ROADMAP_DROP_LENGTH_DAYS = 7;
 export const ROADMAP_WEEKEND_MIN_PX_PER_DAY = 6;
-export const DAY_MS = 86_400_000;
+export const ROADMAP_MINUTE_TICK_MINUTES = 15;
+export const ROADMAP_HOUR_TICK_MINUTES = 60;
+export const ROADMAP_SNAP_MINUTE_MS = 60_000;
+export const ROADMAP_SNAP_FIVE_MINUTES_MS = 300_000;
+export const ROADMAP_SNAP_QUARTER_HOUR_MS = 900_000;
 
 export interface RoadmapSpan {
   start: number;
@@ -87,109 +115,76 @@ export interface RoadmapRange {
   tickKind: RoadmapTickKind;
 }
 
-export interface RoadmapTick {
-  index: number;
-  label: string;
-  width: number;
+export interface RoadmapDaySpan {
+  start: number;
+  end: number;
 }
 
-export interface RoadmapTicks {
-  band: RoadmapTick[];
-  ticks: RoadmapTick[];
-}
+type CalendarTickKind = Exclude<RoadmapTickKind, 'minute' | 'hour'>;
 
 const MIN_PAD_DAYS = 14;
 
-const TICK_DAYS: Record<RoadmapTickKind, number> = {
+const TICK_PERIOD_DAYS: Record<RoadmapTickKind, number> = {
+  minute: ROADMAP_MINUTE_TICK_MINUTES / 1440,
+  hour: 1 / 24,
   day: 1,
   week: 7,
   month: 31,
   quarter: 92,
 };
 
-function dayIndexFromParts(year: number, month: number, day: number): number {
-  return Math.floor(Date.UTC(year, month - 1, day) / DAY_MS);
-}
+const SNAP_STEP_MS: Record<RoadmapTickKind, number> = {
+  minute: ROADMAP_SNAP_MINUTE_MS,
+  hour: ROADMAP_SNAP_FIVE_MINUTES_MS,
+  day: ROADMAP_SNAP_QUARTER_HOUR_MS,
+  week: DAY_MS,
+  month: DAY_MS,
+  quarter: DAY_MS,
+};
 
-function partsOfDay(index: number) {
-  const date = new Date(index * DAY_MS);
-  return {
-    year: date.getUTCFullYear(),
-    month: date.getUTCMonth() + 1,
-    day: date.getUTCDate(),
-    weekday: date.getUTCDay(),
-  };
-}
+const GRID_STEP_MINUTES: Record<'minute' | 'hour', number> = {
+  minute: ROADMAP_MINUTE_TICK_MINUTES,
+  hour: ROADMAP_HOUR_TICK_MINUTES,
+};
 
-function monthLabel(index: number, style: 'short' | 'long'): string {
-  return new Intl.DateTimeFormat('en-US', { month: style, timeZone: 'UTC' }).format(
-    new Date(index * DAY_MS),
-  );
-}
-
-function yearLabel(index: number): string {
-  return new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(index * DAY_MS),
-  );
-}
-
-export function dayIndex(value: string | null): number | null {
-  if (value === null || value === '') {
-    return null;
+export function issueSpan(issue: IssueRecord, timeZone: string): RoadmapSpan | null {
+  const start = parseInstant(issue.startDate, 'start', timeZone);
+  const due = parseInstant(issue.dueDate, 'due', timeZone);
+  const startDay = start === null ? null : fractionalDay(start);
+  const dueDay = due === null ? null : fractionalDay(due);
+  if (startDay !== null && dueDay !== null) {
+    return startDay <= dueDay
+      ? { start: startDay, end: dueDay, kind: 'bar' }
+      : { start: dueDay, end: startDay, kind: 'bar' };
   }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  return dayIndexFromParts(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
-}
-
-export function dayKeyOf(index: number): string {
-  const parts = partsOfDay(index);
-  const month = String(parts.month).padStart(2, '0');
-  const day = String(parts.day).padStart(2, '0');
-  return `${parts.year}-${month}-${day}`;
-}
-
-export function addDays(index: number, days: number): number {
-  return index + days;
-}
-
-export function todayIndex(timeZone: string, now: Date = new Date()): number {
-  return Math.floor(Date.parse(`${dayKeyInTimeZone(timeZone, now)}T00:00:00.000Z`) / DAY_MS);
-}
-
-export function issueSpan(issue: IssueRecord): RoadmapSpan | null {
-  const start = dayIndex(issue.startDate);
-  const due = dayIndex(issue.dueDate);
-  if (start !== null && due !== null) {
-    return start <= due
-      ? { start, end: due, kind: 'bar' }
-      : { start: due, end: start, kind: 'bar' };
-  }
-  const single = start ?? due;
+  const single = startDay ?? dueDay;
   return single === null ? null : { start: single, end: single, kind: 'milestone' };
 }
 
-export function compareIssueSpanOrder(left: IssueRecord, right: IssueRecord): number {
-  const leftSpan = issueSpan(left);
-  const rightSpan = issueSpan(right);
-  const leftStart = leftSpan?.start ?? Number.MAX_SAFE_INTEGER;
-  const rightStart = rightSpan?.start ?? Number.MAX_SAFE_INTEGER;
-  if (leftStart !== rightStart) {
-    return leftStart - rightStart;
-  }
-  const leftEnd = leftSpan?.end ?? Number.MAX_SAFE_INTEGER;
-  const rightEnd = rightSpan?.end ?? Number.MAX_SAFE_INTEGER;
-  if (leftEnd !== rightEnd) {
-    return leftEnd - rightEnd;
-  }
-  return left.title.localeCompare(right.title);
+export function sortByIssueSpan<T extends IssueRecord>(issues: T[], timeZone: string): T[] {
+  const spans = new Map<string, RoadmapSpan | null>(
+    issues.map((issue) => [issue.id, issueSpan(issue, timeZone)]),
+  );
+  return [...issues].sort((left, right) => {
+    const leftSpan = spans.get(left.id) ?? null;
+    const rightSpan = spans.get(right.id) ?? null;
+    const leftStart = leftSpan?.start ?? Number.MAX_SAFE_INTEGER;
+    const rightStart = rightSpan?.start ?? Number.MAX_SAFE_INTEGER;
+    if (leftStart !== rightStart) {
+      return leftStart - rightStart;
+    }
+    const leftEnd = leftSpan?.end ?? Number.MAX_SAFE_INTEGER;
+    const rightEnd = rightSpan?.end ?? Number.MAX_SAFE_INTEGER;
+    if (leftEnd !== rightEnd) {
+      return leftEnd - rightEnd;
+    }
+    return left.title.localeCompare(right.title);
+  });
 }
 
 export function barLeft(span: RoadmapSpan, rangeStart: number, pxPerDay: number): number {
   if (span.kind === 'milestone') {
-    return (span.start - rangeStart) * pxPerDay + pxPerDay / 2 - ROADMAP_MILESTONE_SIZE / 2;
+    return (span.start - rangeStart) * pxPerDay - ROADMAP_MILESTONE_SIZE / 2;
   }
   return (span.start - rangeStart) * pxPerDay;
 }
@@ -198,147 +193,150 @@ export function barWidth(span: RoadmapSpan, pxPerDay: number): number {
   if (span.kind === 'milestone') {
     return ROADMAP_MILESTONE_SIZE;
   }
-  return Math.max((span.end - span.start + 1) * pxPerDay, ROADMAP_MIN_BAR_WIDTH);
+  return Math.max((span.end - span.start) * pxPerDay, ROADMAP_MIN_BAR_WIDTH);
 }
 
-function snapTickStart(index: number, tickKind: RoadmapTickKind): number {
-  if (tickKind === 'day') {
-    return index;
+function periodStartKey(dayKey: string, kind: CalendarTickKind): string {
+  if (kind === 'week') {
+    return weekStartKey(dayKey);
   }
-  const parts = partsOfDay(index);
-  if (tickKind === 'week') {
-    return index - ((parts.weekday + 6) % 7);
+  if (kind === 'month') {
+    return monthStartKey(dayKey);
   }
-  if (tickKind === 'month') {
-    return dayIndexFromParts(parts.year, parts.month, 1);
+  if (kind === 'quarter') {
+    return quarterStartKey(dayKey);
   }
-  return dayIndexFromParts(parts.year, parts.month - ((parts.month - 1) % 3), 1);
+  return dayKey;
 }
 
-function snapTickEnd(index: number, tickKind: RoadmapTickKind): number {
-  if (tickKind === 'day') {
-    return index;
+function nextPeriodKey(dayKey: string, kind: CalendarTickKind): string {
+  if (kind === 'week') {
+    return shiftDayKey(dayKey, 7);
   }
-  const start = snapTickStart(index, tickKind);
-  const parts = partsOfDay(start);
-  if (tickKind === 'week') {
-    return start + 6;
+  if (kind === 'month') {
+    return shiftMonthKey(dayKey, 1);
   }
-  if (tickKind === 'month') {
-    return dayIndexFromParts(parts.year, parts.month + 1, 1) - 1;
+  if (kind === 'quarter') {
+    return shiftMonthKey(dayKey, 3);
   }
-  return dayIndexFromParts(parts.year, parts.month + 3, 1) - 1;
+  return shiftDayKey(dayKey, 1);
+}
+
+function snapRangeStart(instant: number, kind: RoadmapTickKind, timeZone: string): number {
+  const whole = Math.round(instant);
+  if (kind === 'minute' || kind === 'hour') {
+    return truncateLocalGrid(whole, GRID_STEP_MINUTES[kind], timeZone);
+  }
+  const parts = localParts(timeZone, whole);
+  if (parts === null) {
+    return whole;
+  }
+  return instantAtDayStart(timeZone, periodStartKey(parts.dayKey, kind));
+}
+
+function snapRangeEnd(instant: number, kind: RoadmapTickKind, timeZone: string): number {
+  const whole = Math.round(instant);
+  if (kind === 'minute' || kind === 'hour') {
+    const step = GRID_STEP_MINUTES[kind];
+    const truncated = truncateLocalGrid(whole, step, timeZone);
+    return truncated === whole ? whole : truncateLocalGrid(whole + step * 60_000, step, timeZone);
+  }
+  const parts = localParts(timeZone, whole);
+  if (parts === null) {
+    return whole;
+  }
+  const startKey = periodStartKey(parts.dayKey, kind);
+  const boundary = instantAtDayStart(timeZone, startKey);
+  return boundary >= whole ? boundary : instantAtDayStart(timeZone, nextPeriodKey(startKey, kind));
 }
 
 export function buildRange(
   issues: IssueRecord[],
-  today: number,
+  now: number,
   pxPerDay: number,
-  viewportPx: number = 0,
+  viewportPx: number,
+  timeZone: string,
 ): RoadmapRange {
   const tickKind = tickKindFor(pxPerDay);
-  const tickDays = TICK_DAYS[tickKind];
-  const viewportDays = viewportPx > 0 ? Math.ceil(viewportPx / pxPerDay) : 0;
-  const pad = Math.max(MIN_PAD_DAYS + tickDays, viewportDays);
-  const spans = issues.map(issueSpan).filter((span): span is RoadmapSpan => span !== null);
-  if (spans.length === 0) {
-    return {
-      start: snapTickStart(today - pad, tickKind),
-      end: snapTickEnd(today + pad, tickKind),
-      pxPerDay,
-      tickKind,
-    };
-  }
-  let first = today;
-  let last = today;
-  for (const span of spans) {
+  const viewportDays = viewportPx > 0 ? viewportPx / pxPerDay : 0;
+  const pad = Math.max(MIN_PAD_DAYS + TICK_PERIOD_DAYS[tickKind], viewportDays);
+  let first = now;
+  let last = now;
+  for (const issue of issues) {
+    const span = issueSpan(issue, timeZone);
+    if (span === null) {
+      continue;
+    }
     first = Math.min(first, span.start);
     last = Math.max(last, span.end);
   }
   return {
-    start: snapTickStart(first - pad, tickKind),
-    end: snapTickEnd(last + pad, tickKind),
+    start: fractionalDay(snapRangeStart(instantOfDay(first - pad), tickKind, timeZone)),
+    end: fractionalDay(snapRangeEnd(instantOfDay(last + pad), tickKind, timeZone)),
     pxPerDay,
     tickKind,
   };
 }
 
-interface TickSeed extends RoadmapTick {
-  bandKey: string;
-  bandLabel: string;
-}
-
-function toTicks(seeds: TickSeed[]): RoadmapTicks {
-  const ticks: RoadmapTick[] = [];
-  const band: RoadmapTick[] = [];
-  let bandKey: string | null = null;
-  for (const seed of seeds) {
-    ticks.push({ index: seed.index, label: seed.label, width: seed.width });
-    const last = band[band.length - 1];
-    if (last !== undefined && bandKey === seed.bandKey) {
-      band[band.length - 1] = { ...last, width: last.width + seed.width };
-      continue;
-    }
-    bandKey = seed.bandKey;
-    band.push({ index: seed.index, label: seed.bandLabel, width: seed.width });
+export function weekendSpans(range: RoadmapRange, timeZone: string): RoadmapDaySpan[] {
+  const rangeStart = instantOfDay(range.start);
+  const rangeEnd = instantOfDay(range.end);
+  const firstParts = localParts(timeZone, rangeStart);
+  if (firstParts === null) {
+    return [];
   }
-  return { band, ticks };
-}
-
-function buildSeeds(range: RoadmapRange): TickSeed[] {
-  const seeds: TickSeed[] = [];
-  if (range.tickKind === 'day' || range.tickKind === 'week') {
-    const step = range.tickKind === 'day' ? 1 : 7;
-    for (let index = range.start; index <= range.end; index += step) {
-      const parts = partsOfDay(index);
-      seeds.push({
-        index,
-        label: String(parts.day),
-        width: Math.min(step, range.end - index + 1),
-        bandKey: `${parts.year}-${parts.month}`,
-        bandLabel: monthLabel(index, 'long'),
+  const firstOrdinal = dayOrdinalOfKey(firstParts.dayKey);
+  const dayCount = Math.ceil(range.end - range.start) + 2;
+  const spans: RoadmapDaySpan[] = [];
+  let cursor = instantAtDayStart(timeZone, firstParts.dayKey);
+  for (let step = 0; step < dayCount && cursor < rangeEnd; step += 1) {
+    const next = nextMidnight(timeZone, cursor, firstOrdinal + step);
+    const weekday = (firstOrdinal + step + 4) % 7;
+    if (weekday === 0 || weekday === 6) {
+      spans.push({
+        start: fractionalDay(Math.max(cursor, rangeStart)),
+        end: fractionalDay(Math.min(next, rangeEnd)),
       });
     }
-    return seeds;
+    cursor = next;
   }
-  let cursor = range.start;
-  while (cursor <= range.end) {
-    const parts = partsOfDay(cursor);
-    const periodEnd =
-      range.tickKind === 'month'
-        ? dayIndexFromParts(parts.year, parts.month + 1, 1) - 1
-        : dayIndexFromParts(parts.year, parts.month + 3, 1) - 1;
-    const quarter = Math.floor((parts.month - 1) / 3) + 1;
-    seeds.push({
-      index: cursor,
-      label: range.tickKind === 'month' ? monthLabel(cursor, 'short') : `Q${quarter}`,
-      width: Math.min(periodEnd, range.end) - cursor + 1,
-      bandKey: String(parts.year),
-      bandLabel: yearLabel(cursor),
-    });
-    cursor = periodEnd + 1;
-  }
-  return seeds;
+  return spans;
 }
 
-export function buildTicks(range: RoadmapRange): RoadmapTicks {
-  return toTicks(buildSeeds(range));
-}
-
-export function weekendDays(range: RoadmapRange): number[] {
-  const days: number[] = [];
-  for (let index = range.start; index <= range.end; index += 1) {
-    const weekday = new Date(index * DAY_MS).getUTCDay();
-    if (weekday === 0 || weekday === 6) {
-      days.push(index);
-    }
+function nextMidnight(timeZone: string, cursor: number, ordinal: number): number {
+  const guess = cursor + DAY_MS;
+  const parts = localParts(timeZone, guess);
+  if (parts !== null && parts.hours === 0 && parts.minutes === 0 && parts.seconds === 0) {
+    return guess;
   }
-  return days;
+  return instantAtDayStart(timeZone, dayKeyFromOrdinal(ordinal + 1));
 }
 
-export function isOverdue(issue: IssueRecord, statuses: BoardStatus[], today: number): boolean {
-  const due = dayIndex(issue.dueDate);
-  return due !== null && due < today && !issueIsClosed(issue, statuses);
+export function isOverdue(
+  issue: IssueRecord,
+  statuses: BoardStatus[],
+  now: number,
+  timeZone: string,
+): boolean {
+  const due = parseInstant(issue.dueDate, 'due', timeZone);
+  return due !== null && due < instantOfDay(now) && !issueIsClosed(issue, statuses);
+}
+
+export function overdueLabel(overdueMs: number): string {
+  const hours = overdueMs / 3_600_000;
+  if (hours >= 24) {
+    return `${Math.floor(hours / 24)}d overdue`;
+  }
+  return `${Math.max(1, Math.floor(hours))}h overdue`;
+}
+
+export function snapStepMs(pxPerDay: number): number {
+  return SNAP_STEP_MS[tickKindFor(pxPerDay)];
+}
+
+export function snapDay(day: number, pxPerDay: number, timeZone: string): number {
+  const step = snapStepMs(pxPerDay);
+  return fractionalDay(snapInstant(Math.round(instantOfDay(day)), step, timeZone));
 }
 
 export function clampStart(start: number, due: number | null): number {

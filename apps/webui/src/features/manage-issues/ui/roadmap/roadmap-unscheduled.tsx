@@ -13,11 +13,12 @@ export function unscheduledIssues(
   statuses: BoardStatus[],
   hiddenStatuses: string[],
   showFinished: boolean,
+  timeZone: string,
 ): IssueRecord[] {
   return issues
     .filter(
       (issue) =>
-        issueSpan(issue) === null &&
+        issueSpan(issue, timeZone) === null &&
         issue.archivedAt === null &&
         !hiddenStatuses.includes(issue.statusKey) &&
         (showFinished || !issueIsClosed(issue, statuses)),

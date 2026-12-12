@@ -30,7 +30,8 @@ interface RulerGesture {
 interface RoadmapZoomOptions {
   scrollRef: RefObject<HTMLDivElement | null>;
   scheduled: IssueRecord[];
-  today: number;
+  now: number;
+  timeZone: string;
   persistedPxPerDay: number;
   listWidth: number;
   onSettingsChange: (patch: Partial<RoadmapSettings>) => void;
@@ -56,7 +57,8 @@ export interface RoadmapZoom {
 export function useRoadmapZoom({
   scrollRef,
   scheduled,
-  today,
+  now,
+  timeZone,
   persistedPxPerDay,
   listWidth,
   onSettingsChange,
@@ -65,7 +67,7 @@ export function useRoadmapZoom({
   const [rulerActive, setRulerActive] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(0);
   const timelineViewport = Math.max(0, viewportWidth - listWidth);
-  const range = buildRange(scheduled, today, pxPerDay, timelineViewport);
+  const range = buildRange(scheduled, now, pxPerDay, timelineViewport, timeZone);
   const rangeRef = useRef(range);
   const pxRef = useRef(pxPerDay);
   const listWidthRef = useRef(listWidth);
@@ -117,8 +119,8 @@ export function useRoadmapZoom({
     if (element === null || next === pxRef.current) {
       return false;
     }
-    const nextRange = buildRange(scheduled, today, next, timelineViewport);
-    const contentWidth = (nextRange.end - nextRange.start + 1) * next + listWidth;
+    const nextRange = buildRange(scheduled, now, next, timelineViewport, timeZone);
+    const contentWidth = (nextRange.end - nextRange.start) * next + listWidth;
     const maxScroll = Math.max(0, contentWidth - element.clientWidth);
     const target = anchorScrollLeft({
       anchorDay: anchor.day,
