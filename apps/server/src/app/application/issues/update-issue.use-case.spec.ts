@@ -19,6 +19,7 @@ import {
   MemoryIssues,
   MemoryLabels,
   MemorySources,
+  StubOrgSettings,
   StubProfiles,
 } from './create-issue.use-case.fakes.ts';
 import {
@@ -175,13 +176,14 @@ async function buildHarness(
   labels: MemoryLabels,
   board: IssueBoardRecord = boardRecord(),
   journal = new MemoryIssueExecutionJournal([]),
+  issue: IssueRecord = issueRecord(),
 ): Promise<{
   useCase: UpdateIssueUseCase;
   issues: MemoryIssues;
   fire: StubIssueFire;
 }> {
   const issues = new MemoryIssues();
-  await issues.insert(issueRecord());
+  await issues.insert(issue);
   const fire = new StubIssueFire();
   const useCase = new UpdateIssueUseCase(
     issues,
@@ -205,6 +207,7 @@ async function buildHarness(
     journal,
     new StubCreateIssueWorktree(),
     stubWorkspaceService(),
+    new StubOrgSettings(),
     new SilentLogger(),
   );
   return { useCase, issues, fire };
@@ -307,32 +310,11 @@ describe('UpdateIssueUseCase manual reassign dispatch', () => {
       executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
       executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
     ]);
-    const issues = new MemoryIssues();
-    await issues.insert(issueRecord({ statusKey: 'in_progress' }));
-    const fire = new StubIssueFire();
-    const useCase = new UpdateIssueUseCase(
-      issues,
-      new MemoryBoards(startedBoardRecord()),
-      new MemoryAgents(agentRecord()),
+    const { useCase, fire } = await buildHarness(
       new MemoryLabels(),
-      new MemoryIssueExecutions(),
-      fire,
-      new StubEvents(),
-      new MemorySources(null),
-      createWorktrees(),
-      new StubMachineConfig(),
-      new StubProfiles(),
-      createMaterializations(),
-      createDriver(),
-      stubAssignments(issues),
-      stubActorDirectory(),
-      stubActingActors(),
-      stubPublics(),
-      new StubRunControl(),
+      startedBoardRecord(),
       journal,
-      new StubCreateIssueWorktree(),
-      stubWorkspaceService(),
-      new SilentLogger(),
+      issueRecord({ statusKey: 'in_progress' }),
     );
 
     const result = await useCase.execute({

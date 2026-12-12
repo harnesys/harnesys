@@ -18,6 +18,7 @@ import {
   TargetIcon,
   TrendingUpIcon,
 } from 'lucide-react';
+import { formatClock, formatShortDate } from '@/shared/lib/format-clock';
 import { isDateOnlyValue } from '@/shared/lib/time-zone';
 import { cn } from '@/shared/lib/utils';
 
@@ -113,22 +114,11 @@ export function dependencyTypeIcon(type: IssueDependencyType): React.ReactNode {
   return DEPENDENCY_ICONS[type];
 }
 
-export function toDateInputValue(value: string | null): string {
-  if (!value) {
-    return '';
-  }
+export function formatIssueDateTime(value: string, timeZone: string): string {
   if (isDateOnlyValue(value)) {
-    return value;
+    return formatShortDate(value, timeZone);
   }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-  return date.toISOString().slice(0, 10);
-}
-
-export function fromDateInputValue(value: string): string | null {
-  return isDateOnlyValue(value) ? value : null;
+  return `${formatShortDate(value, timeZone)}, ${formatClock(value, timeZone)}`;
 }
 
 export function isMacPlatform(): boolean {

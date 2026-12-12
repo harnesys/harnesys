@@ -17,7 +17,6 @@ import {
   ISSUE_PRIORITY_OPTIONS,
   issueTypeIcon,
   priorityMeta,
-  toDateInputValue,
 } from '../../model/issue-meta';
 import { IssueAssignmentField } from './issue-assignment-field';
 import { IssueBlockedNotice } from './issue-blocked-notice';
@@ -58,6 +57,20 @@ function MetaField({ title, children }: { title: string; children: React.ReactNo
       {children}
     </div>
   );
+}
+
+function instantOf(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+  const stamp = Date.parse(value);
+  return Number.isNaN(stamp) ? null : stamp;
+}
+
+function isAfterInstant(value: string | null, other: string | null): boolean {
+  const left = instantOf(value);
+  const right = instantOf(other);
+  return left !== null && right !== null && left > right;
 }
 
 export function IssueMetadataPanel({
@@ -261,9 +274,7 @@ export function IssueMetadataPanel({
         <IssueDateField
           value={draft.startDate}
           onChange={(startDate) => {
-            const startKey = toDateInputValue(startDate);
-            const dueKey = toDateInputValue(draft.dueDate);
-            const clampDue = startKey !== '' && dueKey !== '' && startKey > dueKey;
+            const clampDue = isAfterInstant(startDate, draft.dueDate);
             onDraftChange({ ...draft, startDate, ...(clampDue ? { dueDate: startDate } : {}) });
           }}
           emptyLabel="No start date"
@@ -276,9 +287,7 @@ export function IssueMetadataPanel({
         <IssueDueDate
           value={draft.dueDate}
           onChange={(dueDate) => {
-            const dueKey = toDateInputValue(dueDate);
-            const startKey = toDateInputValue(draft.startDate);
-            const clampStart = dueKey !== '' && startKey !== '' && dueKey < startKey;
+            const clampStart = isAfterInstant(draft.startDate, dueDate);
             onDraftChange({ ...draft, dueDate, ...(clampStart ? { startDate: dueDate } : {}) });
           }}
           readOnly={readOnly}

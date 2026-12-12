@@ -1,3 +1,4 @@
+import { type OrgSettings, OrgSettingsSchema } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
@@ -16,6 +17,7 @@ import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependen
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { type SourceRecord, SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 
 export class MemoryIssues extends IssueRepositoryPort {
@@ -297,4 +299,24 @@ export class StubProfiles extends ExecutionProfilePort {
   async countUsage(): Promise<never> {
     throw new Error('not used');
   }
+}
+
+export class StubOrgSettings extends OrgSettingsPort {
+  constructor(private readonly timeZone = 'UTC') {
+    super();
+  }
+
+  override get(): OrgSettings {
+    return OrgSettingsSchema.parse({ timezone: this.timeZone });
+  }
+
+  override load(): Promise<OrgSettings> {
+    return Promise.resolve(this.get());
+  }
+
+  override async set(): Promise<never> {
+    throw new Error('not used');
+  }
+
+  override evict(): void {}
 }

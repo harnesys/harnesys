@@ -88,7 +88,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_create',
         description:
-          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. startDate is the planned start day (YYYY-MM-DD) the roadmap draws the bar from, dueDate the deadline; both are optional. startDate is not used by rules or escalation — only dueDate is. Optional sourcePath/branch bind the run workspace.',
+          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. startDate is the planned start (ISO 8601 date-time with an offset or Z; a YYYY-MM-DD value means all-day in the organization timezone) the roadmap draws the bar from, dueDate the deadline; both are optional. startDate is not used by rules or escalation — only dueDate is. Optional sourcePath/branch bind the run workspace.',
       },
       {
         name: 'issue_move',
@@ -98,7 +98,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_update',
         description:
-          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), startDate and dueDate ("clear"), parentIssueId (re-parent under an existing issue id, "clear" detaches to the top level, arbitrary depth, cycles rejected), or move between boards; accepts an updates batch. startDate is the planned start day (YYYY-MM-DD); dueDate stays the deadline that drives escalation.',
+          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), startDate and dueDate ("clear"), parentIssueId (re-parent under an existing issue id, "clear" detaches to the top level, arbitrary depth, cycles rejected), or move between boards; accepts an updates batch. startDate is the planned start (ISO 8601 date-time with an offset or Z; a YYYY-MM-DD value means all-day in the organization timezone); dueDate stays the deadline that drives escalation at that exact instant.',
       },
       {
         name: 'issue_assign',

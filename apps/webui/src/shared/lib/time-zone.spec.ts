@@ -7,6 +7,8 @@ import {
   isValidTimeZone,
   startOfDayInTimeZone,
   timeZoneOptions,
+  zonedDateTimeParts,
+  zonedDateTimeToIso,
   zoneOffsetMinutes,
 } from './time-zone';
 
@@ -73,6 +75,30 @@ describe('isDateOnlyValue', () => {
     expect(isDateOnlyValue('2024-03-10')).toBe(true);
     expect(isDateOnlyValue('2024-03-10T00:00:00.000Z')).toBe(false);
     expect(isDateOnlyValue('nope')).toBe(false);
+  });
+});
+
+describe('zonedDateTimeToIso', () => {
+  test('writes a zoned wall clock as a UTC instant', () => {
+    expect(zonedDateTimeToIso('Europe/Moscow', '2024-03-10', { hours: 14, minutes: 30 })).toBe(
+      '2024-03-10T11:30:00.000Z',
+    );
+    expect(zonedDateTimeToIso('America/New_York', '2024-03-10', { hours: 9, minutes: 5 })).toBe(
+      '2024-03-10T13:05:00.000Z',
+    );
+  });
+
+  test('reads the zoned wall clock back from an instant', () => {
+    expect(zonedDateTimeParts('Asia/Tokyo', '2024-03-10T05:30:00.000Z')).toEqual({
+      dayKey: '2024-03-10',
+      hours: 14,
+      minutes: 30,
+      seconds: 0,
+    });
+  });
+
+  test('invalid days and times yield null', () => {
+    expect(zonedDateTimeToIso('UTC', '2024-02-31', { hours: 1, minutes: 0 })).toBeNull();
   });
 });
 

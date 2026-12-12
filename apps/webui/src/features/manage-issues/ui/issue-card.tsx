@@ -19,7 +19,7 @@ import { ActorAvatar } from '@/entities/actor';
 import { useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { formatDateTime, formatShortDate } from '@/shared/lib/format-clock';
+import { formatDateTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -28,10 +28,10 @@ import { issueCode, statusOf } from '../model/board-columns';
 import { issueWaitingForFreeRun } from '../model/issue-assignment';
 import { useIssueDrawerStore } from '../model/issue-drawer.store';
 import {
+  formatIssueDateTime,
   ISSUE_PRIORITY_OPTIONS,
   issueTypeIcon,
   priorityMeta,
-  toDateInputValue,
 } from '../model/issue-meta';
 import {
   failedLastRun,
@@ -214,7 +214,7 @@ export function IssueCard({
             {issue.dueDate ? (
               <span className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
                 <CalendarIcon className="size-3" />
-                {formatShortDate(toDateInputValue(issue.dueDate), timeZone)}
+                {formatIssueDateTime(issue.dueDate, timeZone)}
               </span>
             ) : null}
             {issue.attachmentCount ? (

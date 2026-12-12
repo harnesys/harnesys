@@ -16,7 +16,6 @@ import {
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
 import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
-import { issueDateRangeError } from '../../domain/issue/issue.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
@@ -25,6 +24,7 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -36,6 +36,7 @@ import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
+import { resolveIssueDates } from './issue-date-input.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
@@ -75,6 +76,7 @@ export class UpdateIssueUseCase {
     private readonly journal: IssueExecutionJournalPort,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     private readonly workspace: ThreadWorkspaceService,
+    private readonly orgSettings: OrgSettingsPort,
     logger: Logger,
     private readonly contentProxy?: FleetContentProxyPort,
   ) {
@@ -94,14 +96,11 @@ export class UpdateIssueUseCase {
     if (board.status === 'archived') {
       throw new IssueBoardArchivedException(board.id);
     }
-    const nextStartDate =
-      request.body.startDate !== undefined ? request.body.startDate : issue.startDate;
-    const nextDueDate = request.body.dueDate !== undefined ? request.body.dueDate : issue.dueDate;
-    const dateError = issueDateRangeError(nextStartDate, nextDueDate);
-    if (dateError !== null) {
-      throw new IssueValidationException(dateError);
-    }
-    const patch = await this.buildPatch(request, issue);
+    const dates = await resolveIssueDates(this.orgSettings, orgId, request.body, {
+      startDate: issue.startDate,
+      dueDate: issue.dueDate,
+    });
+    const patch = await this.buildPatch(request, issue, dates);
     await this.guardClosedBoardChange(request, issue, board, patch);
     let updated = await this.issues.update(orgId, issue.id, patch);
     updated = await this.applyAssignment(request, updated);
@@ -262,7 +261,11 @@ export class UpdateIssueUseCase {
     return (await this.issues.findById(orgId, updated.id)) ?? updated;
   }
 
-  private async buildPatch(request: UpdateIssueRequest, issue: IssueRecord): Promise<IssuePatch> {
+  private async buildPatch(
+    request: UpdateIssueRequest,
+    issue: IssueRecord,
+    dates: { startDate: string | null; dueDate: string | null },
+  ): Promise<IssuePatch> {
     const { body } = request;
     const patch: IssuePatch = { updatedAt: new Date().toISOString() };
     if (body.boardId !== undefined && body.boardId !== issue.boardId) {
@@ -273,8 +276,8 @@ export class UpdateIssueUseCase {
       ...(body.description !== undefined ? { description: body.description } : {}),
       ...(body.priority !== undefined ? { priority: body.priority } : {}),
       ...(body.type !== undefined ? { type: body.type } : {}),
-      ...(body.startDate !== undefined ? { startDate: body.startDate } : {}),
-      ...(body.dueDate !== undefined ? { dueDate: body.dueDate } : {}),
+      ...(body.startDate !== undefined ? { startDate: dates.startDate } : {}),
+      ...(body.dueDate !== undefined ? { dueDate: dates.dueDate } : {}),
       ...(body.worktreeOnStatus !== undefined ? { worktreeOnStatus: body.worktreeOnStatus } : {}),
     });
     if (body.parentIssueId !== undefined) {

@@ -22,7 +22,6 @@ import {
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
 import type { IssueInsert, IssueRecord } from '../../domain/issue/issue.ts';
-import { issueDateRangeError } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -31,6 +30,7 @@ import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -40,6 +40,7 @@ import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { insertIssueDependencies } from './insert-issue-dependencies.ts';
+import { resolveIssueDates } from './issue-date-input.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { fireIssueRules, type IssueFireResult } from './issue-rule-fire.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
@@ -59,6 +60,8 @@ interface ValidatedIssueCreate {
   board: IssueBoardRecord;
   labels: string[];
   assignmentTarget: AssignmentTarget | null | undefined;
+  startDate: string | null;
+  dueDate: string | null;
 }
 
 @Injectable()
@@ -89,6 +92,7 @@ export class CreateIssueUseCase {
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
+    private readonly orgSettings: OrgSettingsPort,
     logger: Logger,
   ) {
     this.log = logger.child('create-issue');
@@ -101,7 +105,7 @@ export class CreateIssueUseCase {
       throw new ForbiddenException('desk.write capability is required');
     }
     const { orgId, body } = request;
-    const { board, labels, assignmentTarget } = await this.validateCreate(request);
+    const validated = await this.validateCreate(request);
     if (body.clientKey !== undefined) {
       const existing = await this.issues.findByBoardAndClientKey(
         orgId,
@@ -115,7 +119,7 @@ export class CreateIssueUseCase {
     const byActorId = await this.actingActorId(request);
     let issue: IssueRecord;
     try {
-      issue = await this.insertIssue(request, board, labels, byActorId, assignmentTarget);
+      issue = await this.insertIssue(request, validated, byActorId);
     } catch (error) {
       if (error instanceof IssueClientKeyDuplicateException && body.clientKey !== undefined) {
         const raced = await this.issues.findByBoardAndClientKey(
@@ -132,6 +136,7 @@ export class CreateIssueUseCase {
     if (body.deferRules === true) {
       return await this.publicIssue(orgId, issue);
     }
+    const { board, assignmentTarget } = validated;
     const fired = await this.fireRules(orgId, issue, board, assignmentTarget, byActorId);
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
     return await this.publicIssue(orgId, fired.issue, fired.fireSuppressed);
@@ -145,12 +150,11 @@ export class CreateIssueUseCase {
   }
   private async insertIssue(
     request: CreateIssueRequest,
-    board: IssueBoardRecord,
-    labels: string[],
+    validated: ValidatedIssueCreate,
     byActorId: string | null,
-    assignmentTarget: AssignmentTarget | null | undefined,
   ): Promise<IssueRecord> {
     const { orgId, body } = request;
+    const { board, labels, assignmentTarget, startDate, dueDate } = validated;
     const statusKey = this.initialStatusKey(board, body);
     const now = new Date().toISOString();
     const closed = boardStatusIsClosed(board, statusKey);
@@ -166,8 +170,8 @@ export class CreateIssueUseCase {
       createdByActorId: byActorId,
       labels,
       parentIssueId: body.parentIssueId ?? null,
-      startDate: body.startDate ?? null,
-      dueDate: body.dueDate ?? null,
+      startDate,
+      dueDate,
       closedAt: closed ? now : null,
       fireTrail: [],
       sourceId: body.sourceId ?? null,
@@ -281,10 +285,10 @@ export class CreateIssueUseCase {
     if (board.status === 'archived') {
       throw new IssueBoardArchivedException(board.id);
     }
-    const dateError = issueDateRangeError(body.startDate ?? null, body.dueDate ?? null);
-    if (dateError !== null) {
-      throw new IssueValidationException(dateError);
-    }
+    const dates = await resolveIssueDates(this.orgSettings, orgId, body, {
+      startDate: null,
+      dueDate: null,
+    });
     if (body.parentIssueId !== undefined) {
       const parent = await this.issues.findById(orgId, body.parentIssueId);
       if (!parent) {
@@ -296,7 +300,7 @@ export class CreateIssueUseCase {
     if (body.sourceId !== undefined && !(await this.sources.findById(orgId, body.sourceId))) {
       throw new IssueValidationException(`unknown source: ${body.sourceId}`);
     }
-    return { board, labels, assignmentTarget };
+    return { board, labels, assignmentTarget, ...dates };
   }
 
   private fireRules(

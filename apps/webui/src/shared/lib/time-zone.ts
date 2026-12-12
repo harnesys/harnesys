@@ -137,6 +137,91 @@ export function startOfDayIsoInTimeZone(timeZone: string, dayKey: string): strin
   return new Date(candidate).toISOString();
 }
 
+interface DayKeyFields {
+  year: number;
+  month: number;
+  day: number;
+}
+
+function parseDayKey(dayKey: string): DayKeyFields | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  const matches =
+    check.getUTCFullYear() === year &&
+    check.getUTCMonth() === month - 1 &&
+    check.getUTCDate() === day;
+  return matches ? { year, month, day } : null;
+}
+
+export interface ZonedDateTimeParts {
+  dayKey: string;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+export function zonedDateTimeParts(timeZone: string, value: string): ZonedDateTimeParts | null {
+  if (!isValidTimeZone(timeZone)) {
+    return null;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  const parts = zonedParts(timeZone, date);
+  const month = String(parts.month).padStart(2, '0');
+  const day = String(parts.day).padStart(2, '0');
+  return {
+    dayKey: `${parts.year}-${month}-${day}`,
+    hours: parts.hour,
+    minutes: parts.minute,
+    seconds: parts.second,
+  };
+}
+
+export interface WallClockTime {
+  hours: number;
+  minutes: number;
+  seconds?: number;
+}
+
+export function zonedDateTimeToIso(
+  timeZone: string,
+  dayKey: string,
+  time: WallClockTime,
+): string | null {
+  const day = parseDayKey(dayKey);
+  const seconds = time.seconds ?? 0;
+  if (!day || !isValidTimeZone(timeZone)) {
+    return null;
+  }
+  if (!Number.isInteger(time.hours) || time.hours < 0 || time.hours > 23) {
+    return null;
+  }
+  if (!Number.isInteger(time.minutes) || time.minutes < 0 || time.minutes > 59) {
+    return null;
+  }
+  if (!Number.isInteger(seconds) || seconds < 0 || seconds > 59) {
+    return null;
+  }
+  const base = Date.UTC(day.year, day.month - 1, day.day, time.hours, time.minutes, seconds);
+  let candidate = base - zoneOffsetMinutes(timeZone, new Date(base)) * 60000;
+  for (let step = 0; step < 4; step += 1) {
+    const next = base - zoneOffsetMinutes(timeZone, new Date(candidate)) * 60000;
+    if (next === candidate) {
+      break;
+    }
+    candidate = next;
+  }
+  return new Date(candidate).toISOString();
+}
+
 export function zoneOffsetMinutes(timeZone: string, date: Date): number {
   const parts = zonedParts(timeZone, date);
   const asUtc = Date.UTC(

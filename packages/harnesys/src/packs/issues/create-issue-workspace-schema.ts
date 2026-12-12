@@ -85,9 +85,13 @@ export const issueCreateProperties = {
   startDate: {
     type: 'string',
     description:
-      'Planned start day (YYYY-MM-DD): the roadmap draws the bar from startDate to dueDate. Omit for an unscheduled issue.',
+      'Planned start: ISO 8601 date-time with an offset or Z (e.g. 2026-03-03T14:30:00+03:00); seconds accepted, minutes typical. A YYYY-MM-DD value means all-day and starts at local midnight in the organization timezone. The roadmap draws the bar from startDate to dueDate. Omit for an unscheduled issue.',
   },
-  dueDate: { type: 'string' },
+  dueDate: {
+    type: 'string',
+    description:
+      'Deadline: ISO 8601 date-time with an offset or Z (e.g. 2026-03-03T17:00:00+03:00). A YYYY-MM-DD value means all-day and ends at local 23:59:59.999 in the organization timezone. Drives escalation at that exact instant.',
+  },
   sourcePath: {
     type: 'string',
     description:
@@ -151,10 +155,15 @@ export const issueUpdateProperties = {
     description:
       'Re-parent under an existing issue id; "clear" detaches to the top level. Arbitrary depth is allowed; a self or descendant parent is rejected as a cycle.',
   },
-  dueDate: { type: 'string', description: '"clear" unsets the due date' },
+  dueDate: {
+    type: 'string',
+    description:
+      '"clear" unsets the due date; otherwise an ISO 8601 date-time with an offset or Z (e.g. 2026-03-03T14:30:00+03:00). A YYYY-MM-DD value means all-day and ends at local 23:59:59.999 in the organization timezone.',
+  },
   startDate: {
     type: 'string',
-    description: 'Planned start day (YYYY-MM-DD); "clear" unsets it.',
+    description:
+      'Planned start: ISO 8601 date-time with an offset or Z (e.g. 2026-03-03T14:30:00+03:00); a YYYY-MM-DD value means all-day from local midnight in the organization timezone. "clear" unsets it.',
   },
   sourcePath: {
     type: 'string',

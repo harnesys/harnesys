@@ -8,7 +8,7 @@ import {
 } from './boards.ts';
 import { HexColorSchema } from './entity-colors.ts';
 import { IssueDispatchStateSchema } from './issue-assignment.ts';
-import { IssueDayKeySchema, IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
+import * as issueFields from './issue-fields.ts';
 import {
   IssueBoardMaxRunsPerStatusSchema,
   IssueFireSuppressionSchema,
@@ -64,8 +64,8 @@ export const IssuePublicSchema = z.object({
   title: z.string().min(1),
   description: z.string(),
   statusKey: z.string().min(1),
-  priority: IssuePrioritySchema,
-  type: IssueTypeSchema,
+  priority: issueFields.IssuePrioritySchema,
+  type: issueFields.IssueTypeSchema,
   assigneeActorId: z.string().nullable(),
   assigneeKind: AssigneeKindSchema,
   assignee: ActorRefSchema.nullable(),
@@ -186,14 +186,14 @@ export const CreateIssueBodySchema = z.object({
   title: z.string().trim().min(1),
   description: z.string().trim().optional(),
   statusKey: z.string().min(1).optional(),
-  priority: IssuePrioritySchema.optional(),
-  type: IssueTypeSchema.optional(),
+  priority: issueFields.IssuePrioritySchema.optional(),
+  type: issueFields.IssueTypeSchema.optional(),
   labels: z.array(z.string().uuid()).optional(),
   assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
   parentIssueId: z.string().uuid().optional(),
-  startDate: IssueDayKeySchema.nullable().optional(),
-  dueDate: z.string().nullable().optional(),
+  startDate: issueFields.IssueStartDateSchema.nullable().optional(),
+  dueDate: issueFields.IssueDueDateSchema.nullable().optional(),
   dependencies: z
     .array(
       z.object({
@@ -220,14 +220,14 @@ export const UpdateIssueBodySchema = z.object({
   boardId: z.string().uuid().optional(),
   title: z.string().trim().min(1).optional(),
   description: z.string().trim().optional(),
-  priority: IssuePrioritySchema.optional(),
-  type: IssueTypeSchema.optional(),
+  priority: issueFields.IssuePrioritySchema.optional(),
+  type: issueFields.IssueTypeSchema.optional(),
   labels: z.array(z.string().uuid()).optional(),
   assigneeActorId: z.string().min(1).nullable().optional(),
   assigneeAgentId: z.string().uuid().nullable().optional(),
   parentIssueId: z.string().uuid().nullable().optional(),
-  startDate: IssueDayKeySchema.nullable().optional(),
-  dueDate: z.string().nullable().optional(),
+  startDate: issueFields.IssueStartDateSchema.nullable().optional(),
+  dueDate: issueFields.IssueDueDateSchema.nullable().optional(),
   sourceId: z.string().uuid().nullable().optional(),
   workspaceSubpath: z.string().trim().min(1).nullable().optional(),
   branch: z.string().trim().min(1).nullable().optional(),

@@ -22,6 +22,7 @@ import {
   MemoryIssues,
   MemoryLabels,
   MemorySources,
+  StubOrgSettings,
   StubProfiles,
 } from './create-issue.use-case.fakes.ts';
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
@@ -168,6 +169,7 @@ function buildUseCase(issues: MemoryIssues, dependencies: IssueDependencyReposit
     stubRuleDirectory(),
     stubRuleNotifier(),
     new StubCreateIssueWorktree(),
+    new StubOrgSettings(),
     new SilentLogger(),
   );
   return { useCase, fire };

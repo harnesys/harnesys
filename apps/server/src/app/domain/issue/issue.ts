@@ -10,6 +10,8 @@ import type {
   IssuePriority,
   IssueType,
 } from '@harnesys/contracts';
+import { zoneOffsetMinutes } from '../usage/daily-budget.ts';
+import { IssueValidationException } from './issue.error.ts';
 
 export interface IssueRecord {
   id: string;
@@ -210,19 +212,82 @@ export type {
 
 export const ISSUE_FIRE_TRAIL_LIMIT = 10;
 
-const ISSUE_DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export type IssueDateEdge = 'start' | 'due';
+
+const ISSUE_DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function localDayEdgeUtc(value: string, edge: IssueDateEdge, timeZone: string): number | null {
+  const match = ISSUE_DAY_KEY_PATTERN.exec(value);
+  if (match === null) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const localMidnight = Date.UTC(year, month - 1, day);
+  const check = new Date(localMidnight);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const wallClock = edge === 'start' ? localMidnight : localMidnight + DAY_MS - 1;
+  let candidate = wallClock;
+  for (let step = 0; step < 4; step += 1) {
+    const next = wallClock - zoneOffsetMinutes(timeZone, new Date(candidate)) * 60_000;
+    if (next === candidate) {
+      break;
+    }
+    candidate = next;
+  }
+  return candidate;
+}
+
+export function issueDateInstant(
+  value: string,
+  edge: IssueDateEdge,
+  timeZone: string,
+): number | null {
+  const trimmed = value.trim();
+  if (ISSUE_DAY_KEY_PATTERN.test(trimmed)) {
+    return localDayEdgeUtc(trimmed, edge, timeZone);
+  }
+  const timestamp = Date.parse(trimmed);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+export function normalizeIssueDate(
+  value: string | null,
+  edge: IssueDateEdge,
+  timeZone: string,
+): string | null {
+  if (value === null || value.trim() === '') {
+    return null;
+  }
+  const instant = issueDateInstant(value, edge, timeZone);
+  if (instant === null) {
+    throw new IssueValidationException(`invalid issue date: ${value}`);
+  }
+  return new Date(instant).toISOString();
+}
 
 export function issueDateRangeError(
   startDate: string | null,
   dueDate: string | null,
+  timeZone: string,
 ): string | null {
   if (startDate === null || dueDate === null) {
     return null;
   }
-  if (!ISSUE_DAY_KEY_PATTERN.test(startDate) || !ISSUE_DAY_KEY_PATTERN.test(dueDate)) {
+  const start = issueDateInstant(startDate, 'start', timeZone);
+  const due = issueDateInstant(dueDate, 'due', timeZone);
+  if (start === null || due === null) {
     return null;
   }
-  return startDate > dueDate ? 'startDate must not be after dueDate' : null;
+  return start > due ? 'startDate must not be after dueDate' : null;
 }
 
 export function appendFireTrail(

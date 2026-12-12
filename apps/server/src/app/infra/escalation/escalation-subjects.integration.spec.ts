@@ -2,10 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type OrgSettings, OrgSettingsSchema } from '@harnesys/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { EscalationSubjectQuery } from '../../domain/escalation/escalation.port.ts';
 import type { EscalationStepRecord } from '../../domain/escalation/escalation.ts';
 import { issueDueDateAnchor } from '../../domain/escalation/escalation-due.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { type PersistenceHarness, sqliteHarness } from '../persistence/org-persistence.fixture.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 import { ApprovalPendingSubjectProvider } from './approval-pending-subject.provider.ts';
@@ -16,6 +18,26 @@ import { IssueUnassignedSubjectProvider } from './issue-unassigned-subject.provi
 const NOW = '2026-12-03T12:00:00.000Z';
 const OLD = '2026-12-01T08:00:00.000Z';
 const COMMENT_AT = '2026-12-02T09:00:00.000Z';
+
+class FixedTimeZoneSettings extends OrgSettingsPort {
+  constructor(private readonly timeZone: string) {
+    super();
+  }
+
+  override get(): OrgSettings {
+    return OrgSettingsSchema.parse({ timezone: this.timeZone });
+  }
+
+  override load(): Promise<OrgSettings> {
+    return Promise.resolve(this.get());
+  }
+
+  override async set(): Promise<never> {
+    throw new Error('not used');
+  }
+
+  override evict(): void {}
+}
 
 let harness: PersistenceHarness;
 let orgId: string;
@@ -230,10 +252,13 @@ describe('escalation subject providers', () => {
   });
 
   test('issue.overdue anchors on the end of the due calendar day', async () => {
-    const provider = new IssueOverdueSubjectProvider(harness.provider);
+    const provider = new IssueOverdueSubjectProvider(
+      harness.provider,
+      new FixedTimeZoneSettings('UTC'),
+    );
     const rows = await provider.listDue(query(step('overdue')));
     expect(rows.map((row) => row.subjectId)).toEqual(['issue-overdue']);
-    expect(rows[0]?.anchorAt ?? null).toBe(issueDueDateAnchor('2026-12-01'));
+    expect(rows[0]?.anchorAt ?? null).toBe(issueDueDateAnchor('2026-12-01', 'UTC'));
   });
 
   test('approval.pending resolves the requesting agent unit', async () => {
