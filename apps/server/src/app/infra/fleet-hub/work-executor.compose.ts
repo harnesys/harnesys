@@ -2,6 +2,7 @@ import type { Logger } from '@harnesys/brix';
 import type { OrgNodeIdentity, TaskEnvelope, TaskEnvelopeAttachment } from '@harnesys/contracts';
 import {
   type AgentDefinition,
+  type AgentSourcePathPort,
   type AgentsResolve,
   type Attachment,
   type BoardWatchdogPort,
@@ -33,18 +34,24 @@ import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { HostConnectionRepositoryAdapter } from '../hosts/host-connection-repository.adapter.ts';
+import { NodeRepositoryAdapter } from '../org-sqlite/node-repository.adapter.ts';
+import { RepositoryWorktreeAdapter } from '../org-sqlite/repository-worktree.adapter.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { toAgentDefinition } from '../runtime/agent-definition.mapper.ts';
 import { composeRunSkills } from '../runtime/compose-run-skills.ts';
 import { createDirectoryTeamCardNote } from '../runtime/directory-team-card.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { type OrgPluginRuntimeSource, type OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
+import { createOrgAgentPaths } from '../runtime/packs/org-agents-paths.ts';
 import type { OrgKnowledgeDeps } from '../runtime/packs/org-knowledge.port.ts';
 import { packToolsDeps } from '../runtime/packs/pack-tools-deps.ts';
+import { sourcesToolsDeps } from '../runtime/packs/sources-tools.holder.ts';
 import {
   PLACED_AGENT_WRITES_UNAVAILABLE_REASON,
   type WireOrgPacksDeps,
 } from '../runtime/packs/wire-org-packs.ts';
+import { SourceMaterializationAdapter } from '../source/source-materialization.adapter.ts';
 import type { prepareWorkerTarget } from './work-executor.util.ts';
 
 export type CreatePlacedRuntime = (
@@ -112,6 +119,56 @@ export function placedWireDeps(
   catalog: ModelCatalog,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
+  const materializations = new SourceMaterializationAdapter(deps.persistence);
+  const worktrees = new RepositoryWorktreeAdapter(deps.persistence);
+  const nodes = new NodeRepositoryAdapter(deps.layout, deps.persistence);
+  const connections = new HostConnectionRepositoryAdapter(deps.persistence, deps.logger);
+  const paths = createOrgAgentPaths({
+    orgId,
+    layout: deps.layout,
+    sources: deps.sources,
+    materializations,
+    worktrees,
+  });
+  const sourcesPack = sourcesToolsDeps();
+  const sourceList = sourcesPack?.list;
+  const agentPaths: AgentSourcePathPort = {
+    ...paths,
+    resolvePath: async (input) => {
+      try {
+        return await paths.resolvePath(input);
+      } catch (error) {
+        if (sourceList === undefined || input.allow !== 'source') {
+          throw error;
+        }
+        const listed = await sourceList.execute({
+          orgId,
+          surfaceHostId: input.hostId ?? null,
+        });
+        const normalized = input.path.replace(/\/+$/, '');
+        const match = listed.sources.find(
+          (source) => source.path !== null && source.path.replace(/\/+$/, '') === normalized,
+        );
+        if (match?.path == null) {
+          throw error;
+        }
+        return {
+          kind: 'source',
+          sourceId: match.id,
+          sourceName: match.name,
+          sourcePath: match.path,
+          worktree: null,
+        };
+      }
+    },
+  };
+  const hostNames = {
+    hosts: async (id: string) =>
+      new Map((await nodes.list(id)).map((node) => [node.id, node.name] as const)),
+    connections: async (id: string) =>
+      new Map((await connections.list(id)).map((row) => [row.id, row.name] as const)),
+    findHostId: async (id: string, name: string) => (await nodes.findByName(id, name))?.id ?? null,
+  };
   return {
     orgId,
     agents: deps.agents,
@@ -120,7 +177,15 @@ export function placedWireDeps(
     catalog,
     sources: deps.sources,
     persistence: deps.persistence,
+    layout: deps.layout,
+    materializations,
+    worktrees,
+    machineConfig: deps.machineConfig,
+    sourceLocation: deps.sourceLocation,
     ...packToolsDeps(),
+    ...(sourcesPack === undefined
+      ? {}
+      : { sourcesPack: { ...sourcesPack, paths: agentPaths, hostNames } }),
     ...(dashboards === undefined ? {} : { dashboards }),
     writes: { kind: 'unavailable', reason: PLACED_AGENT_WRITES_UNAVAILABLE_REASON },
     ...(deps.threads ? { threads: deps.threads } : {}),

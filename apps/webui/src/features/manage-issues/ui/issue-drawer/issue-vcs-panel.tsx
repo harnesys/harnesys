@@ -16,7 +16,7 @@ import { toast } from '@/shared/ui/toast';
 import { issueWorktreeBranchPreview } from '../../model/issue-branch';
 import { errorMessage } from '../../model/issue-errors';
 import { createWorktreeForBranch } from '../../model/issues';
-import { IssueSourceFields } from './issue-source-fields';
+import { IssueSourceFields, type IssueSourceFieldsValue } from './issue-source-fields';
 
 export function IssueVcsPanel({
   orgId,
@@ -25,6 +25,7 @@ export function IssueVcsPanel({
   agents,
   statuses,
   onChanged,
+  onLocationChange,
 }: {
   orgId: string;
   issue: IssueRecord;
@@ -32,6 +33,7 @@ export function IssueVcsPanel({
   agents: Agent[];
   statuses: BoardStatus[];
   onChanged: () => void;
+  onLocationChange?: (value: IssueSourceFieldsValue) => void;
 }) {
   const { data: profiles } = useQuery(executionProfilesQuery(orgId));
   const worktreeRef = detail.issue.worktree;
@@ -81,6 +83,11 @@ export function IssueVcsPanel({
     if (!ok) {
       return;
     }
+    onLocationChange?.({
+      sourceId: issue.sourceId ?? '',
+      workspaceSubpath: issue.workspaceSubpath,
+      branch: input.branch,
+    });
     if (input.createWorktree) {
       await createWorktreeForBranch({
         orgId,
@@ -134,6 +141,7 @@ export function IssueVcsPanel({
           branch: issue.branch,
         }}
         onChange={(next) => {
+          onLocationChange?.(next);
           void patchIssue({
             sourceId: next.sourceId || null,
             workspaceSubpath: next.workspaceSubpath,

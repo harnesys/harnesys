@@ -154,6 +154,14 @@ export class OrgSourcesPort implements SourcesPort {
     path: string,
   ): Promise<{ sourceId: string; sourcePath: string }> {
     if (this.deps.paths === undefined) {
+      const listed = await this.deps.list.execute({ orgId, surfaceHostId: hostId });
+      const normalized = path.replace(/\/+$/, '');
+      const match = listed.sources.find(
+        (source) => source.path !== null && source.path.replace(/\/+$/, '') === normalized,
+      );
+      if (match?.path != null) {
+        return { sourceId: match.id, sourcePath: match.path };
+      }
       throw new SourceMutationUnsupportedException(
         'source paths cannot be resolved in this runtime; report it to the user instead of retrying',
       );

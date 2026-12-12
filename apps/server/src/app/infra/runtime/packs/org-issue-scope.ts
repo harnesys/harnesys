@@ -50,31 +50,52 @@ export async function resolveSourcePath(
   options: OrgIssuePortOptions,
   scope: CapabilityScope,
   path: string,
+  deps?: OrgIssueDeps,
 ): Promise<ResolvedSourcePathRef> {
-  if (options.paths === undefined) {
-    throw new SourceMutationUnsupportedException(
-      'source paths cannot be resolved in this runtime; report it to the user instead of retrying',
-    );
+  if (options.paths !== undefined) {
+    return await options.paths.resolvePath({
+      orgId: scope.orgId,
+      hostId: scope.hostId ?? null,
+      path,
+      allow: 'source',
+    });
   }
-  return await options.paths.resolvePath({
-    orgId: scope.orgId,
-    hostId: scope.hostId ?? null,
-    path,
-    allow: 'source',
-  });
+  if (deps !== undefined) {
+    const listed = await deps.listSources.execute({
+      orgId: scope.orgId,
+      surfaceHostId: scope.hostId ?? null,
+    });
+    const normalized = path.replace(/\/+$/, '');
+    const match = listed.sources.find(
+      (source) => source.path !== null && source.path.replace(/\/+$/, '') === normalized,
+    );
+    if (match?.path != null) {
+      return {
+        kind: 'source',
+        sourceId: match.id,
+        sourceName: match.name,
+        sourcePath: match.path,
+        worktree: null,
+      };
+    }
+  }
+  throw new SourceMutationUnsupportedException(
+    'source paths cannot be resolved in this runtime; report it to the user instead of retrying',
+  );
 }
 
 export async function attachmentSourceId(
   options: OrgIssuePortOptions,
   scope: CapabilityScope,
   input: IssueSourceAttachmentInput,
+  deps?: OrgIssueDeps,
 ): Promise<string> {
   if (input.sourceRoot === undefined) {
     throw new SourceMutationUnsupportedException(
       'snapshot attachments from the run root need the run-root attachment path; report it to the user',
     );
   }
-  return (await resolveSourcePath(options, scope, input.sourceRoot)).sourceId;
+  return (await resolveSourcePath(options, scope, input.sourceRoot, deps)).sourceId;
 }
 
 export async function hostNamesOf(

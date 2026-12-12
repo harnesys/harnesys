@@ -31,7 +31,7 @@ export async function createIssueForTool(
   const sourceId =
     input.sourcePath === undefined
       ? undefined
-      : (await resolveSourcePath(options, scope, input.sourcePath)).sourceId;
+      : (await resolveSourcePath(options, scope, input.sourcePath, deps)).sourceId;
   const res = await deps.createIssue.execute({
     orgId: scope.orgId,
     actorAgentId: scope.agentId,
@@ -52,7 +52,7 @@ export async function updateIssueForTool(
   patch: IssueUpdateInput,
 ): Promise<IssueRecord> {
   const sources = await sourceLabels(deps, scope);
-  const sourceId = await patchedSourceId(options, scope, patch);
+  const sourceId = await patchedSourceId(options, scope, patch, deps);
   const res = await deps.updateIssue.execute({
     orgId: scope.orgId,
     issueId,
@@ -66,6 +66,7 @@ async function patchedSourceId(
   options: OrgIssuePortOptions,
   scope: CapabilityScope,
   patch: IssueUpdateInput,
+  deps: OrgIssueDeps,
 ): Promise<string | null | undefined> {
   if (patch.sourcePath === undefined) {
     return undefined;
@@ -73,7 +74,7 @@ async function patchedSourceId(
   if (patch.sourcePath === null) {
     return null;
   }
-  return (await resolveSourcePath(options, scope, patch.sourcePath)).sourceId;
+  return (await resolveSourcePath(options, scope, patch.sourcePath, deps)).sourceId;
 }
 
 export async function moveIssueForTool(
@@ -151,7 +152,7 @@ export async function addAttachmentForTool(
   issueId: string,
   input: IssueSourceAttachmentInput,
 ): Promise<IssueAttachmentRecord> {
-  const sourceId = await attachmentSourceId(options, scope, input);
+  const sourceId = await attachmentSourceId(options, scope, input, deps);
   const sources = await sourceLabels(deps, scope);
   const res = await deps.addSourceAttachment.execute({
     orgId: scope.orgId,

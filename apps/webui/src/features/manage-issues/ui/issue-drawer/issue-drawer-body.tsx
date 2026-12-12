@@ -139,6 +139,7 @@ export function DrawerBody({
               statuses={statuses}
               onReassign={archived ? undefined : onAssigneeOpen}
               onChanged={detail.reload}
+              onLocationChange={(sourceId, branch) => setDraft({ ...draft, sourceId, branch })}
             />
           ) : null}
         </div>
@@ -180,6 +181,7 @@ function DetailSections({
   statuses,
   onReassign,
   onChanged,
+  onLocationChange,
 }: {
   orgId: string;
   issue: IssueRecord;
@@ -188,6 +190,7 @@ function DetailSections({
   statuses: BoardStatus[];
   onReassign?: () => void;
   onChanged: () => void;
+  onLocationChange: (sourceId: string, branch: string | null) => void;
 }) {
   return (
     <>
@@ -198,6 +201,7 @@ function DetailSections({
         agents={agents}
         statuses={statuses}
         onChanged={onChanged}
+        onLocationChange={(next) => onLocationChange(next.sourceId, next.branch)}
       />
       <IssueEscalationBanner
         orgId={orgId}
