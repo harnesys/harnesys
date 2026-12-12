@@ -14,3 +14,29 @@ export function redactSecrets(text: string): string {
     .replace(API_KEY_RE, '[REDACTED:api-key]')
     .replace(ASSIGNMENT_RE, '[REDACTED:assignment]');
 }
+
+const SECRET_KEY_SEGMENT_RE =
+  /(^|[._-])(key|secret|token|password|passwd|pwd|credential|credentials|private)([._-]|$)/i;
+const ENV_ASSIGNMENT_RE = /^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_.-]*)(\s*=\s*)([\s\S]*)$/;
+const URL_CREDENTIAL_RE = /:\/\/[^\s/@]+:[^\s/@]+@/;
+
+export function maskSecretEnvLine(line: string): string {
+  const match = ENV_ASSIGNMENT_RE.exec(line);
+  if (match === null) {
+    return redactSecrets(line);
+  }
+  const prefix = match[1] ?? '';
+  const key = match[2] ?? '';
+  const separator = match[3] ?? '';
+  const value = match[4] ?? '';
+  const secret =
+    value.trim() !== '' && (SECRET_KEY_SEGMENT_RE.test(key) || URL_CREDENTIAL_RE.test(value));
+  if (!secret) {
+    return redactSecrets(line);
+  }
+  return `${prefix}${key}${separator}[REDACTED]`;
+}
+
+export function maskSecretFileLine(line: string): string {
+  return line.trim() === '' ? line : '[REDACTED]';
+}

@@ -1,9 +1,24 @@
 import path from 'node:path';
-import { PROJECT_META_DIR } from '../../constants.ts';
+import {
+  PROJECT_META_DIR,
+  SENSITIVE_ENV_PATH_PATTERNS,
+  SENSITIVE_PATH_PATTERNS,
+} from '../../constants.ts';
 import { loadGitignore } from './gitignore.ts';
 export type PathFilter = (absolutePath: string) => boolean;
+export type SensitivePathKind = 'env' | 'secret';
 export function isPathBlocked(absolutePath: string, blocklist: readonly string[]): boolean {
   return firstBlockingPattern(absolutePath, blocklist) !== undefined;
+}
+export function sensitivePathKind(
+  absolutePath: string,
+  patterns: readonly string[] = SENSITIVE_PATH_PATTERNS,
+): SensitivePathKind | undefined {
+  const blocking = firstBlockingPattern(absolutePath, patterns);
+  if (blocking === undefined) {
+    return undefined;
+  }
+  return SENSITIVE_ENV_PATH_PATTERNS.includes(blocking) ? 'env' : 'secret';
 }
 export async function createSearchFilter(
   workdir: string,

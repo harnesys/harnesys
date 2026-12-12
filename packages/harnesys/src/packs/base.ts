@@ -73,7 +73,7 @@ export const filesCapability = definePack<FilesPackPorts, FilesPackSpec>({
     tools: [
       {
         name: 'read_file',
-        description: `Read a text file with numbered lines (\`N: <text>\`); the prefix is for reference only, not part of the file content. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}). If truncated is true, more lines remain.`,
+        description: `Read a text file with numbered lines (\`N: <text>\`); the prefix is for reference only, not part of the file content. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}). Secret files (.env*, keys, credentials) need user approval and return masked values. If truncated is true, more lines remain.`,
       },
       {
         name: 'file_read_image',

@@ -2,12 +2,15 @@ import type { ToolCallGate } from './tools.ts';
 
 export type FileAction = 'read' | 'edit';
 
+export type FileRuleOrigin = 'derived' | 'user';
+
 export interface FileRuleInput {
   agentId: string | null;
   hostId: string | null;
   pathPattern: string;
   action: FileAction;
   effect: 'allow' | 'deny';
+  origin?: FileRuleOrigin;
 }
 
 export type FileAccessPolicy = (request: { path: string; action: FileAction }) => ToolCallGate;
@@ -20,6 +23,7 @@ export function resolveFileAccess(input: {
   hostId: string;
   agentId: string;
   rules: FileRuleInput[];
+  sensitive?: boolean;
 }): ToolCallGate {
   const matching = input.rules.filter(
     (rule) =>
@@ -31,6 +35,12 @@ export function resolveFileAccess(input: {
     if (rule.effect === 'deny') {
       return { decision: 'deny', reason: `denied by file rule ${rule.pathPattern}` };
     }
+  }
+  if (input.action === 'read' && input.sensitive === true && !userRuleAllowsRead(input, matching)) {
+    return {
+      decision: 'ask',
+      subject: { file: { path: input.canonicalPath, action: input.action } },
+    };
   }
   if (
     input.primaryAllows !== false &&
@@ -60,6 +70,27 @@ export function resolveFileAccess(input: {
     decision: 'ask',
     subject: { file: { path: input.canonicalPath, action: input.action } },
   };
+}
+
+function userRuleAllowsRead(
+  input: {
+    canonicalPath: string;
+    hostId: string;
+    rules: FileRuleInput[];
+  },
+  matching: FileRuleInput[],
+): boolean {
+  if (matching.some((rule) => rule.effect === 'allow' && rule.origin === 'user')) {
+    return true;
+  }
+  return input.rules.some(
+    (rule) =>
+      rule.action === 'edit' &&
+      rule.effect === 'allow' &&
+      rule.origin === 'user' &&
+      (rule.hostId === null || rule.hostId === input.hostId) &&
+      matchFilePattern(input.canonicalPath, rule.pathPattern),
+  );
 }
 
 function readableByEditRule(input: {

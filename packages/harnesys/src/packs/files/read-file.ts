@@ -3,14 +3,19 @@ import { clipTextLine } from '../../adapters/actions/clip-line.ts';
 import {
   BINARY_PROBE_BYTES,
   DEFAULT_MAX_READ_CHARS,
-  DEFAULT_PATH_BLOCKLIST,
   DEFAULT_READ_LIMIT,
+  HARD_PATH_BLOCKLIST,
   MAX_READ_LINE_CHARS,
   MAX_READ_LINES,
 } from '../../adapters/actions/constants.ts';
 import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
-import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
+import {
+  firstBlockingPattern,
+  type SensitivePathKind,
+  sensitivePathKind,
+} from '../../adapters/actions/path-blocklist.ts';
+import { maskSecretEnvLine, maskSecretFileLine } from '../../application/redact-secrets.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { bomPreservingUtf8Decoder } from './utf8-decoder.ts';
@@ -20,10 +25,10 @@ export interface ReadFileOutput {
   truncated: boolean;
 }
 export function readFileTool(options: FilesOptions = {}): ToolDefinition {
-  const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
+  const blocklist = options.blocklist ?? HARD_PATH_BLOCKLIST;
   return tool('read_file', {
     group: 'files',
-    description: `Read a text file with numbered lines. Each line is prefixed as \`N: <text>\`; the prefix is for reference only, not part of the file content, so strip it before passing text to edit_file or write_file. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}); offset past the end of a non-empty file is an error. Lines longer than ${MAX_READ_LINE_CHARS} chars end with a "… (line clipped)" marker and truncated is true; a trailing \\r of CRLF lines is not shown. A leading UTF-8 BOM is kept as part of line 1. If truncated is true, more content remains. Pass a path relative to the run root or absolute.`,
+    description: `Read a text file with numbered lines. Each line is prefixed as \`N: <text>\`; the prefix is for reference only, not part of the file content, so strip it before passing text to edit_file or write_file. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}); offset past the end of a non-empty file is an error. Secret files (.env*, private keys, credential files) need the user's approval before the first read and are returned with secret values masked as [REDACTED]. Lines longer than ${MAX_READ_LINE_CHARS} chars end with a "… (line clipped)" marker and truncated is true; a trailing \\r of CRLF lines is not shown. A leading UTF-8 BOM is kept as part of line 1. If truncated is true, more content remains. Pass a path relative to the run root or absolute.`,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {
@@ -62,7 +67,11 @@ export function readFileTool(options: FilesOptions = {}): ToolDefinition {
       }
       const offset = parsed.offset ?? 1;
       const limit = Math.min(parsed.limit ?? DEFAULT_READ_LIMIT, MAX_READ_LINES);
-      const output = await collectWindow(iterateLines(file), offset, limit);
+      const output = await collectWindow(
+        maskSensitiveLines(iterateLines(file), sensitivePathKind(absolute)),
+        offset,
+        limit,
+      );
       if (offset > output.totalLines && output.totalLines > 0) {
         throw new Error(
           `offset ${offset} is past the end of the file: ${parsed.path} has ${output.totalLines} lines`,
@@ -120,6 +129,18 @@ export async function collectWindow(
     totalLines,
     truncated: state.full || clippedLine,
   };
+}
+async function* maskSensitiveLines(
+  lines: AsyncIterable<string>,
+  kind: SensitivePathKind | undefined,
+): AsyncGenerator<string> {
+  if (kind === undefined) {
+    yield* lines;
+    return;
+  }
+  for await (const line of lines) {
+    yield kind === 'env' ? maskSecretEnvLine(line) : maskSecretFileLine(line);
+  }
 }
 async function* iterateLines(file: Bun.BunFile): AsyncGenerator<string> {
   const reader = file.stream().getReader();

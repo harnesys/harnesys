@@ -1,5 +1,5 @@
 import type { FileAccessPolicy, FileRuleInput } from 'harnesys';
-import { resolveFileAccess } from 'harnesys';
+import { isPathBlocked, resolveFileAccess, SENSITIVE_PATH_PATTERNS } from 'harnesys';
 import type { FileRuleRecord } from './file-access-rule.ts';
 
 export interface CreateFileAccessPolicyInput {
@@ -21,6 +21,7 @@ export function createFileAccessPolicy(input: CreateFileAccessPolicyInput): File
       hostId: input.hostId,
       agentId: input.agentId,
       rules,
+      sensitive: isPathBlocked(request.path, SENSITIVE_PATH_PATTERNS),
     });
 }
 
@@ -31,5 +32,6 @@ export function fileRuleInputsOf(records: FileRuleRecord[]): FileRuleInput[] {
     pathPattern: record.pathPattern,
     action: record.action,
     effect: record.effect,
+    origin: 'user',
   }));
 }

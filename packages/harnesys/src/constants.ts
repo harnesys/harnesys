@@ -15,9 +15,8 @@ export const MAX_READ_LINES = 2000;
 export const MAX_READ_LINE_CHARS = 2000;
 export const DEFAULT_HTTP_TIMEOUT_MS = 30000;
 export const MAX_HTTP_TIMEOUT_MS = 600000;
-export const DEFAULT_PATH_BLOCKLIST = [
-  '.env',
-  '**/.env*',
+export const SENSITIVE_ENV_PATH_PATTERNS = ['.env', '**/.env*'];
+export const SENSITIVE_SECRET_PATH_PATTERNS = [
   '**/.ssh/**',
   '**/.gnupg/**',
   '**/.aws/**',
@@ -31,6 +30,12 @@ export const DEFAULT_PATH_BLOCKLIST = [
   '.git-credentials',
   '**/.kube/config',
   '**/.docker/config.json',
+];
+export const SENSITIVE_PATH_PATTERNS = [
+  ...SENSITIVE_ENV_PATH_PATTERNS,
+  ...SENSITIVE_SECRET_PATH_PATTERNS,
+];
+export const HARD_PATH_BLOCKLIST = [
   '.git',
   '.harnesys-mirror',
   '.svn',
@@ -38,6 +43,7 @@ export const DEFAULT_PATH_BLOCKLIST = [
   'node_modules',
   'dist',
 ];
+export const DEFAULT_PATH_BLOCKLIST = [...SENSITIVE_PATH_PATTERNS, ...HARD_PATH_BLOCKLIST];
 export const DEFAULT_TOOL_OUTPUT_MAX_CHARS = 30000;
 export const DEFAULT_TOOL_OUTPUT_HEAD_CHARS = 8000;
 export const DEFAULT_TOOL_OUTPUT_TAIL_CHARS = 8000;

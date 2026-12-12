@@ -261,6 +261,7 @@ export {
   BINARY_PROBE_BYTES,
   DECISIONS_MAX_QUESTIONS_PER_REQUEST,
   DEFAULT_PATH_BLOCKLIST,
+  HARD_PATH_BLOCKLIST,
   MEMORY_EXTRACTION_MAX_EVENTS,
   MEMORY_EXTRACTION_RUBRIC,
   MEMORY_PROMOTE_CANDIDATES_LIMIT,
@@ -272,6 +273,9 @@ export {
   OLLAMA_CLOUD_DEFAULT_URL,
   OLLAMA_DEFAULT_URL,
   RUN_NON_TERMINAL,
+  SENSITIVE_ENV_PATH_PATTERNS,
+  SENSITIVE_PATH_PATTERNS,
+  SENSITIVE_SECRET_PATH_PATTERNS,
 } from './src/constants.ts';
 export type {
   AgentChangeContext,
@@ -759,7 +763,7 @@ export type {
   DelegatedApprovalScope,
   DelegatedApprovalTool,
 } from './src/ports/delegated-approval.ts';
-export type { FileRuleInput } from './src/ports/file-access.ts';
+export type { FileRuleInput, FileRuleOrigin } from './src/ports/file-access.ts';
 export {
   type FileAccessPolicy,
   type FileAction,

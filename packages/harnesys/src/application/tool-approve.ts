@@ -195,7 +195,7 @@ export async function runSingleToolCall(
       call,
       ctx,
       idx,
-      operation: def.operations?.[0],
+      operation: callGate.subject?.file === undefined ? def.operations?.[0] : undefined,
       subject: callGate.subject,
     });
     if (isPermissionGateDone(outcome)) {

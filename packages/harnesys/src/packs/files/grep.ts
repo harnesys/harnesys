@@ -19,9 +19,11 @@ import {
   createSearchFilter,
   isProjectMetaPath,
   type PathFilter,
+  sensitivePathKind,
 } from '../../adapters/actions/path-blocklist.ts';
 import { canonicalizePath, resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
 import { resolveRipgrep, runRipgrep } from '../../adapters/actions/ripgrep.ts';
+import { maskSecretEnvLine, maskSecretFileLine } from '../../application/redact-secrets.ts';
 import { PROJECT_META_DIR } from '../../constants.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
@@ -164,8 +166,15 @@ function toHit(
   return {
     file: path.relative(workdir, absolute).split(path.sep).join('/'),
     line: row.line,
-    text: row.text,
+    text: maskLineOf(absolute)(row.text),
   };
+}
+function maskLineOf(absolute: string): (line: string) => string {
+  const kind = sensitivePathKind(absolute);
+  if (kind === undefined) {
+    return (line) => line;
+  }
+  return kind === 'env' ? maskSecretEnvLine : maskSecretFileLine;
 }
 function compilePattern(source: string): RegExp {
   try {
@@ -257,6 +266,7 @@ async function scanFile(args: ScanFileArgs): Promise<ScanFileOutcome> {
     hits: args.hits,
     limit: args.limit,
     budget: args.budget,
+    mask: maskLineOf(absolute),
   });
 }
 function collectHits(args: {
@@ -268,8 +278,9 @@ function collectHits(args: {
   budget: {
     chars: number;
   };
+  mask: (line: string) => string;
 }): ScanFileOutcome {
-  const { text, file, regex, hits, limit, budget } = args;
+  const { text, file, regex, hits, limit, budget, mask } = args;
   const lines = text.split('\n');
   let clipped = false;
   for (let i = 0; i < lines.length; i += 1) {
@@ -281,7 +292,7 @@ function collectHits(args: {
       continue;
     }
     if (regex.test(line)) {
-      const shown = clipTextLine(line, MAX_GREP_LINE_CHARS);
+      const shown = clipTextLine(mask(line), MAX_GREP_LINE_CHARS);
       if (shown.clipped) {
         clipped = true;
       }

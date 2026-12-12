@@ -169,10 +169,14 @@ export async function applyPermissionGate(input: {
   subject?: ToolAskSubject;
 }): Promise<PermissionGateOutcome> {
   const { call, ctx, idx, operation } = input;
+  const runGrantKey =
+    input.subject?.file === undefined
+      ? operation
+      : `file:${input.subject.file.action}:${input.subject.file.path}`;
   if (loadCheckpoint(ctx.state, ctx.nodeId)?.granted?.[call.id]) {
     return {};
   }
-  if (operation && loadRunOpGrant(ctx.state, operation)) {
+  if (runGrantKey !== undefined && loadRunOpGrant(ctx.state, runGrantKey)) {
     return {};
   }
   if (operation !== undefined && ctx.permissionGrants !== undefined) {
@@ -201,8 +205,8 @@ export async function applyPermissionGate(input: {
     }
     ctx.resumePayload = undefined;
     recordGranted(ctx.state, ctx.nodeId, call.id);
-    if (operation && scope !== 'once') {
-      recordRunOpGrant(ctx.state, operation);
+    if (runGrantKey !== undefined && scope !== 'once') {
+      recordRunOpGrant(ctx.state, runGrantKey);
     }
     return { approvalNote: approvalNoteText(operation, input.subject, scope) };
   }

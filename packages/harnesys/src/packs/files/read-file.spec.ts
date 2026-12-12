@@ -70,4 +70,32 @@ describe('read_file', () => {
     expect(out.content).toBe('1: alpha\n2: beta\n3: last');
     expect(out.truncated).toBe(false);
   });
+
+  test('reads .env without a hard block and masks secret values', async () => {
+    writeFileSync(
+      join(root, '.env'),
+      'API_KEY=sk-live-1234567890\nPORT=3000\nDB_PASSWORD=hunter2\nDATABASE_URL=postgres://app:pw@db:5432/app\n',
+    );
+    const def = readFileTool();
+    const out = (await def.execute({ path: '.env' }, ctx())) as { content: string };
+    expect(out.content).toBe(
+      '1: API_KEY=[REDACTED]\n2: PORT=3000\n3: DB_PASSWORD=[REDACTED]\n4: DATABASE_URL=[REDACTED]',
+    );
+  });
+
+  test('masks credential files line by line', async () => {
+    writeFileSync(
+      join(root, 'id_rsa'),
+      '-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----',
+    );
+    const def = readFileTool();
+    const out = (await def.execute({ path: 'id_rsa' }, ctx())) as { content: string };
+    expect(out.content).toBe('1: [REDACTED]\n2: [REDACTED]\n3: [REDACTED]');
+  });
+
+  test('still refuses vcs internals', async () => {
+    writeFileSync(join(root, '.git'), '');
+    const def = readFileTool();
+    await expect(def.execute({ path: '.git' }, ctx())).rejects.toThrow('Path is blocked (.git)');
+  });
 });

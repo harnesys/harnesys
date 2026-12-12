@@ -199,3 +199,46 @@ test('asks without rules and read rules do not grant edit', () => {
   );
   expect(outsideReason).toContain('agent settings, Sources');
 });
+
+test('sensitive paths ask even inside the primary directory until a user rule allows them', () => {
+  const sensitiveResolve = (rules: FileRuleInput[], path: string) =>
+    resolveFileAccess({
+      canonicalPath: path,
+      action: 'read',
+      primaryDirectory: '/Users/mike/project',
+      hostId: HOST_A,
+      agentId: AGENT_A,
+      rules,
+      sensitive: true,
+    });
+  expect(sensitiveResolve([], '/Users/mike/project/.env')).toEqual({
+    decision: 'ask',
+    subject: { file: { path: '/Users/mike/project/.env', action: 'read' } },
+  });
+  const derived: FileRuleInput = {
+    agentId: AGENT_A,
+    hostId: null,
+    pathPattern: '/Users/mike/project/**',
+    action: 'read',
+    effect: 'allow',
+    origin: 'derived',
+  };
+  expect(sensitiveResolve([derived], '/Users/mike/project/.env').decision).toBe('ask');
+  const user: FileRuleInput = {
+    agentId: AGENT_A,
+    hostId: null,
+    pathPattern: '/Users/mike/project/.env',
+    action: 'read',
+    effect: 'allow',
+    origin: 'user',
+  };
+  expect(sensitiveResolve([derived, user], '/Users/mike/project/.env')).toEqual({
+    decision: 'allow',
+  });
+  expect(sensitiveResolve([derived, user], '/Users/mike/project/.env.production').decision).toBe(
+    'ask',
+  );
+  expect(sensitiveResolve([{ ...user, effect: 'deny' }], '/Users/mike/project/.env')).toMatchObject(
+    { decision: 'deny' },
+  );
+});

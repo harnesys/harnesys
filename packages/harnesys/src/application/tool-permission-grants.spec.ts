@@ -51,4 +51,52 @@ describe('applyPermissionGate durable grants', () => {
       AskUserInterrupt,
     );
   });
+
+  test('a path-scoped ask ignores an operation grant', () => {
+    expect(() =>
+      applyPermissionGate({
+        call,
+        ctx: ctxOf(new FixedGrants(true)),
+        idx: 0,
+        operation: undefined,
+        subject: { file: { path: '/w/.env', action: 'read' } },
+      }),
+    ).toThrow(AskUserInterrupt);
+  });
+
+  test('a run-scoped file approval covers that path for the rest of the run', async () => {
+    const state: Record<string, unknown> = {};
+    const subject = { file: { path: '/w/.env', action: 'read' as const } };
+    await applyPermissionGate({
+      call,
+      ctx: {
+        ...ctxOf(),
+        nodeExecutionId: 'run-1:act:0',
+        state,
+        resumePayload: { approved: true, scope: 'run' },
+        resumeInterruptId: 'perm/run-1:act:0/0',
+      },
+      idx: 0,
+      operation: undefined,
+      subject,
+    });
+    await expect(
+      applyPermissionGate({
+        call: { name: 'read_file', args: {}, id: 'call-2' },
+        ctx: { ...ctxOf(), nodeExecutionId: 'run-1:act:1', state },
+        idx: 1,
+        operation: undefined,
+        subject,
+      }),
+    ).resolves.toEqual({});
+    await expect(
+      applyPermissionGate({
+        call: { name: 'read_file', args: {}, id: 'call-3' },
+        ctx: { ...ctxOf(), nodeExecutionId: 'run-1:act:2', state },
+        idx: 2,
+        operation: undefined,
+        subject: { file: { path: '/w/.env.local', action: 'read' } },
+      }),
+    ).rejects.toThrow(AskUserInterrupt);
+  });
 });

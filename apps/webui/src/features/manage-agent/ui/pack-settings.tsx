@@ -12,14 +12,22 @@ export const PACKS_WITH_SETTINGS = new Set(['agents', 'files', 'shell', 'web']);
 const DEFAULT_SHELL_TIMEOUT_MS = 30000;
 const DEFAULT_FILES_BLOCKLIST = [
   '.env',
-  '.env.*',
+  '**/.env*',
   '**/.ssh/**',
   '**/.gnupg/**',
   '**/.aws/**',
   '**/id_rsa',
   '**/id_ed25519',
   '**/*.pem',
+  '**/*.p12',
+  '**/*.pfx',
+  '.npmrc',
+  '.netrc',
+  '.git-credentials',
+  '**/.kube/config',
+  '**/.docker/config.json',
   '.git',
+  '.harnesys-mirror',
   '.svn',
   '.hg',
   'node_modules',
@@ -149,7 +157,8 @@ function FilesSettings({
           }}
         />
         <FieldDescription className="text-[11px] leading-snug">
-          One glob per line. Defaults match library `DEFAULT_PATH_BLOCKLIST`.
+          One glob per line. Empty uses the built-in defaults: reads hard-block VCS and build
+          directories and ask the user before secret files; writes also block secrets.
         </FieldDescription>
       </Field>
     </FieldGroup>
