@@ -28,6 +28,7 @@ const NO_THREAD_AGENT_NOTICE =
   'This conversation is not bound to an agent yet; add an agent in thread settings in the app, then retry.';
 const DISPATCH_OUTCOME: Record<RunDispatchOutcome, BridgeInboundOutcome> = {
   fired: 'dispatched',
+  queued: 'dispatched',
   suppressed: 'skipped',
   busy: 'busy',
   failed: 'failed',

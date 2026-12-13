@@ -43,6 +43,7 @@ describe('projectBoardFlow nodes and edges', () => {
         category: 'backlog',
         entry: true,
         maxRunsPerStatus: null,
+        maxConcurrentRuns: null,
         assignTarget: null,
       },
       {
@@ -51,6 +52,7 @@ describe('projectBoardFlow nodes and edges', () => {
         category: 'started',
         entry: false,
         maxRunsPerStatus: null,
+        maxConcurrentRuns: null,
         assignTarget: CODER,
       },
       {
@@ -59,6 +61,7 @@ describe('projectBoardFlow nodes and edges', () => {
         category: 'finished',
         entry: false,
         maxRunsPerStatus: null,
+        maxConcurrentRuns: null,
         assignTarget: null,
       },
     ]);
@@ -230,5 +233,18 @@ describe('projectBoardFlow nodes and edges', () => {
     );
     expect(flow.mode).toBe('flow');
     expect(flow.warnings).toEqual([]);
+  });
+
+  test('carries the board and column concurrency limits', () => {
+    const flow = projectBoardFlow({
+      ...boardOf([TODO, { ...DOING, maxConcurrentRuns: 1 }, DONE], []),
+      maxConcurrentRuns: 3,
+    });
+    expect(flow.maxConcurrentRuns).toBe(3);
+    expect(flow.nodes.map((node) => [node.statusKey, node.maxConcurrentRuns])).toEqual([
+      ['todo', null],
+      ['doing', 1],
+      ['done', null],
+    ]);
   });
 });

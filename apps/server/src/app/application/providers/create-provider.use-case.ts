@@ -14,6 +14,7 @@ export interface CreateProviderRequest {
   apiKeySecretName?: string | null;
   headers?: Record<string, string>;
   enabled?: boolean;
+  maxConcurrent?: number | null;
 }
 
 @Injectable()
@@ -48,6 +49,7 @@ export class CreateProviderUseCase {
       apiKey: storedKey,
       headers: request.headers ?? {},
       enabled: request.enabled ?? true,
+      maxConcurrent: request.maxConcurrent ?? null,
       createdAt: now,
       updatedAt: now,
     });

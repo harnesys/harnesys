@@ -31,6 +31,7 @@ function providerRecord(id: string, orgId: string, name: string): LlmProviderIns
     apiKey: null,
     headers: {},
     enabled: true,
+    maxConcurrent: null,
     createdAt: NOW,
     updatedAt: NOW,
   };

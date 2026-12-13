@@ -52,6 +52,9 @@ export class UpdateIssueBoardUseCase {
     if (request.body.maxRunsPerStatus !== undefined) {
       patch.maxRunsPerStatus = request.body.maxRunsPerStatus;
     }
+    if (request.body.maxConcurrentRuns !== undefined) {
+      patch.maxConcurrentRuns = request.body.maxConcurrentRuns;
+    }
     const updated = await this.boards.update(request.orgId, board.id, patch);
     this.events.emit(request.orgId, { type: 'board', board: updated });
     return { board: toBoardPublic(updated) };

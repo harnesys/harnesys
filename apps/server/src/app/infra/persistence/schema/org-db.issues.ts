@@ -9,6 +9,7 @@ export interface IssueBoardsTable {
   archived_at: string | null;
   department_id: string | null;
   max_runs_per_status: number | null;
+  max_concurrent_runs: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -24,6 +25,7 @@ export interface BoardStatusesTable {
   color: string | null;
   is_entry: number;
   max_runs_per_status: number | null;
+  max_concurrent_runs: number | null;
 }
 
 export interface BoardRulesTable {

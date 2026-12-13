@@ -90,6 +90,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
   const { deps, prepared, plugin, skills } = input;
   const state = input.state ?? new InMemoryRuntimeState(input.threadId);
   const { fileAccess, delegatedAccessFor } = await placedAccessOf(deps, input, prepared);
+  const modelGate = deps.modelGateFactory?.forOrg(input.orgId);
   const engine = createRunEngine({
     lifecycle: input.lifecycle,
     events: input.events,
@@ -101,7 +102,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     toolMessages: 'ordered',
     agents: input.agentsResolve,
     packRegistrations: input.packRegistrations,
-    ...(deps.modelQuotaFactory ? { modelQuota: deps.modelQuotaFactory.forOrg(input.orgId) } : {}),
+    ...(modelGate === undefined ? {} : { modelGate }),
     logger: CONSOLE_LOGGER,
   });
   const scope: CapabilityScope = {

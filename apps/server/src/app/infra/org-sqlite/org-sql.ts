@@ -568,7 +568,8 @@ CREATE TABLE IF NOT EXISTS board_statuses (
   "order" INTEGER NOT NULL DEFAULT 0,
   color TEXT,
   is_entry INTEGER NOT NULL DEFAULT 0,
-  max_runs_per_status INTEGER
+  max_runs_per_status INTEGER,
+  max_concurrent_runs INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS board_statuses_board_key_idx
   ON board_statuses(org_id, board_id, key);
@@ -719,7 +720,7 @@ CREATE TABLE IF NOT EXISTS usage (
   project_id TEXT,
   user_id TEXT,
   agent_id TEXT,
-  run_id TEXT NOT NULL,
+  run_id TEXT,
   model TEXT NOT NULL,
   model_id TEXT,
   input_tokens INTEGER NOT NULL,
@@ -729,7 +730,9 @@ CREATE TABLE IF NOT EXISTS usage (
   reasoning_tokens INTEGER,
   images INTEGER,
   duration_ms INTEGER,
-  request_kind TEXT NOT NULL DEFAULT 'chat',
+  kind TEXT NOT NULL DEFAULT 'chat',
+  purpose TEXT NOT NULL DEFAULT 'run.chat',
+  status TEXT NOT NULL DEFAULT 'ok',
   cost_usd REAL NOT NULL DEFAULT 0,
   pricing_source TEXT NOT NULL DEFAULT 'none',
   provider_cost_usd REAL,
@@ -937,4 +940,17 @@ CREATE TABLE IF NOT EXISTS model_quota_windows (
   reserved_tokens INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (model_key, bucket)
 );
+`;
+
+export const CREATE_MODEL_CONCURRENCY_LEASES_SQL = `
+CREATE TABLE IF NOT EXISTS model_concurrency_leases (
+  org_id TEXT NOT NULL DEFAULT '',
+  owner_id TEXT NOT NULL DEFAULT '',
+  lease_id TEXT NOT NULL PRIMARY KEY,
+  provider_key TEXT NOT NULL,
+  model_key TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS model_concurrency_leases_expires_at_idx
+  ON model_concurrency_leases(expires_at);
 `;

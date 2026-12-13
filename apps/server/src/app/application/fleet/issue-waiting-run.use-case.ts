@@ -56,7 +56,10 @@ export class IssueWaitingRunUseCase {
     private readonly revisions: OrgConfigRevisionPort,
   ) {}
 
-  async execute(input: IssueWaitingRunInput): Promise<RunAcceptedResponse> {
+  async execute(
+    input: IssueWaitingRunInput,
+    beforeWake?: () => Promise<void>,
+  ): Promise<RunAcceptedResponse> {
     const lifecycle = await this.executor.lifecycle(input.orgId);
     const clientEventId = input.clientEventId ?? randomUUID();
     const attachmentMetas = input.attachmentMetas ?? toEnvelopeAttachments(input.attachments ?? []);
@@ -102,6 +105,7 @@ export class IssueWaitingRunUseCase {
       payload: waitingPayload(input, clientEventId, attachmentMetas),
       lastCandidatesJson: input.candidatesJson,
     });
+    await beforeWake?.();
     this.events.emit(input.orgId);
     return {
       runId: created.runId,

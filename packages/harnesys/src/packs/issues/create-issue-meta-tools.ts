@@ -31,7 +31,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('issue_board_list', {
       group: 'issues',
       description:
-        'List issue boards with their statuses (per-column run-cap override maxRunsPerStatus and the current terminal-run attempts of the cards sitting in each column), the board-default run cap (maxRunsPerStatus), owning unit (departmentId), and automation rules (trigger/conditions/actions triples).',
+        'List issue boards with their statuses (per-column run-cap override maxRunsPerStatus, the column concurrency limit maxConcurrentRuns and the current terminal-run attempts of the cards sitting in each column), the board-default run cap (maxRunsPerStatus) and board concurrency limit (maxConcurrentRuns), owning unit (departmentId), and automation rules (trigger/conditions/actions triples).',
       input: { type: 'object' },
       execute: () =>
         runGuard(async () => {
@@ -113,7 +113,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
     tool('board_create', {
       group: 'issues',
       description:
-        'Create an issue board from a template (dev | simple | crm | blank). Name, optional description/color/icon and board-default run cap (maxRunsPerStatus).',
+        'Create an issue board from a template (dev | simple | crm | blank). Name, optional description/color/icon, board-default run cap (maxRunsPerStatus) and board concurrency limit (maxConcurrentRuns).',
       input: {
         type: 'object',
         properties: {
@@ -128,6 +128,11 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
             description:
               'Board-default run cap (default 10): automatic dispatch into a column is suppressed once the column has this many terminal runs (cancelled counts, in-flight does not); an explicit action (issue_redispatch, explicit issue_assign, a rule redispatch or a move to another status) lifts the cap once. Per-column overrides set via board_status_add/board_status_update fall back to this default when null.',
           },
+          maxConcurrentRuns: {
+            oneOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }],
+            description:
+              'Board concurrency limit: how many card runs this board may have admitted at once. A card run over the limit is created as waiting with reason "capacity" and starts when a slot frees. Omitted or null means no board limit; the effective limit is the lowest of organization, board, column and agent.',
+          },
         },
         required: ['name', 'template'],
       },
@@ -135,22 +140,13 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
         runGuard(async () => {
           const scope = deps.resolveScope();
           const input = raw as IssueBoardCreateInput;
-          return await deps.issues.createBoard(scope, {
-            name: input.name,
-            template: input.template,
-            ...(input.description !== undefined ? { description: input.description } : {}),
-            ...(input.color !== undefined ? { color: input.color } : {}),
-            ...(input.icon !== undefined ? { icon: input.icon } : {}),
-            ...(input.maxRunsPerStatus !== undefined
-              ? { maxRunsPerStatus: input.maxRunsPerStatus }
-              : {}),
-          });
+          return await deps.issues.createBoard(scope, boardCreateBody(input));
         }),
     }),
     tool('board_update', {
       group: 'issues',
       description:
-        'Edit board fields (name/description/color/icon and the board-default run cap maxRunsPerStatus).',
+        'Edit board fields (name/description/color/icon, the board-default run cap maxRunsPerStatus and the board concurrency limit maxConcurrentRuns).',
       input: {
         type: 'object',
         properties: {
@@ -165,6 +161,11 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
             description:
               'Board-default run cap: automatic dispatch into a column is suppressed once the column has this many terminal runs (cancelled counts, in-flight does not); an explicit action (issue_redispatch, explicit issue_assign, a rule redispatch or a move to another status) lifts the cap once. Per-column overrides set via board_status_add/board_status_update fall back to this default when null. Omitted keeps the current value.',
           },
+          maxConcurrentRuns: {
+            oneOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }],
+            description:
+              'Board concurrency limit: how many card runs this board may have admitted at once. A card run over the limit is created as waiting with reason "capacity" and starts when a slot frees. null removes the board limit; omitted keeps the current value. The effective limit is the lowest of organization, board, column and agent.',
+          },
         },
         required: ['boardId'],
       },
@@ -172,15 +173,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
         runGuard(async () => {
           const scope = deps.resolveScope();
           const input = raw as IssueBoardUpdateInput & { boardId: string };
-          return await deps.issues.updateBoard(scope, input.boardId, {
-            ...(input.name !== undefined ? { name: input.name } : {}),
-            ...(input.description !== undefined ? { description: input.description } : {}),
-            ...(input.color !== undefined ? { color: input.color } : {}),
-            ...(input.icon !== undefined ? { icon: input.icon } : {}),
-            ...(input.maxRunsPerStatus !== undefined
-              ? { maxRunsPerStatus: input.maxRunsPerStatus }
-              : {}),
-          });
+          return await deps.issues.updateBoard(scope, input.boardId, boardUpdatePatch(input));
         }),
     }),
     tool('board_unit_set', {
@@ -293,4 +286,31 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
         }),
     }),
   ];
+}
+
+function boardCreateBody(input: IssueBoardCreateInput): IssueBoardCreateInput {
+  return {
+    name: input.name,
+    template: input.template,
+    ...(input.description !== undefined ? { description: input.description } : {}),
+    ...(input.color !== undefined ? { color: input.color } : {}),
+    ...(input.icon !== undefined ? { icon: input.icon } : {}),
+    ...(input.maxRunsPerStatus !== undefined ? { maxRunsPerStatus: input.maxRunsPerStatus } : {}),
+    ...(input.maxConcurrentRuns !== undefined
+      ? { maxConcurrentRuns: input.maxConcurrentRuns }
+      : {}),
+  };
+}
+
+function boardUpdatePatch(input: IssueBoardUpdateInput): IssueBoardUpdateInput {
+  return {
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.description !== undefined ? { description: input.description } : {}),
+    ...(input.color !== undefined ? { color: input.color } : {}),
+    ...(input.icon !== undefined ? { icon: input.icon } : {}),
+    ...(input.maxRunsPerStatus !== undefined ? { maxRunsPerStatus: input.maxRunsPerStatus } : {}),
+    ...(input.maxConcurrentRuns !== undefined
+      ? { maxConcurrentRuns: input.maxConcurrentRuns }
+      : {}),
+  };
 }

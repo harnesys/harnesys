@@ -8,6 +8,7 @@ import {
   CREATE_DEPARTMENT_MEMBERS_SQL,
   CREATE_DEPARTMENTS_SQL,
   CREATE_ISSUE_EXECUTIONS_SQL,
+  CREATE_MODEL_CONCURRENCY_LEASES_SQL,
   CREATE_NOTIFICATIONS_SQL,
   CREATE_THREAD_MEMBERS_SQL,
   CREATE_THREAD_READ_STATES_SQL,
@@ -27,36 +28,19 @@ import {
   CREATE_ISSUES_SQL,
   ISSUES_TABLE_BODY_SQL,
 } from '../../org-sqlite/org-sql-issues.ts';
+import { CREATE_LLM_PROVIDERS_SQL } from '../../org-sqlite/org-sql-llm.ts';
 import {
   CREATE_AGENT_OWNER_BACKFILL_STATE_SQL,
   CREATE_TEAM_BOOTSTRAP_RUNS_SQL,
 } from '../../org-sqlite/org-sql-owners.ts';
+import { CREATE_RUN_ADMISSION_LEASES_SQL } from '../../org-sqlite/org-sql-run-admission.ts';
 import { CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../../org-sqlite/org-sql-thread-message-queue.ts';
 import { ORG_SCHEMA_MIGRATIONS } from './postgres-migrations.ts';
-
-const WAVE1_VERSIONS = [
-  '0042_actors',
-  '0043_structure',
-  '0044_notifications',
-  '0045_assignments',
-  '0046_escalations',
-  '0047_rule_targets',
-  '0048_threads',
-  '0049_escalation_seed_state',
-  '0050_queue_mentions',
-  '0051_agent_ownership',
-  '0052_graph_models',
-  '0053_thread_issue_titles',
-  '0054_thread_kinds',
-  '0055_thread_origin',
-  '0056_run_thread_locators',
-  '0057_drop_delta_events',
-  '0059_actor_last_seen',
-  '0067_issue_reliability',
-  '0071_issue_start_date',
-  '0072_issue_hierarchy_types',
-  '0073_issue_verdict',
-] as const;
+import {
+  WAVE1_ADDED_COLUMNS,
+  WAVE1_NEW_TABLES,
+  WAVE1_VERSIONS,
+} from './postgres-wave1-parity.fixtures.ts';
 
 const SQLITE_DDL = [
   CREATE_ACTORS_SQL,
@@ -82,127 +66,12 @@ const SQLITE_DDL = [
   CREATE_THREAD_MESSAGE_QUEUE_SQL,
   CREATE_AGENT_OWNER_BACKFILL_STATE_SQL,
   CREATE_TEAM_BOOTSTRAP_RUNS_SQL,
+  CREATE_RUN_ADMISSION_LEASES_SQL,
+  CREATE_MODEL_CONCURRENCY_LEASES_SQL,
+  CREATE_LLM_PROVIDERS_SQL,
 ].join('\n');
 
 const POSTGRES_DDL = ORG_SCHEMA_MIGRATIONS.flatMap((migration) => migration.statements).join('\n');
-
-const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
-  actors: [
-    'id',
-    'org_id',
-    'kind',
-    'ref_id',
-    'display_name',
-    'handle',
-    'avatar',
-    'color',
-    'status',
-    'listed',
-    'last_seen_at',
-    'created_at',
-    'updated_at',
-  ],
-  department_members: ['org_id', 'department_id', 'actor_id', 'role', 'is_primary', 'joined_at'],
-  issue_assignments: [
-    'id',
-    'org_id',
-    'issue_id',
-    'from_actor_id',
-    'to_actor_id',
-    'by_actor_id',
-    'reason',
-    'rule_id',
-    'escalation_event_id',
-    'note',
-    'created_at',
-  ],
-  escalation_policies: [
-    'id',
-    'org_id',
-    'department_id',
-    'board_id',
-    'name',
-    'event',
-    'status_keys',
-    'enabled',
-    'effective_from',
-    'created_at',
-    'updated_at',
-  ],
-  escalation_steps: [
-    'id',
-    'org_id',
-    'policy_id',
-    'position',
-    'after_minutes',
-    'target_kind',
-    'target_id',
-    'action_kind',
-    'action_config',
-  ],
-  escalation_events: [
-    'id',
-    'org_id',
-    'policy_id',
-    'policy_name',
-    'step_id',
-    'step_position',
-    'subject_kind',
-    'subject_id',
-    'anchor_at',
-    'state',
-    'attempts',
-    'action_kind',
-    'target_actor_id',
-    'detail',
-    'last_error',
-    'claimed_at',
-    'finished_at',
-  ],
-  escalation_seed_state: ['org_id', 'seeded_at'],
-  agent_owner_backfill_state: [
-    'org_id',
-    'status',
-    'reason',
-    'active_people',
-    'owner_candidates',
-    'updated_agents',
-    'decided_at',
-  ],
-  team_bootstrap_runs: ['id', 'org_id', 'status', 'detail', 'created_at', 'finished_at'],
-  thread_members: ['org_id', 'thread_id', 'actor_id', 'role', 'joined_at'],
-  thread_read_states: ['org_id', 'thread_id', 'actor_id', 'last_seen_at', 'muted_at'],
-};
-
-const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {
-  departments: ['kind', 'description'],
-  agents: ['owner_actor_id'],
-  notifications: [
-    'recipient_actor_id',
-    'kind',
-    'source_kind',
-    'source_id',
-    'dedupe_key',
-    'delivered_at',
-  ],
-  approvals: ['target_actor_id', 'decided_by_actor_id'],
-  issue_comments: ['author_actor_id'],
-  issues: [
-    'assignee_actor_id',
-    'assigned_by_actor_id',
-    'assigned_at',
-    'created_by_actor_id',
-    'status_entered_at',
-    'client_key',
-    'start_date',
-  ],
-  issue_boards: ['department_id', 'max_runs_per_status'],
-  board_statuses: ['max_runs_per_status'],
-  issue_executions: ['outcome', 'verdict', 'stop_reason', 'settled_at'],
-  board_rules: ['created_by_actor_id'],
-  threads: ['visibility', 'dm_key'],
-  thread_message_queue: ['mentioned_actor_ids'],
-};
 
 function sorted(values: readonly string[]): string[] {
   return [...values].sort((left, right) => left.localeCompare(right));
@@ -293,7 +162,7 @@ const SQLITE_TABLES = tableColumns(SQLITE_DDL);
 const POSTGRES_TABLES = tableColumns(POSTGRES_DDL);
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0073 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0076 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
 
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);

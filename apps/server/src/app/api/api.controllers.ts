@@ -23,6 +23,7 @@ import { AutomationsController } from './rest/automations.controller.ts';
 import { BoardsController } from './rest/boards.controller.ts';
 import { BrowserController } from './rest/browser.controller.ts';
 import { CapabilitiesController } from './rest/capabilities.controller.ts';
+import { CapacityController } from './rest/capacity.controller.ts';
 import { CatalogController } from './rest/catalog.controller.ts';
 import { ConnectController } from './rest/connect.controller.ts';
 import { ContentController } from './rest/content.controller.ts';
@@ -160,6 +161,7 @@ export const API_CONTROLLERS = [
   FileRulesController,
   PermissionRulesController,
   CapabilitiesController,
+  CapacityController,
   CatalogController,
   SkillsController,
   SkillsSearchController,

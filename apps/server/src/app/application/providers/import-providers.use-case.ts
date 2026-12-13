@@ -103,6 +103,7 @@ export class ImportProvidersUseCase {
       apiUrl: entry.apiUrl ?? null,
       headers: entry.headers ?? {},
       enabled: entry.enabled,
+      maxConcurrent: entry.maxConcurrent ?? null,
     });
   }
 
@@ -117,6 +118,7 @@ export class ImportProvidersUseCase {
       apiKey: null,
       headers: entry.headers ?? {},
       enabled: entry.enabled,
+      maxConcurrent: entry.maxConcurrent ?? null,
       createdAt: now,
       updatedAt: now,
     });

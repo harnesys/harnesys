@@ -19,6 +19,7 @@ export interface UpdateProviderRequest {
   apiKeySecretName?: string | null;
   headers?: Record<string, string>;
   enabled?: boolean;
+  maxConcurrent?: number | null;
 }
 
 @Injectable()
@@ -60,6 +61,9 @@ export class UpdateProviderUseCase {
     }
     if (request.enabled !== undefined) {
       patch.enabled = request.enabled;
+    }
+    if (request.maxConcurrent !== undefined) {
+      patch.maxConcurrent = request.maxConcurrent;
     }
     const updated = await this.providers.update(request.orgId, request.id, patch);
     const models = await this.models.listByProvider(request.orgId, updated.id);

@@ -5,7 +5,14 @@ import type { BoardStatusesTable } from '../persistence/schema/org-db.ts';
 
 type StatusRow = Pick<
   BoardStatusesTable,
-  'key' | 'label' | 'category' | 'order' | 'color' | 'is_entry' | 'max_runs_per_status'
+  | 'key'
+  | 'label'
+  | 'category'
+  | 'order'
+  | 'color'
+  | 'is_entry'
+  | 'max_runs_per_status'
+  | 'max_concurrent_runs'
 >;
 
 export interface BoardStatusPatch {
@@ -15,6 +22,7 @@ export interface BoardStatusPatch {
   color: string | null;
   is_entry: number;
   max_runs_per_status: number | null;
+  max_concurrent_runs: number | null;
 }
 
 export function toStatus(row: StatusRow): BoardStatusRecord {
@@ -26,6 +34,7 @@ export function toStatus(row: StatusRow): BoardStatusRecord {
     ...(row.color !== null ? { color: row.color } : {}),
     isEntry: row.is_entry === 1,
     maxRunsPerStatus: row.max_runs_per_status,
+    maxConcurrentRuns: row.max_concurrent_runs,
   };
 }
 
@@ -45,6 +54,7 @@ export function toStatusRow(
     color: status.color ?? null,
     is_entry: status.isEntry ? 1 : 0,
     max_runs_per_status: status.maxRunsPerStatus ?? null,
+    max_concurrent_runs: status.maxConcurrentRuns ?? null,
   };
 }
 
@@ -56,6 +66,7 @@ export function toStatusPatch(status: BoardStatusRecord): BoardStatusPatch {
     color: status.color ?? null,
     is_entry: status.isEntry ? 1 : 0,
     max_runs_per_status: status.maxRunsPerStatus ?? null,
+    max_concurrent_runs: status.maxConcurrentRuns ?? null,
   };
 }
 
@@ -74,6 +85,7 @@ export function buildStatus(
     ...(input.color === undefined ? {} : { color: input.color }),
     isEntry: input.isEntry ?? false,
     maxRunsPerStatus: input.maxRunsPerStatus ?? null,
+    maxConcurrentRuns: input.maxConcurrentRuns ?? null,
   };
 }
 
@@ -106,6 +118,10 @@ export function mergeStatus(
       input.maxRunsPerStatus === undefined
         ? (existing.maxRunsPerStatus ?? null)
         : input.maxRunsPerStatus,
+    maxConcurrentRuns:
+      input.maxConcurrentRuns === undefined
+        ? (existing.maxConcurrentRuns ?? null)
+        : input.maxConcurrentRuns,
   };
 }
 

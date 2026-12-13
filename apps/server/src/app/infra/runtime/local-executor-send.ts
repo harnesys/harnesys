@@ -4,6 +4,7 @@ import type { OrgRuntimeSendInput } from './org-runtime.types.ts';
 export function sendInputOf(input: SendLocalRunInput): OrgRuntimeSendInput {
   return {
     threadId: input.threadId,
+    ...(input.runId ? { runId: input.runId } : {}),
     text: input.text,
     ...(input.mode ? { mode: input.mode } : {}),
     ...(input.quote ? { quote: input.quote } : {}),

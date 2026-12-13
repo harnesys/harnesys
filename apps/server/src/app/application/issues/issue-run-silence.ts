@@ -128,7 +128,7 @@ function redispatchFired(output: unknown, issueId: string, startedAt: string): b
   const last = record.fireTrail.at(-1);
   return (
     isRecord(last) &&
-    last.outcome === 'fired' &&
+    (last.outcome === 'fired' || last.outcome === 'queued') &&
     typeof last.at === 'string' &&
     last.at >= startedAt
   );

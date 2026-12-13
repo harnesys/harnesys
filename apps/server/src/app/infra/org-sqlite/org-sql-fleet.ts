@@ -1,4 +1,5 @@
 import type { ColumnInfo } from './org-sql-migrations.ts';
+import { CREATE_RUN_ADMISSION_LEASES_SQL } from './org-sql-run-admission.ts';
 import { EVENT_CLAIM_ORG_INDEXES, orgIndexesSql } from './org-sql-run-org.ts';
 
 const FLEET_RACE_GUARD_COLUMNS: ReadonlyArray<{
@@ -278,6 +279,7 @@ export function ensureFleetSchema(
   exec(CREATE_PENDING_RUN_EVENTS_SQL);
   exec(CREATE_WORKER_ORG_OPERATION_RECEIPTS_SQL);
   exec(CREATE_PENDING_PLACEMENTS_SQL);
+  exec(CREATE_RUN_ADMISSION_LEASES_SQL);
   exec(CREATE_ORG_TICKET_KEYS_SQL);
   exec(CREATE_ORG_AUDIT_SQL);
 }

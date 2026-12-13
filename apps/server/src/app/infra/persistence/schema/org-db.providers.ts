@@ -9,6 +9,7 @@ export interface LlmProvidersTable {
   api_key: string | null;
   headers: Generated<string>;
   enabled: boolean;
+  max_concurrent: number | null;
   created_at: string;
   updated_at: string;
 }

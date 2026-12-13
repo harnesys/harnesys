@@ -221,6 +221,47 @@ describe('board run cap schema', () => {
     const boardList = toolOf(metaTools(), 'issue_board_list');
     expect(boardList.description).toContain('attempts');
     expect(boardList.description).toContain('maxRunsPerStatus');
+    expect(boardList.description).toContain('maxConcurrentRuns');
     expect(boardList.input.properties).toBeUndefined();
+  });
+});
+
+describe('board concurrency limit schema', () => {
+  const metaTools = () => createIssueMetaTools({ issues: {} as never, resolveScope: () => scope });
+  const statusTools = () =>
+    createBoardStatusTools({ issues: {} as never, resolveScope: () => scope });
+
+  interface ConcurrencyField {
+    oneOf: Array<{ type: string; minimum?: number }>;
+    description: string;
+  }
+
+  function concurrencyField(
+    toolName: string,
+    tools: ToolDefinition[],
+  ): ConcurrencyField | undefined {
+    return (
+      toolOf(tools, toolName).input as {
+        properties: { maxConcurrentRuns?: ConcurrencyField };
+      }
+    ).properties.maxConcurrentRuns;
+  }
+
+  test('board_create and board_update expose a nullable concurrency limit', () => {
+    for (const name of ['board_create', 'board_update'] as const) {
+      const field = concurrencyField(name, metaTools());
+      expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
+      expect(field?.oneOf).toContainEqual({ type: 'null' });
+      expect(field?.description).toContain('capacity');
+    }
+  });
+
+  test('board_status_add and board_status_update expose a nullable column concurrency limit', () => {
+    for (const name of ['board_status_add', 'board_status_update'] as const) {
+      const field = concurrencyField(name, statusTools());
+      expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
+      expect(field?.oneOf).toContainEqual({ type: 'null' });
+      expect(field?.description).toContain('capacity');
+    }
   });
 });

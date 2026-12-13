@@ -22,6 +22,7 @@ interface BoardStatusAddInput {
   color?: string;
   isEntry?: boolean;
   maxRunsPerStatus?: number | null;
+  maxConcurrentRuns?: number | null;
 }
 
 interface BoardStatusUpdateInput {
@@ -33,6 +34,7 @@ interface BoardStatusUpdateInput {
   color?: string;
   isEntry?: boolean;
   maxRunsPerStatus?: number | null;
+  maxConcurrentRuns?: number | null;
 }
 
 interface BoardStatusRemoveInput {
@@ -77,6 +79,26 @@ function statusFields() {
       description:
         'Optional per-column run-cap override. Automatic dispatch into this column is suppressed once it has this many terminal runs (cancelled counts, in-flight does not): the status does not change, blockedReason reads "run cap reached: <n> runs in <status>" and a suppressed fireTrail entry is written. An explicit action (issue_redispatch, explicit issue_assign, a rule redispatch or a move to another status) lifts the cap once; an automatic rule assign never bypasses it. null removes the override and falls back to the board default (board maxRunsPerStatus, default 10). Omitted keeps the current value.',
     },
+    maxConcurrentRuns: {
+      oneOf: [{ type: 'integer', minimum: 1 }, { type: 'null' }],
+      description:
+        'Optional per-column concurrency limit: how many card runs in this column may have been admitted at once. A run over the limit is created as waiting with reason "capacity" and starts when a slot frees. null removes the column limit (the board and organization limits still apply); omitted keeps the current value. The effective limit is the lowest of organization, board, column and agent.',
+    },
+  };
+}
+
+function boardStatusAddBody(input: BoardStatusAddInput): BoardStatusInput {
+  return {
+    key: input.key,
+    label: input.label,
+    ...(input.category !== undefined ? { category: input.category } : {}),
+    ...(input.order !== undefined ? { order: input.order } : {}),
+    ...(input.color !== undefined ? { color: input.color } : {}),
+    ...(input.isEntry !== undefined ? { isEntry: input.isEntry } : {}),
+    ...(input.maxRunsPerStatus !== undefined ? { maxRunsPerStatus: input.maxRunsPerStatus } : {}),
+    ...(input.maxConcurrentRuns !== undefined
+      ? { maxConcurrentRuns: input.maxConcurrentRuns }
+      : {}),
   };
 }
 
@@ -88,6 +110,9 @@ function boardStatusInput(input: BoardStatusUpdateInput): BoardStatusInput {
     ...(input.color !== undefined ? { color: input.color } : {}),
     ...(input.isEntry !== undefined ? { isEntry: input.isEntry } : {}),
     ...(input.maxRunsPerStatus !== undefined ? { maxRunsPerStatus: input.maxRunsPerStatus } : {}),
+    ...(input.maxConcurrentRuns !== undefined
+      ? { maxConcurrentRuns: input.maxConcurrentRuns }
+      : {}),
   };
 }
 
@@ -96,7 +121,7 @@ export function createBoardStatusTools(deps: CreateBoardStatusToolsParams): Tool
     tool('board_status_add', {
       group: 'issues',
       description:
-        'Add a column (status) to a board. key is permanent and unique per board; label is the visible name; category drives dispatch (see below); maxRunsPerStatus optionally overrides the board run cap for this column (null = board default). order defaults to last; isEntry makes it the creation column and clears the previous entry column. A board keeps at least two columns. Returns the updated board.',
+        'Add a column (status) to a board. key is permanent and unique per board; label is the visible name; category drives dispatch (see below); maxRunsPerStatus optionally overrides the board run cap for this column (null = board default); maxConcurrentRuns optionally limits how many card runs this column may have admitted at once (null = no column limit). order defaults to last; isEntry makes it the creation column and clears the previous entry column. A board keeps at least two columns. Returns the updated board.',
       input: {
         type: 'object',
         properties: {
@@ -110,23 +135,13 @@ export function createBoardStatusTools(deps: CreateBoardStatusToolsParams): Tool
         runGuard(async () => {
           const scope = deps.resolveScope();
           const input = raw as BoardStatusAddInput;
-          return await deps.issues.addBoardStatus(scope, input.boardId, {
-            key: input.key,
-            label: input.label,
-            ...(input.category !== undefined ? { category: input.category } : {}),
-            ...(input.order !== undefined ? { order: input.order } : {}),
-            ...(input.color !== undefined ? { color: input.color } : {}),
-            ...(input.isEntry !== undefined ? { isEntry: input.isEntry } : {}),
-            ...(input.maxRunsPerStatus !== undefined
-              ? { maxRunsPerStatus: input.maxRunsPerStatus }
-              : {}),
-          });
+          return await deps.issues.addBoardStatus(scope, input.boardId, boardStatusAddBody(input));
         }),
     }),
     tool('board_status_update', {
       group: 'issues',
       description:
-        'Edit a board column without renaming its key: label, category, order, color, isEntry, maxRunsPerStatus (per-column run-cap override; null falls back to the board default). Omitted fields keep their values; setting isEntry clears the previous entry column. The key is immutable — add a new column instead of renaming. Returns the updated board.',
+        'Edit a board column without renaming its key: label, category, order, color, isEntry, maxRunsPerStatus (per-column run-cap override; null falls back to the board default) and maxConcurrentRuns (per-column concurrency limit; null removes it). Omitted fields keep their values; setting isEntry clears the previous entry column. The key is immutable — add a new column instead of renaming. Returns the updated board.',
       input: {
         type: 'object',
         properties: {

@@ -97,6 +97,7 @@ export function toProviderPublic(
     apiKeySecretName,
     headers: provider.headers,
     enabled: provider.enabled,
+    maxConcurrent: provider.maxConcurrent,
     models: models.map((model) => toModelPublic(model, provider.driver)),
   };
 }

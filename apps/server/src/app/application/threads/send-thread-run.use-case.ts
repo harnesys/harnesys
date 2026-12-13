@@ -10,6 +10,7 @@ import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import type { PlacementResult } from '../../domain/fleet/placement.ts';
+import { RunAdmissionPort } from '../../domain/fleet/run-admission.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { IssueThreadRunGatePort } from '../../domain/issue/issue-thread-run-gate.port.ts';
@@ -30,6 +31,7 @@ import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-re
 import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { UsagePort } from '../../domain/usage/usage-port.ts';
+import { AdmitRunCapacityUseCase } from '../fleet/admit-run-capacity.use-case.ts';
 import { IssueRemoteRunUseCase } from '../fleet/issue-remote-run.use-case.ts';
 import { IssueWaitingRunUseCase } from '../fleet/issue-waiting-run.use-case.ts';
 import { GetEffectiveSkillsUseCase } from '../skills/get-effective-skills.use-case.ts';
@@ -46,7 +48,11 @@ import {
   type RunStartAttribution,
 } from './run-attribution.ts';
 import { mapSendError, resolveAttachmentsOf } from './send-thread-attachments.ts';
-import { dispatchPlacedRun } from './send-thread-dispatch.ts';
+import {
+  dispatchPlacedRun,
+  type RunDispatchHooks,
+  type SendThreadRunResult,
+} from './send-thread-dispatch.ts';
 import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
 import { sendGroupBranch, sendUnaddressedBranch } from './send-thread-run-branches.ts';
 import {
@@ -93,6 +99,8 @@ export class SendThreadRunUseCase {
     private readonly claims: EventClaimPort,
     private readonly executor: LocalExecutorPort,
     private readonly audit: OrgAudit,
+    private readonly admit: AdmitRunCapacityUseCase,
+    private readonly admission: RunAdmissionPort,
     private readonly issueRemote: IssueRemoteRunUseCase,
     private readonly issueWaiting: IssueWaitingRunUseCase,
     private readonly effectiveSkills: GetEffectiveSkillsUseCase,
@@ -112,6 +120,13 @@ export class SendThreadRunUseCase {
   ) {}
 
   async execute(request: SendThreadRunRequest): Promise<AcceptedRunResponse> {
+    return (await this.executeWithDeferral(request)).accepted;
+  }
+
+  async executeWithDeferral(
+    request: SendThreadRunRequest,
+    hooks: RunDispatchHooks = {},
+  ): Promise<SendThreadRunResult> {
     assertRunStart(request.attribution);
     const thread = await this.threads.findById(request.orgId, request.threadId);
     if (!thread) {
@@ -143,15 +158,15 @@ export class SendThreadRunUseCase {
       sendMessage: this.sendMessage,
     };
     if (thread.kind === 'group') {
-      const result = await sendGroupBranch(branchDeps, request, thread, resolution);
+      const stored = await sendGroupBranch(branchDeps, request, thread, resolution);
       await this.markSenderRead(request);
-      return result;
+      return { accepted: stored, deferral: null };
     }
     const [agentId] = resolution.agentIds;
     if (agentId === undefined || resolution.message !== undefined) {
       const stored = await sendUnaddressedBranch(branchDeps, request, thread, resolution.message);
       await this.markSenderRead(request);
-      return stored;
+      return { accepted: stored, deferral: null };
     }
     const agent = await requireRunnableAgent(this.agents, request.orgId, agentId);
     await assertDailyBudget({
@@ -189,8 +204,10 @@ export class SendThreadRunUseCase {
         : request.body.text;
 
     try {
-      const accepted = await dispatchPlacedRun(
+      const dispatched = await dispatchPlacedRun(
         {
+          admit: this.admit,
+          admission: this.admission,
           attachments: this.attachments,
           executor: this.executor,
           issueRemote: this.issueRemote,
@@ -207,7 +224,9 @@ export class SendThreadRunUseCase {
           runText,
           environment,
         },
+        hooks,
       );
+      const accepted = dispatched.accepted;
       await auditRunStart(this.audit, {
         orgId: request.orgId,
         runId: accepted.runId,
@@ -251,7 +270,7 @@ export class SendThreadRunUseCase {
         agentId: agent.id,
         trigger: request.trigger ?? { kind: 'chat', id: request.threadId },
       });
-      return accepted;
+      return dispatched;
     } catch (error) {
       throw mapSendError(error);
     }

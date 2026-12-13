@@ -78,6 +78,7 @@ export class LlmProviderAdapter extends LlmProviderPort {
               api_key: rec.apiKey,
               headers: JSON.stringify(rec.headers),
               enabled: rec.enabled,
+              max_concurrent: rec.maxConcurrent,
               created_at: rec.createdAt,
               updated_at: rec.updatedAt,
             })
@@ -96,7 +97,6 @@ export class LlmProviderAdapter extends LlmProviderPort {
   }
 
   async update(orgId: string, id: string, patch: LlmProviderPatch): Promise<LlmProvider> {
-    const { headers, ...rest } = patch;
     const update: {
       name?: string;
       driver?: string;
@@ -104,9 +104,28 @@ export class LlmProviderAdapter extends LlmProviderPort {
       api_key?: string | null;
       headers?: string;
       enabled?: boolean;
-    } = { ...rest };
-    if (headers !== undefined) {
-      update.headers = JSON.stringify(headers);
+      max_concurrent?: number | null;
+    } = {};
+    if (patch.name !== undefined) {
+      update.name = patch.name;
+    }
+    if (patch.driver !== undefined) {
+      update.driver = patch.driver;
+    }
+    if (patch.apiUrl !== undefined) {
+      update.api_url = patch.apiUrl;
+    }
+    if (patch.apiKey !== undefined) {
+      update.api_key = patch.apiKey;
+    }
+    if (patch.headers !== undefined) {
+      update.headers = JSON.stringify(patch.headers);
+    }
+    if (patch.enabled !== undefined) {
+      update.enabled = patch.enabled;
+    }
+    if (patch.maxConcurrent !== undefined) {
+      update.max_concurrent = patch.maxConcurrent;
     }
     try {
       return await orgTransactions().runInTransaction(
@@ -158,6 +177,7 @@ function toProvider(row: Selectable<LlmProvidersTable>): LlmProvider {
     apiKey: row.api_key,
     headers: JSON.parse(row.headers) as Record<string, string>,
     enabled: Boolean(row.enabled),
+    maxConcurrent: row.max_concurrent,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -74,6 +74,7 @@ export function snapshotAt(revision: number): OrgExecutionSnapshot {
     fileAccessRules: [],
     runtime: {
       skillsSourceAutoLoad: true,
+      maxConcurrentRuns: null,
       timezone: 'UTC',
       browser: { defaultEngine: 'auto' },
       webSearch: {

@@ -6,22 +6,13 @@ import type {
   BoardFlowNode,
   BoardFlowWarning,
   BoardRule,
+  BoardStatus,
   RuleAction,
   RunSettledOutcome,
   RunSettledTrigger,
-  StatusCategory,
 } from '@harnesys/contracts';
 import { declaresSettledTransitions, RUN_SETTLED_OUTCOMES } from '@harnesys/contracts';
 import type { IssueBoardRecord } from '../../ports/issue-tracker.ts';
-
-interface FlowStatus {
-  key: string;
-  label: string;
-  category: StatusCategory;
-  order: number;
-  isEntry: boolean;
-  maxRunsPerStatus?: number | null;
-}
 
 interface FlowEdgeSource {
   rule: BoardRule;
@@ -52,7 +43,7 @@ function settleSources(rules: BoardRule[]): FlowEdgeSource[] {
     rule.trigger.type === 'run_settled' ? [{ rule, trigger: rule.trigger }] : [],
   );
 }
-function nodeOf(status: FlowStatus, rules: BoardRule[]): BoardFlowNode {
+function nodeOf(status: BoardStatus, rules: BoardRule[]): BoardFlowNode {
   const executor = rules.find(
     (rule) =>
       rule.enabled &&
@@ -66,6 +57,7 @@ function nodeOf(status: FlowStatus, rules: BoardRule[]): BoardFlowNode {
     category: status.category,
     entry: status.isEntry,
     maxRunsPerStatus: status.maxRunsPerStatus ?? null,
+    maxConcurrentRuns: status.maxConcurrentRuns ?? null,
     assignTarget: executor === undefined ? null : assignTargetOf(executor.actions),
   };
 }
@@ -341,5 +333,12 @@ export function projectBoardFlow(board: IssueBoardRecord): BoardFlow {
           ...conflictingAssignWarnings(nodes, rules),
         ]
       : [];
-  return { boardId: board.id, mode, nodes, edges, warnings };
+  return {
+    boardId: board.id,
+    maxConcurrentRuns: board.maxConcurrentRuns ?? null,
+    mode,
+    nodes,
+    edges,
+    warnings,
+  };
 }

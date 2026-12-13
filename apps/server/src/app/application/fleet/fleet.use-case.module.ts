@@ -3,6 +3,7 @@ import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.po
 import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts';
 import { ExecutionProfileUseCaseModule } from '../execution-profile/execution-profile.use-case.module.ts';
 import { PromoteRelayUseCase } from '../host/promote-relay.use-case.ts';
+import { AdmitRunCapacityUseCase } from './admit-run-capacity.use-case.ts';
 import { BuildOrgExecutionSnapshotUseCase } from './build-org-execution-snapshot.use-case.ts';
 import { ClaimWorkUseCase } from './claim-work.use-case.ts';
 import { ConnectInfoUseCase } from './connect-info.use-case.ts';
@@ -30,10 +31,12 @@ import { ResolveFleetSecretsUseCase } from './resolve-fleet-secrets.use-case.ts'
 import { RetargetUseCase } from './retarget.use-case.ts';
 import { RevokeInviteUseCase } from './revoke-invite.use-case.ts';
 import { RotateNodeTokenUseCase } from './rotate-node-token.use-case.ts';
+import { RunAdmissionReconciler } from './run-admission-reconciler.ts';
 
 @Module({
   imports: [ExecutionProfileUseCaseModule, ApprovalUseCaseModule],
   providers: [
+    AdmitRunCapacityUseCase,
     IssueInviteUseCase,
     ListInvitesUseCase,
     RevokeInviteUseCase,
@@ -62,8 +65,10 @@ import { RotateNodeTokenUseCase } from './rotate-node-token.use-case.ts';
     DisconnectFleetNodeUseCase,
     RemoveFleetNodeUseCase,
     RotateNodeTokenUseCase,
+    RunAdmissionReconciler,
   ],
   exports: [
+    AdmitRunCapacityUseCase,
     IssueInviteUseCase,
     ListInvitesUseCase,
     RevokeInviteUseCase,

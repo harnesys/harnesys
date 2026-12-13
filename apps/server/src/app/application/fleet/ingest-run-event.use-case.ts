@@ -3,18 +3,23 @@ import type { RunEventStore, SessionEvent } from 'harnesys';
 import { approvalRequestForPark, observedParks } from '../../domain/approval/park-observer.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
+import { RunAdmissionPort } from '../../domain/fleet/run-admission.port.ts';
 import { WORK_CLAIM_LEASE_SEC } from '../../domain/fleet/work-claim.constants.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
+import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ApprovalRequestService } from '../approvals/approval-request.service.ts';
 import {
   type IssueRunOutcome,
   issueRunOutcomeOf,
   issueRunStopReasonOf,
 } from '../issues/issue-run-outcome.ts';
+import { recordIssueRunStarted } from '../issues/issue-run-start-trail.ts';
 import { releaseIssueExecution } from '../issues/release-issue-execution.ts';
 export interface IngestRunEventInput {
   orgId: string;
@@ -42,7 +47,11 @@ export class IngestRunEventUseCase {
     private readonly worktrees: RepositoryWorktreePort,
     private readonly issueExecutions: IssueExecutionPort,
     private readonly issueEvents: IssueEventsPort,
+    private readonly issueRepo: IssueRepositoryPort,
+    private readonly threads: ThreadRepositoryPort,
     private readonly executionJournal: IssueExecutionJournalPort,
+    private readonly admission: RunAdmissionPort,
+    private readonly transactions: OrgTransactionPort,
     logger: Logger,
   ) {
     this.log = logger.child('ingest-run-event');
@@ -71,6 +80,15 @@ export class IngestRunEventUseCase {
         from: 'waiting',
         to: 'running',
       });
+      await recordIssueRunStarted(
+        {
+          issues: this.issueRepo,
+          threads: this.threads,
+          events: this.issueEvents,
+          transactions: this.transactions,
+        },
+        { orgId: input.orgId, threadId: record.threadId, runId: input.runId },
+      );
     }
     const fresh = await lifecycle.get(input.runId);
     if (!fresh) {
@@ -101,9 +119,6 @@ export class IngestRunEventUseCase {
     if (outcome !== null) {
       const cancellation = cancellationOf(outcome);
       const released = await this.claims.markDone(input.orgId, input.runId, input.nodeId, now);
-      if (released) {
-        this.fleetEvents.emit(input.orgId);
-      }
       await releaseIssueExecution(
         {
           orgId: input.orgId,
@@ -117,6 +132,10 @@ export class IngestRunEventUseCase {
         outcome,
         { fromCancellation: cancellation.fromCancellation },
       );
+      await this.admission.release(input.orgId, input.runId);
+      if (released) {
+        this.fleetEvents.emit(input.orgId);
+      }
       const after = await lifecycle.get(input.runId);
       if (after && after.status === 'running') {
         const to = terminalStatusOf(incoming);

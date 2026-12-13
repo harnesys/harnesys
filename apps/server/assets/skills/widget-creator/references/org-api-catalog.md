@@ -371,9 +371,10 @@ Query:
 | `items[].fireTrail[].agentId` | string |
 | `items[].fireTrail[].statusKey` | string |
 | `items[].fireTrail[].ruleId` | string |
+| `items[].fireTrail[].runId` | string |
 | `items[].fireTrail[].reason` | "rule" \| "override" |
-| `items[].fireTrail[].outcome` | "fired" \| "thread-busy" \| "failed" \| "suppressed" |
-| `items[].fireTrail[].reasonCode` | "running" \| "done" \| "completed-awaiting-transition" \| "failed-no-rule" \| "blocked-by-guard" \| "waiting-blockers" \| "cap-reached" \| "no-rule-matched" \| "same-assignee" \| "assignee-is-human" \| "status-not-started" |
+| `items[].fireTrail[].outcome` | "fired" \| "queued" \| "thread-busy" \| "failed" \| "suppressed" |
+| `items[].fireTrail[].reasonCode` | "running" \| "done" \| "completed-awaiting-transition" \| "failed-no-rule" \| "blocked-by-guard" \| "waiting-blockers" \| "cap-reached" \| "capacity" \| "no-rule-matched" \| "same-assignee" \| "assignee-is-human" \| "status-not-started" |
 | `items[].fireTrail[].error` | string |
 | `items[].fireTrail[].retryAt` | string |
 | `items[].fireTrail[].at` | string |
@@ -394,7 +395,7 @@ Query:
 | `items[].clientKey` | string \| null |
 | `items[].inStatusSince` | string \| null |
 | `items[].reason` | object \| null |
-| `items[].reason.code` | "running" \| "done" \| "completed-awaiting-transition" \| "failed-no-rule" \| "blocked-by-guard" \| "waiting-blockers" \| "cap-reached" \| "no-rule-matched" \| "same-assignee" \| "assignee-is-human" \| "status-not-started" |
+| `items[].reason.code` | "running" \| "done" \| "completed-awaiting-transition" \| "failed-no-rule" \| "blocked-by-guard" \| "waiting-blockers" \| "cap-reached" \| "capacity" \| "no-rule-matched" \| "same-assignee" \| "assignee-is-human" \| "status-not-started" |
 | `items[].reason.detail` | string |
 | `items[].next` | object |
 | `items[].next.onSettle` | array of object |
@@ -409,7 +410,7 @@ Query:
 | `items[].next.cap.attempts` | integer |
 | `items[].next.cap.reached` | boolean |
 | `items[].next.reason` | object |
-| `items[].next.reason.code` | "running" \| "done" \| "completed-awaiting-transition" \| "failed-no-rule" \| "blocked-by-guard" \| "waiting-blockers" \| "cap-reached" \| "no-rule-matched" \| "same-assignee" \| "assignee-is-human" \| "status-not-started" |
+| `items[].next.reason.code` | "running" \| "done" \| "completed-awaiting-transition" \| "failed-no-rule" \| "blocked-by-guard" \| "waiting-blockers" \| "cap-reached" \| "capacity" \| "no-rule-matched" \| "same-assignee" \| "assignee-is-human" \| "status-not-started" |
 | `items[].next.reason.detail` | string |
 | `items[].attemptsByStatus` | object |
 | `items[].attemptsByAssignee` | object |
@@ -606,7 +607,7 @@ Token and cost report grouped by day or agent, with per-member totals.
 
 Invalidated by: nothing
 Query:
-- `groupBy` — "day" | "hour" | "minute" | "agent" | "model" | "thread" | "issue" | "run" (optional)
+- `groupBy` — "day" | "hour" | "minute" | "agent" | "model" | "thread" | "issue" | "run" | "purpose" | "kind" (optional)
 - `from` — string (optional)
 - `to` — string (optional)
 - `agents` — string (optional)
@@ -691,7 +692,7 @@ Query:
 | `range.from` | string |
 | `range.to` | string |
 | `range.timezone` | string |
-| `range.groupBy` | "day" \| "hour" \| "minute" \| "agent" \| "model" \| "thread" \| "issue" \| "run" |
+| `range.groupBy` | "day" \| "hour" \| "minute" \| "agent" \| "model" \| "thread" \| "issue" \| "run" \| "purpose" \| "kind" |
 
 ## usage-runs — Usage runs
 
@@ -716,7 +717,7 @@ Query:
 | `rows[].agentId` | string \| null |
 | `rows[].model` | string |
 | `rows[].modelId` | string \| null |
-| `rows[].requestKind` | string \| null |
+| `rows[].purpose` | string \| null |
 | `rows[].durationMs` | number |
 | `rows[].inputTokens` | number |
 | `rows[].outputTokens` | number |

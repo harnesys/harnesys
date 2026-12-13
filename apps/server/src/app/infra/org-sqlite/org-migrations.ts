@@ -49,6 +49,14 @@ import {
   ISSUE_VERDICT_MIGRATION_VERSION,
 } from './org-migrations.issue-verdict.ts';
 import {
+  applyModelConcurrencyMigration,
+  MODEL_CONCURRENCY_MIGRATION_VERSION,
+} from './org-migrations.model-concurrency.ts';
+import {
+  applyModelConcurrencyOwnerMigration,
+  MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
+} from './org-migrations.model-concurrency-owner.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -56,6 +64,10 @@ import {
   applyRuleTargetsMigration,
   RULE_TARGETS_MIGRATION_VERSION,
 } from './org-migrations.rules.ts';
+import {
+  applyRunConcurrencyMigration,
+  RUN_CONCURRENCY_MIGRATION_VERSION,
+} from './org-migrations.run-concurrency.ts';
 import {
   applyRunThreadLocatorsMigration,
   RUN_THREAD_LOCATORS_MIGRATION_VERSION,
@@ -236,6 +248,24 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ISSUE_VERDICT_MIGRATION_VERSION,
     run: (sqlite) => {
       applyIssueVerdictMigration(sqlite);
+    },
+  },
+  {
+    version: RUN_CONCURRENCY_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyRunConcurrencyMigration(sqlite);
+    },
+  },
+  {
+    version: MODEL_CONCURRENCY_MIGRATION_VERSION,
+    run: (sqlite, { orgId }) => {
+      applyModelConcurrencyMigration(sqlite, orgId);
+    },
+  },
+  {
+    version: MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyModelConcurrencyOwnerMigration(sqlite);
     },
   },
 ];

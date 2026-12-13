@@ -44,6 +44,9 @@ export class CreateIssueBoardUseCase {
         ...(request.body.maxRunsPerStatus !== undefined
           ? { maxRunsPerStatus: request.body.maxRunsPerStatus }
           : {}),
+        ...(request.body.maxConcurrentRuns !== undefined
+          ? { maxConcurrentRuns: request.body.maxConcurrentRuns }
+          : {}),
         createdAt: now,
         updatedAt: now,
         statuses,

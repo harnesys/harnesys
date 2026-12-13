@@ -70,6 +70,7 @@ export function providerFromSnapshot(provider: ProviderSnapshot): LlmProvider {
     apiKey: provider.apiKeyRef,
     headers: provider.headers,
     enabled: provider.enabled,
+    maxConcurrent: provider.maxConcurrent,
     createdAt: provider.createdAt,
     updatedAt: provider.updatedAt,
   };
@@ -291,6 +292,7 @@ export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSe
   const settings: OrgSettings = {
     defaultModelId: '',
     skillsSourceAutoLoad: snapshot.runtime.skillsSourceAutoLoad,
+    maxConcurrentRuns: snapshot.runtime.maxConcurrentRuns,
     timezone: snapshot.runtime.timezone,
     browser: snapshot.runtime.browser,
     webSearch: snapshot.runtime.webSearch,

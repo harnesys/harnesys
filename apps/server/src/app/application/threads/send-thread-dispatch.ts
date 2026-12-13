@@ -1,4 +1,5 @@
 import type {
+  AcceptedRunResponse,
   RunAcceptedResponse,
   RunEnvironment,
   SendThreadRunBody,
@@ -7,10 +8,12 @@ import type {
 import type { Attachment } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { PlacementResult, RunIsolation } from '../../domain/fleet/placement.ts';
+import { RunAdmissionPort } from '../../domain/fleet/run-admission.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { AttachmentRepositoryPort } from '../../domain/thread/attachment-repository.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
+import { AdmitRunCapacityUseCase } from '../fleet/admit-run-capacity.use-case.ts';
 import { IssueRemoteRunUseCase } from '../fleet/issue-remote-run.use-case.ts';
 import { IssueWaitingRunUseCase } from '../fleet/issue-waiting-run.use-case.ts';
 import { toPlacementEvent } from './resolve-run-placement.ts';
@@ -60,11 +63,36 @@ export function legacyRunFieldsOf(environment: RunEnvironment): {
 }
 
 export interface RunDispatchDeps {
+  admit: AdmitRunCapacityUseCase;
+  admission: RunAdmissionPort;
   attachments: AttachmentRepositoryPort;
   executor: LocalExecutorPort;
   issueRemote: IssueRemoteRunUseCase;
   issueWaiting: IssueWaitingRunUseCase;
   machineConfig: MachineConfigPort;
+}
+
+export type RunDeferral =
+  | { kind: 'capacity'; reason: string }
+  | { kind: 'placement'; reason: string };
+
+export interface PlacedRunResult {
+  accepted: RunAcceptedResponse;
+  deferral: RunDeferral | null;
+}
+
+export interface SendThreadRunResult {
+  accepted: AcceptedRunResponse;
+  deferral: RunDeferral | null;
+}
+
+export interface RunDispatchHooks {
+  beforeWake?: (deferral: RunDispatchDeferral) => Promise<void>;
+}
+
+export interface RunDispatchDeferral {
+  runId: string;
+  deferral: Extract<RunDeferral, { kind: 'capacity' }>;
 }
 
 export interface RunDispatchInput {
@@ -81,7 +109,8 @@ export interface RunDispatchInput {
 export async function dispatchPlacedRun(
   deps: RunDispatchDeps,
   input: RunDispatchInput,
-): Promise<RunAcceptedResponse> {
+  hooks: RunDispatchHooks = {},
+): Promise<PlacedRunResult> {
   const { request, thread, agent, decision, attachments, requestedSkills, environment } = input;
   const attachmentMetas = await attachmentMetasOf(
     deps.attachments,
@@ -90,95 +119,149 @@ export async function dispatchPlacedRun(
     request.body.attachmentIds,
   );
   if (decision.kind === 'unavailable') {
-    return await issueUnavailable(deps, {
-      ...input,
-      decision,
-      agentId: agent.id,
-      agentName: agent.name,
-      text: input.runText,
-      attachmentMetas,
-    });
+    return {
+      accepted: await issueWaiting(
+        deps,
+        {
+          ...input,
+          decision,
+          reason: decision.reason,
+          agentId: agent.id,
+          agentName: agent.name,
+          text: input.runText,
+          attachmentMetas,
+        },
+        undefined,
+      ),
+      deferral: { kind: 'placement', reason: decision.reason },
+    };
+  }
+  const capacity = await deps.admit.execute({
+    orgId: request.orgId,
+    runId: decision.request.runId,
+    agent,
+    trigger: request.trigger ?? { kind: 'chat', id: request.threadId },
+  });
+  if (capacity.kind === 'queued') {
+    const deferral: Extract<RunDeferral, { kind: 'capacity' }> = {
+      kind: 'capacity',
+      reason: capacity.reason,
+    };
+    const beforeWake = hooks.beforeWake;
+    return {
+      accepted: await issueWaiting(
+        deps,
+        {
+          ...input,
+          decision,
+          reason: capacity.reason,
+          agentId: agent.id,
+          agentName: agent.name,
+          text: input.runText,
+          attachmentMetas,
+        },
+        beforeWake === undefined
+          ? undefined
+          : () => beforeWake({ runId: decision.request.runId, deferral }),
+      ),
+      deferral,
+    };
   }
   const sharedFields = sharedRunFields({
     environment,
     isolation: decision.request.isolation,
   });
   const localHostId = deps.machineConfig.get().id;
-  if (decision.nodeId === localHostId) {
-    return await dispatchLocalRun({
-      executor: deps.executor,
-      request,
-      thread,
-      agent,
-      decision,
-      runText: input.runText,
-      attachments,
-      skills: requestedSkills,
-      sharedFields,
-    });
+  const dispatch =
+    decision.nodeId === localHostId
+      ? () =>
+          dispatchLocalRun({
+            executor: deps.executor,
+            runId: decision.request.runId,
+            request,
+            thread,
+            agent,
+            decision,
+            runText: input.runText,
+            attachments,
+            skills: requestedSkills,
+            sharedFields,
+          })
+      : () =>
+          dispatchRemoteRun({
+            issueRemote: deps.issueRemote,
+            request,
+            thread,
+            agent,
+            decision,
+            runText: input.runText,
+            attachments,
+            skills: requestedSkills,
+            attachmentMetas,
+            sharedFields,
+          });
+  try {
+    return { accepted: await dispatch(), deferral: null };
+  } catch (error) {
+    await deps.admission.release(request.orgId, decision.request.runId);
+    throw error;
   }
-  return await dispatchRemoteRun({
-    issueRemote: deps.issueRemote,
-    request,
-    thread,
-    agent,
-    decision,
-    runText: input.runText,
-    attachments,
-    skills: requestedSkills,
-    attachmentMetas,
-    sharedFields,
-  });
 }
 
-async function issueUnavailable(
+async function issueWaiting(
   deps: RunDispatchDeps,
   input: RunDispatchInput & {
-    decision: Extract<PlacementResult, { kind: 'unavailable' }>;
+    decision: PlacementResult;
+    reason: string;
     agentId: string;
     agentName: string;
     text: string | undefined;
     attachmentMetas: AttachmentMeta[];
   },
+  beforeWake: (() => Promise<void>) | undefined,
 ): Promise<RunAcceptedResponse> {
   const decision = input.decision;
   const trigger = input.request.trigger ?? {
     kind: 'chat' as const,
     id: input.request.threadId,
   };
-  return await deps.issueWaiting.execute({
-    orgId: input.request.orgId,
-    threadId: input.thread.id,
-    runId: decision.request.runId,
-    profileId: decision.request.profileId,
-    agentId: input.agentId,
-    agentName: input.agentName,
-    priority: input.request.priority ?? 3,
-    trigger,
-    reason: decision.reason,
-    attribution: attributedRun(input.request.attribution, null),
-    candidatesJson: JSON.stringify(decision.candidates),
-    configRevision: 0,
-    placementEvent: toPlacementEvent(decision),
-    text: input.text,
-    ...(input.request.body.quote ? { quote: input.request.body.quote } : {}),
-    mode: input.request.body.mode,
-    ...(input.requestedSkills.length > 0 ? { skills: input.requestedSkills } : {}),
-    ...(input.attachments.length > 0 ? { attachments: input.attachments } : {}),
-    ...(input.attachmentMetas.length > 0 ? { attachmentMetas: input.attachmentMetas } : {}),
-    clientEventId: input.request.body.clientEventId,
-    origin: input.request.body.origin,
-    correlationId: input.request.body.correlationId,
-    expiresAt: input.request.expiresAt ?? null,
-    ...legacyRunFieldsOf(input.environment),
-    environment: input.environment,
-    issueRuleProfileId: input.request.issueRuleProfileId,
-    profileSource: decision.request.profileSource,
-  });
+  return await deps.issueWaiting.execute(
+    {
+      orgId: input.request.orgId,
+      threadId: input.thread.id,
+      runId: decision.request.runId,
+      profileId: decision.request.profileId,
+      agentId: input.agentId,
+      agentName: input.agentName,
+      priority: input.request.priority ?? 3,
+      trigger,
+      reason: input.reason,
+      attribution: attributedRun(input.request.attribution, null),
+      candidatesJson: JSON.stringify(decision.candidates),
+      configRevision: 0,
+      placementEvent: toPlacementEvent(decision),
+      text: input.text,
+      ...(input.request.body.quote ? { quote: input.request.body.quote } : {}),
+      mode: input.request.body.mode,
+      ...(input.requestedSkills.length > 0 ? { skills: input.requestedSkills } : {}),
+      ...(input.attachments.length > 0 ? { attachments: input.attachments } : {}),
+      ...(input.attachmentMetas.length > 0 ? { attachmentMetas: input.attachmentMetas } : {}),
+      clientEventId: input.request.body.clientEventId,
+      origin: input.request.body.origin,
+      correlationId: input.request.body.correlationId,
+      expiresAt: input.request.expiresAt ?? null,
+      ...legacyRunFieldsOf(input.environment),
+      environment: input.environment,
+      issueRuleProfileId: input.request.issueRuleProfileId,
+      profileSource: decision.request.profileSource,
+    },
+    beforeWake,
+  );
 }
 
 export async function dispatchLocalRun(input: {
   executor: LocalExecutorPort;
+  runId: string;
   request: SendThreadRunRequest;
   thread: ThreadRecord;
   agent: AgentRecord;
@@ -188,10 +271,21 @@ export async function dispatchLocalRun(input: {
   skills: string[];
   sharedFields: SharedRunFields;
 }): Promise<RunAcceptedResponse> {
-  const { executor, request, thread, agent, decision, runText, attachments, skills, sharedFields } =
-    input;
+  const {
+    executor,
+    runId,
+    request,
+    thread,
+    agent,
+    decision,
+    runText,
+    attachments,
+    skills,
+    sharedFields,
+  } = input;
   const accepted = await executor.send({
     orgId: request.orgId,
+    runId,
     threadId: thread.id,
     agentId: agent.id,
     attribution: attributedRun(request.attribution, decision.nodeId),

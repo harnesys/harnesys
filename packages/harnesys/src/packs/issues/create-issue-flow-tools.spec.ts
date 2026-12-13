@@ -43,6 +43,7 @@ function boardOf(parts: { archivedAt?: string | null; status?: 'active' | 'archi
     createdAt: NOW,
     updatedAt: NOW,
     statuses: STATUSES,
+    maxConcurrentRuns: null,
     rules: [
       ruleOf(A1, { type: 'status_entered', statusKey: 'doing' }, [
         { type: 'assign', target: CODER },
@@ -94,6 +95,7 @@ describe('board_flow_get', () => {
     const captured = { listed: 0 };
     const result = (await execute(issuesOf([boardOf()], captured), { boardId: BOARD })) as {
       boardId: string;
+      maxConcurrentRuns: number | null;
       mode: string;
       nodes: unknown[];
       edges: unknown[];
@@ -101,6 +103,7 @@ describe('board_flow_get', () => {
     };
     expect(captured.listed).toBe(1);
     expect(result.boardId).toBe(BOARD);
+    expect(result.maxConcurrentRuns).toBeNull();
     expect(result.mode).toBe('flow');
     expect(result.warnings).toEqual([]);
     expect(result.nodes).toHaveLength(3);
@@ -110,6 +113,7 @@ describe('board_flow_get', () => {
       category: 'started',
       entry: false,
       maxRunsPerStatus: null,
+      maxConcurrentRuns: null,
       assignTarget: CODER,
     });
     expect(result.edges).toEqual([
@@ -156,5 +160,27 @@ describe('board_flow_get', () => {
     expect(flowTool.description).toContain('dead-ref');
     expect(flowTool.description).toContain('never warned as cycles');
     expect(flowTool.description).toContain('verdicts (null without a verdict filter');
+    expect(flowTool.description).toContain(
+      'maxConcurrentRuns (the board concurrency limit; null when the board sets none)',
+    );
+    expect(flowTool.description).toContain(
+      'maxConcurrentRuns (the per-column concurrency limit; null when the column sets none)',
+    );
+  });
+
+  test('passes board and column concurrency limits through', async () => {
+    const board: IssueBoardRecord = {
+      ...boardOf(),
+      maxConcurrentRuns: 4,
+      statuses: STATUSES.map((status) =>
+        status.key === 'doing' ? { ...status, maxConcurrentRuns: 2 } : status,
+      ),
+    };
+    const result = (await execute(issuesOf([board], { listed: 0 }), { boardId: BOARD })) as {
+      maxConcurrentRuns: number | null;
+      nodes: Array<{ statusKey: string; maxConcurrentRuns: number | null }>;
+    };
+    expect(result.maxConcurrentRuns).toBe(4);
+    expect(result.nodes.find((node) => node.statusKey === 'doing')?.maxConcurrentRuns).toBe(2);
   });
 });

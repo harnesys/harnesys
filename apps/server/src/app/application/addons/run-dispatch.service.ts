@@ -39,6 +39,9 @@ export class ThreadRunDispatchService extends RunDispatchPort {
           expiresAt: null,
         }),
       );
+      if (accepted.status === 'waiting') {
+        return { outcome: 'queued', runId: accepted.runId };
+      }
       return { outcome: 'fired', runId: accepted.runId };
     } catch (error) {
       if (error instanceof RunConflictException) {

@@ -48,6 +48,15 @@ export interface PendingPlacementsTable {
   claim_expires_at: string | null;
 }
 
+export interface RunAdmissionLeasesTable {
+  run_id: string;
+  org_id: string;
+  agent_id: string;
+  board_id: string | null;
+  status_key: string | null;
+  admitted_at: string;
+}
+
 export interface OrgExecutionReplicaTable {
   org_id: string;
   revision: number;

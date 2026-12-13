@@ -15,6 +15,7 @@ import {
 
 export interface SendThreadMessageInput {
   threadId: string;
+  runId?: string;
   text?: string;
   mode?: string;
   attachments?: Attachment[];
@@ -63,6 +64,7 @@ export async function sendThreadMessage(
     },
     {
       clientEventId,
+      ...(input.runId ? { runId: input.runId } : {}),
       ...(input.correlationId ? { correlationId: input.correlationId } : {}),
       ...(input.triggerThreadSeq !== undefined ? { triggerThreadSeq: input.triggerThreadSeq } : {}),
     },

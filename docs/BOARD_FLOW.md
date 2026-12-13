@@ -26,9 +26,65 @@ the rule engine, the settle use case and the move use case; the agent-facing rul
 | Column keys, labels, categories, order and entry flags | Resolves the settled run's source column from its requested status |
 | Column executor: `status_entered` + `assign` (agent or person) | Runs the matching edge, sets the target status, cascades the target column's `status_entered` rules |
 | Edge: `run_settled` with `statusKey` (source), `outcomes`, optional `verdicts` and a `set_status` action | Starts the target executor's run when an agent was assigned in a started column and no blocker or run cap stops it |
-| Conditions, guards, run cap per column | Records the assignment, move, `fireTrail`, `reason` and `dispatch` state |
+| Conditions, guards, run cap and concurrency per column | Records the assignment, move, `fireTrail`, `reason` and `dispatch` state |
 | Finished/cancelled target categories | Stops the active run when a card moves into a finished or cancelled column |
 | A card moved by its own active run (`issue_move`) | Marks the execution `handoff`, keeps the target owner, starts the next run only after the current run settles |
+
+## Capacity queue
+
+Concurrency limits cap how many root runs a scope may have admitted at once, and how many completion
+requests a provider or model may have in flight. An unset limit means no limit at that scope. A run
+over a runs limit is created as `waiting` and starts when a slot frees.
+
+| Scale | Scopes | Counts |
+|---|---|---|
+| Runs | organization, board, column (board status), agent | one slot per admitted root run; board and column count card runs only; agent counts every run of that agent |
+| LLM | provider, provider+model | in-flight completion requests |
+
+- **Precedence.** Every set scope is enforced independently; the effective limit is the lowest
+  configured value. A run is admitted only when its usage is below the limit of every applicable
+  scope; reads name the scope with the least headroom.
+- **Runs slots.** Admitted root runs hold a slot: card runs, chats, automations and retries. Child
+  runs, compaction runs and approval/ask resumes take no slot. A run parked on `needs_input` keeps
+  its slot until it reaches a terminal status. The matrix marks `overLimit` at usage ≥ limit,
+  because the next run at that scope is refused.
+- **Column is the lease column.** A run admitted in column A keeps counting against column A after
+  its card moves to column B; counting uses the column recorded on the admission lease, not the
+  card's current column.
+- **Queue.** Waiting runs queue by priority with aging, then creation time, then run id. A position
+  is the position in the organization's waiting queue, not per scope. Nudges, fresh fires and other
+  admissions join it; the only way past a limit is to change the limit. No preemption: lowering a
+  limit under current usage blocks new starts only.
+- **Retries stay out.** A retry over a full limit is refused: `retry refused, nothing started:
+  <scope kind> <scope label> holds <usage> of <limit> runs. A retry cannot queue itself — wait for a
+  slot to free, or use issue_nudge to queue a fresh run.`
+- **Card surface.** A capacity deferral records a fireTrail `queued` entry with `reasonCode:
+  capacity`, the `runId` and the reason text `queued: <usage> of <limit> runs busy in <scope kind>
+  <scope label>, position <n>`; `issue_get.reason.code` is `capacity` only for that reasonCode. A
+  placement deferral (no node, profile or workspace ready) keeps recording `fired` with its `runId`
+  and never reports `capacity`.
+- **Where limits are edited.** Organization concurrency in organization settings; board and column
+  limits in board settings (`board_update`, `board_status_add`, `board_status_update`); agent limit
+  in agent execution settings; provider limit in provider settings; model limit in the model dialog,
+  separate from the rate-limit buckets.
+- **LLM gate order.** A call reserves provider quota first and takes the concurrency slot
+  immediately before the provider request; a call waiting on an rpm/tpm window holds no slot, and a
+  call waiting for a slot holds no quota reservation.
+- **LLM scope.** Only `chat` and `decision` models pass the gate; embeddings, image, speech,
+  transcription, rerank, audio and the model probe bypass it, and the UI hides the field for those
+  kinds. The effective limit is the lower of provider and model.
+- **Concurrency leases.** Provider and model concurrency is enforced by lease rows in
+  `model_concurrency_leases`, written by the process that owns the in-flight request and tagged with
+  that process's `owner_id`. Postgres leases are org-scoped and durable across processes: admission
+  serializes on per-key advisory locks, counts live rows, prunes expired rows on admit and snapshot,
+  and release deletes the row, so every node of the organization sees the same counter; a crashed
+  node's row stops counting when its `expires_at` TTL is pruned. SQLite leases are also persisted but
+  live in the per-org, per-node database: on load the node deletes rows whose `owner_id` is not its
+  own current process id (those belong to a dead process, so a crash frees its slots immediately),
+  then hydrates its own live rows into the in-memory index used by the fast admission path; snapshot
+  reads the live rows from the table exactly as Postgres does, release deletes the row, and teardown
+  clears only the in-memory index, leaving own rows counted until they are released or pruned by
+  TTL. Neither dialect uses a heartbeat.
 
 ## Settle semantics
 
@@ -400,21 +456,25 @@ moves it out.
   blockers). The "card stays in place" notice keeps applying to an unmoved card.
 - Boards without edges still move nothing automatically, but the reconciler and host-notice
   behavior above applies to them as well.
+- With a concurrency limit configured, a card run that exceeds it is created as `waiting` with reason
+  code `capacity` and starts when a slot frees; a retry over a full limit is refused instead of
+  queued; with no limits set the behavior is unchanged.
 
 ## Reading the flow
 
 `board_flow_get({ boardId })` is read-only: it projects the board list (`listBoards`) on every call
 and stores nothing. An unknown board is refused with a pointer to `issue_board_list`; an archived
 board is refused until `board_archive` with `archived=false` restores it. The response carries
-`boardId` and four fields.
+`boardId`, `maxConcurrentRuns` (the board concurrency limit, `null` when unset) and four fields.
 
 - `mode`: `flow` when `declaresSettledTransitions` holds — at least one enabled `run_settled` rule
   carries `set_status`, so the platform moves the card on settle — otherwise `manual`. A board with
   only an assign-only retry rule, or no settle rule, is `manual` and carries no warnings.
 - `nodes`: the columns in `order` — `statusKey`, `label`, `category`, `entry`,
-  `maxRunsPerStatus` (column override; `null` means the board default) and `assignTarget` (the raw,
-  unresolved target of the first enabled `status_entered` assign rule by position on that column,
-  `null` when the column has no executor).
+  `maxRunsPerStatus` (column override; `null` means the board default), `maxConcurrentRuns` (column
+  concurrency limit, `null` when unset) and `assignTarget` (the raw, unresolved target of the first
+  enabled `status_entered` assign rule by position on that column, `null` when the column has no
+  executor).
 - `edges`: every `run_settled` rule that moves or re-runs a card, disabled rules included with
   `enabled: false`. A rule with `set_status` yields one edge per target; an assign-only rule yields
   one retry edge. Fields: `kind` (`run_settled`), `fromStatusKey` (`null` for a global legacy rule),
@@ -437,7 +497,8 @@ Other inspectors:
 
 - `board_rule_save` and `board_rule_delete` response `flow`: the same `{ mode, warnings }` audit at
   the authoring moment, so a save shows its own gap without another call.
-- `issue_board_list`: columns with categories and all rules.
+- `issue_board_list`: columns with categories, concurrency limits and all rules; the board carries its
+  own `maxConcurrentRuns`.
 - `issue_get.next.onSettle`: the settle rules that match the card's current column, per outcome,
   with `targetStatusKey` (the rule's first `set_status` target, `null` when the rule only re-assigns
   and the card stays in place), `verdicts` (`null` when the rule has no verdict filter) and the

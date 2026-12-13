@@ -48,6 +48,15 @@ export async function fireReservedExecution(args: {
       }
     );
   }
+  if (fired.outcome === 'queued') {
+    return (
+      (await activateFiredRun(input, reservedId, fired.runId)) ?? {
+        kind: 'queued',
+        runId: fired.runId,
+        reason: fired.reason,
+      }
+    );
+  }
   await input.executions.release(input.orgId, reservedId, new Date().toISOString());
   return {
     kind: 'dispatched',

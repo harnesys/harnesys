@@ -47,6 +47,7 @@ import type {
   OrgExecutionReplicaTable,
   PendingPlacementsTable,
   PendingRunEventsTable,
+  RunAdmissionLeasesTable,
   WorkerOrgOperationReceiptsTable,
 } from './org-db.fleet.ts';
 import type { HookRunsTable } from './org-db.hooks.ts';
@@ -98,8 +99,7 @@ import type {
   AttachmentsTable,
   CompactionRequestsTable,
   EventClaimsTable,
-  ModelQuotaReservationsTable,
-  ModelQuotaWindowsTable,
+  ModelUsageTables,
   OrgAuditTable,
   OrgConfigRevisionsTable,
   RunEventsTable,
@@ -200,8 +200,7 @@ export type {
   MemoryPromotionsTable,
   MemoryReflectsTable,
   MemoryTracesTable,
-  ModelQuotaReservationsTable,
-  ModelQuotaWindowsTable,
+  ModelUsageTables,
   ModePresetsTable,
   NodeCommandsTable,
   NodeSnapshotAcksTable,
@@ -224,6 +223,7 @@ export type {
   PluginsTable,
   PriceOverridesTable,
   RepositoryWorktreesTable,
+  RunAdmissionLeasesTable,
   RunEventsTable,
   RunSnapshotsTable,
   RunsTable,
@@ -248,7 +248,7 @@ export type {
   WorkerOrgOperationReceiptsTable,
 };
 
-export interface OrgDB extends AddonTables {
+export interface OrgDB extends AddonTables, ModelUsageTables {
   actors: ActorsTable;
   runs: RunsTable;
   run_events: RunEventsTable;
@@ -268,8 +268,6 @@ export interface OrgDB extends AddonTables {
   source_operation_grants: SourceOperationGrantsTable;
   source_write_leases: SourceWriteLeasesTable;
   org_config_revisions: OrgConfigRevisionsTable;
-  model_quota_windows: ModelQuotaWindowsTable;
-  model_quota_reservations: ModelQuotaReservationsTable;
   threads: ThreadsTable;
   attachments: AttachmentsTable;
   thread_members: ThreadMembersTable;
@@ -324,6 +322,7 @@ export interface OrgDB extends AddonTables {
   node_snapshot_acks: NodeSnapshotAcksTable;
   worker_org_operation_receipts: WorkerOrgOperationReceiptsTable;
   pending_placements: PendingPlacementsTable;
+  run_admission_leases: RunAdmissionLeasesTable;
   org_execution_replica: OrgExecutionReplicaTable;
   pending_run_events: PendingRunEventsTable;
   invites: InvitesTable;

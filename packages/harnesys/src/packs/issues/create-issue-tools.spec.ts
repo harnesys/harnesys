@@ -223,12 +223,13 @@ describe('issue_create compact', () => {
 });
 
 describe('issue_nudge batch', () => {
-  test('thread-busy and waiting are deferred, never fired', async () => {
+  test('thread-busy, waiting and queued are deferred, never fired', async () => {
     const outcomes: Record<string, IssueNudgeOutcome> = {
       a: 'fired',
       b: 'thread-busy',
       c: 'waiting',
       d: 'failed',
+      e: 'queued',
     };
     const tools = createIssueTools({
       issues: {
@@ -238,7 +239,7 @@ describe('issue_nudge batch', () => {
       resolveScope: () => scope,
     });
     const result = (await toolOf(tools, 'issue_nudge').execute(
-      { issueIds: ['a', 'b', 'c', 'd'] },
+      { issueIds: ['a', 'b', 'c', 'd', 'e'] },
       {} as never,
     )) as {
       fired: number;
@@ -248,15 +249,20 @@ describe('issue_nudge batch', () => {
       errors: unknown[];
     };
     expect(result.fired).toBe(1);
-    expect(result.deferred).toBe(2);
+    expect(result.deferred).toBe(3);
     expect(result.failed).toBe(1);
     expect(result.results.map((row) => row.outcome)).toEqual([
       'fired',
       'thread-busy',
       'waiting',
       'failed',
+      'queued',
     ]);
     expect(result.errors).toEqual([]);
+    expect(toolOf(tools, 'issue_nudge').description).toContain('run-concurrency queue');
+    const issueGet = toolOf(tools, 'issue_get').description;
+    expect(issueGet).toContain('queued');
+    expect(issueGet).toContain('reasonCode capacity');
   });
 });
 

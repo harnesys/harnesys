@@ -25,6 +25,7 @@ function providerWith(driver: string): LlmProvider {
     apiKey: null,
     headers: {},
     enabled: true,
+    maxConcurrent: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };

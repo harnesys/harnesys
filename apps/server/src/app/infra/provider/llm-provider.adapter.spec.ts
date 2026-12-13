@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ModelLookupError } from 'harnesys';
+import { ExportProvidersUseCase } from '../../application/providers/export-providers.use-case.ts';
+import { ImportProvidersUseCase } from '../../application/providers/import-providers.use-case.ts';
+import { ProviderKeys } from '../../application/providers/provider-keys.ts';
 import {
   bindOrgTransactions,
   unbindOrgTransactions,
@@ -54,6 +57,7 @@ function providerRecord(id: string, orgId: string, name: string): LlmProviderIns
     apiKey: null,
     headers: { 'x-test': '1' },
     enabled: true,
+    maxConcurrent: null,
     createdAt: NOW,
     updatedAt: NOW,
   };
@@ -177,6 +181,25 @@ describe('Llm providers and models on SQLite', () => {
     );
     await models.delete(ORG_B, 'm-cross');
     expect(await models.findById(ORG_A, 'm-cross')).toBeDefined();
+  });
+
+  test('provider concurrency survives export and import', async () => {
+    const keys = new ProviderKeys(new EmptySecrets());
+    const exporter = new ExportProvidersUseCase(providers, models, keys);
+    const importer = new ImportProvidersUseCase(providers, models, keys);
+    await providers.insert({ ...providerRecord('p-limited', ORG_A, 'limited'), maxConcurrent: 3 });
+
+    const exported = await exporter.execute({ orgId: ORG_A });
+    const entry = exported.providers.find((row) => row.name === 'limited');
+    expect(entry?.maxConcurrent).toBe(3);
+
+    await importer.execute({ orgId: ORG_B, providers: exported.providers });
+    expect((await providers.findByName(ORG_B, 'limited'))?.maxConcurrent).toBe(3);
+
+    await providers.update(ORG_A, 'p-limited', { maxConcurrent: 5 });
+    const reimported = await exporter.execute({ orgId: ORG_A });
+    await importer.execute({ orgId: ORG_B, providers: reimported.providers });
+    expect((await providers.findByName(ORG_B, 'limited'))?.maxConcurrent).toBe(5);
   });
 
   test('disabled and unknown providers fail model lookup', async () => {

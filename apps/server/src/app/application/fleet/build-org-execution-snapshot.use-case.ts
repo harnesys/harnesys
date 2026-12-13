@@ -92,6 +92,7 @@ export class BuildOrgExecutionSnapshotUseCase {
       apiKeyRef: providerApiKeyRef(provider.id, provider.apiKey),
       headers: provider.headers,
       enabled: provider.enabled,
+      maxConcurrent: provider.maxConcurrent,
       createdAt: provider.createdAt,
       updatedAt: provider.updatedAt,
     }));
@@ -123,6 +124,7 @@ export class BuildOrgExecutionSnapshotUseCase {
       fileAccessRules,
       runtime: {
         skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
+        maxConcurrentRuns: settings.maxConcurrentRuns,
         timezone: settings.timezone,
         browser: settings.browser,
         webSearch: settings.webSearch,
@@ -142,6 +144,7 @@ export class BuildOrgExecutionSnapshotUseCase {
       fileAccessRules,
       runtime: {
         skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
+        maxConcurrentRuns: settings.maxConcurrentRuns,
         timezone: settings.timezone,
         browser: settings.browser,
         webSearch: settings.webSearch,

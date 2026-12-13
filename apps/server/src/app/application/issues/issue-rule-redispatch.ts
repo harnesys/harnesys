@@ -133,7 +133,12 @@ async function runRuleRedispatch(
     createIssueWorktree: deps.createIssueWorktree,
     logger: deps.log,
   });
-  if (result.kind === 'dispatched' || result.kind === 'idempotent' || result.kind === 'pending') {
+  if (
+    result.kind === 'dispatched' ||
+    result.kind === 'idempotent' ||
+    result.kind === 'pending' ||
+    result.kind === 'queued'
+  ) {
     return (await deps.issues.findById(orgId, issue.id)) ?? issue;
   }
   return await persistSuppressedRedispatch(deps.issues, {

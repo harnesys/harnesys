@@ -31,6 +31,7 @@ export interface ReschedulePlacementQueueInput {
 export class ReschedulePlacementQueueUseCase {
   private readonly log: Logger;
   private readonly inflight = new Set<string>();
+  private readonly dirty = new Set<string>();
 
   constructor(
     private readonly orgs: OrgMachineStore,
@@ -63,12 +64,17 @@ export class ReschedulePlacementQueueUseCase {
   async execute(input: ReschedulePlacementQueueInput): Promise<void> {
     const key = `${input.orgId}:${input.profileId ?? '*'}`;
     if (this.inflight.has(key)) {
+      this.dirty.add(key);
       return;
     }
     this.inflight.add(key);
     try {
       await this.run(input);
+      while (this.dirty.delete(key)) {
+        await this.run(input);
+      }
     } finally {
+      this.dirty.delete(key);
       this.inflight.delete(key);
     }
   }

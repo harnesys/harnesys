@@ -138,6 +138,7 @@ export function toBoardRecord(
     statuses,
     rules,
     maxRunsPerStatus: row.max_runs_per_status ?? 10,
+    maxConcurrentRuns: row.max_concurrent_runs ?? null,
   };
 }
 
@@ -153,6 +154,7 @@ export function toBoardRow(rec: IssueBoardInsert): IssueBoardsTable {
     archived_at: rec.archivedAt,
     department_id: rec.departmentId ?? null,
     max_runs_per_status: rec.maxRunsPerStatus ?? 10,
+    max_concurrent_runs: rec.maxConcurrentRuns ?? null,
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };

@@ -61,6 +61,24 @@ describe('mapNudgeSignal', () => {
     expect(mapNudgeSignal({ kind: 'race-active' }, null).outcome).toBe('waiting');
   });
 
+  test('queued maps to queued with the capacity reason, never to waiting', () => {
+    const mapped = mapNudgeSignal(
+      {
+        kind: 'dispatch',
+        result: {
+          kind: 'queued',
+          runId: 'run-q',
+          reason: 'queued: 3 of 3 runs busy in organization Acme, position 2',
+        },
+      },
+      null,
+    );
+    expect(mapped.outcome).toBe('queued');
+    expect(mapped.retryAt).toBeNull();
+    expect(mapped.message).toContain('queued: 3 of 3 runs busy in organization Acme, position 2');
+    expect(mapped.message).toContain('do not nudge again');
+  });
+
   test('handoff-blocked and guard-blocked map to failed', () => {
     expect(mapNudgeSignal({ kind: 'handoff-blocked', reason: 'dirty worktree' }, null)).toEqual({
       outcome: 'failed',

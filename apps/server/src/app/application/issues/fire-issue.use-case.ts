@@ -3,15 +3,8 @@ import type { WorkspaceRef } from '@harnesys/contracts';
 import { type ThreadEventField, threadEventText } from '@harnesys/studio-shared';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { retryDelayForOutcome } from '../../domain/issue/dispatch-decision.ts';
 import { IssueAssignedToHumanException } from '../../domain/issue/issue.error.ts';
-import type {
-  IssueFireOutcome,
-  IssueFireTrailEntry,
-  IssuePatch,
-  IssueRecord,
-} from '../../domain/issue/issue.ts';
-import { appendFireTrail } from '../../domain/issue/issue.ts';
+import type { IssueFireOutcome, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueAttachmentRepositoryPort } from '../../domain/issue/issue-attachment-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { issueExecutionCorrelationId } from '../../domain/issue/issue-execution.ts';
@@ -26,9 +19,11 @@ import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-re
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { requireRunAccepted } from '../threads/run-accepted.ts';
 import { mechanicalRunStart } from '../threads/run-attribution.ts';
+import type { RunDeferral } from '../threads/send-thread-dispatch.ts';
 import { SendThreadRunUseCase } from '../threads/send-thread-run.use-case.ts';
 import { ThreadBroadcastNotifier } from '../threads/thread-broadcast.notifier.ts';
 import { ensureIssueThread } from './fire-issue-thread.ts';
+import { recordFireTrail } from './fire-issue-trail.ts';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -119,8 +114,8 @@ export class FireIssueUseCase {
     ]
       .filter((part) => part.trim() !== '')
       .join('\n\n');
-    const accepted = requireRunAccepted(
-      await this.sendThreadRun.execute({
+    const dispatched = await this.sendThreadRun.executeWithDeferral(
+      {
         orgId: request.orgId,
         threadId: thread.id,
         body: {
@@ -145,8 +140,18 @@ export class FireIssueUseCase {
         attribution: mechanicalRunStart(request.ownerUserId ?? null),
         trigger: { kind: 'issue', id: issue.id },
         ...(request.branch ? { branch: request.branch } : {}),
-      }),
+      },
+      {
+        beforeWake: async ({ runId, deferral }) => {
+          await this.transactions.runInTransaction(request.orgId, async () => {
+            await this.recordTrail(request.orgId, issue, request, 'queued', { runId, deferral });
+          });
+        },
+      },
     );
+    const accepted = requireRunAccepted(dispatched.accepted);
+    const deferral = dispatched.deferral;
+    const capacityReason = deferral?.kind === 'capacity' ? deferral.reason : null;
     await this.runBookkeeping(
       request.orgId,
       { threadId: thread.id, runId: accepted.runId },
@@ -154,7 +159,9 @@ export class FireIssueUseCase {
       async () => {
         await this.threads.touch(request.orgId, thread.id);
         await this.clearThreadLaunchError(request.orgId, thread.id, accepted.runId);
-        await this.recordTrail(request.orgId, issue, request, 'fired');
+        if (capacityReason === null) {
+          await this.recordTrail(request.orgId, issue, request, 'fired', { runId: accepted.runId });
+        }
       },
     );
     if (request.matchedLabelId) {
@@ -168,7 +175,9 @@ export class FireIssueUseCase {
         'issue fire matched rule label',
       );
     }
-    return { outcome: 'fired', runId: accepted.runId };
+    return capacityReason === null
+      ? { outcome: 'fired', runId: accepted.runId }
+      : { outcome: 'queued', runId: accepted.runId, reason: capacityReason };
   }
 
   private async recordFireFailure(
@@ -207,7 +216,7 @@ export class FireIssueUseCase {
       'issue fire failure bookkeeping failed',
       async () => {
         await this.recordThreadLaunchError(request.orgId, issue.id, request.agentId, message);
-        await this.recordTrail(request.orgId, issue, request, 'failed', message);
+        await this.recordTrail(request.orgId, issue, request, 'failed', { error: message });
       },
     );
     return { outcome: 'failed', error: message };
@@ -267,34 +276,16 @@ export class FireIssueUseCase {
     issue: IssueRecord,
     request: IssueFireRequest,
     outcome: IssueFireOutcome,
-    error?: string,
+    context: {
+      runId?: string;
+      error?: string;
+      deferral?: Extract<RunDeferral, { kind: 'capacity' }>;
+    } = {},
   ): Promise<void> {
-    const now = new Date().toISOString();
-    const delay = retryDelayForOutcome(outcome);
-    const retryAt = delay === null ? null : new Date(Date.now() + delay).toISOString();
-    const entry: IssueFireTrailEntry = {
-      agentId: request.agentId,
-      statusKey: issue.statusKey,
-      ...(request.ruleId ? { ruleId: request.ruleId } : {}),
-      reason: request.reason,
-      outcome,
-      ...(error ? { error } : {}),
-      ...(retryAt !== null ? { retryAt } : {}),
-      at: now,
-    };
-    const previous = (await this.issues.findById(orgId, issue.id))?.fireTrail ?? [];
-    const patch: IssuePatch = { fireTrail: appendFireTrail(previous, entry), updatedAt: now };
-    if (outcome === 'fired') {
-      patch.retryAt = null;
-      patch.blockedReason = null;
-    }
-    if (retryAt !== null) {
-      patch.retryAt = retryAt;
-    }
-    const updated = await this.issues.update(orgId, issue.id, patch);
-    this.transactions.afterCommit(orgId, () => {
-      this.events.emit(orgId, { type: 'issue', issue: updated });
-    });
+    await recordFireTrail(
+      { issues: this.issues, events: this.events, transactions: this.transactions },
+      { orgId, issue, request, outcome, ...context },
+    );
   }
 
   private async recordThreadLaunchError(

@@ -27,6 +27,7 @@ import { IssueExecutionSettledCoordinator } from './issue-execution-settled.coor
 import { IssueFireBinding } from './issue-fire.binding.ts';
 import { IssueRouteUseCase } from './issue-route.use-case.ts';
 import { IssueRunNoticeUseCase } from './issue-run-notice.use-case.ts';
+import { IssueRunStartWatcher } from './issue-run-start.watcher.ts';
 import { ListIssueAssignmentsUseCase } from './list-issue-assignments.use-case.ts';
 import { ListIssueBoardsUseCase } from './list-issue-boards.use-case.ts';
 import { ListIssueCommentsUseCase } from './list-issue-comments.use-case.ts';
@@ -113,6 +114,7 @@ const useCases = [
   providers: [
     FireIssueUseCase,
     IssueAssignmentDispatchService,
+    IssueRunStartWatcher,
     { provide: IssueFirePort, useClass: IssueFireBinding },
     ...useCases,
   ],

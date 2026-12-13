@@ -4,6 +4,22 @@ import { z } from 'zod';
 const driver = z.enum(DRIVERS);
 const optionalText = z.string().trim().nullish();
 const patchText = z.string().nullable();
+const concurrency = z.number().int().positive();
+const rateLimitBucket = z.number().int().positive();
+const modelRateLimits = z
+  .object({
+    rpm: rateLimitBucket.optional(),
+    rpd: rateLimitBucket.optional(),
+    tpm: rateLimitBucket.optional(),
+    tpd: rateLimitBucket.optional(),
+  })
+  .passthrough();
+const modelMetadata = z
+  .object({
+    rateLimits: modelRateLimits.optional(),
+    maxConcurrent: concurrency.optional(),
+  })
+  .passthrough();
 export const createProviderBody = z.object({
   name: z.string().trim().min(1),
   driver,
@@ -11,6 +27,7 @@ export const createProviderBody = z.object({
   apiKey: optionalText,
   apiKeySecretName: optionalText,
   enabled: z.boolean().optional(),
+  maxConcurrent: concurrency.nullish(),
 });
 export const updateProviderBody = z.object({
   name: z.string().trim().min(1).optional(),
@@ -19,11 +36,12 @@ export const updateProviderBody = z.object({
   apiUrl: patchText.optional(),
   apiKey: patchText.optional(),
   apiKeySecretName: patchText.optional(),
+  maxConcurrent: concurrency.nullable().optional(),
 });
 const exportModelBody = z.object({
   name: z.string().trim().min(1),
   kind: z.string().trim().min(1).default('chat'),
-  metadata: z.unknown().optional(),
+  metadata: modelMetadata.optional(),
 });
 export const importProvidersBody = z.object({
   version: z.literal(1),
@@ -36,6 +54,7 @@ export const importProvidersBody = z.object({
       apiKey: z.string().trim().optional(),
       headers: z.record(z.string(), z.string()).optional(),
       enabled: z.boolean().default(true),
+      maxConcurrent: concurrency.nullish(),
       models: z.array(exportModelBody).default([]),
     }),
   ),
@@ -44,12 +63,12 @@ export const importProvidersBody = z.object({
 export const createProviderModelBody = z.object({
   name: z.string().trim().min(1),
   kind: z.string().trim().min(1).optional(),
-  metadata: z.unknown().optional(),
+  metadata: modelMetadata.optional(),
 });
 export const updateProviderModelBody = z.object({
   name: z.string().trim().min(1).optional(),
   kind: z.string().trim().min(1).optional(),
-  metadata: z.unknown().optional(),
+  metadata: modelMetadata.optional(),
 });
 export const ollamaInfoBody = z.object({
   name: z.string().trim().min(1),

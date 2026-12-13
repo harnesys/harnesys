@@ -28,6 +28,7 @@ import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { toPlacementEvent } from '../threads/resolve-run-placement.ts';
 import { runModeOf } from '../threads/thread.helpers.ts';
+import { AdmitRunCapacityUseCase } from './admit-run-capacity.use-case.ts';
 import { BuildOrgExecutionSnapshotUseCase } from './build-org-execution-snapshot.use-case.ts';
 
 const PLACEMENT_CLAIM_TTL_MS = 15 * 60_000;
@@ -50,6 +51,7 @@ export class PlacePendingRunUseCase {
     private readonly hub: FleetHubPort,
     private readonly events: FleetEventsPort,
     private readonly pending: PendingPlacementPort,
+    private readonly admit: AdmitRunCapacityUseCase,
     private readonly buildSnapshot: BuildOrgExecutionSnapshotUseCase,
     private readonly snapshotAcks: NodeSnapshotAckPort,
     private readonly machineConfig: MachineConfigPort,
@@ -93,6 +95,21 @@ export class PlacePendingRunUseCase {
       return 'skipped';
     }
     const agent = await this.resolveAgent(input);
+    const capacity = await this.admit.execute({
+      orgId: input.orgId,
+      runId: input.pending.runId,
+      agent,
+      trigger: input.pending.trigger,
+    });
+    if (capacity.kind === 'queued') {
+      await this.pending.updateReason(input.orgId, input.pending.runId, {
+        lastReason: capacity.reason,
+        attempt: input.pending.attempt,
+        configRevision: input.pending.configRevision,
+        lastCandidatesJson: input.pending.lastCandidatesJson,
+      });
+      return 'skipped';
+    }
     const runEvents = await this.executor.events(input.orgId);
     await runEvents.appendForThread(input.pending.threadId, input.pending.runId, [
       toPlacementEvent(input.decision),

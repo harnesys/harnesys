@@ -140,6 +140,30 @@ describe('reconcile occupancy', () => {
     expect(await parts.executions.findActiveByIssue(ORG, 'issue-1')).toBeNull();
   });
 
+  test('a capacity-queued card keeps its active execution and dispatches no second run', async () => {
+    const parts = fixture({
+      issue: assignedIssue({
+        statusEnteredAt: NOW,
+        fireTrail: [
+          {
+            agentId: 'agent-1',
+            statusKey: 'todo',
+            reason: 'rule',
+            outcome: 'queued',
+            runId: 'run-queued',
+            at: NOW,
+          },
+        ],
+      }),
+      executionRows: [executionRow({ id: 'exec-queued', state: 'active', runId: 'run-queued' })],
+      rules: [assignRule([])],
+    });
+    await parts.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(parts.fire.requests).toHaveLength(0);
+    expect(parts.executions.rows.get('exec-queued')?.state).toBe('active');
+    expect(parts.executions.rows.size).toBe(1);
+  });
+
   test('a legacy card without a status anchor keeps the correlation logic', async () => {
     const parts = fixture({
       issue: assignedIssue({

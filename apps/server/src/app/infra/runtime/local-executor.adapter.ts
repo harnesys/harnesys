@@ -44,7 +44,7 @@ import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgMcpPort } from '../../domain/mcp/org-mcp.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
-import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
+import { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.ts';
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PlanEventsPort } from '../../domain/plan/plan-events.port.ts';
@@ -165,7 +165,7 @@ export class LocalExecutorAdapter
     private readonly sshMaster: SshMasterPort,
     private readonly browserHost?: BrowserHostPort,
     private readonly lsp?: LspPort,
-    private readonly modelQuotaFactory?: ModelQuotaFactoryPort,
+    private readonly modelGateFactory?: ModelGateFactoryPort,
     private readonly browserResolve?: CredentialResolvePort,
     private readonly browserEgress?: EgressProxyPort,
     private readonly browserAttempts?: BrowserLoginAttemptPort,
@@ -221,7 +221,7 @@ export class LocalExecutorAdapter
       logger: this.log.child('org-runtime'),
       layout: this.layout,
       machineConfig: this.machineConfig,
-      ...(this.modelQuotaFactory ? { modelQuotaFactory: this.modelQuotaFactory } : {}),
+      ...(this.modelGateFactory ? { modelGateFactory: this.modelGateFactory } : {}),
       containers: this.containers,
       nodes: this.nodes,
       threads: this.threads,

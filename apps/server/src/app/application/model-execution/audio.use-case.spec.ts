@@ -63,6 +63,7 @@ class FakeProviders extends LlmProviderPort {
       apiKey: null,
       headers: {},
       enabled: true,
+      maxConcurrent: null,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     };

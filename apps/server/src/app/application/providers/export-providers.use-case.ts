@@ -44,6 +44,7 @@ export class ExportProvidersUseCase {
         apiKey: secretName ? `secret:${secretName}` : undefined,
         headers: provider.headers,
         enabled: provider.enabled,
+        maxConcurrent: provider.maxConcurrent,
         models,
       });
     }

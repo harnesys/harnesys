@@ -11,6 +11,7 @@ import {
   IssueExecutionJournalPort,
 } from '../../domain/issue/issue-execution-journal.port.ts';
 import {
+  type IssueReasonCapacity,
   type IssueReasonInput,
   type IssueReasonSettledRun,
   resolveIssueReason,
@@ -189,11 +190,29 @@ async function assembleIssueReason(
             limit: effectiveMaxRunsPerStatus(facts.board, facts.issue.statusKey),
             detail: runCapReachedText(facts.attempts.status, facts.issue.statusKey),
           },
+    capacity: capacityOf(facts),
     hasOpenBlockers,
     guardFailures: statusRuleGuardFailures(facts, refs, hasOpenBlockers),
     settledRun,
     desiredAgentId: statusRuleDesiredAgentId(facts, refs, hasOpenBlockers),
   } satisfies IssueReasonInput);
+}
+
+function capacityOf(facts: IssueReasonFacts): IssueReasonCapacity | null {
+  const execution = facts.activeExecution;
+  if (execution === null || execution.runId === null) {
+    return null;
+  }
+  const last = facts.issue.fireTrail.at(-1);
+  if (
+    last === undefined ||
+    last.outcome !== 'queued' ||
+    last.reasonCode !== 'capacity' ||
+    last.runId !== execution.runId
+  ) {
+    return null;
+  }
+  return { detail: last.error ?? null };
 }
 
 function statusRuleGuardFailures(

@@ -137,6 +137,7 @@ export function toBoardPublic(record: IssueBoardRecord): IssueBoardPublic {
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     maxRunsPerStatus: record.maxRunsPerStatus ?? 10,
+    maxConcurrentRuns: record.maxConcurrentRuns ?? null,
     statuses: record.statuses,
     rules: record.rules.map(toRulePublic),
   };

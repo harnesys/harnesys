@@ -185,6 +185,29 @@ describe('dispatchIssueExecution', () => {
     expect(reservedCalls).toBe(1);
     expect(executions.single()?.state).toBe('released');
   });
+
+  test('fire outcome queued → reservation activated with the run id and kept', async () => {
+    const executions = new MemoryIssueExecutions();
+    const fire = new StubIssueFire();
+    fire.result = {
+      outcome: 'queued',
+      runId: 'run-q',
+      reason: 'queued: 1 of 1 runs busy in organization org-1, position 1',
+    };
+    const events = new RecordingEvents();
+    const result = await dispatchIssueExecution(
+      buildInput({ issue: makeIssue({}), fire, executions, events }),
+    );
+    expect(result).toEqual({
+      kind: 'queued',
+      runId: 'run-q',
+      reason: 'queued: 1 of 1 runs busy in organization org-1, position 1',
+    });
+    expect(fire.cancelledRuns).toEqual([]);
+    expect(executions.single()?.state).toBe('active');
+    expect(executions.single()?.runId).toBe('run-q');
+    expect(await executions.findActiveByIssue('org-1', 'issue-1')).not.toBeNull();
+  });
 });
 
 async function seedActiveExecution(

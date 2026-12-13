@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS llm_providers (
   api_key TEXT,
   headers TEXT NOT NULL DEFAULT '{}',
   enabled INTEGER NOT NULL DEFAULT 1,
+  max_concurrent INTEGER,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

@@ -229,6 +229,7 @@ export class MemoryProviders extends LlmProviderPort {
     apiKey: null,
     headers: {},
     enabled: true,
+    maxConcurrent: null,
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),
   };

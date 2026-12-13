@@ -114,6 +114,9 @@ export function boardPatchUpdates(patch: IssueBoardPatch): BoardUpdate {
   if (patch.maxRunsPerStatus !== undefined) {
     updates.max_runs_per_status = patch.maxRunsPerStatus ?? 10;
   }
+  if (patch.maxConcurrentRuns !== undefined) {
+    updates.max_concurrent_runs = patch.maxConcurrentRuns;
+  }
   if (patch.updatedAt !== undefined) {
     updates.updated_at = patch.updatedAt;
   }

@@ -60,6 +60,7 @@ export type DispatchIssueExecutionResult =
   | { kind: 'idempotent' }
   | { kind: 'pending' }
   | { kind: 'handoff-pending' }
+  | { kind: 'queued'; runId: string; reason: string }
   | { kind: 'dispatched'; runId: string | null; outcome: string; error?: string };
 
 export async function dispatchIssueExecution(

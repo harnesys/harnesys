@@ -73,6 +73,13 @@ function mapDispatchResult(
         'the card is still owned by a live run in another column; the next run starts after that run settles — do not nudge again',
     };
   }
+  if (result.kind === 'queued') {
+    return {
+      outcome: 'queued',
+      retryAt: null,
+      message: `${result.reason}; the run starts when a slot frees — do not nudge again`,
+    };
+  }
   if (result.outcome === 'fired') {
     return { outcome: 'fired', retryAt: null, message: null };
   }

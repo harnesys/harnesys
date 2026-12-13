@@ -32,6 +32,9 @@ export class RelayBoardPort implements BoardWatchdogPort {
         ...(input.maxRunsPerStatus !== undefined
           ? { maxRunsPerStatus: input.maxRunsPerStatus }
           : {}),
+        ...(input.maxConcurrentRuns !== undefined
+          ? { maxConcurrentRuns: input.maxConcurrentRuns }
+          : {}),
       },
     })) as { board: IssueBoardRecord };
     return res.board;
@@ -49,6 +52,9 @@ export class RelayBoardPort implements BoardWatchdogPort {
         ...(patch.departmentId !== undefined ? { departmentId: patch.departmentId } : {}),
         ...(patch.maxRunsPerStatus !== undefined
           ? { maxRunsPerStatus: patch.maxRunsPerStatus ?? DEFAULT_MAX_RUNS_PER_STATUS }
+          : {}),
+        ...(patch.maxConcurrentRuns !== undefined
+          ? { maxConcurrentRuns: patch.maxConcurrentRuns }
           : {}),
       },
     })) as { board: IssueBoardRecord };

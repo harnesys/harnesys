@@ -7,6 +7,7 @@ import { AppsUseCaseModule } from '../application/apps/apps.use-case.module.ts';
 import { AutomationUseCaseModule } from '../application/automations/automation.use-case.module.ts';
 import { BrowserLoginUseCaseModule } from '../application/browser-login/browser-login.use-case.module.ts';
 import { CapabilitiesUseCaseModule } from '../application/capabilities/capabilities.use-case.module.ts';
+import { CapacityUseCaseModule } from '../application/capacity/capacity.use-case.module.ts';
 import { ContentUseCaseModule } from '../application/content/content.use-case.module.ts';
 import { DashboardsUseCaseModule } from '../application/dashboards/dashboards.use-case.module.ts';
 import { DepartmentUseCaseModule } from '../application/departments/department.use-case.module.ts';
@@ -74,12 +75,14 @@ import { AudioModule } from '../infra/model-execution/audio.module.ts';
 import { ImageModule } from '../infra/model-execution/image.module.ts';
 import { ProbeModule } from '../infra/model-execution/probe.module.ts';
 import { TextModule } from '../infra/model-execution/text.module.ts';
+import { ModelConcurrencyModule } from '../infra/model-quota/model-concurrency.module.ts';
 import { ModelQuotaModule } from '../infra/model-quota/model-quota.module.ts';
 import { NotificationsInfraModule } from '../infra/notifications/notifications.module.ts';
 import { PersistenceModule } from '../infra/persistence/persistence.module.ts';
 import { PresenceModule } from '../infra/presence/presence.module.ts';
 import { PresetsModule } from '../infra/presets/presets.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
+import { RunAdmissionModule } from '../infra/run-admission/run-admission.module.ts';
 import { AgentDeletionToolsModule } from '../infra/runtime/packs/agent-deletion-tools.module.ts';
 import { RuntimeModule } from '../infra/runtime/runtime.module.ts';
 import { SkillsModule } from '../infra/skills/skills.module.ts';
@@ -123,6 +126,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     ProbeModule,
     TextModule,
     ModelQuotaModule,
+    ModelConcurrencyModule,
     ExecutionProfileModule,
     FleetWorkerModule,
     HostsModule,
@@ -140,6 +144,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     KnowledgeUseCaseModule,
     VaultUseCaseModule,
     BrowserLoginUseCaseModule,
+    CapacityUseCaseModule,
     AgentUseCaseModule,
     AgentDeletionToolsModule,
     AgentChangeModule,
@@ -169,6 +174,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     UsageUseCaseModule,
     MemoryUseCaseModule,
     RuntimeModule,
+    RunAdmissionModule,
     SkillsModule,
     SourceWatchModule,
     FleetHubModule,

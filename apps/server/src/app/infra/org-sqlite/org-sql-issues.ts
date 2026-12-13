@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS issue_boards (
   archived_at TEXT,
   department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
   max_runs_per_status INTEGER NOT NULL DEFAULT 10,
+  max_concurrent_runs INTEGER,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
