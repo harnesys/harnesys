@@ -8,18 +8,21 @@ import {
   type DecisionState,
   evaluateDecision,
   type ModelBinding,
-  type ModelQuotaPort,
+  type ModelGatePorts,
 } from 'harnesys';
 import { findDecisionModelCoords } from '../../../application/use-cases/memory/promote-triage.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { createOrgModelsPort } from '../../../domain/provider/org-models.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { measuredCall } from '../../../domain/usage/measured-call.ts';
+import type { ModelCallRecorder } from '../../../domain/usage/model-call-ledger.port.ts';
 
 interface OrgDecisionPortDeps {
   providers: LlmProviderPort;
   models: LlmModelPort;
   secrets: SecretStorePort;
-  quota?: ModelQuotaPort;
+  record: ModelCallRecorder;
+  gate?: ModelGatePorts;
   decisionModelId?: () => string | undefined | Promise<string | undefined>;
 }
 
@@ -72,13 +75,29 @@ export class OrgDecisionPort extends DecisionEvaluationPort {
     request: DecisionEvaluationRequest,
   ): Promise<DecisionResult> {
     const binding = await this.bindingOf(scope, request);
-    return evaluateDecision(
-      binding,
-      { state: await resolveState(request.state), questions: request.questions },
+    return await measuredCall(
+      this.deps.record,
       {
-        ...(this.deps.quota === undefined ? {} : { quota: this.deps.quota }),
-        ...(request.signal === undefined ? {} : { signal: request.signal }),
+        kind: 'decision',
+        purpose: 'tool.decide',
+        model: binding.name,
+        modelId: binding.model.id ?? null,
+        agentId: scope.agentId ?? null,
+        threadId: scope.threadId ?? null,
+        runId: request.runId ?? null,
       },
+      async () => {
+        const state = await resolveState(request.state);
+        return await evaluateDecision(
+          binding,
+          { state, questions: request.questions },
+          {
+            ...(this.deps.gate === undefined ? {} : { gate: this.deps.gate }),
+            ...(request.signal === undefined ? {} : { signal: request.signal }),
+          },
+        );
+      },
+      (result) => result.usage,
     );
   }
 

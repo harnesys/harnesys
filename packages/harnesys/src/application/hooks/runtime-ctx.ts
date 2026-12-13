@@ -46,7 +46,7 @@ export function createHookRuntimeCtx(input: HookRuntimeCtxInput): HookRuntimeCtx
         maybeSignal: signal,
         rawRequestDir: parent.paths?.threadDir,
         rawRequestMode: agent.observability?.rawRequests,
-        quota: parent.modelQuota,
+        gate: parent.modelGate,
       });
       let text = '';
       for await (const chunk of stream) {

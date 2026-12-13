@@ -95,6 +95,13 @@ export async function countPromotions(
   return Number(row.value);
 }
 
+export interface AgentCrawlDelta {
+  threads: number;
+  facts: number;
+  reflections: number;
+  promotions: number;
+}
+
 export interface CrawlTotals {
   agents: number;
   threads: number;

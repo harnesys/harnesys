@@ -202,7 +202,7 @@ export async function prepareExecuteGraphOpts(
     ...(opts.steerFor ? { steerFor: opts.steerFor } : {}),
     ...(opts.runControl ? { runControl: opts.runControl } : {}),
     ...(opts.awaitGuard ? { awaitGuard: opts.awaitGuard } : {}),
-    ...(deps.modelQuota ? { modelQuota: deps.modelQuota } : {}),
+    ...(deps.modelGate ? { modelGate: deps.modelGate } : {}),
     ...(deps.childRunner ? { childRunner: deps.childRunner } : {}),
     logger: runLogger,
     ...(opts.channelNote ? { channelNote: opts.channelNote } : {}),

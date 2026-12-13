@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Injectable, Logger } from '@harnesys/brix';
 import type {
   KnowledgeFileRecord,
   KnowledgeFileStatus,
@@ -25,10 +25,12 @@ import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provide
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import type { ModelCallEntry } from '../../domain/usage/model-call-ledger.port.ts';
 import { trace } from '../../libs/trace.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import { knowledgeQueryVectorOf } from '../persistence/knowledge/knowledge-search.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { recordModelCall } from '../usage/record-model-call.ts';
 import { resolveKnowledgeContentRoot } from './knowledge-content-root.ts';
 import { modelRefFromSettings } from './knowledge-embeddings.ts';
 import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
@@ -61,6 +63,7 @@ export class KnowledgeAdapter
     filesWatcher: FilesWatcherPort,
     private readonly persistence: PersistenceProvider,
     private readonly materializations: SourceMaterializationPort,
+    private readonly logger: Logger,
   ) {
     super();
     this.sourceWatch = new KnowledgeSourceWatch(filesWatcher);
@@ -88,6 +91,9 @@ export class KnowledgeAdapter
       providers: this.providers,
       models: this.models,
       orgId,
+      record: (entry: ModelCallEntry) =>
+        recordModelCall({ provider: this.persistence, logger: this.logger }, orgId, entry),
+      purpose: 'knowledge.embed' as const,
       modelRef,
       resolveApiKey: (provider: { id: string; apiKey: string | null }) =>
         resolveProviderApiKey(this.secrets, orgId, provider.id, provider.apiKey),

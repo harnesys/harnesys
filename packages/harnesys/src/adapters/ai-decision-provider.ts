@@ -19,17 +19,23 @@ import {
   type DecisionUsage,
 } from '../domain/decision.ts';
 import { driverMechanism } from '../domain/driver-capabilities.ts';
+import { MODEL_CONCURRENCY_RETRY_MS } from '../domain/model-concurrency.ts';
+import type {
+  ModelConcurrencyAdmission,
+  ModelConcurrencyCounters,
+  ModelGatePorts,
+} from '../ports/model-concurrency.ts';
 import type { ModelQuotaPort } from '../ports/model-quota.ts';
-import type { ModelBinding } from '../ports/models.ts';
+import type { ModelBinding, ModelRateLimits } from '../ports/models.ts';
 import { type AnswerMetadata, answerOf, metadataOf, warningsOf } from './ai-decision-result.ts';
-import { modelQuotaKey } from './ai-llm-quota.ts';
+import { modelConcurrencyCounters, modelQuotaKey } from './ai-llm-quota.ts';
 import { abortableSleep } from './ai-llm-retry.ts';
 
 const OPENROUTER_DECISIONS_SEGMENT = 'alpha';
 
 export interface EvaluateDecisionOptions {
   signal?: AbortSignal;
-  quota?: ModelQuotaPort;
+  gate?: ModelGatePorts;
   maxRetries?: number;
 }
 
@@ -137,31 +143,93 @@ export function decisionModelFor(binding: ModelBinding): Experimental_DecisionMo
   throw new DecisionUnsupportedError(binding.driver);
 }
 
-interface Reservation {
+interface DecisionLease {
   key: string;
-  reservation: string;
+  reservation?: string;
+  concurrencyLeaseId?: string;
 }
 
-async function admitBudget(
+async function admitQuota(
+  port: ModelQuotaPort,
+  key: string,
+  limits: ModelRateLimits,
+  estTokens: number,
+  signal: AbortSignal | undefined,
+): Promise<string | undefined> {
+  for (;;) {
+    signal?.throwIfAborted();
+    const admission = await port.admit(key, limits, estTokens);
+    if (admission.granted) {
+      return admission.reservation;
+    }
+    await abortableSleep(admission.waitMs ?? 0, signal);
+  }
+}
+
+interface DecisionSlot {
+  reservation?: string;
+  concurrencyLeaseId?: string;
+}
+
+interface DecisionSlotInput {
+  gate: ModelGatePorts;
+  counters: ModelConcurrencyCounters | undefined;
+  key: string;
+  limits: ModelRateLimits | undefined;
+  estTokens: number;
+  signal: AbortSignal | undefined;
+}
+
+async function reserveDecisionSlot(input: DecisionSlotInput): Promise<DecisionSlot | undefined> {
+  const { gate, counters, key, limits, estTokens, signal } = input;
+  signal?.throwIfAborted();
+  const reservation =
+    limits === undefined ? undefined : await admitQuota(gate.quota, key, limits, estTokens, signal);
+  if (counters === undefined) {
+    return reservation === undefined ? {} : { reservation };
+  }
+  let admission: ModelConcurrencyAdmission;
+  try {
+    admission = await gate.concurrency.acquire(counters);
+  } catch (error) {
+    if (reservation !== undefined) {
+      await gate.quota.settle(key, reservation, undefined);
+    }
+    throw error;
+  }
+  if (admission.kind === 'granted') {
+    return {
+      ...(reservation === undefined ? {} : { reservation }),
+      concurrencyLeaseId: admission.leaseId,
+    };
+  }
+  if (reservation !== undefined) {
+    await gate.quota.settle(key, reservation, undefined);
+  }
+  return undefined;
+}
+
+async function acquireDecisionLease(
   binding: ModelBinding,
   estTokens: number,
-  quota: ModelQuotaPort | undefined,
+  gate: ModelGatePorts | undefined,
   signal: AbortSignal | undefined,
-): Promise<Reservation | undefined> {
+): Promise<DecisionLease | undefined> {
+  if (gate === undefined) {
+    return undefined;
+  }
+  const counters = modelConcurrencyCounters(binding);
   const limits = binding.model.rateLimits;
-  if (quota === undefined || limits === undefined) {
+  if (counters === undefined && limits === undefined) {
     return undefined;
   }
   const key = modelQuotaKey(binding);
   for (;;) {
-    signal?.throwIfAborted();
-    const admission = await quota.admit(key, limits, estTokens);
-    if (admission.granted) {
-      return admission.reservation === undefined
-        ? undefined
-        : { key, reservation: admission.reservation };
+    const slot = await reserveDecisionSlot({ gate, counters, key, limits, estTokens, signal });
+    if (slot !== undefined) {
+      return { key, ...slot };
     }
-    await abortableSleep(admission.waitMs ?? 0, signal);
+    await abortableSleep(MODEL_CONCURRENCY_RETRY_MS, signal);
   }
 }
 
@@ -216,10 +284,10 @@ export async function evaluateDecision(
   options: EvaluateDecisionOptions = {},
 ): Promise<DecisionResult> {
   const model = decisionModelFor(binding);
-  const reservation = await admitBudget(
+  const lease = await acquireDecisionLease(
     binding,
     Math.ceil(estimateStateChars(request) / CHARS_PER_TOKEN_ESTIMATE),
-    options.quota,
+    options.gate,
     options.signal,
   );
   const usage: DecisionUsage = {};
@@ -235,12 +303,20 @@ export async function evaluateDecision(
       warnings: attempt.warnings,
     };
   } finally {
-    if (reservation !== undefined && options.quota !== undefined) {
-      await options.quota.settle(
-        reservation.key,
-        reservation.reservation,
-        usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-      );
+    if (lease !== undefined && options.gate !== undefined) {
+      try {
+        if (lease.reservation !== undefined) {
+          await options.gate.quota.settle(
+            lease.key,
+            lease.reservation,
+            usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+          );
+        }
+      } finally {
+        if (lease.concurrencyLeaseId !== undefined) {
+          await options.gate.concurrency.release(lease.concurrencyLeaseId);
+        }
+      }
     }
   }
 }

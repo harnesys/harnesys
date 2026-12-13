@@ -40,7 +40,7 @@ import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
-import type { ModelQuotaFactoryPort } from '../../../domain/model-quota/model-quota-factory.port.ts';
+import type { ModelGateFactoryPort } from '../../../domain/model-quota/model-gate.port.ts';
 import { PermissionRuleStorePort } from '../../../domain/permissions/permission-rule-store.port.ts';
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import { PlanEventsPort } from '../../../domain/plan/plan-events.port.ts';
@@ -143,9 +143,9 @@ export interface WireOrgPacksDeps {
   packRegistry?: PackRegistryPort;
   dashboards?: OrgDashboardsDeps;
   browserLogin?: BrowserLoginRuntimeDeps;
-  modelQuotaFactory?: ModelQuotaFactoryPort;
+  modelGateFactory?: ModelGateFactoryPort;
   reportJobExit?: (record: ProcessJobRecord) => void;
-  logger?: Logger;
+  logger: Logger;
 }
 
 export interface WireOrgPackFilter {

@@ -13,6 +13,7 @@ import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import { scopedLspPort } from '../../lsp/scoped-lsp.port.ts';
 import { OrgMemorySettingsStore } from '../../memory/org-memory-settings.store.ts';
+import { recordModelCall } from '../../usage/record-model-call.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import { OrgDecisionPort } from './org-decision.port.ts';
@@ -148,22 +149,24 @@ function imageRegistration(ctx: WireOrgPackContext) {
 
 function decisionRegistration(ctx: WireOrgPackContext) {
   const { secrets, providers, models } = ctx.deps;
-  if (!secrets) {
+  const persistence = ctx.deps.persistence;
+  const logger = ctx.deps.logger;
+  if (!secrets || persistence === undefined) {
     return undefined;
   }
-  const persistence = ctx.deps.persistence;
-  const settings = persistence === undefined ? undefined : new OrgMemorySettingsStore(persistence);
-  const decisionModelId =
-    settings === undefined ? undefined : () => settings.decisionModelId(ctx.deps.orgId);
-  const quota = ctx.deps.modelQuotaFactory?.forOrg(ctx.deps.orgId);
+  const settings = new OrgMemorySettingsStore(persistence);
+  const decisionModelId = () => settings.decisionModelId(ctx.deps.orgId);
+  const gate = ctx.deps.modelGateFactory?.forOrg(ctx.deps.orgId);
   return registerPack(decisionCapability, {
     ports: {
       decision: new OrgDecisionPort({
         providers,
         models,
         secrets,
-        ...(quota === undefined ? {} : { quota }),
-        ...(decisionModelId === undefined ? {} : { decisionModelId }),
+        record: (entry) =>
+          recordModelCall({ provider: persistence, logger }, ctx.deps.orgId, entry),
+        ...(gate === undefined ? {} : { gate }),
+        decisionModelId,
       }),
     },
     resolveScope: ctx.liveScope,

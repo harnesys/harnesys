@@ -24,7 +24,7 @@ export function orgPackInputs(
     executor: deps.executor,
     threadMembers: deps.threadMembers,
     actors: deps.actors,
-    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+    logger: deps.logger,
   });
   return {
     orgId: deps.orgId,
@@ -65,7 +65,7 @@ export function orgPackInputs(
     ...(deps.packRegistry !== undefined ? { packRegistry: deps.packRegistry } : {}),
     ...(deps.browserLogin !== undefined ? { browserLogin: deps.browserLogin } : {}),
     ...(reportJobExit === undefined ? {} : { reportJobExit }),
-    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+    logger: deps.logger,
   };
 }
 
@@ -132,7 +132,7 @@ export function triggerInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
 
 export function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> {
   return {
-    ...(deps.modelQuotaFactory === undefined ? {} : { modelQuotaFactory: deps.modelQuotaFactory }),
+    ...(deps.modelGateFactory === undefined ? {} : { modelGateFactory: deps.modelGateFactory }),
     ...(deps.permissionRules !== undefined ? { permissionRules: deps.permissionRules } : {}),
     ...(deps.terminalSessions !== undefined ? { terminalSessions: deps.terminalSessions } : {}),
     ...sshHostInputs(deps),

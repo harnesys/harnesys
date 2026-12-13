@@ -3,7 +3,7 @@ import {
   type Logger,
   MEMORY_EXTRACTION_MAX_EVENTS,
   type ModelBinding,
-  type ModelQuotaPort,
+  type ModelGatePorts,
   type ModelsPort,
   type ModelUsage,
   type RunEventStore,
@@ -50,7 +50,7 @@ export interface ConsolidateThreadDeps {
   logger: Logger;
   agentModelCoords?: AgentModelCoordsResolver;
   consolidateModelCoords?: ConsolidateModelCoordsResolver;
-  quota?: ModelQuotaPort;
+  gate?: ModelGatePorts;
   reflect?: ReflectThreadUseCase;
   promote?: PromoteFactsUseCase;
 }
@@ -129,7 +129,7 @@ export class ConsolidateThreadUseCase {
     const extraction = await completeOnce(
       binding,
       extractionPrompt(window.consumed),
-      this.deps.quota,
+      this.deps.gate,
     );
     if (extraction === undefined || extraction.finishReason !== 'stop') {
       this.deps.logger.warn('memory extraction failed', {
@@ -252,7 +252,7 @@ export class ConsolidateThreadUseCase {
     const reconcile = await completeOnce(
       input.binding,
       reconcilePrompt(input.candidates, input.context),
-      this.deps.quota,
+      this.deps.gate,
     );
     if (reconcile === undefined || reconcile.finishReason !== 'stop') {
       this.deps.logger.warn('memory reconcile failed', {

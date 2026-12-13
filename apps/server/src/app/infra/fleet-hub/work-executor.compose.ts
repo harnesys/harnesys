@@ -25,7 +25,7 @@ import {
   mergeShellAssignment,
   rawShellAssignment,
 } from '../../domain/mode-presets/preset-shell-merge.ts';
-import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
+import { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
@@ -83,7 +83,7 @@ export interface WorkExecutorDeps {
   boardWatchdog?: BoardWatchdogPort;
   directory?: DirectoryPort;
   inbox?: InboxToolPort;
-  modelQuotaFactory?: ModelQuotaFactoryPort;
+  modelGateFactory?: ModelGateFactoryPort;
 }
 
 export interface PlaceRunInput {
@@ -171,6 +171,7 @@ export function placedWireDeps(
   };
   return {
     orgId,
+    logger: deps.logger,
     agents: deps.agents,
     providers: deps.providers,
     models: deps.models,

@@ -29,7 +29,7 @@ import type { DelegatedApprovalPort } from '../ports/delegated-approval.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
 import type { Logger } from '../ports/logger.ts';
-import type { ModelQuotaPort } from '../ports/model-quota.ts';
+import type { ModelGatePorts } from '../ports/model-concurrency.ts';
 import type { ModelBinding, ModelKind, ModelsPort, ProviderConfig } from '../ports/models.ts';
 import type { PathsConfig } from '../ports/paths.ts';
 import type { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
@@ -522,7 +522,7 @@ export interface GraphOpts {
   delegatedAccessFor?: DelegatedAccessResolver;
   delegatedApprovals?: DelegatedApprovalPort;
   runtime?: RuntimePromptInfo;
-  modelQuota?: ModelQuotaPort;
+  modelGate?: ModelGatePorts;
 }
 function graphSlots(
   opts: GraphOpts,
@@ -700,7 +700,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     hooks,
     guard: compactionGuard,
     step: steps,
-    modelQuota: opts.modelQuota,
+    modelGate: opts.modelGate,
   });
   const loopGuard = createLoopGuardState();
   if (opts.startNodeId && (opts.resumePayload !== undefined || opts.rejected === true)) {
@@ -1538,7 +1538,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               runtime: opts.runtime,
               fileAccess: opts.fileAccess,
               excludedMediaPaths,
-              modelQuota: opts.modelQuota,
+              modelGate: opts.modelGate,
             },
           );
           for await (const event of stream) {
@@ -1918,7 +1918,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           const result = await evaluateDecision(
             binding,
             { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
-            { signal: opts.signal ?? new AbortController().signal, quota: opts.modelQuota },
+            { signal: opts.signal ?? new AbortController().signal, gate: opts.modelGate },
           );
           decision = routeDecisionOf(result, rn.routes, rn.minConfidence);
           if (!decision) {
@@ -1948,7 +1948,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             signalOrRegistry: opts.signal ?? new AbortController().signal,
             outputSchema: routeOutputSchema(rn.routes),
             settings: { effort: routeRef?.effort, generation: routeRef?.generation },
-            quota: opts.modelQuota,
+            gate: opts.modelGate,
           });
           let text: string | undefined;
           for await (const chunk of stream) {
@@ -1991,6 +1991,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         ...(binding.model.id ? { modelId: binding.model.id } : {}),
         agentId: agent.id,
         modelKind,
+        kind: modelKind,
+        purpose: 'graph.route',
         modelSource: routeModel.source,
         route: routeOutput.route,
         ...(decision.confidence !== undefined

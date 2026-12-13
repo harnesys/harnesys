@@ -1,5 +1,6 @@
+import type { Logger } from '@harnesys/brix';
 import { DEFAULT_PROMOTE_TRIAGE_RUBRIC } from '@harnesys/contracts';
-import { CONSOLE_LOGGER, type ModelQuotaPort, primaryModelRefOfGraph } from 'harnesys';
+import { CONSOLE_LOGGER, type ModelGatePorts, primaryModelRefOfGraph } from 'harnesys';
 import { agentGraphOfConfig } from '../../application/agents/agent-graph.ts';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
 import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
@@ -18,6 +19,7 @@ import type { OrgSession, PersistenceProvider } from '../persistence/persistence
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { OrgEpisodicPort } from '../runtime/packs/org-episodic.port.ts';
 import { PendingCheckpointStore } from '../runtime/pending-checkpoint.store.ts';
+import { recordModelCall } from '../usage/record-model-call.ts';
 import { immediateEventsOf } from './immediate-run-events.ts';
 import { OrgMemorySettingsStore } from './org-memory-settings.store.ts';
 
@@ -29,12 +31,13 @@ export interface MemoryUseCaseDeps {
   readonly promotions: AgentPromotionStorePort;
   readonly transactions: OrgTransactionPort;
   readonly persistence: PersistenceProvider;
+  readonly logger: Logger;
 }
 
 export async function promoteUseCaseOf(
   deps: MemoryUseCaseDeps,
   orgId: string,
-  quota: ModelQuotaPort | undefined,
+  gate: ModelGatePorts | undefined,
   catalog: ModelCatalog,
 ): Promise<PromoteFactsUseCase> {
   const settings = new OrgMemorySettingsStore(deps.persistence);
@@ -42,8 +45,10 @@ export async function promoteUseCaseOf(
     promotions: deps.promotions,
     logger: CONSOLE_LOGGER,
     triageRubric: (await settings.triageRubric(orgId)) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+    record: (entry) =>
+      recordModelCall({ provider: deps.persistence, logger: deps.logger }, orgId, entry),
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
-    ...(quota ? { quota } : {}),
+    ...(gate ? { gate } : {}),
     decisionCoords: async () => catalog.decisionCoords(await settings.decisionModelId(orgId)),
   });
 }
@@ -52,7 +57,7 @@ export async function reflectUseCaseOf(
   deps: MemoryUseCaseDeps,
   orgId: string,
   session: OrgSession,
-  quota: ModelQuotaPort | undefined,
+  gate: ModelGatePorts | undefined,
   catalog: ModelCatalog,
 ): Promise<ReflectThreadUseCase> {
   const memory = new AgentMemoryPassAdapter(
@@ -65,7 +70,7 @@ export async function reflectUseCaseOf(
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
     events: immediateEventsOf(orgId, session, deps.transactions, new PendingCheckpointStore(orgId)),
     logger: CONSOLE_LOGGER,
-    ...(quota ? { quota } : {}),
+    ...(gate ? { gate } : {}),
     episodic: new OrgEpisodicPort(deps.persistence),
     agentModelCoords: async (agent: AgentRecord) =>
       catalog.coordsOfRef(primaryModelRefOfGraph(agentGraphOfConfig(agent.config))),
@@ -76,7 +81,7 @@ export async function reflectUseCaseOf(
 export interface ConsolidateWiring {
   readonly reflect: ReflectThreadUseCase;
   readonly promote: PromoteFactsUseCase;
-  readonly quota: ModelQuotaPort | undefined;
+  readonly gate: ModelGatePorts | undefined;
 }
 
 export async function consolidateUseCaseOf(
@@ -97,7 +102,7 @@ export async function consolidateUseCaseOf(
     events: immediateEventsOf(orgId, session, deps.transactions, new PendingCheckpointStore(orgId)),
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
-    ...(wiring.quota ? { quota: wiring.quota } : {}),
+    ...(wiring.gate ? { gate: wiring.gate } : {}),
     agentModelCoords: async (agent: AgentRecord) =>
       catalog.coordsOfRef(primaryModelRefOfGraph(agentGraphOfConfig(agent.config))),
     consolidateModelCoords: async (modelId: string) => catalog.coordsOf(modelId),
@@ -117,6 +122,9 @@ async function embeddingsOf(
     providers: deps.providers,
     models: deps.models,
     orgId,
+    record: (entry) =>
+      recordModelCall({ provider: deps.persistence, logger: deps.logger }, orgId, entry),
+    purpose: 'memory.embed',
     modelRef: coords ? { provider: coords.provider, model: coords.model } : undefined,
     resolveApiKey: (provider) =>
       resolveProviderApiKey(deps.secrets, orgId, provider.id, provider.apiKey),

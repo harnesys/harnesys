@@ -214,6 +214,11 @@ export {
   llmProvidersTable,
 } from './llm-providers.ts';
 export {
+  type ModelConcurrencyLeaseInsert,
+  type ModelConcurrencyLeaseRow,
+  modelConcurrencyLeasesTable,
+} from './model-concurrency-leases.ts';
+export {
   type ModelQuotaWindowInsert,
   type ModelQuotaWindowRow,
   modelQuotaWindowsTable,

@@ -217,6 +217,21 @@ export interface OrgConfigRevisionsTable {
   updated_at: string;
 }
 
+export interface ModelUsageTables {
+  model_concurrency_leases: ModelConcurrencyLeasesTable;
+  model_quota_windows: ModelQuotaWindowsTable;
+  model_quota_reservations: ModelQuotaReservationsTable;
+}
+
+export interface ModelConcurrencyLeasesTable {
+  org_id: string;
+  owner_id: string;
+  lease_id: string;
+  provider_key: string;
+  model_key: string;
+  expires_at: string;
+}
+
 export interface ModelQuotaWindowsTable {
   org_id: string;
   model_key: string;

@@ -160,6 +160,7 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
 
   const runtime = await openOrgRuntime({
     orgId,
+    logger,
     transactions,
     persistence: provider,
     layout,

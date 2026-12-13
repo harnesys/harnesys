@@ -172,7 +172,7 @@ export function createSession(
           `thread ${threadId} already has active run ${active.runId}`,
         );
       }
-      const runId = crypto.randomUUID();
+      const runId = sendOpts?.runId ?? crypto.randomUUID();
       const normalized = normalizeSendInput(input);
       const userEvent = {
         type: 'user',

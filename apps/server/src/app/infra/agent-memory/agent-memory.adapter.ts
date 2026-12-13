@@ -1,4 +1,4 @@
-import { EntityNotFoundException, Injectable } from '@harnesys/brix';
+import { EntityNotFoundException, Injectable, Logger } from '@harnesys/brix';
 import type { MemoryTraceRow } from '@harnesys/contracts';
 import type {
   MemoryRecord,
@@ -37,6 +37,7 @@ import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { OrgPinPort } from '../runtime/packs/org-pin.port.ts';
 import { OrgSemanticPort } from '../runtime/packs/org-semantic.port.ts';
 import { indexStatsOf, reindexAllFacts, reindexFact } from '../runtime/packs/org-semantic-index.ts';
+import { recordModelCall } from '../usage/record-model-call.ts';
 
 export class AgentMemoryNotFoundException extends EntityNotFoundException {
   constructor(memoryId: string) {
@@ -73,6 +74,7 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
     private readonly secrets: SecretStorePort,
+    private readonly logger: Logger,
   ) {
     super();
   }
@@ -162,6 +164,9 @@ export class AgentSemanticAdapter extends AgentSemanticStorePort {
       providers: this.providers,
       models: this.models,
       orgId,
+      record: (entry) =>
+        recordModelCall({ provider: this.provider, logger: this.logger }, orgId, entry),
+      purpose: 'memory.embed',
       modelRefProvider: () =>
         pinnedEmbeddingRefOf(this.provider, orgId, this.providers, this.models),
       resolveApiKey: (provider) =>

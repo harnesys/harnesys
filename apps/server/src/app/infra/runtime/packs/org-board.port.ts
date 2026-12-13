@@ -30,6 +30,9 @@ export class OrgBoardPort implements BoardWatchdogPort {
         ...(input.maxRunsPerStatus !== undefined
           ? { maxRunsPerStatus: input.maxRunsPerStatus }
           : {}),
+        ...(input.maxConcurrentRuns !== undefined
+          ? { maxConcurrentRuns: input.maxConcurrentRuns }
+          : {}),
       },
     });
     return res.board;
@@ -51,6 +54,9 @@ export class OrgBoardPort implements BoardWatchdogPort {
         ...(patch.departmentId !== undefined ? { departmentId: patch.departmentId } : {}),
         ...(patch.maxRunsPerStatus !== undefined
           ? { maxRunsPerStatus: patch.maxRunsPerStatus ?? DEFAULT_MAX_RUNS_PER_STATUS }
+          : {}),
+        ...(patch.maxConcurrentRuns !== undefined
+          ? { maxConcurrentRuns: patch.maxConcurrentRuns }
           : {}),
       },
     });

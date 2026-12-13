@@ -1,7 +1,7 @@
 import { streamText } from 'ai';
 import type { RequestPlan } from '../application/llm-request-plan.ts';
 import type { AgentGenerationSettings, RawRequestMode } from '../domain/agent-definition.ts';
-import type { ModelQuotaPort } from '../ports/model-quota.ts';
+import type { ModelGatePorts } from '../ports/model-concurrency.ts';
 import type { ModelBinding } from '../ports/models.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { cacheBreakpointDrivers, withCacheBreakpoints } from './ai-llm-cache.ts';
@@ -39,7 +39,7 @@ export interface CallModelOptions {
   rawRequestDir?: string;
   rawRequestMode?: RawRequestMode;
   rawRequestPlan?: RequestPlan;
-  quota?: ModelQuotaPort;
+  gate?: ModelGatePorts;
 }
 function positiveModelNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
@@ -281,7 +281,7 @@ export async function* callModel(options: CallModelOptions): AsyncGenerator<Stre
   const attemptLimit = options.settings?.generation?.providerRetryAttempts;
   let completedUsage: number | undefined;
   const lease: QuotaLease = yield* acquireLease({
-    quota: options.quota,
+    gate: options.gate,
     binding: options.binding,
     generation: options.settings?.generation,
     prompt: options.prompt,

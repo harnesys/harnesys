@@ -8,7 +8,7 @@ import type { AgentDefinition, AgentModelRef } from '../domain/agent-definition.
 import { codedRunError } from '../domain/errors.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
-import type { ModelQuotaPort } from '../ports/model-quota.ts';
+import type { ModelGatePorts } from '../ports/model-concurrency.ts';
 import type { ModelBinding, ResolvedModel } from '../ports/models.ts';
 import type { PathsConfig } from '../ports/paths.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
@@ -68,7 +68,7 @@ export interface LlmContext {
   runtime?: RuntimePromptInfo;
   fileAccess?: FileAccessPolicy;
   excludedMediaPaths?: Map<string, { reason: string; untilTurn: number }>;
-  modelQuota?: ModelQuotaPort;
+  modelGate?: ModelGatePorts;
 }
 export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): string {
   if (!runtime) {
@@ -431,7 +431,7 @@ export async function* runLlmGenerate(
     rawRequestDir: ctx.paths?.threadDir,
     rawRequestMode: ctx.agent.observability?.rawRequests ?? 'full',
     rawRequestPlan: plan,
-    quota: ctx.modelQuota,
+    gate: ctx.modelGate,
   });
   async function* drain(messages: unknown[]): AsyncGenerator<{ type: string; data?: unknown }> {
     const stream = callModel(callOptions(messages));

@@ -7,7 +7,7 @@ import { KnowledgeSearchPort } from '../../domain/knowledge/knowledge-search.por
 import { KnowledgeStorePort } from '../../domain/knowledge/knowledge-store.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
-import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
+import { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
@@ -75,7 +75,7 @@ export class WorkerWorkExecutor {
     private readonly knowledgeStore: KnowledgeStorePort,
     private readonly plugins: PluginRuntimePort,
     private readonly sourceSkills: SourceSkillsPort,
-    private readonly modelQuotaFactory: ModelQuotaFactoryPort,
+    private readonly modelGateFactory: ModelGateFactoryPort,
     private readonly directory: OrgDirectoryPort,
     private readonly inbox: InboxToolPort,
     logger: Logger,
@@ -215,7 +215,7 @@ export class WorkerWorkExecutor {
       inbox: this.inbox,
       issueTracker: tracker,
       boardWatchdog: tracker.board,
-      ...(this.modelQuotaFactory ? { modelQuotaFactory: this.modelQuotaFactory } : {}),
+      ...(this.modelGateFactory ? { modelGateFactory: this.modelGateFactory } : {}),
       logger: this.log,
     };
   }

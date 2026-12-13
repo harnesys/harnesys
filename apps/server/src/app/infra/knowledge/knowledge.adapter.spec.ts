@@ -68,6 +68,7 @@ describe('KnowledgeAdapter teardown', () => {
       filesWatcher,
       provider,
       null as never,
+      new RecordingLogger(),
     );
     await adapter.cancel(ORG_ID, 'source-1');
     handle = openOrgSqlite(layout, ORG_ID);

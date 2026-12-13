@@ -16,6 +16,7 @@ import { AgentPromotionAdapter } from '../agent-memory/agent-promotion.adapter.t
 import { OrgMemorySettingsStore } from '../memory/org-memory-settings.store.ts';
 import { pinnedEmbeddingRefOf } from '../memory/pinned-embedding-ref.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { recordModelCall } from '../usage/record-model-call.ts';
 import { createApprovalReconcile } from './approval-reconcile.ts';
 import { handleAgentMentions } from './group-mentions.ts';
 import { observeRunTerminal } from './observe-run-terminal.ts';
@@ -55,7 +56,7 @@ export type OrgRunStoreDeps = Pick<
   | 'journal'
   | 'worktrees'
   | 'waitGate'
-  | 'modelQuotaFactory'
+  | 'modelGateFactory'
   | 'logger'
 >;
 
@@ -273,13 +274,16 @@ async function buildConsolidationUseCase(
     providers: deps.providers,
     models: deps.models,
     orgId: deps.orgId,
+    record: (entry) =>
+      recordModelCall({ provider: deps.persistence, logger: deps.logger }, deps.orgId, entry),
+    purpose: 'memory.embed',
     modelRefProvider: () =>
       pinnedEmbeddingRefOf(deps.persistence, deps.orgId, deps.providers, deps.models),
     resolveApiKey: (provider) =>
       resolveProviderApiKey(deps.secrets, deps.orgId, provider.id, provider.apiKey),
   });
   const agentModelCoords = modelCoordsOf(deps);
-  const quota = deps.modelQuotaFactory?.forOrg(deps.orgId);
+  const gate = deps.modelGateFactory?.forOrg(deps.orgId);
   const memory = new AgentMemoryPassAdapter(deps.persistence, deps.transactions, embeddings);
   const promotions = new AgentPromotionAdapter(deps.persistence, deps.transactions);
   const consolidateModelCoords = async (modelId: string) => deps.catalog.coordsOf(modelId);
@@ -289,7 +293,7 @@ async function buildConsolidationUseCase(
     events: runEvents,
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
-    ...(quota ? { quota } : {}),
+    ...(gate ? { gate } : {}),
     agentModelCoords,
     consolidateModelCoords,
     reflect: new ReflectThreadUseCase({
@@ -297,7 +301,7 @@ async function buildConsolidationUseCase(
       models: modelsPort,
       events: runEvents,
       logger: CONSOLE_LOGGER,
-      ...(quota ? { quota } : {}),
+      ...(gate ? { gate } : {}),
       episodic: new OrgEpisodicPort(deps.persistence),
       agentModelCoords,
       consolidateModelCoords,
@@ -305,9 +309,11 @@ async function buildConsolidationUseCase(
     promote: new PromoteFactsUseCase({
       promotions,
       logger: CONSOLE_LOGGER,
+      record: (entry) =>
+        recordModelCall({ provider: deps.persistence, logger: deps.logger }, deps.orgId, entry),
       triageRubric: (await settings.triageRubric(deps.orgId)) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       models: modelsPort,
-      ...(quota ? { quota } : {}),
+      ...(gate ? { gate } : {}),
       decisionCoords: async () =>
         deps.catalog.decisionCoords(await settings.decisionModelId(deps.orgId)),
     }),

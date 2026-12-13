@@ -4,9 +4,11 @@ import {
   DecisionStateUnsupportedError,
   DecisionUnsupportedError,
 } from '../domain/decision.ts';
+import type { ModelConcurrencyPort } from '../ports/model-concurrency.ts';
 import type { ModelQuotaPort } from '../ports/model-quota.ts';
 import type { ModelBinding } from '../ports/models.ts';
 import { decisionModelFor, evaluateDecision } from './ai-decision-provider.ts';
+import { InMemoryModelConcurrency } from './in-memory-model-concurrency.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -155,11 +157,100 @@ describe('evaluateDecision quota', () => {
     const result = await evaluateDecision(
       binding({ model: { name: 'dec', kind: 'decision', rateLimits: { rpm: 60 } } }),
       { state: 'x', questions: { c1: { type: 'boolean', instructions: 'A?' } } },
-      { quota },
+      { gate: { quota, concurrency: new InMemoryModelConcurrency() } },
     );
     expect(admitted).toEqual(['openrouter:dec']);
     expect(settled).toEqual([{ key: 'openrouter:dec', tokens: 40 }]);
     expect(result.usage.totalTokens).toBe(40);
+  });
+
+  test('admits quota before concurrency and releases concurrency after the quota settles', async () => {
+    stubFetch({
+      answers: { c1: { type: 'noul', noul: 0.5 } },
+      usage: { input_tokens: 10, output_tokens: 0 },
+    });
+    const events: string[] = [];
+    const quota: ModelQuotaPort = {
+      admit: async () => {
+        events.push('quota:admit');
+        return { granted: true, reservation: 'r1' };
+      },
+      settle: async (_key, _reservation, tokens) => {
+        events.push(`quota:settle:${tokens ?? 'none'}`);
+      },
+    };
+    const concurrency: ModelConcurrencyPort = {
+      acquire: async () => {
+        events.push('concurrency:acquire');
+        return { kind: 'granted', leaseId: 'lease-1' };
+      },
+      release: async () => {
+        events.push('concurrency:release');
+      },
+      snapshot: async () => ({ provider: new Map(), model: new Map() }),
+      dispose: () => {},
+    };
+    await evaluateDecision(
+      binding({
+        model: { name: 'dec', kind: 'decision', rateLimits: { rpm: 60 }, maxConcurrent: 1 },
+      }),
+      { state: 'x', questions: { c1: { type: 'boolean', instructions: 'A?' } } },
+      { gate: { quota, concurrency } },
+    );
+    expect(events).toEqual([
+      'quota:admit',
+      'concurrency:acquire',
+      'quota:settle:10',
+      'concurrency:release',
+    ]);
+  });
+
+  test('releases the quota reservation before waiting for a blocked concurrency slot', async () => {
+    stubFetch({
+      answers: { c1: { type: 'noul', noul: 0.5 } },
+      usage: { input_tokens: 10, output_tokens: 0 },
+    });
+    const events: string[] = [];
+    const quota: ModelQuotaPort = {
+      admit: async () => {
+        events.push('quota:admit');
+        return { granted: true, reservation: 'r1' };
+      },
+      settle: async (_key, _reservation, tokens) => {
+        events.push(`quota:settle:${tokens ?? 'none'}`);
+      },
+    };
+    let attempts = 0;
+    const concurrency: ModelConcurrencyPort = {
+      acquire: async () => {
+        attempts += 1;
+        events.push('concurrency:acquire');
+        return attempts >= 2
+          ? { kind: 'granted', leaseId: 'lease-1' }
+          : { kind: 'blocked', blockedBy: 'model' };
+      },
+      release: async () => {
+        events.push('concurrency:release');
+      },
+      snapshot: async () => ({ provider: new Map(), model: new Map() }),
+      dispose: () => {},
+    };
+    await evaluateDecision(
+      binding({
+        model: { name: 'dec', kind: 'decision', rateLimits: { rpm: 60 }, maxConcurrent: 1 },
+      }),
+      { state: 'x', questions: { c1: { type: 'boolean', instructions: 'A?' } } },
+      { gate: { quota, concurrency } },
+    );
+    expect(events).toEqual([
+      'quota:admit',
+      'concurrency:acquire',
+      'quota:settle:none',
+      'quota:admit',
+      'concurrency:acquire',
+      'quota:settle:10',
+      'concurrency:release',
+    ]);
   });
 
   test('settles zero tokens when the provider call fails', async () => {
@@ -177,7 +268,7 @@ describe('evaluateDecision quota', () => {
       evaluateDecision(
         binding({ model: { name: 'dec', kind: 'decision', rateLimits: { rpm: 60 } } }),
         { state: 'x', questions: { c1: { type: 'boolean', instructions: 'A?' } } },
-        { quota, maxRetries: 0 },
+        { gate: { quota, concurrency: new InMemoryModelConcurrency() }, maxRetries: 0 },
       ),
     ).rejects.toBeDefined();
     expect(settled).toEqual([0]);

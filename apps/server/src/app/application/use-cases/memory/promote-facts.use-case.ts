@@ -1,8 +1,10 @@
 import { DEFAULT_PROMOTE_CONFIDENCE, parseMemoryPolicy } from '@harnesys/contracts';
-import type { Logger, ModelQuotaPort, ModelsPort } from 'harnesys';
+import type { Logger, ModelGatePorts, ModelsPort } from 'harnesys';
 import { evaluateDecision } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentPromotionStorePort } from '../../../domain/agent/agent-memory.port.ts';
+import { measuredCall } from '../../../domain/usage/measured-call.ts';
+import type { ModelCallRecorder } from '../../../domain/usage/model-call-ledger.port.ts';
 import {
   type DecisionModelCoordsResolver,
   fallbackVerdictsOf,
@@ -20,9 +22,10 @@ export interface PromoteFactsDeps {
   promotions: AgentPromotionStorePort;
   logger: Logger;
   triageRubric: string;
+  record: ModelCallRecorder;
   models?: ModelsPort;
   decisionCoords?: DecisionModelCoordsResolver;
-  quota?: ModelQuotaPort;
+  gate?: ModelGatePorts;
 }
 
 interface TriageOutcome {
@@ -97,13 +100,25 @@ export class PromoteFactsUseCase {
       const binding = await this.deps.models.get(coords.provider, coords.model);
       const verdicts: PromoteVerdict[] = [];
       for (const batch of promoteTriageBatches(facts)) {
-        const result = await evaluateDecision(
-          binding,
+        const result = await measuredCall(
+          this.deps.record,
           {
-            state: promoteTriageState(batch),
-            questions: promoteTriageQuestions(batch, this.deps.triageRubric),
+            kind: 'decision',
+            purpose: 'memory.triage',
+            model: binding.name,
+            modelId: binding.model.id ?? null,
+            agentId: agent.id,
           },
-          { quota: this.deps.quota },
+          () =>
+            evaluateDecision(
+              binding,
+              {
+                state: promoteTriageState(batch),
+                questions: promoteTriageQuestions(batch, this.deps.triageRubric),
+              },
+              this.deps.gate === undefined ? {} : { gate: this.deps.gate },
+            ),
+          (decisionResult) => decisionResult.usage,
         );
         verdicts.push(...triageVerdictsOf(result, batch, threshold));
       }

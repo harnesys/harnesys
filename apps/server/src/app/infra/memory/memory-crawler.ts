@@ -12,7 +12,7 @@ import {
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
-import { ModelQuotaFactoryPort } from '../../domain/model-quota/model-quota-factory.port.ts';
+import { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
@@ -21,6 +21,7 @@ import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { packsFromConfig } from '../runtime/agent-definition.mapper.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
 import {
+  type AgentCrawlDelta,
   countFacts,
   countPromotions,
   crawlDue,
@@ -43,13 +44,6 @@ import { OrgMemorySettingsStore } from './org-memory-settings.store.ts';
 
 const MEMORY_CRAWL_FIRST_DELAY_MS = 60_000;
 
-interface AgentCrawlDelta {
-  threads: number;
-  facts: number;
-  reflections: number;
-  promotions: number;
-}
-
 @Injectable()
 export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
@@ -66,13 +60,14 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     providers: LlmProviderPort,
     models: LlmModelPort,
     secrets: SecretStorePort,
-    private readonly modelQuotaFactory: ModelQuotaFactoryPort,
+    private readonly modelGateFactory: ModelGateFactoryPort,
     transactions: OrgTransactionPort,
     private readonly promotions: AgentPromotionStorePort,
     private readonly semantic: AgentSemanticStorePort,
     logger: Logger,
   ) {
     super();
+    this.log = logger.child('memory-crawler');
     this.useCases = {
       providers,
       models,
@@ -81,9 +76,9 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       transactions,
       promotions: this.promotions,
       persistence: this.provider,
+      logger: this.log,
     };
     this.settings = new OrgMemorySettingsStore(provider);
-    this.log = logger.child('memory-crawler');
   }
 
   onModuleInit(): void {
@@ -176,11 +171,11 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
   ): Promise<MemoryPassResult> {
     const session = await this.provider.openOrg(orgId);
     const nowMs = Date.now();
-    const quota = this.modelQuotaFactory?.forOrg(orgId);
+    const gate = this.modelGateFactory?.forOrg(orgId);
     const catalog = new ModelCatalog(orgId, this.useCases.providers, this.useCases.models);
     await catalog.refresh();
-    const reflect = await reflectUseCaseOf(this.useCases, orgId, session, quota, catalog);
-    const promote = await promoteUseCaseOf(this.useCases, orgId, quota, catalog);
+    const reflect = await reflectUseCaseOf(this.useCases, orgId, session, gate, catalog);
+    const promote = await promoteUseCaseOf(this.useCases, orgId, gate, catalog);
     const consolidate = await consolidateUseCaseOf(
       this.useCases,
       orgId,
@@ -188,7 +183,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       {
         reflect,
         promote,
-        quota,
+        gate,
       },
       catalog,
     );

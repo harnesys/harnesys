@@ -5,7 +5,7 @@ import {
   MEMORY_RECONCILE_RUBRIC,
   type MemoryRecordSource,
   type ModelBinding,
-  type ModelQuotaPort,
+  type ModelGatePorts,
   type ModelUsage,
   type PendingSessionEvent,
   type RunEventStore,
@@ -194,7 +194,12 @@ export function appendConsolidationEvents(
     ),
   ];
   if (usage.promptTokens > 0 || usage.generatedTokens > 0) {
-    pending.push({ type: 'model.usage', usage, agentId, origin: 'memory' });
+    pending.push({
+      type: 'model.usage',
+      usage,
+      agentId,
+      purpose: input.subtype === 'memory.reflected' ? 'memory.reflect' : 'memory.consolidate',
+    });
   }
   try {
     const appended = events.appendForThread(threadId, runId, pending);
@@ -226,7 +231,7 @@ export async function resolveCoords(
 export async function completeOnce(
   binding: ModelBinding,
   prompt: string,
-  quota?: ModelQuotaPort,
+  gate?: ModelGatePorts,
 ): Promise<CallModelResult | undefined> {
   const stream = callModel({
     binding,
@@ -234,7 +239,7 @@ export async function completeOnce(
     messages: [{ role: 'user', content: prompt }],
     toolNames: [],
     signalOrRegistry: undefined,
-    ...(quota ? { quota } : {}),
+    ...(gate ? { gate } : {}),
   });
   let completed: CallModelResult | undefined;
   for await (const chunk of stream) {

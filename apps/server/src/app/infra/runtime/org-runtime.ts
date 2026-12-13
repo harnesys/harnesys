@@ -122,6 +122,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
 
   let claimer: RunClaimer | undefined;
   const delegatedApprovals = createDelegatedApprovalHub(deps);
+  const modelGate = deps.modelGateFactory?.forOrg(deps.orgId);
   const engine: RunEngine = createRunEngine({
     lifecycle: runLifecycle,
     events: runEvents,
@@ -138,7 +139,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     toolMessages: 'ordered',
     agents: agentsResolve,
     packRegistrations,
-    ...(deps.modelQuotaFactory ? { modelQuota: deps.modelQuotaFactory.forOrg(deps.orgId) } : {}),
+    ...(modelGate ? { modelGate } : {}),
     logger: CONSOLE_LOGGER,
     backgroundReport: createBackgroundReportFn({
       ...storeScope,

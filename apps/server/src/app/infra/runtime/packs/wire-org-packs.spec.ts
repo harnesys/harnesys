@@ -10,6 +10,7 @@ import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts
 import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
+import { RecordingLogger } from '../../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../../persistence/sqlite/sqlite-persistence-provider.ts';
 import { directTransactions } from '../../persistence/transaction/org-transaction.fixture.ts';
 import { ModelCatalog } from '../model-catalog.ts';
@@ -61,6 +62,7 @@ function fullDeps(): WireOrgPacksDeps {
   const models = new MemoryModels();
   return {
     orgId: 'org-1',
+    logger: new RecordingLogger(),
     agents: new MemoryAgents(),
     providers,
     models,
@@ -106,6 +108,7 @@ function baseDeps(): WireOrgPacksDeps {
   const models = new MemoryModels();
   return {
     orgId: 'org-1',
+    logger: new RecordingLogger(),
     agents: new MemoryAgents(),
     providers,
     models,

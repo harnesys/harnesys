@@ -12,6 +12,7 @@ import {
 import { StudioEmbeddings } from '../../../domain/knowledge/embeddings.ts';
 import { resolveProviderApiKey } from '../../../domain/secret/provider-api-key.ts';
 import { pinnedEmbeddingRefOf } from '../../memory/pinned-embedding-ref.ts';
+import { recordModelCall } from '../../usage/record-model-call.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgEpisodicPort } from './org-episodic.port.ts';
 import { OrgKnowledgePort } from './org-knowledge.port.ts';
@@ -150,7 +151,7 @@ export function memoryRegistration(packName: string, ctx: WireOrgPackContext) {
 }
 
 function semanticRegistration(ctx: WireOrgPackContext) {
-  const { secrets, persistence } = ctx.deps;
+  const { secrets, persistence, logger } = ctx.deps;
   if (!persistence) {
     return undefined;
   }
@@ -158,6 +159,8 @@ function semanticRegistration(ctx: WireOrgPackContext) {
     providers: ctx.deps.providers,
     models: ctx.deps.models,
     orgId: ctx.deps.orgId,
+    record: (entry) => recordModelCall({ provider: persistence, logger }, ctx.deps.orgId, entry),
+    purpose: 'memory.embed',
     modelRefProvider: () =>
       pinnedEmbeddingRefOf(persistence, ctx.deps.orgId, ctx.deps.providers, ctx.deps.models),
     ...(secrets
