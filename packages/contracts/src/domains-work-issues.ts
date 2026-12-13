@@ -55,6 +55,7 @@ export {
   BoardStatusKeySchema,
   BoardStatusSchema,
   BoardTemplateKeySchema,
+  declaresSettledTransitions,
   HasAssigneeKindConditionSchema,
   HasLabelConditionSchema,
   HasNotLabelConditionSchema,

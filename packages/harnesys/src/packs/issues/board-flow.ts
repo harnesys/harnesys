@@ -11,7 +11,7 @@ import type {
   RunSettledTrigger,
   StatusCategory,
 } from '@harnesys/contracts';
-import { RUN_SETTLED_OUTCOMES } from '@harnesys/contracts';
+import { declaresSettledTransitions, RUN_SETTLED_OUTCOMES } from '@harnesys/contracts';
 import type { IssueBoardRecord } from '../../ports/issue-tracker.ts';
 
 interface FlowStatus {
@@ -330,11 +330,7 @@ export function projectBoardFlow(board: IssueBoardRecord): BoardFlow {
   const nodes = [...board.statuses]
     .sort((left, right) => left.order - right.order)
     .map((status) => nodeOf(status, rules));
-  const mode: BoardFlowMode = sources.some(
-    (source) => source.rule.enabled && setStatusTargets(source.rule.actions).length > 0,
-  )
-    ? 'flow'
-    : 'manual';
+  const mode: BoardFlowMode = declaresSettledTransitions(board.rules) ? 'flow' : 'manual';
   const warnings =
     mode === 'flow'
       ? [

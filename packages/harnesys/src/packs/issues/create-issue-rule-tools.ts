@@ -1,4 +1,6 @@
 import {
+  type BoardFlowMode,
+  type BoardFlowWarning,
   RULE_ACTION_TYPES,
   RULE_CONDITION_TYPES,
   RULE_TRIGGER_TYPES,
@@ -13,6 +15,7 @@ import type {
   IssueTrackerPort,
 } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { projectBoardFlow } from './board-flow.ts';
 import { BOARD_RULE_GUARDS_SCHEMA } from './board-rule-guards-schema.ts';
 import { ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
@@ -33,6 +36,19 @@ interface BoardRuleDeleteInput {
   boardId: string;
   ruleId: string;
   confirm: boolean;
+}
+
+interface BoardFlowSummary {
+  mode: BoardFlowMode;
+  warnings: BoardFlowWarning[];
+}
+
+const FLOW_DESCRIPTION =
+  "flow is the board's settle graph after the change: mode plus warnings. In flow mode the pipeline is ready only when warnings is empty; each warning names the column or rule at fault and the fix. In manual mode no transition is declared and warnings is empty. Read flow.warnings after every change and fix every warning before relying on the pipeline; board_flow_get returns the same audit with nodes and edges at any time.";
+
+function flowSummary(board: IssueBoardRecord): BoardFlowSummary {
+  const { mode, warnings } = projectBoardFlow(board);
+  return { mode, warnings };
 }
 
 function mergeRuleInput(
@@ -67,7 +83,8 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is created, appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled — fires when the issue execution settles; outcomes (required, at least one) lists the settled outcomes the rule reacts to: completed, failed, budget-exhausted, cancelled; a cancelled run matches only when cancelled is listed. run_settled also takes an optional statusKey (the source column): with it the rule applies only to runs that settled in that column; without it the rule is global and fires for any column where the card still sits (legacy form). A run_settled rule may also list verdicts (1–20 unique lowercase tokens): it then fires only when the settled run recorded one of them with issue_verdict, and a run without a verdict never matches it; combined with set_status this is a review/CRM branch (approved to done, rejected back). Actions: assign (target) — allowed on every trigger; on run_settled a different agent in a started column starts a run immediately, the same actor is a no-op, a non-started column only changes the owner; wake_agent (agentId; resumes runs of that agent parked on this issue via the deprecated wait signal — prefer an automation event subscription on platform:issues:execution-settled); redispatch (agentId optional — omit to reuse the current assignee; run_settled triggers only) starts a run for that agent and, as an explicit action, lifts the per-status run cap once; it is recorded in fireTrail; set_status (statusKey), add_label|remove_label (labelId), unassign, stop, notify (targets, text). A board edge is one rule: trigger run_settled with statusKey, the outcomes, and a set_status action to the target column; the status_entered assign rule on the target column picks the next executor. A rule carrying set_status is the platform moving the card on settle, so the agent does not call issue_move for that transition. Automatic dispatch is suppressed once the current column reached its run cap (board maxRunsPerStatus, default 10, per-column override via board_status_add/update): the status does not change, blockedReason reads "run cap reached: <n> runs in <status>" and a suppressed fireTrail entry is written; an explicit action lifts it once, a rule assign never bypasses the cap. conditions are ANDed; attempts reads terminal-run counters from the execution journal (in-flight runs never count): scope status counts runs whose requested status is the current status (cancelled counts), assignee the same runs under the current assignee, rule the terminal runs attributed to that rule. position orders rules: evaluated at fire time in ascending position, ties by creation time then id, never by edit order. Among matching rules the first assign or unassign decides the assignee; later matching rules are skipped with reason assignment-taken but their other actions (set_status, labels, notify, wake_agent, redispatch) still run. A notify with no resolvable recipient is skipped with unresolved-target, departed-target or unsupported-target. Re-saving a rule with a new position changes the winner immediately. List labels with label_list; agents, units, statuses and actor ids with org_directory and issue_board_list. preview=true with issueId (required for preview) checks the rule against that card instead of saving: it runs the same engine as the real fire (rule matching, cascade, guards and the dispatch preflight) on the rule payload as it would be saved (merged with the existing rule when ruleId is passed) and returns the projection without writing anything — matchedRuleIds lists the rules whose trigger and conditions matched (empty when this rule did not match), skippedRules names disabled/dead-ref/assignment-taken rules with reasons, finalStatusKey is the status after the cascade, assignee the actor the winning assign would set (null when none or unresolved), addLabelIds/removeLabelIds/unassign the label and ownership effects, notifications the resolved recipients and text, dispatch the post-fire run outlook fire|waiting|blocked|none; when this rule lost the assignment to an earlier rule it appears in skippedRules as assignment-taken. A multi-verdict preview evaluates every outcome × verdict in one projection and may combine branches that cannot co-occur at runtime; matchedRuleIds for the previewed rule is exact.',
+        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is created, appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled — fires when the issue execution settles; outcomes (required, at least one) lists the settled outcomes the rule reacts to: completed, failed, budget-exhausted, cancelled; a cancelled run matches only when cancelled is listed. run_settled also takes an optional statusKey (the source column): with it the rule applies only to runs that settled in that column; without it the rule is global and fires for any column where the card still sits (legacy form). A run_settled rule may also list verdicts (1–20 unique lowercase tokens): it then fires only when the settled run recorded one of them with issue_verdict, and a run without a verdict never matches it; combined with set_status this is a review/CRM branch (approved to done, rejected back). Actions: assign (target) — allowed on every trigger; on run_settled a different agent in a started column starts a run immediately, the same actor is a no-op, a non-started column only changes the owner; wake_agent (agentId; resumes runs of that agent parked on this issue via the deprecated wait signal — prefer an automation event subscription on platform:issues:execution-settled); redispatch (agentId optional — omit to reuse the current assignee; run_settled triggers only) starts a run for that agent and, as an explicit action, lifts the per-status run cap once; it is recorded in fireTrail; set_status (statusKey), add_label|remove_label (labelId), unassign, stop, notify (targets, text). A board edge is one rule: trigger run_settled with statusKey, the outcomes, and a set_status action to the target column; the status_entered assign rule on the target column picks the next executor. A rule carrying set_status is the platform moving the card on settle, so the agent does not call issue_move for that transition. Automatic dispatch is suppressed once the current column reached its run cap (board maxRunsPerStatus, default 10, per-column override via board_status_add/update): the status does not change, blockedReason reads "run cap reached: <n> runs in <status>" and a suppressed fireTrail entry is written; an explicit action lifts it once, a rule assign never bypasses the cap. conditions are ANDed; attempts reads terminal-run counters from the execution journal (in-flight runs never count): scope status counts runs whose requested status is the current status (cancelled counts), assignee the same runs under the current assignee, rule the terminal runs attributed to that rule. position orders rules: evaluated at fire time in ascending position, ties by creation time then id, never by edit order. Among matching rules the first assign or unassign decides the assignee; later matching rules are skipped with reason assignment-taken but their other actions (set_status, labels, notify, wake_agent, redispatch) still run. A notify with no resolvable recipient is skipped with unresolved-target, departed-target or unsupported-target. Re-saving a rule with a new position changes the winner immediately. List labels with label_list; agents, units, statuses and actor ids with org_directory and issue_board_list. preview=true with issueId (required for preview) checks the rule against that card instead of saving: it runs the same engine as the real fire (rule matching, cascade, guards and the dispatch preflight) on the rule payload as it would be saved (merged with the existing rule when ruleId is passed) and returns the projection without writing anything — matchedRuleIds lists the rules whose trigger and conditions matched (empty when this rule did not match), skippedRules names disabled/dead-ref/assignment-taken rules with reasons, finalStatusKey is the status after the cascade, assignee the actor the winning assign would set (null when none or unresolved), addLabelIds/removeLabelIds/unassign the label and ownership effects, notifications the resolved recipients and text, dispatch the post-fire run outlook fire|waiting|blocked|none; when this rule lost the assignment to an earlier rule it appears in skippedRules as assignment-taken. A multi-verdict preview evaluates every outcome × verdict in one projection and may combine branches that cannot co-occur at runtime; matchedRuleIds for the previewed rule is exact. A save without preview returns { board, flow }, where ' +
+        FLOW_DESCRIPTION,
       input: {
         type: 'object',
         properties: {
@@ -234,12 +251,15 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
               ),
             };
           }
-          return await deps.issues.saveBoardRule(scope, input.boardId, rule, input.ruleId);
+          const saved = await deps.issues.saveBoardRule(scope, input.boardId, rule, input.ruleId);
+          return { board: saved, flow: flowSummary(saved) };
         }),
     }),
     tool('board_rule_delete', {
       group: 'issues',
-      description: 'Delete a board automation rule. This is irreversible: pass confirm=true.',
+      description:
+        'Delete a board automation rule. This is irreversible: pass confirm=true. The response is { deleted: true, board, flow }, where ' +
+        FLOW_DESCRIPTION,
       input: {
         type: 'object',
         properties: {
@@ -257,7 +277,15 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
             throw new Error('board_rule_delete requires confirm=true');
           }
           await deps.issues.deleteBoardRule(scope, input.boardId, input.ruleId);
-          return { deleted: true };
+          const board = (await deps.issues.listBoards(scope)).find(
+            (item) => item.id === input.boardId,
+          );
+          if (board === undefined) {
+            throw new Error(
+              `board ${input.boardId} is not readable after deleting rule ${input.ruleId}; call issue_board_list for the board ids`,
+            );
+          }
+          return { deleted: true, board, flow: flowSummary(board) };
         }),
     }),
   ];
