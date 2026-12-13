@@ -261,7 +261,7 @@ function nodeWarnings(nodes: BoardFlowNode[], edges: BoardFlowEdge[]): BoardFlow
     return [
       {
         kind: 'missing-outcome' as const,
-        message: `started column ${node.statusKey} has no settle edge for ${missingOutcomes.join(', ')}; a run ending with these outcomes leaves the card in place — cover every outcome or move the card manually`,
+        message: `started column ${node.statusKey} has no settle edge for ${missingOutcomes.join(', ')}; cover them with run_settled + set_status edges or an assign-only retry edge that handles it in place — a card an edge moves is not moved by hand`,
         statusKey: node.statusKey,
         missingOutcomes,
       },

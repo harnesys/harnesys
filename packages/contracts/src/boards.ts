@@ -264,17 +264,6 @@ export type BoardRule = z.infer<typeof BoardRuleSchema>;
 export const BoardRuleInputSchema = BoardRuleSchema.omit({ id: true });
 export type BoardRuleInput = z.infer<typeof BoardRuleInputSchema>;
 
-export type SettleRuleShape = Pick<BoardRule, 'enabled' | 'trigger' | 'actions'>;
-
-export function declaresSettledTransitions(rules: readonly SettleRuleShape[]): boolean {
-  return rules.some(
-    (rule) =>
-      rule.enabled &&
-      rule.trigger.type === 'run_settled' &&
-      rule.actions.some((action) => action.type === 'set_status'),
-  );
-}
-
 export const RuleSkipReasonSchema = z.enum([
   'dead-ref',
   'disabled',

@@ -1,4 +1,5 @@
 export * from './board-flow.ts';
+export { declaresSettledTransitions } from './board-settle.ts';
 export { BOARD_TEMPLATES } from './board-templates.ts';
 export type {
   AddLabelAction,
@@ -55,7 +56,6 @@ export {
   BoardStatusKeySchema,
   BoardStatusSchema,
   BoardTemplateKeySchema,
-  declaresSettledTransitions,
   HasAssigneeKindConditionSchema,
   HasLabelConditionSchema,
   HasNotLabelConditionSchema,
