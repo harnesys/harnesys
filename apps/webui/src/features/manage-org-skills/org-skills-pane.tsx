@@ -186,7 +186,7 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
               }}
             >
               <PackageOpenIcon />
-              Install from repo
+              Install
             </Button>
             <Button
               disabled={!orgId}
