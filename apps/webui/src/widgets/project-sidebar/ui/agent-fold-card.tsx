@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { AgentRecordAvatar } from '@/entities/agent';
 import { type FoldStats, FoldStatsMeta } from '../model/row-status';
-import { ThreadCardRow } from './thread-card-row';
+import { SidebarCardRow } from './sidebar-card-row';
 
 export function AgentFoldCard({
   agent,
@@ -23,7 +23,7 @@ export function AgentFoldCard({
 }) {
   return (
     <div>
-      <ThreadCardRow
+      <SidebarCardRow
         leading={
           <AgentRecordAvatar agent={agent} className="size-7 shrink-0 rounded-lg text-[11px]" />
         }

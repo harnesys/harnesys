@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   ChartGanttIcon,
+  CogIcon,
   DownloadIcon,
   KanbanIcon,
   LayersIcon,
@@ -14,8 +15,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
+import { useIdeStore } from '@/features/ide';
 import { orgActorsQuery } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
+import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
@@ -34,6 +37,7 @@ import { BoardDiagram } from './board-diagram';
 import { BoardFilterPopover } from './board-filter-popover';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
+import { openBoardSettingsDialog } from './board-settings-dialog';
 import { BoardSortPopover } from './board-sort-popover';
 import { IssueDrawer } from './issue-drawer';
 import { BoardRoadmap } from './roadmap/board-roadmap';
@@ -48,6 +52,7 @@ function reportMissingEntryStatus(): void {
 
 export function BoardSurface({ projectId, boardId }: { projectId: string; boardId: string }) {
   const orgId = useOrgId() ?? projectId;
+  const { openDesk } = useStudioNavigation();
   const board = useIssueBoardStore((state) => state.boardById(boardId));
   const items = useIssueStore((state) => state.items);
   const labels = useIssueLabelStore((state) => state.items);
@@ -241,6 +246,24 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
                 New issue
               </Button>
             ) : null}
+            <Button
+              size="icon-sm"
+              variant="outline"
+              title="Board settings"
+              aria-label="Board settings"
+              data-testid="board-settings-open"
+              onClick={() => {
+                void openBoardSettingsDialog(orgId, boardId).then((result) => {
+                  if (result !== 'removed') {
+                    return;
+                  }
+                  useIdeStore.getState().closeByEntity(orgId, 'board', boardId);
+                  openDesk();
+                });
+              }}
+            >
+              <CogIcon className="size-3.5" />
+            </Button>
           </>
         }
       />

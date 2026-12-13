@@ -12,7 +12,7 @@ import { IconRef } from '@/shared/ui/icon';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { RowActivityTrailing, threadActivity, threadStatusDot } from '../model/row-status';
 import { openThreadRecord } from '../model/thread-actions';
-import { ThreadCardRow } from './thread-card-row';
+import { SidebarCardRow } from './sidebar-card-row';
 import { ThreadKindIcon } from './thread-kind-icon';
 
 export interface ConversationDepartment {
@@ -85,7 +85,7 @@ export function ConversationRow({
       </span>
     ) : null;
   return (
-    <ThreadCardRow
+    <SidebarCardRow
       testId={`conversation-${thread.id}`}
       selected={selected}
       unread={unread}

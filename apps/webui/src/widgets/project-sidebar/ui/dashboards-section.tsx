@@ -14,10 +14,10 @@ import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }) {
@@ -165,49 +165,38 @@ function DashboardRow({
 }) {
   const DashboardIcon = resolveIcon(icon);
   return (
-    <div
-      className={cn(
-        'group/dashboard relative flex items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
-        selected && SIDEBAR_SELECTED_ROW,
-      )}
-      data-testid={`dashboard-${dashboardId}`}
-      data-selected={selected ? 'true' : 'false'}
-    >
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"
-        onClick={onSelect}
-      >
+    <SidebarCardRow
+      testId={`dashboard-${dashboardId}`}
+      selected={selected}
+      leading={
         <span
           className={cn(
-            'relative inline-flex size-6 shrink-0 items-center justify-center rounded-md',
+            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
             entityColorTintClass(color),
           )}
           style={entityColorTintStyle(color)}
         >
           <DashboardIcon className="size-4" />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-4">{name}</span>
-          <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground leading-4">
-            {widgetCount} {widgetCount === 1 ? 'widget' : 'widgets'}
-          </span>
-        </span>
-      </button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="absolute top-1 right-1 opacity-0 group-hover/dashboard:opacity-100"
-        title="Configure dashboard"
-        data-testid={`dashboard-config-${dashboardId}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          onSettings();
-        }}
-      >
-        <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">Configure dashboard</span>
-      </Button>
-    </div>
+      }
+      title={name}
+      meta={`${widgetCount} ${widgetCount === 1 ? 'widget' : 'widgets'}`}
+      actions={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="Configure dashboard"
+          data-testid={`dashboard-config-${dashboardId}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSettings();
+          }}
+        >
+          <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+          <span className="sr-only">Configure dashboard</span>
+        </Button>
+      }
+      onClick={onSelect}
+    />
   );
 }

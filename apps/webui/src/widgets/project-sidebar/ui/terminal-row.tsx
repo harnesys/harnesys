@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { TerminalSessionRecord } from '@/shared/api/terminals';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { Button } from '@/shared/ui/button';
-import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
 import { StatusDot } from '@/shared/ui/status-dot';
+import { SidebarCardRow } from './sidebar-card-row';
 
 function TerminalTitleInput({
   initialValue,
@@ -34,7 +34,7 @@ function TerminalTitleInput({
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={handleKeyDown}
       onBlur={() => onFinish(value)}
-      className="min-w-0 flex-1 rounded bg-transparent px-1 text-sm outline-none ring-1 ring-sidebar-ring/40"
+      className="mt-0.5 min-w-0 flex-1 rounded bg-transparent px-1 text-sm outline-none ring-1 ring-sidebar-ring/40"
       data-testid="terminal-rename-input"
     />
   );
@@ -66,22 +66,51 @@ export function TerminalRow({
   if (editing) {
     return (
       <div
-        className="flex h-7 items-center gap-1.5 rounded-md pr-1.5 pl-1.5"
+        className="flex items-start gap-2.5 rounded-md px-2 py-1.5"
         data-testid={`terminal-${session.id}`}
       >
-        <span className="flex size-4 shrink-0 items-center justify-center">
-          <SquareTerminalIcon className="size-3.5 text-muted-foreground" />
+        <span className="inline-flex size-7 shrink-0 items-center justify-center">
+          <SquareTerminalIcon className="size-4 text-muted-foreground" />
         </span>
         <TerminalTitleInput initialValue={session.title} onFinish={finishRename} />
       </div>
     );
   }
   return (
-    <SidebarRow
+    <SidebarCardRow
       testId={`terminal-${session.id}`}
       selected={selected}
-      leading={<SquareTerminalIcon className="text-muted-foreground" />}
-      trailing={session.exited ? null : <StatusDot tone="live" label="Running" />}
+      leading={
+        <span className="inline-flex size-7 shrink-0 items-center justify-center">
+          <SquareTerminalIcon className="size-4 text-muted-foreground" />
+        </span>
+      }
+      title={session.title}
+      tags={
+        <>
+          {session.origin === 'agent' ? (
+            <span
+              className="shrink-0 rounded bg-muted px-1 py-px text-[9px] text-muted-foreground uppercase tracking-wide"
+              data-testid={`terminal-origin-${session.id}`}
+            >
+              agent
+            </span>
+          ) : null}
+          {session.hostId !== undefined || session.target?.startsWith('ssh:') ? (
+            <span
+              className="shrink-0 rounded bg-muted px-1 py-px text-[9px] text-muted-foreground uppercase tracking-wide"
+              data-testid={`terminal-target-${session.id}`}
+            >
+              ssh
+            </span>
+          ) : null}
+          {session.exited ? (
+            <span className="shrink-0 text-[10px] text-muted-foreground">exited</span>
+          ) : null}
+        </>
+      }
+      meta={session.cwd}
+      dot={session.exited ? null : <StatusDot tone="live" label="Running" />}
       actions={
         <>
           <Button
@@ -144,29 +173,6 @@ export function TerminalRow({
       }}
       onClick={onSelect}
       onDoubleClick={() => setEditing(true)}
-    >
-      <span className="flex min-w-0 items-center gap-1.5">
-        <SidebarRowTitle className="min-w-0">{session.title}</SidebarRowTitle>
-        {session.origin === 'agent' ? (
-          <span
-            className="shrink-0 rounded bg-muted px-1 py-px text-[9px] text-muted-foreground uppercase tracking-wide"
-            data-testid={`terminal-origin-${session.id}`}
-          >
-            agent
-          </span>
-        ) : null}
-        {session.hostId !== undefined || session.target?.startsWith('ssh:') ? (
-          <span
-            className="shrink-0 rounded bg-muted px-1 py-px text-[9px] text-muted-foreground uppercase tracking-wide"
-            data-testid={`terminal-target-${session.id}`}
-          >
-            ssh
-          </span>
-        ) : null}
-        {session.exited ? (
-          <span className="shrink-0 text-[10px] text-muted-foreground">exited</span>
-        ) : null}
-      </span>
-    </SidebarRow>
+    />
   );
 }

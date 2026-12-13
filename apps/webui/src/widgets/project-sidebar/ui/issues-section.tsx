@@ -1,14 +1,12 @@
 import type { BoardStatus } from '@harnesys/studio-shared';
-import { ChevronRightIcon, CogIcon, PlusIcon, SquareKanbanIcon } from 'lucide-react';
+import { ChevronRightIcon, PlusIcon, SquareKanbanIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
-import { useIdeStore } from '@/features/ide';
 import {
   createBoardFromTemplate,
   openBoardPresetDialog,
-  openBoardSettingsDialog,
   resolveBoardIcon,
 } from '@/features/manage-issues';
 import {
@@ -22,13 +20,13 @@ import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { IssueThreadsSection } from './issue-threads-section';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function IssuesSection({
@@ -42,13 +40,12 @@ export function IssuesSection({
   onSelectDone: () => void;
   loading?: boolean;
 }) {
-  const orgId = useOrgId() ?? '';
   const boards = useIssueBoardStore((state) => state.boards);
   const issueCount = useIssueStore(
     (state) =>
       state.items.filter((item) => item.parentIssueId === null && item.archivedAt === null).length,
   );
-  const { openBoard, openDesk } = useStudioNavigation();
+  const { openBoard } = useStudioNavigation();
   const startCreation = useStartBoardCreation();
   const query = useSectionSearchStore((state) => state.queries.issues);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
@@ -101,17 +98,6 @@ export function IssuesSection({
                 onSelect={() => {
                   openBoard(board.id);
                   onSelectDone();
-                }}
-                onSettings={() => {
-                  void openBoardSettingsDialog(orgId, board.id).then((result) => {
-                    if (result === 'removed') {
-                      const wasActive = activeBoardId === board.id;
-                      useIdeStore.getState().closeByEntity(orgId, 'board', board.id);
-                      if (wasActive) {
-                        openDesk();
-                      }
-                    }
-                  });
                 }}
               />
             ))}
@@ -179,7 +165,6 @@ function IssueBoardRow({
   color,
   selected,
   onSelect,
-  onSettings,
 }: {
   boardId: string;
   name: string;
@@ -187,34 +172,25 @@ function IssueBoardRow({
   color: string | null;
   selected: boolean;
   onSelect: () => void;
-  onSettings: () => void;
 }) {
   const stats = useBoardCategoryStats(boardId);
   const active = useBoardHasActiveIssue(boardId);
   const BoardIcon = resolveBoardIcon(icon);
+  const statsText =
+    stats.length === 0
+      ? 'no issues'
+      : stats
+          .map((item) => `${item.count} ${STATUS_CATEGORY_LABELS[item.category].toLowerCase()}`)
+          .join(' · ');
   return (
-    <div
-      className={cn(
-        'group/board relative flex items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
-        selected && SIDEBAR_SELECTED_ROW,
-      )}
-      data-testid={`issue-board-${boardId}`}
-      data-selected={selected ? 'true' : 'false'}
-      data-active-issue={active ? 'true' : 'false'}
-    >
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 items-start gap-2 px-2 py-2 text-left"
-        draggable
-        onDragStart={(event) => {
-          event.dataTransfer.effectAllowed = 'copy';
-          setEntityRefDrag(event.dataTransfer, { kind: 'board', id: boardId, name });
-        }}
-        onClick={onSelect}
-      >
+    <SidebarCardRow
+      testId={`issue-board-${boardId}`}
+      selected={selected}
+      dataAttributes={{ 'data-active-issue': active ? 'true' : 'false' }}
+      leading={
         <span
           className={cn(
-            'relative inline-flex size-6 shrink-0 items-center justify-center rounded-md',
+            'relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
             entityColorTintClass(color),
           )}
           style={entityColorTintStyle(color)}
@@ -233,37 +209,16 @@ function IssueBoardRow({
             </span>
           ) : null}
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-4">{name}</span>
-          <span className="mt-0.5 flex items-baseline justify-between gap-2">
-            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground leading-4">
-              {stats.length === 0
-                ? 'no issues'
-                : stats
-                    .map(
-                      (item) =>
-                        `${item.count} ${STATUS_CATEGORY_LABELS[item.category].toLowerCase()}`,
-                    )
-                    .join(' · ')}
-            </span>
-          </span>
-        </span>
-      </button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="absolute top-1 right-1 opacity-0 group-hover/board:opacity-100"
-        title="Configure board"
-        data-testid={`issue-board-config-${boardId}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          onSettings();
-        }}
-      >
-        <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">Configure board</span>
-      </Button>
-    </div>
+      }
+      title={name}
+      meta={statsText}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'copy';
+        setEntityRefDrag(event.dataTransfer, { kind: 'board', id: boardId, name });
+      }}
+      onClick={onSelect}
+    />
   );
 }
 

@@ -4,7 +4,7 @@ import { resolveBoardIcon } from '@/features/manage-issues';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { type FoldStats, FoldStatsMeta } from '../model/row-status';
-import { ThreadCardRow } from './thread-card-row';
+import { SidebarCardRow } from './sidebar-card-row';
 
 export function IssueFoldCard({
   issue,
@@ -26,7 +26,7 @@ export function IssueFoldCard({
   const BoardIcon = resolveBoardIcon(board?.icon ?? null);
   return (
     <div>
-      <ThreadCardRow
+      <SidebarCardRow
         leading={
           <span
             className={cn(
