@@ -75,7 +75,7 @@ Rules evaluate on `issue_created`, `status_entered` and `run_settled` events, in
 | Blocker release | Removing the last open blocker makes the reconciler dispatch the assigned agent on its own — no move and no `issue_nudge` needed; a manual `issue_redispatch` right after then answers `Issue already has an active execution` |
 | Override | Explicit `assigneeActorId` on the move (or the deprecated `assigneeAgentId` agent alias) overrides rules for who is assigned; a person never starts a run, and an agent still does not fire while open blockers remain; the result carries `fireSuppressed` with the blocker ids/titles |
 | No match | Unassigned + no matching rule = no run |
-| Settled without handoff | When a dispatched run ends on budget exhaustion, failure or cancellation and the card still sits in the column the run was requested for, the host posts a `Host notice: Run <runId> ...` agent comment; a completed run gets the notice only when it was silent (no comment, no card move, no active execution), and no notice is posted once an edge or a person moved the card. A hard budget limit spends one final toolless step on a closing report and the notice carries it. The notice never moves or re-fires the card — read it and act (comment/move, fix the cause and `issue_nudge`, or declare an edge for the outcome). A card that an edge moved into a started column where no run became active gets the opposite notice: an actionable comment naming the column and the likely cause (no assign rule, run cap reached, open blockers) |
+| Settled without handoff | When a dispatched run settles and the card still sits in the column the run was requested for, the host posts a `Host notice: Run <runId> ...` agent comment. On a board in `flow` mode, a run that no enabled `run_settled` rule covers for its column, outcome and verdict always gets the notice: it names the outcome and the column and gives the rule fix (cover that outcome; `board_flow_get` then reports `missing-outcome`), and it fires regardless of run silence. A `manual` board posts no such notice — no platform transition is declared, so the owner moves the card. `flow` mode and this notice are the same check: an enabled `run_settled` rule carrying `set_status`. When a rule matched but the card stayed, the notice says so and points at the rule's conditions and guards; a completed run gets this one only when it was silent (no comment, no card move, no active execution). No notice once an edge or a person moved the card. A hard budget limit spends one final toolless step on a closing report and the notice carries it. The notice never moves or re-fires the card — read it and act (comment/move, fix the cause and `issue_nudge`, or declare an edge for the outcome). A card that an edge moved into a started column where no run became active gets the opposite notice: an actionable comment naming the column and the likely cause (no assign rule, run cap reached, open blockers) |
 | Settle edge | A `run_settled` rule pinned with `statusKey` = the source column and carrying a `set_status` action is a declared board transition. On settle the platform moves the card; the target column's `status_entered` rules run in the same fire, so its `assign` rule names the next executor. `verdicts` on the trigger narrows the edge to runs that recorded one of those verdicts. `issue_get.next.onSettle` lists the matching settle rules with `targetStatusKey` (the first `set_status` target; `null` for an assign-only retry in place), `verdicts` (`null` = any verdict) and the assignee each sets; read the rule in `issue_board_list` for its conditions and other actions |
 | Stale settle | If the card left its column during the run (self-handoff), the settle applies no rule actions: neither the source column's edge nor a global `run_settled` rule fires. A recorded verdict is kept. The execution is released and the current column's assignee runs next |
 | Verdict | A run-scoped business result (`approved`/`rejected`, `won`/`lost`, …) recorded once by the run that owns the card: `issue_verdict { issueId, verdict, note? }`. It does not move the card; `run_settled` edges filtered by `verdicts` do. `failed` is still a crash/budget outcome, never a verdict |
@@ -162,6 +162,105 @@ A verdict is the business result of a run, separate from the settle outcome.
   for a failed run nobody handled). Move the card by hand or declare the edge.
 - A verdict is not an outcome: a run that fails or is cancelled after recording a verdict keeps it,
   and `failed` never means "rejected".
+
+## Outcomes vs verdicts
+
+`outcomes` are the run's terminal states, and there are exactly four: `completed`, `failed`,
+`budget-exhausted`, `cancelled`. A run that ends normally is `completed` whether the agent approved,
+rejected or produced nothing; there is no `success` outcome and a board cannot declare one.
+`failed` and `budget-exhausted` mean the run crashed or spent its budget, `cancelled` matches only
+when a rule lists it.
+
+`verdicts` are business judgements. Only the run that owns the card records one, with
+`issue_verdict { issueId, verdict, note? }`; the token is a short lowercase string the board
+declares (`approved`, `rejected`, `won`, `lost`, …). A verdict never moves the card: a
+`run_settled` edge filtered with `verdicts` moves it on settle, and matches only a run that recorded
+one of its tokens. Outcomes and verdicts are ANDed, so `completed` + `verdicts: ["approved"]` means
+"ended normally with an approval", and a run that failed after recording `approved` matches the
+`failed` edge, not the approved one.
+
+Rule: every started column covers all four outcomes, or states in the same sentence which outcome
+it leaves in place and why. A column that covers only `completed` strands every crashed run there.
+
+## Definition of a ready pipeline
+
+A flow board is ready when each check passes, in this order. Every step names the call and the
+condition that closes it.
+
+1. **Columns exist and are categorized.** `issue_board_list` reads the keys, categories and the
+   entry flag; `board_status_add` / `board_status_update` create and fix columns. Pass: every column
+   the route needs exists, only columns where an agent works are `started`, `backlog`/`finished`/
+   `cancelled` columns hold or close cards, and exactly one column is `isEntry`.
+2. **One settle edge per source column and outcome.** `board_rule_save` with a `run_settled`
+   trigger: `statusKey` = the source column, `outcomes` = the outcomes the edge handles, one
+   `set_status` action with one target. Pass: each source column × outcome pair has exactly one
+   target and `flow.warnings` shows no `ambiguous-edge`.
+3. **Every started column has an executor.** `board_rule_save` with a `status_entered` trigger on
+   the column and an `assign` action. Pass: `flow.warnings` shows no `missing-executor`.
+4. **Every outcome is covered or decided in place.** For each started column, all four outcomes
+   appear in an edge, or an assign-only retry edge re-runs the card in that column for the outcome.
+   Pass: `flow.warnings` shows no `missing-outcome` and no `dead-end`.
+5. **Read `flow.warnings` from every save and delete.** `board_rule_save` without preview and
+   `board_rule_delete` return `{ board, flow: { mode, warnings } }` (delete also `deleted: true`);
+   `flow` is the settle graph after the change. Pass: `warnings` is empty, or every remaining
+   warning is named with the reason it is intentional.
+6. **`board_flow_get` agrees.** `board_flow_get({ boardId })` returns the same audit plus `nodes`
+   and `edges`. Pass: same `mode` and the same warnings, and `edges` shows the target and `verdicts`
+   you meant to declare.
+7. **Preview on a real card.** `board_rule_save` with `preview=true` and an `issueId` sitting in the
+   source column. Pass: `matchedRuleIds` includes the rule, `finalStatusKey` is the target column,
+   `skippedRules` does not list the rule as disabled or dead-ref, and `dispatch` is the outlook you
+   want (`fire` when the target is a started column with an agent executor).
+8. **A watchdog or a settlement subscription.** `board_watchdog_set` over the columns where a card
+   can stall, or `automation_create` without `addonId`/`kind` on
+   `platform:issues:execution-settled` targeted at this thread. Pass: a stranded card becomes
+   visible without anyone re-reading the board.
+
+Hard rule: a pipeline is not done while any warning is non-empty. Fix the warnings until the list is
+empty; a warning you deliberately keep (a column whose exit belongs to a person) stays, and you
+report the final warning list in the hand-off: empty, or each remaining warning with the reason it
+is intentional. `mode: "manual"` carries no warnings at all, so the audit says nothing about steps
+2–4 there: a manual board moves cards only by `issue_move`.
+
+## Business workflow to board flow
+
+Translate the process, not the tools: a column is a stage, an edge is the decision that leaves the
+stage, a verdict is the judgement that decision reads, and a trigger is what starts work in the
+stage.
+
+**Approval or quality review.** Work column (`started`, executor agent) and review column
+(`started`, reviewing agent). The work run ends `completed`; a `run_settled` edge pinned to the work
+column with `outcomes: ["completed"]` moves the card to review. The reviewer records `approved` or
+`rejected` with `issue_verdict` and ends the run; two `completed` edges from the review column, one
+filtered `verdicts: ["approved"]` to the done or merge-gate column and one filtered
+`verdicts: ["rejected"]` back to the work column, perform both moves. When a person owns the
+decision, the review column has no executor and the person moves the card: only an active run can
+record a verdict, so a human gate is a move. The reviewing agent does not call `issue_move` while
+those edges exist.
+
+**Staged delivery.** Design, build and verify as three `started` columns with one executor each and
+one `completed` edge per column to the next; the last edge lands the card in a `finished` column. A
+`failed` or `budget-exhausted` run from any stage goes to a backlog column where a person fixes the
+cause, or takes an assign-only retry edge to another agent in the same column. Verification is a
+stage; when the verifier's judgement decides the next column, it records the verdict and the edge
+filters on it. The building agent does not move the card.
+
+**CRM-like stages.** `lead` (`started`, qualification), `qualified` (`started`, closing), `won`
+(`finished`), `lost` (`cancelled`), `retry` (`backlog`). The stage run records a stage verdict
+(`won`, `lost`, …) and a `completed` edge filtered on it moves the card to the matching column. A
+stage that records no verdict uses one unconditional `completed` edge to the next stage. A crashed
+run is not a lost deal: `failed`/`budget-exhausted` go to `retry`. No stage agent moves the card
+while the edges exist.
+
+**Waiting on a person.** A column that holds a card for a person is `backlog`: no executor, no run,
+no flow warning for it. Watch it with `board_watchdog_set` over its key and a `notify` step (the
+assignee or the unit lead) so the wait becomes visible; a `set_status` step can move an overdue
+card on. Do not give a waiting column an agent executor: the run would start in a column that is
+supposed to wait.
+
+For each shape the trigger starts the stage (`status_entered` + `assign`), the edge ends it
+(`run_settled` + `set_status`), the verdict selects between edges, and the agent's board actions are
+`issue_comment` plus `issue_verdict` when its role owns the judgement.
 
 ## Recipe: build a flow
 
@@ -413,8 +512,8 @@ recorded entry time never ages.
 | `board_status_reorder` | Set the column order from the full list of status keys |
 | `board_archive` | Archive a board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules stay |
 | `board_delete` | Delete a board (irreversible, pass `confirm=true`) |
-| `board_rule_save` | Create or update a column automation rule; a `run_settled` trigger with `statusKey` (source column) plus a `set_status` action declares a board edge. `verdicts` (optional list of lowercase tokens) narrows a `run_settled` rule to runs that recorded one of those verdicts; without it the rule matches any verdict. `preview=true` + `issueId` evaluates the rule payload against that card with the real fire engine (matched/skipped, final status after cascade, assignee, labels, notifications, `dispatch` outlook) and writes nothing; a verdict-filtered payload is evaluated once per outcome × verdict in one projection, so branches that cannot co-occur in a single run may both appear, while `matchedRuleIds` for the previewed rule is exact |
-| `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`) |
+| `board_rule_save` | Create or update a column automation rule; a `run_settled` trigger with `statusKey` (source column) plus a `set_status` action declares a board edge. `verdicts` (optional list of lowercase tokens) narrows a `run_settled` rule to runs that recorded one of those verdicts; without it the rule matches any verdict. `preview=true` + `issueId` evaluates the rule payload against that card with the real fire engine (matched/skipped, final status after cascade, assignee, labels, notifications, `dispatch` outlook) and writes nothing; a verdict-filtered payload is evaluated once per outcome × verdict in one projection, so branches that cannot co-occur in a single run may both appear, while `matchedRuleIds` for the previewed rule is exact. A save without `preview` returns `{ board, flow }`: `flow.mode` is `flow` or `manual`, and in `flow` mode the pipeline is ready only when `flow.warnings` is empty |
+| `board_rule_delete` | Delete a rule (irreversible, pass `confirm=true`); returns `{ deleted: true, board, flow }` — the same settle-graph audit a save returns |
 | `board_flow_get` | Read-only projection of one board, derived from the board list on every call (nothing stored). `mode` is `flow` when at least one enabled `run_settled` rule carries `set_status`, else `manual`; `nodes` are columns (`statusKey`, `label`, `category`, `entry`, `maxRunsPerStatus`, `assignTarget` = first enabled `status_entered` assign target); `edges` are all `run_settled` rules that move or re-run a card, disabled ones with `enabled: false`, one edge per `set_status` target plus one retry edge per assign-only rule (`fromStatusKey: null` = global legacy edge; `toStatusKey: null` exactly on a retry edge; `verdicts` is `null` when the edge has no verdict filter, otherwise the declared tokens); `warnings` only in `flow` mode: `dead-ref` (an edge's source or target column no longer exists, so the engine skips it at fire time), `global-edge`, `ambiguous-edge` (a global edge and a pinned edge on one outcome count as competing), `dead-end`, `missing-executor`, `missing-outcome`, `conflicting-assign` |
 | `board_watchdog_set` | Create or update the board watchdog — a board-scope `issue.status_aged` policy over a set of columns; an edit replaces the steps and re-arms future subjects (see Watchdog / status SLA) |
 | `issue_board_list` | List boards with columns (per-column `maxRunsPerStatus` override and current per-column `attempts`), board-default run cap, owning unit (`departmentId`) and rules |
@@ -593,3 +692,8 @@ subscription) and end the turn — the fire wakes a new run.
 | Repeating `issue_move` after a conflict while another agent's run is active | The conflict is by design; `issue_assign` with `stopActiveRun` stops the run if that is the intent |
 | Declaring a new `run_settled` edge without `statusKey` | It is a global rule and can fire from any column where the card did not move; pin the source column |
 | Expecting `issue_move preview=true` to move the card | Preview writes nothing; drop `preview` to apply the move |
+| Saving a rule and moving on without reading `flow.warnings` | Every save and delete returns the board's settle graph as `flow`; in `flow` mode the pipeline is ready only when `warnings` is empty. Fix the warnings, then say so |
+| Shipping a rule that was never previewed | `board_rule_save` with `preview=true` and a real card in the source column shows the matched rule, the final column, skipped rules and the dispatch outlook, and writes nothing |
+| Writing only a `completed` edge on a column | A crashed or budget-exhausted run then matches nothing, the card stays and a `Host notice` names the uncovered outcome; cover the other outcomes or state which one stays in place |
+| Leaving a waiting column without a watchdog | A card parked for a person is invisible until someone opens the board; `board_watchdog_set` or an `execution-settled` subscription is what makes the wait visible |
+| Restating the workflow in both the issue description and the agent instructions | The card carries the work and its acceptance criteria, the agent's instructions carry its role, and the board carries the transitions. Two prose copies of the flow drift, and an agent then follows the stale one |

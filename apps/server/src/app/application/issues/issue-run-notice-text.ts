@@ -87,6 +87,10 @@ function outcomePhrase(outcome: IssueRunOutcome): string {
   }
 }
 
+const BLOCKED_CAUSE =
+  'The card stays in place; a settle rule covers this outcome but did not move the card. ' +
+  "Check the rule's conditions and guards";
+
 export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
   switch (outcome.kind) {
     case 'budget-exhausted': {
@@ -94,16 +98,15 @@ export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
       if (report) {
         return (
           'ended on budget exhaustion while the issue waited for hand-off. Closing report:\n\n' +
-          `${report}\n\nThe card stays in place; a settle rule covers this outcome but did ` +
-          'not move the card. Raise the agent budget (agents_update) and re-fire with ' +
-          'issue_nudge. A manual move is a last resort for a human.'
+          `${report}\n\n${BLOCKED_CAUSE}, then raise the agent budget (agents_update) and ` +
+          're-fire with issue_nudge. A manual move is a last resort for a human.'
         );
       }
       return (
-        `ended on budget exhaustion while the issue waited for hand-off: ` +
-        `${outcome.message ?? 'the budget ran out'}. The card stays in place; a settle rule ` +
-        'covers this outcome but did not move the card. Raise the agent budget (agents_update) ' +
-        'and re-fire with issue_nudge. A manual move is a last resort for a human.'
+        'ended on budget exhaustion while the issue waited for hand-off: ' +
+        `${outcome.message ?? 'the budget ran out'}. ${BLOCKED_CAUSE}, then raise the agent ` +
+        'budget (agents_update) and re-fire with issue_nudge. A manual move is a last resort ' +
+        'for a human.'
       );
     }
     case 'failed': {
@@ -111,30 +114,27 @@ export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
       if (report) {
         return (
           'failed while the issue waited for hand-off. Closing report:\n\n' +
-          `${report}\n\nThe card stays in place; a settle rule covers this outcome but did ` +
-          'not move the card. Fix the failure and re-fire with issue_nudge. A manual move is ' +
-          'a last resort for a human.'
+          `${report}\n\n${BLOCKED_CAUSE}, then fix the failure and re-fire with issue_nudge. ` +
+          'A manual move is a last resort for a human.'
         );
       }
       return (
         `failed while the issue waited for hand-off: ${outcome.message ?? 'the run failed'}. ` +
-        'The card stays in place; a settle rule covers this outcome but did not move the ' +
-        'card. Fix the failure and re-fire with issue_nudge. A manual move is a last resort ' +
-        'for a human.'
+        `${BLOCKED_CAUSE}, then fix the failure and re-fire with issue_nudge. A manual move ` +
+        'is a last resort for a human.'
       );
     }
     case 'cancelled':
       return (
-        'was cancelled while the issue waited for hand-off. The card stays in place; a settle ' +
-        'rule covers this outcome but did not move the card. Re-fire with issue_nudge. A ' +
-        'manual move is a last resort for a human.'
+        'was cancelled while the issue waited for hand-off. ' +
+        `${BLOCKED_CAUSE}, then re-fire with issue_nudge. A manual move is a last resort for ` +
+        'a human.'
       );
     case 'completed':
       return (
-        'completed without a hand-off: no comment or board change followed the run. The card ' +
-        'stays in place; a settle rule covers this outcome but did not move the card. Check ' +
-        "the rule's conditions and guards, then re-fire with issue_nudge. A manual move is a " +
-        'last resort for a human.'
+        'completed without a hand-off: no comment or board change followed the run. ' +
+        `${BLOCKED_CAUSE}, then re-fire with issue_nudge. A manual move is a last resort for ` +
+        'a human.'
       );
   }
 }
