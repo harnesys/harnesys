@@ -212,4 +212,33 @@ describe('prepareUsageEvents', () => {
     expect(row.images).toBe(2);
     expect(row.cost_usd).toBeCloseTo(0.0075 + 2 * 0.003, 10);
   });
+  test('stamps kind and purpose from the event and defaults to a run chat call', async () => {
+    const db = createDb();
+    const { modelId, modelName } = await seedCatalog(db);
+    const threadId = await seedThread(db, 'agent-1');
+
+    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
+      {
+        type: 'model.usage',
+        usage: { model: modelName, modelId, promptTokens: 1000, generatedTokens: 500 },
+        kind: 'decision',
+        purpose: 'graph.route',
+      },
+    ]);
+
+    const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(row.kind).toBe('decision');
+    expect(row.purpose).toBe('graph.route');
+    expect(row.status).toBe('ok');
+
+    const db2 = createDb();
+    const second = await seedCatalog(db2);
+    const threadId2 = await seedThread(db2, 'agent-1');
+    await prepareUsageEvents(db2, ORG_ID, 'run-1', threadId2, [
+      usageEvent(second.modelId, second.modelName),
+    ]);
+    const plain = await db2.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
+    expect(plain.kind).toBe('chat');
+    expect(plain.purpose).toBe('run.chat');
+  });
 });

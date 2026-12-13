@@ -136,6 +136,13 @@ export type FeedChunk =
     }
   | {
       key: string;
+      type: 'guard';
+      event: SessionEvent & {
+        type: 'guard';
+      };
+    }
+  | {
+      key: string;
       type: 'tools';
       pairs: ToolEventPair[];
     }
@@ -173,7 +180,7 @@ export type FeedItem =
       chunk: Extract<
         FeedChunk,
         {
-          type: 'text' | 'ask' | 'source' | 'file' | 'hook';
+          type: 'text' | 'ask' | 'source' | 'file' | 'hook' | 'guard';
         }
       >;
     };

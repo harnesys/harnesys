@@ -80,6 +80,7 @@ import {
   migrateInvitesCodeHash,
   migratePendingRunEventsAttributionColumns,
 } from './org-sql-fleet.ts';
+import { CREATE_GUARD_FINDINGS_SQL } from './org-sql-guard.ts';
 import {
   assertIssuesStatusKey,
   assertRunEventsThreadScoped,
@@ -128,7 +129,10 @@ import {
   migrateWorkspaceModeSandboxToThread,
 } from './org-sql-migrations.ts';
 import { CREATE_PERMISSION_RULES_SQL, migratePermissionRules } from './org-sql-permission-rules.ts';
-import { CREATE_ORG_SETTINGS_SQL } from './org-sql-settings.ts';
+import {
+  CREATE_ORG_SETTINGS_SQL,
+  migrateOrgSettingsContentGuardColumn,
+} from './org-sql-settings.ts';
 import { ensureThreadsSchema } from './org-sql-thread-schema.ts';
 
 export {
@@ -212,6 +216,7 @@ export function ensureOrgSchema(
   exec(CREATE_AGENTS_SQL);
   exec(CREATE_AGENT_CHANGES_SQL);
   exec(CREATE_HOOK_RUNS_SQL);
+  exec(CREATE_GUARD_FINDINGS_SQL);
   migrateAgentsPolicyColumns(exec, all);
   migrateAgentsExecutionProfileColumn(exec, all);
   exec(CREATE_DEPARTMENTS_SQL);
@@ -319,6 +324,7 @@ export function ensureOrgSchema(
   if (all) {
     migrateOrgMemorySettingsModelColumns(exec, all);
     migrateOrgMemorySettingsTriageRubricColumn(exec, all);
+    migrateOrgSettingsContentGuardColumn(exec, all);
   }
   exec(CREATE_MODEL_QUOTA_WINDOWS_SQL);
   exec(CREATE_MODEL_CONCURRENCY_LEASES_SQL);

@@ -1,4 +1,5 @@
 import type { AgentDefinition } from '../domain/agent-definition.ts';
+import { LOAD_SKILL_ALIAS, LOAD_SKILL_TOOL } from '../domain/content-guard.ts';
 import type { PackRegistration } from '../domain/pack.ts';
 import type { Logger } from '../ports/logger.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
@@ -17,9 +18,6 @@ import type { CapabilityBoundaries } from './tool-availability.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
 import { aliasTool } from './tools/tool-alias.ts';
-
-const LOAD_SKILL_NAME = 'load_skill';
-const LOAD_SKILL_ALIAS = 'Skill';
 export interface AgentIdentity {
   toolRegistry: Map<string, ToolDefinition>;
   packOutputs: PackRunMap;
@@ -63,12 +61,12 @@ export function bindCapabilitySetTools(
       }),
     );
   }
-  if (!registry.has(LOAD_SKILL_NAME)) {
+  if (!registry.has(LOAD_SKILL_TOOL)) {
     return;
   }
   const enabled = selectPackOutputs(def, set.packOutputs).enabled;
   const [loadSkill] = makeLoadSkillServiceTools(def, fsSkills, enabled, set.boundaries);
-  registry.set(LOAD_SKILL_NAME, loadSkill);
+  registry.set(LOAD_SKILL_TOOL, loadSkill);
   if (registry.has(LOAD_SKILL_ALIAS)) {
     registry.set(LOAD_SKILL_ALIAS, aliasTool(loadSkill, LOAD_SKILL_ALIAS));
   }

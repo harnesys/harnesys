@@ -10,6 +10,10 @@ import { UnsupportedCapabilityException } from '../../domain/model-execution/mod
 import type { LlmModel, LlmProvider } from '../../domain/provider/llm-provider.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import {
+  type ModelCallEntry,
+  ModelCallLedgerPort,
+} from '../../domain/usage/model-call-ledger.port.ts';
 import { GenerateImageUseCase } from './generate-image.use-case.ts';
 
 const ORG = 'org-1';
@@ -123,6 +127,15 @@ class FakeImagePort extends ImagePort {
   }
 }
 
+class FakeLedger extends ModelCallLedgerPort {
+  readonly entries: Array<{ orgId: string; entry: ModelCallEntry }> = [];
+
+  record(orgId: string, entry: ModelCallEntry): Promise<void> {
+    this.entries.push({ orgId, entry });
+    return Promise.resolve();
+  }
+}
+
 function buildUseCase(driver: string) {
   const image = new FakeImagePort();
   const useCase = new GenerateImageUseCase(
@@ -130,6 +143,7 @@ function buildUseCase(driver: string) {
     new FakeModels(),
     new FakeSecrets(),
     image,
+    new FakeLedger(),
   );
   return { image, useCase };
 }

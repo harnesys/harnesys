@@ -30,6 +30,7 @@ import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
 import type { CompactionChannel } from './org-runtime-compaction-channel.ts';
 import { runTargetFileAccess } from './org-runtime-file-access.ts';
+import { targetContentGuard } from './org-runtime-guard.ts';
 import { resolveTargetHooks, targetHookReport } from './org-runtime-hooks.ts';
 import {
   applyShellRulePatterns,
@@ -129,6 +130,13 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       process,
       environment,
     });
+    const contentGuard = await targetContentGuard({
+      deps,
+      events: ctx.events,
+      threadId,
+      runId: selector?.runId,
+      agentId: agentDef.id,
+    });
     const target = {
       state,
       agent: agentDef,
@@ -142,6 +150,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       skills,
       hooks: await resolveTargetHooks({ deps, plugin, agentDef, cwd: prepared.paths.cwd }),
       ...targetHookReport({ deps, events: ctx.events }),
+      ...contentGuard,
       binDirs: plugin.view.binDirsFor(agentDef),
       scope: prepared.scope,
       fileAccess,

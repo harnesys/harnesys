@@ -17,4 +17,14 @@ const ORG_SETTINGS_MIGRATION: PostgresMigration = {
   ],
 };
 
-export const ORG_SETTINGS_MIGRATIONS: readonly PostgresMigration[] = [ORG_SETTINGS_MIGRATION];
+const ORG_SETTINGS_CONTENT_GUARD_MIGRATION: PostgresMigration = {
+  version: '0077_org_settings_content_guard',
+  statements: [
+    "ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS content_guard text NOT NULL DEFAULT '{}'",
+  ],
+};
+
+export const ORG_SETTINGS_MIGRATIONS: readonly PostgresMigration[] = [
+  ORG_SETTINGS_MIGRATION,
+  ORG_SETTINGS_CONTENT_GUARD_MIGRATION,
+];

@@ -127,9 +127,9 @@ function filesRegistration(ctx: WireOrgPackContext) {
 }
 
 function imageRegistration(ctx: WireOrgPackContext) {
-  const { secrets, layout, providers, models } = ctx.deps;
+  const { secrets, layout, providers, models, persistence, logger } = ctx.deps;
   const attachments = threadAttachmentPortOf(ctx);
-  if (!secrets || !layout || !attachments) {
+  if (!secrets || !layout || !attachments || persistence === undefined || logger === undefined) {
     return undefined;
   }
   return registerPack(imageCapability, {
@@ -141,6 +141,8 @@ function imageRegistration(ctx: WireOrgPackContext) {
         catalog: ctx.deps.catalog,
         secrets,
         attachments,
+        record: (entry) =>
+          recordModelCall({ provider: persistence, logger }, ctx.deps.orgId, entry),
       }),
     },
     resolveScope: ctx.liveScope,

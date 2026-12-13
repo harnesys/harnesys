@@ -230,6 +230,7 @@ export const BridgeInboundOutcomeSchema = z.enum([
   'skipped',
   'busy',
   'ask_refused',
+  'blocked',
   'failed',
 ]);
 

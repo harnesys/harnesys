@@ -1,9 +1,12 @@
 import { Injectable } from '@harnesys/brix';
+import { isUsageKind } from '@harnesys/contracts';
 import type { ProviderModelProbeResult } from '@harnesys/studio-shared';
 import { isModelKind, isModelKindSupported, toBinding } from 'harnesys';
 import { ModelProbePort } from '../../domain/model-execution/model-probe.port.ts';
 import { LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { ProviderValidationException } from '../../domain/provider/provider.error.ts';
+import { measuredCall } from '../../domain/usage/measured-call.ts';
+import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
 import { requireProvider } from './provider.helpers.ts';
 import { ProviderKeys } from './provider-keys.ts';
 
@@ -23,6 +26,7 @@ export class ProbeProviderModelUseCase {
     private readonly providers: LlmProviderPort,
     private readonly keys: ProviderKeys,
     private readonly probe: ModelProbePort,
+    private readonly ledger: ModelCallLedgerPort,
   ) {}
 
   async execute(request: ProbeProviderModelRequest): Promise<ProviderModelProbeResult> {
@@ -54,7 +58,18 @@ export class ProbeProviderModelUseCase {
     );
     const started = Date.now();
     try {
-      const outcome = await this.probe.probe(binding, kind);
+      const outcome = isUsageKind(kind)
+        ? await measuredCall(
+            (entry) => this.ledger.record(request.orgId, entry),
+            {
+              kind,
+              purpose: 'model.probe',
+              model: binding.model.name,
+              modelId: binding.model.id ?? null,
+            },
+            () => this.probe.probe(binding, kind),
+          )
+        : await this.probe.probe(binding, kind);
       return {
         ok: true,
         kind,

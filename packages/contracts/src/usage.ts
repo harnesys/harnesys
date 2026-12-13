@@ -23,6 +23,7 @@ export const USAGE_PURPOSES = [
   'guard.tool_output',
   'guard.external_event',
   'guard.memory_fact',
+  'guard.skill',
   'memory.triage',
   'memory.consolidate',
   'memory.reflect',
@@ -32,6 +33,7 @@ export const USAGE_PURPOSES = [
   'speech.transcribe',
   'image.generate',
   'model.probe',
+  'source.commit_message',
 ] as const;
 export const UsagePurposeSchema = z.enum(USAGE_PURPOSES);
 export type UsagePurpose = z.infer<typeof UsagePurposeSchema>;
@@ -41,7 +43,7 @@ export const UsageStatusSchema = z.enum(USAGE_STATUSES);
 export type UsageStatus = z.infer<typeof UsageStatusSchema>;
 
 export function isMemoryUsagePurpose(purpose: UsagePurpose | undefined): boolean {
-  return purpose !== undefined && purpose.startsWith('memory.');
+  return purpose?.startsWith('memory.') === true;
 }
 
 export function isUsageKind(value: unknown): value is UsageKind {

@@ -228,6 +228,20 @@ export type SessionEvent = SessionEventScope &
       }
     | { type: 'done'; text?: string; seq?: number; runId?: string }
     | {
+        type: 'guard';
+        seam: 'tool_output' | 'external_event' | 'memory_fact' | 'skill';
+        action: 'pass' | 'tag' | 'quarantine' | 'block';
+        findingId?: string;
+        tool?: string;
+        origin?: string;
+        score?: number;
+        label?: string;
+        signals?: string[];
+        skipped?: string;
+        seq?: number;
+        runId?: string;
+      }
+    | {
         type: 'error';
         code: string;
         message: string;

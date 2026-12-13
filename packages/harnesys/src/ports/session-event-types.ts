@@ -21,6 +21,7 @@ export type SessionEventType =
   | 'run.failed'
   | 'run.resumed'
   | 'done'
+  | 'guard'
   | 'error'
   | 'agent.handoff'
   | 'agent.spawned'

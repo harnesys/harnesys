@@ -2,10 +2,12 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveWorkdirPath } from '../adapters/actions/path-resolve.ts';
 import type { ToolOutputSettings } from '../domain/agent-definition.ts';
+import { guardSeamOfTool } from '../domain/content-guard.ts';
 import {
   type ResolvedToolOutputSettings,
   resolveToolOutputSettings,
 } from '../domain/tool-output.ts';
+import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { PathsConfig } from '../ports/paths.ts';
 import { redactSecrets } from './redact-secrets.ts';
 import { buildToolMessage, type ToolMessage } from './tool-message.ts';
@@ -84,6 +86,7 @@ export interface ToolOutputContext {
   sessionId: string;
   paths?: PathsConfig;
   toolOutput?: ToolOutputSettings | null;
+  guard?: ContentGuardPort;
 }
 export async function presentCallOutput(
   ctx: ToolOutputContext,
@@ -114,10 +117,21 @@ export async function presentCallResult(
   },
 ): Promise<ToolMessage> {
   const output = await presentCallOutput(ctx, call, result.result);
+  const screened =
+    ctx.guard === undefined
+      ? output
+      : (
+          await ctx.guard.screen({
+            seam: guardSeamOfTool(call.name),
+            text: output,
+            tool: call.name,
+            callId: call.id,
+          })
+        ).text;
   return buildToolMessage({
     toolCallId: call.id,
     name: call.name,
-    content: result.approval === undefined ? output : `${result.approval}\n${output}`,
+    content: result.approval === undefined ? screened : `${result.approval}\n${screened}`,
   });
 }
 export function spilledOutputLine(textLength: number, savedPath: string | null): string {

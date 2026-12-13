@@ -1,6 +1,7 @@
 export { archivedAutomationsQuery, listAutomationKinds, listAutomations } from './automations';
 export { catalogQuery, catalogQueryKey, getCatalog } from './catalog';
 export { ApiError, type ApiJsonOptions, apiJson } from './client';
+export * from './content-guard';
 export {
   type DiscoveredHost,
   type DiscoveryHostInfo,

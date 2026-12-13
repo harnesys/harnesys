@@ -156,7 +156,10 @@ function publishItem(item: ItemDraft): FeedItem {
     const published: FeedItem = {
       type: 'chunk',
       key: chunk.key,
-      chunk: chunk as Extract<FeedChunk, { type: 'text' | 'ask' | 'source' | 'file' | 'hook' }>,
+      chunk: chunk as Extract<
+        FeedChunk,
+        { type: 'text' | 'ask' | 'source' | 'file' | 'hook' | 'guard' }
+      >,
     };
     item.published = published;
     item.dirty = false;

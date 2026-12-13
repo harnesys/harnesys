@@ -9,5 +9,6 @@ export interface OrgSettingsTable {
   delivery: Generated<string>;
   vcs: Generated<string>;
   onboarding: Generated<string>;
+  content_guard: Generated<string>;
   updated_at: string;
 }

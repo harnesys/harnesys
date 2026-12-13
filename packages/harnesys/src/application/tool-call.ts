@@ -4,6 +4,7 @@ import type {
   ToolOutputSettings,
 } from '../domain/agent-definition.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
+import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { PathsConfig } from '../ports/paths.ts';
 import type { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
@@ -58,6 +59,7 @@ export interface ToolCallContext {
   sandbox?: boolean;
   planNodeTypes?: ReadonlySet<string>;
   toolOutput?: ToolOutputSettings | null;
+  guard?: ContentGuardPort;
   hooks?: HookEmitCtx;
   env?: Record<string, string>;
   agentId?: string;

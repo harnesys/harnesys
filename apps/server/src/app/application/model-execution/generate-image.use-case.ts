@@ -6,6 +6,8 @@ import { UnsupportedCapabilityException } from '../../domain/model-execution/mod
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { measuredCall } from '../../domain/usage/measured-call.ts';
+import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
 
 export interface GenerateImageInput {
   orgId: string;
@@ -24,6 +26,7 @@ export class GenerateImageUseCase {
     private readonly models: LlmModelPort,
     private readonly secrets: SecretStorePort,
     private readonly image: ImagePort,
+    private readonly ledger: ModelCallLedgerPort,
   ) {}
 
   async execute(input: GenerateImageInput): Promise<ImageGenerationResult> {
@@ -36,11 +39,22 @@ export class GenerateImageUseCase {
     if (driverMechanism(binding.driver, 'image') === 'none') {
       throw new UnsupportedCapabilityException('image', binding.driver);
     }
-    return this.image.generate(binding, {
-      prompt: input.prompt,
-      size: input.size,
-      negativePrompt: input.negativePrompt,
-      seed: input.seed,
-    });
+    return await measuredCall(
+      (entry) => this.ledger.record(input.orgId, entry),
+      {
+        kind: 'image',
+        purpose: 'image.generate',
+        model: binding.model.name,
+        modelId: binding.model.id ?? null,
+      },
+      () =>
+        this.image.generate(binding, {
+          prompt: input.prompt,
+          size: input.size,
+          negativePrompt: input.negativePrompt,
+          seed: input.seed,
+        }),
+      () => ({ images: 1 }),
+    );
   }
 }

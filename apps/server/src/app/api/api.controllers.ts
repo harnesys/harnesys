@@ -27,6 +27,7 @@ import { CapacityController } from './rest/capacity.controller.ts';
 import { CatalogController } from './rest/catalog.controller.ts';
 import { ConnectController } from './rest/connect.controller.ts';
 import { ContentController } from './rest/content.controller.ts';
+import { ContentGuardController } from './rest/content-guard.controller.ts';
 import { ContentSearchController } from './rest/content-search.controller.ts';
 import { DashboardsController } from './rest/dashboards.controller.ts';
 import { DepartmentsController } from './rest/departments.controller.ts';
@@ -207,6 +208,7 @@ export const API_CONTROLLERS = [
   EventsCatalogController,
   EventsWatchController,
   UsageController,
+  ContentGuardController,
   MemoryController,
   MemoryStatusController,
   TeamsController,

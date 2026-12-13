@@ -4,6 +4,7 @@ import { ORG_ACTOR_MIGRATIONS } from './postgres-actors-migrations.ts';
 import { ORG_ADDONS_MIGRATIONS } from './postgres-addons-migrations.ts';
 import { ORG_AGENT_OWNERSHIP_MIGRATIONS } from './postgres-agent-ownership-migrations.ts';
 import { ORG_ASSIGNMENTS_MIGRATIONS } from './postgres-assignments-migrations.ts';
+import { ORG_CONTENT_GUARD_MIGRATIONS } from './postgres-content-guard-migrations.ts';
 import { ORG_CORE_MIGRATIONS } from './postgres-core-migrations.ts';
 import { ORG_ESCALATION_SEED_MIGRATIONS } from './postgres-escalation-seed-migrations.ts';
 import { ORG_ESCALATION_STATUS_AGED_MIGRATION } from './postgres-escalation-status-aged-migration.ts';
@@ -61,6 +62,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_RUN_CONCURRENCY_MIGRATION,
   ORG_MODEL_CONCURRENCY_MIGRATION,
   ORG_MODEL_CONCURRENCY_OWNER_MIGRATION,
+  ...ORG_CONTENT_GUARD_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

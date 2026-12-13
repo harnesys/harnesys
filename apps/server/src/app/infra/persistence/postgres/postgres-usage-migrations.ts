@@ -24,7 +24,7 @@ const USAGE_ANALYTICS_MIGRATION: PostgresMigration = {
 };
 
 const USAGE_LEDGER_MIGRATION: PostgresMigration = {
-  version: '0076_usage_ledger',
+  version: '0078_usage_ledger',
   statements: [
     "ALTER TABLE usage ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'chat'",
     "ALTER TABLE usage ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'run.chat'",

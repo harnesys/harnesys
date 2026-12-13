@@ -31,7 +31,7 @@ export async function recordModelCall(
           usage: entry.usage,
         });
         await writeUsageRow(executor, {
-          id: crypto.randomUUID(),
+          id: entry.id ?? crypto.randomUUID(),
           orgId,
           ts: new Date().toISOString(),
           threadId: entry.threadId ?? null,

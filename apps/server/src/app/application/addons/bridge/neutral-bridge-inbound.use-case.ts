@@ -9,6 +9,7 @@ import type { AddonTransportBindingRow } from '../../../domain/addons/ports/tran
 import { AddonTransportBindingRepositoryPort } from '../../../domain/addons/ports/transport-binding-repository.port.ts';
 import { AddonTransportSessionRepositoryPort } from '../../../domain/addons/ports/transport-session-repository.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import { ContentGuardFactoryPort } from '../../../domain/content-guard/content-guard-factory.port.ts';
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
@@ -22,6 +23,8 @@ import {
   type BridgeInboundRequest,
 } from './bridge-inbound.port.ts';
 
+const GUARD_BLOCKED_NOTICE =
+  'This message was withheld by the content guard: it looks like an instruction aimed at the assistant.';
 const NO_AGENT_NOTICE =
   'No agent is available in this workspace yet, so the message cannot be delivered.';
 const NO_THREAD_AGENT_NOTICE =
@@ -49,6 +52,7 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
     private readonly calls: AddonCallPort,
     private readonly outbound: AddonTransportSessionRepositoryPort,
     private readonly uploads: UploadThreadAttachmentUseCase,
+    private readonly contentGuard: ContentGuardFactoryPort,
     @Inject(Logger) logger: Logger,
   ) {
     super();
@@ -58,6 +62,10 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
   override async execute(request: BridgeInboundRequest): Promise<BridgeInboundOutcome> {
     if (await this.isSelfEcho(request)) {
       return 'echo_suppressed';
+    }
+    if (await this.blockedByGuard(request)) {
+      await this.autoReply(request, GUARD_BLOCKED_NOTICE);
+      return 'blocked';
     }
     const channel = request.message.channel;
     const binding = await this.bindings.find(
@@ -89,6 +97,19 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
       return;
     }
     await this.outbound.rememberOutbound(orgId, addonId, messageId);
+  }
+
+  private async blockedByGuard(request: BridgeInboundRequest): Promise<boolean> {
+    const guard = await this.contentGuard.forInbound({ orgId: request.orgId });
+    if (guard === undefined) {
+      return false;
+    }
+    const result = await guard.screen({
+      seam: 'external_event',
+      text: request.message.text,
+      origin: request.transportProvider,
+    });
+    return result.action === 'block';
   }
 
   private async isSelfEcho(request: BridgeInboundRequest): Promise<boolean> {

@@ -10,6 +10,8 @@ import {
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { createOrgModelsPort } from '../../../domain/provider/org-models.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { measuredCall } from '../../../domain/usage/measured-call.ts';
+import type { ModelCallRecorder } from '../../../domain/usage/model-call-ledger.port.ts';
 import { SdkImageAdapter } from '../../model-execution/sdk-image.adapter.ts';
 import type { ModelCatalog } from '../model-catalog.ts';
 
@@ -20,6 +22,7 @@ interface OrgImageGenerationPortDeps {
   catalog: ModelCatalog;
   secrets: SecretStorePort;
   attachments: ThreadAttachmentPort;
+  record: ModelCallRecorder;
 }
 
 function fileExtensionOf(mediaType: string): string {
@@ -57,12 +60,25 @@ export class OrgImageGenerationPort extends ImageGenerationPort {
       modelName = model.modelName;
     }
     const binding = await modelsPort.get(providerName, modelName);
-    const result = await new SdkImageAdapter().generate(binding, {
-      prompt: request.prompt,
-      ...(request.size ? { size: request.size } : {}),
-      ...(request.negativePrompt ? { negativePrompt: request.negativePrompt } : {}),
-      ...(request.seed === undefined ? {} : { seed: request.seed }),
-    });
+    const result = await measuredCall(
+      this.deps.record,
+      {
+        kind: 'image',
+        purpose: 'image.generate',
+        model: binding.model.name,
+        modelId: binding.model.id ?? null,
+        agentId: scope.agentId ?? null,
+        threadId: scope.threadId ?? null,
+      },
+      () =>
+        new SdkImageAdapter().generate(binding, {
+          prompt: request.prompt,
+          ...(request.size ? { size: request.size } : {}),
+          ...(request.negativePrompt ? { negativePrompt: request.negativePrompt } : {}),
+          ...(request.seed === undefined ? {} : { seed: request.seed }),
+        }),
+      () => ({ images: 1 }),
+    );
     return this.deps.attachments.put(scope, {
       name: `image-${Date.now()}.${fileExtensionOf(result.mimeType)}`,
       mediaType: result.mimeType,

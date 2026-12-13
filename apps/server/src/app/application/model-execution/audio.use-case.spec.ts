@@ -11,6 +11,10 @@ import { TranscriptionPort } from '../../domain/model-execution/transcription.po
 import type { LlmModel, LlmProvider } from '../../domain/provider/llm-provider.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import {
+  type ModelCallEntry,
+  ModelCallLedgerPort,
+} from '../../domain/usage/model-call-ledger.port.ts';
 import { SynthesizeSpeechUseCase } from './synthesize-speech.use-case.ts';
 import { TranscribeAudioUseCase } from './transcribe-audio.use-case.ts';
 
@@ -118,6 +122,15 @@ class FailingSpeechPort extends SpeechPort {
   }
 }
 
+class FakeLedger extends ModelCallLedgerPort {
+  readonly entries: Array<{ orgId: string; entry: ModelCallEntry }> = [];
+
+  record(orgId: string, entry: ModelCallEntry): Promise<void> {
+    this.entries.push({ orgId, entry });
+    return Promise.resolve();
+  }
+}
+
 class FakeTranscriptionPort extends TranscriptionPort {
   transcribe(_binding: ModelBinding, _input: TranscriptionInput): Promise<TranscriptionResult> {
     return Promise.resolve({ text: 'hi', durationInSeconds: 1 });
@@ -131,6 +144,7 @@ describe('SynthesizeSpeechUseCase', () => {
       new FakeModels(),
       new FakeSecrets(),
       new FailingSpeechPort(),
+      new FakeLedger(),
     );
     await expect(
       useCase.execute({
@@ -150,6 +164,7 @@ describe('TranscribeAudioUseCase', () => {
       new FakeModels(),
       new FakeSecrets(),
       new FakeTranscriptionPort(),
+      new FakeLedger(),
     );
     await expect(
       useCase.execute({
@@ -167,6 +182,7 @@ describe('TranscribeAudioUseCase', () => {
       new FakeModels(),
       new FakeSecrets(),
       new FakeTranscriptionPort(),
+      new FakeLedger(),
     );
     const result = await useCase.execute({
       orgId: ORG,

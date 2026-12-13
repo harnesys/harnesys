@@ -11,6 +11,8 @@ import {
   GitOperationException,
   SourcePathInvalidException,
 } from '../../domain/source/source.error.ts';
+import { measuredCall } from '../../domain/usage/measured-call.ts';
+import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
 import {
   buildCommitPrompt,
   COMMIT_MAX_FILES,
@@ -43,6 +45,7 @@ export class GenerateCommitMessageUseCase {
     private readonly models: LlmModelPort,
     private readonly secrets: SecretStorePort,
     private readonly text: TextGenerationPort,
+    private readonly ledger: ModelCallLedgerPort,
   ) {}
 
   async execute(input: GenerateCommitMessageInput): Promise<GenerateCommitMessageResult> {
@@ -67,12 +70,22 @@ export class GenerateCommitMessageUseCase {
     const binding = await this.resolveBinding(input.orgId, vcs.commitModelId);
     const { system, prompt } = buildCommitPrompt(files, vcs.commitInstructions);
     try {
-      const result = await this.text.generate(binding, {
-        system,
-        prompt,
-        maxOutputTokens: 1200,
-        orgId: input.orgId,
-      });
+      const result = await measuredCall(
+        (entry) => this.ledger.record(input.orgId, entry),
+        {
+          kind: 'chat',
+          purpose: 'source.commit_message',
+          model: binding.model.name,
+          modelId: binding.model.id ?? null,
+        },
+        () =>
+          this.text.generate(binding, {
+            system,
+            prompt,
+            maxOutputTokens: 1200,
+            orgId: input.orgId,
+          }),
+      );
       const message = cleanCommitMessage(result.text);
       if (!message) {
         throw new GitOperationException(

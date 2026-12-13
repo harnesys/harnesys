@@ -26,46 +26,14 @@ import {
   RefreshCwIcon,
   ScrollTextIcon,
   ServerIcon,
+  ShieldAlertIcon,
   SmartphoneIcon,
   SunIcon,
   UsersIcon,
   WrenchIcon,
 } from 'lucide-react';
 
-export const WINDOW_SETTINGS_CATEGORIES = [
-  'appearance',
-  'vcs',
-  'chat',
-  'editor',
-  'notifications',
-  'install',
-  'account',
-  'skills',
-  'mcp',
-  'modes',
-  'memory',
-  'plugins',
-  'packages',
-  'lsp',
-  'toolchain',
-  'addons',
-  'browser',
-  'hosts',
-  'profiles',
-  'providers',
-  'apps',
-  'secrets',
-  'general',
-  'structure',
-  'escalations',
-  'members',
-  'usage',
-  'limits',
-  'audit',
-  'updates',
-  'support',
-] as const;
-export type WindowSettingsCategory = (typeof WINDOW_SETTINGS_CATEGORIES)[number];
+export { WINDOW_SETTINGS_CATEGORIES, type WindowSettingsCategory } from './settings-categories';
 
 export interface SettingsNavItem {
   id: string;
@@ -167,6 +135,12 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         label: 'Memory',
         description: 'Model pins and background passes shared by all agents in this organization.',
         icon: BrainIcon,
+      },
+      {
+        id: 'guard',
+        label: 'Content guard',
+        description: 'Screens untrusted content with a decision model before agents read it.',
+        icon: ShieldAlertIcon,
       },
       {
         id: 'packages',

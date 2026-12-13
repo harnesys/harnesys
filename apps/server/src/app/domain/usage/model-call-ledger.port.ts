@@ -1,6 +1,7 @@
 import type { UsageKind, UsagePurpose } from '@harnesys/contracts';
 
 export interface ModelCallEntry {
+  id?: string;
   kind: UsageKind;
   purpose: UsagePurpose;
   status: 'ok' | 'error';

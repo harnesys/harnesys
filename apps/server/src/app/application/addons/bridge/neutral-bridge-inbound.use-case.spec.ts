@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AddonTransportBindingRow } from '../../../domain/addons/ports/transport-binding-repository.port.ts';
 import { AddonTransportBindingRepositoryPort } from '../../../domain/addons/ports/transport-binding-repository.port.ts';
 import { AddonTransportSessionRepositoryPort } from '../../../domain/addons/ports/transport-session-repository.port.ts';
+import { ContentGuardFactoryPort } from '../../../domain/content-guard/content-guard-factory.port.ts';
 import { MemoryAgents } from '../../threads/agent.fakes.ts';
 import { CreateThreadUseCase } from '../../threads/create-thread.use-case.ts';
 import { FakeThreads, memoryThread } from '../../threads/thread.fakes.ts';
@@ -47,6 +48,9 @@ function build() {
     UploadThreadAttachmentUseCase.prototype,
   ) as UploadThreadAttachmentUseCase;
 
+  const contentGuard = Object.create(ContentGuardFactoryPort.prototype) as ContentGuardFactoryPort;
+  contentGuard.forInbound = async () => undefined;
+
   const useCase = new NeutralBridgeInboundUseCase(
     bindings,
     threads,
@@ -58,6 +62,7 @@ function build() {
     new NoopCalls(),
     outbound,
     uploads,
+    contentGuard,
     new NullLogger(),
   );
   return { useCase, dispatch };

@@ -1,0 +1,84 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@harnesys/brix';
+import {
+  type ClearGuardFindingsResponse,
+  type ContentGuardStatus,
+  type GuardFindingsQuery,
+  GuardFindingsQuerySchema,
+  type ListGuardFindingsResponse,
+  type ReleaseGuardFindingResponse,
+  type UpdateContentGuardBody,
+  UpdateContentGuardBodySchema,
+} from '@harnesys/contracts';
+import {
+  GetContentGuardStatusUseCase,
+  UpdateContentGuardUseCase,
+} from '../../application/content-guard/content-guard.use-cases.ts';
+import {
+  ClearGuardFindingsUseCase,
+  ListGuardFindingsUseCase,
+  ReleaseGuardFindingUseCase,
+  RevokeGuardFindingUseCase,
+} from '../../application/content-guard/guard-findings.use-cases.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
+
+@Controller('orgs/:orgId/content-guard')
+export class ContentGuardController {
+  constructor(
+    private readonly status: GetContentGuardStatusUseCase,
+    private readonly update: UpdateContentGuardUseCase,
+    private readonly listFindings: ListGuardFindingsUseCase,
+    private readonly clearFindings: ClearGuardFindingsUseCase,
+    private readonly releaseFinding: ReleaseGuardFindingUseCase,
+    private readonly revokeFinding: RevokeGuardFindingUseCase,
+  ) {}
+
+  @Get()
+  get(@Param('orgId') orgId: string): Promise<ContentGuardStatus> {
+    return this.status.execute(orgId);
+  }
+
+  @Put()
+  @HttpCode(200)
+  put(
+    @Param('orgId') orgId: string,
+    @Body(UpdateContentGuardBodySchema) body: UpdateContentGuardBody,
+  ): Promise<ContentGuardStatus> {
+    return this.update.execute(orgId, body);
+  }
+
+  @Get('findings')
+  list(
+    @Param('orgId') orgId: string,
+    @Query(GuardFindingsQuerySchema) query: GuardFindingsQuery,
+  ): Promise<ListGuardFindingsResponse> {
+    return this.listFindings.execute(orgId, query);
+  }
+
+  @Delete('findings')
+  clear(@Param('orgId') orgId: string): Promise<ClearGuardFindingsResponse> {
+    return this.clearFindings.execute(orgId);
+  }
+
+  @Post('findings/:findingId/release')
+  @HttpCode(200)
+  release(
+    @Param('orgId') orgId: string,
+    @Param('findingId') findingId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<ReleaseGuardFindingResponse> {
+    return this.releaseFinding.execute({
+      orgId,
+      findingId,
+      ...(principal.kind === 'user' ? { releasedBy: principal.userId } : {}),
+    });
+  }
+
+  @Delete('findings/:findingId/release')
+  revoke(
+    @Param('orgId') orgId: string,
+    @Param('findingId') findingId: string,
+  ): Promise<ReleaseGuardFindingResponse> {
+    return this.revokeFinding.execute(orgId, findingId);
+  }
+}

@@ -151,4 +151,31 @@ describe('eventToSessionEvent replay fields', () => {
     );
     expect(out).toMatchObject({ type: 'model.usage', usage: { images: 3 } });
   });
+  test('carries kind and purpose from the route node metadata', () => {
+    const out = eventToSessionEvent(
+      graphEvent('model.completed', {
+        model: 'openrouter/decision',
+        modelKind: 'decision',
+        kind: 'decision',
+        purpose: 'graph.route',
+        usage: { inputTokens: 10, outputTokens: 0 },
+      }),
+    );
+    expect(out).toMatchObject({ type: 'model.usage', kind: 'decision', purpose: 'graph.route' });
+  });
+
+  test('drops unknown kind and purpose values instead of inventing one', () => {
+    const out = eventToSessionEvent(
+      graphEvent('model.completed', {
+        model: 'openai/gpt-4o',
+        kind: 'rerank',
+        purpose: 'not.a.purpose',
+        usage: { inputTokens: 10, outputTokens: 5 },
+      }),
+    );
+    expect(out).not.toMatchObject({ kind: 'rerank' });
+    expect(out === null ? 'null' : out.type).toBe('model.usage');
+    expect(out !== null && Object.hasOwn(out, 'kind')).toBe(false);
+    expect(out !== null && Object.hasOwn(out, 'purpose')).toBe(false);
+  });
 });

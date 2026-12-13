@@ -196,6 +196,7 @@ export {
   createSshProcessBackend,
   sweepSshSockets,
 } from './src/application/process-jobs/ssh-process-backend.ts';
+export { redactSecrets } from './src/application/redact-secrets.ts';
 export type { ReplayThreadHistoryOpts } from './src/application/replay-thread-history.ts';
 export { rebuildThreadMessages } from './src/application/replay-thread-history.ts';
 export type { RunClaimer } from './src/application/run-claimer.ts';
@@ -347,6 +348,22 @@ export type {
   ParsedCompactionSpec,
 } from './src/domain/compaction.ts';
 export { THRESHOLD_SUMMARY_NAME } from './src/domain/compaction.ts';
+export {
+  clipForScan,
+  type GuardRule,
+  type GuardSignal,
+  type GuardSignalHit,
+  GUARD_QUESTION,
+  guardLineOf,
+  guardRules,
+  guardSignalHits,
+  guardSignals,
+  guardThresholdHit,
+  quarantinedNotice,
+  shouldScan,
+  untrustedHeader,
+  withGuardHeader,
+} from './src/domain/content-guard.ts';
 export type {
   DecisionAnswer,
   DecisionBox,
@@ -757,6 +774,7 @@ export type {
   BoardWatchdogPort,
   BoardWatchdogSetInput,
 } from './src/ports/board-watchdog.ts';
+export { ContentGuardPort } from './src/ports/content-guard.ts';
 export type {
   AgentRosterEntry,
   AgentsResolve,

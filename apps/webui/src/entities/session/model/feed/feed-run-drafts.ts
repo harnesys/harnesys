@@ -25,6 +25,7 @@ export type ChunkDraftKind =
   | 'ask'
   | 'source'
   | 'file'
+  | 'guard'
   | 'hook'
   | 'spawn';
 

@@ -5,6 +5,7 @@ import type { LlmNoteProvider } from '../application/llm-notes.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { HookBinding } from '../domain/hook.ts';
 import type { PackRegistration } from '../domain/pack.ts';
+import type { ContentGuardPort } from './content-guard.ts';
 import type { AgentsResolve } from './create-runtime.ts';
 import type { DelegatedAccessResolver } from './delegated-access.ts';
 import type { FileAccessPolicy } from './file-access.ts';
@@ -28,6 +29,7 @@ export interface RunTarget {
   hooks?: HookBinding[];
   hooksEmit?: HookEmitCtx;
   hookReport?: (report: HookRunReport) => void;
+  contentGuard?: ContentGuardPort;
   binDirs?: string[];
   scope?: unknown;
   channelNote?: string;

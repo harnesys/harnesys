@@ -101,6 +101,11 @@ const MemorySettingsPage = lazy(() =>
     default: module.MemorySettingsPage,
   })),
 );
+const ContentGuardPage = lazy(() =>
+  import('@/features/manage-content-guard').then((module) => ({
+    default: module.ContentGuardPage,
+  })),
+);
 const OrgPluginsPane = lazy(() =>
   import('@/features/manage-org-plugins/org-plugins-pane').then((module) => ({
     default: module.OrgPluginsPane,
@@ -331,6 +336,8 @@ function SettingsPane({
       return <OrgModePresetsPane orgId={orgId} />;
     case 'memory':
       return <MemorySettingsPage key={orgId} orgId={orgId} />;
+    case 'guard':
+      return <ContentGuardPage key={orgId} orgId={orgId} />;
     case 'plugins':
       return <OrgPluginsPane orgId={orgId} />;
     case 'packages':

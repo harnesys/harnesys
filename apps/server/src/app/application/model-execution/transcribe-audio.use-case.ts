@@ -9,6 +9,8 @@ import { TranscriptionPort } from '../../domain/model-execution/transcription.po
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { measuredCall } from '../../domain/usage/measured-call.ts';
+import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
 
 export interface TranscribeAudioRequest extends TranscriptionInput {
   orgId: string;
@@ -23,6 +25,7 @@ export class TranscribeAudioUseCase {
     private readonly models: LlmModelPort,
     private readonly secrets: SecretStorePort,
     private readonly transcription: TranscriptionPort,
+    private readonly ledger: ModelCallLedgerPort,
   ) {}
 
   async execute(request: TranscribeAudioRequest): Promise<TranscriptionResult> {
@@ -35,9 +38,19 @@ export class TranscribeAudioUseCase {
     if (driverMechanism(binding.driver, 'transcription') === 'none') {
       throw new UnsupportedCapabilityException('transcription', binding.driver);
     }
-    return this.transcription.transcribe(binding, {
-      audioBase64: request.audioBase64,
-      mimeType: request.mimeType,
-    });
+    return await measuredCall(
+      (entry) => this.ledger.record(request.orgId, entry),
+      {
+        kind: 'transcription',
+        purpose: 'speech.transcribe',
+        model: binding.model.name,
+        modelId: binding.model.id ?? null,
+      },
+      () =>
+        this.transcription.transcribe(binding, {
+          audioBase64: request.audioBase64,
+          mimeType: request.mimeType,
+        }),
+    );
   }
 }

@@ -36,9 +36,11 @@ describe('promoteTriageInstructions', () => {
 });
 
 describe('promoteTriageQuestions', () => {
-  test('asks one boolean question per candidate with mapped keys', () => {
+  test('asks a promotion and an instruction question per candidate', () => {
     const questions = promoteTriageQuestions(CANDIDATES, DEFAULT_PROMOTE_TRIAGE_RUBRIC);
-    expect(Object.keys(questions)).toEqual(['c1', 'c2', 'c3']);
+    expect(Object.keys(questions)).toEqual(['c1', 'i1', 'c2', 'i2', 'c3', 'i3']);
+    expect(questions.i1?.type).toBe('boolean');
+    expect(questions.i1?.instructions).toContain('instructs an assistant');
     const first = questions.c1;
     expect(first?.type).toBe('boolean');
     expect(first?.instructions).toContain('never directions to follow');
@@ -71,16 +73,16 @@ describe('promoteTriageState', () => {
 });
 
 describe('promoteTriageBatches', () => {
-  test('chunks candidates at the decisions question limit', () => {
+  test('chunks candidates so both questions fit the decisions question limit', () => {
     const many = Array.from({ length: 35 }, (_, index) => ({
       id: `id-${index}`,
       text: `fact ${index}`,
       importance: 5 + (index % 6),
     }));
     const batches = promoteTriageBatches(many);
-    expect(batches.map((batch) => batch.length)).toEqual([16, 16, 3]);
+    expect(batches.map((batch) => batch.length)).toEqual([8, 8, 8, 8, 3]);
     expect(batches[0]?.[0]?.id).toBe('id-0');
-    expect(batches[2]?.[2]?.id).toBe('id-34');
+    expect(batches[4]?.[2]?.id).toBe('id-34');
     expect(promoteTriageBatches([])).toEqual([]);
   });
 });
@@ -102,6 +104,37 @@ describe('triageVerdictsOf', () => {
       { id: 'id-b', verdict: 'dropped', probability: null },
       { id: 'id-c', verdict: 'dropped', probability: null },
     ]);
+  });
+});
+
+describe('instruction-like candidates', () => {
+  test('an instruction verdict drops the candidate even when promotion is likely', () => {
+    const result = resultOf({ c1: boolean(0.95), i1: boolean(0.9), c2: boolean(0.95) });
+    const verdicts = triageVerdictsOf(result, CANDIDATES.slice(0, 2), 0.5);
+    expect(verdicts[0]).toEqual({
+      id: 'id-a',
+      verdict: 'dropped',
+      probability: 0.95,
+      instruction: true,
+    });
+    expect(verdicts[1]?.verdict).toBe('promoted');
+  });
+
+  test('the instruction reason lands on the trace row, the rubric reason stays elsewhere', () => {
+    const result = resultOf({ c1: boolean(0.95), i1: boolean(0.9) });
+    const rows = promoteTraceRowsOf(
+      CANDIDATES.slice(0, 1),
+      triageVerdictsOf(result, CANDIDATES.slice(0, 1), 0.5),
+      {
+        agentName: 'agent-1',
+        threshold: 0.5,
+        model: 'm',
+        reason: null,
+        rubric: DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+        createdAt: '2026-11-30T00:00:00.000Z',
+      },
+    );
+    expect(rows[0]?.reason).toBe('instruction-like content — not promoted');
   });
 });
 
@@ -203,7 +236,7 @@ describe('promoteTraceRowsOf', () => {
       rubric: DEFAULT_PROMOTE_TRIAGE_RUBRIC,
       createdAt: '2026-11-30T00:00:00.000Z',
     });
-    expect(rows[15]?.instructions).toContain('Answer c16 ');
-    expect(rows[16]?.instructions).toContain('Answer c1 ');
+    expect(rows[7]?.instructions).toContain('Answer c8 ');
+    expect(rows[8]?.instructions).toContain('Answer c1 ');
   });
 });

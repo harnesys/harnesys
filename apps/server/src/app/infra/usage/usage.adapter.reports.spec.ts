@@ -154,6 +154,40 @@ describe('UsageAdapter summary', () => {
       { model: 'model-2', inputTokens: 50, outputTokens: 10, costUsd: 3 },
     ]);
   });
+
+  test('reports purpose per run and skips run-less calls', async () => {
+    await adapter.record(orgId, {
+      id: 'rr-guard',
+      ts: '2026-10-21T12:00:00.000Z',
+      runId: null,
+      model: 'model-1',
+      inputTokens: 5,
+      outputTokens: 0,
+      kind: 'decision',
+      purpose: 'guard.tool_output',
+      costUsd: 0.1,
+      pricingSource: 'catalog',
+    });
+    await adapter.record(orgId, {
+      id: 'rr-chat',
+      ts: '2026-10-21T12:05:00.000Z',
+      runId: 'run-9',
+      model: 'model-1',
+      inputTokens: 10,
+      outputTokens: 5,
+      kind: 'chat',
+      purpose: 'run.chat',
+      costUsd: 0.2,
+      pricingSource: 'catalog',
+    });
+    const report = await adapter.runsReport(orgId, {
+      orgId,
+      from: '2026-10-21T00:00:00.000Z',
+      to: '2026-10-22T00:00:00.000Z',
+    });
+    expect(report.rows.some((row) => row.purpose === 'guard.tool_output')).toBe(false);
+    expect(report.rows.find((row) => row.runId === 'run-9')?.purpose).toBe('run.chat');
+  });
 });
 
 describe('UsageAdapter issues report', () => {

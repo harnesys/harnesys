@@ -23,6 +23,7 @@ import type { JsonSchema } from '../domain/json-schema.ts';
 import { quoteBlockText } from '../domain/message-quote.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { Event } from '../domain/snapshot.ts';
+import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
 import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
 import type { DelegatedApprovalPort } from '../ports/delegated-approval.ts';
@@ -463,6 +464,7 @@ export interface GraphOpts {
   permissions?: PermissionMap;
   paths?: PathsConfig;
   permissionGrants?: PermissionGrantsPort;
+  contentGuard?: ContentGuardPort;
   models: ProviderConfig[] | ModelsPort;
   toolRegistry: Map<string, ToolDefinition>;
   plan: Plan;
@@ -1752,6 +1754,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           sandbox: opts.sandbox,
           planNodeTypes,
           toolOutput: agent.toolOutput,
+          ...(opts.contentGuard === undefined ? {} : { guard: opts.contentGuard }),
           hooks,
           env: opts.env,
           agentId: agent.id,

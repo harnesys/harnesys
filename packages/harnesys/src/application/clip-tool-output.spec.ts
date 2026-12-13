@@ -1,50 +1,54 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { presentToolOutput } from './clip-tool-output.ts';
+import type { GuardScreenRequest, GuardScreenResult } from '@harnesys/contracts';
+import { ContentGuardPort } from '../ports/content-guard.ts';
+import { presentCallResult } from './clip-tool-output.ts';
 
-describe('presentToolOutput', () => {
-  test('keeps short output inline', async () => {
-    const text = await presentToolOutput({
-      value: 'short',
-      toolName: 'read_file',
-      toolCallId: 'c1',
-      sessionId: 'thread-1',
-      paths: { cwd: '/tmp' },
-      settings: { maxChars: 100 },
+class RecordingGuard extends ContentGuardPort {
+  readonly seen: GuardScreenRequest[] = [];
+
+  constructor(private readonly text: (request: GuardScreenRequest) => string) {
+    super();
+  }
+
+  screen(request: GuardScreenRequest): Promise<GuardScreenResult> {
+    this.seen.push(request);
+    const text = this.text(request);
+    return Promise.resolve({
+      action: text === request.text ? 'pass' : 'tag',
+      text,
     });
-    expect(text).toBe('short');
+  }
+}
+
+const CALL = { id: 'call-1', name: 'fetch' };
+
+describe('presentCallResult with a content guard', () => {
+  test('keeps the message byte-identical when no guard is wired', async () => {
+    const plain = await presentCallResult({ sessionId: 's-1' }, CALL, { result: 'hello' });
+    const guarded = await presentCallResult(
+      { sessionId: 's-1', guard: new RecordingGuard((request) => request.text) },
+      CALL,
+      { result: 'hello' },
+    );
+    expect(guarded).toEqual(plain);
+    expect(plain.content).toBe('hello');
   });
 
-  test('clips long output and points at the spilled thread file', async () => {
-    const threadDir = await mkdtemp(path.join(tmpdir(), 'harnesys-tool-output-'));
-    const text = await presentToolOutput({
-      value: 'a'.repeat(5_000),
-      toolName: 'read_file',
-      toolCallId: 'c1',
-      sessionId: 'thread-1',
-      paths: { threadDir, cwd: threadDir },
-      settings: { maxChars: 100, headChars: 10, tailChars: 10 },
-    });
-    expect(text).toContain('chars omitted');
-    expect(text).toContain(`saved to ${path.join(threadDir, 'tool-outputs', 'read_file-c1.txt')}`);
-    expect(text).not.toContain('thread:');
-    const spilled = await Bun.file(path.join(threadDir, 'tool-outputs/read_file-c1.txt')).text();
-    expect(spilled).toHaveLength(5_000);
+  test('uses the text the guard returns and passes the tool name', async () => {
+    const guard = new RecordingGuard((request) => `[tagged]\n${request.text}`);
+    const message = await presentCallResult({ sessionId: 's-1', guard }, CALL, { result: 'body' });
+    expect(message.content).toBe('[tagged]\nbody');
+    expect(guard.seen).toEqual([
+      { seam: 'tool_output', text: 'body', tool: 'fetch', callId: 'call-1' },
+    ]);
   });
 
-  test('spills an absolute path when the run root is not the thread dir', async () => {
-    const home = await mkdtemp(path.join(tmpdir(), 'harnesys-tool-output-'));
-    const threadDir = path.join(home, 'thread');
-    const text = await presentToolOutput({
-      value: 'a'.repeat(5_000),
-      toolName: 'read_file',
-      toolCallId: 'c1',
-      sessionId: 'thread-1',
-      paths: { threadDir, cwd: path.join(home, 'workspace') },
-      settings: { maxChars: 100, headChars: 10, tailChars: 10 },
+  test('keeps the approval note above the screened text', async () => {
+    const guard = new RecordingGuard((request) => `[tagged]\n${request.text}`);
+    const message = await presentCallResult({ sessionId: 's-1', guard }, CALL, {
+      result: 'body',
+      approval: 'approved by user',
     });
-    expect(text).toContain(`saved to ${path.join(threadDir, 'tool-outputs', 'read_file-c1.txt')}`);
+    expect(message.content).toBe('approved by user\n[tagged]\nbody');
   });
 });

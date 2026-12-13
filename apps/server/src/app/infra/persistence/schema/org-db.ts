@@ -50,6 +50,7 @@ import type {
   RunAdmissionLeasesTable,
   WorkerOrgOperationReceiptsTable,
 } from './org-db.fleet.ts';
+import type { GuardTables } from './org-db.guard.ts';
 import type { HookRunsTable } from './org-db.hooks.ts';
 import type { HostConnectionsTable, HostJobsTable } from './org-db.hosts.ts';
 import type {
@@ -248,7 +249,7 @@ export type {
   WorkerOrgOperationReceiptsTable,
 };
 
-export interface OrgDB extends AddonTables, ModelUsageTables {
+export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables {
   actors: ActorsTable;
   runs: RunsTable;
   run_events: RunEventsTable;

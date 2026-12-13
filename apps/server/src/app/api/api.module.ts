@@ -9,6 +9,7 @@ import { BrowserLoginUseCaseModule } from '../application/browser-login/browser-
 import { CapabilitiesUseCaseModule } from '../application/capabilities/capabilities.use-case.module.ts';
 import { CapacityUseCaseModule } from '../application/capacity/capacity.use-case.module.ts';
 import { ContentUseCaseModule } from '../application/content/content.use-case.module.ts';
+import { ContentGuardUseCaseModule } from '../application/content-guard/content-guard.use-case.module.ts';
 import { DashboardsUseCaseModule } from '../application/dashboards/dashboards.use-case.module.ts';
 import { DepartmentUseCaseModule } from '../application/departments/department.use-case.module.ts';
 import { EscalationUseCaseModule } from '../application/escalation/escalation.use-case.module.ts';
@@ -53,6 +54,7 @@ import { AgentChangeModule } from '../infra/agent/agent-change.module.ts';
 import { AgentMemoryModule } from '../infra/agent-memory/agent-memory.module.ts';
 import { AutomationsModule } from '../infra/automations/automations.module.ts';
 import { ContentModule } from '../infra/content/content.module.ts';
+import { ContentGuardModule } from '../infra/content-guard/content-guard.module.ts';
 import { DashboardsInfraModule } from '../infra/dashboards/dashboards.module.ts';
 import { DeskModule } from '../infra/desk/desk.module.ts';
 import { EscalationInfraModule } from '../infra/escalation/escalation.module.ts';
@@ -116,6 +118,8 @@ import { SessionGuard } from './guards/session.guard.ts';
     EventsWatchModule,
     LegacyPortsModule,
     AgentMemoryModule,
+    ContentGuardUseCaseModule,
+    ContentGuardModule,
     ActorModule,
     AutomationsModule,
     CloudSyncBackModule,

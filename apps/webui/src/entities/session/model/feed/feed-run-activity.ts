@@ -45,7 +45,7 @@ export function activityProcess(run: RunDraft, ev: SessionEvent): void {
     askProcess(run, activity, ev as AskEvent);
     return;
   }
-  if (ev.type === 'hook' || ev.type === 'source' || ev.type === 'file') {
+  if (ev.type === 'hook' || ev.type === 'guard' || ev.type === 'source' || ev.type === 'file') {
     flushTools(activity);
     flushReasoning(activity);
     flushGroup(activity);
@@ -78,7 +78,7 @@ export function activityProcess(run: RunDraft, ev: SessionEvent): void {
 
 function pushStandalone(
   activity: SegmentDraft,
-  ev: SessionEvent & { type: 'hook' | 'source' | 'file' },
+  ev: SessionEvent & { type: 'hook' | 'guard' | 'source' | 'file' },
 ): void {
   const key = `${ev.type}-${activity.itemOrdinal}`;
   activity.items.push({
