@@ -15,6 +15,7 @@ export const issueExecutionsTable = sqliteTable(
     requestedStatus: text('requested_status').notNull(),
     ruleId: text('rule_id'),
     profileId: text('profile_id'),
+    verdict: text('verdict'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

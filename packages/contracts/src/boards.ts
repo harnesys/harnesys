@@ -7,7 +7,12 @@ import {
 } from './actor.ts';
 import { RuleGuardSchema } from './board-guards.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
-import { IssueInactiveReasonSchema, IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
+import {
+  IssueInactiveReasonSchema,
+  IssuePrioritySchema,
+  IssueTypeSchema,
+  IssueVerdictsSchema,
+} from './issue-fields.ts';
 
 export const StatusCategorySchema = z.enum(['backlog', 'started', 'finished', 'cancelled']);
 export type StatusCategory = z.infer<typeof StatusCategorySchema>;
@@ -80,15 +85,15 @@ export const RUN_SETTLED_OUTCOMES = [
 ] as const;
 export type RunSettledOutcome = (typeof RUN_SETTLED_OUTCOMES)[number];
 export const RunSettledOutcomeSchema = z.enum(RUN_SETTLED_OUTCOMES);
-
 export const RUN_SETTLED_OUTCOME_ERROR =
   'run_settled rules must list the settled outcomes they react to: completed, failed, budget-exhausted, cancelled (include cancelled explicitly to react to cancelled runs)';
-
 export const RunSettledTriggerSchema = z.object({
   type: z.literal(RULE_TRIGGER_TYPES[2]),
   outcomes: z
     .array(RunSettledOutcomeSchema, { error: RUN_SETTLED_OUTCOME_ERROR })
     .min(1, { message: RUN_SETTLED_OUTCOME_ERROR }),
+  statusKey: BoardStatusKeySchema.optional(),
+  verdicts: IssueVerdictsSchema.optional(),
 });
 export type RunSettledTrigger = z.infer<typeof RunSettledTriggerSchema>;
 

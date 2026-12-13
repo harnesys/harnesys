@@ -148,6 +148,7 @@ export interface IssueExecutionsTable {
   rule_id: string | null;
   profile_id: string | null;
   outcome: string | null;
+  verdict: string | null;
   stop_reason: string | null;
   settled_at: string | null;
   created_at: string;

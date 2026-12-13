@@ -314,6 +314,7 @@ describe('0045_assignments migration', () => {
         { version: '0067_issue_reliability' },
         { version: '0071_issue_start_date' },
         { version: '0072_issue_hierarchy_types' },
+        { version: '0073_issue_verdict' },
       ]);
 
       const backupsAfterFirst = backups();

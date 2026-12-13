@@ -15,6 +15,7 @@ import {
   CreateIssueBoardBodySchema,
   CreateIssueBodySchema,
   CreateIssueLabelBodySchema,
+  IssueVerdictBodySchema,
   UpdateIssueBoardBodySchema,
   UpdateIssueBodySchema,
   UpdateIssueStatusBodySchema,
@@ -86,6 +87,11 @@ export const WorkerOrgOperationSchema = z.discriminatedUnion('kind', [
     kind: z.literal('issue.comment'),
     issueId: z.string().uuid(),
     body: AddIssueCommentBodySchema,
+  }),
+  z.object({
+    kind: z.literal('issue.verdict'),
+    issueId: z.string().uuid(),
+    body: IssueVerdictBodySchema,
   }),
   z.object({
     kind: z.literal('issue.addDependency'),

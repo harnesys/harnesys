@@ -3,6 +3,7 @@ import {
   decideIssueReservation,
   explainIssueHandoffBlock,
   type IssueExecution,
+  isIssueSelfHandoff,
   issueExecutionCorrelationId,
   issueHandoffBlockers,
   reconcileIssueExecution,
@@ -85,5 +86,69 @@ describe('issue-execution helpers', () => {
         runStatus: 'completed',
       }),
     ).toEqual({ kind: 'release', reason: 'terminal-run' });
+  });
+
+  test('a live run of the same agent moving the card to another column is a self handoff', () => {
+    const live = execution({
+      correlationId: 'issue:iss-1:todo:ag-1',
+      agentId: 'ag-1',
+      state: 'active',
+      runId: 'run-1',
+      requestedStatus: 'todo',
+    });
+    expect(
+      isIssueSelfHandoff({ execution: live, actorAgentId: 'ag-1', targetStatusKey: 'in_progress' }),
+    ).toBe(true);
+    expect(
+      isIssueSelfHandoff({ execution: live, actorAgentId: 'ag-1', targetStatusKey: 'todo' }),
+    ).toBe(false);
+  });
+
+  test('a handoff needs the live run of the acting agent', () => {
+    const live = execution({
+      correlationId: 'issue:iss-1:todo:ag-1',
+      agentId: 'ag-1',
+      state: 'active',
+      runId: 'run-1',
+      requestedStatus: 'todo',
+    });
+    expect(
+      isIssueSelfHandoff({ execution: live, actorAgentId: 'ag-2', targetStatusKey: 'in_progress' }),
+    ).toBe(false);
+    expect(
+      isIssueSelfHandoff({
+        execution: { ...live, runId: null, state: 'reserved' },
+        actorAgentId: 'ag-1',
+        targetStatusKey: 'in_progress',
+      }),
+    ).toBe(false);
+    expect(
+      isIssueSelfHandoff({ execution: null, actorAgentId: 'ag-1', targetStatusKey: 'in_progress' }),
+    ).toBe(false);
+  });
+
+  test('a reserved or handoff marker without a run is released at startup', () => {
+    expect(
+      reconcileIssueExecution({
+        execution: execution({
+          correlationId: 'issue:iss-1:todo:ag-1',
+          state: 'handoff',
+          runId: null,
+        }),
+        runStatus: null,
+        startup: true,
+      }),
+    ).toEqual({ kind: 'release', reason: 'reserved-stale' });
+    expect(
+      reconcileIssueExecution({
+        execution: execution({
+          correlationId: 'issue:iss-1:todo:ag-1',
+          state: 'handoff',
+          runId: 'run-1',
+        }),
+        runStatus: 'running',
+        startup: true,
+      }),
+    ).toEqual({ kind: 'keep' });
   });
 });

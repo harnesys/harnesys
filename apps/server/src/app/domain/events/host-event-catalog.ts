@@ -2,6 +2,7 @@ import {
   AddonPermissionViewSchema,
   AssigneeKindSchema,
   IssuePrioritySchema,
+  IssueVerdictSchema,
 } from '@harnesys/contracts';
 import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
@@ -166,6 +167,7 @@ const issueExecutionSettledPayload = z.object({
   runId: z.string(),
   agentId: z.string(),
   outcome: IssueRunOutcomeKindSchema.nullable().optional(),
+  verdict: IssueVerdictSchema.nullable().optional(),
   message: z.string().nullable().optional(),
   code: z.string().nullable().optional(),
   report: z.string().nullable().optional(),

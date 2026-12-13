@@ -71,6 +71,75 @@ describe('run_settled trigger outcomes', () => {
   });
 });
 
+describe('run_settled source column', () => {
+  function settled(outcome: RunSettledOutcome, statusKey?: string): RuleEvent {
+    return statusKey === undefined
+      ? { type: 'run_settled', outcome }
+      : { type: 'run_settled', outcome, statusKey };
+  }
+
+  function pinned(statusKey: string) {
+    return rule({
+      id: 'r-pinned',
+      trigger: { type: 'run_settled', outcomes: ['completed'], statusKey },
+      actions: [{ type: 'add_label', labelId: 'label-frontend' }],
+    });
+  }
+
+  function global() {
+    return rule({
+      id: 'r-global',
+      trigger: { type: 'run_settled', outcomes: ['completed'] },
+      actions: [{ type: 'add_label', labelId: 'label-frontend' }],
+    });
+  }
+
+  test('a pinned rule fires in its own column and not in another', () => {
+    const own = runRules({
+      rules: [pinned('b')],
+      event: settled('completed', 'b'),
+      issue: issue(),
+      refs: defaultRefs,
+    });
+    expect(own.matchedRuleIds).toEqual(['r-pinned']);
+
+    const other = runRules({
+      rules: [pinned('b')],
+      event: settled('completed', 'c'),
+      issue: issue(),
+      refs: defaultRefs,
+    });
+    expect(other.matchedRuleIds).toEqual([]);
+    expect(other.addLabelIds).toEqual([]);
+  });
+
+  test('a global rule fires in any column and without a status', () => {
+    for (const event of [
+      settled('completed', 'b'),
+      settled('completed', 'c'),
+      settled('completed'),
+    ]) {
+      const outcome = runRules({
+        rules: [global()],
+        event,
+        issue: issue(),
+        refs: defaultRefs,
+      });
+      expect(outcome.matchedRuleIds).toEqual(['r-global']);
+    }
+  });
+
+  test('a pinned rule does not fire when the settle event carries no status', () => {
+    const outcome = runRules({
+      rules: [pinned('b')],
+      event: settled('completed'),
+      issue: issue(),
+      refs: defaultRefs,
+    });
+    expect(outcome.matchedRuleIds).toEqual([]);
+  });
+});
+
 describe('attempts condition', () => {
   function attemptsRule(
     condition: { scope: 'status' | 'assignee' | 'rule'; op: 'gte' | 'eq' | 'lt'; value: number },

@@ -21,6 +21,7 @@ export interface IssueExecution {
   requestedStatus: string;
   ruleId: string | null;
   profileId: string | null;
+  verdict?: string | null;
   outcome?: IssueRunOutcomeKind | null;
   stopReason?: string | null;
   settledAt?: string | null;
@@ -115,17 +116,20 @@ export function decideIssueReservation(input: {
   return { kind: 'proceed' };
 }
 
-export function isOwnIssueExecutionTransition(input: {
-  existing: IssueExecution;
+export function isIssueSelfHandoff(input: {
+  execution: IssueExecution | null;
   actorAgentId: string | null | undefined;
-  correlationId: string;
+  targetStatusKey: string;
 }): boolean {
+  const { execution } = input;
   return (
+    execution !== null &&
+    isActiveIssueExecutionState(execution.state) &&
     input.actorAgentId !== null &&
     input.actorAgentId !== undefined &&
-    isActiveIssueExecutionState(input.existing.state) &&
-    input.existing.agentId === input.actorAgentId &&
-    input.existing.correlationId !== input.correlationId
+    execution.agentId === input.actorAgentId &&
+    execution.runId !== null &&
+    execution.requestedStatus !== input.targetStatusKey
   );
 }
 
@@ -141,7 +145,10 @@ export function reconcileIssueExecution(input: {
   if (input.execution.state === 'released') {
     return { kind: 'keep' };
   }
-  if (input.execution.state === 'reserved' && !input.execution.runId) {
+  if (
+    (input.execution.state === 'reserved' || input.execution.state === 'handoff') &&
+    !input.execution.runId
+  ) {
     return input.startup === true
       ? { kind: 'release', reason: 'reserved-stale' }
       : { kind: 'keep' };

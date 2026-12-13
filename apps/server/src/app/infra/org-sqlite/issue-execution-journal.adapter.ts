@@ -193,6 +193,7 @@ function mapRow(row: ExecutionRow): IssueExecution {
     requestedStatus: row.requested_status,
     ruleId: row.rule_id,
     profileId: row.profile_id,
+    verdict: row.verdict,
     outcome: row.outcome as IssueRunOutcomeKind | null,
     stopReason: row.stop_reason,
     settledAt: row.settled_at,

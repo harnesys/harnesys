@@ -1,0 +1,57 @@
+import { describe, expect, test } from 'bun:test';
+import type { RunSettledTrigger } from '@harnesys/contracts';
+import type { BoardRulesTable } from '../persistence/schema/org-db.ts';
+import { toRuleRecord, triggerPayload } from './board-rule-mapper.ts';
+
+const NOW = '2026-01-01T00:00:00.000Z';
+
+function row(triggerPayloadJson: string): BoardRulesTable {
+  return {
+    id: '11111111-1111-4111-8111-111111111111',
+    org_id: 'org-1',
+    board_id: 'board-1',
+    name: 'settle',
+    trigger_type: 'run_settled',
+    trigger_payload: triggerPayloadJson,
+    conditions: '[]',
+    guards: '[]',
+    actions: JSON.stringify([{ type: 'set_status', statusKey: 'review' }]),
+    position: 0,
+    enabled: 1,
+    created_by_user_id: null,
+    created_by_actor_id: null,
+    created_at: NOW,
+    updated_at: NOW,
+  };
+}
+
+describe('run_settled trigger persistence', () => {
+  test('a pinned statusKey survives the payload and the loaded record', () => {
+    const trigger: RunSettledTrigger = {
+      type: 'run_settled',
+      outcomes: ['completed'],
+      statusKey: 'doing',
+    };
+    const payload = triggerPayload(trigger);
+    expect(payload).toEqual({ outcomes: ['completed'], statusKey: 'doing' });
+    expect(toRuleRecord(row(JSON.stringify(payload))).trigger).toEqual(trigger);
+  });
+
+  test('a legacy global rule round-trips without a statusKey', () => {
+    const trigger: RunSettledTrigger = { type: 'run_settled', outcomes: ['failed'] };
+    const payload = triggerPayload(trigger);
+    expect(payload).toEqual({ outcomes: ['failed'] });
+    expect(toRuleRecord(row(JSON.stringify(payload))).trigger).toEqual(trigger);
+  });
+
+  test('verdicts survive the payload and the loaded record', () => {
+    const trigger: RunSettledTrigger = {
+      type: 'run_settled',
+      outcomes: ['completed'],
+      verdicts: ['approved', 'rejected'],
+    };
+    const payload = triggerPayload(trigger);
+    expect(payload).toEqual({ outcomes: ['completed'], verdicts: ['approved', 'rejected'] });
+    expect(toRuleRecord(row(JSON.stringify(payload))).trigger).toEqual(trigger);
+  });
+});

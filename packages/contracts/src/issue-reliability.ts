@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { ActorRefSchema } from './actor.ts';
 import { RunSettledOutcomeSchema } from './boards.ts';
-import { IssueInactiveReasonSchema } from './issue-fields.ts';
+import {
+  IssueInactiveReasonSchema,
+  IssueVerdictSchema,
+  IssueVerdictsSchema,
+} from './issue-fields.ts';
 
 export {
   type AttemptsCondition,
@@ -16,7 +20,12 @@ export {
   type RunSettledOutcome,
   RunSettledOutcomeSchema,
 } from './boards.ts';
-export { type IssueInactiveReason, IssueInactiveReasonSchema } from './issue-fields.ts';
+export {
+  type IssueInactiveReason,
+  IssueInactiveReasonSchema,
+  type IssueVerdict,
+  IssueVerdictSchema,
+} from './issue-fields.ts';
 
 export const IssueFireReasonSchema = z.enum(['rule', 'override']);
 export type IssueFireReason = z.infer<typeof IssueFireReasonSchema>;
@@ -30,6 +39,23 @@ export const IssueWorktreeRefSchema = z.object({
   path: z.string().min(1),
 });
 export type IssueWorktreeRef = z.infer<typeof IssueWorktreeRefSchema>;
+
+export const IssueVerdictBodySchema = z.object({
+  issueId: z.string().uuid(),
+  verdict: IssueVerdictSchema,
+  note: z.string().trim().min(1).optional(),
+});
+export type IssueVerdictBody = z.infer<typeof IssueVerdictBodySchema>;
+
+export const IssueVerdictResultSchema = z.object({
+  issueId: z.string().uuid(),
+  runId: z.string().uuid(),
+  verdict: IssueVerdictSchema,
+  recordedAt: z.string().min(1),
+  notePosted: z.boolean(),
+  commentId: z.string().uuid().optional(),
+});
+export type IssueVerdictResult = z.infer<typeof IssueVerdictResultSchema>;
 
 export const IssueFireTrailEntrySchema = z.object({
   agentId: z.string().uuid(),
@@ -79,6 +105,7 @@ export const IssueLastRunSchema = z.object({
   stopReason: z.string().nullable(),
   settledAt: z.string().nullable(),
   ruleId: z.string().uuid().nullable(),
+  verdict: IssueVerdictSchema.nullable(),
 });
 export type IssueLastRun = z.infer<typeof IssueLastRunSchema>;
 
@@ -87,6 +114,8 @@ export const IssueNextOnSettleRuleSchema = z.object({
   name: z.string().optional(),
   outcomes: z.array(RunSettledOutcomeSchema).min(1),
   assignee: ActorRefSchema.nullable(),
+  targetStatusKey: z.string().min(1).nullable(),
+  verdicts: IssueVerdictsSchema.nullable(),
 });
 export type IssueNextOnSettleRule = z.infer<typeof IssueNextOnSettleRuleSchema>;
 

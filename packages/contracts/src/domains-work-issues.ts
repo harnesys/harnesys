@@ -1,3 +1,4 @@
+export * from './board-flow.ts';
 export { BOARD_TEMPLATES } from './board-templates.ts';
 export type {
   AddLabelAction,

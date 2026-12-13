@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import { AssignmentTargetSchema } from './actor.ts';
+import {
+  BoardStatusKeySchema,
+  RuleConditionSchema,
+  RunSettledOutcomeSchema,
+  StatusCategorySchema,
+} from './boards.ts';
+import { IssueVerdictsSchema } from './issue-fields.ts';
+
+export const BoardFlowModeSchema = z.enum(['manual', 'flow']);
+export type BoardFlowMode = z.infer<typeof BoardFlowModeSchema>;
+
+export const BoardFlowNodeSchema = z.object({
+  statusKey: BoardStatusKeySchema,
+  label: z.string().trim().min(1),
+  category: StatusCategorySchema,
+  entry: z.boolean(),
+  maxRunsPerStatus: z.number().int().positive().nullable(),
+  assignTarget: AssignmentTargetSchema.nullable(),
+});
+export type BoardFlowNode = z.infer<typeof BoardFlowNodeSchema>;
+
+export const BoardFlowEdgeSchema = z
+  .object({
+    kind: z.literal('run_settled'),
+    fromStatusKey: BoardStatusKeySchema.nullable(),
+    outcomes: z.array(RunSettledOutcomeSchema).min(1),
+    verdicts: IssueVerdictsSchema.nullable(),
+    toStatusKey: z.string().min(1).nullable(),
+    assignTarget: AssignmentTargetSchema.nullable(),
+    conditions: z.array(RuleConditionSchema),
+    ruleId: z.string().uuid(),
+    enabled: z.boolean(),
+    retry: z.boolean(),
+  })
+  .describe(
+    'toStatusKey is null exactly when retry is true: the assign-only rule re-runs the card in place, at fromStatusKey (null when the rule is not pinned to a source column). verdicts is null for a rule without a verdict filter; otherwise the edge fires only for a settled run whose recorded verdict is listed',
+  );
+export type BoardFlowEdge = z.infer<typeof BoardFlowEdgeSchema>;
+
+export const BoardFlowWarningSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('global-edge'),
+    message: z.string().trim().min(1),
+    ruleId: z.string().uuid(),
+    toStatusKey: z.string().min(1).nullable(),
+  }),
+  z.object({
+    kind: z.literal('ambiguous-edge'),
+    message: z.string().trim().min(1),
+    statusKey: BoardStatusKeySchema.nullable(),
+    ruleIds: z.array(z.string().uuid()).min(1),
+    targetStatusKeys: z.array(z.string().min(1)).min(1),
+  }),
+  z.object({
+    kind: z.literal('dead-end'),
+    message: z.string().trim().min(1),
+    statusKey: BoardStatusKeySchema,
+  }),
+  z.object({
+    kind: z.literal('missing-executor'),
+    message: z.string().trim().min(1),
+    statusKey: BoardStatusKeySchema,
+  }),
+  z.object({
+    kind: z.literal('missing-outcome'),
+    message: z.string().trim().min(1),
+    statusKey: BoardStatusKeySchema,
+    missingOutcomes: z.array(RunSettledOutcomeSchema).min(1),
+  }),
+  z.object({
+    kind: z.literal('dead-ref'),
+    message: z.string().trim().min(1),
+    ruleId: z.string().uuid(),
+    missingStatusKeys: z.array(z.string().min(1)).min(1),
+  }),
+  z.object({
+    kind: z.literal('conflicting-assign'),
+    message: z.string().trim().min(1),
+    statusKey: BoardStatusKeySchema,
+    ruleIds: z.array(z.string().uuid()).min(2),
+  }),
+]);
+export type BoardFlowWarning = z.infer<typeof BoardFlowWarningSchema>;
+
+export const BoardFlowSchema = z.object({
+  boardId: z.string().uuid(),
+  mode: BoardFlowModeSchema,
+  nodes: z.array(BoardFlowNodeSchema),
+  edges: z.array(BoardFlowEdgeSchema),
+  warnings: z.array(BoardFlowWarningSchema),
+});
+export type BoardFlow = z.infer<typeof BoardFlowSchema>;

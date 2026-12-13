@@ -7,6 +7,7 @@ import {
 } from '@harnesys/contracts';
 import { RuleValidationException } from '../../domain/issue/board.error.ts';
 import type { BoardRuleRecord, BoardRuleWrite } from '../../domain/issue/board.ts';
+import { unknownRuleStatusRef } from '../../domain/issue/rule-status-refs.ts';
 import type { BoardRulesTable } from '../persistence/schema/org-db.ts';
 
 export function toRuleRecord(row: BoardRulesTable): BoardRuleRecord {
@@ -49,20 +50,19 @@ export function triggerPayload(trigger: RuleTrigger): Record<string, unknown> {
     return { statusKey: trigger.statusKey };
   }
   if (trigger.type === 'run_settled') {
-    return { outcomes: trigger.outcomes };
+    return {
+      outcomes: trigger.outcomes,
+      ...(trigger.statusKey === undefined ? {} : { statusKey: trigger.statusKey }),
+      ...(trigger.verdicts === undefined ? {} : { verdicts: trigger.verdicts }),
+    };
   }
   return {};
 }
 
 export function assertRuleStatusRefs(statuses: BoardStatus[], input: BoardRuleWrite): void {
-  const keys = new Set(statuses.map((status) => status.key));
-  if (input.trigger.type === 'status_entered' && !keys.has(input.trigger.statusKey)) {
-    throw new RuleValidationException(`unknown rule status: ${input.trigger.statusKey}`);
-  }
-  for (const action of input.actions) {
-    if (action.type === 'set_status' && !keys.has(action.statusKey)) {
-      throw new RuleValidationException(`unknown rule status: ${action.statusKey}`);
-    }
+  const unknown = unknownRuleStatusRef(new Set(statuses.map((status) => status.key)), input);
+  if (unknown !== null) {
+    throw new RuleValidationException(`unknown rule status: ${unknown.statusKey}`);
   }
 }
 

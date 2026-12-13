@@ -210,6 +210,31 @@ export class IssueExecutionAdapter extends IssueExecutionPort {
     );
   }
 
+  async setVerdict(
+    orgId: string,
+    id: string,
+    verdict: string,
+    updatedAt: string,
+  ): Promise<IssueExecution | null> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const row = await writeExecutorFor(orgId)
+          .updateTable('issue_executions')
+          .set({ verdict, updated_at: updatedAt })
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .where('state', '!=', 'released')
+          .where('outcome', 'is', null)
+          .returningAll()
+          .executeTakeFirst();
+        return row === undefined ? null : mapRow(row);
+      },
+      'issue execution set verdict',
+    );
+  }
+
   async release(orgId: string, id: string, updatedAt: string): Promise<IssueExecution | null> {
     return this.setState(orgId, id, 'released', updatedAt);
   }
@@ -292,6 +317,7 @@ function mapRow(row: ExecutionRow): IssueExecution {
     requestedStatus: row.requested_status,
     ruleId: row.rule_id,
     profileId: row.profile_id,
+    verdict: row.verdict,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

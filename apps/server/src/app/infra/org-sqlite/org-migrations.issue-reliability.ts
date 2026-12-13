@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { addColumns, tableHasColumns } from './org-migrations.columns.ts';
 import { CREATE_ISSUES_CLIENT_KEY_INDEX_SQL } from './org-sql-issues.ts';
 
 export const ISSUE_RELIABILITY_MIGRATION_VERSION = '0067_issue_reliability';
@@ -8,11 +9,6 @@ const LEGACY_RUN_SETTLED_OUTCOMES = ['completed', 'failed', 'budget-exhausted'] 
 interface TriggerPayloadRow {
   id: string;
   trigger_payload: string;
-}
-
-interface ColumnSpec {
-  name: string;
-  ddl: string;
 }
 
 export function applyIssueReliabilityMigration(sqlite: Database): void {
@@ -33,18 +29,6 @@ export function applyIssueReliabilityMigration(sqlite: Database): void {
   backfillRunSettledOutcomes(sqlite);
 }
 
-function addColumns(sqlite: Database, table: string, columns: readonly ColumnSpec[]): void {
-  const present = sqlite.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-  if (present.length === 0) {
-    return;
-  }
-  for (const column of columns) {
-    if (!present.some((existing) => existing.name === column.name)) {
-      sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column.name} ${column.ddl}`);
-    }
-  }
-}
-
 function createIssueReliabilityIndexes(sqlite: Database): void {
   if (
     !tableHasColumns(sqlite, 'issue_executions', [
@@ -62,14 +46,6 @@ function createIssueReliabilityIndexes(sqlite: Database): void {
     return;
   }
   sqlite.exec(CREATE_ISSUES_CLIENT_KEY_INDEX_SQL);
-}
-
-function tableHasColumns(sqlite: Database, table: string, required: readonly string[]): boolean {
-  const present = sqlite.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-  if (present.length === 0) {
-    return false;
-  }
-  return required.every((name) => present.some((column) => column.name === name));
 }
 
 function backfillRunSettledOutcomes(sqlite: Database): void {

@@ -55,15 +55,18 @@ export function calculateIssueDispatchState(facts: IssueDispatchFacts): IssueDis
   if (assignee.status === 'departed') {
     return { ...base, state: 'blocked', runId: null };
   }
+  const activeState =
+    facts.activeExecution === null
+      ? null
+      : activeExecutionState(facts.activeExecution.state, facts.runStatus);
+  if (activeState === 'handoff') {
+    return { ...base, state: 'handoff', runId: null };
+  }
   if (!facts.started) {
     return { ...base, state: 'idle', runId: null };
   }
-  if (facts.activeExecution !== null) {
-    return {
-      ...base,
-      state: activeExecutionState(facts.activeExecution.state, facts.runStatus),
-      runId: facts.activeExecution.runId,
-    };
+  if (facts.activeExecution !== null && activeState !== null) {
+    return { ...base, state: activeState, runId: facts.activeExecution.runId };
   }
   if (facts.blockedReason !== null) {
     return { ...base, state: 'blocked', runId: null };

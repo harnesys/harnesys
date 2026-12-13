@@ -101,6 +101,44 @@ describe('calculateIssueDispatchState', () => {
     ).toMatchObject({ state: 'waiting', runId: 'run-2' });
   });
 
+  test('a handoff execution reports the handoff state without the old run id', () => {
+    expect(
+      calculateIssueDispatchState(
+        facts({
+          assignee: agent,
+          started: true,
+          activeExecution: { state: 'handoff', runId: 'run-1' },
+          runStatus: 'running',
+        }),
+      ),
+    ).toEqual({
+      kind: 'agent',
+      actorId: 'actor-agent-1',
+      agentId: 'agent-1',
+      state: 'handoff',
+      runId: null,
+    });
+  });
+
+  test('a live handoff in a non-started column still reports handoff', () => {
+    expect(
+      calculateIssueDispatchState(
+        facts({
+          assignee: agent,
+          started: false,
+          activeExecution: { state: 'handoff', runId: 'run-1' },
+          runStatus: 'running',
+        }),
+      ),
+    ).toEqual({
+      kind: 'agent',
+      actorId: 'actor-agent-1',
+      agentId: 'agent-1',
+      state: 'handoff',
+      runId: null,
+    });
+  });
+
   test('blocked, failed and retry facts map to their states', () => {
     expect(
       calculateIssueDispatchState(

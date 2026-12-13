@@ -10,45 +10,16 @@ import type {
 import type { BoardRuleRecord } from './board.ts';
 import { evaluateConditions } from './rule-engine.conditions.ts';
 import {
-  type EngineAssign,
-  type EngineIssue,
-  type EngineNotification,
+  type EngineContext,
   type EngineOutcome,
-  type EngineRedispatch,
-  type EngineRefs,
-  type EngineStop,
-  type EngineWake,
+  type EngineState,
   MAX_CASCADE_TRANSITIONS,
   type RuleEvent,
   type RunRulesInput,
-  type SkippedRule,
   type SkipReason,
+  type TriggerMatchOptions,
 } from './rule-engine.types.ts';
 import { orderRules } from './rule-order.ts';
-
-interface EngineContext {
-  state: EngineState;
-  issue: EngineIssue;
-  refs: EngineRefs;
-  queue: RuleEvent[];
-}
-
-interface EngineState {
-  finalStatusKey: string;
-  assigns: EngineAssign[];
-  unassign: boolean;
-  addLabelIds: string[];
-  removeLabelIds: string[];
-  notifications: EngineNotification[];
-  wakes: EngineWake[];
-  redispatches: EngineRedispatch[];
-  matchedRuleIds: string[];
-  skippedRules: SkippedRule[];
-  visited: Set<string>;
-  transitions: number;
-  stop: EngineStop | null;
-  stopped: boolean;
-}
 
 export type {
   EngineAssign,
@@ -65,15 +36,29 @@ export type {
   RunRulesInput,
   SkippedRule,
   SkipReason,
+  TriggerMatchOptions,
 } from './rule-engine.types.ts';
 export { MAX_CASCADE_TRANSITIONS };
 
-export function triggerMatches(trigger: RuleTrigger, event: RuleEvent): boolean {
+export function triggerMatches(
+  trigger: RuleTrigger,
+  event: RuleEvent,
+  options: TriggerMatchOptions = {},
+): boolean {
   if (trigger.type === 'issue_created') {
     return event.type === 'issue_created';
   }
   if (trigger.type === 'run_settled') {
-    return event.type === 'run_settled' && trigger.outcomes.includes(event.outcome);
+    if (event.type !== 'run_settled' || !trigger.outcomes.includes(event.outcome)) {
+      return false;
+    }
+    if (trigger.statusKey !== undefined && trigger.statusKey !== event.statusKey) {
+      return false;
+    }
+    if (options.ignoreVerdicts === true || trigger.verdicts === undefined) {
+      return true;
+    }
+    return event.verdict !== undefined && trigger.verdicts.includes(event.verdict);
   }
   return event.type === 'status_entered' && trigger.statusKey === event.statusKey;
 }

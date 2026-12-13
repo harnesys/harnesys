@@ -49,6 +49,7 @@ describe('org migration ledger', () => {
         { version: '0067_issue_reliability' },
         { version: '0071_issue_start_date' },
         { version: '0072_issue_hierarchy_types' },
+        { version: '0073_issue_verdict' },
       ]);
     } finally {
       sqlite.close();

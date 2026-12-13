@@ -45,6 +45,10 @@ import {
   ISSUE_START_DATE_MIGRATION_VERSION,
 } from './org-migrations.issue-start-date.ts';
 import {
+  applyIssueVerdictMigration,
+  ISSUE_VERDICT_MIGRATION_VERSION,
+} from './org-migrations.issue-verdict.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -226,6 +230,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     prepare: prepareIssueHierarchyTypesMigration,
     run: (sqlite) => {
       applyIssueHierarchyTypesMigration(sqlite);
+    },
+  },
+  {
+    version: ISSUE_VERDICT_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyIssueVerdictMigration(sqlite);
     },
   },
 ];

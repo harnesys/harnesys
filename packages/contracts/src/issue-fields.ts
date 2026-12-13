@@ -48,6 +48,17 @@ export type IssueType = z.infer<typeof IssueTypeSchema>;
 export const IssuePrioritySchema = z.number().int().min(1).max(4);
 export type IssuePriority = z.infer<typeof IssuePrioritySchema>;
 
+export const IssueVerdictSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,38}$/);
+export type IssueVerdict = z.infer<typeof IssueVerdictSchema>;
+
+export const IssueVerdictsSchema = z
+  .array(IssueVerdictSchema)
+  .min(1)
+  .max(20)
+  .refine((verdicts) => new Set(verdicts).size === verdicts.length, {
+    message: 'verdicts must be unique',
+  });
+
 export const IssueInactiveReasonSchema = z.enum([
   'running',
   'done',

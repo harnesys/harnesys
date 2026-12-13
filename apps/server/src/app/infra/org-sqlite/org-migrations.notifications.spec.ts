@@ -8,6 +8,30 @@ import { ensureOrgSchema } from './org-sql-ensure.ts';
 
 const NOW = '2026-12-03T00:00:00.000Z';
 
+const EXPECTED_VERSIONS = [
+  { version: '0042_actors' },
+  { version: '0043_structure' },
+  { version: '0044_notifications' },
+  { version: '0045_assignments' },
+  { version: '0046_escalations' },
+  { version: '0047_rule_targets' },
+  { version: '0048_threads' },
+  { version: '0049_escalation_seed_state' },
+  { version: '0050_queue_mentions' },
+  { version: '0051_agent_ownership' },
+  { version: '0052_graph_models' },
+  { version: '0053_thread_issue_titles' },
+  { version: '0054_thread_kinds' },
+  { version: '0055_thread_origin' },
+  { version: '0056_run_thread_locators' },
+  { version: '0057_drop_delta_events' },
+  { version: '0059_actor_last_seen' },
+  { version: '0067_issue_reliability' },
+  { version: '0071_issue_start_date' },
+  { version: '0072_issue_hierarchy_types' },
+  { version: '0073_issue_verdict' },
+];
+
 let home = '';
 
 function preP3Database(): string {
@@ -170,28 +194,7 @@ describe('0044_notifications migration', () => {
           sqlite,
           'SELECT version FROM org_schema_migrations ORDER BY version',
         ),
-      ).toEqual([
-        { version: '0042_actors' },
-        { version: '0043_structure' },
-        { version: '0044_notifications' },
-        { version: '0045_assignments' },
-        { version: '0046_escalations' },
-        { version: '0047_rule_targets' },
-        { version: '0048_threads' },
-        { version: '0049_escalation_seed_state' },
-        { version: '0050_queue_mentions' },
-        { version: '0051_agent_ownership' },
-        { version: '0052_graph_models' },
-        { version: '0053_thread_issue_titles' },
-        { version: '0054_thread_kinds' },
-        { version: '0055_thread_origin' },
-        { version: '0056_run_thread_locators' },
-        { version: '0057_drop_delta_events' },
-        { version: '0059_actor_last_seen' },
-        { version: '0067_issue_reliability' },
-        { version: '0071_issue_start_date' },
-        { version: '0072_issue_hierarchy_types' },
-      ]);
+      ).toEqual(EXPECTED_VERSIONS);
 
       const snapshot = rowsOf<{ id: string; author_actor_id: string | null }>(
         sqlite,
@@ -205,8 +208,11 @@ describe('0044_notifications migration', () => {
         ),
       ).toEqual(snapshot);
       expect(
-        rowsOf<{ version: string }>(sqlite, 'SELECT version FROM org_schema_migrations'),
-      ).toHaveLength(20);
+        rowsOf<{ version: string }>(
+          sqlite,
+          'SELECT version FROM org_schema_migrations ORDER BY version',
+        ),
+      ).toEqual(EXPECTED_VERSIONS);
     } finally {
       sqlite.close();
     }

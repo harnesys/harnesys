@@ -43,6 +43,12 @@ export abstract class IssueExecutionPort {
     state: IssueExecutionState,
     updatedAt: string,
   ): Promise<IssueExecution | null>;
+  abstract setVerdict(
+    orgId: string,
+    id: string,
+    verdict: string,
+    updatedAt: string,
+  ): Promise<IssueExecution | null>;
   abstract release(orgId: string, id: string, updatedAt: string): Promise<IssueExecution | null>;
   abstract releaseByRunId(
     orgId: string,

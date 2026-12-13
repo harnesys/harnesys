@@ -617,6 +617,7 @@ CREATE TABLE IF NOT EXISTS issue_executions (
   rule_id TEXT,
   profile_id TEXT,
   outcome TEXT,
+  verdict TEXT,
   stop_reason TEXT,
   settled_at TEXT,
   created_at TEXT NOT NULL,

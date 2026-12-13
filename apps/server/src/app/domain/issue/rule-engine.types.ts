@@ -21,12 +21,40 @@ export const MAX_CASCADE_TRANSITIONS = 5;
 export type RuleEvent =
   | { type: 'issue_created' }
   | { type: 'status_entered'; statusKey: string }
-  | { type: 'run_settled'; outcome: RunSettledOutcome };
+  | { type: 'run_settled'; outcome: RunSettledOutcome; statusKey?: string; verdict?: string };
+
+export interface TriggerMatchOptions {
+  ignoreVerdicts?: boolean;
+}
 
 export interface RuleAttemptsContext {
   status: number;
   assignee: number;
   byRule: Record<string, number>;
+}
+
+export interface EngineContext {
+  state: EngineState;
+  issue: EngineIssue;
+  refs: EngineRefs;
+  queue: RuleEvent[];
+}
+
+export interface EngineState {
+  finalStatusKey: string;
+  assigns: EngineAssign[];
+  unassign: boolean;
+  addLabelIds: string[];
+  removeLabelIds: string[];
+  notifications: EngineNotification[];
+  wakes: EngineWake[];
+  redispatches: EngineRedispatch[];
+  matchedRuleIds: string[];
+  skippedRules: SkippedRule[];
+  visited: Set<string>;
+  transitions: number;
+  stop: EngineStop | null;
+  stopped: boolean;
 }
 
 export interface EngineRefs {

@@ -87,6 +87,25 @@ export class IssueWorktreeBoundException extends ConflictException {
   }
 }
 
+export class IssueVerdictRequiresActiveRunException extends ConflictException {
+  constructor(issueId: string, runId: string) {
+    super(
+      `A verdict needs the caller's active run: no active execution for issue ${issueId} run ${runId}; record the verdict before the run settles`,
+      { code: 'IssueVerdictRequiresActiveRun', issueId, runId },
+    );
+  }
+}
+
+export class IssueVerdictSettledException extends ConflictException {
+  constructor(issueId: string, runId: string) {
+    super(`Run ${runId} of issue ${issueId} already settled; the verdict is final for this run`, {
+      code: 'IssueVerdictSettled',
+      issueId,
+      runId,
+    });
+  }
+}
+
 export class IssueHasActiveRunException extends ConflictException {
   constructor(issueId: string) {
     super(`Issue has an active run: ${issueId}; stop it or retry with stopActiveRun`, {

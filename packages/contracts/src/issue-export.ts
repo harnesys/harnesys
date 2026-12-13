@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RunSettledOutcomeSchema } from './boards.ts';
+import { IssueVerdictSchema } from './issue-fields.ts';
 import { IssueFireTrailEntrySchema } from './issue-reliability.ts';
 import {
   IssueAttachmentKindSchema,
@@ -28,6 +29,7 @@ export const IssueExportRunSchema = z.object({
   state: z.string(),
   requestedStatus: z.string(),
   outcome: RunSettledOutcomeSchema.nullable(),
+  verdict: IssueVerdictSchema.nullable(),
   stopReason: z.string().nullable(),
   settledAt: z.string().nullable(),
   costUsd: z.number(),

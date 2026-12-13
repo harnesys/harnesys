@@ -30,6 +30,7 @@ export type IssueDomainEvent =
       runId: string;
       agentId: string;
       outcome: IssueRunOutcomeKind;
+      verdict?: string | null;
       stopReason?: string | null;
       message?: string;
       code?: string;
