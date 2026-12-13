@@ -1,6 +1,7 @@
+import type { RunSettledOutcome } from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueCommentInsert, IssueCommentRecord } from '../../domain/issue/issue.ts';
 import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
@@ -21,7 +22,7 @@ export const MOVED_AT = '2026-01-01T00:11:00.000Z';
 
 export type SettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
-function board(): IssueBoardRecord {
+function board(rules: BoardRuleRecord[]): IssueBoardRecord {
   return {
     id: 'board-1',
     orgId: ORG,
@@ -39,7 +40,32 @@ function board(): IssueBoardRecord {
       { key: 'review', label: 'Review', category: 'started', order: 1, isEntry: false },
       { key: 'done', label: 'Done', category: 'finished', order: 2, isEntry: false },
     ],
-    rules: [],
+    rules,
+  };
+}
+
+export function settleRule(input: {
+  id?: string;
+  statusKey?: string;
+  outcomes: RunSettledOutcome[];
+  verdicts?: string[];
+}): BoardRuleRecord {
+  return {
+    id: input.id ?? 'rule-settle',
+    trigger: {
+      type: 'run_settled',
+      outcomes: input.outcomes,
+      ...(input.statusKey === undefined ? {} : { statusKey: input.statusKey }),
+      ...(input.verdicts === undefined ? {} : { verdicts: input.verdicts }),
+    },
+    conditions: [],
+    guards: [],
+    actions: [{ type: 'set_status', statusKey: 'done' }],
+    position: 0,
+    enabled: true,
+    createdByUserId: null,
+    createdByActorId: null,
+    createdAt: NOW,
   };
 }
 
@@ -109,7 +135,7 @@ class RecordingNotifications {
 
 export function settleEvent(
   outcome: IssueRunOutcomeKind,
-  extra: { message?: string; code?: string } = {},
+  extra: { message?: string; code?: string; verdict?: string | null } = {},
 ): SettledEvent {
   return {
     type: 'issue-execution-settled',
@@ -127,6 +153,8 @@ export interface HarnessOptions {
   outcome: IssueRunOutcomeKind;
   message?: string;
   code?: string;
+  verdict?: string | null;
+  rules?: BoardRuleRecord[];
   statusKey?: string;
   statusEnteredAt?: string | null;
   runEvents?: SessionEvent[] | null;
@@ -205,7 +233,7 @@ export function harness(options: HarnessOptions) {
   } as never;
   const notice = new IssueRunNoticeUseCase(
     issues,
-    new MemoryBoards(board()),
+    new MemoryBoards(board(options.rules ?? [])),
     comments,
     {
       findByRunId: async () => ({
@@ -260,6 +288,7 @@ export function harness(options: HarnessOptions) {
     event: settleEvent(options.outcome, {
       ...(options.message === undefined ? {} : { message: options.message }),
       ...(options.code === undefined ? {} : { code: options.code }),
+      ...(options.verdict === undefined ? {} : { verdict: options.verdict }),
     }),
   };
 }

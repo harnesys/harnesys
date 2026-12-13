@@ -52,7 +52,7 @@ export function triggerMatches(
     if (event.type !== 'run_settled' || !trigger.outcomes.includes(event.outcome)) {
       return false;
     }
-    if (trigger.statusKey !== undefined && trigger.statusKey !== event.statusKey) {
+    if (trigger.statusKey != null && trigger.statusKey !== event.statusKey) {
       return false;
     }
     if (options.ignoreVerdicts === true || trigger.verdicts === undefined) {

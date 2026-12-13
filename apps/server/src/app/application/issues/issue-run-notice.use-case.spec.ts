@@ -10,11 +10,17 @@ import {
   RUN,
   SETTLED_AT,
   STARTED_AT,
+  settleRule,
 } from './issue-run-notice.fixture.ts';
 
 describe('IssueRunNoticeUseCase', () => {
   test('notices a failed run on a started card with a comment and inbox notifications', async () => {
-    const h = harness({ outcome: 'failed', message: 'tests failed', code: 'loop_exceeded' });
+    const h = harness({
+      outcome: 'failed',
+      message: 'tests failed',
+      code: 'loop_exceeded',
+      rules: [settleRule({ outcomes: ['completed'], statusKey: 'doing' })],
+    });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(1);
     expect(h.comments.rows[0]?.body.startsWith(`Host notice: Run ${RUN} failed`)).toBe(true);
@@ -33,7 +39,10 @@ describe('IssueRunNoticeUseCase', () => {
   });
 
   test('a duplicate settle event adds no second comment or notification', async () => {
-    const h = harness({ outcome: 'failed' });
+    const h = harness({
+      outcome: 'failed',
+      rules: [settleRule({ outcomes: ['completed'], statusKey: 'doing' })],
+    });
     await h.notice.handle(ORG, h.event);
     const notifications = h.notifications.calls.length;
     await h.notice.handle(ORG, h.event);
@@ -42,7 +51,10 @@ describe('IssueRunNoticeUseCase', () => {
   });
 
   test('a cancelled run leaves a comment but no inbox notification', async () => {
-    const h = harness({ outcome: 'cancelled' });
+    const h = harness({
+      outcome: 'cancelled',
+      rules: [settleRule({ outcomes: ['completed'], statusKey: 'doing' })],
+    });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(1);
     expect(h.comments.rows[0]?.body).toContain('was cancelled');
@@ -52,6 +64,7 @@ describe('IssueRunNoticeUseCase', () => {
   test('a completed run with an issue tool call is not silent and gets no notice', async () => {
     const h = harness({
       outcome: 'completed',
+      rules: [settleRule({ outcomes: ['completed'] })],
       runEvents: [
         { type: 'run.started', attempt: 1, runId: RUN, seq: 1 },
         {
@@ -79,7 +92,11 @@ describe('IssueRunNoticeUseCase', () => {
   });
 
   test('unreadable run events suppress the silent completion notice', async () => {
-    const h = harness({ outcome: 'completed', runEvents: null });
+    const h = harness({
+      outcome: 'completed',
+      rules: [settleRule({ outcomes: ['completed'] })],
+      runEvents: null,
+    });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(0);
     expect(h.notifications.calls).toHaveLength(0);
@@ -159,7 +176,11 @@ describe('IssueRunNoticeUseCase', () => {
   });
 
   test('a failed settle with the card still in its column posts the notice', async () => {
-    const h = harness({ outcome: 'failed', message: 'tests failed' });
+    const h = harness({
+      outcome: 'failed',
+      message: 'tests failed',
+      rules: [settleRule({ outcomes: ['completed'], statusKey: 'doing' })],
+    });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows[0]?.body).toContain('The card stays in place');
     expect(h.notifications.calls.length).toBeGreaterThan(0);
@@ -216,5 +237,96 @@ describe('IssueRunNoticeUseCase', () => {
     const h = harness({ outcome: 'completed', statusKey: 'review', statusEnteredAt: MOVED_AT });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(0);
+  });
+
+  test('a manual board posts no uncovered notice for a settled failed run', async () => {
+    const h = harness({
+      outcome: 'failed',
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.notice.handle(ORG, h.event);
+    expect(h.comments.rows).toHaveLength(0);
+    expect(h.notifications.calls).toHaveLength(0);
+  });
+
+  test('an uncovered failed outcome names the column and the missing rule without a manual move', async () => {
+    const h = harness({
+      outcome: 'failed',
+      rules: [settleRule({ outcomes: ['completed'], statusKey: 'doing' })],
+    });
+    await h.notice.handle(ORG, h.event);
+    await h.notice.handle(ORG, h.event);
+    expect(h.comments.rows).toHaveLength(1);
+    const body = h.comments.rows[0]?.body ?? '';
+    expect(body).toContain('failed in doing');
+    expect(body).toContain('no enabled run_settled rule covers that outcome');
+    expect(body).toContain('board_rule_save');
+    expect(body).toContain('missing-outcome');
+    expect(body).not.toContain('manual');
+    expect(body).not.toContain('issue_nudge');
+    expect(h.notifications.calls[0]?.title).toBe(
+      'No settle rule for failed in doing: Fix dispatch',
+    );
+  });
+
+  test('a covering edge keeps the cause-based text', async () => {
+    const h = harness({
+      outcome: 'failed',
+      rules: [settleRule({ outcomes: ['failed'], statusKey: 'doing' })],
+    });
+    await h.notice.handle(ORG, h.event);
+    const body = h.comments.rows[0]?.body ?? '';
+    expect(body).toContain('failed while the issue waited for hand-off');
+    expect(body).toContain('issue_nudge');
+    expect(body).not.toContain('no enabled run_settled rule');
+  });
+
+  test('an uncovered completed run posts even when the run would be judged silent', async () => {
+    const h = harness({
+      outcome: 'completed',
+      rules: [settleRule({ outcomes: ['failed'], statusKey: 'doing' })],
+    });
+    await h.notice.handle(ORG, h.event);
+    expect(h.comments.rows).toHaveLength(1);
+    expect(h.comments.rows[0]?.body).toContain('completed in doing');
+    expect(h.comments.rows[0]?.body).toContain('no enabled run_settled rule');
+    expect(h.notifications.calls.length).toBeGreaterThan(0);
+  });
+
+  test('a global edge covers every column', async () => {
+    const h = harness({ outcome: 'failed', rules: [settleRule({ outcomes: ['failed'] })] });
+    await h.notice.handle(ORG, h.event);
+    const body = h.comments.rows[0]?.body ?? '';
+    expect(body).toContain('failed while the issue waited for hand-off');
+    expect(body).not.toContain('no enabled run_settled rule');
+  });
+
+  test('a verdict-only edge does not cover a run without a recorded verdict', async () => {
+    const rules = [
+      settleRule({ outcomes: ['failed'], statusKey: 'doing', verdicts: ['approved'] }),
+    ];
+    const missing = harness({ outcome: 'failed', rules });
+    await missing.notice.handle(ORG, missing.event);
+    expect(missing.comments.rows[0]?.body).toContain('no enabled run_settled rule');
+
+    const recorded = harness({ outcome: 'failed', rules, verdict: 'approved' });
+    await recorded.notice.handle(ORG, recorded.event);
+    expect(recorded.comments.rows[0]?.body).toContain('failed while the issue waited for hand-off');
+  });
+
+  test('a moved card posts the moved-card notice, not the uncovered one', async () => {
+    const h = harness({
+      outcome: 'failed',
+      statusKey: 'review',
+      statusEnteredAt: MOVED_AT,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+      rules: [settleRule({ outcomes: ['failed'], statusKey: 'doing' })],
+    });
+    await h.notice.handle(ORG, h.event);
+    const body = h.comments.rows[0]?.body ?? '';
+    expect(body).toContain('the card is now in review');
+    expect(body).not.toContain('no enabled run_settled rule');
   });
 });

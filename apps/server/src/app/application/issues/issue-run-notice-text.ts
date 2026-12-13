@@ -1,4 +1,4 @@
-import type { IssueRunOutcome } from './issue-run-outcome.ts';
+import type { IssueRunOutcome, IssueRunOutcomeKind } from './issue-run-outcome.ts';
 
 const HOST_NOTICE_PREFIX = 'Host notice:';
 
@@ -30,6 +30,17 @@ export function movedCardWithoutExecutorText(outcome: IssueRunOutcome, statusKey
   );
 }
 
+export function uncoveredOutcomeText(outcome: IssueRunOutcome, statusKey: string): string {
+  const reason = issueReasonCode(outcome.kind);
+  return (
+    `${outcomePhrase(outcome)} in ${statusKey}, and no enabled run_settled rule covers that ` +
+    `outcome there. The card stays in place. Add a run_settled rule for ${statusKey} with ` +
+    `outcome ${outcome.kind} (board_rule_save), or one without a statusKey to cover every ` +
+    'column; board_flow_get then reports missing-outcome' +
+    `${reason === null ? '' : ` and issue_get reports ${reason}`}.`
+  );
+}
+
 export function notificationTitle(issueTitle: string, outcome: IssueRunOutcome): string {
   switch (outcome.kind) {
     case 'budget-exhausted':
@@ -40,6 +51,26 @@ export function notificationTitle(issueTitle: string, outcome: IssueRunOutcome):
       return `Run cancelled: ${issueTitle}`;
     case 'completed':
       return `Run completed silently: ${issueTitle}`;
+  }
+}
+
+export function uncoveredOutcomeTitle(
+  issueTitle: string,
+  outcome: IssueRunOutcome,
+  statusKey: string,
+): string {
+  return `No settle rule for ${outcome.kind} in ${statusKey}: ${issueTitle}`;
+}
+
+function issueReasonCode(kind: IssueRunOutcomeKind): string | null {
+  switch (kind) {
+    case 'completed':
+      return 'completed-awaiting-transition';
+    case 'failed':
+    case 'budget-exhausted':
+      return 'failed-no-rule';
+    case 'cancelled':
+      return null;
   }
 }
 
@@ -63,14 +94,16 @@ export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
       if (report) {
         return (
           'ended on budget exhaustion while the issue waited for hand-off. Closing report:\n\n' +
-          `${report}\n\nThe card stays in place. Raise the agent budget (agents_update) and ` +
-          're-fire with issue_nudge, or move the card manually.'
+          `${report}\n\nThe card stays in place; a settle rule covers this outcome but did ` +
+          'not move the card. Raise the agent budget (agents_update) and re-fire with ' +
+          'issue_nudge. A manual move is a last resort for a human.'
         );
       }
       return (
         `ended on budget exhaustion while the issue waited for hand-off: ` +
-        `${outcome.message ?? 'the budget ran out'}. The card stays in place. Raise the agent ` +
-        'budget (agents_update) and re-fire with issue_nudge, or move the card manually.'
+        `${outcome.message ?? 'the budget ran out'}. The card stays in place; a settle rule ` +
+        'covers this outcome but did not move the card. Raise the agent budget (agents_update) ' +
+        'and re-fire with issue_nudge. A manual move is a last resort for a human.'
       );
     }
     case 'failed': {
@@ -78,25 +111,42 @@ export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
       if (report) {
         return (
           'failed while the issue waited for hand-off. Closing report:\n\n' +
-          `${report}\n\nThe card stays in place. Fix the failure and re-fire with issue_nudge, ` +
-          'or move the card manually.'
+          `${report}\n\nThe card stays in place; a settle rule covers this outcome but did ` +
+          'not move the card. Fix the failure and re-fire with issue_nudge. A manual move is ' +
+          'a last resort for a human.'
         );
       }
       return (
         `failed while the issue waited for hand-off: ${outcome.message ?? 'the run failed'}. ` +
-        'The card stays in place. Fix the failure and re-fire with issue_nudge, or move the ' +
-        'card manually.'
+        'The card stays in place; a settle rule covers this outcome but did not move the ' +
+        'card. Fix the failure and re-fire with issue_nudge. A manual move is a last resort ' +
+        'for a human.'
       );
     }
     case 'cancelled':
       return (
-        'was cancelled while the issue waited for hand-off. The card stays in place. Re-fire ' +
-        'with issue_nudge, or move the card manually.'
+        'was cancelled while the issue waited for hand-off. The card stays in place; a settle ' +
+        'rule covers this outcome but did not move the card. Re-fire with issue_nudge. A ' +
+        'manual move is a last resort for a human.'
       );
     case 'completed':
       return (
         'completed without a hand-off: no comment or board change followed the run. The card ' +
-        'stays in place. Move it to review or done, or re-fire with issue_nudge for another pass.'
+        'stays in place; a settle rule covers this outcome but did not move the card. Check ' +
+        "the rule's conditions and guards, then re-fire with issue_nudge. A manual move is a " +
+        'last resort for a human.'
       );
   }
+}
+
+export function settledNoticeText(outcome: IssueRunOutcome, covered: boolean): string {
+  return covered ? runOutcomeNoticeText(outcome) : manualSilentCompletionText();
+}
+
+function manualSilentCompletionText(): string {
+  return (
+    'completed without a hand-off: no comment or board change followed the run. The card ' +
+    'stays in place. This board moves cards by hand, so no settle rule is missing: review the ' +
+    'run and move the card, or re-fire with issue_nudge for another pass.'
+  );
 }

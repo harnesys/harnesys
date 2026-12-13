@@ -5,29 +5,35 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueCommentInsert, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-repository.port.ts';
-import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import type { RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
 import { resolveRuleNotifyTargets } from '../../domain/issue/rule-targets.ts';
+import { settleTriggerCovers } from '../../domain/issue/settle-coverage.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { NotificationService } from '../notifications/notification.service.ts';
+import {
+  assigneeActorIdOf,
+  collectDescendants,
+  type IssueExecutionSettledEvent,
+  movedAfterSettle,
+  outcomeOf,
+  settleNoticeKind,
+} from './issue-run-notice-helpers.ts';
 import {
   hostNoticeBody,
   isHostNoticeFor,
   movedCardWithoutExecutorText,
   movedCardWithoutRunText,
   notificationTitle,
-  runOutcomeNoticeText,
+  settledNoticeText,
+  uncoveredOutcomeText,
+  uncoveredOutcomeTitle,
 } from './issue-run-notice-text.ts';
-import type { IssueRunOutcome } from './issue-run-outcome.ts';
 import { hasIssueHandoff } from './issue-run-silence.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
-
-type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
 interface RunNoticeInput {
   orgId: string;
@@ -89,6 +95,12 @@ export class IssueRunNoticeUseCase {
     if (category !== 'started') {
       return;
     }
+    const covered = settleTriggerCovers({
+      board,
+      issue,
+      outcome: event.outcome,
+      verdict: event.verdict ?? null,
+    });
     const comments = await this.comments.listByIssue(orgId, issue.id);
     const execution = await this.executions.findByRunId(orgId, event.runId);
     if (execution !== null && execution.requestedStatus !== issue.statusKey) {
@@ -96,6 +108,15 @@ export class IssueRunNoticeUseCase {
         return;
       }
       await this.noticeMovedCard(orgId, issue, board, event, comments);
+      return;
+    }
+    const outcome = outcomeOf(event);
+    const notice = settleNoticeKind(board, event, covered);
+    if (notice === 'none') {
+      return;
+    }
+    if (notice === 'uncovered') {
+      await this.noticeUncovered(orgId, issue, board, event, comments);
       return;
     }
     if (
@@ -107,14 +128,34 @@ export class IssueRunNoticeUseCase {
     if (comments.some((comment) => isHostNoticeFor(comment.body, event.runId))) {
       return;
     }
+    await this.postNotice({
+      orgId,
+      issue,
+      board,
+      event,
+      text: settledNoticeText(outcome, covered),
+      title: notificationTitle(issue.title, outcome),
+    });
+  }
+
+  private async noticeUncovered(
+    orgId: string,
+    issue: IssueRecord,
+    board: IssueBoardRecord,
+    event: IssueExecutionSettledEvent,
+    comments: readonly { body: string }[],
+  ): Promise<void> {
+    if (comments.some((comment) => isHostNoticeFor(comment.body, event.runId))) {
+      return;
+    }
     const outcome = outcomeOf(event);
     await this.postNotice({
       orgId,
       issue,
       board,
       event,
-      text: runOutcomeNoticeText(outcome),
-      title: notificationTitle(issue.title, outcome),
+      text: uncoveredOutcomeText(outcome, issue.statusKey),
+      title: uncoveredOutcomeTitle(issue.title, outcome, issue.statusKey),
     });
   }
 
@@ -297,48 +338,5 @@ export class IssueRunNoticeUseCase {
         dedupeKey: `issue-run-outcome:${event.outcome}:${event.runId}:${actorId}`,
       });
     }
-  }
-}
-
-function assigneeActorIdOf(
-  snapshot: RuleDirectorySnapshot,
-  assigneeAgentId: string | null,
-): string | null {
-  if (assigneeAgentId === null) {
-    return null;
-  }
-  return (
-    snapshot.actors.find((actor) => actor.kind === 'agent' && actor.refId === assigneeAgentId)
-      ?.id ?? null
-  );
-}
-
-function movedAfterSettle(issue: IssueRecord, event: IssueExecutionSettledEvent): boolean {
-  const enteredMs = Date.parse(issue.statusEnteredAt ?? '');
-  const settledMs = Date.parse(event.settledAt);
-  return !Number.isNaN(enteredMs) && !Number.isNaN(settledMs) && enteredMs >= settledMs;
-}
-
-function outcomeOf(event: IssueExecutionSettledEvent): IssueRunOutcome {
-  return {
-    kind: event.outcome,
-    ...(event.message === undefined ? {} : { message: event.message }),
-    ...(event.code === undefined ? {} : { code: event.code }),
-    ...(event.report === undefined ? {} : { report: event.report }),
-  };
-}
-
-async function collectDescendants(
-  lifecycle: RunLifecycleStore,
-  parentRunId: string,
-  runIds: Set<string>,
-): Promise<void> {
-  const children = await lifecycle.childrenByParent(parentRunId);
-  for (const child of children) {
-    if (runIds.has(child.runId)) {
-      continue;
-    }
-    runIds.add(child.runId);
-    await collectDescendants(lifecycle, child.runId, runIds);
   }
 }
