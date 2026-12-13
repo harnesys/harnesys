@@ -421,6 +421,7 @@ Query:
 | `items[].lastRun.stopReason` | string \| null |
 | `items[].lastRun.settledAt` | string \| null |
 | `items[].lastRun.ruleId` | string \| null |
+| `items[].lastRun.verdict` | string \| null |
 | `items[].attachmentCount` | integer |
 | `items[].commentCount` | integer |
 | `items[].dependencies` | array of object |
