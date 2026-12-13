@@ -1,7 +1,7 @@
 import type { LayoutBatchItem, WidgetDoc, WidgetItem, WidgetTemplate } from '@harnesys/contracts';
 import { materializeWidgetTemplate } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { PencilIcon, PlusIcon } from 'lucide-react';
+import { CogIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   dashboardDetailQuery,
@@ -16,13 +16,16 @@ import {
   dirtyDraftIds,
   useDashboardInspectorStore,
 } from '@/features/dashboards/model/inspector-store';
+import { useIdeStore } from '@/features/ide';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
+import { relativeTimeText } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
 import { resolveIcon } from '../model/icon-options';
 import { BoardCanvas } from './board/board-canvas';
+import { openDashboardSettingsDialog } from './dashboard-settings-dialog';
 import { WidgetTemplateGallery } from './widget-template-gallery';
 
 export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashboardId: string }) {
@@ -110,6 +113,8 @@ export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashbo
 
   const dashboard = detailQuery.data;
   const DashboardIcon = resolveIcon(dashboard.icon);
+  const widgetCount = dashboard.widgets.length;
+  const subtitle = `${widgetCount} ${widgetCount === 1 ? 'widget' : 'widgets'} · Updated ${relativeTimeText(dashboard.updatedAt)}`;
   const nextY = dashboard.widgets.reduce(
     (max, widget) => Math.max(max, widget.rect.y + widget.rect.h),
     0,
@@ -157,6 +162,7 @@ export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashbo
           </PageHeaderIcon>
         }
         title={dashboard.name}
+        subtitle={subtitle}
         badge={
           dashboard.widgets.some((widget) => widget.status === 'draft') ? (
             <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground uppercase">
@@ -167,17 +173,20 @@ export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashbo
         actions={
           <>
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
+              className="gap-1.5"
               onClick={() => setGalleryOpen(true)}
               disabled={addWidget.isPending}
               data-testid="dashboards-add-widget"
             >
-              <PlusIcon /> Add widget
+              <PlusIcon className="size-3.5" />
+              Add widget
             </Button>
             <Button
-              variant={editMode ? 'default' : 'secondary'}
+              variant={editMode ? 'default' : 'outline'}
               size="sm"
+              className="gap-1.5"
               aria-pressed={editMode}
               title={editMode ? 'Save and finish editing' : 'Edit widgets'}
               onClick={() => {
@@ -189,7 +198,28 @@ export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashbo
               }}
               data-testid="dashboards-edit-mode"
             >
-              <PencilIcon /> {editMode ? 'Done' : 'Edit'}
+              <PencilIcon className="size-3.5" />
+              {editMode ? 'Done' : 'Edit'}
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="outline"
+              title="Dashboard settings"
+              aria-label="Dashboard settings"
+              data-testid="dashboard-settings-open"
+              onClick={() => {
+                void openDashboardSettingsDialog(dashboardId, {
+                  name: dashboard.name,
+                  color: dashboard.color,
+                  icon: dashboard.icon,
+                }).then((result) => {
+                  if (result?.action === 'removed') {
+                    useIdeStore.getState().closeByEntity(orgId, 'dashboard', dashboardId);
+                  }
+                });
+              }}
+            >
+              <CogIcon className="size-3.5" />
             </Button>
           </>
         }
