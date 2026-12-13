@@ -52,24 +52,32 @@ The settle event carries the outcome: `completed`, `failed`, `budget-exhausted` 
 - **Dispatch, not the move, is guarded.** The run cap and open blockers apply to the run the edge
   produces. The card still moves into a finished, cancelled, backlog or human column; it just starts
   no run. Assigning the same agent that just ran does not start another run.
-- **Uncovered outcome (flow boards).** On a board in `flow` mode, a run that settles in a started
-  column with no enabled `run_settled` rule covering its column, outcome and verdict posts a
-  `Host notice: Run <runId> ...` comment naming the outcome and the column, stating that no enabled
-  rule covers that outcome there and that the card stays in place. The fix is rule-based: save a
-  `run_settled` rule for that column and outcome, or one without `statusKey` that covers every
-  column; `board_flow_get` then reports `missing-outcome`. It fires regardless of run silence: a
-  completed run that commented and still matched no rule gets it too, because the card did not move.
-  It goes to the card and to the inbox of the resolved people (assignee, board unit lead, the
-  assignee's unit lead, owners and admins; a cancelled run posts the comment without an inbox
-  notification) and is posted once per run. A `manual` board gets no such notice: no platform
-  transition is declared there, so the owner moves the card by hand. The same predicate decides
-  `flow.mode` and this notice (see [Reading the flow](#reading-the-flow)), so the audit and the
-  notice cannot disagree.
-- **Matched but blocked.** When a rule matches and the card still sits in the column the run was
-  requested for, the host posts `Host notice: Run <runId> ...` saying a settle rule covers the
-  outcome but did not move the card, and points at the rule's conditions and guards, then
-  `issue_nudge`. A completed run gets this notice only when the run was otherwise silent (no comment,
-  no card move, no active execution). The notice never moves or re-fires the card.
+- **Settle classification (flow boards).** On a board in `flow` mode the settled run is classified
+  against the board for its column, outcome and verdict. *In place*: the only matching rules carry no
+  `set_status` (retry, assign, notify, stop), so the card stays by design and no notice is posted.
+  *Dead ref*: the matching rule's `set_status` target column no longer exists; the notice names the
+  missing column and the card stays in place. *None*: nothing matches; the notice names the outcome
+  and the column, states that no enabled rule covers that outcome there and that the card stays in
+  place, and the fix is rule-based — a `run_settled` rule for that column and outcome, or one
+  without `statusKey` that covers every column. *Moved*: a matching live rule carries `set_status`;
+  see **Matched but blocked** below for the notice when the card did not move. The `none` and
+  `dead-ref` notices fire regardless of run silence: a completed run that commented and still
+  matched no rule gets one too, because the card did not move. The notice goes to the card and to the
+  inbox of the resolved people (assignee, board unit lead, the assignee's unit lead, owners and
+  admins; a cancelled run posts the comment without an inbox notification) and is posted once per
+  run. A `manual` board posts no uncovered notice, even when an assign-only retry rule covers the
+  outcome: no platform transition is declared there, so the owner moves the card by hand. It still
+  posts the hand-move notice for an unmoved settle, with no rule claim: a failed, budget-exhausted or
+  cancelled run carries its message or closing report plus the cause that the board moves cards by
+  hand, and a silent completed run gets the same wording. The audit and the notice share one
+  predicate for `flow` mode, not for per-run coverage: `warnings` is per board and existential — an
+  edge with a verdict filter counts as coverage although a verdict-less run will not match it —
+  while the notice is per run and reads the run's verdict.
+- **Matched but blocked.** When a rule with a live `set_status` target matches and the card still
+  sits in the column the run was requested for, the host posts `Host notice: Run <runId> ...` saying a
+  settle rule covers the outcome but did not move the card, and points at the rule's conditions and
+  guards, then `issue_nudge`. A completed run gets this notice only when the run was otherwise silent
+  (no comment, no card move, no active execution). The notice never moves or re-fires the card.
 - **Moved into a started column with no run.** When a settle edge moved the card into a started
   column and no run became active there, the platform posts an actionable notice naming the column
   and the likely cause: no executor assigned (`status_entered` assign rule missing), the per-column
@@ -130,8 +138,9 @@ verdict when its role owns one) and moves the card itself, or comments the block
 thread-only message is not board-visible. A board can mix both: edges where agents hand work on,
 manual columns (CRM stages, human approval) elsewhere. The reconciler and the moved-card notices
 listed below apply to them too; the uncovered-outcome notice does not, because no platform
-transition is declared, and a silent completed run there gets a hand-move notice instead of a
-missing-rule one.
+transition is declared. Instead, an unmoved failed, budget-exhausted or cancelled run there posts
+the hand-move notice with its message or closing report, a silent completed run gets the same
+wording, and neither claims a missing rule.
 
 ## Declaring one edge
 
@@ -212,9 +221,9 @@ Constraints that follow from the engine:
    |---|---|---|
    | `dead-ref` | The edge's source column (`fromStatusKey`) or target column (`toStatusKey`) no longer exists on the board, so the engine skips the rule at fire time. | Re-save the rule with existing keys (`board_rule_save` with `ruleId`: `trigger.statusKey` for the source, the `set_status` action for the target), or delete it (`board_rule_delete`, `confirm: true`). |
    | `global-edge` | An enabled edge carries no source column (`fromStatusKey: null`) and applies in every column where the card stayed. Message: `settle rule <ruleId> has no source column (global): it applies to a card in any column — pin it with statusKey to make the transition column-specific`. | Re-save it with `trigger.statusKey` = the source: `board_rule_save({ boardId, ruleId, trigger: { type: "run_settled", statusKey: "<source>", outcomes: [...] } })`; actions and conditions are kept. |
-   | `dead-end` | A started column has an executor but no enabled settle edge of its own and no enabled global edge. Message: `started column <key> assigns an executor but declares no settle edge; when its run finishes the card stays there — add a run_settled rule with set_status or an assign-only retry rule`. | Add the missing edge, or change the column category with `board_status_update` if no run should leave it. A column with a deliberate manual exit (reviewer, person-owned stage) warns by design. |
+   | `dead-end` | A started column has an executor but no enabled settle edge of its own and no enabled global edge. Message: `started column <key> assigns an executor but declares no settle edge; when its run finishes the card stays there — add a run_settled rule with set_status or an assign-only retry rule`. | Add the missing edge, or change the column category with `board_status_update` if no run should leave it. A person-owned exit is an edge into a `backlog` column assigned to that person: it removes the warning and no run starts there. A `started` column whose exit is a human move keeps the warning. |
    | `missing-executor` | A started column has no enabled `status_entered` assign rule, so a card moved there starts no run. Reported instead of the `dead-end`/`missing-outcome` checks for that column. Message: `started column <key> has no assign rule; a card moved here will not start a run — add a status_entered assign rule`. | Add the executor rule (step 2), or change the column category with `board_status_update`. |
-   | `missing-outcome` | The column has an executor and at least one enabled settle edge, but some of the four outcomes (`completed`, `failed`, `budget-exhausted`, `cancelled`) appear in no edge; the message lists them. | Add a rule for each missing outcome, or accept the warning when that outcome is handled by hand. An enabled global edge covers every column. |
+   | `missing-outcome` | The column has an executor and at least one enabled settle edge, but some of the four outcomes (`completed`, `failed`, `budget-exhausted`, `cancelled`) appear in no edge; the message lists them. | Add a rule for each missing outcome, or an edge into a `backlog` column assigned to the person who handles it. An enabled global edge covers every column. A verdict-filtered edge covers an outcome only for runs that recorded one of its verdicts, so the audit can be clear while a verdict-less run strands. |
    | `ambiguous-edge` | One enabled rule declares several `set_status` targets, or two enabled non-retry edges map one source column and outcome to different targets; a global edge and a pinned edge on the same outcome are compared too, because a run in the pinned column matches both. Two edges whose `verdicts` lists are disjoint never overlap. Messages end with `keep one set_status per rule` or `keep one target per source and outcome`. | Keep one `set_status` per rule and one target per source and outcome: narrow one edge's `outcomes`, or delete the extra rule (`board_rule_delete`, `confirm: true`). |
    | `conflicting-assign` | Two or more enabled unconditional `status_entered` assign rules in one column; only the first by `position` applies. Message: `column <key> has <n> unconditional status_entered assign rules; only the first by position decides the executor — remove the extra rules or add conditions`. | Delete the extra rules (`board_rule_delete`, `confirm: true`) or add a distinguishing condition. |
 5. **One-card test.** Create a card in the entry column, let the first run settle, and watch the card
@@ -239,7 +248,10 @@ A flow board is ready when every check below passes in order. The mechanics of e
 3. **Executors.** `board_rule_save` with `status_entered` + `assign` on every started column. Pass:
    no `missing-executor`.
 4. **Outcome coverage.** All four outcomes on every started column, or an assign-only retry edge
-   that handles an outcome in place. Pass: no `missing-outcome`, no `dead-end`.
+   that handles an outcome in place. A verdict-filtered edge covers an outcome only for runs that
+   recorded one of its verdicts. Pass: no `missing-outcome`, no `dead-end`; because a preview of a
+   verdict-filtered payload projects only its declared tokens, one preview without `verdicts` shows
+   where a run that recorded none lands.
 5. **Warnings after every write.** `board_rule_save` and `board_rule_delete` return
    `{ board, flow: { mode, warnings } }` (`deleted: true` on delete). Pass: an empty list.
 6. **`board_flow_get` agrees.** Same `mode` and the same warnings, with `nodes` and `edges` showing
@@ -251,11 +263,14 @@ A flow board is ready when every check below passes in order. The mechanics of e
    subscription (no `addonId`/`kind`) on `platform:issues:execution-settled`. Pass: a stranded card
    surfaces without a board read.
 
-A pipeline is not ready while any warning is non-empty. A warning kept on purpose (a column whose
-exit belongs to a person) stays in the list and is reported with the reason, so the hand-off carries
-the final warning list: empty, or each remaining warning with why it is intentional. `mode:
-"manual"` carries no warnings, so steps 2–4 are not audited there; that is a deliberate shape, not a
-pass.
+A pipeline is not ready while any warning is non-empty. A `missing-outcome` or `dead-end` warning on
+a started column is never cosmetic: the settle it names posts a notice, because no rule moves the
+card and no assign-only retry edge holds it. A person-owned exit is an edge into a `backlog` column
+assigned to that person — no run starts there, the warning disappears and the person keeps the card;
+a `started` column whose exit is a human move keeps the warning. Keep only a warning no edge can
+remove, and report it with the reason, so the hand-off carries the final warning list: empty, or each
+remaining warning with why it is intentional. `mode: "manual"` carries no warnings, so steps 2–4 are
+not audited there; that is a deliberate shape, not a pass.
 
 ## Business workflows
 
