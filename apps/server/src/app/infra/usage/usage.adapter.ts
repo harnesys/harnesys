@@ -113,6 +113,7 @@ export class UsageAdapter implements UsagePort {
       .select(sql<number | string | null>`sum(usage.cost_usd)`.as('total'))
       .where('org_id', '=', orgId)
       .where('agent_id', '=', agentId)
+      .where('purpose', 'not like', 'guard.%')
       .where('ts', '>=', fromIso)
       .where('ts', '<', toIso)
       .executeTakeFirst();
@@ -298,7 +299,7 @@ function identityValuesOf(orgId: string, record: NewUsageRecord) {
     project_id: record.projectId ?? null,
     user_id: record.userId ?? null,
     agent_id: record.agentId ?? null,
-    run_id: record.runId,
+    run_id: record.runId ?? null,
     model: record.model,
     model_id: record.modelId ?? null,
     idempotency_key: record.idempotencyKey ?? null,
@@ -314,7 +315,9 @@ function tokenValuesOf(record: NewUsageRecord) {
     reasoning_tokens: record.reasoningTokens ?? null,
     images: record.images ?? null,
     duration_ms: record.durationMs ?? null,
-    request_kind: record.requestKind ?? 'chat',
+    kind: record.kind ?? 'chat',
+    purpose: record.purpose ?? 'run.chat',
+    status: record.status ?? 'ok',
   };
 }
 

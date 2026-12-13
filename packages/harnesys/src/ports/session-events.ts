@@ -1,4 +1,4 @@
-import type { MessageQuote } from '@harnesys/contracts';
+import type { MessageQuote, UsageKind, UsagePurpose } from '@harnesys/contracts';
 import type { Attachment } from '../domain/attachment.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import type { AskBudget, ToolAskSubject } from '../domain/tool-subject.ts';
@@ -116,7 +116,8 @@ export type SessionEvent = SessionEventScope &
         agentId?: string;
         costUsd?: number;
         pricingSource?: 'provider' | 'manual' | 'catalog' | 'none';
-        origin?: 'memory';
+        kind?: UsageKind;
+        purpose?: UsagePurpose;
         text?: string;
         reasoning?: string;
         toolCalls?: Array<{ id: string; name: string; args?: unknown }>;

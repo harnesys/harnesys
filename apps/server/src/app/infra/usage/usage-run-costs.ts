@@ -49,7 +49,10 @@ export async function selectRunCosts({
     .select(['usage.run_id', sql<number | string | null>`sum(usage.cost_usd)`.as('cost_usd')])
     .where('org_id', '=', orgId)
     .where('run_id', 'in', runIds)
+    .where('run_id', 'is not', null)
     .groupBy('usage.run_id')
     .execute();
-  return rows.map((row) => ({ runId: row.run_id, costUsd: Number(row.cost_usd ?? 0) }));
+  return rows.flatMap((row) =>
+    row.run_id === null ? [] : [{ runId: row.run_id, costUsd: Number(row.cost_usd ?? 0) }],
+  );
 }

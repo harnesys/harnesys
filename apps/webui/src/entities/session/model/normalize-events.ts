@@ -1,3 +1,4 @@
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { coalesceStreamDeltas } from './coalesce-events';
 
@@ -11,7 +12,7 @@ function usagePartsByRun(
 ): Map<string, string[]> {
   const byRun = new Map<string, string[]>();
   for (const event of events) {
-    if (event.type !== 'model.usage' || event.origin === 'memory') {
+    if (event.type !== 'model.usage' || isMemoryUsagePurpose(event.purpose)) {
       continue;
     }
     const text = (type === 'text-delta' ? event.text : event.reasoning) ?? '';

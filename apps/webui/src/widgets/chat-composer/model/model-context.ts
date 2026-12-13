@@ -1,3 +1,4 @@
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { ProviderPublic, RequestPlan, SessionEvent } from '@harnesys/studio-shared';
 import type { MessageUsage } from '@/entities/session';
 import { modelLimits } from '@/shared/lib/model-limits';
@@ -5,7 +6,7 @@ import { modelLimits } from '@/shared/lib/model-limits';
 export function generationUsages(events: SessionEvent[]): MessageUsage[] {
   const out: MessageUsage[] = [];
   for (const event of events) {
-    if (event.type !== 'model.usage' || event.origin === 'memory') {
+    if (event.type !== 'model.usage' || isMemoryUsagePurpose(event.purpose)) {
       continue;
     }
     const usage = event.usage;

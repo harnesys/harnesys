@@ -1,3 +1,4 @@
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
@@ -118,7 +119,7 @@ function titleSource(events: SessionEvent[], forkAt: string): string {
       (event) =>
         event.runId === forkAt &&
         (event.type === 'text-delta' ||
-          (event.type === 'model.usage' && event.origin !== 'memory')),
+          (event.type === 'model.usage' && !isMemoryUsagePurpose(event.purpose))),
     )
     .map((event) => ('text' in event ? event.text : ''))
     .join('');

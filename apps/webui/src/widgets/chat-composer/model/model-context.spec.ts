@@ -20,7 +20,7 @@ function memoryUsageEvent(seq: number): SessionEvent {
     usage: { model: 'm', promptTokens: 256, generatedTokens: 635 },
     costUsd: 0,
     pricingSource: 'none',
-    origin: 'memory',
+    purpose: 'memory.consolidate',
     seq,
     runId: 'run-1',
   };

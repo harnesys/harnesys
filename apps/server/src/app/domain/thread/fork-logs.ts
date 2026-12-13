@@ -1,3 +1,4 @@
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { MessageSource, SessionEvent } from 'harnesys';
 import { sourceOfEvent, stampMessageSource } from 'harnesys';
 
@@ -60,7 +61,7 @@ function userSeedOf(event: Extract<SessionEvent, { type: 'user' }>): SeedMessage
 }
 
 function usageTextOf(event: SessionEvent): string | null {
-  if (event.type !== 'model.usage' || event.origin === 'memory') {
+  if (event.type !== 'model.usage' || isMemoryUsagePurpose(event.purpose)) {
     return null;
   }
   return typeof event.text === 'string' && event.text ? event.text : null;

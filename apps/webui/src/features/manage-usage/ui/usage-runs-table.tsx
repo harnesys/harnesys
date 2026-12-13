@@ -136,7 +136,7 @@ function RunRow({
       </td>
       <td className="px-3 py-2 text-xs">{agentLabel(row, agentNames)}</td>
       <td className="px-3 py-2 font-mono text-xs">{row.model || '—'}</td>
-      <td className="px-3 py-2 text-xs">{row.requestKind ?? '—'}</td>
+      <td className="px-3 py-2 text-xs">{row.purpose ?? '—'}</td>
       <td className="px-3 py-2 text-right font-mono text-xs">
         {formatTokenCount(row.totalTokens)}
       </td>

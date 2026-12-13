@@ -33,6 +33,12 @@ export function keyExpressionOf(
   if (groupBy === 'thread') {
     return sql<string | null>`usage.thread_id`;
   }
+  if (groupBy === 'purpose') {
+    return sql<string | null>`usage.purpose`;
+  }
+  if (groupBy === 'kind') {
+    return sql<string | null>`usage.kind`;
+  }
   if (session.dialect === 'postgres') {
     const timezone = normalizeTimeZone(range.timezone);
     const local = sql`(usage.ts::timestamptz AT TIME ZONE ${sql.lit(timezone)})`;

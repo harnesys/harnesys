@@ -4,6 +4,54 @@ const IsoDateSchema = z
   .string()
   .refine((value) => !Number.isNaN(Date.parse(value)), 'expected an ISO date');
 
+export const USAGE_KINDS = [
+  'chat',
+  'decision',
+  'embed',
+  'speech',
+  'transcription',
+  'image',
+] as const;
+export const UsageKindSchema = z.enum(USAGE_KINDS);
+export type UsageKind = z.infer<typeof UsageKindSchema>;
+
+export const USAGE_PURPOSES = [
+  'run.chat',
+  'run.compact',
+  'graph.route',
+  'tool.decide',
+  'guard.tool_output',
+  'guard.external_event',
+  'guard.memory_fact',
+  'memory.triage',
+  'memory.consolidate',
+  'memory.reflect',
+  'memory.embed',
+  'knowledge.embed',
+  'speech.synthesize',
+  'speech.transcribe',
+  'image.generate',
+  'model.probe',
+] as const;
+export const UsagePurposeSchema = z.enum(USAGE_PURPOSES);
+export type UsagePurpose = z.infer<typeof UsagePurposeSchema>;
+
+export const USAGE_STATUSES = ['ok', 'error'] as const;
+export const UsageStatusSchema = z.enum(USAGE_STATUSES);
+export type UsageStatus = z.infer<typeof UsageStatusSchema>;
+
+export function isMemoryUsagePurpose(purpose: UsagePurpose | undefined): boolean {
+  return purpose !== undefined && purpose.startsWith('memory.');
+}
+
+export function isUsageKind(value: unknown): value is UsageKind {
+  return typeof value === 'string' && (USAGE_KINDS as readonly string[]).includes(value);
+}
+
+export function isUsagePurpose(value: unknown): value is UsagePurpose {
+  return typeof value === 'string' && (USAGE_PURPOSES as readonly string[]).includes(value);
+}
+
 export const UsageGroupBySchema = z.enum([
   'day',
   'hour',
@@ -13,6 +61,8 @@ export const UsageGroupBySchema = z.enum([
   'thread',
   'issue',
   'run',
+  'purpose',
+  'kind',
 ]);
 export type UsageGroupBy = z.infer<typeof UsageGroupBySchema>;
 
@@ -137,7 +187,7 @@ export const UsageRunRowSchema = z.object({
   agentId: z.string().nullable(),
   model: z.string(),
   modelId: z.string().nullable(),
-  requestKind: z.string().nullable(),
+  purpose: z.string().nullable(),
   durationMs: z.number(),
   inputTokens: z.number(),
   outputTokens: z.number(),

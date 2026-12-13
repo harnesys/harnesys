@@ -5,12 +5,12 @@ import { reconcileSnapshot } from '../reconcile-snapshot';
 import { splitRuns } from './feed-run-fold';
 import type { FeedRun, FeedSegment } from './feed-types';
 
-function usage(text: string, origin?: 'memory'): SessionEvent {
+function usage(text: string, purpose?: 'memory.consolidate'): SessionEvent {
   return {
     type: 'model.usage',
     usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
     text,
-    ...(origin === undefined ? {} : { origin }),
+    ...(purpose === undefined ? {} : { purpose }),
     runId: 'run-1',
   } as SessionEvent;
 }
@@ -19,12 +19,12 @@ function delta(text: string, id = 'slot-1'): SessionEvent {
   return { type: 'text-delta', text, id, runId: 'run-1' } as SessionEvent;
 }
 
-function reasoningUsage(reasoning: string, origin?: 'memory'): SessionEvent {
+function reasoningUsage(reasoning: string, purpose?: 'memory.consolidate'): SessionEvent {
   return {
     type: 'model.usage',
     usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
     reasoning,
-    ...(origin === undefined ? {} : { origin }),
+    ...(purpose === undefined ? {} : { purpose }),
     runId: 'run-1',
   } as SessionEvent;
 }
@@ -99,8 +99,8 @@ describe('assistant text from model.usage blocks', () => {
     expect(textSegments(run as FeedRun)).toHaveLength(1);
   });
 
-  test('ignores memory-origin usage blocks', () => {
-    const [run] = splitRuns([usage('consolidation note', 'memory')]);
+  test('ignores memory-purpose usage blocks', () => {
+    const [run] = splitRuns([usage('consolidation note', 'memory.consolidate')]);
     expect(textSegments(run as FeedRun)).toHaveLength(0);
   });
 });
@@ -143,8 +143,8 @@ describe('assistant reasoning from model.usage blocks', () => {
     expect(reasoningTexts(run as FeedRun)).toEqual(['Thinking about it']);
   });
 
-  test('ignores memory-origin reasoning', () => {
-    const [run] = splitRuns([reasoningUsage('internal note', 'memory')]);
+  test('ignores memory-purpose reasoning', () => {
+    const [run] = splitRuns([reasoningUsage('internal note', 'memory.consolidate')]);
     expect(reasoningTexts(run as FeedRun)).toHaveLength(0);
   });
 });

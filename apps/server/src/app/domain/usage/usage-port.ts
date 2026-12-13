@@ -2,14 +2,17 @@ import type {
   UsageGroupBy,
   UsageGroupRow,
   UsageIssuesReport,
+  UsageKind,
   UsageMemberRow,
   UsagePricingCoverage,
   UsagePricingSource,
+  UsagePurpose,
   UsageReport,
   UsageRepriceResult,
   UsageRunRow,
   UsageRunsReport,
   UsageRunsTotals,
+  UsageStatus,
   UsageTotals,
 } from '@harnesys/contracts';
 
@@ -17,14 +20,17 @@ export type {
   UsageGroupBy,
   UsageGroupRow,
   UsageIssuesReport,
+  UsageKind,
   UsageMemberRow,
   UsagePricingCoverage,
   UsagePricingSource,
+  UsagePurpose,
   UsageReport,
   UsageRepriceResult,
   UsageRunRow,
   UsageRunsReport,
   UsageRunsTotals,
+  UsageStatus,
   UsageTotals,
 };
 
@@ -44,7 +50,7 @@ export interface UsageRecord {
   projectId: string | null;
   userId: string | null;
   agentId: string | null;
-  runId: string;
+  runId: string | null;
   model: string;
   modelId: string | null;
   inputTokens: number;
@@ -54,7 +60,9 @@ export interface UsageRecord {
   reasoningTokens: number | null;
   images: number | null;
   durationMs: number | null;
-  requestKind: string;
+  kind: UsageKind;
+  purpose: UsagePurpose;
+  status: UsageStatus;
   costUsd: number;
   pricingSource: string;
   providerCostUsd: number | null;
@@ -69,7 +77,7 @@ export interface NewUsageRecord {
   projectId?: string | null;
   userId?: string | null;
   agentId?: string | null;
-  runId: string;
+  runId?: string | null;
   model: string;
   modelId?: string | null;
   inputTokens: number;
@@ -79,7 +87,9 @@ export interface NewUsageRecord {
   reasoningTokens?: number | null;
   images?: number | null;
   durationMs?: number | null;
-  requestKind?: string;
+  kind?: UsageKind;
+  purpose?: UsagePurpose;
+  status?: UsageStatus;
   costUsd?: number;
   pricingSource?: string;
   providerCostUsd?: number | null;

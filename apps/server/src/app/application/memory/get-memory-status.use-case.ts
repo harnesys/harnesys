@@ -14,6 +14,7 @@ import {
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
 import { findDecisionModelCoords } from '../use-cases/memory/promote-triage.ts';
 import { agentMemoryScope } from './agent-memory-scope.ts';
 
@@ -46,6 +47,7 @@ export class GetMemoryStatusUseCase {
     private readonly settings: OrgMemorySettingsPort,
     private readonly semantic: AgentSemanticStorePort,
     private readonly agents: AgentRegistryPort,
+    private readonly ledger: ModelCallLedgerPort,
   ) {}
 
   async execute(orgId: string, agentId?: string): Promise<MemoryEmbeddingsStatus> {
@@ -58,6 +60,8 @@ export class GetMemoryStatusUseCase {
       providers: this.providers,
       models: this.models,
       orgId,
+      record: (entry) => this.ledger.record(orgId, entry),
+      purpose: 'memory.embed',
       ...(embedPin === undefined ? {} : { modelRef: embedPin }),
     });
     const resolved = await embeddings.resolvedModel?.();

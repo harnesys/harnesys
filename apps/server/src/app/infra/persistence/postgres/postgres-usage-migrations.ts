@@ -23,4 +23,24 @@ const USAGE_ANALYTICS_MIGRATION: PostgresMigration = {
   ],
 };
 
-export const ORG_USAGE_MIGRATIONS: readonly PostgresMigration[] = [USAGE_ANALYTICS_MIGRATION];
+const USAGE_LEDGER_MIGRATION: PostgresMigration = {
+  version: '0076_usage_ledger',
+  statements: [
+    "ALTER TABLE usage ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'chat'",
+    "ALTER TABLE usage ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'run.chat'",
+    "ALTER TABLE usage ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'ok'",
+    'ALTER TABLE usage ALTER COLUMN run_id DROP NOT NULL',
+    `UPDATE usage SET kind = 'chat', purpose = CASE
+       WHEN request_kind = 'memory' THEN 'memory.consolidate'
+       WHEN request_kind = 'compact' THEN 'run.compact'
+       ELSE 'run.chat' END,
+       status = 'ok'`,
+    'ALTER TABLE usage DROP COLUMN IF EXISTS request_kind',
+    'CREATE INDEX IF NOT EXISTS usage_purpose_ts_idx ON usage(purpose, ts)',
+  ],
+};
+
+export const ORG_USAGE_MIGRATIONS: readonly PostgresMigration[] = [
+  USAGE_ANALYTICS_MIGRATION,
+  USAGE_LEDGER_MIGRATION,
+];

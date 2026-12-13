@@ -35,7 +35,8 @@ export async function selectRunsReport({
     )
     .where('usage.org_id', '=', orgId)
     .where('usage.ts', '>=', from)
-    .where('usage.ts', '<=', to);
+    .where('usage.ts', '<=', to)
+    .where('usage.run_id', 'is not', null);
   const filtered = (() => {
     let next = joined;
     if (agents && agents.length > 0) {
@@ -53,8 +54,8 @@ export async function selectRunsReport({
       sql<string | null>`max(coalesce(usage.thread_id, runs.thread_id))`.as('thread_id'),
       sql<string | null>`max(usage.agent_id)`.as('agent_id'),
       sql<string | null>`max(usage.model_id)`.as('model_id'),
-      sql<string>`case when min(usage.request_kind) = max(usage.request_kind) then min(usage.request_kind) else 'mixed' end`.as(
-        'request_kind',
+      sql<string>`case when min(usage.purpose) = max(usage.purpose) then min(usage.purpose) else 'mixed' end`.as(
+        'purpose',
       ),
       sql<number | string | null>`sum(coalesce(usage.duration_ms, 0))`.as('duration_ms'),
       sql<string>`case when min(usage.pricing_source) = max(usage.pricing_source) then min(usage.pricing_source) else 'mixed' end`.as(
@@ -84,7 +85,8 @@ export async function selectRunsReport({
     .selectFrom('usage')
     .where('usage.org_id', '=', orgId)
     .where('usage.ts', '>=', from)
-    .where('usage.ts', '<=', to);
+    .where('usage.ts', '<=', to)
+    .where('usage.run_id', 'is not', null);
   const totalsFiltered = (() => {
     let next = totalsBase;
     if (agents && agents.length > 0) {
@@ -130,7 +132,7 @@ export async function selectRunsReport({
       agentId: row.agent_id,
       model: row.model,
       modelId: row.model_id,
-      requestKind: row.request_kind,
+      purpose: row.purpose,
       durationMs: Number(row.duration_ms ?? 0),
       ...tokenBreakdownOf({
         inputTokens: Number(row.input_tokens_total ?? 0),

@@ -19,7 +19,7 @@ export interface UsageTable {
   project_id: string | null;
   user_id: string | null;
   agent_id: string | null;
-  run_id: string;
+  run_id: string | null;
   model: string;
   model_id: string | null;
   input_tokens: number;
@@ -29,7 +29,9 @@ export interface UsageTable {
   reasoning_tokens: number | null;
   images: number | null;
   duration_ms: number | null;
-  request_kind: string;
+  kind: Generated<string>;
+  purpose: Generated<string>;
+  status: Generated<string>;
   cost_usd: Generated<number>;
   pricing_source: Generated<string>;
   provider_cost_usd: number | null;

@@ -6,7 +6,7 @@ export const usageTable = sqliteTable('usage', {
   ts: text('ts').notNull(),
   projectId: text('project_id'),
   agentId: text('agent_id'),
-  runId: text('run_id').notNull(),
+  runId: text('run_id'),
   model: text('model').notNull(),
   modelId: text('model_id'),
   inputTokens: integer('input_tokens').notNull(),
@@ -15,6 +15,9 @@ export const usageTable = sqliteTable('usage', {
   cacheWriteTokens: integer('cache_write_tokens'),
   reasoningTokens: integer('reasoning_tokens'),
   images: integer('images'),
+  kind: text('kind').notNull().default('chat'),
+  purpose: text('purpose').notNull().default('run.chat'),
+  status: text('status').notNull().default('ok'),
   costUsd: real('cost_usd').notNull().default(0),
   pricingSource: text('pricing_source').notNull().default('none'),
 });

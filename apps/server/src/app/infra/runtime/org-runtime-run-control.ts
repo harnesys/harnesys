@@ -1,4 +1,5 @@
 import type { Logger } from '@harnesys/brix';
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import { BACKGROUND_AGENT_ORIGIN, threadEventText } from '@harnesys/studio-shared';
 import {
   type BackgroundSpawnHandle,
@@ -75,7 +76,7 @@ interface TailStep {
 
 function tailStepsOf(event: SessionEvent): TailStep[] {
   if (event.type === 'model.usage') {
-    if (event.origin === 'memory') {
+    if (isMemoryUsagePurpose(event.purpose)) {
       return [];
     }
     return [

@@ -60,7 +60,7 @@ describe('seedMessagesFromEvents', () => {
     ]);
   });
 
-  test('skips empty and memory-origin usage blocks', () => {
+  test('skips empty and memory-purpose usage blocks', () => {
     const events = [
       user('a', 'r1', 1),
       answer('', 'r1', 2),
@@ -68,7 +68,7 @@ describe('seedMessagesFromEvents', () => {
         type: 'model.usage',
         usage: { model: 'm', promptTokens: 1, generatedTokens: 1 },
         text: 'consolidation note',
-        origin: 'memory',
+        purpose: 'memory.consolidate',
         runId: 'r1',
         seq: 3,
       } as SessionEvent,

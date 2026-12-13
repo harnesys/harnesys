@@ -1,3 +1,4 @@
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import { type SessionEvent, threadWakeView } from '@harnesys/studio-shared';
 import { stableEventKey } from '../event-keys';
 import {
@@ -225,7 +226,7 @@ function applyToolEvent(
 }
 
 function applyUsagePreview(owner: SpawnDraft, ev: SessionEvent & { type: 'model.usage' }): void {
-  if (ev.origin === 'memory' || typeof ev.text !== 'string' || ev.text === '') {
+  if (isMemoryUsagePurpose(ev.purpose) || typeof ev.text !== 'string' || ev.text === '') {
     return;
   }
   if (owner.deltaText !== '' && !ev.text.startsWith(owner.deltaText)) {

@@ -1,4 +1,9 @@
-import { type WorkspaceRef, WorkspaceRefSchema } from '@harnesys/contracts';
+import {
+  isUsageKind,
+  isUsagePurpose,
+  type WorkspaceRef,
+  WorkspaceRefSchema,
+} from '@harnesys/contracts';
 import { EVENT_TYPES } from '../constants.ts';
 import type { Attachment } from '../domain/attachment.ts';
 import type { Event } from '../domain/snapshot.ts';
@@ -224,6 +229,12 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
     }
     if (typeof m?.finishReason === 'string') {
       body.finishReason = m.finishReason;
+    }
+    if (isUsageKind(m?.kind)) {
+      body.kind = m.kind;
+    }
+    if (isUsagePurpose(m?.purpose)) {
+      body.purpose = m.purpose;
     }
     return { type: 'model.usage', usage, ...body };
   }

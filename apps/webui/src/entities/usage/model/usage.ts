@@ -81,7 +81,7 @@ export interface UsageRunRow {
   agentId: string | null;
   model: string;
   modelId: string | null;
-  requestKind: string | null;
+  purpose: string | null;
   durationMs: number;
   inputTokens: number;
   outputTokens: number;

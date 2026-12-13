@@ -46,7 +46,9 @@ export async function selectUsageReportRows({
       sql<number | string | null>`sum(usage.cost_usd)`.as('cost_usd'),
       sql<
         number | string | null
-      >`sum(case when usage.pricing_source = 'none' then 1 else 0 end)`.as('unpriced'),
+      >`sum(case when usage.pricing_source = 'none' and usage.status <> 'error' then 1 else 0 end)`.as(
+        'unpriced',
+      ),
       sql<
         number | string | null
       >`sum(case when usage.cost_usd = 0 and usage.pricing_source != 'none' then 1 else 0 end)`.as(
@@ -126,7 +128,9 @@ export async function selectUsageTotals({
       sql<number | string | null>`count(distinct usage.run_id)`.as('runs'),
       sql<
         number | string | null
-      >`sum(case when usage.pricing_source = 'none' then 1 else 0 end)`.as('unpriced_calls'),
+      >`sum(case when usage.pricing_source = 'none' and usage.status <> 'error' then 1 else 0 end)`.as(
+        'unpriced_calls',
+      ),
       sql<
         number | string | null
       >`sum(case when usage.cost_usd = 0 and usage.pricing_source != 'none' then 1 else 0 end)`.as(

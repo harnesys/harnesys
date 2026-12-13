@@ -69,7 +69,7 @@ export async function selectUsageRunGroupRows({
       sum(coalesce(usage.cache_write_tokens, 0)) AS cache_write_tokens,
       sum(coalesce(usage.reasoning_tokens, 0)) AS reasoning_tokens,
       sum(usage.cost_usd) AS cost_usd,
-      sum(case when usage.pricing_source = 'none' then 1 else 0 end) AS unpriced,
+      sum(case when usage.pricing_source = 'none' and usage.status <> 'error' then 1 else 0 end) AS unpriced,
       sum(case when usage.cost_usd = 0 and usage.pricing_source != 'none' then 1 else 0 end) AS zero_priced,
       count(*) AS calls,
       count(DISTINCT usage.run_id) AS runs
@@ -133,7 +133,7 @@ export async function selectUsageIssueGroupRows({
       sum(coalesce(usage.cache_write_tokens, 0)) AS cache_write_tokens,
       sum(coalesce(usage.reasoning_tokens, 0)) AS reasoning_tokens,
       sum(usage.cost_usd) AS cost_usd,
-      sum(case when usage.pricing_source = 'none' then 1 else 0 end) AS unpriced,
+      sum(case when usage.pricing_source = 'none' and usage.status <> 'error' then 1 else 0 end) AS unpriced,
       sum(case when usage.cost_usd = 0 and usage.pricing_source != 'none' then 1 else 0 end) AS zero_priced,
       count(*) AS calls,
       count(DISTINCT usage.run_id) AS runs

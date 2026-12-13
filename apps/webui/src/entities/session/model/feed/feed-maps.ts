@@ -1,3 +1,4 @@
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { stableEventKey } from '../event-keys';
 import type { MapInfo, MapItemInfo, SpawnSeenAt } from './feed-types';
@@ -297,7 +298,7 @@ function applyWorkerEvent(
     }
   } else if (ev.type === 'model.usage') {
     if (
-      ev.origin !== 'memory' &&
+      !isMemoryUsagePurpose(ev.purpose) &&
       typeof ev.text === 'string' &&
       ev.text !== '' &&
       (draft.deltaText === '' || ev.text.startsWith(draft.deltaText))

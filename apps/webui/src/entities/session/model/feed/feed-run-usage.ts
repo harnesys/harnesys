@@ -1,10 +1,11 @@
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { activityProcess, flushActivity } from './feed-run-activity';
 import type { ReasoningEvent } from './feed-run-drafts';
 import { pushSegment, type RunDraft, type UsageEvent } from './feed-run-drafts';
 
 export function appendUsageReasoning(run: RunDraft, usage: UsageEvent): boolean {
-  if (usage.origin === 'memory') {
+  if (isMemoryUsagePurpose(usage.purpose)) {
     return false;
   }
   const text = usage.reasoning ?? '';
@@ -52,7 +53,7 @@ function lastTextSegment(run: RunDraft, liveOnly: boolean) {
 }
 
 export function appendUsageText(run: RunDraft, usage: UsageEvent): boolean {
-  const text = usage.origin === 'memory' ? '' : (usage.text ?? '');
+  const text = isMemoryUsagePurpose(usage.purpose) ? '' : (usage.text ?? '');
   if (text === '') {
     return false;
   }

@@ -1,3 +1,4 @@
+import type { UsagePurpose } from '@harnesys/contracts';
 import { embedMany } from 'ai';
 import {
   buildEmbeddingModel,
@@ -14,6 +15,8 @@ import type {
   LlmProviderPort,
 } from '../provider/llm-provider.port.ts';
 import { parseVaultRef } from '../secret/vault-keys.ts';
+import { measuredCall } from '../usage/measured-call.ts';
+import type { ModelCallRecorder } from '../usage/model-call-ledger.port.ts';
 import { KnowledgeValidationException } from './knowledge.error.ts';
 
 export interface EmbeddingModelRef {
@@ -37,6 +40,8 @@ export interface StudioEmbeddingsDeps {
   providers: LlmProviderPort;
   models: LlmModelPort;
   orgId: string;
+  record: ModelCallRecorder;
+  purpose: UsagePurpose;
   modelRef?: EmbeddingModelRef;
   modelRefProvider?: () => Promise<EmbeddingModelRef | undefined>;
   resolveApiKey?: (provider: LlmProvider) => Promise<string | undefined>;
@@ -95,12 +100,23 @@ export class StudioEmbeddings implements EmbeddingsPort {
       model: { name: found.model.name, kind: found.model.kind as ModelKind },
     };
     try {
-      const { embeddings } = await embedMany({
-        model: buildEmbeddingModel(binding) as never,
-        values: texts,
-        abortSignal: options?.signal,
-      });
-      return embeddings;
+      const result = await measuredCall(
+        this.deps.record,
+        {
+          kind: 'embed',
+          purpose: this.deps.purpose,
+          model: binding.model.name,
+          modelId: binding.model.id ?? null,
+        },
+        () =>
+          embedMany({
+            model: buildEmbeddingModel(binding) as never,
+            values: texts,
+            abortSignal: options?.signal,
+          }),
+        (out) => ({ inputTokens: out.usage?.tokens ?? 0 }),
+      );
+      return result.embeddings;
     } catch (error) {
       if (error instanceof KnowledgeValidationException) {
         throw error;

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
 import { appEchoText, ORIGIN_PREFIX } from '../../../domain/addons/origin.ts';
 import { AddonCallPort } from '../../../domain/addons/ports/addon-call.port.ts';
@@ -32,7 +33,7 @@ import {
 const USER_RELAY_TIMEOUT_MS = 30_000;
 
 function applyUsageEvent(draft: DraftAccumulator, event: SessionEvent): DraftAccumulator {
-  if (event.type !== 'model.usage' || event.origin === 'memory') {
+  if (event.type !== 'model.usage' || isMemoryUsagePurpose(event.purpose)) {
     return draft;
   }
   const text = event.text ?? '';
