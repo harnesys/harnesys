@@ -63,7 +63,7 @@ export function ProjectRail({
       <aside
         className={cn(
           'flex shrink-0 flex-col border-sidebar-border/70 border-r bg-sidebar text-sidebar-foreground',
-          labeled ? 'w-16' : 'w-12',
+          labeled ? 'w-16' : 'w-11',
         )}
         data-testid="project-rail-bar"
       >
