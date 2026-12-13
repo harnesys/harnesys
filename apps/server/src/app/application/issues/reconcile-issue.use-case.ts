@@ -17,6 +17,7 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -44,6 +45,7 @@ import {
   applyOccupancyDecision,
   currentDispatchable,
   type DesiredDispatch,
+  type IssueOccupancy,
   resolveOccupancy,
 } from './reconcile-occupancy.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
@@ -76,6 +78,7 @@ export class ReconcileIssueUseCase {
     private readonly assignments: AssignmentService,
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
+    private readonly transactions: OrgTransactionPort,
     logger: Logger,
     private readonly journal?: IssueExecutionJournalPort,
   ) {
@@ -95,7 +98,16 @@ export class ReconcileIssueUseCase {
     }
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     const started = category === 'started';
-    const desired = started ? await this.resolveDesired(orgId, board, issue) : null;
+    const activeExecution = await this.executions.findActiveByIssue(orgId, issueId);
+    const occupancy =
+      this.journal === undefined
+        ? ({ kind: 'legacy' } as const)
+        : resolveOccupancy({
+            issue,
+            activeExecution,
+            executions: await this.journal.listByIssue(orgId, issueId),
+          });
+    const desired = started ? await this.resolveDesired(orgId, board, issue, occupancy) : null;
     const now = new Date().toISOString();
     if (!started) {
       await clearReconcileState(state, orgId, issue, now);
@@ -115,15 +127,6 @@ export class ReconcileIssueUseCase {
               labels: this.labels,
               dependencies: this.dependencies,
             },
-          });
-    const activeExecution = await this.executions.findActiveByIssue(orgId, issueId);
-    const occupancy =
-      this.journal === undefined
-        ? ({ kind: 'legacy' } as const)
-        : resolveOccupancy({
-            issue,
-            activeExecution,
-            executions: await this.journal.listByIssue(orgId, issueId),
           });
     if (occupancy.kind !== 'legacy') {
       await applyOccupancyDecision({
@@ -194,19 +197,25 @@ export class ReconcileIssueUseCase {
         profileId: effective.profileId,
         ...(this.journal !== undefined ? { journal: this.journal } : {}),
         onReserved: async () => {
-          await this.assignments.assign({
+          await this.transactions.runInTransaction(
             orgId,
-            issueId: issue.id,
-            target: { kind: 'actor', actorId: target.actorId },
-            byActorId: null,
-            reason: 'rule',
-            ruleId: target.ruleId,
-          });
-          await this.issues.update(orgId, issue.id, {
-            blockedReason: null,
-            retryAt: null,
-            updatedAt: now,
-          });
+            async () => {
+              await this.assignments.assign({
+                orgId,
+                issueId: issue.id,
+                target: { kind: 'actor', actorId: target.actorId },
+                byActorId: null,
+                reason: 'rule',
+                ruleId: target.ruleId,
+              });
+              await this.issues.update(orgId, issue.id, {
+                blockedReason: null,
+                retryAt: null,
+                updatedAt: now,
+              });
+            },
+            'reconcile dispatch',
+          );
         },
         executions: this.executions,
         fire: this.fire,
@@ -256,6 +265,7 @@ export class ReconcileIssueUseCase {
     orgId: string,
     board: IssueBoardRecord,
     issue: IssueRecord,
+    occupancy: IssueOccupancy,
   ): Promise<DesiredDispatch | null> {
     if (issue.assignee?.kind === 'user') {
       return null;
@@ -313,7 +323,10 @@ export class ReconcileIssueUseCase {
         ownerUserId: assignment.ownerUserId,
       };
     }
-    if ((await this.executions.findLatestByIssue(orgId, issue.id)) !== null) {
+    if (
+      occupancy.kind === 'legacy' &&
+      (await this.executions.findLatestByIssue(orgId, issue.id)) !== null
+    ) {
       return null;
     }
     const matched = ruleAssigningActor(board, issue, refs);

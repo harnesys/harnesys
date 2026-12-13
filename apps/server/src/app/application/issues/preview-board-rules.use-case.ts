@@ -114,7 +114,7 @@ export class PreviewBoardRulesUseCase {
     const event =
       request.rule === undefined
         ? ({ type: 'status_entered', statusKey: targetStatusKey } as const)
-        : ruleTriggerEvent(request.rule.trigger);
+        : ruleTriggerEvent(request.rule.trigger, targetStatusKey);
     const attemptsStatusKey = engineAttemptsStatusKey(event, issue.statusKey);
     const attempts = await engineAttempts({
       journal: this.journal,
@@ -314,9 +314,20 @@ function rulesWithHypothetical(
   return board.rules.map((row) => (row.id === ruleId ? record : row));
 }
 
-function ruleTriggerEvent(trigger: RuleTrigger): RuleEvent | RuleEvent[] {
+function ruleTriggerEvent(trigger: RuleTrigger, targetStatusKey: string): RuleEvent | RuleEvent[] {
   if (trigger.type === 'run_settled') {
-    return trigger.outcomes.map((outcome) => ({ type: 'run_settled', outcome }) as const);
+    const verdicts = trigger.verdicts ?? [undefined];
+    return trigger.outcomes.flatMap((outcome) =>
+      verdicts.map(
+        (verdict) =>
+          ({
+            type: 'run_settled',
+            outcome,
+            statusKey: targetStatusKey,
+            ...(verdict === undefined ? {} : { verdict }),
+          }) as const,
+      ),
+    );
   }
   if (trigger.type === 'issue_created') {
     return { type: 'issue_created' } as const;

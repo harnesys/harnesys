@@ -176,6 +176,9 @@ class UnusedExecutions extends IssueExecutionPort {
   setState(): never {
     return this.fail();
   }
+  setVerdict(): never {
+    return this.fail();
+  }
   release(): never {
     return this.fail();
   }

@@ -1,0 +1,157 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  A1,
+  A2,
+  A3,
+  ALL_OUTCOMES,
+  boardOf,
+  DOING,
+  DONE,
+  executorRule,
+  REVIEW,
+  settleRule,
+  T1,
+  T3,
+  TODO,
+} from './board-flow.fixtures.ts';
+import { projectBoardFlow } from './board-flow.ts';
+
+describe('projectBoardFlow edge warnings', () => {
+  test('a global edge competing with a pinned edge for one outcome is ambiguous in that column', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DOING, REVIEW, DONE],
+        [
+          executorRule(A1, 'doing', 0),
+          executorRule(A2, 'review', 1),
+          settleRule({
+            id: T1,
+            position: 2,
+            statusKey: 'review',
+            outcomes: ['completed'],
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+          settleRule({
+            id: T3,
+            position: 3,
+            outcomes: ['completed'],
+            actions: [{ type: 'set_status', statusKey: 'todo' }],
+          }),
+        ],
+      ),
+    );
+    const ambiguous = flow.warnings.filter((warning) => warning.kind === 'ambiguous-edge');
+    expect(ambiguous).toEqual([
+      {
+        kind: 'ambiguous-edge',
+        message: expect.stringContaining('completed'),
+        statusKey: 'review',
+        ruleIds: [T1, T3],
+        targetStatusKeys: ['done', 'todo'],
+      },
+    ]);
+  });
+
+  test('an edge whose target column was removed is a dead-ref', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DOING, DONE],
+        [
+          executorRule(A1, 'doing', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'doing',
+            outcomes: ALL_OUTCOMES,
+            actions: [{ type: 'set_status', statusKey: 'removed-column' }],
+          }),
+        ],
+      ),
+    );
+    expect(flow.warnings).toEqual([
+      {
+        kind: 'dead-ref',
+        message: expect.stringContaining('removed-column'),
+        ruleId: T1,
+        missingStatusKeys: ['removed-column'],
+      },
+    ]);
+  });
+
+  test('an edge pinned to a removed source column is a dead-ref', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DOING, DONE],
+        [
+          executorRule(A1, 'doing', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'removed-column',
+            outcomes: ALL_OUTCOMES,
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    const deadRef = flow.warnings.find((warning) => warning.kind === 'dead-ref');
+    expect(deadRef).toEqual({
+      kind: 'dead-ref',
+      message: expect.stringContaining('removed-column'),
+      ruleId: T1,
+      missingStatusKeys: ['removed-column'],
+    });
+  });
+
+  test('conflicting assign outside a started column names the owner', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DOING, DONE],
+        [
+          executorRule(A1, 'todo', 0),
+          executorRule(A2, 'todo', 1),
+          executorRule(A3, 'doing', 2),
+          settleRule({
+            id: T1,
+            position: 3,
+            statusKey: 'doing',
+            outcomes: ALL_OUTCOMES,
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    const warning = flow.warnings.find((entry) => entry.kind === 'conflicting-assign');
+    expect(warning).toMatchObject({
+      kind: 'conflicting-assign',
+      statusKey: 'todo',
+      ruleIds: [A1, A2],
+    });
+    expect(warning?.kind === 'conflicting-assign' ? warning.message : '').toContain(
+      'decides the owner',
+    );
+  });
+
+  test('conflicting assign in a started column names the executor', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DOING, DONE],
+        [
+          executorRule(A1, 'doing', 0),
+          executorRule(A2, 'doing', 1),
+          settleRule({
+            id: T1,
+            position: 2,
+            statusKey: 'doing',
+            outcomes: ALL_OUTCOMES,
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    const warning = flow.warnings.find((entry) => entry.kind === 'conflicting-assign');
+    expect(warning?.kind === 'conflicting-assign' ? warning.message : '').toContain(
+      'decides the executor',
+    );
+  });
+});

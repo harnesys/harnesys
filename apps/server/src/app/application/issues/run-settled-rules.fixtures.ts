@@ -1,9 +1,14 @@
 import { Logger } from '@harnesys/brix';
 import type { RuleAction, RuleTrigger } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
+import type {
+  BoardRuleRecord,
+  BoardStatusRecord,
+  IssueBoardRecord,
+} from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
+import { ImmediateTransactions } from './assignment.service.fixture.ts';
 import {
   stubActorDirectory,
   stubAssignments,
@@ -23,7 +28,6 @@ import {
   createDriver,
   createMaterializations,
   createWorktrees,
-  MemoryIssueExecutions,
   StubCreateIssueWorktree,
   StubIssueFire,
   StubMachineConfig,
@@ -32,6 +36,7 @@ import {
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
 import { issueRecord, RecordingEvents } from './dispatch-issue-execution.fakes.ts';
 import { MemoryIssueExecutionJournal } from './dispatch-issue-journal.fakes.ts';
+import { MemoryIssueExecutions } from './issue-execution.fake.ts';
 import { RunSettledRulesUseCase } from './run-settled-rules.use-case.ts';
 
 export const ORG = 'org-1';
@@ -65,7 +70,17 @@ function agent(): AgentRecord {
   };
 }
 
-function board(rules: BoardRuleRecord[], maxRunsPerStatus?: number): IssueBoardRecord {
+const DEFAULT_STATUSES: BoardStatusRecord[] = [
+  { key: 'todo', label: 'Todo', category: 'backlog', order: 0, isEntry: true },
+  { key: 'doing', label: 'Doing', category: 'started', order: 1, isEntry: false },
+  { key: 'done', label: 'Done', category: 'finished', order: 2, isEntry: false },
+];
+
+function board(
+  rules: BoardRuleRecord[],
+  maxRunsPerStatus?: number,
+  statuses: BoardStatusRecord[] = DEFAULT_STATUSES,
+): IssueBoardRecord {
   return {
     id: 'board-1',
     orgId: ORG,
@@ -78,11 +93,7 @@ function board(rules: BoardRuleRecord[], maxRunsPerStatus?: number): IssueBoardR
     createdAt: NOW,
     updatedAt: NOW,
     ...(maxRunsPerStatus === undefined ? {} : { maxRunsPerStatus }),
-    statuses: [
-      { key: 'todo', label: 'Todo', category: 'backlog', order: 0, isEntry: true },
-      { key: 'doing', label: 'Doing', category: 'started', order: 1, isEntry: false },
-      { key: 'done', label: 'Done', category: 'finished', order: 2, isEntry: false },
-    ],
+    statuses,
     rules,
   };
 }
@@ -96,6 +107,47 @@ export function rulesFor(outcomes: RuleTrigger, actions: RuleAction[]): BoardRul
       guards: [],
       actions,
       position: 0,
+      enabled: true,
+      createdByUserId: null,
+      createdByActorId: null,
+      createdAt: NOW,
+    },
+  ];
+}
+
+export const REVIEW_WORK_STATUSES: BoardStatusRecord[] = [
+  { key: 'todo', label: 'Todo', category: 'backlog', order: 0, isEntry: true },
+  { key: 'review', label: 'Review', category: 'started', order: 1, isEntry: false },
+  { key: 'work', label: 'Work', category: 'started', order: 2, isEntry: false },
+  { key: 'done', label: 'Done', category: 'finished', order: 3, isEntry: false },
+];
+
+export function reviewRejectedRules(): BoardRuleRecord[] {
+  return [
+    {
+      id: 'rule-review-rejected',
+      trigger: {
+        type: 'run_settled',
+        outcomes: ['completed'],
+        statusKey: 'review',
+        verdicts: ['rejected'],
+      },
+      conditions: [],
+      guards: [],
+      actions: [{ type: 'set_status', statusKey: 'work' }],
+      position: 0,
+      enabled: true,
+      createdByUserId: null,
+      createdByActorId: null,
+      createdAt: NOW,
+    },
+    {
+      id: 'rule-work-executor',
+      trigger: { type: 'status_entered', statusKey: 'work' },
+      conditions: [],
+      guards: [],
+      actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } }],
+      position: 1,
       enabled: true,
       createdByUserId: null,
       createdByActorId: null,
@@ -130,12 +182,13 @@ export function harness(
   rules: BoardRuleRecord[],
   journal: MemoryIssueExecutionJournal = new MemoryIssueExecutionJournal([]),
   maxRunsPerStatus?: number,
+  statuses?: BoardStatusRecord[],
 ): Harness {
   const issues = new MemoryIssues();
   const fire = new StubIssueFire();
   const executions = new MemoryIssueExecutions();
   const events = new RecordingEvents();
-  const boards = new MemoryBoards(board(rules, maxRunsPerStatus));
+  const boards = new MemoryBoards(board(rules, maxRunsPerStatus, statuses));
   const agents = new MemoryAgents(agent());
   const profiles = new StubProfiles();
   const labels = new MemoryLabels([labelRecord()]);
@@ -170,6 +223,7 @@ export function harness(
     events,
     new StubWake(),
     stubAssignments(issues),
+    new ImmediateTransactions(),
     stubRuleDirectory(),
     stubRuleNotifier(),
     executions,
@@ -219,11 +273,37 @@ export function settledEvent(
 }
 
 export async function insertIssue(
-  issues: MemoryIssues,
+  h: Harness,
   parts: Partial<IssueRecord>,
+  run: { requestedStatus?: string | null; verdict?: string | null } = {},
 ): Promise<void> {
-  issues.rows.set(
+  h.issues.rows.set(
     'issue-1',
     issueRecord({ boardId: 'board-1', statusKey: 'doing', sourceId: null, branch: null, ...parts }),
   );
+  const requestedStatus =
+    run.requestedStatus === undefined ? (parts.statusKey ?? 'doing') : run.requestedStatus;
+  if (requestedStatus === null) {
+    return;
+  }
+  h.executions.rows.set('exec-settled', {
+    id: 'exec-settled',
+    orgId: ORG,
+    issueId: 'issue-1',
+    runId: 'run-1',
+    agentId: 'agent-1',
+    worktreeId: null,
+    correlationId: `issue:issue-1:${requestedStatus}:agent-1`,
+    leaseEpoch: 1,
+    state: 'released',
+    requestedStatus,
+    ruleId: null,
+    profileId: null,
+    verdict: run.verdict ?? null,
+    outcome: 'completed',
+    stopReason: null,
+    settledAt: NOW,
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
 }

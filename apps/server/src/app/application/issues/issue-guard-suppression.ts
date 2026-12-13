@@ -1,15 +1,35 @@
 import type { AssignmentTarget } from '@harnesys/contracts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import type { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { blockingFailures, joinGuardReasons, skipFailures } from '../../domain/issue/guard.ts';
 import type { IssueFireReason, IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
 import { appendFireTrail } from '../../domain/issue/issue.ts';
 import type { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { AssignmentService } from './assignment.service.ts';
 import { type GuardEvaluationPorts, resolveGuardFailures } from './issue-guards.ts';
+import { persistIssueStatus } from './issue-status-assignment.ts';
 
 export interface GuardSuppression {
   blockedReason: string | null;
+}
+
+interface SuppressedGuardFireInput {
+  issue: IssueRecord;
+  agentId: string;
+  statusKey: string;
+  reason: IssueFireReason;
+  ruleId?: string | null;
+  now: string;
+  blockedReason: string | null;
+}
+
+export interface GuardTransitionDeps {
+  issues: IssueRepositoryPort;
+  boards: IssueBoardRepositoryPort;
+  assignments: AssignmentService;
+  transactions: OrgTransactionPort;
 }
 
 export async function resolveGuardSuppression(input: {
@@ -30,106 +50,66 @@ export async function resolveGuardSuppression(input: {
   return skipFailures(failures).length > 0 ? { blockedReason: null } : null;
 }
 
+export function suppressedGuardPatch(input: SuppressedGuardFireInput): IssuePatch {
+  return {
+    blockedReason: input.blockedReason,
+    fireTrail: appendFireTrail(input.issue.fireTrail, {
+      agentId: input.agentId,
+      statusKey: input.statusKey,
+      ...(input.ruleId ? { ruleId: input.ruleId } : {}),
+      reason: input.reason,
+      outcome: 'suppressed',
+      ...(input.blockedReason === null ? {} : { reasonCode: 'blocked-by-guard' }),
+      at: input.now,
+    }),
+    updatedAt: input.now,
+  };
+}
+
 export async function persistSuppressedGuardFire(
   issues: IssueRepositoryPort,
-  input: {
-    orgId: string;
-    issue: IssueRecord;
-    agentId: string;
-    statusKey: string;
-    reason: IssueFireReason;
-    ruleId?: string | null;
-    now: string;
-    blockedReason: string | null;
-    patch?: IssuePatch;
-  },
+  input: SuppressedGuardFireInput & { orgId: string; patch?: IssuePatch },
 ): Promise<IssueRecord> {
-  const { orgId, issue, agentId, statusKey, reason, ruleId, now, blockedReason, patch } = input;
-  return issues.update(orgId, issue.id, {
-    ...patch,
-    blockedReason,
-    fireTrail: appendFireTrail(issue.fireTrail, {
-      agentId,
-      statusKey,
-      ...(ruleId ? { ruleId } : {}),
-      reason,
-      outcome: 'suppressed',
-      ...(blockedReason === null ? {} : { reasonCode: 'blocked-by-guard' }),
-      at: now,
-    }),
-    updatedAt: now,
+  return issues.update(input.orgId, input.issue.id, {
+    ...input.patch,
+    ...suppressedGuardPatch(input),
   });
 }
 
 export async function persistSuppressedGuardTransition(
-  issues: IssueRepositoryPort,
+  deps: GuardTransitionDeps,
   input: {
     orgId: string;
     issue: IssueRecord;
-    board: IssueBoardRecord;
     resolved: ResolvedFire;
     assignmentTarget: AssignmentTarget | null | undefined;
     labelIds: string[];
     now: string;
     blockedReason: string | null;
     agentId: string;
-    assignments: AssignmentService;
     byActorId: string | null;
   },
 ): Promise<IssueRecord> {
-  const {
-    orgId,
-    issue,
-    board,
-    resolved,
-    assignmentTarget,
-    labelIds,
-    now,
-    blockedReason,
-    agentId,
-    assignments,
-    byActorId,
-  } = input;
-  const category = board.statuses.find(
-    (status) => status.key === resolved.finalStatusKey,
-  )?.category;
-  const updated = await persistSuppressedGuardFire(issues, {
-    orgId,
-    issue,
-    agentId,
-    statusKey: resolved.finalStatusKey,
-    reason: resolved.reason,
-    ruleId: resolved.assignment?.ruleId ?? null,
-    now,
-    blockedReason,
-    patch: {
-      statusKey: resolved.finalStatusKey,
-      labels: labelIds,
-      closedAt:
-        category === 'finished' || category === 'cancelled' ? (issue.closedAt ?? now) : null,
-    },
+  return await persistIssueStatus({
+    ...deps,
+    orgId: input.orgId,
+    issue: input.issue,
+    finalStatusKey: input.resolved.finalStatusKey,
+    assignmentTarget: input.assignmentTarget,
+    assignmentReason: 'rule',
+    assignmentRuleId: input.resolved.assignment?.ruleId ?? null,
+    assignmentNote: null,
+    labelIds: input.labelIds,
+    now: input.now,
+    byActorId: input.byActorId,
+    patch: suppressedGuardPatch({
+      issue: input.issue,
+      agentId: input.agentId,
+      statusKey: input.resolved.finalStatusKey,
+      reason: input.resolved.reason,
+      ruleId: input.resolved.assignment?.ruleId ?? null,
+      now: input.now,
+      blockedReason: input.blockedReason,
+    }),
   });
-  if (assignmentTarget === undefined) {
-    return updated;
-  }
-  if (assignmentTarget === null) {
-    return (
-      await assignments.unassign({
-        orgId,
-        issueId: updated.id,
-        byActorId,
-        reason: 'rule',
-      })
-    ).issue;
-  }
-  return (
-    await assignments.assign({
-      orgId,
-      issueId: updated.id,
-      target: assignmentTarget,
-      byActorId,
-      reason: 'rule',
-      ruleId: resolved.assignment?.ruleId ?? null,
-    })
-  ).issue;
 }

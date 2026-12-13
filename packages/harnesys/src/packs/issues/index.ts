@@ -15,7 +15,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status_add / board_status_update / board_status_remove / board_status_reorder / board_archive / board_rule_save / board_rule_delete / board_watchdog_set / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
+    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status_add / board_status_update / board_status_remove / board_status_reorder / board_archive / board_rule_save / board_rule_delete / board_flow_get / board_watchdog_set / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_verdict / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
   icon: 'issues',
   meta: {
     tools: [
@@ -70,11 +70,16 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_rule_save',
         description:
-          'Create or update a board automation rule (trigger -> conditions -> actions; conditions: has_label, has_not_label, has_priority, has_type, has_open_blockers). Omit ruleId to append a new rule; pass ruleId to update.',
+          'Create or update a board automation rule (trigger -> conditions -> actions; conditions: has_label, has_not_label, has_priority, has_type, has_open_blockers). Omit ruleId to append a new rule; pass ruleId to update. A run_settled trigger may name the source column (statusKey) and filter on the run verdict (verdicts), so one column can branch on approved versus rejected after settle.',
       },
       {
         name: 'board_rule_delete',
         description: 'Delete a board automation rule. Requires confirm=true.',
+      },
+      {
+        name: 'board_flow_get',
+        description:
+          "Read-only derived view of a board's declared flow: columns as nodes (with the first status_entered assign target), run_settled rules as edges (source column or global, outcomes, verdict filter or null, set_status target or an in-place retry), the mode (flow = the platform moves cards on settle, manual = cards move by issue_move) and actionable warnings about ambiguous or missing transitions and executors.",
       },
       {
         name: 'board_watchdog_set',
@@ -93,7 +98,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_move',
         description:
-          'Move issues to any status of their board (transitions are free); accepts a moves batch. Moving into a finished or cancelled status stops the active run and posts a Run stopped comment; a run moving its own card into a finished status is exempt, a cancelled status stops it too. Optional assigneeActorId override (people and agents) fires the new agent in a started status; assigneeAgentId is a deprecated agent alias; optional comment. Open blockers suppress agent firing without blocking the move; the result then names the blockers in fireSuppressed.',
+          'Move issues to any status of their board (transitions are free); accepts a moves batch. When the board declares an edge for the card\'s current column (a run_settled rule pinned with statusKey that carries set_status, visible in issue_board_list and issue_get.next.onSettle), the platform moves the card on settle — issue_move is the manual exception when no edge covers the outcome (or an explicit override). An edge may also filter on the run verdict recorded with issue_verdict, so one column branches on approved versus rejected without a move. A move by the card\'s own active run is a self-handoff: accepted, the target column resolves the next owner, the response reports dispatch.state="handoff" (dispatch.runId null) and the next run starts only after that run settles; no stopActiveRun parameter, and a move that would dispatch another agent while a run is active returns the active-execution conflict. Moving into a finished or cancelled status stops the active run and posts a Run stopped comment; a run moving its own card into a finished status is exempt, a cancelled status stops it too. Optional assigneeActorId override (people and agents) fires the new agent in a started status; assigneeAgentId is a deprecated agent alias; optional comment. Open blockers suppress agent firing without blocking the move; the result then names the blockers in fireSuppressed.',
       },
       {
         name: 'issue_update',
@@ -128,7 +133,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_get',
         description:
-          'Full issue view: comments, subtasks, dependencies, attachments and board automation rules. assignee is {id, kind, displayName}; dispatch names the run state explicitly. sourcePath is the absolute source root on this host, worktree is {branch, path}; attachments carry source name, source root and relative path.',
+          "Full issue view: comments, subtasks, dependencies, attachments and board automation rules. assignee is {id, kind, displayName}; dispatch names the run state explicitly (agent state may be handoff: the run moved the card and the next run waits for settle). sourcePath is the absolute source root on this host, worktree is {branch, path}; attachments carry source name, source root and relative path. lastRun is the latest settled execution with its outcome and verdict (null when the run recorded no verdict). next.onSettle lists the settle rules that match the card's current column; a rule with a set_status action is the edge that moves the card and names its targetStatusKey (null when the rule only re-assigns in place), verdicts is null without a verdict filter (a verdict-filtered edge fires only for a listed verdict and is listed even before one exists), a pinned edge applies only to its source column and a card moved mid-run does not fire another column's edges.",
       },
       {
         name: 'issue_list',
@@ -138,6 +143,11 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_comment',
         description: 'Add comments to issues as this agent; accepts a comments batch.',
+      },
+      {
+        name: 'issue_verdict',
+        description:
+          'Record the business result of the current run on its card (approved, rejected, won, lost or any lowercase token; examples, not a closed vocabulary). The card does not move: a run_settled rule that lists verdicts moves it on settle. One call per run, a later call replaces the recorded verdict; a settled run is final. The optional note is posted as a comment.',
       },
       {
         name: 'issue_dependency',

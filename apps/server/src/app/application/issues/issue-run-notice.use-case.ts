@@ -8,18 +8,34 @@ import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-rep
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
 import { resolveRuleNotifyTargets } from '../../domain/issue/rule-targets.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { NotificationService } from '../notifications/notification.service.ts';
-import { hostNoticeBody, isHostNoticeFor, runOutcomeNoticeText } from './issue-run-notice-text.ts';
+import {
+  hostNoticeBody,
+  isHostNoticeFor,
+  movedCardWithoutExecutorText,
+  movedCardWithoutRunText,
+  runOutcomeNoticeText,
+} from './issue-run-notice-text.ts';
 import type { IssueRunOutcome } from './issue-run-outcome.ts';
 import { hasIssueHandoff } from './issue-run-silence.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
+
+interface RunNoticeInput {
+  orgId: string;
+  issue: IssueRecord;
+  board: IssueBoardRecord;
+  event: IssueExecutionSettledEvent;
+  text: string;
+  title: string;
+}
 
 const COMMENT_EVENT_TEXT_LIMIT = 500;
 
@@ -73,17 +89,63 @@ export class IssueRunNoticeUseCase {
       return;
     }
     const comments = await this.comments.listByIssue(orgId, issue.id);
+    const execution = await this.executions.findByRunId(orgId, event.runId);
+    if (execution !== null && execution.requestedStatus !== issue.statusKey) {
+      await this.noticeMovedCard(orgId, issue, board, event, comments);
+      return;
+    }
     if (
       event.outcome === 'completed' &&
-      !(await this.isSilentCompletion(orgId, issue, event, comments))
+      !(await this.isSilentCompletion(orgId, issue, event, comments, execution))
     ) {
       return;
     }
     if (comments.some((comment) => isHostNoticeFor(comment.body, event.runId))) {
       return;
     }
+    const outcome = outcomeOf(event);
+    await this.postNotice({
+      orgId,
+      issue,
+      board,
+      event,
+      text: runOutcomeNoticeText(outcome),
+      title: notificationTitle(issue.title, outcome),
+    });
+  }
+
+  private async noticeMovedCard(
+    orgId: string,
+    issue: IssueRecord,
+    board: IssueBoardRecord,
+    event: IssueExecutionSettledEvent,
+    comments: readonly { body: string }[],
+  ): Promise<void> {
+    if (comments.some((comment) => isHostNoticeFor(comment.body, event.runId))) {
+      return;
+    }
+    const outcome = outcomeOf(event);
+    let text: string;
+    let title: string;
+    if (issue.assigneeAgentId === null) {
+      if (issue.assigneeActorId !== null) {
+        return;
+      }
+      text = movedCardWithoutExecutorText(outcome, issue.statusKey);
+      title = `Card moved without an executor: ${issue.title}`;
+    } else {
+      if ((await this.executions.findActiveByIssue(orgId, issue.id)) !== null) {
+        return;
+      }
+      text = movedCardWithoutRunText(outcome, issue.statusKey);
+      title = `Card moved without a run: ${issue.title}`;
+    }
+    await this.postNotice({ orgId, issue, board, event, text, title });
+  }
+
+  private async postNotice(input: RunNoticeInput): Promise<void> {
+    const { orgId, issue, event, text } = input;
     const now = new Date().toISOString();
-    const body = hostNoticeBody(event.runId, runOutcomeNoticeText(outcomeOf(event)));
     const authorActorId = await this.actingActors.resolve({
       orgId,
       agentId: event.agentId,
@@ -95,7 +157,7 @@ export class IssueRunNoticeUseCase {
       authorType: 'agent',
       authorAgentId: event.agentId,
       authorActorId,
-      body,
+      body: hostNoticeBody(event.runId, text),
       createdAt: now,
     };
     const comment = await this.comments.insert(record);
@@ -111,7 +173,7 @@ export class IssueRunNoticeUseCase {
       },
     });
     if (event.outcome !== 'cancelled') {
-      await this.notify(orgId, issue, board, event);
+      await this.notify(input);
     }
   }
 
@@ -120,8 +182,8 @@ export class IssueRunNoticeUseCase {
     issue: IssueRecord,
     event: IssueExecutionSettledEvent,
     comments: readonly { createdAt: string }[],
+    execution: IssueExecution | null,
   ): Promise<boolean> {
-    const execution = await this.executions.findByRunId(orgId, event.runId);
     if (execution === null || execution.requestedStatus !== issue.statusKey) {
       return false;
     }
@@ -173,12 +235,8 @@ export class IssueRunNoticeUseCase {
     }
   }
 
-  private async notify(
-    orgId: string,
-    issue: IssueRecord,
-    board: IssueBoardRecord,
-    event: IssueExecutionSettledEvent,
-  ): Promise<void> {
+  private async notify(notice: RunNoticeInput): Promise<void> {
+    const { orgId, issue, board, event, text, title } = notice;
     const snapshot = await this.ruleDirectory.snapshot(orgId);
     const targets: RuleNotificationTarget[] = [{ targetKind: 'assignee' }];
     if (board.departmentId !== null && board.departmentId !== undefined) {
@@ -206,14 +264,13 @@ export class IssueRunNoticeUseCase {
         }
       }
     }
-    const outcome = outcomeOf(event);
     const input = {
       orgId,
       kind: 'agent' as const,
       sourceKind: 'issue' as const,
       sourceId: issue.id,
-      title: notificationTitle(issue.title, outcome),
-      text: runOutcomeNoticeText(outcome),
+      title,
+      text,
       fields: [
         { label: 'Issue', value: issue.title },
         { label: 'Board', value: board.name },

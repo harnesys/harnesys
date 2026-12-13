@@ -211,6 +211,36 @@ describe('SaveBoardRuleUseCase target validation', () => {
     expect(writes[0]?.trigger).toEqual({ type: 'run_settled', outcomes: ['completed'] });
   });
 
+  test('accepts a run_settled statusKey that exists on the board and persists it', async () => {
+    const writes: BoardRuleWrite[] = [];
+    await build(writes).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      input: {
+        ...rule([{ type: 'assign', target: { kind: 'actor', actorId: ACTIVE_AGENT.id } }]),
+        trigger: { type: 'run_settled', outcomes: ['completed'], statusKey: 'doing' },
+      },
+    });
+    expect(writes[0]?.trigger).toEqual({
+      type: 'run_settled',
+      outcomes: ['completed'],
+      statusKey: 'doing',
+    });
+  });
+
+  test('rejects a run_settled statusKey that does not exist on the board', async () => {
+    await expect(
+      build([]).execute({
+        orgId: ORG,
+        boardId: 'board-1',
+        input: {
+          ...rule([{ type: 'assign', target: { kind: 'actor', actorId: ACTIVE_AGENT.id } }]),
+          trigger: { type: 'run_settled', outcomes: ['completed'], statusKey: 'ghost' },
+        },
+      }),
+    ).rejects.toThrow('unknown rule status: ghost');
+  });
+
   test('redispatch is accepted only on run_settled triggers and validates its agent reference', async () => {
     const writes: BoardRuleWrite[] = [];
     const useCase = build(writes, []);

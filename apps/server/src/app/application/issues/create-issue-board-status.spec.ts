@@ -8,6 +8,7 @@ import type {
   IssueRecord,
 } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
+import { ImmediateTransactions } from './assignment.service.fixture.ts';
 import {
   stubActingActors,
   stubActorDirectory,
@@ -170,6 +171,7 @@ function buildUseCase(issues: MemoryIssues, dependencies: IssueDependencyReposit
     stubRuleNotifier(),
     new StubCreateIssueWorktree(),
     new StubOrgSettings(),
+    new ImmediateTransactions(),
     new SilentLogger(),
   );
   return { useCase, fire };

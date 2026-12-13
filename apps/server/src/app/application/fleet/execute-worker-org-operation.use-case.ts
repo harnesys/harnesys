@@ -42,6 +42,7 @@ const READ_OPERATIONS: ReadonlySet<string> = new Set([
 ]);
 
 export interface WorkerOperationRunContext {
+  runId: string;
   actorAgentId: string;
   threadId: string;
 }
@@ -107,7 +108,7 @@ export class ExecuteWorkerOrgOperationUseCase {
     if (!run.agentId) {
       throw new HttpException(404, 'AGENT_NOT_FOUND', `run ${runId} has no agent`);
     }
-    return { actorAgentId: run.agentId, threadId: run.threadId };
+    return { runId, actorAgentId: run.agentId, threadId: run.threadId };
   }
 
   private async translateAssignee(
@@ -239,6 +240,14 @@ export class ExecuteWorkerOrgOperationUseCase {
           issueId: operation.issueId,
           authorType: 'agent',
           authorAgentId: actorAgentId,
+          body: operation.body,
+        });
+      case 'issue.verdict':
+        return issues.recordIssueVerdict.execute({
+          orgId,
+          issueId: operation.issueId,
+          runId: context.runId,
+          actorAgentId,
           body: operation.body,
         });
       case 'issue.addDependency':

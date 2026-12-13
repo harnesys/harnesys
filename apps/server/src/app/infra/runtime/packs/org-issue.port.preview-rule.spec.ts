@@ -210,6 +210,7 @@ function orgDeps(previewBoardRules: Pick<PreviewBoardRulesUseCase, 'execute'>): 
     previewBoardRules,
     redispatchIssue: unusedUseCase(),
     addComment: unusedUseCase(),
+    recordIssueVerdict: unusedUseCase(),
     addDependency: unusedUseCase(),
     removeDependency: unusedUseCase(),
     addSourceAttachment: unusedUseCase(),

@@ -243,7 +243,7 @@ describe('PreviewBoardRulesUseCase', () => {
     expect(preview.dispatch).toBe('blocked');
   });
 
-  test('an own active execution previews as a ready handoff instead of waiting', async () => {
+  test('an own active execution previews as a pending handoff', async () => {
     const execution: IssueExecution = {
       id: 'exec-1',
       orgId: ORG,
@@ -271,7 +271,7 @@ describe('PreviewBoardRulesUseCase', () => {
     expect((await preview.execute(request)).preview.dispatch).toBe('waiting');
     expect(
       (await preview.execute({ ...request, actorAgentId: CODER.refId })).preview.dispatch,
-    ).toBe('fire');
+    ).toBe('waiting');
   });
 
   test('an attempts condition previews with the same snapshot the real fire reads', async () => {

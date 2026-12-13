@@ -87,12 +87,17 @@ function settledEventOf(input: {
   const outcome = input.journalRow?.outcome ?? input.outcome.kind;
   const stopReason =
     input.journalRow === null ? issueRunStopReasonOf(input.outcome) : input.journalRow.stopReason;
+  const verdict =
+    input.journalRow === null
+      ? (input.released.verdict ?? null)
+      : (input.journalRow.verdict ?? null);
   return {
     type: 'issue-execution-settled',
     issueId: input.released.issueId,
     runId: input.runId,
     agentId: input.released.agentId,
     outcome,
+    ...(verdict === null ? {} : { verdict }),
     ...(stopReason === null ? {} : { stopReason }),
     ...(input.outcome.message === undefined ? {} : { message: input.outcome.message }),
     ...(input.outcome.code === undefined ? {} : { code: input.outcome.code }),

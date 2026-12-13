@@ -19,6 +19,8 @@ import type {
   IssueNext,
   IssueNudgeResponse,
   IssuePublic,
+  IssueVerdict,
+  IssueVerdictResult,
   RuleAction,
   RuleCondition,
   RuleSkipReason,
@@ -226,6 +228,12 @@ export interface IssueNudgeResult {
   message: string | null;
 }
 
+export interface IssueVerdictInput {
+  runId: string;
+  verdict: IssueVerdict;
+  note?: string;
+}
+
 export interface IssueTrackerPort {
   listBoards(scope: CapabilityScope): Promise<IssueBoardRecord[]>;
   listSources(scope: CapabilityScope): Promise<IssueSourceSummary[]>;
@@ -269,6 +277,11 @@ export interface IssueTrackerPort {
   nudge(scope: CapabilityScope, issueId: string): Promise<IssueNudgeResult>;
   redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord>;
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord>;
+  recordVerdict(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueVerdictInput,
+  ): Promise<IssueVerdictResult>;
   addDependency(
     scope: CapabilityScope,
     issueId: string,

@@ -23,6 +23,7 @@ import type { BoardRuleWrite } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { unknownRuleStatusRef } from '../../domain/issue/rule-status-refs.ts';
 import { reloadBoardAndEmit } from './board-events.ts';
 import { loadEditableBoard } from './board-guards.ts';
 import { toBoardPublic } from './issue-mappers.ts';
@@ -108,14 +109,15 @@ export class SaveBoardRuleUseCase {
     context: RuleValidationContext,
     input: BoardRuleInput,
   ): Promise<void> {
-    this.validateTrigger(context.statusKeys, input.trigger);
+    this.validateStatusRefs(context.statusKeys, input);
     await this.validateConditions(context.orgId, input.conditions);
     await this.validateActions(context, input.actions);
   }
 
-  private validateTrigger(statusKeys: Set<string>, trigger: RuleTrigger): void {
-    if (trigger.type === 'status_entered' && !statusKeys.has(trigger.statusKey)) {
-      throw new RuleValidationException(`unknown rule status: ${trigger.statusKey}`);
+  private validateStatusRefs(statusKeys: Set<string>, input: BoardRuleInput): void {
+    const unknown = unknownRuleStatusRef(statusKeys, input);
+    if (unknown !== null) {
+      throw new RuleValidationException(`unknown rule status: ${unknown.statusKey}`);
     }
   }
 
@@ -157,9 +159,6 @@ export class SaveBoardRuleUseCase {
     if (action.type === 'redispatch') {
       await this.validateRedispatchAction(context, action);
       return;
-    }
-    if (action.type === 'set_status' && !context.statusKeys.has(action.statusKey)) {
-      throw new RuleValidationException(`unknown rule status: ${action.statusKey}`);
     }
     if (
       (action.type === 'add_label' || action.type === 'remove_label') &&

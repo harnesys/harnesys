@@ -21,6 +21,7 @@ import {
   type EngineIssue,
   type EngineRefs,
   evaluateConditions,
+  type RuleEvent,
   triggerMatches,
 } from '../../domain/issue/rule-engine.ts';
 import {
@@ -134,12 +135,21 @@ export function rulesMatchingSettled(input: {
   issue: EngineIssue;
   refs: EngineRefs;
   outcome: RunSettledOutcome;
+  statusKey: string;
+  verdict: string | null;
+  ignoreVerdictFilter?: boolean;
 }): BoardRuleRecord[] {
-  const event = { type: 'run_settled', outcome: input.outcome } as const;
+  const event: RuleEvent = {
+    type: 'run_settled',
+    outcome: input.outcome,
+    statusKey: input.statusKey,
+    ...(input.verdict === null ? {} : { verdict: input.verdict }),
+  };
+  const matchOptions = input.ignoreVerdictFilter === true ? { ignoreVerdicts: true } : {};
   return input.board.rules.filter(
     (rule) =>
       rule.enabled &&
-      triggerMatches(rule.trigger, event) &&
+      triggerMatches(rule.trigger, event, matchOptions) &&
       evaluateConditions(rule.conditions, input.issue, input.refs, rule.id) === 'matched',
   );
 }

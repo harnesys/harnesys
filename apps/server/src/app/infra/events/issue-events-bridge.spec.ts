@@ -238,6 +238,7 @@ describe('IssueEventsBridge', () => {
       runId: 'r1',
       agentId: 'a1',
       outcome: 'completed',
+      verdict: null,
       message: null,
       code: null,
       report: null,
@@ -246,6 +247,19 @@ describe('IssueEventsBridge', () => {
       budgetExhaustion: null,
     });
     assertMatchesCatalog('platform:issues:execution-settled', plain.payload);
+    events.emit(ORG, {
+      type: 'issue-execution-settled',
+      issueId: 'i1',
+      runId: 'r3',
+      agentId: 'a1',
+      outcome: 'completed',
+      verdict: 'approved',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      settledAt: '2026-01-01T00:01:00.000Z',
+    });
+    const withVerdict = bus.last();
+    expect(withVerdict.payload).toMatchObject({ runId: 'r3', verdict: 'approved' });
+    assertMatchesCatalog('platform:issues:execution-settled', withVerdict.payload);
     events.emit(ORG, {
       type: 'issue-execution-settled',
       issueId: 'i1',

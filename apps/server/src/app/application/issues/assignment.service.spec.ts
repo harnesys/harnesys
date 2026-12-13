@@ -207,6 +207,94 @@ describe('AssignmentService', () => {
     expect(h.events.issueChanges).toHaveLength(0);
   });
 
+  test('human assignment notification is deferred to after commit', async () => {
+    const transactions = new DeferredTransactions();
+    const h = await assignmentHarness({ transactions });
+    const scope = createTransactionScope(ORG);
+    await runInTransactionScope(scope, () =>
+      h.service.assign({
+        orgId: ORG,
+        issueId: 'issue-1',
+        target: { kind: 'actor', actorId: 'actor-user-1' },
+        byActorId: 'actor-agent-1',
+        reason: 'manual',
+      }),
+    );
+    expect(h.notifications.calls).toHaveLength(0);
+    transactions.flush();
+    expect(h.notifications.calls).toHaveLength(1);
+  });
+
+  test('a handoff execution does not block reassignment of the moved card', async () => {
+    const executions = new MemoryIssueExecutions();
+    executions.rows.set('exec-1', {
+      id: 'exec-1',
+      orgId: ORG,
+      issueId: 'issue-1',
+      runId: 'run-1',
+      agentId: 'agent-1',
+      worktreeId: null,
+      correlationId: 'corr',
+      leaseEpoch: 1,
+      state: 'handoff',
+      requestedStatus: 'todo',
+      ruleId: null,
+      profileId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const h = await assignmentHarness({ executions });
+    const assigned = await h.service.assign({
+      orgId: ORG,
+      issueId: 'issue-1',
+      target: { kind: 'actor', actorId: 'actor-agent-1' },
+      byActorId: 'actor-user-1',
+      reason: 'rule',
+    });
+    expect(assigned.changed).toBe(true);
+    expect(assigned.issue.assigneeActorId).toBe('actor-agent-1');
+    expect(executions.rows.get('exec-1')?.state).toBe('handoff');
+  });
+
+  test('stopActiveRun stops a handoff run before the reassignment', async () => {
+    const executions = new MemoryIssueExecutions();
+    executions.rows.set('exec-1', {
+      id: 'exec-1',
+      orgId: ORG,
+      issueId: 'issue-1',
+      runId: 'run-1',
+      agentId: 'agent-1',
+      worktreeId: null,
+      correlationId: 'corr',
+      leaseEpoch: 1,
+      state: 'handoff',
+      requestedStatus: 'todo',
+      ruleId: null,
+      profileId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const runControl = new StubRunControl();
+    runControl.stopActiveRun = async () => {
+      runControl.stops += 1;
+      executions.rows.delete('exec-1');
+      return true;
+    };
+    const h = await assignmentHarness({ executions, runControl });
+    const assigned = await h.service.assign({
+      orgId: ORG,
+      issueId: 'issue-1',
+      target: { kind: 'actor', actorId: 'actor-user-1' },
+      byActorId: 'actor-user-1',
+      reason: 'manual',
+      stopActiveRun: true,
+    });
+    expect(runControl.stops).toBe(1);
+    expect(assigned.changed).toBe(true);
+    expect(assigned.issue.assigneeActorId).toBe('actor-user-1');
+    expect(executions.rows.get('exec-1')).toBeUndefined();
+  });
+
   test('department lead resolves the active human lead', async () => {
     const h = await assignmentHarness({});
     const result = await h.service.assign({

@@ -4,6 +4,7 @@ import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import { type SourceRecord } from '../../domain/source/source-registry.port.ts';
+import { ImmediateTransactions } from './assignment.service.fixture.ts';
 import {
   stubActingActors,
   stubActorDirectory,
@@ -171,6 +172,7 @@ export function buildUseCase(parts: {
     stubRuleNotifier(),
     new StubCreateIssueWorktree(),
     new StubOrgSettings(),
+    new ImmediateTransactions(),
     new SilentLogger(),
   );
 }

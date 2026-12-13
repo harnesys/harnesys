@@ -122,7 +122,15 @@ function onSettleRules(
 ): IssueNextOnSettleRule[] {
   const matched = new Map<string, RunSettledOutcome[]>();
   for (const outcome of RUN_SETTLED_OUTCOMES) {
-    for (const rule of rulesMatchingSettled({ board, issue: engineIssue, refs, outcome })) {
+    for (const rule of rulesMatchingSettled({
+      board,
+      issue: engineIssue,
+      refs,
+      outcome,
+      statusKey: engineIssue.statusKey,
+      verdict: null,
+      ignoreVerdictFilter: true,
+    })) {
       const outcomes = matched.get(rule.id) ?? [];
       outcomes.push(outcome);
       matched.set(rule.id, outcomes);
@@ -135,8 +143,22 @@ function onSettleRules(
       ...(rule?.name === undefined ? {} : { name: rule.name }),
       outcomes,
       assignee: rule === undefined ? null : settleAssignee(rule, engineIssue, refs),
+      targetStatusKey: rule === undefined ? null : settleTargetStatusKey(rule),
+      verdicts:
+        rule !== undefined && rule.trigger.type === 'run_settled'
+          ? (rule.trigger.verdicts ?? null)
+          : null,
     };
   });
+}
+
+function settleTargetStatusKey(rule: BoardRuleRecord): string | null {
+  for (const action of rule.actions) {
+    if (action.type === 'set_status') {
+      return action.statusKey;
+    }
+  }
+  return null;
 }
 
 function settleAssignee(

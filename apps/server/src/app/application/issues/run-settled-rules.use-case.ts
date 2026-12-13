@@ -4,10 +4,12 @@ import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
@@ -15,6 +17,7 @@ import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.t
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -49,6 +52,7 @@ export class RunSettledRulesUseCase {
     private readonly events: IssueEventsPort,
     private readonly wake: SignalWakePort,
     private readonly assignments: AssignmentService,
+    private readonly transactions: OrgTransactionPort,
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly ruleNotifier: RuleNotifier,
     private readonly executions: IssueExecutionPort,
@@ -73,10 +77,11 @@ export class RunSettledRulesUseCase {
   private readonly log: Logger;
 
   async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
-    const issue = await this.issues.findById(orgId, event.issueId);
-    if (!issue) {
+    const settled = await this.settleScope(orgId, event);
+    if (settled === null) {
       return;
     }
+    const { issue, execution } = settled;
     const board = await this.boards.findById(orgId, issue.boardId);
     if (!board) {
       return;
@@ -94,7 +99,12 @@ export class RunSettledRulesUseCase {
     const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
     const resolved = resolveFire({
       rules: board.rules,
-      event: { type: 'run_settled', outcome: event.outcome },
+      event: {
+        type: 'run_settled',
+        outcome: event.outcome,
+        statusKey: execution.requestedStatus,
+        verdict: execution.verdict ?? undefined,
+      },
       issue: toEngineIssue(issue, openBlockers, attempts),
       refs: await engineRefs({
         board,
@@ -129,7 +139,12 @@ export class RunSettledRulesUseCase {
         ? undefined
         : { target: resolved.assignment.target, actorId: resolved.assignment.actorId };
     let finalIssue = await persistRuleOutcome(
-      { issues: this.issues, boards: this.boards, assignments: this.assignments },
+      {
+        issues: this.issues,
+        boards: this.boards,
+        assignments: this.assignments,
+        transactions: this.transactions,
+      },
       {
         orgId,
         issue,
@@ -170,6 +185,38 @@ export class RunSettledRulesUseCase {
       await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
     }
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
+  }
+
+  private async settleScope(
+    orgId: string,
+    event: IssueExecutionSettledEvent,
+  ): Promise<{ issue: IssueRecord; execution: IssueExecution } | null> {
+    const issue = await this.issues.findById(orgId, event.issueId);
+    if (!issue) {
+      return null;
+    }
+    const execution = await this.executions.findByRunId(orgId, event.runId);
+    if (execution === null) {
+      this.log.warn(
+        { orgId, issueId: event.issueId, runId: event.runId },
+        'settled run has no execution row: no rule evaluated',
+      );
+      return null;
+    }
+    if (issue.statusKey !== execution.requestedStatus) {
+      this.log.info(
+        {
+          orgId,
+          issueId: event.issueId,
+          runId: event.runId,
+          statusKey: issue.statusKey,
+          requestedStatus: execution.requestedStatus,
+        },
+        'card left the settled run column: no rule evaluated',
+      );
+      return null;
+    }
+    return { issue, execution };
   }
 
   private redispatchDeps() {

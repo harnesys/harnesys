@@ -43,7 +43,7 @@ describe('RunSettledRulesUseCase run cap', () => {
       journalAtCap(),
       2,
     );
-    await insertIssue(h.issues, {
+    await insertIssue(h, {
       assigneeAgentId: 'agent-1',
       assigneeActorId: 'actor-agent-1',
     });
@@ -60,7 +60,7 @@ describe('RunSettledRulesUseCase run cap', () => {
       journalAtCap(),
       2,
     );
-    await insertIssue(h.issues, { assigneeAgentId: null, assigneeActorId: null });
+    await insertIssue(h, { assigneeAgentId: null, assigneeActorId: null });
     await h.useCase.handle(ORG, settledEvent());
     expect(h.fire.requests).toHaveLength(0);
     expect(h.executions.single()).toBeNull();

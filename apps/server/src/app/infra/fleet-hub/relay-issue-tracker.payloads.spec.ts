@@ -43,6 +43,68 @@ function expectNoAvatars(payload: unknown) {
   expect(serialized).not.toContain('base64');
 }
 
+describe('relay issue verdict operation', () => {
+  const ISSUE = '11111111-1111-4111-8111-111111111111';
+  const RESULT = {
+    issueId: ISSUE,
+    runId: 'run-1',
+    verdict: 'rejected',
+    recordedAt: '2026-12-13T00:00:00.000Z',
+    notePosted: true,
+    commentId: '22222222-2222-4222-8222-222222222222',
+  };
+
+  test('posts issue.verdict with the envelope run id that matches the tool run', async () => {
+    const seen: Array<{ runId: string; operation: WorkerOrgOperation }> = [];
+    const relay = new RelayIssueTrackerPort({
+      relayUrl: 'http://relay.invalid',
+      orgId: 'org-1',
+      token: 'token-1',
+      runId: 'run-1',
+      fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+        seen.push(
+          JSON.parse(String(init?.body)) as { runId: string; operation: WorkerOrgOperation },
+        );
+        return new Response(JSON.stringify({ result: RESULT }), { status: 200 });
+      }) as typeof fetch,
+    });
+
+    const result = await relay.recordVerdict(SCOPE, ISSUE, {
+      runId: 'run-1',
+      verdict: 'rejected',
+      note: 'needs work',
+    });
+
+    expect(result).toEqual(RESULT);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.runId).toBe('run-1');
+    expect(seen[0]?.operation).toEqual({
+      kind: 'issue.verdict',
+      issueId: ISSUE,
+      body: { issueId: ISSUE, verdict: 'rejected', note: 'needs work' },
+    });
+  });
+
+  test('rejects a verdict from a different run before posting', async () => {
+    let posted = 0;
+    const relay = new RelayIssueTrackerPort({
+      relayUrl: 'http://relay.invalid',
+      orgId: 'org-1',
+      token: 'token-1',
+      runId: 'run-1',
+      fetchImpl: (async (_url: string | URL | Request, _init?: RequestInit) => {
+        posted += 1;
+        return new Response(JSON.stringify({ result: RESULT }), { status: 200 });
+      }) as typeof fetch,
+    });
+
+    expect(() =>
+      relay.recordVerdict(SCOPE, ISSUE, { runId: 'run-2', verdict: 'approved' }),
+    ).toThrow('run mismatch');
+    expect(posted).toBe(0);
+  });
+});
+
 describe('relay issue tool payloads (W3-4)', () => {
   test('issue.get detail (issue and subtasks) carries no avatar; refs keep canonical keys', async () => {
     const seen: string[] = [];

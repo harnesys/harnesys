@@ -172,6 +172,8 @@ describe('board_rule_save preview', () => {
     expect(description).toContain('same engine as the real fire');
     expect(description).toContain('without writing anything');
     expect(description).toContain('finalStatusKey');
+    expect(description).toContain('every outcome × verdict');
+    expect(description).toContain('matchedRuleIds for the previewed rule is exact');
   });
 });
 

@@ -15,6 +15,7 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -27,12 +28,17 @@ import {
   persistSuppressedGuardTransition,
   resolveGuardSuppression,
 } from './issue-guard-suppression.ts';
-import { assignmentTargetOf, persistIssueStatus } from './issue-status-assignment.ts';
+import {
+  assignmentTargetOf,
+  type PersistIssueStatusInput,
+  persistIssueStatus,
+} from './issue-status-assignment.ts';
 
 export interface ApplyResolvedFireDeps {
   issues: IssueRepositoryPort;
   boards: IssueBoardRepositoryPort;
   assignments: AssignmentService;
+  transactions: OrgTransactionPort;
   labels: IssueLabelRepositoryPort;
   dependencies: IssueDependencyRepositoryPort;
   agents: AgentRegistryPort;
@@ -60,6 +66,7 @@ export interface ApplyResolvedFireInput {
   now: string;
   actorAgentId: string | null;
   byActorId: string | null;
+  handoffExecutionId: string | null;
 }
 
 export async function applyResolvedFire(
@@ -71,29 +78,36 @@ export async function applyResolvedFire(
     (status) => status.key === resolved.finalStatusKey,
   )?.category;
   const assignment = explicitTarget === null ? null : resolved.assignment;
-  const assignmentTarget = assignmentTargetOf(explicitTarget, resolved);
-  const assignmentReason = explicitTarget !== undefined ? 'manual' : 'rule';
-  const assignmentRuleId = explicitTarget !== undefined ? null : (assignment?.ruleId ?? null);
+  const statusPersist = {
+    ...deps,
+    orgId,
+    issue,
+    finalStatusKey: resolved.finalStatusKey,
+    assignmentTarget: assignmentTargetOf(explicitTarget, resolved),
+    assignmentReason: explicitTarget !== undefined ? 'manual' : 'rule',
+    assignmentRuleId: explicitTarget !== undefined ? null : (assignment?.ruleId ?? null),
+    assignmentNote: null,
+    labelIds,
+    now,
+    byActorId,
+  } satisfies PersistIssueStatusInput;
+  if (input.handoffExecutionId !== null) {
+    return await persistIssueStatus({
+      ...statusPersist,
+      handoff: { executions: deps.executions, executionId: input.handoffExecutionId },
+    });
+  }
+  const movingPersist: PersistIssueStatusInput = {
+    ...statusPersist,
+    patch: { blockedReason: null },
+  };
   if (
     assignment === null ||
     assignment.actorKind !== 'agent' ||
     finalCategory !== 'started' ||
     resolved.fireBlockedByBlockers
   ) {
-    return persistIssueStatus({
-      issues: deps.issues,
-      boards: deps.boards,
-      assignments: deps.assignments,
-      orgId,
-      issue,
-      finalStatusKey: resolved.finalStatusKey,
-      assignmentTarget,
-      assignmentReason,
-      assignmentRuleId,
-      labelIds,
-      now,
-      byActorId,
-    });
+    return await persistIssueStatus(movingPersist);
   }
   const agentId = assignment.agentId;
   if (agentId === null) {
@@ -112,17 +126,15 @@ export async function applyResolvedFire(
     },
   });
   if (suppression !== null) {
-    return await persistSuppressedGuardTransition(deps.issues, {
+    return await persistSuppressedGuardTransition(deps, {
       orgId,
       issue,
-      board,
       resolved,
-      assignmentTarget,
+      assignmentTarget: statusPersist.assignmentTarget,
       labelIds,
       now,
       blockedReason: suppression.blockedReason,
       agentId,
-      assignments: deps.assignments,
       byActorId,
     });
   }
@@ -148,20 +160,7 @@ export async function applyResolvedFire(
     profileId: effective.profileId,
     explicit: true,
     onReserved: async () => {
-      updated = await persistIssueStatus({
-        issues: deps.issues,
-        boards: deps.boards,
-        assignments: deps.assignments,
-        orgId,
-        issue,
-        finalStatusKey: resolved.finalStatusKey,
-        assignmentTarget,
-        assignmentReason,
-        assignmentRuleId,
-        labelIds,
-        now,
-        byActorId,
-      });
+      updated = await persistIssueStatus(movingPersist);
     },
     executions: deps.executions,
     fire: deps.fire,
@@ -177,20 +176,9 @@ export async function applyResolvedFire(
     contentProxy: deps.contentProxy,
   });
   if (dispatch.kind !== 'dispatched') {
-    updated = await persistIssueStatus({
-      issues: deps.issues,
-      boards: deps.boards,
-      assignments: deps.assignments,
-      orgId,
-      issue,
-      finalStatusKey: resolved.finalStatusKey,
-      assignmentTarget,
-      assignmentReason,
-      assignmentRuleId,
-      labelIds,
-      now,
-      byActorId,
-    });
+    updated = await persistIssueStatus(
+      dispatch.kind === 'handoff-pending' ? statusPersist : movingPersist,
+    );
   }
   return (await deps.issues.findById(orgId, issue.id)) ?? updated ?? issue;
 }

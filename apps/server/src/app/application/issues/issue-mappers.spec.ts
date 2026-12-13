@@ -95,7 +95,17 @@ describe('issue get reliability mapping', () => {
       stopReason: 'tool denied',
       settledAt: '2026-12-10T08:30:00.000Z',
       ruleId: '77777777-7777-4777-8777-000000000001',
+      verdict: null,
     });
+  });
+
+  test('lastRun carries the execution verdict', () => {
+    const fields = issueReliabilityFields(
+      issueRecord(),
+      { status: 1, assignee: 0, byRule: {} },
+      settledExecution({ verdict: 'approved' }),
+    );
+    expect(fields.lastRun?.verdict).toBe('approved');
   });
 
   test('unassigned issues report empty assignee attempts; no settled run reports null lastRun', () => {

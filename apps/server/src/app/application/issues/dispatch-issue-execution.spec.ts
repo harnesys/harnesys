@@ -205,7 +205,7 @@ async function seedActiveExecution(
 }
 
 describe('dispatchIssueExecution with active execution', () => {
-  test('own active execution + actor match → released, new dispatch fires', async () => {
+  test('own active execution + actor match → execution marked handoff, nothing fires', async () => {
     const executions = new MemoryIssueExecutions();
     await seedActiveExecution(executions, {
       agentId: 'agent-1',
@@ -223,10 +223,11 @@ describe('dispatchIssueExecution with active execution', () => {
         actorAgentId: 'agent-1',
       }),
     );
-    expect(result).toEqual({ kind: 'dispatched', runId: 'run-1', outcome: 'fired' });
-    const states = [...executions.rows.values()].map((row) => [row.correlationId, row.state]);
-    expect(states).toContainEqual(['issue:issue-1:todo:agent-1', 'released']);
-    expect(states).toContainEqual(['issue:issue-1:in_progress:agent-1', 'active']);
+    expect(result).toEqual({ kind: 'handoff-pending' });
+    expect(fire.requests).toHaveLength(0);
+    expect(executions.rows.get('exec-active')?.state).toBe('handoff');
+    expect(executions.rows.get('exec-active')?.runId).toBe('run-old');
+    expect(executions.rows.size).toBe(1);
   });
 
   test("other agent's active execution → conflict, nothing fires", async () => {
@@ -250,5 +251,28 @@ describe('dispatchIssueExecution with active execution', () => {
       ),
     ).rejects.toThrow(IssueExecutionActiveException);
     expect(fire.requests).toHaveLength(0);
+  });
+
+  test('a failing onReserved releases the reservation and leaves no active execution', async () => {
+    const executions = new MemoryIssueExecutions();
+    const fire = new StubIssueFire();
+    const events = new RecordingEvents();
+    await expect(
+      dispatchIssueExecution(
+        buildInput({
+          issue: makeIssue({}),
+          fire,
+          executions,
+          events,
+          onReserved: () => {
+            throw new Error('assignment rejected');
+          },
+        }),
+      ),
+    ).rejects.toThrow('assignment rejected');
+    expect(fire.requests).toHaveLength(0);
+    expect(executions.single()?.state).toBe('released');
+    const active = await executions.findActiveByIssue('org-1', 'issue-1');
+    expect(active).toBeNull();
   });
 });

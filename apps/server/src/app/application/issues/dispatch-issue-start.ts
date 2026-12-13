@@ -2,6 +2,7 @@ import {
   IssueExecutionActiveException,
   IssueHandoffBlockedException,
 } from '../../domain/issue/issue.error.ts';
+import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import {
   evaluateIssueDispatch,
   type IssueDispatchEvaluation,
@@ -20,6 +21,7 @@ type BlockedWorktreeGate = true | DispatchIssueExecutionResult | null;
 
 type DispatchStart =
   | { kind: 'result'; result: DispatchIssueExecutionResult }
+  | { kind: 'handoff-pending'; execution: IssueExecution }
   | { kind: 'ready'; evaluation: ReadyEvaluation };
 
 async function gateBlockedWorktree(
@@ -90,6 +92,9 @@ export async function resolveDispatchStart(
   }
   if (evaluation.kind === 'handoff-blocked') {
     throw new IssueHandoffBlockedException(input.issue.id, evaluation.reason);
+  }
+  if (evaluation.kind === 'handoff-pending') {
+    return { kind: 'handoff-pending', execution: evaluation.execution };
   }
   if (evaluation.kind === 'idempotent') {
     return { kind: 'result', result: { kind: 'idempotent' } };

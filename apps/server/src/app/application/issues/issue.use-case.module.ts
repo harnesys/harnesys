@@ -35,6 +35,7 @@ import { ListIssuesUseCase } from './list-issues.use-case.ts';
 import { NudgeIssueUseCase } from './nudge-issue.use-case.ts';
 import { PreviewBoardRulesUseCase } from './preview-board-rules.use-case.ts';
 import { ReconcileIssueUseCase } from './reconcile-issue.use-case.ts';
+import { RecordIssueVerdictUseCase } from './record-issue-verdict.use-case.ts';
 import { RedispatchIssueUseCase } from './redispatch-issue.use-case.ts';
 import { RemoveBoardRuleUseCase } from './remove-board-rule.use-case.ts';
 import { RemoveBoardStatusUseCase } from './remove-board-status.use-case.ts';
@@ -94,6 +95,7 @@ const useCases = [
   IssueRunNoticeUseCase,
   IssueExecutionSettledCoordinator,
   ReconcileIssueUseCase,
+  RecordIssueVerdictUseCase,
   RedispatchIssueUseCase,
   AssignIssueUseCase,
   UnassignIssueUseCase,

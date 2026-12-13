@@ -30,6 +30,7 @@ import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -93,6 +94,7 @@ export class CreateIssueUseCase {
     private readonly ruleNotifier: RuleNotifier,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     private readonly orgSettings: OrgSettingsPort,
+    private readonly transactions: OrgTransactionPort,
     logger: Logger,
   ) {
     this.log = logger.child('create-issue');
@@ -231,7 +233,6 @@ export class CreateIssueUseCase {
     this.events.emit(orgId, { type: 'issue', issue: fired.issue, change: 'created' });
     return await this.publicIssue(orgId, fired.issue, fired.fireSuppressed);
   }
-
   private async applyCommitStatus(
     orgId: string,
     issue: IssueRecord,
@@ -252,7 +253,6 @@ export class CreateIssueUseCase {
       updatedAt: new Date().toISOString(),
     });
   }
-
   private async publicIssue(
     orgId: string,
     issue: IssueRecord,
@@ -264,7 +264,6 @@ export class CreateIssueUseCase {
       ...(fireSuppressed !== null ? { fireSuppressed } : {}),
     };
   }
-
   private initialStatusKey(board: IssueBoardRecord, body: CreateIssueBody): string {
     if (body.statusKey !== undefined) {
       const keys = board.statuses.map((status) => status.key);
@@ -339,6 +338,7 @@ export class CreateIssueUseCase {
         materializations: this.materializations,
         wake: this.wake,
         assignments: this.assignments,
+        transactions: this.transactions,
         ruleDirectory: this.ruleDirectory,
         ruleNotifier: this.ruleNotifier,
         createIssueWorktree: this.createIssueWorktree,

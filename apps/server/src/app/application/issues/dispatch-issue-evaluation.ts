@@ -5,7 +5,7 @@ import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import {
   decideIssueReservation,
-  isOwnIssueExecutionTransition,
+  isIssueSelfHandoff,
   issueExecutionCorrelationId,
 } from '../../domain/issue/issue-execution.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
@@ -44,12 +44,12 @@ export type IssueDispatchEvaluation =
   | { kind: 'idempotent' }
   | { kind: 'active'; execution: IssueExecution }
   | { kind: 'handoff-blocked'; reason: string }
+  | { kind: 'handoff-pending'; execution: IssueExecution }
   | {
       kind: 'ready';
       correlationId: string;
       workspace: IssueWorkspaceResolution;
       observation: IssueWorktreeBinding | null;
-      releaseExecution: IssueExecution | null;
     };
 
 function workspacePlanEvaluation(
@@ -95,20 +95,23 @@ export async function evaluateIssueDispatch(
   }
   const observation = await resolveObservation(input, workspace);
   const existing = await input.executions.findActiveByIssue(input.orgId, input.issue.id);
-  const ownTransition =
+  if (
     existing !== null &&
-    isOwnIssueExecutionTransition({
-      existing,
+    isIssueSelfHandoff({
+      execution: existing,
       actorAgentId: input.actorAgentId,
-      correlationId,
-    });
+      targetStatusKey: input.statusKey,
+    })
+  ) {
+    return { kind: 'handoff-pending', execution: existing };
+  }
   const decision = decideIssueReservation({
-    existing: ownTransition ? null : existing,
+    existing,
     correlationId,
     handoffObservation: observation
       ? { dirty: observation.dirty, unpushed: observation.unpushed }
       : null,
-    checkHandoff: observation !== null && (existing === null || ownTransition),
+    checkHandoff: observation !== null && existing === null,
   });
   if (decision.kind === 'conflict') {
     return { kind: 'active', execution: decision.execution };
@@ -124,7 +127,6 @@ export async function evaluateIssueDispatch(
     correlationId,
     workspace,
     observation,
-    releaseExecution: ownTransition ? existing : null,
   };
 }
 
@@ -137,6 +139,7 @@ export function previewIssueDispatch(evaluation: IssueDispatchEvaluation): Issue
     case 'pending':
     case 'idempotent':
     case 'active':
+    case 'handoff-pending':
       return 'waiting';
     case 'ready':
       return 'fire';

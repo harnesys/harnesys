@@ -104,7 +104,7 @@ export class AssignmentService {
     const updated = await this.requireIssue(input.orgId, issue.id);
     this.emitChanged(input.orgId, updated);
     if (input.notify !== false && target.kind === 'user' && target.id !== input.byActorId) {
-      await this.notifier.humanAssigned(input.orgId, updated, assignment, target);
+      await this.notifyHumanAssigned(input.orgId, updated, assignment, target);
     }
     return { issue: updated, assignment, changed: true };
   }
@@ -301,11 +301,11 @@ export class AssignmentService {
     if (active === null) {
       return;
     }
-    if (
+    const ownsColumn =
       assigningAgentId !== null &&
       active.agentId === assigningAgentId &&
-      active.requestedStatus === issue.statusKey
-    ) {
+      active.requestedStatus === issue.statusKey;
+    if (active.state === 'handoff' ? !stopActiveRun : ownsColumn) {
       return;
     }
     if (!stopActiveRun) {
@@ -332,5 +332,19 @@ export class AssignmentService {
       return;
     }
     event();
+  }
+
+  private async notifyHumanAssigned(
+    orgId: string,
+    issue: IssueRecord,
+    assignment: IssueAssignmentRecord,
+    target: ActorRecord,
+  ): Promise<void> {
+    const notify = () => this.notifier.humanAssigned(orgId, issue, assignment, target);
+    if (currentTransactionScope()?.orgId === orgId) {
+      this.transactions.afterCommit(orgId, notify);
+      return;
+    }
+    await notify();
   }
 }

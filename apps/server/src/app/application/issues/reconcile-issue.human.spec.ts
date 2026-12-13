@@ -3,6 +3,7 @@ import { Logger } from '@harnesys/brix';
 import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
+import { ImmediateTransactions } from './assignment.service.fixture.ts';
 import { stubAssignments, stubRuleDirectory } from './assignment.test-fakes.ts';
 import {
   MemoryAgents,
@@ -127,6 +128,7 @@ describe('ReconcileIssueUseCase human assignment', () => {
       stubAssignments(issues),
       stubRuleDirectory(),
       stubCreateIssueWorktree(),
+      new ImmediateTransactions(),
       new SilentLogger(),
       new MemoryIssueExecutionJournal([]),
     );

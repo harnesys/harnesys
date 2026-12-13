@@ -1,9 +1,6 @@
 import type { RepositoryWorktree } from '@harnesys/contracts';
 import { SignalWakePort } from 'harnesys';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
-import type { ReserveIssueExecutionInput } from '../../domain/issue/issue-execution.port.ts';
-import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
-import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import {
   IssueFirePort,
   type IssueFireRequest,
@@ -20,113 +17,7 @@ import type {
 } from './create-issue-worktree.use-case.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 
-export class MemoryIssueExecutions extends IssueExecutionPort {
-  readonly rows = new Map<string, IssueExecution>();
-
-  single(): IssueExecution | null {
-    const row = this.rows.values().next().value;
-    return row ? { ...row } : null;
-  }
-
-  findById(): never {
-    throw new Error('not used');
-  }
-
-  async findActiveByIssue(orgId: string, issueId: string): Promise<IssueExecution | null> {
-    for (const row of this.rows.values()) {
-      if (row.orgId === orgId && row.issueId === issueId && row.state !== 'released') {
-        return { ...row };
-      }
-    }
-    return null;
-  }
-
-  findByCorrelationId(): never {
-    throw new Error('not used');
-  }
-
-  findByRunId(): never {
-    throw new Error('not used');
-  }
-
-  findLatestByIssue(): never {
-    throw new Error('not used');
-  }
-
-  listActive(): never {
-    throw new Error('not used');
-  }
-
-  async reserve(input: ReserveIssueExecutionInput): Promise<IssueExecution> {
-    const row: IssueExecution = {
-      id: input.id,
-      orgId: input.orgId,
-      issueId: input.issueId,
-      runId: null,
-      agentId: input.agentId,
-      worktreeId: input.worktreeId ?? null,
-      correlationId: input.correlationId,
-      leaseEpoch: 0,
-      state: 'reserved',
-      requestedStatus: input.requestedStatus,
-      ruleId: input.ruleId ?? null,
-      profileId: input.profileId ?? null,
-      createdAt: input.createdAt,
-      updatedAt: input.updatedAt,
-    };
-    this.rows.set(row.id, row);
-    return { ...row };
-  }
-
-  async setWorktree(
-    orgId: string,
-    id: string,
-    worktreeId: string,
-    updatedAt: string,
-  ): Promise<IssueExecution | null> {
-    const row = this.rows.get(id);
-    if (!row || row.orgId !== orgId) {
-      return null;
-    }
-    row.worktreeId = worktreeId;
-    row.updatedAt = updatedAt;
-    return { ...row };
-  }
-
-  async activate(
-    orgId: string,
-    id: string,
-    runId: string,
-    updatedAt: string,
-  ): Promise<IssueExecution | null> {
-    const row = this.rows.get(id);
-    if (!row || row.orgId !== orgId) {
-      return null;
-    }
-    row.runId = runId;
-    row.state = 'active';
-    row.updatedAt = updatedAt;
-    return { ...row };
-  }
-
-  setState(): never {
-    throw new Error('not used');
-  }
-
-  async release(orgId: string, id: string, updatedAt: string): Promise<IssueExecution | null> {
-    const row = this.rows.get(id);
-    if (!row || row.orgId !== orgId) {
-      return null;
-    }
-    row.state = 'released';
-    row.updatedAt = updatedAt;
-    return { ...row };
-  }
-
-  releaseByRunId(): never {
-    throw new Error('not used');
-  }
-}
+export { MemoryIssueExecutions } from './issue-execution.fake.ts';
 
 export class StubIssueFire extends IssueFirePort {
   readonly requests: IssueFireRequest[] = [];

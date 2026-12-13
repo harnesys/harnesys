@@ -14,6 +14,7 @@ interface Captured {
   assignBodies: unknown[];
   escalateBodies: unknown[];
   redispatchRequests: { actorAgentId?: string | null; body: unknown }[];
+  verdictRequests: unknown[];
 }
 
 function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
@@ -62,6 +63,18 @@ function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
           preview: { issueId: 'issue-1', targets: [], options: [] },
           event: { id: 'event-1', state: 'done' },
           skipped: [{ id: 'event-0', state: 'skipped' }],
+        };
+      },
+    },
+    recordIssueVerdict: {
+      execute: async (request: unknown) => {
+        captured.verdictRequests.push(request);
+        return {
+          issueId: 'issue-1',
+          runId: RUN,
+          verdict: 'approved',
+          recordedAt: NOW,
+          notePosted: false,
         };
       },
     },
@@ -136,6 +149,7 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
       assignBodies: [],
       escalateBodies: [],
       redispatchRequests: [],
+      verdictRequests: [],
     };
     await build(captured).execute(
       operation({
@@ -160,6 +174,7 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
       assignBodies: [],
       escalateBodies: [],
       redispatchRequests: [],
+      verdictRequests: [],
     };
     const useCase = build(captured);
     const created = await useCase.execute(
@@ -200,6 +215,7 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
       assignBodies: [],
       escalateBodies: [],
       redispatchRequests: [],
+      verdictRequests: [],
     };
     const result = await build(captured).execute(
       operation({
@@ -216,12 +232,32 @@ describe('ExecuteWorkerOrgOperationUseCase assignment compatibility', () => {
     });
   });
 
+  test('dispatches issue.verdict with the lease-validated run and the acting agent', async () => {
+    const captured: Captured = {
+      createBodies: [],
+      assignBodies: [],
+      escalateBodies: [],
+      redispatchRequests: [],
+      verdictRequests: [],
+    };
+    const issueId = '44444444-4444-4444-8444-444444444444';
+    const body = { issueId, verdict: 'approved' };
+    const result = await build(captured).execute(
+      operation({ kind: 'issue.verdict', issueId, body }),
+    );
+    expect(captured.verdictRequests).toEqual([
+      { orgId: ORG, issueId, runId: RUN, actorAgentId: 'agent-1', body },
+    ]);
+    expect(result.result).toMatchObject({ issueId: 'issue-1', runId: RUN, verdict: 'approved' });
+  });
+
   test('dispatches issue.redispatch with the worker run acting agent', async () => {
     const captured: Captured = {
       createBodies: [],
       assignBodies: [],
       escalateBodies: [],
       redispatchRequests: [],
+      verdictRequests: [],
     };
     await build(captured).execute(
       operation({

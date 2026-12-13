@@ -2,6 +2,7 @@ import type { SessionEvent } from 'harnesys';
 
 const ISSUE_MUTATION_TOOLS = new Set([
   'issue_comment',
+  'issue_verdict',
   'issue_move',
   'issue_update',
   'issue_assign',
@@ -29,10 +30,17 @@ function isIssueMutationTool(event: SessionEvent, issueId: string): boolean {
   if (!ISSUE_MUTATION_TOOLS.has(event.name) || !isRecord(event.input)) {
     return false;
   }
+  if (isErrorOutput(event.output)) {
+    return false;
+  }
   if (event.name === 'issue_move' && event.input.preview === true) {
     return false;
   }
   return toolTargetsIssue(event.input, issueId);
+}
+
+function isErrorOutput(output: unknown): boolean {
+  return isRecord(output) && typeof output.error === 'string';
 }
 
 function isIssueHandoffTool(event: SessionEvent, issueId: string, startedAt: string): boolean {

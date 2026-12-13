@@ -2,6 +2,7 @@ import type {
   BoardRulePreview,
   EscalationIssuePreview,
   IssueNudgeResponse,
+  IssueVerdictResult,
   Source,
   WorkerOrgOperation,
 } from '@harnesys/contracts';
@@ -31,6 +32,7 @@ import {
   type IssueTrackerPort,
   type IssueTransitionResult,
   type IssueUpdateInput,
+  type IssueVerdictInput,
   issueSourceSummaryOf,
   toIssueToolRow,
 } from 'harnesys';
@@ -200,6 +202,27 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
 
   comment(_scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord> {
     return this.ops.comment(issueId, body);
+  }
+
+  recordVerdict(
+    _scope: CapabilityScope,
+    issueId: string,
+    input: IssueVerdictInput,
+  ): Promise<IssueVerdictResult> {
+    if (input.runId !== this.deps.runId) {
+      throw new Error(
+        `issue verdict run mismatch: the tool reported run ${input.runId} but the relay carries run ${this.deps.runId}`,
+      );
+    }
+    return this.post({
+      kind: 'issue.verdict',
+      issueId,
+      body: {
+        issueId,
+        verdict: input.verdict,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      },
+    }) as Promise<IssueVerdictResult>;
   }
 
   addDependency(

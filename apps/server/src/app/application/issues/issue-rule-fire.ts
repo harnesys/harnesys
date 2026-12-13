@@ -23,6 +23,7 @@ import {
   resolveFire,
 } from '../../domain/issue/resolve-fire.ts';
 import type { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import type { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -56,6 +57,7 @@ export interface IssueRuleFireDeps {
   materializations: SourceMaterializationPort;
   wake: SignalWakePort;
   assignments: AssignmentService;
+  transactions: OrgTransactionPort;
   ruleDirectory: RuleDirectoryService;
   ruleNotifier: RuleNotifier;
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
@@ -240,7 +242,8 @@ async function dispatchAssignedAgent(
   if (
     dispatchResult.kind === 'blocked' ||
     dispatchResult.kind === 'pending' ||
-    dispatchResult.kind === 'worktree-failed'
+    dispatchResult.kind === 'worktree-failed' ||
+    dispatchResult.kind === 'handoff-pending'
   ) {
     updated = await persistRuleOutcome(deps, {
       orgId,

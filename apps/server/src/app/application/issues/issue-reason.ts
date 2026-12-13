@@ -265,7 +265,14 @@ function occupancySettledRun(
   const matched =
     facts.board === null || refs === null
       ? []
-      : rulesMatchingSettled({ board: facts.board, issue: engineIssue, refs, outcome });
+      : rulesMatchingSettled({
+          board: facts.board,
+          issue: engineIssue,
+          refs,
+          outcome,
+          statusKey: engineIssue.statusKey,
+          verdict: execution.verdict ?? null,
+        });
   return {
     outcome,
     ruleMatched: matched.length > 0,

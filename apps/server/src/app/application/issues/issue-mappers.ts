@@ -96,6 +96,7 @@ export function toIssueLastRun(execution: IssueExecution): IssueLastRun {
     stopReason: execution.stopReason ?? null,
     settledAt: execution.settledAt ?? null,
     ruleId: execution.ruleId,
+    verdict: execution.verdict ?? null,
   };
 }
 

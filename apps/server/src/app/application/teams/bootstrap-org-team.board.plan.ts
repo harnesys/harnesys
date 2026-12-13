@@ -8,6 +8,7 @@ import type {
 } from '@harnesys/contracts';
 import type { DepartmentRecord } from '../../domain/department/department.ts';
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
+import { unknownRuleStatusRef } from '../../domain/issue/rule-status-refs.ts';
 import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import type { TeamBootstrapPlanBoard } from './bootstrap-org-team.plan.ts';
 import { assertUnitRef, type TeamBootstrapUnitIndex } from './bootstrap-org-team.unit-index.ts';
@@ -50,17 +51,18 @@ function validateRule(
   agentKeys: ReadonlySet<string>,
   existingById: ReadonlyMap<string, DepartmentRecord>,
 ): void {
-  if (rule.trigger.type === 'status_entered') {
-    requireStatus(statusKeys, rule.trigger.statusKey, 'board rule trigger');
+  const unknown = unknownRuleStatusRef(statusKeys, rule);
+  if (unknown !== null) {
+    const field = unknown.source === 'trigger' ? 'board rule trigger' : 'board rule';
+    throw new TeamValidationException(`${field} references unknown status "${unknown.statusKey}"`);
   }
   for (const action of rule.actions) {
-    validateRuleAction(action, statusKeys, agentKeys, existingById);
+    validateRuleAction(action, agentKeys, existingById);
   }
 }
 
 function validateRuleAction(
   action: PresetRuleAction,
-  statusKeys: ReadonlySet<string>,
   agentKeys: ReadonlySet<string>,
   existingById: ReadonlyMap<string, DepartmentRecord>,
 ): void {
@@ -72,22 +74,12 @@ function validateRuleAction(
     }
     return;
   }
-  if (action.type === 'set_status') {
-    requireStatus(statusKeys, action.statusKey, 'board rule');
-    return;
-  }
   if (action.type === 'notify') {
     for (const target of action.targets) {
       if (target.targetKind === 'department-lead' || target.targetKind === 'department-members') {
         requireExistingUnit(existingById, target.departmentId, 'board rule');
       }
     }
-  }
-}
-
-function requireStatus(statusKeys: ReadonlySet<string>, statusKey: string, field: string): void {
-  if (!statusKeys.has(statusKey)) {
-    throw new TeamValidationException(`${field} references unknown status "${statusKey}"`);
   }
 }
 

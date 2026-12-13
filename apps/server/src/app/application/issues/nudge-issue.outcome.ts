@@ -65,6 +65,14 @@ function mapDispatchResult(
         'a nudge for this issue is already in progress; wait for it to settle before nudging again',
     };
   }
+  if (result.kind === 'handoff-pending') {
+    return {
+      outcome: 'waiting',
+      retryAt: null,
+      message:
+        'the card is still owned by a live run in another column; the next run starts after that run settles — do not nudge again',
+    };
+  }
   if (result.outcome === 'fired') {
     return { outcome: 'fired', retryAt: null, message: null };
   }

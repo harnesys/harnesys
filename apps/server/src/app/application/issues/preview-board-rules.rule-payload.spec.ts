@@ -229,4 +229,55 @@ describe('PreviewBoardRulesUseCase rule payload preview', () => {
     expect(preview.assignee).toMatchObject({ id: CODER.id, kind: 'agent' });
     expect(preview.targetStatusKey).toBe('doing');
   });
+
+  test('a verdict edge previews with its verdict', async () => {
+    const { preview } = await useCase(board()).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      issueId: 'issue-1',
+      rule: {
+        name: 'approve',
+        trigger: { type: 'run_settled', outcomes: ['completed'], verdicts: ['approved'] },
+        conditions: [],
+        guards: [],
+        actions: [{ type: 'assign', target: { kind: 'actor', actorId: CODER.id } }],
+        position: 0,
+        enabled: true,
+      },
+      ruleId: RULE_ID,
+    });
+    expect(preview.matchedRuleIds).toEqual([RULE_ID]);
+    expect(preview.assignee).toMatchObject({ id: CODER.id, kind: 'agent' });
+  });
+
+  test('a pinned run_settled rule previews only for its source column', async () => {
+    const pinned: BoardRuleInput = {
+      name: 'retry in review',
+      trigger: { type: 'run_settled', outcomes: ['failed'], statusKey: 'review' },
+      conditions: [],
+      guards: [],
+      actions: [{ type: 'assign', target: { kind: 'actor', actorId: CODER.id } }],
+      position: 0,
+      enabled: true,
+    };
+    const inColumn = await useCase(board()).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      issueId: 'issue-1',
+      statusKey: 'review',
+      rule: pinned,
+      ruleId: RULE_ID,
+    });
+    expect(inColumn.preview.matchedRuleIds).toEqual([RULE_ID]);
+
+    const elsewhere = await useCase(board()).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      issueId: 'issue-1',
+      statusKey: 'doing',
+      rule: pinned,
+      ruleId: RULE_ID,
+    });
+    expect(elsewhere.preview.matchedRuleIds).toEqual([]);
+  });
 });

@@ -125,6 +125,42 @@ describe('releaseIssueExecution settled outcome', () => {
     expect(settled.stopReason).toBe('stopped by owner');
   });
 
+  test('emits the verdict of the journal row that settled the run', async () => {
+    const events = new RecordingEvents();
+    const journal = new FakeJournal(
+      execution({ outcome: 'completed', verdict: 'approved', settledAt: AT }),
+    );
+    await releaseIssueExecution(
+      {
+        orgId: ORG,
+        issueExecutions: executionsPort(execution({ verdict: 'rejected' })),
+        journal,
+        events,
+      },
+      'run-1',
+      AT,
+      { kind: 'completed' },
+    );
+    const settled = settledEventOf(events);
+    expect(settled.verdict).toBe('approved');
+  });
+
+  test('falls back to the released row verdict when the journal has no row', async () => {
+    const events = new RecordingEvents();
+    await releaseIssueExecution(
+      {
+        orgId: ORG,
+        issueExecutions: executionsPort(execution({ verdict: 'rejected' })),
+        events,
+      },
+      'run-1',
+      AT,
+      { kind: 'completed' },
+    );
+    const settled = settledEventOf(events);
+    expect(settled.verdict).toBe('rejected');
+  });
+
   test('an already settled run reports the journal outcome, not the caller value', async () => {
     const events = new RecordingEvents();
     const journal = new FakeJournal(null, [

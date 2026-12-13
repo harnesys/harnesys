@@ -130,6 +130,7 @@ export class ExportIssuesUseCase {
           state: execution.state,
           requestedStatus: execution.requestedStatus,
           outcome: execution.outcome ?? null,
+          verdict: execution.verdict ?? null,
           stopReason: execution.stopReason ?? null,
           settledAt: execution.settledAt ?? null,
           costUsd: cost?.costUsd ?? 0,

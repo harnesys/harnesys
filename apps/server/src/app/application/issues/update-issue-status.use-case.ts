@@ -10,6 +10,7 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import { isIssueSelfHandoff } from '../../domain/issue/issue-execution.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
@@ -17,6 +18,7 @@ import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.t
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
@@ -76,6 +78,7 @@ export class UpdateIssueStatusUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly assignments: AssignmentService,
+    private readonly transactions: OrgTransactionPort,
     private readonly actorDirectory: ActorDirectoryPort,
     private readonly actingActors: CollaborationActorResolver,
     private readonly publics: IssuePublicService,
@@ -97,6 +100,7 @@ export class UpdateIssueStatusUseCase {
       request.issueId,
     );
     assertStatusOnBoard(board, body.statusKey);
+    const active = await this.executions.findActiveByIssue(orgId, issue.id);
     const explicitTarget = await assignmentTargetFromInput(body, this.actorDirectory, orgId);
     const explicit = await resolveExplicitAssignment({
       assignments: this.assignments,
@@ -135,19 +139,10 @@ export class UpdateIssueStatusUseCase {
     });
     warnResolvedOutcome(this.log, orgId, board.id, resolved);
     const now = new Date().toISOString();
-    await stopIssueRunOnClose({
-      orgId,
-      issue,
-      previousBoard: board,
-      nextBoard: board,
-      nextStatusKey: resolved.finalStatusKey,
-      actorAgentId: request.actorAgentId ?? null,
-      byActorId,
-      deps: {
-        executions: this.executions,
-        runControl: this.runControl,
-        actorDirectory: this.actorDirectory,
-      },
+    const handoffPending = isIssueSelfHandoff({
+      execution: active,
+      actorAgentId: request.actorAgentId,
+      targetStatusKey: resolved.finalStatusKey,
     });
     await autoCreateIssueWorktree(
       {
@@ -168,6 +163,7 @@ export class UpdateIssueStatusUseCase {
         issues: this.issues,
         boards: this.boards,
         assignments: this.assignments,
+        transactions: this.transactions,
         labels: this.labels,
         dependencies: this.dependencies,
         agents: this.agents,
@@ -194,8 +190,23 @@ export class UpdateIssueStatusUseCase {
         now,
         actorAgentId: request.actorAgentId ?? null,
         byActorId,
+        handoffExecutionId: handoffPending && active !== null ? active.id : null,
       },
     );
+    await stopIssueRunOnClose({
+      orgId,
+      issue,
+      previousBoard: board,
+      nextBoard: board,
+      nextStatusKey: resolved.finalStatusKey,
+      actorAgentId: request.actorAgentId ?? null,
+      byActorId,
+      deps: {
+        executions: this.executions,
+        runControl: this.runControl,
+        actorDirectory: this.actorDirectory,
+      },
+    });
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
     this.events.emit(orgId, {
       type: 'issue',

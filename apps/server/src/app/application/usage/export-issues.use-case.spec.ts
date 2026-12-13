@@ -130,11 +130,11 @@ describe('ExportIssuesUseCase pagination and window bounding', () => {
       .run();
     session.sqlite.exec(`
       INSERT INTO issue_executions
-        (id, org_id, issue_id, run_id, agent_id, correlation_id, state, requested_status, outcome, stop_reason, settled_at, created_at, updated_at)
+        (id, org_id, issue_id, run_id, agent_id, correlation_id, state, requested_status, outcome, verdict, stop_reason, settled_at, created_at, updated_at)
       VALUES
-        ('exec-1', '${orgId}', 'issue-in-1', 'run-1', 'agent-1', 'corr-1', 'released', 'todo', 'completed', 'normal stop', '${at(2)}', '${at(1)}', '${at(2)}'),
-        ('exec-2', '${orgId}', 'issue-in-1', 'run-2', 'agent-1', 'corr-2', 'active', 'todo', NULL, NULL, NULL, '${at(1)}', '${at(1)}'),
-        ('exec-3', '${orgId}', 'issue-in-2', NULL, 'agent-2', 'corr-3', 'reserved', 'todo', NULL, NULL, NULL, '${at(2)}', '${at(2)}');
+        ('exec-1', '${orgId}', 'issue-in-1', 'run-1', 'agent-1', 'corr-1', 'released', 'todo', 'completed', 'approved', 'normal stop', '${at(2)}', '${at(1)}', '${at(2)}'),
+        ('exec-2', '${orgId}', 'issue-in-1', 'run-2', 'agent-1', 'corr-2', 'active', 'todo', NULL, NULL, NULL, NULL, '${at(1)}', '${at(1)}'),
+        ('exec-3', '${orgId}', 'issue-in-2', NULL, 'agent-2', 'corr-3', 'reserved', 'todo', NULL, NULL, NULL, NULL, '${at(2)}', '${at(2)}');
     `);
     await usage.record(orgId, {
       id: 'usage-run1-a',
@@ -233,11 +233,17 @@ describe('ExportIssuesUseCase pagination and window bounding', () => {
       runId: 'run-1',
       requestedStatus: 'todo',
       outcome: 'completed',
+      verdict: 'approved',
       stopReason: 'normal stop',
       settledAt: at(2),
       costUsd: 3,
     });
-    expect(issue?.runs[1]).toMatchObject({ runId: 'run-2', outcome: null, costUsd: 0.5 });
+    expect(issue?.runs[1]).toMatchObject({
+      runId: 'run-2',
+      outcome: null,
+      verdict: null,
+      costUsd: 0.5,
+    });
     expect(issue?.costUsd).toBe(3.5);
     const second = await useCase.execute({
       orgId,

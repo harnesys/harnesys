@@ -4,6 +4,7 @@ import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { type IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
+import { ImmediateTransactions } from './assignment.service.fixture.ts';
 import { stubAssignments, stubRuleDirectory } from './assignment.test-fakes.ts';
 import {
   MemoryAgents,
@@ -244,6 +245,7 @@ export function deps(
     materializations: createMaterializations(),
     wake: new StubWake(),
     assignments: stubAssignments(issues),
+    transactions: new ImmediateTransactions(),
     ruleDirectory: stubRuleDirectory(),
     ruleNotifier: notifier,
     createIssueWorktree: new StubCreateIssueWorktree(),

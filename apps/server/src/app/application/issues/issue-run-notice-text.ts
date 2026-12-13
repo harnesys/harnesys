@@ -10,6 +10,35 @@ export function isHostNoticeFor(body: string, runId: string): boolean {
   return body.startsWith(`${HOST_NOTICE_PREFIX} Run ${runId}`);
 }
 
+export function movedCardWithoutRunText(outcome: IssueRunOutcome, statusKey: string): string {
+  return (
+    `${outcomePhrase(outcome)} and the board moved the card to ${statusKey}, but no run is ` +
+    'active there: the run cap, open blockers, or a missing status_entered assign rule stopped ' +
+    `the dispatch. Call issue_get to inspect the card in ${statusKey} and issue_nudge to retry.`
+  );
+}
+
+export function movedCardWithoutExecutorText(outcome: IssueRunOutcome, statusKey: string): string {
+  return (
+    `${outcomePhrase(outcome)} and the board moved the card to ${statusKey}, but no executor ` +
+    `is assigned in that column: add a status_entered assign rule for ${statusKey} (or assign ` +
+    'an agent), then re-fire with issue_nudge.'
+  );
+}
+
+function outcomePhrase(outcome: IssueRunOutcome): string {
+  switch (outcome.kind) {
+    case 'budget-exhausted':
+      return 'ended on budget exhaustion';
+    case 'failed':
+      return 'failed';
+    case 'cancelled':
+      return 'was cancelled';
+    case 'completed':
+      return 'completed';
+  }
+}
+
 export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
   switch (outcome.kind) {
     case 'budget-exhausted': {

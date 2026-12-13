@@ -59,6 +59,7 @@ export type DispatchIssueExecutionResult =
   | { kind: 'cap-blocked'; notification: string }
   | { kind: 'idempotent' }
   | { kind: 'pending' }
+  | { kind: 'handoff-pending' }
   | { kind: 'dispatched'; runId: string | null; outcome: string; error?: string };
 
 export async function dispatchIssueExecution(
@@ -72,14 +73,16 @@ export async function dispatchIssueExecution(
   if (start.kind === 'result') {
     return start.result;
   }
-  const evaluation = start.evaluation;
-  if (evaluation.releaseExecution !== null) {
-    await input.executions.release(
+  if (start.kind === 'handoff-pending') {
+    await input.executions.setState(
       input.orgId,
-      evaluation.releaseExecution.id,
+      start.execution.id,
+      'handoff',
       new Date().toISOString(),
     );
+    return { kind: 'handoff-pending' };
   }
+  const evaluation = start.evaluation;
   if (evaluation.workspace.plan === 'checkout') {
     await emitCheckoutWarning(input, evaluation.workspace);
   }
@@ -101,8 +104,8 @@ export async function dispatchIssueExecution(
   if (reserved.id !== reservationId) {
     return { kind: 'idempotent' };
   }
-  await input.onReserved?.();
   try {
+    await input.onReserved?.();
     return await fireReservedExecution({
       input,
       reservedId: reserved.id,
@@ -113,7 +116,19 @@ export async function dispatchIssueExecution(
       correlationId: evaluation.correlationId,
     });
   } catch (error) {
-    await input.executions.release(input.orgId, reserved.id, new Date().toISOString());
+    try {
+      await input.executions.release(input.orgId, reserved.id, new Date().toISOString());
+    } catch (releaseError) {
+      input.logger.warn(
+        {
+          orgId: input.orgId,
+          issueId: input.issue.id,
+          executionId: reserved.id,
+          err: releaseError instanceof Error ? releaseError.message : String(releaseError),
+        },
+        'dispatch reservation release failed',
+      );
+    }
     throw error;
   }
 }

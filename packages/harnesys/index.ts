@@ -900,6 +900,7 @@ export type {
   IssueTransitionResult,
   IssueType,
   IssueUpdateInput,
+  IssueVerdictInput,
   RuleAction,
   RuleCondition,
   RuleTrigger,

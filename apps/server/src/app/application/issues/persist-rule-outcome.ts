@@ -2,12 +2,15 @@ import type { AssignmentReason, AssignmentTarget } from '@harnesys/contracts';
 import type { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { AssignmentService } from './assignment.service.ts';
+import { persistIssueStatus } from './issue-status-assignment.ts';
 
 export interface PersistRuleOutcomeDeps {
   issues: IssueRepositoryPort;
   boards: IssueBoardRepositoryPort;
   assignments: AssignmentService;
+  transactions: OrgTransactionPort;
 }
 
 export interface PersistRuleAssignment {
@@ -31,56 +34,26 @@ export async function persistRuleOutcome(
   deps: PersistRuleOutcomeDeps,
   input: PersistRuleOutcomeInput,
 ): Promise<IssueRecord> {
-  const { orgId, issue, finalStatusKey, labelIds, unassign } = input;
-  const labelsChanged =
-    labelIds.length !== issue.labels.length ||
-    labelIds.some((labelId) => !issue.labels.includes(labelId));
-  const board = await deps.boards.findById(orgId, issue.boardId);
-  const category = board?.statuses.find((status) => status.key === finalStatusKey)?.category;
-  const now = new Date().toISOString();
-  const closedAt =
-    category === 'finished' || category === 'cancelled' ? (issue.closedAt ?? now) : null;
-  const statusChanged = finalStatusKey !== issue.statusKey || closedAt !== issue.closedAt;
-  if (statusChanged || labelsChanged) {
-    await deps.issues.update(orgId, issue.id, {
-      statusKey: finalStatusKey,
-      labels: labelIds,
-      closedAt,
-      updatedAt: now,
-    });
-  }
-  await applyAssignment(deps, input, unassign);
-  return (await deps.issues.findById(orgId, issue.id)) ?? issue;
+  return await persistIssueStatus({
+    ...deps,
+    orgId: input.orgId,
+    issue: input.issue,
+    finalStatusKey: input.finalStatusKey,
+    assignmentTarget: assignmentTargetOf(input),
+    assignmentReason: input.reason,
+    assignmentRuleId: input.ruleId ?? null,
+    assignmentNote: 'board rule',
+    labelIds: input.labelIds,
+    now: new Date().toISOString(),
+    byActorId: input.byActorId,
+  });
 }
 
-async function applyAssignment(
-  deps: PersistRuleOutcomeDeps,
-  input: PersistRuleOutcomeInput,
-  unassign: boolean,
-): Promise<void> {
+function assignmentTargetOf(input: PersistRuleOutcomeInput): AssignmentTarget | null | undefined {
   if (input.assignment !== undefined) {
-    if (input.assignment.actorId === input.issue.assigneeActorId) {
-      return;
-    }
-    await deps.assignments.assign({
-      orgId: input.orgId,
-      issueId: input.issue.id,
-      target: input.assignment.target,
-      byActorId: input.byActorId,
-      reason: input.reason,
-      ruleId: input.ruleId ?? null,
-      note: 'board rule',
-    });
-    return;
+    return input.assignment.actorId === input.issue.assigneeActorId
+      ? undefined
+      : input.assignment.target;
   }
-  if (!unassign) {
-    return;
-  }
-  await deps.assignments.unassign({
-    orgId: input.orgId,
-    issueId: input.issue.id,
-    byActorId: input.byActorId,
-    reason: input.reason,
-    note: 'board rule',
-  });
+  return input.unassign ? null : undefined;
 }

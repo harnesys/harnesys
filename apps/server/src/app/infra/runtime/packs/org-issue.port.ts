@@ -1,4 +1,8 @@
-import type { BoardRulePreview, EscalationIssuePreview } from '@harnesys/contracts';
+import type {
+  BoardRulePreview,
+  EscalationIssuePreview,
+  IssueVerdictResult,
+} from '@harnesys/contracts';
 import type {
   BoardRuleInput,
   BoardStatusInput,
@@ -25,6 +29,7 @@ import type {
   IssueTrackerPort,
   IssueTransitionResult,
   IssueUpdateInput,
+  IssueVerdictInput,
 } from 'harnesys';
 import { OrgBoardPort } from './org-board.port.ts';
 import type { OrgIssueDeps } from './org-issue.deps.ts';
@@ -171,6 +176,24 @@ export class OrgIssuePort implements IssueTrackerPort {
 
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord> {
     return addIssueCommentAsAgent(this.deps.addComment, scope, issueId, body);
+  }
+
+  recordVerdict(
+    scope: CapabilityScope,
+    issueId: string,
+    input: IssueVerdictInput,
+  ): Promise<IssueVerdictResult> {
+    return this.deps.recordIssueVerdict.execute({
+      orgId: scope.orgId,
+      issueId,
+      runId: input.runId,
+      actorAgentId: scope.agentId,
+      body: {
+        issueId,
+        verdict: input.verdict,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      },
+    });
   }
 
   async addDependency(

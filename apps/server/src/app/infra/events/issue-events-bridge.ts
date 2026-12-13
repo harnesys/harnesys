@@ -66,6 +66,7 @@ export class IssueEventsBridge implements ModuleInitHook, ModuleDestroyHook {
           runId: event.runId,
           agentId: event.agentId,
           outcome: event.outcome,
+          verdict: event.verdict ?? null,
           message: event.message ?? null,
           code: event.code ?? null,
           report: event.report ?? null,

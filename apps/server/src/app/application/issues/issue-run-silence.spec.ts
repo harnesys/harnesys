@@ -28,6 +28,32 @@ describe('hasIssueHandoff', () => {
     expect(hasIssueHandoff(move, ISSUE, STARTED_AT)).toBe(true);
   });
 
+  test('a recorded verdict is a handoff, so a verdict-only run is not silent', () => {
+    const verdict = run([
+      tool(
+        'issue_verdict',
+        { issueId: ISSUE, verdict: 'approved' },
+        { issueId: ISSUE, runId: 'run-1', verdict: 'approved', notePosted: false },
+      ),
+    ]);
+    expect(hasIssueHandoff(verdict, ISSUE, STARTED_AT)).toBe(true);
+  });
+
+  test('a mutation tool that returned an error object is not a handoff', () => {
+    const verdict = run([
+      tool(
+        'issue_verdict',
+        { issueId: ISSUE, verdict: 'approved' },
+        { error: 'no active execution for issue 1 run run-1' },
+      ),
+    ]);
+    const comment = run([
+      tool('issue_comment', { issueId: ISSUE, body: 'done' }, { error: 'issue_comment failed' }),
+    ]);
+    expect(hasIssueHandoff(verdict, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(comment, ISSUE, STARTED_AT)).toBe(false);
+  });
+
   test('only a fired nudge counts as a handoff', () => {
     const fired = run([
       tool(

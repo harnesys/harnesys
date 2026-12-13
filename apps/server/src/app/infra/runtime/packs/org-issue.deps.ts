@@ -13,6 +13,7 @@ import type { ListIssueLabelsUseCase } from '../../../application/issues/list-is
 import type { ListIssuesUseCase } from '../../../application/issues/list-issues.use-case.ts';
 import type { NudgeIssueUseCase } from '../../../application/issues/nudge-issue.use-case.ts';
 import type { PreviewBoardRulesUseCase } from '../../../application/issues/preview-board-rules.use-case.ts';
+import type { RecordIssueVerdictUseCase } from '../../../application/issues/record-issue-verdict.use-case.ts';
 import type { RedispatchIssueUseCase } from '../../../application/issues/redispatch-issue.use-case.ts';
 import type { RemoveIssueDependencyUseCase } from '../../../application/issues/remove-issue-dependency.use-case.ts';
 import type { SetIssueArchiveUseCase } from '../../../application/issues/set-issue-archive.use-case.ts';
@@ -35,6 +36,7 @@ export interface OrgIssueDeps extends BoardOperationsDeps {
   previewBoardRules: Pick<PreviewBoardRulesUseCase, 'execute'>;
   redispatchIssue: Pick<RedispatchIssueUseCase, 'execute'>;
   addComment: Pick<AddIssueCommentUseCase, 'execute'>;
+  recordIssueVerdict: Pick<RecordIssueVerdictUseCase, 'execute'>;
   addDependency: Pick<AddIssueDependencyUseCase, 'execute'>;
   removeDependency: Pick<RemoveIssueDependencyUseCase, 'execute'>;
   addSourceAttachment: Pick<AddIssueSourceAttachmentUseCase, 'execute'>;
