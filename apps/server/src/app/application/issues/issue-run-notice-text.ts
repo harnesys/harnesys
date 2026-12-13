@@ -33,11 +33,12 @@ export function movedCardWithoutExecutorText(outcome: IssueRunOutcome, statusKey
 export function uncoveredOutcomeText(outcome: IssueRunOutcome, statusKey: string): string {
   return (
     `${outcomePhrase(outcome)} in ${statusKey}, and no enabled run_settled rule covers that ` +
-    `outcome there. The card stays in place. Add a run_settled rule for ${statusKey} with ` +
-    `outcome ${outcome.kind} (board_rule_save), or one without a statusKey to cover every ` +
-    'column. board_flow_get shows the same gap on that column when no rule covers the outcome ' +
-    '(missing-outcome, dead-end or missing-executor), and a verdict-filtered edge covers only ' +
-    'a run that recorded one of its verdicts. issue_get names the reason (a run cap, an open ' +
+    `outcome there. The card stays in place. Add a run_settled rule pinned to ${statusKey} ` +
+    `with a set_status action for outcome ${outcome.kind} (board_rule_save); a global rule ` +
+    'also works but board_flow_get reports it as global-edge. The audit names the gap as ' +
+    'missing-outcome, dead-end or missing-executor depending on the column, and stays clean ' +
+    'when the only edge for that outcome is verdict-filtered: such an edge covers only a run ' +
+    'that recorded one of its verdicts. issue_get names the reason (a run cap, an open ' +
     'blocker or a guard can outrank the rule reason).'
   );
 }
