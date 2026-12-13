@@ -3,14 +3,18 @@ import type { RuleNotificationTarget } from '@harnesys/contracts';
 import type { RunEventStore, RunLifecycleStore, SessionEvent } from 'harnesys';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueCommentInsert, IssueRecord } from '../../domain/issue/issue.ts';
+import type {
+  IssueCommentInsert,
+  IssueCommentRecord,
+  IssueRecord,
+} from '../../domain/issue/issue.ts';
 import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { resolveRuleNotifyTargets } from '../../domain/issue/rule-targets.ts';
-import { settleTriggerCovers } from '../../domain/issue/settle-coverage.ts';
+import { settleCoverage } from '../../domain/issue/settle-coverage.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { NotificationService } from '../notifications/notification.service.ts';
@@ -20,6 +24,8 @@ import {
   type IssueExecutionSettledEvent,
   movedAfterSettle,
   outcomeOf,
+  type SettleNoticeContent,
+  settleNoticeContent,
   settleNoticeKind,
 } from './issue-run-notice-helpers.ts';
 import {
@@ -27,10 +33,6 @@ import {
   isHostNoticeFor,
   movedCardWithoutExecutorText,
   movedCardWithoutRunText,
-  notificationTitle,
-  settledNoticeText,
-  uncoveredOutcomeText,
-  uncoveredOutcomeTitle,
 } from './issue-run-notice-text.ts';
 import { hasIssueHandoff } from './issue-run-silence.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
@@ -42,6 +44,13 @@ interface RunNoticeInput {
   event: IssueExecutionSettledEvent;
   text: string;
   title: string;
+}
+
+interface NoticeContext {
+  issue: IssueRecord;
+  board: IssueBoardRecord;
+  comments: IssueCommentRecord[];
+  execution: IssueExecution | null;
 }
 
 const COMMENT_EVENT_TEXT_LIMIT = 500;
@@ -80,29 +89,11 @@ export class IssueRunNoticeUseCase {
   }
 
   private async handleInner(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
-    if (event.fromCancellation === true) {
+    const context = await this.loadNoticeContext(orgId, event);
+    if (context === null) {
       return;
     }
-    const issue = await this.issues.findById(orgId, event.issueId);
-    if (!issue || issue.archivedAt !== null) {
-      return;
-    }
-    const board = await this.boards.findById(orgId, issue.boardId);
-    if (!board) {
-      return;
-    }
-    const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
-    if (category !== 'started') {
-      return;
-    }
-    const covered = settleTriggerCovers({
-      board,
-      issue,
-      outcome: event.outcome,
-      verdict: event.verdict ?? null,
-    });
-    const comments = await this.comments.listByIssue(orgId, issue.id);
-    const execution = await this.executions.findByRunId(orgId, event.runId);
+    const { issue, board, comments, execution } = context;
     if (execution !== null && execution.requestedStatus !== issue.statusKey) {
       if (!movedAfterSettle(issue, event)) {
         return;
@@ -110,13 +101,19 @@ export class IssueRunNoticeUseCase {
       await this.noticeMovedCard(orgId, issue, board, event, comments);
       return;
     }
-    const outcome = outcomeOf(event);
-    const notice = settleNoticeKind(board, event, covered);
-    if (notice === 'none') {
+    const coverage = settleCoverage({
+      board,
+      issue,
+      outcome: event.outcome,
+      verdict: event.verdict ?? null,
+    });
+    const kind = settleNoticeKind(board, event, coverage);
+    if (kind === 'none' || kind === 'in-place') {
       return;
     }
-    if (notice === 'uncovered') {
-      await this.noticeUncovered(orgId, issue, board, event, comments);
+    const content = settleNoticeContent(issue, event, coverage, kind);
+    if (kind === 'uncovered' || kind === 'dead-ref') {
+      await this.noticeOutcome({ orgId, issue, board, event, comments, content });
       return;
     }
     if (
@@ -125,38 +122,46 @@ export class IssueRunNoticeUseCase {
     ) {
       return;
     }
-    if (comments.some((comment) => isHostNoticeFor(comment.body, event.runId))) {
-      return;
-    }
-    await this.postNotice({
-      orgId,
-      issue,
-      board,
-      event,
-      text: settledNoticeText(outcome, covered),
-      title: notificationTitle(issue.title, outcome),
-    });
+    await this.noticeOutcome({ orgId, issue, board, event, comments, content });
   }
 
-  private async noticeUncovered(
+  private async loadNoticeContext(
     orgId: string,
-    issue: IssueRecord,
-    board: IssueBoardRecord,
     event: IssueExecutionSettledEvent,
-    comments: readonly { body: string }[],
-  ): Promise<void> {
+  ): Promise<NoticeContext | null> {
+    if (event.fromCancellation === true) {
+      return null;
+    }
+    const issue = await this.issues.findById(orgId, event.issueId);
+    if (!issue || issue.archivedAt !== null) {
+      return null;
+    }
+    const board = await this.boards.findById(orgId, issue.boardId);
+    if (!board) {
+      return null;
+    }
+    const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
+    if (category !== 'started') {
+      return null;
+    }
+    const comments = await this.comments.listByIssue(orgId, issue.id);
+    const execution = await this.executions.findByRunId(orgId, event.runId);
+    return { issue, board, comments, execution };
+  }
+
+  private async noticeOutcome(input: {
+    orgId: string;
+    issue: IssueRecord;
+    board: IssueBoardRecord;
+    event: IssueExecutionSettledEvent;
+    comments: readonly { body: string }[];
+    content: SettleNoticeContent;
+  }): Promise<void> {
+    const { orgId, issue, board, event, comments, content } = input;
     if (comments.some((comment) => isHostNoticeFor(comment.body, event.runId))) {
       return;
     }
-    const outcome = outcomeOf(event);
-    await this.postNotice({
-      orgId,
-      issue,
-      board,
-      event,
-      text: uncoveredOutcomeText(outcome, issue.statusKey),
-      title: uncoveredOutcomeTitle(issue.title, outcome, issue.statusKey),
-    });
+    await this.postNotice({ orgId, issue, board, event, ...content });
   }
 
   private async noticeMovedCard(

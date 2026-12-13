@@ -49,6 +49,7 @@ export function settleRule(input: {
   statusKey?: string;
   outcomes: RunSettledOutcome[];
   verdicts?: string[];
+  targetStatusKey?: string;
 }): BoardRuleRecord {
   return {
     id: input.id ?? 'rule-settle',
@@ -60,7 +61,30 @@ export function settleRule(input: {
     },
     conditions: [],
     guards: [],
-    actions: [{ type: 'set_status', statusKey: 'done' }],
+    actions: [{ type: 'set_status', statusKey: input.targetStatusKey ?? 'done' }],
+    position: 0,
+    enabled: true,
+    createdByUserId: null,
+    createdByActorId: null,
+    createdAt: NOW,
+  };
+}
+
+export function retryRule(input: {
+  id?: string;
+  statusKey?: string;
+  outcomes: RunSettledOutcome[];
+}): BoardRuleRecord {
+  return {
+    id: input.id ?? 'rule-retry',
+    trigger: {
+      type: 'run_settled',
+      outcomes: input.outcomes,
+      ...(input.statusKey === undefined ? {} : { statusKey: input.statusKey }),
+    },
+    conditions: [],
+    guards: [],
+    actions: [{ type: 'assign', target: { kind: 'actor', actorId: 'actor-agent-1' } }],
     position: 0,
     enabled: true,
     createdByUserId: null,

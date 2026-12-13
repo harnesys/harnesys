@@ -239,15 +239,19 @@ describe('IssueRunNoticeUseCase', () => {
     expect(h.comments.rows).toHaveLength(0);
   });
 
-  test('a manual board posts no uncovered notice for a settled failed run', async () => {
+  test('a manual board posts the stalled notice for a settled failed run', async () => {
     const h = harness({
       outcome: 'failed',
       assigneeAgentId: 'agent-1',
       assigneeActorId: 'actor-agent-1',
     });
     await h.notice.handle(ORG, h.event);
-    expect(h.comments.rows).toHaveLength(0);
-    expect(h.notifications.calls).toHaveLength(0);
+    expect(h.comments.rows).toHaveLength(1);
+    const body = h.comments.rows[0]?.body ?? '';
+    expect(body).toContain('failed while the issue waited for hand-off');
+    expect(body).toContain('this board moves cards by hand');
+    expect(body).not.toContain('no enabled run_settled rule');
+    expect(h.notifications.calls.length).toBeGreaterThan(0);
   });
 
   test('an uncovered failed outcome names the column and the missing rule without a manual move', async () => {
@@ -263,6 +267,10 @@ describe('IssueRunNoticeUseCase', () => {
     expect(body).toContain('no enabled run_settled rule covers that outcome');
     expect(body).toContain('board_rule_save');
     expect(body).toContain('missing-outcome');
+    expect(body).toContain('dead-end');
+    expect(body).toContain('missing-executor');
+    expect(body).toContain('issue_get names the reason');
+    expect(body).not.toContain('then reports missing-outcome');
     expect(body).not.toContain('manual');
     expect(body).not.toContain('issue_nudge');
     expect(h.notifications.calls[0]?.title).toBe(
@@ -278,7 +286,9 @@ describe('IssueRunNoticeUseCase', () => {
     await h.notice.handle(ORG, h.event);
     const body = h.comments.rows[0]?.body ?? '';
     expect(body).toContain('failed while the issue waited for hand-off');
+    expect(body).toContain('a settle rule covers this outcome');
     expect(body).toContain('issue_nudge');
+    expect(body).not.toContain('moves cards by hand');
     expect(body).not.toContain('no enabled run_settled rule');
   });
 

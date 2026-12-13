@@ -1,4 +1,4 @@
-import type { IssueRunOutcome, IssueRunOutcomeKind } from './issue-run-outcome.ts';
+import type { IssueRunOutcome } from './issue-run-outcome.ts';
 
 const HOST_NOTICE_PREFIX = 'Host notice:';
 
@@ -31,13 +31,27 @@ export function movedCardWithoutExecutorText(outcome: IssueRunOutcome, statusKey
 }
 
 export function uncoveredOutcomeText(outcome: IssueRunOutcome, statusKey: string): string {
-  const reason = issueReasonCode(outcome.kind);
   return (
     `${outcomePhrase(outcome)} in ${statusKey}, and no enabled run_settled rule covers that ` +
     `outcome there. The card stays in place. Add a run_settled rule for ${statusKey} with ` +
     `outcome ${outcome.kind} (board_rule_save), or one without a statusKey to cover every ` +
-    'column; board_flow_get then reports missing-outcome' +
-    `${reason === null ? '' : ` and issue_get reports ${reason}`}.`
+    'column. board_flow_get shows the same gap on that column when no rule covers the outcome ' +
+    '(missing-outcome, dead-end or missing-executor), and a verdict-filtered edge covers only ' +
+    'a run that recorded one of its verdicts. issue_get names the reason (a run cap, an open ' +
+    'blocker or a guard can outrank the rule reason).'
+  );
+}
+
+export function deadRefOutcomeText(
+  outcome: IssueRunOutcome,
+  statusKey: string,
+  missingStatusKeys: readonly string[],
+): string {
+  const verb = missingStatusKeys.length === 1 ? 'no longer exists' : 'no longer exist';
+  return (
+    `${outcomePhrase(outcome)} in ${statusKey}, and the matching settle rule targets ` +
+    `${missingStatusKeys.join(', ')}, which ${verb} on the board, so the engine skips it as ` +
+    'dead-ref. Re-add the column or point the rule at an existing one; the card stays in place.'
   );
 }
 
@@ -62,16 +76,12 @@ export function uncoveredOutcomeTitle(
   return `No settle rule for ${outcome.kind} in ${statusKey}: ${issueTitle}`;
 }
 
-function issueReasonCode(kind: IssueRunOutcomeKind): string | null {
-  switch (kind) {
-    case 'completed':
-      return 'completed-awaiting-transition';
-    case 'failed':
-    case 'budget-exhausted':
-      return 'failed-no-rule';
-    case 'cancelled':
-      return null;
-  }
+export function deadRefOutcomeTitle(
+  issueTitle: string,
+  outcome: IssueRunOutcome,
+  statusKey: string,
+): string {
+  return `Settle rule for ${outcome.kind} in ${statusKey} targets a missing column: ${issueTitle}`;
 }
 
 function outcomePhrase(outcome: IssueRunOutcome): string {
@@ -91,56 +101,70 @@ const BLOCKED_CAUSE =
   'The card stays in place; a settle rule covers this outcome but did not move the card. ' +
   "Check the rule's conditions and guards";
 
-export function runOutcomeNoticeText(outcome: IssueRunOutcome): string {
+const MANUAL_CAUSE =
+  'The card stays in place; this board moves cards by hand, so review the run and move the ' +
+  'card, or re-fire with issue_nudge.';
+
+interface OutcomeNoticeParts {
+  lead: string;
+  remedy: string;
+}
+
+function outcomeNoticeParts(outcome: IssueRunOutcome): OutcomeNoticeParts {
+  const report = outcome.report?.trim();
   switch (outcome.kind) {
-    case 'budget-exhausted': {
-      const report = outcome.report?.trim();
-      if (report) {
-        return (
-          'ended on budget exhaustion while the issue waited for hand-off. Closing report:\n\n' +
-          `${report}\n\n${BLOCKED_CAUSE}, then raise the agent budget (agents_update) and ` +
-          're-fire with issue_nudge. A manual move is a last resort for a human.'
-        );
-      }
-      return (
-        'ended on budget exhaustion while the issue waited for hand-off: ' +
-        `${outcome.message ?? 'the budget ran out'}. ${BLOCKED_CAUSE}, then raise the agent ` +
-        'budget (agents_update) and re-fire with issue_nudge. A manual move is a last resort ' +
-        'for a human.'
-      );
-    }
-    case 'failed': {
-      const report = outcome.report?.trim();
-      if (report) {
-        return (
-          'failed while the issue waited for hand-off. Closing report:\n\n' +
-          `${report}\n\n${BLOCKED_CAUSE}, then fix the failure and re-fire with issue_nudge. ` +
-          'A manual move is a last resort for a human.'
-        );
-      }
-      return (
-        `failed while the issue waited for hand-off: ${outcome.message ?? 'the run failed'}. ` +
-        `${BLOCKED_CAUSE}, then fix the failure and re-fire with issue_nudge. A manual move ` +
-        'is a last resort for a human.'
-      );
-    }
+    case 'budget-exhausted':
+      return {
+        lead: report
+          ? `ended on budget exhaustion while the issue waited for hand-off. Closing report:\n\n${report}\n\n`
+          : 'ended on budget exhaustion while the issue waited for hand-off: ' +
+            `${outcome.message ?? 'the budget ran out'}. `,
+        remedy:
+          'raise the agent budget (agents_update) and re-fire with issue_nudge. A manual move ' +
+          'is a last resort for a human.',
+      };
+    case 'failed':
+      return {
+        lead: report
+          ? `failed while the issue waited for hand-off. Closing report:\n\n${report}\n\n`
+          : `failed while the issue waited for hand-off: ${outcome.message ?? 'the run failed'}. `,
+        remedy:
+          'fix the failure and re-fire with issue_nudge. A manual move is a last resort for a ' +
+          'human.',
+      };
     case 'cancelled':
-      return (
-        'was cancelled while the issue waited for hand-off. ' +
-        `${BLOCKED_CAUSE}, then re-fire with issue_nudge. A manual move is a last resort for ` +
-        'a human.'
-      );
+      return {
+        lead: 'was cancelled while the issue waited for hand-off. ',
+        remedy: 're-fire with issue_nudge. A manual move is a last resort for a human.',
+      };
     case 'completed':
-      return (
-        'completed without a hand-off: no comment or board change followed the run. ' +
-        `${BLOCKED_CAUSE}, then re-fire with issue_nudge. A manual move is a last resort for ` +
-        'a human.'
-      );
+      return {
+        lead: 'completed without a hand-off: no comment or board change followed the run. ',
+        remedy: 're-fire with issue_nudge. A manual move is a last resort for a human.',
+      };
   }
 }
 
-export function settledNoticeText(outcome: IssueRunOutcome, covered: boolean): string {
-  return covered ? runOutcomeNoticeText(outcome) : manualSilentCompletionText();
+function outcomeNoticeBody(outcome: IssueRunOutcome, cause: string): string {
+  return `${outcomeNoticeParts(outcome).lead}${cause}`;
+}
+
+function blockedCause(outcome: IssueRunOutcome): string {
+  return `${BLOCKED_CAUSE}, then ${outcomeNoticeParts(outcome).remedy}`;
+}
+
+export function settledNoticeText(
+  outcome: IssueRunOutcome,
+  kind: 'blocked' | 'manual-silent' | 'manual-stalled',
+): string {
+  switch (kind) {
+    case 'blocked':
+      return outcomeNoticeBody(outcome, blockedCause(outcome));
+    case 'manual-stalled':
+      return outcomeNoticeBody(outcome, MANUAL_CAUSE);
+    case 'manual-silent':
+      return manualSilentCompletionText();
+  }
 }
 
 function manualSilentCompletionText(): string {

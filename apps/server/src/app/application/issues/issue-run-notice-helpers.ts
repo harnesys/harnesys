@@ -4,6 +4,15 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import type { RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
+import type { SettleCoverage } from '../../domain/issue/settle-coverage.ts';
+import {
+  deadRefOutcomeText,
+  deadRefOutcomeTitle,
+  notificationTitle,
+  settledNoticeText,
+  uncoveredOutcomeText,
+  uncoveredOutcomeTitle,
+} from './issue-run-notice-text.ts';
 import type { IssueRunOutcome } from './issue-run-outcome.ts';
 
 export type IssueExecutionSettledEvent = Extract<
@@ -11,17 +20,68 @@ export type IssueExecutionSettledEvent = Extract<
   { type: 'issue-execution-settled' }
 >;
 
-type SettleNoticeKind = 'none' | 'uncovered' | 'settled';
+export type SettleNoticeKind =
+  | 'none'
+  | 'uncovered'
+  | 'dead-ref'
+  | 'in-place'
+  | 'blocked'
+  | 'manual-silent'
+  | 'manual-stalled';
+
+export type SettleNoticeDeliveredKind = Exclude<SettleNoticeKind, 'none' | 'in-place'>;
+
+export interface SettleNoticeContent {
+  text: string;
+  title: string;
+}
 
 export function settleNoticeKind(
   board: IssueBoardRecord,
   event: IssueExecutionSettledEvent,
-  covered: boolean,
+  coverage: SettleCoverage,
 ): SettleNoticeKind {
-  if (declaresSettledTransitions(board.rules)) {
-    return covered ? 'settled' : 'uncovered';
+  if (!declaresSettledTransitions(board.rules)) {
+    return event.outcome === 'completed' ? 'manual-silent' : 'manual-stalled';
   }
-  return event.outcome === 'completed' ? 'settled' : 'none';
+  switch (coverage.kind) {
+    case 'none':
+      return 'uncovered';
+    case 'dead-ref':
+      return 'dead-ref';
+    case 'in-place':
+      return 'in-place';
+    case 'moved':
+      return 'blocked';
+  }
+}
+
+export function settleNoticeContent(
+  issue: IssueRecord,
+  event: IssueExecutionSettledEvent,
+  coverage: SettleCoverage,
+  kind: SettleNoticeDeliveredKind,
+): SettleNoticeContent {
+  const outcome = outcomeOf(event);
+  switch (kind) {
+    case 'uncovered':
+      return {
+        text: uncoveredOutcomeText(outcome, issue.statusKey),
+        title: uncoveredOutcomeTitle(issue.title, outcome, issue.statusKey),
+      };
+    case 'dead-ref':
+      return {
+        text: deadRefOutcomeText(outcome, issue.statusKey, coverage.missingStatusKeys),
+        title: deadRefOutcomeTitle(issue.title, outcome, issue.statusKey),
+      };
+    case 'blocked':
+    case 'manual-silent':
+    case 'manual-stalled':
+      return {
+        text: settledNoticeText(outcome, kind),
+        title: notificationTitle(issue.title, outcome),
+      };
+  }
 }
 
 export function assigneeActorIdOf(
