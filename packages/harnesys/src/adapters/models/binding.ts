@@ -39,6 +39,7 @@ export function toBinding(provider: ProviderConfig, record: ModelRecord): ModelB
     headers: provider.headers,
     apiKey: provider.apiKey,
     enabled: provider.enabled !== false,
+    maxConcurrent: provider.maxConcurrent ?? undefined,
     model: {
       ...record,
       name: record.name,

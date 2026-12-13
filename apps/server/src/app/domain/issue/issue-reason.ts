@@ -19,6 +19,10 @@ export interface IssueReasonSettledRun {
   ruleAssigned: boolean;
 }
 
+export interface IssueReasonCapacity {
+  detail: string | null;
+}
+
 export interface IssueReasonInput {
   statusKey: string;
   statusCategory: StatusCategory | null;
@@ -28,6 +32,7 @@ export interface IssueReasonInput {
   hasActiveRun: boolean;
   occupancy: IssueReasonOccupancy;
   cap: IssueReasonCapState | null;
+  capacity: IssueReasonCapacity | null;
   hasOpenBlockers: boolean;
   guardFailures: GuardFailure[];
   settledRun: IssueReasonSettledRun | null;
@@ -41,6 +46,7 @@ const BLOCKER_DETAIL = 'open blockers must be resolved first';
 export function resolveIssueReason(input: IssueReasonInput): IssueReason | null {
   return (
     doneReason(input) ??
+    capacityReason(input) ??
     runningReason(input) ??
     notStartedReason(input) ??
     capReason(input) ??
@@ -63,6 +69,16 @@ function doneReason(input: IssueReasonInput): IssueReason | null {
     return { code: 'done', detail: `status ${input.statusKey} is terminal` };
   }
   return null;
+}
+
+function capacityReason(input: IssueReasonInput): IssueReason | null {
+  const capacity = input.capacity;
+  if (capacity === null) {
+    return null;
+  }
+  return capacity.detail === null
+    ? { code: 'capacity' }
+    : { code: 'capacity', detail: capacity.detail };
 }
 
 function runningReason(input: IssueReasonInput): IssueReason | null {

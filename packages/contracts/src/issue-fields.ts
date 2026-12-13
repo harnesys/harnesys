@@ -67,6 +67,7 @@ export const IssueInactiveReasonSchema = z.enum([
   'blocked-by-guard',
   'waiting-blockers',
   'cap-reached',
+  'capacity',
   'no-rule-matched',
   'same-assignee',
   'assignee-is-human',

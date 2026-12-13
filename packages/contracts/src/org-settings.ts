@@ -135,12 +135,14 @@ const GeneralSettingsShape = {
   /** Model id used only to seed graph nodes when creating agents; never read at runtime. */
   defaultModelId: z.string(),
   skillsSourceAutoLoad: z.boolean(),
+  maxConcurrentRuns: z.number().int().positive().nullable(),
   timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }),
 };
 
 export const GeneralSettingsSchema = z.object({
   defaultModelId: GeneralSettingsShape.defaultModelId.default(''),
   skillsSourceAutoLoad: GeneralSettingsShape.skillsSourceAutoLoad.default(true),
+  maxConcurrentRuns: GeneralSettingsShape.maxConcurrentRuns.default(null),
   timezone: GeneralSettingsShape.timezone.default('UTC'),
 });
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
@@ -182,6 +184,7 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
     general: {
       defaultModelId: settings.defaultModelId,
       skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
+      maxConcurrentRuns: settings.maxConcurrentRuns,
       timezone: settings.timezone,
     },
     browser: settings.browser,
@@ -211,6 +214,10 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
     general: {
       defaultModelId: patch.defaultModelId ?? categories.general.defaultModelId,
       skillsSourceAutoLoad: patch.skillsSourceAutoLoad ?? categories.general.skillsSourceAutoLoad,
+      maxConcurrentRuns:
+        patch.maxConcurrentRuns === undefined
+          ? categories.general.maxConcurrentRuns
+          : patch.maxConcurrentRuns,
       timezone: patch.timezone ?? categories.general.timezone,
     },
     browser: { ...categories.browser, ...patch.browser },

@@ -1,16 +1,10 @@
 import { z } from 'zod';
 import { ActorRefSchema, AssigneeKindSchema } from './actor.ts';
-import {
-  BoardRuleSchema,
-  BoardStatusSchema,
-  BoardTemplateKeySchema,
-  RuleTraceSchema,
-} from './boards.ts';
+import { RuleTraceSchema } from './boards.ts';
 import { HexColorSchema } from './entity-colors.ts';
 import { IssueDispatchStateSchema } from './issue-assignment.ts';
 import * as issueFields from './issue-fields.ts';
 import {
-  IssueBoardMaxRunsPerStatusSchema,
   IssueFireSuppressionSchema,
   IssueFireTrailEntrySchema,
   IssueLastRunSchema,
@@ -20,6 +14,7 @@ import {
 } from './issue-reliability.ts';
 
 export { ExecutionProfileIdSchema } from './execution-profile.ts';
+export * from './issue-boards.ts';
 export type { IssuePriority, IssueType } from './issue-fields.ts';
 export { IssuePrioritySchema, IssueTypeSchema } from './issue-fields.ts';
 export * from './issue-reliability.ts';
@@ -27,36 +22,11 @@ export * from './issue-reliability.ts';
 export const IssueAttachmentKindSchema = z.enum(['file', 'source']);
 export type IssueAttachmentKind = z.infer<typeof IssueAttachmentKindSchema>;
 
-export const IssueBoardStatusSchema = z.enum(['active', 'archived']);
-export type IssueBoardStatus = z.infer<typeof IssueBoardStatusSchema>;
-
 export const IssueDependencyTypeSchema = z.enum(['blocks', 'relates', 'duplicate']);
 export type IssueDependencyType = z.infer<typeof IssueDependencyTypeSchema>;
 
 export const IssueCommentAuthorTypeSchema = z.enum(['human', 'agent']);
 export type IssueCommentAuthorType = z.infer<typeof IssueCommentAuthorTypeSchema>;
-
-export const IssueBoardStatusPublicSchema = BoardStatusSchema.extend({
-  attempts: z.number().int().nonnegative().optional(),
-});
-export type IssueBoardStatusPublic = z.infer<typeof IssueBoardStatusPublicSchema>;
-
-export const IssueBoardPublicSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string().min(1),
-  description: z.string(),
-  color: z.string(),
-  icon: z.string(),
-  departmentId: z.string().nullable(),
-  status: IssueBoardStatusSchema,
-  archivedAt: z.string().nullable(),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-  statuses: z.array(IssueBoardStatusPublicSchema),
-  rules: z.array(BoardRuleSchema),
-  maxRunsPerStatus: IssueBoardMaxRunsPerStatusSchema,
-});
-export type IssueBoardPublic = z.infer<typeof IssueBoardPublicSchema>;
 
 export const IssuePublicSchema = z.object({
   id: z.string().uuid(),
@@ -100,7 +70,13 @@ export const IssuePublicSchema = z.object({
 });
 export type IssuePublic = z.infer<typeof IssuePublicSchema>;
 
-export const IssueNudgeOutcomeSchema = z.enum(['fired', 'thread-busy', 'waiting', 'failed']);
+export const IssueNudgeOutcomeSchema = z.enum([
+  'fired',
+  'queued',
+  'thread-busy',
+  'waiting',
+  'failed',
+]);
 export type IssueNudgeOutcome = z.infer<typeof IssueNudgeOutcomeSchema>;
 
 export const IssueNudgeResponseSchema = z.object({
@@ -153,33 +129,6 @@ export const IssueLabelPublicSchema = z.object({
   updatedAt: z.string().min(1),
 });
 export type IssueLabelPublic = z.infer<typeof IssueLabelPublicSchema>;
-
-export const CreateIssueBoardBodySchema = z
-  .object({
-    name: z.string().trim().min(1),
-    description: z.string().trim().optional(),
-    color: z.string().trim().optional(),
-    icon: z.string().trim().optional(),
-    template: BoardTemplateKeySchema.optional(),
-    statuses: z.array(BoardStatusSchema).min(2).optional(),
-    departmentId: z.string().uuid().nullable().optional(),
-    maxRunsPerStatus: IssueBoardMaxRunsPerStatusSchema.optional(),
-  })
-  .refine((body) => (body.template === undefined) !== (body.statuses === undefined), {
-    message: 'provide either template or statuses',
-    path: ['template'],
-  });
-export type CreateIssueBoardBody = z.infer<typeof CreateIssueBoardBodySchema>;
-
-export const UpdateIssueBoardBodySchema = z.object({
-  name: z.string().trim().min(1).optional(),
-  description: z.string().trim().optional(),
-  color: z.string().trim().optional(),
-  icon: z.string().trim().optional(),
-  departmentId: z.string().uuid().nullable().optional(),
-  maxRunsPerStatus: IssueBoardMaxRunsPerStatusSchema.optional(),
-});
-export type UpdateIssueBoardBody = z.infer<typeof UpdateIssueBoardBodySchema>;
 
 export const CreateIssueBodySchema = z.object({
   boardId: z.string().uuid(),
@@ -287,16 +236,6 @@ export const UpdateIssueLabelBodySchema = z.object({
 });
 export type UpdateIssueLabelBody = z.infer<typeof UpdateIssueLabelBodySchema>;
 
-export const ListIssueBoardsResponseSchema = z.object({
-  items: z.array(IssueBoardPublicSchema),
-});
-export type ListIssueBoardsResponse = z.infer<typeof ListIssueBoardsResponseSchema>;
-
-export const GetIssueBoardResponseSchema = z.object({
-  board: IssueBoardPublicSchema,
-});
-export type GetIssueBoardResponse = z.infer<typeof GetIssueBoardResponseSchema>;
-
 export const ListIssuesQuerySchema = z.object({
   boardId: z.string().uuid().optional(),
   includeArchived: z.enum(['true', 'false']).optional(),
@@ -323,11 +262,6 @@ export const CreateIssueResponseSchema = z.object({
   fireSuppressed: IssueFireSuppressionSchema.optional(),
 });
 export type CreateIssueResponse = z.infer<typeof CreateIssueResponseSchema>;
-
-export const CreateIssueBoardResponseSchema = z.object({
-  board: IssueBoardPublicSchema,
-});
-export type CreateIssueBoardResponse = z.infer<typeof CreateIssueBoardResponseSchema>;
 
 export const ListIssueLabelsResponseSchema = z.object({
   items: z.array(IssueLabelPublicSchema),

@@ -19,7 +19,8 @@ export interface IssueFireRequest {
 
 export type IssueFireResult =
   | { outcome: 'fired'; runId: string }
-  | { outcome: Exclude<IssueFireOutcome, 'fired'>; error?: string };
+  | { outcome: 'queued'; runId: string; reason: string }
+  | { outcome: Exclude<IssueFireOutcome, 'fired' | 'queued'>; error?: string };
 
 export abstract class IssueFirePort {
   abstract fire(request: IssueFireRequest): Promise<IssueFireResult>;

@@ -27,6 +27,7 @@ export type ThreadQueueDrainResult =
 
 export interface SendLocalRunInput {
   orgId: string;
+  runId?: string;
   threadId: string;
   text?: string;
   mode?: string;

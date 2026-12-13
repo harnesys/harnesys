@@ -1,15 +1,24 @@
-import type {
-  AgentHook,
-  AgentLevel,
-  AgentSourceLevel,
-  AgentStatus,
-  WorkspaceRef,
+import {
+  AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY,
+  type AgentHook,
+  type AgentLevel,
+  AgentMaxConcurrentRunsSchema,
+  type AgentSourceLevel,
+  type AgentStatus,
+  type WorkspaceRef,
 } from '@harnesys/contracts';
 
 export const SELF_ADMINISTRATION_CONFIG_KEY = 'selfAdministrationEnabled';
 
 export function selfAdministrationEnabledOf(config: Record<string, unknown>): boolean {
   return config[SELF_ADMINISTRATION_CONFIG_KEY] === true;
+}
+
+export function maxConcurrentRunsOf(config: Record<string, unknown>): number | null {
+  const parsed = AgentMaxConcurrentRunsSchema.safeParse(
+    config[AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY],
+  );
+  return parsed.success ? parsed.data : null;
 }
 
 export interface AgentRecord {

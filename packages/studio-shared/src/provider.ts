@@ -7,6 +7,7 @@ export interface ProviderRecord {
   apiKey?: string;
   headers?: Record<string, string>;
   enabled: boolean;
+  maxConcurrent?: number | null;
   models: StudioModel[];
 }
 export type ProviderPublic = Omit<ProviderRecord, 'apiKey' | 'models'> & {
@@ -45,6 +46,7 @@ export interface ProviderExportEntry {
   apiKey?: string;
   headers?: Record<string, string>;
   enabled: boolean;
+  maxConcurrent?: number | null;
   models: ProviderExportModel[];
 }
 export interface ProviderExportBundle {

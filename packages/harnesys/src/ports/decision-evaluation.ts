@@ -7,6 +7,7 @@ export interface DecisionEvaluationRequest {
   provider?: string;
   model?: string;
   signal?: AbortSignal;
+  runId?: string;
 }
 
 export abstract class DecisionEvaluationPort {

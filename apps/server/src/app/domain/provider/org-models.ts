@@ -55,6 +55,7 @@ export function createOrgModelsPort(
         headers: provider.headers,
         apiKey,
         enabled: provider.enabled,
+        maxConcurrent: provider.maxConcurrent ?? undefined,
         model: { ...record, name: record.name },
       };
     },

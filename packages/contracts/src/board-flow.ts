@@ -17,6 +17,7 @@ export const BoardFlowNodeSchema = z.object({
   category: StatusCategorySchema,
   entry: z.boolean(),
   maxRunsPerStatus: z.number().int().positive().nullable(),
+  maxConcurrentRuns: z.number().int().positive().nullable(),
   assignTarget: AssignmentTargetSchema.nullable(),
 });
 export type BoardFlowNode = z.infer<typeof BoardFlowNodeSchema>;
@@ -86,6 +87,7 @@ export type BoardFlowWarning = z.infer<typeof BoardFlowWarningSchema>;
 
 export const BoardFlowSchema = z.object({
   boardId: z.string().uuid(),
+  maxConcurrentRuns: z.number().int().positive().nullable(),
   mode: BoardFlowModeSchema,
   nodes: z.array(BoardFlowNodeSchema),
   edges: z.array(BoardFlowEdgeSchema),

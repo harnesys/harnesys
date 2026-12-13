@@ -27,18 +27,11 @@ export const BoardStatusSchema = z.object({
   color: z.string().optional(),
   isEntry: z.boolean(),
   maxRunsPerStatus: z.number().int().positive().nullable().optional(),
+  maxConcurrentRuns: z.number().int().positive().nullable().optional(),
 });
 export type BoardStatus = z.infer<typeof BoardStatusSchema>;
 
-export const BoardStatusInputSchema = z.object({
-  key: BoardStatusKeySchema.optional(),
-  label: z.string().trim().min(1).optional(),
-  category: StatusCategorySchema.optional(),
-  order: z.number().int().nonnegative().optional(),
-  color: z.string().optional(),
-  isEntry: z.boolean().optional(),
-  maxRunsPerStatus: z.number().int().positive().nullable().optional(),
-});
+export const BoardStatusInputSchema = BoardStatusSchema.partial();
 export type BoardStatusInput = z.infer<typeof BoardStatusInputSchema>;
 
 export const RULE_TRIGGER_TYPES = ['status_entered', 'issue_created', 'run_settled'] as const;

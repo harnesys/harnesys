@@ -30,7 +30,13 @@ export {
 export const IssueFireReasonSchema = z.enum(['rule', 'override']);
 export type IssueFireReason = z.infer<typeof IssueFireReasonSchema>;
 
-export const IssueFireOutcomeSchema = z.enum(['fired', 'thread-busy', 'failed', 'suppressed']);
+export const IssueFireOutcomeSchema = z.enum([
+  'fired',
+  'queued',
+  'thread-busy',
+  'failed',
+  'suppressed',
+]);
 export type IssueFireOutcome = z.infer<typeof IssueFireOutcomeSchema>;
 
 export const IssueWorktreeRefSchema = z.object({
@@ -61,6 +67,7 @@ export const IssueFireTrailEntrySchema = z.object({
   agentId: z.string().uuid(),
   statusKey: z.string().min(1),
   ruleId: z.string().uuid().optional(),
+  runId: z.string().uuid().optional(),
   reason: IssueFireReasonSchema,
   outcome: IssueFireOutcomeSchema.optional(),
   reasonCode: IssueInactiveReasonSchema.optional(),
@@ -83,6 +90,8 @@ export const IssueFireSuppressionSchema = z.object({
 export type IssueFireSuppression = z.infer<typeof IssueFireSuppressionSchema>;
 
 export const IssueBoardMaxRunsPerStatusSchema = z.number().int().positive();
+
+export const IssueBoardMaxConcurrentRunsSchema = z.number().int().positive();
 
 export const IssueReasonSchema = z.object({
   code: IssueInactiveReasonSchema,

@@ -457,6 +457,21 @@ export type {
 } from './src/domain/mcp.ts';
 export { quoteBlockText } from './src/domain/message-quote.ts';
 export {
+  decideModelConcurrency,
+  emptyModelConcurrencyState,
+  grantModelConcurrency,
+  MODEL_CONCURRENCY_LEASE_TTL_MS,
+  MODEL_CONCURRENCY_RETRY_MS,
+  type ModelConcurrencyGrant,
+  type ModelConcurrencyLease,
+  type ModelConcurrencyState,
+  type ModelConcurrencyUsage,
+  modelConcurrencySnapshot,
+  modelConcurrencyUsage,
+  pruneModelConcurrency,
+  releaseModelConcurrency,
+} from './src/domain/model-concurrency.ts';
+export {
   admitQuota,
   bucketWindowStartMs,
   emptyQuotaState,
@@ -971,6 +986,13 @@ export type {
   SemanticUpdateInput,
   SemanticUpsertInput,
 } from './src/ports/memory.ts';
+export type {
+  ModelConcurrencyAdmission,
+  ModelConcurrencyCounters,
+  ModelConcurrencyPort,
+  ModelConcurrencySnapshot,
+  ModelGatePorts,
+} from './src/ports/model-concurrency.ts';
 export type { ModelQuotaPort, QuotaAdmission, QuotaBucket } from './src/ports/model-quota.ts';
 export { QUOTA_BUCKETS } from './src/ports/model-quota.ts';
 export type {

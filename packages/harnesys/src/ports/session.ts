@@ -29,6 +29,7 @@ export type {
 export type { ModelUsage, SessionEvent, SessionEventType } from './session-events.ts';
 
 export interface SendOpts {
+  runId?: string;
   signal?: AbortSignal;
   permissions?: PermissionMap;
   paths?: PathsConfig;

@@ -4,6 +4,9 @@ import type {
   BoardStatus,
   IssueDependencyPublic,
   IssueDispatchState,
+  IssueFireOutcome,
+  IssueFireReason,
+  IssueFireTrailEntry,
   IssueLastRun,
   RuleAction,
   RuleCondition,
@@ -14,6 +17,9 @@ import type {
 export type {
   BoardRuleRecord,
   BoardStatus,
+  IssueFireOutcome,
+  IssueFireReason,
+  IssueFireTrailEntry,
   RuleAction,
   RuleCondition,
   RuleTrigger,
@@ -63,21 +69,6 @@ export type IssueCommentAuthorType = (typeof ISSUE_COMMENT_AUTHOR_TYPES)[number]
 export const ISSUE_ATTACHMENT_KINDS = ['file', 'source'] as const;
 export type IssueAttachmentKind = (typeof ISSUE_ATTACHMENT_KINDS)[number];
 
-export type IssueFireReason = 'rule' | 'override';
-
-export type IssueFireOutcome = 'fired' | 'thread-busy' | 'failed' | 'suppressed';
-
-export interface IssueFireTrailEntry {
-  agentId: string;
-  statusKey: string;
-  ruleId?: string;
-  reason: IssueFireReason;
-  outcome?: IssueFireOutcome;
-  error?: string;
-  retryAt?: string;
-  at: string;
-}
-
 export const ISSUE_FIRE_TRAIL_LIMIT = 10;
 
 export type IssueBoardRules = BoardRuleRecord[];
@@ -95,6 +86,7 @@ export interface IssueBoardRecord {
   updatedAt: string;
   statuses: BoardStatus[];
   rules: IssueBoardRules;
+  maxConcurrentRuns?: number | null;
 }
 
 export interface IssueRecord {

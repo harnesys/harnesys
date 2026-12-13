@@ -7,6 +7,7 @@ export interface LlmProvider {
   apiKey: string | null;
   headers: Record<string, string>;
   enabled: boolean;
+  maxConcurrent: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -20,6 +21,7 @@ export interface LlmProviderInsert {
   apiKey: string | null;
   headers: Record<string, string>;
   enabled: boolean;
+  maxConcurrent: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -31,6 +33,7 @@ export type LlmProviderPatch = Partial<{
   apiKey: string | null;
   headers: Record<string, string>;
   enabled: boolean;
+  maxConcurrent: number | null;
 }>;
 
 export abstract class LlmProviderPort {

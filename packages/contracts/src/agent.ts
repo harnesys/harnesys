@@ -9,6 +9,10 @@ import { WorkspaceRefSchema } from './workspace-ref.ts';
 
 const COMPACTION_CONFIG_KEYS = ['compaction', 'compactionJson'] as const;
 
+export const AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY = 'maxConcurrentRuns';
+
+export const AgentMaxConcurrentRunsSchema = z.number().int().positive();
+
 function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
   for (const key of COMPACTION_CONFIG_KEYS) {
     const raw = config[key];
@@ -34,6 +38,18 @@ function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementC
         message: issue.message,
       });
     }
+  }
+  const maxConcurrentRuns = config[AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY];
+  if (
+    maxConcurrentRuns !== undefined &&
+    maxConcurrentRuns !== null &&
+    !AgentMaxConcurrentRunsSchema.safeParse(maxConcurrentRuns).success
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY],
+      message: 'maxConcurrentRuns must be a positive integer or null',
+    });
   }
 }
 

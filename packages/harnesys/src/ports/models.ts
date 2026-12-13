@@ -118,6 +118,7 @@ export interface ModelFields {
   reasoningMandatory?: boolean;
   speech?: SpeechConfig;
   rateLimits?: ModelRateLimits;
+  maxConcurrent?: number;
 }
 export type ModelRecord = ModelFields & {
   name: string;
@@ -135,6 +136,7 @@ export interface ProviderConfig {
   apiUrl?: string;
   headers?: Record<string, string>;
   enabled?: boolean;
+  maxConcurrent?: number | null;
   models: ModelRecord[];
 }
 export interface ModelBinding {
@@ -144,6 +146,7 @@ export interface ModelBinding {
   headers?: Record<string, string>;
   apiKey?: string;
   enabled: boolean;
+  maxConcurrent?: number;
   model: ResolvedModel;
 }
 export type DiscoveredModel = ModelFields & {

@@ -19,6 +19,7 @@ function input(parts: Partial<IssueReasonInput> = {}): IssueReasonInput {
     hasActiveRun: false,
     occupancy: { kind: 'awaiting-first-run', agentId: null },
     cap: null,
+    capacity: null,
     hasOpenBlockers: false,
     guardFailures: [],
     settledRun: null,

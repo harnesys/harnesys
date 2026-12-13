@@ -1,6 +1,8 @@
 export {
+  AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY,
   type AgentLevel,
   AgentLevelSchema,
+  AgentMaxConcurrentRunsSchema,
   type AgentPrimaryModel,
   AgentPrimaryModelSchema,
   type AgentPublic,

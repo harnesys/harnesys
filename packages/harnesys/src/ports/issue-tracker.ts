@@ -14,9 +14,11 @@ import type {
   IssueDependencyPublic,
   IssueDispatchState,
   IssueFireSuppression,
+  IssueFireTrailEntry,
   IssueInactiveReason,
   IssueLastRun,
   IssueNext,
+  IssueNudgeOutcome,
   IssueNudgeResponse,
   IssuePublic,
   IssueVerdict,
@@ -135,16 +137,7 @@ export interface IssueRecord {
   startDate: string | null;
   dueDate: string | null;
   closedAt: string | null;
-  fireTrail: Array<{
-    agentId: string;
-    statusKey: string;
-    ruleId?: string;
-    reason: 'rule' | 'override';
-    outcome?: 'fired' | 'thread-busy' | 'failed' | 'suppressed';
-    error?: string;
-    retryAt?: string;
-    at: string;
-  }>;
+  fireTrail: IssueFireTrailEntry[];
   blockedReason?: string | null;
   retryAt?: string | null;
   sourceName: string | null;
@@ -223,7 +216,7 @@ export interface IssueTransitionResult extends IssueRecord {
 
 export interface IssueNudgeResult {
   issue: IssueRecord | IssuePublic;
-  outcome: 'fired' | 'thread-busy' | 'waiting' | 'failed';
+  outcome: IssueNudgeOutcome;
   retryAt: string | null;
   message: string | null;
 }

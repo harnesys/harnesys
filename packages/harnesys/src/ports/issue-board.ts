@@ -53,6 +53,7 @@ export interface IssueBoardCreateInput {
   icon?: string;
   template: BoardTemplateKey;
   maxRunsPerStatus?: number;
+  maxConcurrentRuns?: number | null;
 }
 
 export interface IssueBoardUpdateInput {
@@ -62,6 +63,7 @@ export interface IssueBoardUpdateInput {
   icon?: string;
   departmentId?: string | null;
   maxRunsPerStatus?: number | null;
+  maxConcurrentRuns?: number | null;
 }
 
 export type IssueBoardStatusRecord = BoardStatus & { attempts?: number };
@@ -80,4 +82,5 @@ export interface IssueBoardRecord {
   statuses: IssueBoardStatusRecord[];
   rules: BoardRuleRecord[];
   maxRunsPerStatus?: number;
+  maxConcurrentRuns?: number | null;
 }

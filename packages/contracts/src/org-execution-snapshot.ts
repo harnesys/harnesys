@@ -51,6 +51,7 @@ export const ProviderSnapshotSchema = z.object({
   apiKeyRef: z.string().min(1).nullable(),
   headers: z.record(z.string(), z.string()),
   enabled: z.boolean(),
+  maxConcurrent: z.number().int().positive().nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
@@ -69,6 +70,7 @@ export type ModelSnapshot = z.infer<typeof ModelSnapshotSchema>;
 
 export const RuntimeSnapshotSchema = z.object({
   skillsSourceAutoLoad: OrgSettingsSchema.shape.skillsSourceAutoLoad,
+  maxConcurrentRuns: OrgSettingsSchema.shape.maxConcurrentRuns,
   timezone: OrgSettingsSchema.shape.timezone,
   browser: OrgSettingsSchema.shape.browser,
   webSearch: OrgSettingsSchema.shape.webSearch,
