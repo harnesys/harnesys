@@ -16,11 +16,14 @@ export interface GuardFindingsTable {
   score: number | null;
   skipped: string | null;
   signals_json: string;
+  hits_json: string;
   line: number | null;
   excerpt: string | null;
   content_hash: string;
   usage_id: string | null;
   model: string | null;
+  model_id: string | null;
+  rubric_hash: string | null;
 }
 
 export interface GuardTables {
@@ -34,4 +37,8 @@ export interface GuardReleasesTable {
   finding_id: string | null;
   released_at: string;
   released_by: string | null;
+  seam: string | null;
+  label: string | null;
+  score: number | null;
+  tool: string | null;
 }

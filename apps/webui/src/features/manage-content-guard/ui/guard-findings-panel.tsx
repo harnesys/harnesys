@@ -80,7 +80,7 @@ export function GuardFindingsPanel({
   return (
     <SettingsSection
       label="Findings"
-      description="Every flagged, quarantined or skipped scan, newest first. Rows survive thread deletion."
+      description="Every flagged, quarantined or skipped scan, newest first. Rows survive thread deletion; a run records one skipped row per seam and reason, not one per tool call."
       testId="content-guard-findings"
       actions={
         <ClearAction counts={counts} pending={clear.isPending} onClear={() => clear.mutate()} />

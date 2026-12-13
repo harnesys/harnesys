@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Logger } from '@harnesys/brix';
 import type {
+  GuardPolicy,
   GuardScreenRequest,
   GuardScreenResult,
   GuardSkipReason,
@@ -9,9 +10,14 @@ import type {
 import {
   type ContentGuardPort,
   clipForScan,
+  GUARD_CRITERIA,
+  GUARD_INSTRUCTIONS,
   guardLineOf,
+  guardQuestionOf,
   guardSignalHits,
   type RunEventStore,
+  redactSecrets,
+  resolveGuardRules,
   shouldScan,
 } from 'harnesys';
 import type { GuardFindingsPort } from '../../domain/content-guard/guard-findings.port.ts';
@@ -32,8 +38,6 @@ import {
   recordSkipped,
 } from './content-guard-apply.ts';
 import { decisionBindingOf, evaluateSpan, type ResolvedVerdict } from './content-guard-decision.ts';
-
-const VERDICT_TTL_MS = 24 * 60 * 60 * 1000;
 
 interface CachedVerdict {
   expiresAt: number;
@@ -70,6 +74,8 @@ export async function createContentGuard(
     return undefined;
   }
   const findings: GuardFindingsPort = new GuardFindingsStore(persistence);
+  const rules = resolveGuardRules(policy.rules);
+  const question = guardQuestionOf(policy.rubric);
   const binding = await decisionBindingOf({ orgId, policy, deps: input.deps });
   const gate = input.deps.modelGateFactory?.forOrg(orgId);
   const attribution: GuardAttribution = {
@@ -84,7 +90,25 @@ export async function createContentGuard(
     seen: 0,
     skipped: new Set<string>(),
   };
-  const applyDeps: ApplyDeps = { orgId, policy, findings, logger, attribution };
+  const applyDeps: ApplyDeps = {
+    orgId,
+    policy,
+    findings,
+    logger,
+    attribution,
+    releasesActiveSince: new Date(
+      Date.now() - policy.releaseDays * 24 * 60 * 60 * 1000,
+    ).toISOString(),
+    rubricHash: createHash('sha256')
+      .update(
+        JSON.stringify({
+          instructions: policy.rubric.instructions ?? GUARD_INSTRUCTIONS,
+          criteria: { ...GUARD_CRITERIA, ...(policy.rubric.criteria ?? {}) },
+          rules: policy.rules,
+        }),
+      )
+      .digest('hex'),
+  };
   const record: ModelCallRecorder = (entry) =>
     recordModelCall({ provider: persistence, logger }, orgId, entry);
 
@@ -130,6 +154,22 @@ export async function createContentGuard(
     return result;
   };
 
+  const cacheTtlMs = policy.verdictCacheHours * 60 * 60 * 1000;
+  const cachedVerdict = (digest: string, signals: string[]): GuardVerdict | undefined => {
+    if (cacheTtlMs <= 0) {
+      return undefined;
+    }
+    const cached = verdictCache.get(digest);
+    if (cached === undefined || cached.expiresAt <= Date.now()) {
+      return undefined;
+    }
+    return { ...cached.verdict, signals };
+  };
+  const rememberVerdict = (digest: string, verdict: GuardVerdict): void => {
+    if (cacheTtlMs > 0) {
+      verdictCache.set(digest, { expiresAt: Date.now() + cacheTtlMs, verdict });
+    }
+  };
   const resolveVerdict = async (
     request: GuardScreenRequest,
     signals: string[],
@@ -142,13 +182,14 @@ export async function createContentGuard(
     }
     const clipped = clipForScan(request.text, policy.charsPerScan);
     const digest = `${orgId}:${digestOf(clipped)}`;
-    const cached = verdictCache.get(digest);
-    if (cached !== undefined && cached.expiresAt > Date.now()) {
-      return { verdict: { ...cached.verdict, signals } };
+    const cached = cachedVerdict(digest, signals);
+    if (cached !== undefined) {
+      return { verdict: cached };
     }
     state.batches -= 1;
     const span = await evaluateSpan({
       binding,
+      question,
       text: clipped,
       signals,
       seam: request.seam,
@@ -156,26 +197,28 @@ export async function createContentGuard(
       logger,
       orgId,
       ...(gate === undefined ? {} : { gate }),
+      timeoutMs: policy.decisionTimeoutMs,
       attribution,
     });
     if (span === undefined) {
       return 'invalid';
     }
-    verdictCache.set(digest, { expiresAt: Date.now() + VERDICT_TTL_MS, verdict: span.verdict });
+    rememberVerdict(digest, span.verdict);
     return span;
   };
 
   return {
     screen: async (request: GuardScreenRequest): Promise<GuardScreenResult> => {
-      if (
-        !policy.seams[request.seam] ||
-        (request.tool !== undefined && policy.skipTools.includes(request.tool))
-      ) {
+      if (!policy.seams[request.seam] || !scansTool(policy, request.tool)) {
         return { action: 'pass', text: request.text };
       }
-      const hits = guardSignalHits(request.text);
+      const hits = guardSignalHits(request.text, rules).map((hit) => ({
+        id: hit.id,
+        label: hit.label,
+        line: guardLineOf(request.text, hit.index),
+        match: redactSecrets(hit.match).slice(0, 120),
+      }));
       const signals = hits.map((hit) => hit.id);
-      const line = hits[0] === undefined ? undefined : guardLineOf(request.text, hits[0].index);
       state.seen += 1;
       if (
         !shouldScan({
@@ -199,8 +242,7 @@ export async function createContentGuard(
         const target: FindingTarget = {
           request,
           outcome: { verdict: skippedVerdict },
-          signals,
-          ...(line === undefined ? {} : { line }),
+          hits,
         };
         const findingId = await recordSkipped(applyDeps, state, target, outcome);
         return finish(
@@ -209,16 +251,19 @@ export async function createContentGuard(
           findingId,
         );
       }
-      const target: FindingTarget = {
-        request,
-        outcome,
-        signals,
-        ...(line === undefined ? {} : { line }),
-      };
+      const target: FindingTarget = { request, outcome, hits };
       const applied = await applyOutcome(applyDeps, target);
       return finish(request, applied.result, applied.findingId);
     },
   };
+}
+
+function scansTool(policy: GuardPolicy, tool: string | undefined): boolean {
+  if (tool === undefined || policy.tools.mode === 'all') {
+    return true;
+  }
+  const listed = policy.tools.names.includes(tool);
+  return policy.tools.mode === 'only' ? listed : !listed;
 }
 
 function digestOf(text: string): string {

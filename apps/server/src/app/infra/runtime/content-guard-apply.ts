@@ -3,6 +3,7 @@ import type { Logger } from '@harnesys/brix';
 import type {
   GuardAction,
   GuardFindingAction,
+  GuardFindingHit,
   GuardPolicy,
   GuardScreenRequest,
   GuardScreenResult,
@@ -22,8 +23,6 @@ import type {
 } from '../../domain/content-guard/guard-findings.port.ts';
 import type { ResolvedVerdict } from './content-guard-decision.ts';
 
-const EXCERPT_CHARS = 200;
-
 export interface GuardAttribution {
   runId?: string;
   threadId?: string;
@@ -39,8 +38,7 @@ export interface GuardState {
 export interface FindingTarget {
   request: GuardScreenRequest;
   outcome: ResolvedVerdict;
-  signals: string[];
-  line?: number;
+  hits: GuardFindingHit[];
 }
 
 export interface AppliedOutcome {
@@ -54,6 +52,8 @@ export interface ApplyDeps {
   findings: GuardFindingsPort;
   logger: Logger;
   attribution: GuardAttribution;
+  releasesActiveSince: string;
+  rubricHash: string;
 }
 
 interface FindingResolved {
@@ -77,21 +77,22 @@ export async function applyOutcome(
   const released =
     request.seam === 'external_event'
       ? false
-      : await deps.findings.isReleased(deps.orgId, hashOf(request.text));
+      : await deps.findings.isReleased(deps.orgId, hashOf(request.text), deps.releasesActiveSince);
   const planned = plannedActionOf(request.seam, deps.policy, released);
   const action = deps.policy.mode === 'enforce' ? planned : 'pass';
   const findingId = crypto.randomUUID();
+  const excerptChars = deps.policy.excerptChars;
   await recordFinding(deps, target, {
     id: findingId,
     action,
     ...(deps.policy.mode === 'enforce' ? {} : { plannedAction: planned }),
     released,
-    excerpt: redactSecrets(request.text.slice(0, EXCERPT_CHARS)),
+    ...(excerptChars > 0 ? { excerpt: redactSecrets(request.text.slice(0, excerptChars)) } : {}),
   });
   return {
     result: {
       action,
-      text: deliveredText(action, request, outcome, target.line, findingId),
+      text: deliveredText(action, request, outcome, target.hits[0]?.line, findingId),
       verdict: outcome.verdict,
     },
     findingId,
@@ -135,7 +136,8 @@ function findingInput(
   target: FindingTarget,
   resolved: FindingResolved,
 ): GuardFindingInput {
-  const { request, outcome, signals, line } = target;
+  const { request, outcome, hits } = target;
+  const line = hits[0]?.line;
   return {
     id: resolved.id,
     orgId: deps.orgId,
@@ -150,13 +152,17 @@ function findingInput(
     label: outcome.verdict.label,
     score: outcome.verdict.score,
     ...(resolved.skipped === undefined ? {} : { skipped: resolved.skipped }),
-    signals,
+    signals: hits.map((hit) => hit.id),
+    hits,
     ...(line === undefined ? {} : { line }),
     ...(resolved.excerpt === undefined ? {} : { excerpt: resolved.excerpt }),
     contentHash: hashOf(request.text),
     ...(outcome.usageId === undefined ? {} : { usageId: outcome.usageId }),
     ...(outcome.model === undefined ? {} : { model: outcome.model }),
+    ...(outcome.modelId === undefined ? {} : { modelId: outcome.modelId }),
+    rubricHash: deps.rubricHash,
     retentionDays: deps.policy.retentionDays,
+    releaseDays: deps.policy.releaseDays,
   };
 }
 

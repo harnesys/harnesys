@@ -1,6 +1,11 @@
 import type { Logger } from '@harnesys/brix';
 import type { GuardSeam, GuardVerdict, GuardVerdictLabel, UsagePurpose } from '@harnesys/contracts';
-import { evaluateDecision, GUARD_QUESTION, type ModelBinding, type ModelGatePorts } from 'harnesys';
+import {
+  type DecisionQuestion,
+  evaluateDecision,
+  type ModelBinding,
+  type ModelGatePorts,
+} from 'harnesys';
 import { findDecisionModelCoords } from '../../application/use-cases/memory/promote-triage.ts';
 import type { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.ts';
 import type { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
@@ -8,8 +13,6 @@ import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import type { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { measuredCall } from '../../domain/usage/measured-call.ts';
 import type { ModelCallRecorder } from '../../domain/usage/model-call-ledger.port.ts';
-
-const DECISION_TIMEOUT_MS = 2000;
 
 const PURPOSE_BY_SEAM: Record<GuardSeam, UsagePurpose> = {
   tool_output: 'guard.tool_output',
@@ -22,6 +25,7 @@ export interface ResolvedVerdict {
   verdict: GuardVerdict;
   usageId?: string;
   model?: string;
+  modelId?: string;
 }
 
 export interface GuardDecisionDeps {
@@ -37,6 +41,7 @@ export function purposeOf(seam: GuardSeam): UsagePurpose {
 
 export async function evaluateSpan(input: {
   binding: ModelBinding;
+  question: DecisionQuestion;
   text: string;
   signals: string[];
   seam: GuardSeam;
@@ -44,10 +49,11 @@ export async function evaluateSpan(input: {
   logger: Logger;
   orgId: string;
   gate?: ModelGatePorts;
+  timeoutMs: number;
   attribution: { runId?: string; threadId?: string; agentId?: string };
 }): Promise<ResolvedVerdict | undefined> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), DECISION_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), input.timeoutMs);
   const usageId = crypto.randomUUID();
   try {
     const result = await measuredCall(
@@ -63,7 +69,7 @@ export async function evaluateSpan(input: {
       () =>
         evaluateDecision(
           input.binding,
-          { state: input.text, questions: { content: GUARD_QUESTION } },
+          { state: input.text, questions: { content: input.question } },
           {
             ...(input.gate === undefined ? {} : { gate: input.gate }),
             signal: controller.signal,
@@ -84,6 +90,7 @@ export async function evaluateSpan(input: {
       verdict: { score: Math.max(0, Math.min(1, score)), label, signals: input.signals },
       usageId,
       model: input.binding.model.name,
+      ...(input.binding.model.id === null ? {} : { modelId: input.binding.model.id }),
     };
   } catch (error) {
     input.logger.warn(

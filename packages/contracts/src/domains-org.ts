@@ -229,6 +229,7 @@ export {
   DeliverySettingsSchema,
   type GeneralSettings,
   GeneralSettingsSchema,
+  isIanaTimeZone,
   JOURNAL_BATCH_DEFAULT,
   JOURNAL_BATCH_MAX,
   JOURNAL_BATCH_MIN,

@@ -3,8 +3,11 @@ import type {
   ClearGuardFindingsResponse,
   GuardFindingsQuery,
   ListGuardFindingsResponse,
+  ListGuardReleasesResponse,
   ReleaseGuardFindingResponse,
+  RevokeGuardReleaseResponse,
 } from '@harnesys/contracts';
+import { ContentGuardPolicyStorePort } from '../../domain/content-guard/content-guard-policy-store.port.ts';
 import { GuardFindingNotFoundException } from '../../domain/content-guard/guard-findings.error.ts';
 import { GuardFindingsPort } from '../../domain/content-guard/guard-findings.port.ts';
 
@@ -58,5 +61,30 @@ export class RevokeGuardFindingUseCase {
       throw new GuardFindingNotFoundException(`finding ${findingId} not found`);
     }
     return { finding };
+  }
+}
+
+@Injectable()
+export class ListGuardReleasesUseCase {
+  constructor(
+    private readonly findings: GuardFindingsPort,
+    private readonly policy: ContentGuardPolicyStorePort,
+  ) {}
+
+  async execute(orgId: string): Promise<ListGuardReleasesResponse> {
+    const policy = await this.policy.policy(orgId);
+    const activeSince = new Date(
+      Date.now() - policy.releaseDays * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    return { releases: await this.findings.listReleases(orgId, activeSince) };
+  }
+}
+
+@Injectable()
+export class RevokeGuardReleaseUseCase {
+  constructor(private readonly findings: GuardFindingsPort) {}
+
+  async execute(orgId: string, contentHash: string): Promise<RevokeGuardReleaseResponse> {
+    return { revoked: await this.findings.revokeRelease(orgId, contentHash) };
   }
 }

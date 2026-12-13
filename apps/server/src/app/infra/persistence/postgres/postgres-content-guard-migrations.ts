@@ -21,11 +21,14 @@ const CONTENT_GUARD_FINDINGS_MIGRATION: PostgresMigration = {
   score double precision,
   skipped text,
   signals_json text NOT NULL DEFAULT '[]',
+  hits_json text NOT NULL DEFAULT '[]',
   line integer,
   excerpt text,
   content_hash text NOT NULL,
   usage_id text,
-  model text
+  model text,
+  model_id text,
+  rubric_hash text
 )`,
     'CREATE INDEX IF NOT EXISTS guard_findings_org_ts_idx ON guard_findings(org_id, ts)',
     'CREATE INDEX IF NOT EXISTS guard_findings_org_action_ts_idx ON guard_findings(org_id, action, ts)',
@@ -36,6 +39,10 @@ const CONTENT_GUARD_FINDINGS_MIGRATION: PostgresMigration = {
   finding_id text,
   released_at text NOT NULL,
   released_by text,
+  seam text,
+  label text,
+  score double precision,
+  tool text,
   PRIMARY KEY (org_id, content_hash)
 )`,
   ],

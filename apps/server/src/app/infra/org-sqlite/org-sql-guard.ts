@@ -17,11 +17,14 @@ CREATE TABLE IF NOT EXISTS guard_findings (
   score REAL,
   skipped TEXT,
   signals_json TEXT NOT NULL DEFAULT '[]',
+  hits_json TEXT NOT NULL DEFAULT '[]',
   line INTEGER,
   excerpt TEXT,
   content_hash TEXT NOT NULL,
   usage_id TEXT,
-  model TEXT
+  model TEXT,
+  model_id TEXT,
+  rubric_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS guard_findings_org_ts_idx
   ON guard_findings(org_id, ts);
@@ -36,6 +39,43 @@ CREATE TABLE IF NOT EXISTS guard_releases (
   finding_id TEXT,
   released_at TEXT NOT NULL,
   released_by TEXT,
+  seam TEXT,
+  label TEXT,
+  score REAL,
+  tool TEXT,
   PRIMARY KEY (org_id, content_hash)
 );
 `;
+
+export function migrateGuardFindingColumns(
+  exec: (sql: string) => void,
+  all: (sql: string) => { name: string }[],
+): void {
+  const present = new Set(all('PRAGMA table_info(guard_findings)').map((column) => column.name));
+  if (present.size === 0) {
+    return;
+  }
+  const columns = ["hits_json TEXT NOT NULL DEFAULT '[]'", 'model_id TEXT', 'rubric_hash TEXT'];
+  for (const column of columns) {
+    const name = column.split(' ')[0] ?? column;
+    if (!present.has(name)) {
+      exec(`ALTER TABLE guard_findings ADD COLUMN ${column}`);
+    }
+  }
+}
+
+export function migrateGuardReleaseColumns(
+  exec: (sql: string) => void,
+  all: (sql: string) => { name: string }[],
+): void {
+  const present = new Set(all('PRAGMA table_info(guard_releases)').map((column) => column.name));
+  if (present.size === 0) {
+    return;
+  }
+  for (const column of ['seam TEXT', 'label TEXT', 'score REAL', 'tool TEXT']) {
+    const name = column.split(' ')[0] ?? column;
+    if (!present.has(name)) {
+      exec(`ALTER TABLE guard_releases ADD COLUMN ${column}`);
+    }
+  }
+}

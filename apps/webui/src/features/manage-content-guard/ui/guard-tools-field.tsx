@@ -1,4 +1,4 @@
-import type { OrgTool } from '@harnesys/contracts';
+import type { GuardToolMode, OrgTool } from '@harnesys/contracts';
 import { XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/shared/ui/badge';
@@ -6,20 +6,22 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 
-export function SkipToolsField({
-  value,
+export function GuardToolsField({
+  mode,
+  names,
   tools,
   onChange,
   testId,
 }: {
-  value: readonly string[];
+  mode: GuardToolMode;
+  names: readonly string[];
   tools: readonly OrgTool[];
   onChange: (next: string[]) => void;
   testId: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const selected = new Set(value);
+  const selected = new Set(names);
   const needle = query.trim().toLowerCase();
   const available = tools.filter(
     (tool) =>
@@ -30,7 +32,7 @@ export function SkipToolsField({
   );
 
   const add = (name: string): void => {
-    onChange([...value, name]);
+    onChange([...names, name]);
     setQuery('');
     setOpen(false);
   };
@@ -38,18 +40,22 @@ export function SkipToolsField({
   return (
     <div className="flex w-full flex-col items-end gap-2" data-testid={testId}>
       <div className="flex flex-wrap justify-end gap-1.5">
-        {value.length === 0 ? (
-          <span className="text-muted-foreground text-xs">Every tool result is screened.</span>
+        {names.length === 0 ? (
+          <span className="text-muted-foreground text-xs">
+            {mode === 'only'
+              ? 'No tool is screened until you add one.'
+              : 'Every tool result is screened.'}
+          </span>
         ) : (
-          value.map((name) => (
+          names.map((name) => (
             <Badge key={name} variant="secondary" className="gap-1 font-mono">
               {name}
               <button
                 type="button"
-                aria-label={`Stop skipping ${name}`}
+                aria-label={`Remove ${name}`}
                 className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
                 data-testid={`${testId}-remove-${name}`}
-                onClick={() => onChange(value.filter((entry) => entry !== name))}
+                onClick={() => onChange(names.filter((entry) => entry !== name))}
               >
                 <XIcon className="size-3" />
               </button>

@@ -209,6 +209,45 @@ function ReleaseAction({
   );
 }
 
+function RuleHits({ finding }: { finding: GuardFinding }) {
+  if (finding.hits.length === 0) {
+    if (finding.signals.length === 0) {
+      return <span className="text-muted-foreground">No heuristic signal matched this span</span>;
+    }
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {finding.signals.map((signal) => (
+          <Badge key={signal} variant="secondary" className="font-mono font-normal">
+            {signal}
+          </Badge>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <table className="w-full rounded-md border text-[11px]">
+      <thead>
+        <tr className="border-b bg-muted/40 text-left text-muted-foreground">
+          <th className="w-40 px-2 py-1 font-medium">Rule</th>
+          <th className="w-16 px-2 py-1 font-medium">Line</th>
+          <th className="px-2 py-1 font-medium">Match</th>
+        </tr>
+      </thead>
+      <tbody>
+        {finding.hits.map((hit) => (
+          <tr key={`${hit.id}-${hit.line}`} className="border-b last:border-b-0">
+            <td className="px-2 py-1 font-mono">{hit.id}</td>
+            <td className="px-2 py-1 tabular-nums">{hit.line}</td>
+            <td className="px-2 py-1">
+              <code className="break-all font-mono">{hit.match}</code>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function FindingDetails({ finding }: { finding: GuardFinding }) {
   return (
     <div className="flex flex-col gap-2 text-xs" data-testid="content-guard-finding-details">
@@ -220,20 +259,16 @@ function FindingDetails({ finding }: { finding: GuardFinding }) {
           </pre>
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">
-        {finding.signals.length === 0 ? (
-          <span className="text-muted-foreground">No heuristic signals</span>
-        ) : (
-          finding.signals.map((signal) => (
-            <Badge key={signal} variant="secondary" className="font-mono font-normal">
-              {signal}
-            </Badge>
-          ))
-        )}
+      <div>
+        <p className="mb-1 text-muted-foreground">Rule hits</p>
+        <RuleHits finding={finding} />
       </div>
       <p className="text-muted-foreground">
         {finding.skipped === null ? '' : `skipped: ${finding.skipped} · `}
-        {finding.model === null ? '' : `model ${finding.model} · `}
+        {finding.model === null
+          ? ''
+          : `model ${finding.model}${finding.modelId === null ? '' : ` (${finding.modelId.slice(0, 8)})`} · `}
+        {finding.rubricHash === null ? '' : `rubric ${finding.rubricHash.slice(0, 8)} · `}
         finding {finding.id}
       </p>
     </div>

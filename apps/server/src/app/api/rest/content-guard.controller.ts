@@ -5,7 +5,9 @@ import {
   type GuardFindingsQuery,
   GuardFindingsQuerySchema,
   type ListGuardFindingsResponse,
+  type ListGuardReleasesResponse,
   type ReleaseGuardFindingResponse,
+  type RevokeGuardReleaseResponse,
   type UpdateContentGuardBody,
   UpdateContentGuardBodySchema,
 } from '@harnesys/contracts';
@@ -16,8 +18,10 @@ import {
 import {
   ClearGuardFindingsUseCase,
   ListGuardFindingsUseCase,
+  ListGuardReleasesUseCase,
   ReleaseGuardFindingUseCase,
   RevokeGuardFindingUseCase,
+  RevokeGuardReleaseUseCase,
 } from '../../application/content-guard/guard-findings.use-cases.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
@@ -31,6 +35,8 @@ export class ContentGuardController {
     private readonly clearFindings: ClearGuardFindingsUseCase,
     private readonly releaseFinding: ReleaseGuardFindingUseCase,
     private readonly revokeFinding: RevokeGuardFindingUseCase,
+    private readonly listReleases: ListGuardReleasesUseCase,
+    private readonly revokeRelease: RevokeGuardReleaseUseCase,
   ) {}
 
   @Get()
@@ -80,5 +86,18 @@ export class ContentGuardController {
     @Param('findingId') findingId: string,
   ): Promise<ReleaseGuardFindingResponse> {
     return this.revokeFinding.execute(orgId, findingId);
+  }
+
+  @Get('releases')
+  releases(@Param('orgId') orgId: string): Promise<ListGuardReleasesResponse> {
+    return this.listReleases.execute(orgId);
+  }
+
+  @Delete('releases/:contentHash')
+  revokeReleaseByHash(
+    @Param('orgId') orgId: string,
+    @Param('contentHash') contentHash: string,
+  ): Promise<RevokeGuardReleaseResponse> {
+    return this.revokeRelease.execute(orgId, contentHash);
   }
 }

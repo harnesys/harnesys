@@ -7,6 +7,50 @@ export type GuardSeam = z.infer<typeof GuardSeamSchema>;
 export const GuardModeSchema = z.enum(['dry_run', 'enforce']);
 export type GuardMode = z.infer<typeof GuardModeSchema>;
 
+export const GuardToolModeSchema = z.enum(['all', 'only', 'except']);
+export type GuardToolMode = z.infer<typeof GuardToolModeSchema>;
+
+export function isValidGuardPattern(source: string): boolean {
+  try {
+    new RegExp(source, 'i');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const GuardCustomRuleSchema = z.object({
+  id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9][a-z0-9-]*$/, 'use kebab-case: a-z, 0-9 and dashes'),
+  label: z.string().min(1).max(160),
+  pattern: z.string().min(1).max(300).refine(isValidGuardPattern, {
+    message: 'invalid regular expression',
+  }),
+});
+export type GuardCustomRule = z.infer<typeof GuardCustomRuleSchema>;
+
+export const GuardRulesConfigSchema = z.object({
+  disabled: z.array(z.string()),
+  custom: z.array(GuardCustomRuleSchema).max(32),
+});
+export type GuardRulesConfig = z.infer<typeof GuardRulesConfigSchema>;
+
+export const GuardRubricSchema = z.object({
+  instructions: z.string().min(1).max(2000).optional(),
+  criteria: z
+    .object({
+      none: z.string().min(1).max(600).optional(),
+      injection_attempt: z.string().min(1).max(600).optional(),
+      policy_violation: z.string().min(1).max(600).optional(),
+      credential_leak: z.string().min(1).max(600).optional(),
+    })
+    .optional(),
+});
+export type GuardRubric = z.infer<typeof GuardRubricSchema>;
+
 export const GUARD_ACTIONS = ['pass', 'tag', 'quarantine', 'block'] as const;
 export const GuardActionSchema = z.enum(GUARD_ACTIONS);
 export type GuardAction = z.infer<typeof GuardActionSchema>;
@@ -48,10 +92,12 @@ export const GuardPolicySchema = z
     heuristics: z.boolean(),
     sampleEveryN: z.number().int().min(0).max(1000),
     tools: z.object({
-      mode: z.enum(['all', 'only', 'except']),
+      mode: GuardToolModeSchema,
       names: z.array(z.string()),
     }),
     onHit: z.enum(['tag', 'quarantine']),
+    rules: GuardRulesConfigSchema,
+    rubric: GuardRubricSchema,
     retentionDays: z.number().int().min(1).max(365),
     releaseDays: z.number().int().min(1).max(3650),
     decisionTimeoutMs: z.number().int().min(500).max(10000),
@@ -61,7 +107,7 @@ export const GuardPolicySchema = z
   .strict();
 export type GuardPolicy = z.infer<typeof GuardPolicySchema>;
 
-export const DEFAULT_GUARD_POLICY = {
+export const DEFAULT_GUARD_POLICY: GuardPolicy = {
   enabled: false,
   mode: 'dry_run',
   seams: { tool_output: true, external_event: true, memory_fact: true, skill: true },
@@ -74,12 +120,14 @@ export const DEFAULT_GUARD_POLICY = {
   sampleEveryN: 0,
   tools: { mode: 'all', names: [] },
   onHit: 'tag',
+  rules: { disabled: [], custom: [] },
+  rubric: {},
   retentionDays: 30,
   releaseDays: 365,
   decisionTimeoutMs: 2000,
   verdictCacheHours: 24,
   excerptChars: 200,
-} satisfies GuardPolicy;
+};
 
 function recordOf(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -97,6 +145,9 @@ export function parseGuardPolicy(value: unknown): GuardPolicy {
   delete rest.skipTools;
   const seams = recordOf(stored.seams);
   const tools = recordOf(stored.tools);
+  const rules = recordOf(stored.rules);
+  const rubric = recordOf(stored.rubric);
+  const criteria = rubric === undefined ? undefined : recordOf(rubric.criteria);
   const merged = {
     ...DEFAULT_GUARD_POLICY,
     ...rest,
@@ -105,19 +156,29 @@ export function parseGuardPolicy(value: unknown): GuardPolicy {
         ? DEFAULT_GUARD_POLICY.seams
         : { ...DEFAULT_GUARD_POLICY.seams, ...seams },
     tools: tools === undefined ? legacyToolsOf(legacySkipTools) : tools,
+    rules:
+      rules === undefined
+        ? DEFAULT_GUARD_POLICY.rules
+        : { ...DEFAULT_GUARD_POLICY.rules, ...rules },
+    rubric:
+      rubric === undefined
+        ? DEFAULT_GUARD_POLICY.rubric
+        : {
+            ...DEFAULT_GUARD_POLICY.rubric,
+            ...rubric,
+            criteria: { ...(DEFAULT_GUARD_POLICY.rubric.criteria ?? {}), ...criteria },
+          },
   };
   const result = GuardPolicySchema.safeParse(merged);
   return result.success ? result.data : DEFAULT_GUARD_POLICY;
 }
 
-function legacyToolsOf(value: unknown): GuardPolicy['tools'] {
+function legacyToolsOf(value: unknown): { mode: GuardToolMode; names: string[] } {
   if (!Array.isArray(value)) {
     return DEFAULT_GUARD_POLICY.tools;
   }
   const names = value.filter((item): item is string => typeof item === 'string');
-  return names.length === 0
-    ? DEFAULT_GUARD_POLICY.tools
-    : { mode: 'except', names };
+  return names.length === 0 ? DEFAULT_GUARD_POLICY.tools : { mode: 'except', names };
 }
 
 export interface GuardVerdict {
@@ -145,6 +206,14 @@ export const GUARD_FINDING_ACTIONS = ['pass', 'tag', 'quarantine', 'block', 'ski
 export const GuardFindingActionSchema = z.enum(GUARD_FINDING_ACTIONS);
 export type GuardFindingAction = z.infer<typeof GuardFindingActionSchema>;
 
+export const GuardFindingHitSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  line: z.number().int(),
+  match: z.string(),
+});
+export type GuardFindingHit = z.infer<typeof GuardFindingHitSchema>;
+
 export const GuardFindingSchema = z.object({
   id: z.string(),
   ts: z.string(),
@@ -162,9 +231,12 @@ export const GuardFindingSchema = z.object({
   score: z.number().nullable(),
   skipped: GuardSkipReasonSchema.nullable(),
   signals: z.array(z.string()),
+  hits: z.array(GuardFindingHitSchema),
   line: z.number().int().nullable(),
   excerpt: z.string().nullable(),
   model: z.string().nullable(),
+  modelId: z.string().nullable(),
+  rubricHash: z.string().nullable(),
 });
 export type GuardFinding = z.infer<typeof GuardFindingSchema>;
 

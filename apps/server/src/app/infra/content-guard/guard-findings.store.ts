@@ -1,16 +1,6 @@
 import { Injectable } from '@harnesys/brix';
-import {
-  GuardActionSchema,
-  type GuardFinding,
-  GuardFindingActionSchema,
-  type GuardFindingsCounts,
-  GuardSeamSchema,
-  type GuardSkipReason,
-  GuardSkipReasonSchema,
-  type GuardVerdictLabel,
-  GuardVerdictLabelSchema,
-} from '@harnesys/contracts';
-import { type Kysely, sql, type Transaction } from 'kysely';
+import type { GuardFinding, GuardFindingsCounts, GuardRelease } from '@harnesys/contracts';
+import { sql } from 'kysely';
 import {
   type GuardFindingInput,
   type GuardFindingsFilter,
@@ -21,12 +11,16 @@ import { orgTransactions } from '../../domain/persistence/transaction-context.ts
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import type { GuardFindingsTable } from '../persistence/schema/org-db.guard.ts';
-import type { OrgDB } from '../persistence/schema/org-db.ts';
-
-const RELEASE_TTL_DAYS = 365;
-
-type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+import {
+  emptyCounts,
+  findingRow,
+  pruneFindings,
+  pruneReleases,
+  revokeReleaseWith,
+  toFinding,
+  toRelease,
+  writeRelease,
+} from './guard-findings.journal.ts';
 
 @Injectable()
 export class GuardFindingsStore extends GuardFindingsPort {
@@ -42,7 +36,7 @@ export class GuardFindingsStore extends GuardFindingsPort {
         const executor = writeExecutorFor(input.orgId);
         await executor.insertInto('guard_findings').values(findingRow(input)).execute();
         await pruneFindings(executor, input.orgId, input.retentionDays);
-        await pruneReleases(executor, input.orgId);
+        await pruneReleases(executor, input.orgId, input.releaseDays);
       },
       'guard finding record',
     );
@@ -121,8 +115,7 @@ export class GuardFindingsStore extends GuardFindingsPort {
       orgId,
       async () => {
         await this.provider.openOrg(orgId);
-        const executor = writeExecutorFor(orgId);
-        const result = await executor
+        const result = await writeExecutorFor(orgId)
           .deleteFrom('guard_findings')
           .where('org_id', '=', orgId)
           .executeTakeFirst();
@@ -132,7 +125,7 @@ export class GuardFindingsStore extends GuardFindingsPort {
     );
   }
 
-  async isReleased(orgId: string, contentHash: string): Promise<boolean> {
+  async isReleased(orgId: string, contentHash: string, activeSince: string): Promise<boolean> {
     try {
       const session = await this.provider.openOrg(orgId);
       const row = await kyselyExecutorFor(orgId, session)
@@ -140,11 +133,25 @@ export class GuardFindingsStore extends GuardFindingsPort {
         .select('content_hash')
         .where('org_id', '=', orgId)
         .where('content_hash', '=', contentHash)
+        .where('released_at', '>=', activeSince)
         .executeTakeFirst();
       return row !== undefined;
     } catch {
       return false;
     }
+  }
+
+  async listReleases(orgId: string, activeSince: string): Promise<GuardRelease[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await kyselyExecutorFor(orgId, session)
+      .selectFrom('guard_releases')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('released_at', '>=', activeSince)
+      .orderBy('released_at', 'desc')
+      .limit(200)
+      .execute();
+    return rows.map(toRelease);
   }
 
   async release(
@@ -166,31 +173,8 @@ export class GuardFindingsStore extends GuardFindingsPort {
         if (row === undefined) {
           return undefined;
         }
-        const now = new Date().toISOString();
-        await executor
-          .insertInto('guard_releases')
-          .values({
-            org_id: orgId,
-            content_hash: row.content_hash,
-            finding_id: row.id,
-            released_at: now,
-            released_by: releasedBy ?? null,
-          })
-          .onConflict((conflict) =>
-            conflict.columns(['org_id', 'content_hash']).doUpdateSet({
-              finding_id: row.id,
-              released_at: now,
-              released_by: releasedBy ?? null,
-            }),
-          )
-          .execute();
-        await executor
-          .updateTable('guard_findings')
-          .set({ released_at: now })
-          .where('org_id', '=', orgId)
-          .where('content_hash', '=', row.content_hash)
-          .execute();
-        return toFinding({ ...row, released_at: now });
+        await writeRelease(executor, orgId, row, releasedBy);
+        return toFinding({ ...row, released_at: new Date().toISOString() });
       },
       'guard finding release',
     );
@@ -211,130 +195,21 @@ export class GuardFindingsStore extends GuardFindingsPort {
         if (row === undefined) {
           return undefined;
         }
-        await executor
-          .deleteFrom('guard_releases')
-          .where('org_id', '=', orgId)
-          .where('content_hash', '=', row.content_hash)
-          .execute();
-        await executor
-          .updateTable('guard_findings')
-          .set({ released_at: null })
-          .where('org_id', '=', orgId)
-          .where('content_hash', '=', row.content_hash)
-          .execute();
+        await revokeReleaseWith(executor, orgId, row.content_hash);
         return toFinding({ ...row, released_at: null });
       },
       'guard finding release revoke',
     );
   }
-}
 
-function findingRow(input: GuardFindingInput) {
-  const now = new Date().toISOString();
-  return {
-    id: input.id,
-    org_id: input.orgId,
-    ts: now,
-    seam: input.seam,
-    action: input.action,
-    planned_action: input.plannedAction ?? null,
-    dry_run: input.dryRun ? 1 : 0,
-    released_at: input.released ? now : null,
-    agent_id: input.agentId ?? null,
-    thread_id: input.threadId ?? null,
-    run_id: input.runId ?? null,
-    tool: input.tool ?? null,
-    origin: input.origin ?? null,
-    label: input.label ?? null,
-    score: input.score ?? null,
-    skipped: input.skipped ?? null,
-    signals_json: JSON.stringify(input.signals),
-    line: input.line ?? null,
-    excerpt: input.excerpt ?? null,
-    content_hash: input.contentHash,
-    usage_id: input.usageId ?? null,
-    model: input.model ?? null,
-  };
-}
-
-async function pruneFindings(
-  executor: OrgExecutor,
-  orgId: string,
-  retentionDays: number,
-): Promise<void> {
-  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-  await executor
-    .deleteFrom('guard_findings')
-    .where('org_id', '=', orgId)
-    .where('ts', '<', cutoff)
-    .execute();
-}
-
-async function pruneReleases(executor: OrgExecutor, orgId: string): Promise<void> {
-  const cutoff = new Date(Date.now() - RELEASE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  await executor
-    .deleteFrom('guard_releases')
-    .where('org_id', '=', orgId)
-    .where('released_at', '<', cutoff)
-    .execute();
-}
-
-function toFinding(row: GuardFindingsTable): GuardFinding | undefined {
-  const seam = GuardSeamSchema.safeParse(row.seam);
-  const action = GuardFindingActionSchema.safeParse(row.action);
-  if (!seam.success || !action.success) {
-    return undefined;
+  async revokeRelease(orgId: string, contentHash: string): Promise<boolean> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await revokeReleaseWith(writeExecutorFor(orgId), orgId, contentHash);
+      },
+      'guard release revoke',
+    );
   }
-  const planned =
-    row.planned_action === null ? undefined : GuardActionSchema.safeParse(row.planned_action);
-  return {
-    id: row.id,
-    ts: row.ts,
-    seam: seam.data,
-    action: action.data,
-    plannedAction: planned?.success === true ? planned.data : null,
-    dryRun: row.dry_run === 1,
-    released: row.released_at !== null,
-    agentId: row.agent_id,
-    threadId: row.thread_id,
-    runId: row.run_id,
-    tool: row.tool,
-    origin: row.origin,
-    label: labelOf(row.label),
-    score: row.score,
-    skipped: skipOf(row.skipped),
-    signals: parseSignals(row.signals_json),
-    line: row.line,
-    excerpt: row.excerpt,
-    model: row.model,
-  };
-}
-
-function labelOf(value: string | null): GuardVerdictLabel | null {
-  if (value === null) {
-    return null;
-  }
-  const parsed = GuardVerdictLabelSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-function skipOf(value: string | null): GuardSkipReason | null {
-  if (value === null) {
-    return null;
-  }
-  const parsed = GuardSkipReasonSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-function parseSignals(raw: string): string[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function emptyCounts(): GuardFindingsCounts {
-  return { total: 0, flagged: 0, quarantined: 0, released: 0, skipped: 0, last24h: 0, last7d: 0 };
 }

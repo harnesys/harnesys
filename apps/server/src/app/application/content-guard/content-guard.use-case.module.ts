@@ -6,8 +6,10 @@ import {
 import {
   ClearGuardFindingsUseCase,
   ListGuardFindingsUseCase,
+  ListGuardReleasesUseCase,
   ReleaseGuardFindingUseCase,
   RevokeGuardFindingUseCase,
+  RevokeGuardReleaseUseCase,
 } from './guard-findings.use-cases.ts';
 
 @Module({
@@ -18,6 +20,8 @@ import {
     ClearGuardFindingsUseCase,
     ReleaseGuardFindingUseCase,
     RevokeGuardFindingUseCase,
+    ListGuardReleasesUseCase,
+    RevokeGuardReleaseUseCase,
   ],
   exports: [
     GetContentGuardStatusUseCase,
@@ -26,6 +30,8 @@ import {
     ClearGuardFindingsUseCase,
     ReleaseGuardFindingUseCase,
     RevokeGuardFindingUseCase,
+    ListGuardReleasesUseCase,
+    RevokeGuardReleaseUseCase,
   ],
 })
 export class ContentGuardUseCaseModule {}

@@ -1,7 +1,9 @@
 import type {
   GuardAction,
   GuardFinding,
+  GuardFindingHit,
   GuardFindingsCounts,
+  GuardRelease,
   GuardSeam,
   GuardSkipReason,
   GuardVerdictLabel,
@@ -24,12 +26,16 @@ export interface GuardFindingInput {
   score?: number;
   skipped?: GuardSkipReason;
   signals: readonly string[];
+  hits: readonly GuardFindingHit[];
   line?: number;
   excerpt?: string;
   contentHash: string;
   usageId?: string;
   model?: string;
+  modelId?: string;
+  rubricHash?: string;
   retentionDays: number;
+  releaseDays: number;
 }
 
 export interface GuardFindingsFilter {
@@ -49,7 +55,9 @@ export abstract class GuardFindingsPort {
   abstract list(orgId: string, filter: GuardFindingsFilter): Promise<GuardFindingsPage>;
   abstract counts(orgId: string): Promise<GuardFindingsCounts>;
   abstract clear(orgId: string): Promise<number>;
-  abstract isReleased(orgId: string, contentHash: string): Promise<boolean>;
+  abstract isReleased(orgId: string, contentHash: string, activeSince: string): Promise<boolean>;
+  abstract listReleases(orgId: string, activeSince: string): Promise<GuardRelease[]>;
+  abstract revokeRelease(orgId: string, contentHash: string): Promise<boolean>;
   abstract release(
     orgId: string,
     findingId: string,

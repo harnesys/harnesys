@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { type GuardPolicy, parseGuardPolicy } from '@harnesys/contracts';
+import { type GuardPolicy, isIanaTimeZone, parseGuardPolicy } from '@harnesys/contracts';
 import type { Kysely, Transaction } from 'kysely';
 import {
   ContentGuardPolicyStorePort,
@@ -58,8 +58,9 @@ export class OrgContentGuardStore extends ContentGuardPolicyStorePort {
   }
 
   async spendToday(orgId: string): Promise<ContentGuardSpend> {
-    const range = localDayRange('UTC', new Date());
     try {
+      const settings = await this.rowOf(orgId);
+      const range = localDayRange(timezoneOf(settings?.general), new Date());
       const session = await this.provider.openOrg(orgId);
       const row = await this.readerOf(orgId, session)
         .selectFrom('usage')
@@ -74,11 +75,13 @@ export class OrgContentGuardStore extends ContentGuardPolicyStorePort {
     }
   }
 
-  private async rowOf(orgId: string): Promise<{ content_guard: string } | undefined> {
+  private async rowOf(
+    orgId: string,
+  ): Promise<{ content_guard: string; general: string } | undefined> {
     const session = await this.provider.openOrg(orgId);
     return this.readerOf(orgId, session)
       .selectFrom('org_settings')
-      .select(['content_guard'])
+      .select(['content_guard', 'general'])
       .where('org_id', '=', orgId)
       .executeTakeFirst();
   }
@@ -86,4 +89,17 @@ export class OrgContentGuardStore extends ContentGuardPolicyStorePort {
   private readerOf(orgId: string, session: OrgSession): OrgExecutor {
     return kyselyExecutorFor(orgId, session);
   }
+}
+
+function timezoneOf(general: string | undefined): string {
+  try {
+    const parsed: unknown = JSON.parse(general ?? '{}');
+    if (parsed !== null && typeof parsed === 'object' && 'timezone' in parsed) {
+      const timezone = (parsed as { timezone?: unknown }).timezone;
+      return typeof timezone === 'string' && isIanaTimeZone(timezone) ? timezone : 'UTC';
+    }
+  } catch {
+    return 'UTC';
+  }
+  return 'UTC';
 }

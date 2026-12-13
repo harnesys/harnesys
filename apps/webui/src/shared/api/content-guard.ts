@@ -3,7 +3,9 @@ import type {
   ContentGuardStatus,
   GuardFindingsQuery,
   ListGuardFindingsResponse,
+  ListGuardReleasesResponse,
   ReleaseGuardFindingResponse,
+  RevokeGuardReleaseResponse,
   UpdateContentGuardBody,
 } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
@@ -101,6 +103,33 @@ export function guardFindingsQuery(orgId: string, filter: GuardFindingsFilter) {
   return queryOptions({
     queryKey: guardFindingsQueryKey(orgId, filter),
     queryFn: () => listGuardFindings(orgId, filter),
+    staleTime: 15000,
+    enabled: Boolean(orgId),
+  });
+}
+
+export function listGuardReleases(orgId: string): Promise<ListGuardReleasesResponse> {
+  return apiJson<ListGuardReleasesResponse>(`${base(orgId)}/releases`);
+}
+
+export function revokeGuardRelease(
+  orgId: string,
+  contentHash: string,
+): Promise<RevokeGuardReleaseResponse> {
+  return apiJson<RevokeGuardReleaseResponse>(
+    `${base(orgId)}/releases/${encodeURIComponent(contentHash)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function guardReleasesQueryKey(orgId: string) {
+  return ['content-guard', orgId, 'releases'] as const;
+}
+
+export function guardReleasesQuery(orgId: string) {
+  return queryOptions({
+    queryKey: guardReleasesQueryKey(orgId),
+    queryFn: () => listGuardReleases(orgId),
     staleTime: 15000,
     enabled: Boolean(orgId),
   });

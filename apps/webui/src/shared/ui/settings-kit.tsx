@@ -40,6 +40,7 @@ export function SettingsField({
   htmlFor,
   className,
   testId,
+  wide,
   children,
 }: {
   label: ReactNode;
@@ -48,6 +49,7 @@ export function SettingsField({
   htmlFor?: string;
   className?: string;
   testId?: string;
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -68,7 +70,11 @@ export function SettingsField({
         ) : null}
         {error ? <p className="text-destructive text-xs leading-4">{error}</p> : null}
       </div>
-      <div className="flex min-w-0 max-w-md flex-[1.4] justify-end">{children}</div>
+      <div
+        className={cn('flex min-w-0 justify-end', wide === true ? 'w-full' : 'max-w-md flex-[1.4]')}
+      >
+        {children}
+      </div>
     </div>
   );
 }

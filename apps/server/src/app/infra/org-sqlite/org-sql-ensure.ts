@@ -80,7 +80,11 @@ import {
   migrateInvitesCodeHash,
   migratePendingRunEventsAttributionColumns,
 } from './org-sql-fleet.ts';
-import { CREATE_GUARD_FINDINGS_SQL } from './org-sql-guard.ts';
+import {
+  CREATE_GUARD_FINDINGS_SQL,
+  migrateGuardFindingColumns,
+  migrateGuardReleaseColumns,
+} from './org-sql-guard.ts';
 import {
   assertIssuesStatusKey,
   assertRunEventsThreadScoped,
@@ -217,6 +221,10 @@ export function ensureOrgSchema(
   exec(CREATE_AGENT_CHANGES_SQL);
   exec(CREATE_HOOK_RUNS_SQL);
   exec(CREATE_GUARD_FINDINGS_SQL);
+  if (all) {
+    migrateGuardFindingColumns(exec, all);
+    migrateGuardReleaseColumns(exec, all);
+  }
   migrateAgentsPolicyColumns(exec, all);
   migrateAgentsExecutionProfileColumn(exec, all);
   exec(CREATE_DEPARTMENTS_SQL);
