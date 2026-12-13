@@ -29,6 +29,18 @@ export interface GuardFindingsTable {
 export interface GuardTables {
   guard_findings: GuardFindingsTable;
   guard_releases: GuardReleasesTable;
+  guard_verdicts: GuardVerdictsTable;
+}
+
+export interface GuardVerdictsTable {
+  org_id: string;
+  content_hash: string;
+  profile_hash: string;
+  label: string;
+  score: number;
+  model: string | null;
+  created_at: string;
+  expires_at: string;
 }
 
 export interface GuardReleasesTable {

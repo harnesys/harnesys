@@ -33,6 +33,18 @@ const CONTENT_GUARD_FINDINGS_MIGRATION: PostgresMigration = {
     'CREATE INDEX IF NOT EXISTS guard_findings_org_ts_idx ON guard_findings(org_id, ts)',
     'CREATE INDEX IF NOT EXISTS guard_findings_org_action_ts_idx ON guard_findings(org_id, action, ts)',
     'CREATE INDEX IF NOT EXISTS guard_findings_org_seam_ts_idx ON guard_findings(org_id, seam, ts)',
+    `CREATE TABLE IF NOT EXISTS guard_verdicts (
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  content_hash text NOT NULL,
+  profile_hash text NOT NULL,
+  label text NOT NULL,
+  score double precision NOT NULL,
+  model text,
+  created_at text NOT NULL,
+  expires_at text NOT NULL,
+  PRIMARY KEY (org_id, content_hash, profile_hash)
+)`,
+    'CREATE INDEX IF NOT EXISTS guard_verdicts_org_expires_idx ON guard_verdicts(org_id, expires_at)',
     `CREATE TABLE IF NOT EXISTS guard_releases (
   org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
   content_hash text NOT NULL,

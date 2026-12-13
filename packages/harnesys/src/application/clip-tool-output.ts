@@ -110,6 +110,7 @@ export async function presentCallResult(
   call: {
     id: string;
     name: string;
+    args?: unknown;
   },
   result: {
     result: unknown;
@@ -117,6 +118,7 @@ export async function presentCallResult(
   },
 ): Promise<ToolMessage> {
   const output = await presentCallOutput(ctx, call, result.result);
+  const target = guardTargetOf(call.args);
   const screened =
     ctx.guard === undefined
       ? output
@@ -126,6 +128,7 @@ export async function presentCallResult(
             text: output,
             tool: call.name,
             callId: call.id,
+            ...(target === undefined ? {} : { target }),
           })
         ).text;
   return buildToolMessage({
@@ -149,6 +152,20 @@ function formatClipped(
   const omitted = Math.max(0, text.length - settings.headChars - settings.tailChars);
   return `${head}\n\n… ${omitted} chars omitted …\n\n${tail}\n\n${spilledOutputLine(text.length, savedPath)}`;
 }
+function guardTargetOf(args: unknown): string | undefined {
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+    return undefined;
+  }
+  const record = args as Record<string, unknown>;
+  for (const key of ['path', 'url', 'target', 'file', 'dir']) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim() !== '') {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 function safeSegment(value: string, fallback: string): string {
   const cleaned = value.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '');
   return cleaned || fallback;

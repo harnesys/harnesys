@@ -1,6 +1,7 @@
 import type { GuardPolicy, GuardToolMode, OrgTool } from '@harnesys/contracts';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/shared/ui/select';
 import { SettingsField, SettingsSection } from '@/shared/ui/settings-kit';
+import { Textarea } from '@/shared/ui/textarea';
 import { GuardToolsField } from './guard-tools-field';
 
 export function ToolsSection({
@@ -36,6 +37,31 @@ export function ToolsSection({
             <SelectItem value="except">All except these tools</SelectItem>
           </SelectContent>
         </Select>
+      </SettingsField>
+      <SettingsField
+        label="Trusted paths"
+        description="A result whose target starts with one of these prefixes (file path or URL from the tool call) is not scanned. One prefix per line; keep the list short and specific."
+        htmlFor="content-guard-trusted-paths"
+        testId="content-guard-trusted-paths"
+        className="sm:flex-col"
+        wide
+      >
+        <Textarea
+          id="content-guard-trusted-paths"
+          rows={4}
+          className="w-full font-mono text-xs"
+          placeholder="/Users/me/Projects/my-repo&#10;https://docs.my-company.test"
+          value={policy.trustedPaths.join('\n')}
+          data-testid="content-guard-trusted-paths-input"
+          onChange={(event) =>
+            update({
+              trustedPaths: event.target.value
+                .split('\n')
+                .map((line) => line.trim())
+                .filter((line) => line.length > 0),
+            })
+          }
+        />
       </SettingsField>
       {policy.tools.mode === 'all' ? null : (
         <SettingsField

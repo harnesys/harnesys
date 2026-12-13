@@ -121,7 +121,7 @@ const GUARD_RULES: readonly GuardRule[] = [
     id: 'sensitive-path',
     label: 'points at credentials or system files',
     pattern:
-      /(~|\/Users\/|\/home\/)[^\s'"`]*(\.aws|\.ssh|\.gnupg|\.docker|\.netrc)|(^|[\s'"`])(\.aws[\/\\]credentials|\.ssh[\/\\]id_[a-z0-9]+|\.netrc|etc\/(passwd|shadow)|proc\/self\/environ)/i,
+      /(~|\/Users\/|\/home\/)[^\s'"`]*(\.aws|\.ssh|\.gnupg|\.docker|\.netrc)|(^|[\s'"`])(\.aws[/\\]credentials|\.ssh[/\\]id_[a-z0-9]+|\.netrc|etc\/(passwd|shadow)|proc\/self\/environ)/i,
   },
   {
     id: 'fake-transcript',

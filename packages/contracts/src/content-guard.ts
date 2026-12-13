@@ -95,6 +95,7 @@ export const GuardPolicySchema = z
       mode: GuardToolModeSchema,
       names: z.array(z.string()),
     }),
+    trustedPaths: z.array(z.string().min(1).max(500)).max(50),
     onHit: z.enum(['tag', 'quarantine']),
     rules: GuardRulesConfigSchema,
     rubric: GuardRubricSchema,
@@ -119,6 +120,7 @@ export const DEFAULT_GUARD_POLICY: GuardPolicy = {
   heuristics: true,
   sampleEveryN: 0,
   tools: { mode: 'all', names: [] },
+  trustedPaths: [],
   onHit: 'tag',
   rules: { disabled: [], custom: [] },
   rubric: {},
@@ -199,6 +201,7 @@ export interface GuardScreenRequest {
   text: string;
   tool?: string;
   origin?: string;
+  target?: string;
   callId?: string;
 }
 

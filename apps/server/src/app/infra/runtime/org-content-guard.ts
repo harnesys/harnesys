@@ -26,6 +26,7 @@ import type { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-pr
 import type { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import type { ModelCallRecorder } from '../../domain/usage/model-call-ledger.port.ts';
 import { GuardFindingsStore } from '../content-guard/guard-findings.store.ts';
+import { GuardVerdictCacheStore } from '../content-guard/guard-verdict-cache.store.ts';
 import { OrgContentGuardStore } from '../content-guard/org-content-guard.store.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { recordModelCall } from '../usage/record-model-call.ts';
@@ -74,6 +75,7 @@ export async function createContentGuard(
     return undefined;
   }
   const findings: GuardFindingsPort = new GuardFindingsStore(persistence);
+  const verdictCacheStore = new GuardVerdictCacheStore(persistence);
   const rules = resolveGuardRules(policy.rules);
   const question = guardQuestionOf(policy.rubric);
   const binding = await decisionBindingOf({ orgId, policy, deps: input.deps });
@@ -155,6 +157,15 @@ export async function createContentGuard(
   };
 
   const cacheTtlMs = policy.verdictCacheHours * 60 * 60 * 1000;
+  const profileHash = createHash('sha256')
+    .update(
+      JSON.stringify({
+        instructions: policy.rubric.instructions ?? GUARD_INSTRUCTIONS,
+        criteria: { ...GUARD_CRITERIA, ...(policy.rubric.criteria ?? {}) },
+        model: binding?.model.id ?? binding?.model.name ?? null,
+      }),
+    )
+    .digest('hex');
   const cachedVerdict = (digest: string, signals: string[]): GuardVerdict | undefined => {
     if (cacheTtlMs <= 0) {
       return undefined;
@@ -170,6 +181,55 @@ export async function createContentGuard(
       verdictCache.set(digest, { expiresAt: Date.now() + cacheTtlMs, verdict });
     }
   };
+  const persistedVerdict = async (
+    contentHash: string,
+    signals: string[],
+    digest: string,
+  ): Promise<GuardVerdict | undefined> => {
+    if (cacheTtlMs <= 0) {
+      return undefined;
+    }
+    const stored = await verdictCacheStore.get({
+      orgId,
+      contentHash,
+      profileHash,
+      now: new Date().toISOString(),
+    });
+    if (stored === undefined) {
+      return undefined;
+    }
+    const verdict: GuardVerdict = { score: stored.score, label: stored.label, signals };
+    rememberVerdict(digest, verdict);
+    return verdict;
+  };
+
+  const rememberSpan = async (
+    digest: string,
+    contentHash: string,
+    span: ResolvedVerdict,
+  ): Promise<void> => {
+    rememberVerdict(digest, span.verdict);
+    if (cacheTtlMs <= 0) {
+      return;
+    }
+    try {
+      await verdictCacheStore.put({
+        orgId,
+        contentHash,
+        profileHash,
+        label: span.verdict.label,
+        score: span.verdict.score,
+        ...(span.model === undefined ? {} : { model: span.model }),
+        expiresAt: new Date(Date.now() + cacheTtlMs).toISOString(),
+      });
+    } catch (error) {
+      logger.warn(
+        { orgId, error: error instanceof Error ? error.message : String(error) },
+        'content guard verdict cache write failed',
+      );
+    }
+  };
+
   const resolveVerdict = async (
     request: GuardScreenRequest,
     signals: string[],
@@ -181,8 +241,10 @@ export async function createContentGuard(
       return 'budget';
     }
     const clipped = clipForScan(request.text, policy.charsPerScan);
-    const digest = `${orgId}:${digestOf(clipped)}`;
-    const cached = cachedVerdict(digest, signals);
+    const contentHash = digestOf(clipped);
+    const digest = `${orgId}:${contentHash}`;
+    const cached =
+      cachedVerdict(digest, signals) ?? (await persistedVerdict(contentHash, signals, digest));
     if (cached !== undefined) {
       return { verdict: cached };
     }
@@ -203,13 +265,17 @@ export async function createContentGuard(
     if (span === undefined) {
       return 'invalid';
     }
-    rememberVerdict(digest, span.verdict);
+    await rememberSpan(digest, contentHash, span);
     return span;
   };
 
   return {
     screen: async (request: GuardScreenRequest): Promise<GuardScreenResult> => {
-      if (!policy.seams[request.seam] || !scansTool(policy, request.tool)) {
+      if (
+        !policy.seams[request.seam] ||
+        !scansTool(policy, request.tool) ||
+        isTrustedTarget(policy.trustedPaths, request.target)
+      ) {
         return { action: 'pass', text: request.text };
       }
       const hits = guardSignalHits(request.text, rules).map((hit) => ({
@@ -256,6 +322,13 @@ export async function createContentGuard(
       return finish(request, applied.result, applied.findingId);
     },
   };
+}
+
+function isTrustedTarget(trustedPaths: readonly string[], target: string | undefined): boolean {
+  if (target === undefined) {
+    return false;
+  }
+  return trustedPaths.some((prefix) => prefix.length > 0 && target.startsWith(prefix));
 }
 
 function scansTool(policy: GuardPolicy, tool: string | undefined): boolean {

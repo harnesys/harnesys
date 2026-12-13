@@ -33,6 +33,20 @@ CREATE INDEX IF NOT EXISTS guard_findings_org_action_ts_idx
 CREATE INDEX IF NOT EXISTS guard_findings_org_seam_ts_idx
   ON guard_findings(org_id, seam, ts);
 
+CREATE TABLE IF NOT EXISTS guard_verdicts (
+  org_id TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  label TEXT NOT NULL,
+  score REAL NOT NULL,
+  model TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, content_hash, profile_hash)
+);
+CREATE INDEX IF NOT EXISTS guard_verdicts_org_expires_idx
+  ON guard_verdicts(org_id, expires_at);
+
 CREATE TABLE IF NOT EXISTS guard_releases (
   org_id TEXT NOT NULL,
   content_hash TEXT NOT NULL,
