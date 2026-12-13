@@ -13,6 +13,7 @@ import {
   updateBoardStatus,
   updateIssueStatusRecord,
 } from '@/shared/api';
+import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { Button } from '@/shared/ui/button';
 import { ColorPicker } from '@/shared/ui/color-picker';
 import { Input } from '@/shared/ui/input';
@@ -212,6 +213,33 @@ export function BoardStatusesEditor({
               ))}
             </SelectContent>
           </Select>
+          <span className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+            runs
+            <Input
+              defaultValue={limitText(status.maxConcurrentRuns)}
+              inputMode="numeric"
+              placeholder="Any"
+              aria-label={`${status.label} concurrent runs`}
+              className="h-7 w-14 text-xs"
+              data-testid={`board-status-max-concurrent-${status.key}`}
+              onBlur={(event) => {
+                const next = parseOptionalLimit(event.target.value);
+                if (next === undefined) {
+                  event.target.value = limitText(status.maxConcurrentRuns);
+                  toast.add({
+                    title: 'Invalid concurrent runs',
+                    description: 'Enter a whole number of 1 or more, or leave the field blank.',
+                    type: 'error',
+                  });
+                  return;
+                }
+                if (next === (status.maxConcurrentRuns ?? null)) {
+                  return;
+                }
+                patch(status, { maxConcurrentRuns: next });
+              }}
+            />
+          </span>
           <span className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
             entry
             <Switch

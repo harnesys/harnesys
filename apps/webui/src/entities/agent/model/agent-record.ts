@@ -99,6 +99,9 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     defaultWorkspaceRef: record.defaultWorkspaceRef ?? null,
     executionProfileId: record.executionProfileId ?? null,
     modes: parseModes(config.modesJson),
+    ...(typeof config.maxConcurrentRuns === 'number'
+      ? { maxConcurrentRuns: config.maxConcurrentRuns }
+      : {}),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     status: 'idle',

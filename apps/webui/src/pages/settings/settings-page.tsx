@@ -150,6 +150,9 @@ const VaultPane = lazy(() =>
 const UsagePane = lazy(() =>
   import('@/features/manage-usage').then((module) => ({ default: module.UsagePane })),
 );
+const LimitsPane = lazy(() =>
+  import('@/features/manage-limits').then((module) => ({ default: module.LimitsPane })),
+);
 const AccountPane = lazy(() =>
   import('@/features/manage-account').then((module) => ({ default: module.AccountPane })),
 );
@@ -354,6 +357,8 @@ function SettingsPane({
       return <VaultPane key={orgId} orgId={orgId} />;
     case 'usage':
       return <UsagePane orgId={orgId} />;
+    case 'limits':
+      return <LimitsPane key={orgId} orgId={orgId} />;
     case 'account':
       return <AccountPane />;
     case 'audit':

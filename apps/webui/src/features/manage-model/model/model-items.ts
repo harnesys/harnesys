@@ -1,4 +1,19 @@
-import type { Effort, Modality, ModelFeature, ModelKind } from '@harnesys/studio-shared';
+import {
+  type Effort,
+  isModelKind,
+  isModelKindSupported,
+  type Modality,
+  type ModelFeature,
+  type ModelKind,
+} from '@harnesys/studio-shared';
+
+export function resolveModelKind(raw?: string): ModelKind {
+  return isModelKind(raw) ? raw : 'chat';
+}
+
+export function isSupportedKind(kind: string | undefined): boolean {
+  return isModelKindSupported(resolveModelKind(kind));
+}
 
 export function toggleItem<T>(list: T[], item: T): T[] {
   return list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item];

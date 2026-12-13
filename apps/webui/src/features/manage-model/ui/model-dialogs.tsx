@@ -63,6 +63,7 @@ function mergeSyncedFields(current: ModelFieldsInput, synced: ModelFieldsInput):
     reasoningMandatory: synced.reasoningMandatory ?? current.reasoningMandatory,
     speech: current.speech,
     rateLimits: current.rateLimits,
+    maxConcurrent: current.maxConcurrent,
   };
 }
 export function EditModelDialog({

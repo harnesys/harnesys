@@ -41,6 +41,9 @@ export function mergeAgentConfigFromDraft(
   if (draft.modes !== undefined) {
     config.modesJson = draft.modes;
   }
+  if (draft.maxConcurrentRuns !== undefined) {
+    config.maxConcurrentRuns = draft.maxConcurrentRuns;
+  }
   return stripUndefined(config);
 }
 

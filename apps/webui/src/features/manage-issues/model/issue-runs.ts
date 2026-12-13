@@ -1,6 +1,7 @@
 import type { IssueDispatchAgentState, RunSettledOutcome } from '@harnesys/contracts';
 import type { IssueRecord } from '@harnesys/studio-shared';
 import { issueWaitingForFreeRun } from './issue-assignment';
+import { capacityWaitReason, issueReason } from './issue-reasons';
 
 export type FailedRunOutcome = Extract<RunSettledOutcome, 'failed' | 'budget-exhausted'>;
 
@@ -43,7 +44,11 @@ export function issueCardTone(issue: IssueRecord, sessionRunning: boolean): Issu
   if (sessionRunning || (dispatch !== null && RUNNING_DISPATCH_STATES.includes(dispatch.state))) {
     return 'live';
   }
-  if (dispatch?.state === 'needs_input' || issueWaitingForFreeRun(issue)) {
+  if (
+    dispatch?.state === 'needs_input' ||
+    issueWaitingForFreeRun(issue) ||
+    capacityWaitReason(issueReason(issue)) !== null
+  ) {
     return 'warn';
   }
   if (dispatch?.state === 'blocked' || issue.blockedReason || failedLastRun(issue) !== null) {

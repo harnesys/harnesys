@@ -11,11 +11,12 @@ import {
   openComposeTeamPresetDialog,
 } from '@/features/preset-marketplace';
 import { orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
+import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { alert, type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { ColorPicker } from '@/shared/ui/color-picker';
 import { DialogFooter } from '@/shared/ui/dialog';
-import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
@@ -75,6 +76,7 @@ export function BoardSettingsDialog({
   const [color, setColor] = useState<string | null>(board?.color || null);
   const [icon, setIcon] = useState(board?.icon || DEFAULT_BOARD_ICON);
   const [departmentId, setDepartmentId] = useState(board?.departmentId ?? '');
+  const [maxConcurrentRuns, setMaxConcurrentRuns] = useState(limitText(board?.maxConcurrentRuns));
   const [saving, setSaving] = useState(false);
 
   if (!board) {
@@ -89,7 +91,9 @@ export function BoardSettingsDialog({
   }));
   const selectedDepartment = unitOptions.find((entry) => entry.id === departmentId) ?? null;
   const unitGroups = actorPickerGroups([], unitOptions);
-  const canSave = name.trim().length > 0 && !saving;
+  const parsedConcurrentRuns = parseOptionalLimit(maxConcurrentRuns);
+  const concurrentRunsInvalid = parsedConcurrentRuns === undefined;
+  const canSave = name.trim().length > 0 && !saving && !concurrentRunsInvalid;
   const submitLabel = creating ? 'Create board' : 'Save board';
   const busyLabel = creating ? 'Creating...' : 'Saving...';
 
@@ -103,6 +107,7 @@ export function BoardSettingsDialog({
       color: color ?? '',
       icon,
       departmentId: departmentId === '' ? null : departmentId,
+      maxConcurrentRuns: parsedConcurrentRuns ?? null,
     };
     setSaving(true);
     const ok = await updateIssueBoardRecord(orgId, boardId, body);
@@ -184,6 +189,25 @@ export function BoardSettingsDialog({
             testIdPrefix="board-settings-color"
           />
         </Field>
+        <Field data-invalid={concurrentRunsInvalid || undefined}>
+          <FieldLabel htmlFor="board-max-concurrent-runs">Concurrent runs</FieldLabel>
+          <Input
+            id="board-max-concurrent-runs"
+            inputMode="numeric"
+            placeholder="Unlimited"
+            className="max-w-40"
+            aria-invalid={concurrentRunsInvalid || undefined}
+            data-testid="board-settings-max-concurrent-runs"
+            value={maxConcurrentRuns}
+            onChange={(event) => setMaxConcurrentRuns(event.target.value)}
+          />
+          <p className="text-muted-foreground text-xs">
+            Applies to runs started on cards on this board. Blank means unlimited.
+          </p>
+          {concurrentRunsInvalid ? (
+            <FieldError>Enter a whole number of 1 or more</FieldError>
+          ) : null}
+        </Field>
         <div className="space-y-2 border-t pt-4">
           <h4 className="flex items-center gap-2 font-medium text-sm">
             <TagIcon className="size-4 text-muted-foreground" />
@@ -201,7 +225,8 @@ export function BoardSettingsDialog({
           </h4>
           <p className="text-muted-foreground text-xs">
             Columns of this board. Exactly one status is the entry point for new issues. Deleting a
-            status with live issues asks where to move them.
+            status with live issues asks where to move them. Concurrent runs caps how many runs
+            started on cards in a column run at once; blank means unlimited.
           </p>
           {board.statuses.length > 0 ? (
             <BoardStatusesEditor orgId={orgId} boardId={board.id} statuses={board.statuses} />

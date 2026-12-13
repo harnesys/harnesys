@@ -5,7 +5,7 @@ import type {
   IssueNudgeOutcome,
 } from '@harnesys/contracts';
 import type { BoardStatus } from '@harnesys/studio-shared';
-import { RotateCcwIcon } from 'lucide-react';
+import { RotateCcwIcon, TimerIcon } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
 import { useIssueStore } from '@/entities/issue';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
@@ -36,6 +36,7 @@ export function IssueFireTrail({
       {[...fireTrail].reverse().map((entry, index) => {
         const agent = agents.find((item) => item.id === entry.agentId);
         const failed = entry.outcome === 'failed';
+        const queued = entry.outcome === 'queued';
         return (
           <li key={`${entry.at}-${entry.agentId}-${index}`} className="flex flex-col gap-1">
             <span className="flex items-center gap-1.5">
@@ -46,10 +47,11 @@ export function IssueFireTrail({
               {entry.outcome && entry.outcome !== 'fired' ? (
                 <span
                   className={cn(
-                    'rounded px-1 font-mono text-[10px] uppercase',
+                    'inline-flex items-center gap-1 rounded px-1 font-mono text-[10px] uppercase',
                     outcomeBadgeClass(entry.outcome),
                   )}
                 >
+                  {queued ? <TimerIcon className="size-3" /> : null}
                   {entry.outcome}
                 </span>
               ) : null}
@@ -68,7 +70,10 @@ export function IssueFireTrail({
             ) : null}
             {entry.error ? (
               <span
-                className="break-words font-mono text-[10px] text-destructive"
+                className={cn(
+                  'break-words font-mono text-[10px]',
+                  queued ? 'text-status-warn' : 'text-destructive',
+                )}
                 title={entry.error}
               >
                 {entry.error}

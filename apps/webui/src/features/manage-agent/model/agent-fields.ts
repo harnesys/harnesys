@@ -47,6 +47,7 @@ export const agentFieldsSchema = z.object({
   contextWindowTokens: optionalAmount,
   streamIdleTimeoutMs: optionalPositiveInt,
   providerRetryAttempts: optionalPositiveInt,
+  maxConcurrentRuns: optionalPositiveInt,
   modelLimitRpm: optionalPositiveInt,
   modelLimitRpd: optionalPositiveInt,
   modelLimitTpm: optionalPositiveInt,
@@ -108,6 +109,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     contextWindowTokens: '',
     streamIdleTimeoutMs: '',
     providerRetryAttempts: '',
+    maxConcurrentRuns: '',
     modelLimitRpm: '',
     modelLimitRpd: '',
     modelLimitTpm: '',
@@ -160,6 +162,7 @@ export function agentFieldsFrom(agent: {
   color?: string | null;
   avatar?: string | null;
   memoryPolicy?: Record<string, unknown> | null;
+  maxConcurrentRuns?: number | null;
 }): AgentFieldsInput {
   return {
     name: agent.name,
@@ -186,6 +189,7 @@ export function agentFieldsFrom(agent: {
     contextWindowTokens: '',
     streamIdleTimeoutMs: stringify(agent.generation?.streamIdleTimeoutMs),
     providerRetryAttempts: stringify(agent.generation?.providerRetryAttempts),
+    maxConcurrentRuns: stringify(agent.maxConcurrentRuns ?? undefined),
     modelLimitRpm: stringify(agent.generation?.modelLimits?.rpm),
     modelLimitRpd: stringify(agent.generation?.modelLimits?.rpd),
     modelLimitTpm: stringify(agent.generation?.modelLimits?.tpm),
@@ -231,6 +235,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   color: string | null;
   avatar: string | null;
   memoryPolicy: Record<string, unknown> | null;
+  maxConcurrentRuns: number | null;
 } {
   const generation = compactGeneration(generationSettingsOf(values));
   const limits = {
@@ -282,6 +287,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     color: values.color ?? null,
     avatar: values.avatar ?? null,
     memoryPolicy: values.memoryPolicy ?? null,
+    maxConcurrentRuns: values.maxConcurrentRuns ?? null,
   };
 }
 function compactGeneration(settings: AgentGenerationSettings): AgentGenerationSettings | null {

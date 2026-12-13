@@ -1,14 +1,7 @@
 import type { ModelRateLimits } from '@harnesys/studio-shared';
 import { z } from 'zod';
+import { optionalPositiveInt } from './model-field-values';
 
-const optionalPositiveInt = z
-  .string()
-  .transform((value) => value.trim())
-  .refine(
-    (value) => value === '' || (Number.isFinite(Number(value)) && Number(value) >= 1),
-    'Must be a positive number',
-  )
-  .transform((value) => (value === '' ? undefined : Math.floor(Number(value))));
 export const rateLimitsSchema = z.object({
   rpm: optionalPositiveInt,
   rpd: optionalPositiveInt,

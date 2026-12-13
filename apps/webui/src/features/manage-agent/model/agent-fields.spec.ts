@@ -79,5 +79,18 @@ describe('context and tool output knobs', () => {
     const draft = toAgentDraft(agentFieldsSchema.parse(fields));
     expect(draft.toolOutput).toBeNull();
     expect(draft.generation?.context).toBeUndefined();
+    expect(draft.maxConcurrentRuns).toBeNull();
+  });
+
+  test('concurrent run limit round-trips through the draft', () => {
+    const fields = agentFieldsFrom({
+      name: 'Coder',
+      role: 'Operator',
+      instructions: '',
+      maxConcurrentRuns: 3,
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(parsed.maxConcurrentRuns).toBe(3);
+    expect(toAgentDraft(parsed).maxConcurrentRuns).toBe(3);
   });
 });

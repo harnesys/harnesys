@@ -3,9 +3,11 @@ import { isDriver } from '@harnesys/studio-shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
+import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { Field, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/shared/ui/select';
+import { toast } from '@/shared/ui/toast';
 import { DRIVER_ITEMS } from './driver-items';
 import { DriverLogo, DriverTriggerValue } from './driver-logos';
 import { hasUnresolvedEndpoint, ProviderEndpointFields } from './provider-endpoint';
@@ -15,6 +17,7 @@ interface ProviderPatch {
   driver?: Driver;
   apiUrl?: string | null;
   apiKey?: string;
+  maxConcurrent?: number | null;
 }
 
 function ProviderKeyHint({
@@ -114,6 +117,37 @@ export function ProviderSettingsFields({
           onUpdate({ id: selected.id, apiUrl: apiUrl || null });
         }}
       />
+      <Field className="sm:col-span-2">
+        <FieldLabel htmlFor="provider-max-concurrent">Concurrent requests</FieldLabel>
+        <Input
+          id="provider-max-concurrent"
+          key={`${selected.id}-max-concurrent-${selected.maxConcurrent ?? ''}`}
+          inputMode="numeric"
+          defaultValue={limitText(selected.maxConcurrent)}
+          placeholder="Unlimited"
+          className="max-w-40"
+          onBlur={(event) => {
+            const next = parseOptionalLimit(event.target.value);
+            if (next === undefined) {
+              event.target.value = limitText(selected.maxConcurrent);
+              toast.add({
+                title: 'Invalid concurrent requests',
+                description: 'Enter a whole number of 1 or more, or leave the field blank.',
+                type: 'error',
+              });
+              return;
+            }
+            if (next === (selected.maxConcurrent ?? null)) {
+              return;
+            }
+            onUpdate({ id: selected.id, maxConcurrent: next });
+          }}
+        />
+        <p className="text-muted-foreground text-xs">
+          Caps concurrent completion requests to this provider. Embedding and media calls are not
+          limited. Blank means unlimited.
+        </p>
+      </Field>
       <Field className="sm:col-span-2">
         <div className="flex items-center justify-between">
           <FieldLabel htmlFor="provider-key">API key</FieldLabel>

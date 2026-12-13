@@ -15,6 +15,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui
 import { toast } from '@/shared/ui/toast';
 import { issueWorktreeBranchPreview } from '../../model/issue-branch';
 import { errorMessage } from '../../model/issue-errors';
+import { capacityWaitReason } from '../../model/issue-reasons';
 import { createWorktreeForBranch } from '../../model/issues';
 import { IssueSourceFields, type IssueSourceFieldsValue } from './issue-source-fields';
 
@@ -37,6 +38,7 @@ export function IssueVcsPanel({
 }) {
   const { data: profiles } = useQuery(executionProfilesQuery(orgId));
   const worktreeRef = detail.issue.worktree;
+  const capacityReason = capacityWaitReason(detail.issue.reason);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const runActive =
@@ -174,15 +176,37 @@ export function IssueVcsPanel({
           />
         ) : null}
         <WorktreeSummary worktree={detail.worktree} />
-        {detail.placement ? (
-          <PlacementBlock placement={detail.placement} />
-        ) : (
-          <p className="text-muted-foreground">
-            Node is assigned by placement when a run starts — not stored on the issue.
-          </p>
-        )}
+        <PlacementSummary placement={detail.placement} capacityReason={capacityReason} />
       </div>
     </section>
+  );
+}
+
+function PlacementSummary({
+  placement,
+  capacityReason,
+}: {
+  placement: IssuePlacementDiagnosis | null;
+  capacityReason: string | null;
+}) {
+  if (capacityReason !== null) {
+    return <CapacityWaitNote reason={capacityReason} />;
+  }
+  if (placement !== null) {
+    return <PlacementBlock placement={placement} />;
+  }
+  return (
+    <p className="text-muted-foreground">
+      Node is assigned by placement when a run starts — not stored on the issue.
+    </p>
+  );
+}
+
+function CapacityWaitNote({ reason }: { reason: string }) {
+  return (
+    <p className="text-[11px] text-status-warn" data-testid="issue-placement-capacity">
+      {reason}
+    </p>
   );
 }
 

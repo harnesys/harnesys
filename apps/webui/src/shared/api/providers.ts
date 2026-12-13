@@ -16,6 +16,7 @@ export interface CreateProviderInput {
   apiUrl?: string;
   apiKey?: string;
   enabled?: boolean;
+  maxConcurrent?: number | null;
 }
 export interface UpdateProviderInput {
   name?: string;
@@ -23,6 +24,7 @@ export interface UpdateProviderInput {
   apiUrl?: string | null;
   apiKey?: string | null;
   enabled?: boolean;
+  maxConcurrent?: number | null;
 }
 export interface AttachProviderModelInput {
   name: string;

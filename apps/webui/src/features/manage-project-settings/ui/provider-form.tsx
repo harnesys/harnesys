@@ -3,6 +3,7 @@ import { isDriver } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { catalogQuery } from '@/shared/api';
+import { parseOptionalLimit } from '@/shared/lib/limit-input';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
@@ -23,18 +24,21 @@ export function ProviderForm({
   driver: Driver;
   apiUrl?: string;
   apiKey?: string;
+  maxConcurrent?: number;
 }>) {
   const catalog = useQuery(catalogQuery).data;
   const [name, setName] = useState('');
   const [driver, setDriver] = useState<Driver>('openai');
   const [apiUrl, setApiUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [maxConcurrent, setMaxConcurrent] = useState('');
   const selected = catalog?.drivers.find((item) => item.id === driver);
   const endpointUrl = persistedApiUrl(
     selected?.endpoints ?? [],
     selected?.defaultUrl ?? '',
     apiUrl,
   );
+  const concurrency = parseOptionalLimit(maxConcurrent);
   return (
     <>
       <FieldGroup>
@@ -82,6 +86,22 @@ export function ProviderForm({
           onApiUrlChange={setApiUrl}
         />
         <Field>
+          <FieldLabel htmlFor="new-provider-max-concurrent">Concurrent requests</FieldLabel>
+          <Input
+            id="new-provider-max-concurrent"
+            inputMode="numeric"
+            value={maxConcurrent}
+            placeholder="Unlimited"
+            className="max-w-40"
+            aria-invalid={concurrency === undefined || undefined}
+            onChange={(event) => setMaxConcurrent(event.target.value)}
+          />
+          <FieldDescription>
+            Caps concurrent completion requests to this provider. Embedding and media calls are not
+            limited. Blank means unlimited.
+          </FieldDescription>
+        </Field>
+        <Field>
           <FieldLabel htmlFor="new-provider-key">API key</FieldLabel>
           <Input
             id="new-provider-key"
@@ -102,13 +122,20 @@ export function ProviderForm({
           Cancel
         </Button>
         <Button
-          disabled={name.trim().length === 0 || hasUnresolvedEndpoint(endpointUrl)}
+          disabled={
+            name.trim().length === 0 ||
+            hasUnresolvedEndpoint(endpointUrl) ||
+            concurrency === undefined
+          }
           onClick={() => {
             onResolve?.({
               name: name.trim(),
               driver,
               ...(endpointUrl ? { apiUrl: endpointUrl } : {}),
               ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+              ...(concurrency !== null && concurrency !== undefined
+                ? { maxConcurrent: concurrency }
+                : {}),
             });
           }}
         >

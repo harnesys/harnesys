@@ -52,6 +52,7 @@ export interface Agent {
   defaultWorkspaceRef: WorkspaceRef | null;
   executionProfileId: string | null;
   modes: AgentMode[];
+  maxConcurrentRuns?: number | null;
   createdAt: string;
   updatedAt: string;
   status: AgentStatus;
@@ -87,6 +88,7 @@ export interface AgentDraft {
   defaultWorkspaceRef?: WorkspaceRef | null;
   executionProfileId?: string | null;
   modes?: AgentMode[];
+  maxConcurrentRuns?: number | null;
 }
 export type AgentPatch = Partial<
   Pick<

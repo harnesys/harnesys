@@ -26,6 +26,7 @@ import {
   isSupportedKind,
   type ModelFieldsInput,
   type ModelFieldsOutput,
+  usesModelConcurrency,
 } from '../model/model-fields';
 import {
   EFFORT_ITEMS,
@@ -132,6 +133,7 @@ export function ModelFields({
       />
       <LimitFields kind={kind} control={fields} />
       <RateLimitSettings control={fields} />
+      {usesModelConcurrency(kind) ? <ConcurrencyField control={fields} /> : <ConcurrencyNotUsed />}
       {embed ? null : (
         <>
           <Controller
@@ -342,6 +344,46 @@ function AmountField({
         </Field>
       )}
     />
+  );
+}
+function ConcurrencyField({ control }: { control: Control<ModelFieldsInput> }) {
+  return (
+    <Controller
+      control={control}
+      name="maxConcurrent"
+      render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid || undefined}>
+          <FieldLabel htmlFor="model-maxConcurrent">Concurrent requests</FieldLabel>
+          <Input
+            id="model-maxConcurrent"
+            className="max-w-40 font-mono"
+            inputMode="numeric"
+            placeholder="Unlimited"
+            aria-invalid={fieldState.invalid || undefined}
+            value={typeof field.value === 'string' ? field.value : ''}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            name={field.name}
+            ref={field.ref}
+          />
+          <FieldDescription>
+            Caps in-flight completion requests for this model. The effective limit is the lower of
+            the provider and model values. Blank means unlimited.
+          </FieldDescription>
+          {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
+        </Field>
+      )}
+    />
+  );
+}
+function ConcurrencyNotUsed() {
+  return (
+    <Field>
+      <FieldLabel>Concurrent requests</FieldLabel>
+      <FieldDescription>
+        Chat and decision models only — other kinds never pass through the concurrency gate.
+      </FieldDescription>
+    </Field>
   );
 }
 function DecisionOutputRow() {

@@ -33,6 +33,7 @@ import {
   issueTypeIcon,
   priorityMeta,
 } from '../model/issue-meta';
+import { capacityWaitReason, issueReason } from '../model/issue-reasons';
 import {
   failedLastRun,
   failedRunLabel,
@@ -78,6 +79,7 @@ export function IssueCard({
   const tone = issueCardTone(issue, issue.dispatch?.kind === 'agent' && sessionRunning);
   const running = tone === 'live';
   const waiting = issueWaitingForFreeRun(issue);
+  const capacityWait = capacityWaitReason(issueReason(issue));
   const failedRun = running ? null : failedLastRun(issue);
   const openIssueThread = useOpenIssueThread();
   const openDrawer = useIssueDrawerStore((state) => state.openIssue);
@@ -154,14 +156,18 @@ export function IssueCard({
             Last run {failedRunLabel(failedRun.outcome)}
           </span>
         ) : null}
-        {waiting ? (
+        {waiting || capacityWait !== null ? (
           <span
             className="mt-1.5 flex w-fit items-center gap-1 rounded bg-status-warn/10 px-1.5 py-0.5 text-[10px] text-status-warn"
             data-testid={`issue-waiting-${issue.id}`}
           >
             <ClockIcon className="size-3 shrink-0" />
-            Waiting for a free run
-            {issue.retryAt ? ` — retry ${formatDateTime(issue.retryAt, timeZone)}` : null}
+            {capacityWait ?? (
+              <>
+                Waiting for a free run
+                {issue.retryAt ? ` — retry ${formatDateTime(issue.retryAt, timeZone)}` : null}
+              </>
+            )}
           </span>
         ) : null}
         {cardLabels.length > 0 ? (

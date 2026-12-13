@@ -112,6 +112,36 @@ export function AgentExecutionPane({ form, activeAgent }: AgentExecutionPaneProp
       <DefaultWorkspaceField form={form} orgId={orgId} sourceOptions={sourceOptions} />
       <Controller
         control={form.control}
+        name="maxConcurrentRuns"
+        render={({ field, fieldState }) => (
+          <Field className="gap-1.5" data-invalid={fieldState.invalid || undefined}>
+            <FieldLabel htmlFor="agent-maxConcurrentRuns">Concurrent runs</FieldLabel>
+            <Input
+              id="agent-maxConcurrentRuns"
+              inputMode="numeric"
+              placeholder="Unlimited"
+              aria-invalid={fieldState.invalid || undefined}
+              value={typeof field.value === 'string' ? field.value : ''}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.currentTarget.blur();
+                }
+              }}
+              name={field.name}
+              ref={field.ref}
+            />
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              Caps how many runs of this agent run at the same time, including chats. Blank means
+              unlimited.
+            </p>
+            {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
+          </Field>
+        )}
+      />
+      <Controller
+        control={form.control}
         name="streamIdleTimeoutMs"
         render={({ field, fieldState }) => (
           <Field className="gap-1.5" data-invalid={fieldState.invalid || undefined}>

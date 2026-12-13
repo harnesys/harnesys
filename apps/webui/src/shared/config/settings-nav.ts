@@ -13,6 +13,7 @@ import {
   ClockIcon,
   CodeIcon,
   CpuIcon,
+  GaugeIcon,
   GitBranchIcon,
   GlobeIcon,
   HeartHandshakeIcon,
@@ -59,6 +60,7 @@ export const WINDOW_SETTINGS_CATEGORIES = [
   'escalations',
   'members',
   'usage',
+  'limits',
   'audit',
   'updates',
   'support',
@@ -117,6 +119,12 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         label: 'Usage',
         description: 'Usage and budgets for this organization.',
         icon: ChartColumnIcon,
+      },
+      {
+        id: 'limits',
+        label: 'Limits',
+        description: 'How many runs and LLM calls may be in flight at once, per scope.',
+        icon: GaugeIcon,
       },
       {
         id: 'audit',

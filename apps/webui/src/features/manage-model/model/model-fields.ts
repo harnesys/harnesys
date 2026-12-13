@@ -2,8 +2,6 @@ import {
   type DiscoveredModel,
   EFFORTS,
   type Effort,
-  isModelKind,
-  isModelKindSupported,
   MODALITIES,
   MODEL_FEATURES,
   MODEL_KINDS,
@@ -19,7 +17,14 @@ import {
   withChatGenerationParameters,
 } from '@harnesys/studio-shared';
 import { z } from 'zod';
-import { optionalAmount, optionalPrice } from './model-field-values';
+import {
+  fieldText,
+  optionalAmount,
+  optionalPositiveInt,
+  optionalPrice,
+  priceText,
+} from './model-field-values';
+import { resolveModelKind } from './model-items';
 import {
   emptyRateLimitFields,
   rateLimitFieldsFrom,
@@ -42,6 +47,7 @@ export const modelFieldsSchema = z
     cacheRead: optionalPrice,
     input: optionalPrice,
     output: optionalPrice,
+    maxConcurrent: optionalPositiveInt,
     modalities: z.object({
       input: z.array(z.enum(MODALITIES)),
       output: z.array(z.enum(MODALITIES)),
@@ -103,6 +109,7 @@ export interface ModelFieldsDraft {
   reasoningMandatory?: boolean;
   speech?: SpeechConfig;
   rateLimits?: ModelRateLimits;
+  maxConcurrent?: number;
 }
 export type ModelEditorDraft = ModelFieldsDraft & {
   kind: ModelKind;
@@ -116,6 +123,7 @@ export function emptyModelFields(kind: ModelKind = 'chat'): ModelFieldsInput {
     cacheRead: '',
     input: '',
     output: '',
+    maxConcurrent: '',
     modalities: { input: [], output: [] },
     features: [],
     effort: [],
@@ -125,17 +133,15 @@ export function emptyModelFields(kind: ModelKind = 'chat'): ModelFieldsInput {
     rateLimits: emptyRateLimitFields(),
   };
 }
-export function resolveModelKind(raw?: string): ModelKind {
-  return isModelKind(raw) ? raw : 'chat';
-}
-export function isSupportedKind(kind: string | undefined): boolean {
-  return isModelKindSupported(resolveModelKind(kind));
-}
+export { isSupportedKind, resolveModelKind } from './model-items';
 export function isEmbedKind(kind: string | undefined): boolean {
   return kind === 'embed';
 }
 export function isDecisionKind(kind: string | undefined): boolean {
   return kind === 'decision';
+}
+export function usesModelConcurrency(kind: string | undefined): boolean {
+  return kind === 'chat' || kind === 'decision';
 }
 export function metadataFromModel(
   model?: ProviderModelPublic | ModelRecord,
@@ -152,9 +158,7 @@ export function modelFieldsFrom(row: {
   stored?: ProviderModelPublic | ModelRecord;
   found?: DiscoveredModel;
 }): ModelFieldsInput {
-  const storedFields = metadataFromModel(row.stored);
-  const fields = mergeFields(row.found, storedFields);
-  const features = featuresFrom(fields);
+  const fields = mergeFields(row.found, metadataFromModel(row.stored));
   const defaultEffort =
     fields.defaultEffort !== undefined && fields.effort?.includes(fields.defaultEffort)
       ? fields.defaultEffort
@@ -170,16 +174,17 @@ export function modelFieldsFrom(row: {
   return {
     kind,
     description: fields.description ?? '',
-    context_length: stringify(fields.context_length ?? fields.top_provider?.context_length),
-    maxOutput: stringify(fields.top_provider?.max_completion_tokens),
-    cacheRead: stringifyPrice(fields.pricing?.input_cache_read),
-    input: stringifyPrice(fields.pricing?.prompt),
-    output: stringifyPrice(fields.pricing?.completion),
+    context_length: fieldText(fields.context_length ?? fields.top_provider?.context_length),
+    maxOutput: fieldText(fields.top_provider?.max_completion_tokens),
+    cacheRead: priceText(fields.pricing?.input_cache_read),
+    input: priceText(fields.pricing?.prompt),
+    output: priceText(fields.pricing?.completion),
+    maxConcurrent: usesModelConcurrency(kind) ? fieldText(fields.maxConcurrent) : '',
     modalities: {
       input: fields.architecture?.input_modalities ?? [],
       output: outputModalities,
     },
-    features,
+    features: featuresFrom(fields),
     effort: fields.effort ?? [],
     defaultEffort,
     reasoningMandatory: fields.reasoningMandatory,
@@ -202,6 +207,7 @@ export function mergeFields(base?: ModelFieldsDraft, extra?: ModelFieldsDraft): 
     reasoningMandatory: extra?.reasoningMandatory ?? base?.reasoningMandatory,
     speech: extra?.speech ?? base?.speech,
     rateLimits: extra?.rateLimits ?? base?.rateLimits,
+    maxConcurrent: extra?.maxConcurrent ?? base?.maxConcurrent,
   };
 }
 export function toModelDraft(values: ModelFieldsOutput): ModelFieldsDraft {
@@ -211,6 +217,9 @@ export function toModelDraft(values: ModelFieldsOutput): ModelFieldsDraft {
     ...draft,
     ...(values.kind === 'speech' ? { speech: toSpeechConfig(values.speech) } : {}),
     ...(rateLimits ? { rateLimits } : {}),
+    ...(values.maxConcurrent !== undefined && usesModelConcurrency(values.kind)
+      ? { maxConcurrent: values.maxConcurrent }
+      : {}),
   };
 }
 export function toEditorDraft(values: ModelFieldsOutput): ModelEditorDraft {
@@ -337,13 +346,4 @@ function featuresFrom(fields: ModelFieldsDraft): ModelFeature[] {
   }
   features.push('streaming');
   return features;
-}
-function stringify(value: number | undefined): string {
-  return value == null ? '' : String(value);
-}
-function stringifyPrice(value: string | undefined): string {
-  if (value == null || value === '') {
-    return '';
-  }
-  return value;
 }
