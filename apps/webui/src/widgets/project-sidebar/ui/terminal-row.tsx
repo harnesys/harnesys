@@ -2,8 +2,8 @@ import { CircleStopIcon, PencilIcon, SquareTerminalIcon, Trash2Icon } from 'luci
 import { useEffect, useRef, useState } from 'react';
 import type { TerminalSessionRecord } from '@/shared/api/terminals';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { StatusDot } from '@/shared/ui/status-dot';
 import { SidebarCardRow } from './sidebar-card-row';
 
 function TerminalTitleInput({
@@ -104,13 +104,20 @@ export function TerminalRow({
               ssh
             </span>
           ) : null}
-          {session.exited ? (
-            <span className="shrink-0 text-[10px] text-muted-foreground">exited</span>
-          ) : null}
         </>
       }
       meta={session.cwd}
-      dot={session.exited ? null : <StatusDot tone="live" label="Running" />}
+      metaRight={
+        <span
+          className={cn(
+            'shrink-0 font-medium text-[11px]',
+            session.exited ? 'text-muted-foreground' : 'text-live',
+          )}
+        >
+          {session.exited ? 'Exited' : 'Active'}
+        </span>
+      }
+      titleClassName="group-hover/sidebar-card:pr-16"
       actions={
         <>
           <Button

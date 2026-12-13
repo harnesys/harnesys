@@ -14,6 +14,7 @@ import {
 import { foldStats, type RowActivity } from '../model/row-status';
 import { AgentFoldCard } from './agent-fold-card';
 import { ALL_KIND_ICONS } from './all-kind-meta';
+import type { ConversationRowOptions } from './conversations-row';
 import { IssueFoldCard } from './issue-fold-card';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { KindDisplayMenu } from './kind-display-menu';
@@ -39,7 +40,7 @@ export function AllKindSection({
   collapsed: boolean;
   mode: ThreadsDisplayMode;
   onToggle: () => void;
-  renderRow: (thread: Thread, dimmedAvatar?: boolean) => ReactNode;
+  renderRow: (thread: Thread, options?: ConversationRowOptions) => ReactNode;
   agentById: ReadonlyMap<string, Agent>;
   departmentById: ReadonlyMap<string, Department>;
   issueById: ReadonlyMap<string, IssueRecord>;
@@ -72,12 +73,12 @@ export function AllKindSection({
           expanded={expandedIssues.includes(key)}
           onToggle={() => onToggleIssue(key)}
         >
-          {issueGroup.threads.map((thread) => renderRow(thread, true))}
+          {issueGroup.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
         </IssueFoldCard>
       );
     });
   } else if (mode === 'flat' || group.agentGroups.length === 0) {
-    content = group.threads.map((thread) => renderRow(thread));
+    content = group.threads.map((thread) => renderRow(thread, { showAgentName: true }));
   } else {
     content = group.agentGroups.map((agentGroup) => {
       if (!agentGroup.agentId) {
@@ -100,7 +101,7 @@ export function AllKindSection({
           expanded={expandedAgents.includes(key)}
           onToggle={() => onToggleAgent(key)}
         >
-          {agentGroup.threads.map((thread) => renderRow(thread, true))}
+          {agentGroup.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
         </AgentFoldCard>
       );
     });

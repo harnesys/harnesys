@@ -1,12 +1,13 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { ActorKindBadge } from '@/entities/actor';
 import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { myActorQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { useUserColor } from '@/shared/api/members';
 import { currentUserQuery } from '@/shared/api/sessions';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 
 interface AuthorView {
@@ -22,6 +23,7 @@ interface AuthorView {
 export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId?: string }) {
   const thread = useThreadStore((state) => (threadId ? state.byId(threadId) : undefined));
   const orgId = getActiveOrgId() ?? '';
+  const timeZone = useOrgTimeZone();
   const myActor = useQuery({ ...myActorQuery(orgId), enabled: Boolean(orgId) });
   const currentUser = useQuery(currentUserQuery());
   const authorUserId = event.author?.provider === 'app' ? event.author.providerUserId : null;
@@ -40,7 +42,11 @@ export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId
       <span className="font-medium text-muted-foreground text-xs">
         {view.isMine ? 'You' : view.name}
       </span>
-      {view.kind ? <ActorKindBadge kind={view.kind} /> : null}
+      {event.at !== undefined ? (
+        <span className="text-[11px] text-muted-foreground/70 tabular-nums">
+          {formatDayTime(event.at, timeZone)}
+        </span>
+      ) : null}
       {view.kind === 'agent' && view.actorId ? (
         <AgentAuthorAvatar actorId={view.actorId} name={view.name} />
       ) : (

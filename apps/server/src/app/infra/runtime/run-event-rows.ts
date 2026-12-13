@@ -43,6 +43,7 @@ export function runEventRowToSessionEvent(row: RunEventRow): SessionEvent {
     type: row.type,
     metadata: row.metadata,
     conversational: row.conversational,
+    at: row.timestamp,
   });
 }
 

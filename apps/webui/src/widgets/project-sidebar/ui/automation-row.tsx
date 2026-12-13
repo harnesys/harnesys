@@ -56,7 +56,7 @@ export function AutomationRow({
         </span>
       }
       metaRight={
-        <span className={cn('shrink-0 font-mono text-[8px]', automationInk(automation.status))}>
+        <span className={cn('shrink-0 font-medium text-[11px]', automationInk(automation.status))}>
           {archived ? 'Archived' : automationStatusLabel(automation.status)}
         </span>
       }

@@ -22,6 +22,7 @@ export interface RunEventRecord {
   runId: string | null;
   threadSeq: number;
   conversational: number;
+  at?: number;
 }
 
 export interface RemoveThreadEventResult {
@@ -39,6 +40,7 @@ export function rowToEvent(
     ...(agent?.name ? { agentName: agent.name } : {}),
     ...(meta as object),
     type: row.type,
+    ...(row.at === undefined ? {} : { at: row.at }),
     ...(row.seq === null ? {} : { seq: row.seq }),
     ...(row.runId === null ? {} : { runId: row.runId }),
     threadSeq: row.threadSeq,

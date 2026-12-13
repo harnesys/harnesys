@@ -1,5 +1,6 @@
 import type { ThreadMemberRef } from '@harnesys/studio-shared';
 import { BellOffIcon, HashIcon } from 'lucide-react';
+import { useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, threadMembersOfKind, viewerMutedIn } from '@/entities/thread';
 import { useThreadWaiting } from '@/features/desk';
@@ -10,7 +11,8 @@ import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { IconRef } from '@/shared/ui/icon';
 import { UserAvatar } from '@/shared/ui/user-avatar';
-import { RowActivityTrailing, threadActivity, threadStatusDot } from '../model/row-status';
+import { threadAgentId } from '../model/all-threads-view';
+import { RowActivityTrailing, threadActivity } from '../model/row-status';
 import { openThreadRecord } from '../model/thread-actions';
 import { SidebarCardRow } from './sidebar-card-row';
 import { ThreadKindIcon } from './thread-kind-icon';
@@ -20,14 +22,19 @@ export interface ConversationDepartment {
   name: string;
 }
 
+export interface ConversationRowOptions {
+  dimmedAvatar?: boolean;
+  showAgentName?: boolean;
+}
+
 interface ConversationRowProps {
   thread: Thread;
   viewerActorId: string | null;
   selected: boolean;
   onSelectDone: () => void;
   departments: readonly ConversationDepartment[];
-  statusMode?: 'dot' | 'inline';
   dimmedAvatar?: boolean;
+  showAgentName?: boolean;
 }
 
 export function ConversationRow({
@@ -36,25 +43,29 @@ export function ConversationRow({
   selected,
   onSelectDone,
   departments,
-  statusMode = 'dot',
   dimmedAvatar = false,
+  showAgentName = false,
 }: ConversationRowProps) {
   const { openThread } = useStudioNavigation();
+  const agentName = useAgentStore((state) => {
+    if (!showAgentName) {
+      return null;
+    }
+    const agentId = threadAgentId(thread);
+    return agentId ? (state.items.find((item) => item.id === agentId)?.name ?? null) : null;
+  });
   const running = useSessionStore((state) => Boolean(state.activeRuns[thread.id]));
   const waiting = useThreadWaiting(thread.id);
   const muted = viewerMutedIn(thread);
   const unread = thread.unread && !muted;
-  const inlineTrailing =
-    statusMode === 'inline' ? (
-      <RowActivityTrailing activity={threadActivity(thread, running, waiting)} />
-    ) : null;
+  const activity = threadActivity(thread, running, waiting);
   const metaRight =
-    muted || inlineTrailing ? (
+    muted || activity ? (
       <span className="flex shrink-0 items-center gap-1.5">
         {muted ? (
           <BellOffIcon className="size-3 shrink-0 text-muted-foreground" aria-label="Muted" />
         ) : null}
-        {inlineTrailing}
+        <RowActivityTrailing activity={activity} />
       </span>
     ) : null;
   const member = leadingMemberOf(thread, viewerActorId);
@@ -95,9 +106,12 @@ export function ConversationRow({
         </span>
       }
       title={title}
-      meta={relativeTimeText(thread.updatedAt)}
+      meta={
+        agentName
+          ? `${agentName} · ${relativeTimeText(thread.updatedAt)}`
+          : relativeTimeText(thread.updatedAt)
+      }
       pinned={thread.pinned}
-      dot={statusMode === 'dot' ? threadStatusDot(thread, running, waiting) : null}
       metaRight={metaRight}
       tags={tags}
       draggable

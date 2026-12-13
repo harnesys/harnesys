@@ -16,7 +16,6 @@ export interface SidebarCardRowProps {
   pinned?: boolean;
   branched?: boolean;
   tags?: ReactNode;
-  dot?: ReactNode;
   actions?: ReactNode;
   selected?: boolean;
   archived?: boolean;
@@ -24,6 +23,7 @@ export interface SidebarCardRowProps {
   dataAttributes?: CardDataAttributes;
   className?: string;
   buttonClassName?: string;
+  titleClassName?: string;
   contentClassName?: string;
   tooltip?: ReactNode;
   draggable?: boolean;
@@ -41,7 +41,6 @@ export function SidebarCardRow({
   pinned = false,
   branched = false,
   tags = null,
-  dot = null,
   actions = null,
   selected = false,
   archived = false,
@@ -49,6 +48,7 @@ export function SidebarCardRow({
   dataAttributes,
   className,
   buttonClassName,
+  titleClassName,
   contentClassName,
   tooltip,
   draggable = false,
@@ -58,32 +58,37 @@ export function SidebarCardRow({
 }: SidebarCardRowProps) {
   const content = (
     <>
-      {leading}
-      <span className={cn('flex min-w-0 flex-1 flex-col', contentClassName)}>
-        <span className="flex min-w-0 items-center gap-1">
-          {pinned ? (
-            <PinIcon className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
-          ) : null}
-          {branched ? (
-            <GitBranchIcon className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
-          ) : null}
-          <span
-            className={cn(
-              'min-w-0 truncate text-sm leading-4',
-              unread ? 'font-medium text-sidebar-foreground' : 'text-sidebar-foreground/80',
-            )}
-          >
-            {title}
-          </span>
-          {unread ? <UnreadDot /> : null}
-          {tags}
+      <span className="row-span-2 flex">{leading}</span>
+      <span
+        className={cn(
+          'flex min-w-0 items-center gap-1',
+          actions && titleClassName === undefined && 'group-hover/sidebar-card:pr-6',
+          titleClassName,
+          contentClassName,
+        )}
+      >
+        {pinned ? (
+          <PinIcon className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
+        ) : null}
+        {branched ? (
+          <GitBranchIcon className="size-2.5 shrink-0 text-muted-foreground" aria-hidden />
+        ) : null}
+        <span
+          className={cn(
+            'min-w-0 truncate text-sm leading-4',
+            unread ? 'font-medium text-sidebar-foreground' : 'text-sidebar-foreground/80',
+          )}
+        >
+          {title}
         </span>
-        <span className="mt-0.5 flex items-baseline justify-between gap-2">
-          <span className="min-w-0 truncate font-mono text-muted-foreground text-xs leading-4">
-            {meta}
-          </span>
-          {metaRight}
+        {unread ? <UnreadDot /> : null}
+        {tags}
+      </span>
+      <span className={cn('flex min-w-0 items-baseline justify-between gap-2', contentClassName)}>
+        <span className="min-w-0 truncate font-mono text-muted-foreground text-xs leading-4">
+          {meta}
         </span>
+        {metaRight}
       </span>
     </>
   );
@@ -94,14 +99,14 @@ export function SidebarCardRow({
     onClick,
     onDoubleClick,
     className: cn(
-      'flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2 py-1.5 text-left',
+      'grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 gap-y-0.5 rounded-md px-2 py-1.5 text-left',
       buttonClassName,
     ),
   };
   return (
     <div
       className={cn(
-        'group/sidebar-card relative flex w-full min-w-0 items-start rounded-md transition-colors hover:bg-sidebar-accent/70',
+        'group/sidebar-card relative rounded-md transition-colors hover:bg-sidebar-accent/70',
         selected && SIDEBAR_SELECTED_ROW,
         archived && 'opacity-60 focus-within:opacity-100 hover:opacity-100',
         className,
@@ -118,14 +123,9 @@ export function SidebarCardRow({
           <TooltipContent side="right">{tooltip}</TooltipContent>
         </Tooltip>
       )}
-      {dot || actions ? (
-        <span className="flex shrink-0 items-center gap-1 self-center pr-1">
-          {dot}
-          {actions ? (
-            <span className="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/sidebar-card:opacity-100">
-              {actions}
-            </span>
-          ) : null}
+      {actions ? (
+        <span className="absolute top-1 right-1 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/sidebar-card:opacity-100">
+          {actions}
         </span>
       ) : null}
     </div>

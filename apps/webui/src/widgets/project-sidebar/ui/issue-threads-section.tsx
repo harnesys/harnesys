@@ -20,7 +20,11 @@ import { foldStats, threadActivity } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive } from '../model/thread-order';
 import { AgentFoldCard } from './agent-fold-card';
-import { type ConversationDepartment, ConversationRow } from './conversations-row';
+import {
+  type ConversationDepartment,
+  ConversationRow,
+  type ConversationRowOptions,
+} from './conversations-row';
 import { IssueFoldCard } from './issue-fold-card';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { KindDisplayMenu } from './kind-display-menu';
@@ -114,7 +118,7 @@ export function IssueThreadsSection({
       .map((department) => ({ id: department.id, name: department.name }));
   const activityOf = (thread: Thread) =>
     threadActivity(thread, runningIds.includes(thread.id), waitingIds.has(thread.id));
-  const renderRow = (thread: Thread, dimmedAvatar = false) => (
+  const renderRow = (thread: Thread, options: ConversationRowOptions = {}) => (
     <ConversationRow
       key={thread.id}
       thread={thread}
@@ -122,8 +126,8 @@ export function IssueThreadsSection({
       selected={activeThreadId === thread.id}
       onSelectDone={onSelectDone}
       departments={departmentsOf(thread)}
-      statusMode="inline"
-      dimmedAvatar={dimmedAvatar}
+      dimmedAvatar={options.dimmedAvatar}
+      showAgentName={options.showAgentName}
     />
   );
   let listContent: ReactNode;
@@ -167,7 +171,7 @@ export function IssueThreadsSection({
       </div>
     );
   } else if (displayMode === 'flat') {
-    listContent = visible.map((thread) => renderRow(thread));
+    listContent = visible.map((thread) => renderRow(thread, { showAgentName: true }));
   } else if (displayMode === 'issue') {
     listContent = groupThreadsByIssue(visible).map((group) => {
       const issue = group.issueId ? issueById.get(group.issueId) : undefined;
@@ -185,7 +189,7 @@ export function IssueThreadsSection({
           expanded={expandedIssues.includes(key)}
           onToggle={() => toggleIssueExpanded(key)}
         >
-          {group.threads.map((thread) => renderRow(thread, true))}
+          {group.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
         </IssueFoldCard>
       );
     });
@@ -208,7 +212,7 @@ export function IssueThreadsSection({
           expanded={expandedAgents.includes(key)}
           onToggle={() => toggleAgentExpanded(key)}
         >
-          {group.threads.map((thread) => renderRow(thread, true))}
+          {group.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
         </AgentFoldCard>
       );
     });

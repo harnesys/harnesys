@@ -119,6 +119,7 @@ function appendUserEvent(queued: QueuedSend): void {
   const { threadId, text, attachments, clientEventId, quote } = queued;
   useSessionStore.getState().appendEvent(threadId, {
     type: 'user',
+    at: Date.now(),
     text,
     ...(quote ? { quote } : {}),
     attachments: attachments?.length

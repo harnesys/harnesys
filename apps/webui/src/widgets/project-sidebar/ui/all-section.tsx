@@ -28,7 +28,7 @@ import { isThreadActive } from '../model/thread-order';
 import { AllKindSection } from './all-kind-section';
 import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
-import { ConversationRow } from './conversations-row';
+import { ConversationRow, type ConversationRowOptions } from './conversations-row';
 import { SidebarEmpty } from './sidebar-empty';
 
 interface AllSectionProps {
@@ -126,7 +126,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     },
     issueThreadVisible,
   });
-  const renderRow = (thread: Thread, dimmedAvatar = false) => (
+  const renderRow = (thread: Thread, options: ConversationRowOptions = {}) => (
     <ConversationRow
       key={thread.id}
       thread={thread}
@@ -134,8 +134,8 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       selected={activeThreadId === thread.id}
       onSelectDone={onSelectDone}
       departments={[]}
-      statusMode="inline"
-      dimmedAvatar={dimmedAvatar}
+      dimmedAvatar={options.dimmedAvatar}
+      showAgentName={options.showAgentName}
     />
   );
   const renderKind = (group: AllKindGroup) => (

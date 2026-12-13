@@ -12,6 +12,7 @@ const ENVELOPE_KEYS = new Set([
   'agentId',
   'agentName',
   'clientEventId',
+  'at',
 ]);
 
 export interface PlannedEvent {

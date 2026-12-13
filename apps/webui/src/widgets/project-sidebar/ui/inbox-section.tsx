@@ -124,8 +124,8 @@ function InboxRow({
         )
       }
       tooltip={thread.lastError ? `${thread.title} — ${thread.lastError.message}` : thread.title}
-      className="group-data-[collapsible=icon]:justify-center"
-      buttonClassName="group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0"
+      className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center"
+      buttonClassName="group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:place-items-center group-data-[collapsible=icon]:p-0"
       contentClassName="group-data-[collapsible=icon]:hidden"
       onClick={onSelect}
     />

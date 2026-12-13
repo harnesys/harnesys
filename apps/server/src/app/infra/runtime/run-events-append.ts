@@ -106,6 +106,7 @@ export function buildRunEventRow(input: RunEventRowInput): BuiltRunEvent {
     event: {
       ...agent,
       ...input.pending,
+      at: input.now,
       seq: input.seq,
       runId: input.runId,
       threadSeq: input.threadSeq,

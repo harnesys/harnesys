@@ -1,12 +1,12 @@
 import { AlertCircleIcon, RotateCcwIcon, TerminalIcon, Trash2Icon } from 'lucide-react';
-import type { Agent } from '@/entities/agent';
-import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
+import { useAgentStore } from '@/entities/agent';
 import type { FeedRun, FeedSegment } from '@/entities/session';
 import { quoteOfRunAnswer, replyHandlerOf } from '@/features/message-quote';
 import { useThreadHistoryAnchor } from '../model/use-thread-history-anchor';
 import { ActivityItems } from './activity-items';
 import { ActivityRail } from './activity-rail';
 import { TurnMessageActions } from './agent-turn-actions';
+import { AgentTurnHeading } from './agent-turn-heading';
 import { BranchPointBadge } from './branch-point-badge';
 import { CompactionMessageCard } from './compaction-card';
 import { FeedNotice } from './feed-notice';
@@ -102,6 +102,7 @@ export function AssistantMessageView({
   const onToggleAnchor = anchorId ? (threadSeq: number) => toggle(anchorId, threadSeq) : undefined;
   const runAgentId = agentIdOfRun(run);
   const runAgentName = agentNameOfRun(run);
+  const runAt = runAtOf(run);
   const agent = useAgentStore((state) => (runAgentId ? state.byId(runAgentId) : undefined));
   const firstAssistantIndex = segments.findIndex((segment) => segment.kind !== 'user');
   const lastSegment = segments[segments.length - 1];
@@ -182,7 +183,7 @@ export function AssistantMessageView({
             return (
               <div key={segment.key} className="min-w-0">
                 {index === firstAssistantIndex ? (
-                  <AgentTurnHeading agent={agent} name={runAgentName} />
+                  <AgentTurnHeading agent={agent} name={runAgentName} at={runAt} />
                 ) : null}
                 {segmentNode}
               </div>
@@ -194,7 +195,7 @@ export function AssistantMessageView({
       {lastAssistantKey === undefined ? <div className="flex flex-col">{footer}</div> : null}
       {pendingReply && !pendingInline ? (
         <div className={lastSegment?.kind === 'user' ? 'mt-5 min-w-0' : 'min-w-0'}>
-          <AgentTurnHeading agent={agent} name={runAgentName} />
+          <AgentTurnHeading agent={agent} name={runAgentName} at={runAt} />
           <ActivityRail live={true}>
             <ThinkingLine text="" live={true} threadId={threadId} />
           </ActivityRail>
@@ -263,25 +264,11 @@ function agentNameOfRun(run: FeedRun): string | undefined {
   return undefined;
 }
 
-function AgentTurnHeading({ agent, name }: { agent: Agent | undefined; name: string | undefined }) {
-  return (
-    <div className="mb-1 flex items-center gap-1.5">
-      <AgentTurnAvatar agent={agent} name={name} />
-      {name ? (
-        <span className="truncate font-medium text-muted-foreground text-xs">{name}</span>
-      ) : null}
-    </div>
+function runAtOf(run: FeedRun): number | undefined {
+  const assistantEvent = run.events.find(
+    (event) => event.type !== 'user' && event.at !== undefined,
   );
-}
-
-function AgentTurnAvatar({ agent, name }: { agent: Agent | undefined; name: string | undefined }) {
-  if (agent) {
-    return <AgentRecordAvatar agent={agent} size="sm" title={agent.name} />;
-  }
-  if (!name) {
-    return null;
-  }
-  return <AgentAvatar initials={initialsFromName(name)} color={null} title={name} size="sm" />;
+  return assistantEvent?.at ?? run.events.find((event) => event.at !== undefined)?.at;
 }
 
 function segmentSpacing(prev: FeedSegment | undefined, curr: FeedSegment): string | undefined {

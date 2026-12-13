@@ -1,24 +1,5 @@
-import type { ReactNode } from 'react';
 import type { Thread } from '@/entities/thread';
 import { cn } from '@/shared/lib/utils';
-import { StatusDot } from '@/shared/ui/status-dot';
-
-export function threadStatusDot(
-  thread: Thread,
-  running: boolean,
-  waiting: boolean,
-): ReactNode | null {
-  if (running) {
-    return <StatusDot tone="live" label="Running" className="size-2" />;
-  }
-  if (thread.lastError) {
-    return <StatusDot tone="danger" label="Error" className="size-2" />;
-  }
-  if (waiting) {
-    return <StatusDot tone="warn" label="Waiting for input" className="size-2" />;
-  }
-  return null;
-}
 
 export type RowActivity = 'running' | 'queued' | 'waiting' | 'error';
 
