@@ -20,6 +20,7 @@ import {
   isHostNoticeFor,
   movedCardWithoutExecutorText,
   movedCardWithoutRunText,
+  notificationTitle,
   runOutcomeNoticeText,
 } from './issue-run-notice-text.ts';
 import type { IssueRunOutcome } from './issue-run-outcome.ts';
@@ -91,6 +92,9 @@ export class IssueRunNoticeUseCase {
     const comments = await this.comments.listByIssue(orgId, issue.id);
     const execution = await this.executions.findByRunId(orgId, event.runId);
     if (execution !== null && execution.requestedStatus !== issue.statusKey) {
+      if (!movedAfterSettle(issue, event)) {
+        return;
+      }
       await this.noticeMovedCard(orgId, issue, board, event, comments);
       return;
     }
@@ -309,6 +313,12 @@ function assigneeActorIdOf(
   );
 }
 
+function movedAfterSettle(issue: IssueRecord, event: IssueExecutionSettledEvent): boolean {
+  const enteredMs = Date.parse(issue.statusEnteredAt ?? '');
+  const settledMs = Date.parse(event.settledAt);
+  return !Number.isNaN(enteredMs) && !Number.isNaN(settledMs) && enteredMs >= settledMs;
+}
+
 function outcomeOf(event: IssueExecutionSettledEvent): IssueRunOutcome {
   return {
     kind: event.outcome,
@@ -316,19 +326,6 @@ function outcomeOf(event: IssueExecutionSettledEvent): IssueRunOutcome {
     ...(event.code === undefined ? {} : { code: event.code }),
     ...(event.report === undefined ? {} : { report: event.report }),
   };
-}
-
-function notificationTitle(issueTitle: string, outcome: IssueRunOutcome): string {
-  switch (outcome.kind) {
-    case 'budget-exhausted':
-      return `Run out of budget: ${issueTitle}`;
-    case 'failed':
-      return `Run failed: ${issueTitle}`;
-    case 'cancelled':
-      return `Run cancelled: ${issueTitle}`;
-    case 'completed':
-      return `Run completed silently: ${issueTitle}`;
-  }
 }
 
 async function collectDescendants(

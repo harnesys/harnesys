@@ -39,7 +39,7 @@ describe('hasIssueHandoff', () => {
     expect(hasIssueHandoff(verdict, ISSUE, STARTED_AT)).toBe(true);
   });
 
-  test('a mutation tool that returned an error object is not a handoff', () => {
+  test('only a mutation tool that returned an error object is not a handoff', () => {
     const verdict = run([
       tool(
         'issue_verdict',
@@ -52,6 +52,48 @@ describe('hasIssueHandoff', () => {
     ]);
     expect(hasIssueHandoff(verdict, ISSUE, STARTED_AT)).toBe(false);
     expect(hasIssueHandoff(comment, ISSUE, STARTED_AT)).toBe(false);
+  });
+
+  test('a serialized error output is not a handoff, a serialized success is', () => {
+    const failed = run([
+      tool(
+        'issue_verdict',
+        { issueId: ISSUE, verdict: 'approved' },
+        JSON.stringify({ error: 'no active execution for issue 1 run run-1' }, null, 2),
+      ),
+    ]);
+    const recorded = run([
+      tool(
+        'issue_verdict',
+        { issueId: ISSUE, verdict: 'approved' },
+        JSON.stringify(
+          { issueId: ISSUE, runId: 'run-1', verdict: 'approved', notePosted: false },
+          null,
+          2,
+        ),
+      ),
+    ]);
+    expect(hasIssueHandoff(failed, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(recorded, ISSUE, STARTED_AT)).toBe(true);
+  });
+
+  test('a serialized nudge output still counts only when fired', () => {
+    const fired = run([
+      tool(
+        'issue_nudge',
+        { issueId: ISSUE },
+        JSON.stringify({ issue: { id: ISSUE }, outcome: 'fired', retryAt: null }, null, 2),
+      ),
+    ]);
+    const waiting = run([
+      tool(
+        'issue_nudge',
+        { issueId: ISSUE },
+        JSON.stringify({ issue: { id: ISSUE }, outcome: 'waiting', message: 'active' }, null, 2),
+      ),
+    ]);
+    expect(hasIssueHandoff(fired, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(waiting, ISSUE, STARTED_AT)).toBe(false);
   });
 
   test('only a fired nudge counts as a handoff', () => {

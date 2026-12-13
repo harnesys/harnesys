@@ -4,10 +4,12 @@ import { IssueExecutionSettledCoordinator } from './issue-execution-settled.coor
 import {
   harness,
   ISSUE,
+  MOVED_AT,
   ORG,
   RecordingIssueEvents,
   RUN,
   SETTLED_AT,
+  STARTED_AT,
 } from './issue-run-notice.fixture.ts';
 
 describe('IssueRunNoticeUseCase', () => {
@@ -84,7 +86,7 @@ describe('IssueRunNoticeUseCase', () => {
   });
 
   test('a run_settled rule moving the card out of started wins over the notice', async () => {
-    const h = harness({ outcome: 'completed' });
+    const h = harness({ outcome: 'completed', statusEnteredAt: MOVED_AT });
     const rules = {
       handle: async () => {
         await h.issues.update(ORG, ISSUE, { statusKey: 'done', updatedAt: SETTLED_AT });
@@ -101,11 +103,59 @@ describe('IssueRunNoticeUseCase', () => {
     expect(h.notifications.calls).toHaveLength(0);
   });
 
-  test('a failed settle on a card an edge already moved posts no stays-in-place notice', async () => {
-    const h = harness({ outcome: 'failed', statusKey: 'review' });
+  test('a self-handoff that moved the card before the settle posts no notice', async () => {
+    const h = harness({
+      outcome: 'completed',
+      statusKey: 'review',
+      statusEnteredAt: STARTED_AT,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(0);
     expect(h.notifications.calls).toHaveLength(0);
+  });
+
+  test('a card without statusEnteredAt gets no moved-card notice', async () => {
+    const h = harness({
+      outcome: 'completed',
+      statusKey: 'review',
+      statusEnteredAt: null,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.notice.handle(ORG, h.event);
+    expect(h.comments.rows).toHaveLength(0);
+    expect(h.notifications.calls).toHaveLength(0);
+  });
+
+  test('a card that entered its column after the settle with no active run gets the notice', async () => {
+    const h = harness({
+      outcome: 'completed',
+      statusKey: 'review',
+      statusEnteredAt: MOVED_AT,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.notice.handle(ORG, h.event);
+    expect(h.comments.rows).toHaveLength(1);
+    expect(h.comments.rows[0]?.body).toContain('the card is now in review');
+    expect(h.notifications.calls.length).toBeGreaterThan(0);
+  });
+
+  test('a failed settle on a card an edge moved to an agent column posts the moved notice', async () => {
+    const h = harness({
+      outcome: 'failed',
+      statusKey: 'review',
+      statusEnteredAt: MOVED_AT,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.notice.handle(ORG, h.event);
+    expect(h.comments.rows).toHaveLength(1);
+    expect(h.comments.rows[0]?.body).toContain('the card is now in review');
+    expect(h.comments.rows[0]?.body).not.toContain('The card stays in place');
+    expect(h.notifications.calls.length).toBeGreaterThan(0);
   });
 
   test('a failed settle with the card still in its column posts the notice', async () => {
@@ -116,11 +166,16 @@ describe('IssueRunNoticeUseCase', () => {
   });
 
   test('a moved card without an assigned executor gets an actionable notice', async () => {
-    const h = harness({ outcome: 'completed', statusKey: 'review', assigneeActorId: null });
+    const h = harness({
+      outcome: 'completed',
+      statusKey: 'review',
+      statusEnteredAt: MOVED_AT,
+      assigneeActorId: null,
+    });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(1);
-    expect(h.comments.rows[0]?.body).toContain('moved the card to review');
-    expect(h.comments.rows[0]?.body).toContain('no executor is assigned in that column');
+    expect(h.comments.rows[0]?.body).toContain('the card is now in review');
+    expect(h.comments.rows[0]?.body).toContain('no executor is assigned there');
     expect(h.comments.rows[0]?.body).toContain('status_entered assign rule');
   });
 
@@ -128,14 +183,18 @@ describe('IssueRunNoticeUseCase', () => {
     const h = harness({
       outcome: 'completed',
       statusKey: 'review',
+      statusEnteredAt: MOVED_AT,
       assigneeAgentId: 'agent-1',
       assigneeActorId: 'actor-agent-1',
     });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(1);
-    expect(h.comments.rows[0]?.body).toContain('moved the card to review');
+    expect(h.comments.rows[0]?.body).toContain('the card is now in review');
     expect(h.comments.rows[0]?.body).toContain('no run is active there');
     expect(h.comments.rows[0]?.body).toContain('run cap');
+    expect(h.comments.rows[0]?.body).toContain('issue_redispatch');
+    expect(h.comments.rows[0]?.body).toContain('maxRunsPerStatus');
+    expect(h.comments.rows[0]?.body).toContain('open blockers');
     expect(h.comments.rows[0]?.body).toContain('issue_nudge');
   });
 
@@ -143,6 +202,7 @@ describe('IssueRunNoticeUseCase', () => {
     const h = harness({
       outcome: 'completed',
       statusKey: 'review',
+      statusEnteredAt: MOVED_AT,
       assigneeAgentId: 'agent-1',
       assigneeActorId: 'actor-agent-1',
       activeRun: true,
@@ -153,7 +213,7 @@ describe('IssueRunNoticeUseCase', () => {
   });
 
   test('a moved card with a human assignee stays silent', async () => {
-    const h = harness({ outcome: 'completed', statusKey: 'review' });
+    const h = harness({ outcome: 'completed', statusKey: 'review', statusEnteredAt: MOVED_AT });
     await h.notice.handle(ORG, h.event);
     expect(h.comments.rows).toHaveLength(0);
   });

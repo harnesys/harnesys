@@ -40,7 +40,23 @@ function isIssueMutationTool(event: SessionEvent, issueId: string): boolean {
 }
 
 function isErrorOutput(output: unknown): boolean {
-  return isRecord(output) && typeof output.error === 'string';
+  const record = outputRecord(output);
+  return record !== null && typeof record.error === 'string';
+}
+
+function outputRecord(output: unknown): Record<string, unknown> | null {
+  if (isRecord(output)) {
+    return output;
+  }
+  if (typeof output !== 'string') {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(output);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function isIssueHandoffTool(event: SessionEvent, issueId: string, startedAt: string): boolean {
@@ -85,15 +101,16 @@ function toolTargetsIssue(input: Record<string, unknown>, issueId: string): bool
 }
 
 function nudgeFired(output: unknown, issueId: string): boolean {
-  if (!isRecord(output)) {
+  const record = outputRecord(output);
+  if (record === null) {
     return false;
   }
-  if (output.outcome === 'fired' && outputIssueId(output) === issueId) {
+  if (record.outcome === 'fired' && outputIssueId(record) === issueId) {
     return true;
   }
   return (
-    Array.isArray(output.results) &&
-    output.results.some(
+    Array.isArray(record.results) &&
+    record.results.some(
       (entry) => isRecord(entry) && entry.outcome === 'fired' && outputIssueId(entry) === issueId,
     )
   );
@@ -104,10 +121,11 @@ function outputIssueId(output: Record<string, unknown>): string | null {
 }
 
 function redispatchFired(output: unknown, issueId: string, startedAt: string): boolean {
-  if (!isRecord(output) || output.id !== issueId || !Array.isArray(output.fireTrail)) {
+  const record = outputRecord(output);
+  if (record === null || record.id !== issueId || !Array.isArray(record.fireTrail)) {
     return false;
   }
-  const last = output.fireTrail.at(-1);
+  const last = record.fireTrail.at(-1);
   return (
     isRecord(last) &&
     last.outcome === 'fired' &&
@@ -120,7 +138,8 @@ function escalationFired(input: Record<string, unknown>, output: unknown): boole
   if (input.confirm !== true && input.fire !== true) {
     return false;
   }
-  return isRecord(output) && output.fired === true;
+  const record = outputRecord(output);
+  return record !== null && record.fired === true;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

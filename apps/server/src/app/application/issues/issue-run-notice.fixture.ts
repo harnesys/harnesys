@@ -17,6 +17,7 @@ export const ISSUE = 'issue-1';
 export const RUN = 'run-1';
 export const STARTED_AT = '2026-01-01T00:00:00.000Z';
 export const SETTLED_AT = '2026-01-01T00:10:00.000Z';
+export const MOVED_AT = '2026-01-01T00:11:00.000Z';
 
 export type SettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
@@ -127,6 +128,7 @@ export interface HarnessOptions {
   message?: string;
   code?: string;
   statusKey?: string;
+  statusEnteredAt?: string | null;
   runEvents?: SessionEvent[] | null;
   assigneeAgentId?: string | null;
   assigneeActorId?: string | null;
@@ -140,6 +142,7 @@ export function harness(options: HarnessOptions) {
     issueRecord({
       id: ISSUE,
       statusKey: options.statusKey ?? 'doing',
+      statusEnteredAt: options.statusEnteredAt === undefined ? STARTED_AT : options.statusEnteredAt,
       assigneeAgentId: options.assigneeAgentId ?? null,
       assigneeActorId:
         options.assigneeActorId === undefined ? 'actor-user-1' : options.assigneeActorId,

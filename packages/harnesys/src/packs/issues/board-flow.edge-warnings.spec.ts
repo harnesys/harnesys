@@ -11,6 +11,7 @@ import {
   REVIEW,
   settleRule,
   T1,
+  T2,
   T3,
   TODO,
 } from './board-flow.fixtures.ts';
@@ -48,6 +49,77 @@ describe('projectBoardFlow edge warnings', () => {
         statusKey: 'review',
         ruleIds: [T1, T3],
         targetStatusKeys: ['done', 'todo'],
+      },
+    ]);
+  });
+
+  test('two conflicting global rules report one ambiguous edge, not one per pinned source', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DOING, REVIEW, DONE],
+        [
+          executorRule(A1, 'doing', 0),
+          executorRule(A2, 'review', 1),
+          settleRule({
+            id: T1,
+            position: 2,
+            statusKey: 'review',
+            outcomes: ['failed'],
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+          settleRule({
+            id: T2,
+            position: 3,
+            outcomes: ['completed'],
+            actions: [{ type: 'set_status', statusKey: 'todo' }],
+          }),
+          settleRule({
+            id: T3,
+            position: 4,
+            outcomes: ['completed'],
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    const ambiguous = flow.warnings.filter((warning) => warning.kind === 'ambiguous-edge');
+    expect(ambiguous).toEqual([
+      {
+        kind: 'ambiguous-edge',
+        message: expect.stringContaining('completed'),
+        statusKey: null,
+        ruleIds: [T2, T3],
+        targetStatusKeys: ['todo', 'done'],
+      },
+    ]);
+  });
+
+  test('a multi-target rule reports every dead target at once', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DOING, DONE],
+        [
+          executorRule(A1, 'doing', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'doing',
+            outcomes: ALL_OUTCOMES,
+            actions: [
+              { type: 'set_status', statusKey: 'gone-a' },
+              { type: 'set_status', statusKey: 'gone-b' },
+            ],
+          }),
+        ],
+      ),
+    );
+    const deadRef = flow.warnings.filter((warning) => warning.kind === 'dead-ref');
+    expect(deadRef).toEqual([
+      {
+        kind: 'dead-ref',
+        message: expect.stringContaining('gone-a, gone-b'),
+        ruleId: T1,
+        missingStatusKeys: ['gone-a', 'gone-b'],
       },
     ]);
   });

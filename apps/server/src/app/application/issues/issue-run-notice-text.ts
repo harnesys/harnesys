@@ -12,18 +12,35 @@ export function isHostNoticeFor(body: string, runId: string): boolean {
 
 export function movedCardWithoutRunText(outcome: IssueRunOutcome, statusKey: string): string {
   return (
-    `${outcomePhrase(outcome)} and the board moved the card to ${statusKey}, but no run is ` +
-    'active there: the run cap, open blockers, or a missing status_entered assign rule stopped ' +
-    `the dispatch. Call issue_get to inspect the card in ${statusKey} and issue_nudge to retry.`
+    `${outcomePhrase(outcome)} and the card is now in ${statusKey}, but no run is ` +
+    `active there. Call issue_get to name the cause: a run cap lifts with issue_redispatch ` +
+    `(once) or a higher maxRunsPerStatus; open blockers clear only when their dependencies ` +
+    `close; a missing or unresolved executor needs an assigned agent or a status_entered ` +
+    `assign rule; a same-assignee no-op lifts with issue_redispatch. Call issue_nudge to ` +
+    `retry only when none of these causes applies.`
   );
 }
 
 export function movedCardWithoutExecutorText(outcome: IssueRunOutcome, statusKey: string): string {
   return (
-    `${outcomePhrase(outcome)} and the board moved the card to ${statusKey}, but no executor ` +
-    `is assigned in that column: add a status_entered assign rule for ${statusKey} (or assign ` +
-    'an agent), then re-fire with issue_nudge.'
+    `${outcomePhrase(outcome)} and the card is now in ${statusKey}, but no executor is ` +
+    `assigned there: an unassign edge or a move out of an assigned column leaves the card ` +
+    `without an executor. Assign an agent or add a status_entered assign rule for ` +
+    `${statusKey}; once an executor resolves, re-fire with issue_nudge to start the run.`
   );
+}
+
+export function notificationTitle(issueTitle: string, outcome: IssueRunOutcome): string {
+  switch (outcome.kind) {
+    case 'budget-exhausted':
+      return `Run out of budget: ${issueTitle}`;
+    case 'failed':
+      return `Run failed: ${issueTitle}`;
+    case 'cancelled':
+      return `Run cancelled: ${issueTitle}`;
+    case 'completed':
+      return `Run completed silently: ${issueTitle}`;
+  }
 }
 
 function outcomePhrase(outcome: IssueRunOutcome): string {

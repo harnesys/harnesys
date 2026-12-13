@@ -171,6 +171,9 @@ function addGroupEdge(
 }
 
 function componentWarnings(group: SharedOutcomeGroup): AmbiguousWarning[] {
+  if (group.fromStatusKey !== null && group.edges.every((edge) => edge.fromStatusKey === null)) {
+    return [];
+  }
   return overlapComponents(group).flatMap((component) => {
     const targets = [
       ...new Set(
@@ -297,31 +300,27 @@ function deadRefWarnings(
   edges: BoardFlowEdge[],
   statusKeys: ReadonlySet<string>,
 ): BoardFlowWarning[] {
-  const seen = new Set<string>();
-  return edges.flatMap((edge) => {
-    if (!edge.enabled || seen.has(edge.ruleId)) {
-      return [];
+  const missingByRule = new Map<string, Set<string>>();
+  for (const edge of edges) {
+    if (!edge.enabled) {
+      continue;
     }
-    const missingStatusKeys = [
-      ...new Set(
-        [edge.fromStatusKey, edge.toStatusKey].filter(
-          (key): key is string => key !== null && !statusKeys.has(key),
-        ),
-      ),
-    ];
-    if (missingStatusKeys.length === 0) {
-      return [];
+    const missing = missingByRule.get(edge.ruleId) ?? new Set<string>();
+    for (const key of [edge.fromStatusKey, edge.toStatusKey]) {
+      if (key !== null && !statusKeys.has(key)) {
+        missing.add(key);
+      }
     }
-    seen.add(edge.ruleId);
-    return [
-      {
-        kind: 'dead-ref' as const,
-        message: `settle rule ${edge.ruleId} references ${missingStatusKeys.join(', ')}, which no longer exists on the board; the engine skips the rule as dead-ref when it fires — update the rule with board_rule_save or re-add the status`,
-        ruleId: edge.ruleId,
-        missingStatusKeys,
-      },
-    ];
-  });
+    if (missing.size > 0) {
+      missingByRule.set(edge.ruleId, missing);
+    }
+  }
+  return [...missingByRule].map(([ruleId, missing]) => ({
+    kind: 'dead-ref' as const,
+    message: `settle rule ${ruleId} references ${[...missing].join(', ')}, which no longer exists on the board; the engine skips the rule as dead-ref when it fires — update the rule with board_rule_save or re-add the status`,
+    ruleId,
+    missingStatusKeys: [...missing],
+  }));
 }
 
 export function projectBoardFlow(board: IssueBoardRecord): BoardFlow {

@@ -333,7 +333,8 @@ board is refused until `board_archive` with `archived=false` restores it. The re
 - `warnings`: `dead-ref`, `global-edge`, `ambiguous-edge`, `dead-end`, `missing-executor`,
   `missing-outcome`, `conflicting-assign`; emitted only in `flow` mode, each with `kind`, an
   actionable `message` and its subject (`statusKey`, `ruleId`/`ruleIds`, `missingOutcomes`,
-  `targetStatusKeys`, `toStatusKey`). `dead-ref` means an edge's source or target column no longer
+  `missingStatusKeys`, `targetStatusKeys`, `toStatusKey`). `dead-ref` means an edge's source or
+  target column no longer
   exists, so the engine skips the rule at fire time. `ambiguous-edge` also compares a global edge
   with a pinned edge on the same outcome; two edges whose `verdicts` lists are disjoint never
   overlap. `dead-end` and `missing-outcome` count an enabled global edge as an outgoing edge for
