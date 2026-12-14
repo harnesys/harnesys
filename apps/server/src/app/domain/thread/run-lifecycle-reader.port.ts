@@ -2,6 +2,7 @@ export interface RunSummaryRecord {
   runId: string;
   status: string;
   createdAt: string;
+  startedAt: string | null;
   agentId: string | null;
   stopReason: string | null;
 }

@@ -139,12 +139,13 @@ describe('runs service', () => {
     expect(useCase.requests[0]).toMatchObject({ orgId: 'org1', body: { title: 'New' } });
   });
 
-  test('runs.list delegates and maps createdAt to startedAt behind runs.read', async () => {
+  test('runs.list reports the creation time and the real start separately', async () => {
     const useCase = stubListThreadRuns([
       {
         runId: 'run-1',
         status: 'completed',
         createdAt: '2026-01-01T00:00:00Z',
+        startedAt: '2026-01-01T00:00:05Z',
         agentId: 'a1',
         stopReason: null,
       },
@@ -152,6 +153,7 @@ describe('runs service', () => {
         runId: 'run-2',
         status: 'running',
         createdAt: '2026-01-01T00:01:00Z',
+        startedAt: null,
         agentId: null,
         stopReason: null,
       },
@@ -171,14 +173,16 @@ describe('runs service', () => {
         {
           runId: 'run-1',
           status: 'completed',
-          startedAt: '2026-01-01T00:00:00Z',
+          createdAt: '2026-01-01T00:00:00Z',
+          startedAt: '2026-01-01T00:00:05Z',
           agentId: 'a1',
           stopReason: null,
         },
         {
           runId: 'run-2',
           status: 'running',
-          startedAt: '2026-01-01T00:01:00Z',
+          createdAt: '2026-01-01T00:01:00Z',
+          startedAt: null,
           agentId: null,
           stopReason: null,
         },

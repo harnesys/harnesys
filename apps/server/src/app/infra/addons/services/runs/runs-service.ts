@@ -141,6 +141,7 @@ export class RunsHostService implements HostServiceModule {
     runs: Array<{
       runId: string;
       status: string;
+      createdAt: string;
       startedAt: string | null;
       agentId: string | null;
       stopReason: string | null;
@@ -163,7 +164,8 @@ export class RunsHostService implements HostServiceModule {
       runs: rows.map((row) => ({
         runId: row.runId,
         status: row.status,
-        startedAt: row.createdAt,
+        createdAt: row.createdAt,
+        startedAt: row.startedAt,
         agentId: row.agentId,
         stopReason: row.stopReason,
       })),

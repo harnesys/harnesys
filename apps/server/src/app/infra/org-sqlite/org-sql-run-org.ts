@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS runs (
   environment TEXT,
   purpose TEXT,
   stop_reason TEXT,
+  started_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

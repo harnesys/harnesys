@@ -102,7 +102,7 @@ export async function auditRunStart(
       actorKind: input.attribution.startedByUserId ? 'user' : 'machine',
       actorId: input.attribution.startedByUserId ?? input.triggerId,
       viaNodeId: input.attribution.onNodeId ?? null,
-      action: 'run_started',
+      action: 'run_requested',
       resource: input.runId,
       result: 'accepted',
     }),

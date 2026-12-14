@@ -172,6 +172,7 @@ export async function claimRunRow(
     .updateTable('runs')
     .set({
       status: 'running',
+      started_at: sql<string>`coalesce(started_at, ${new Date().toISOString()})`,
       lease_instance_id: instanceId,
       lease_expires_at: Date.now() + ttlMs,
       lease_epoch: sql<number>`lease_epoch + 1`,

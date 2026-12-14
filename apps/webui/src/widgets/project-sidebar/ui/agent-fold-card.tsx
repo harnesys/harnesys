@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { AgentRecordAvatar } from '@/entities/agent';
-import { type FoldStats, FoldStatsMeta } from '../model/row-status';
+import { type FoldStats, FoldStatsTotal, FoldStatsTrailing } from '../model/row-status';
 import { SidebarCardRow } from './sidebar-card-row';
 
 export function AgentFoldCard({
@@ -29,7 +29,8 @@ export function AgentFoldCard({
         }
         title={agent.name}
         unread={unread && !expanded}
-        meta={<FoldStatsMeta stats={stats} />}
+        meta={<FoldStatsTotal stats={stats} />}
+        metaRight={<FoldStatsTrailing stats={stats} />}
         tags={
           unitName ? (
             <span className="shrink-0 rounded-full px-1.5 text-[10px] text-muted-foreground leading-4">

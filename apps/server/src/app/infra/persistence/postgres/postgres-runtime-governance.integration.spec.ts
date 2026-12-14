@@ -26,7 +26,7 @@ describePostgres('runtime governance stores on Postgres', () => {
       actorKind: 'user',
       actorId: 'user-1',
       viaNodeId: null,
-      action: 'run_started',
+      action: 'run_requested',
       resource: 'run-a',
       result: 'accepted',
     });
@@ -46,7 +46,7 @@ describePostgres('runtime governance stores on Postgres', () => {
       actorKind: 'user',
       actorId: 'user-1',
       viaNodeId: null,
-      action: 'run_started',
+      action: 'run_requested',
       resource: 'run-b',
       result: 'accepted',
     });

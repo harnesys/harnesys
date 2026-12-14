@@ -25,6 +25,7 @@ export interface RunsTable {
   environment: string | null;
   purpose: string | null;
   stop_reason: string | null;
+  started_at: string | null;
   created_at: string;
   updated_at: string;
 }

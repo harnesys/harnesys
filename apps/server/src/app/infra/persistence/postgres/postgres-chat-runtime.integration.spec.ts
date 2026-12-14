@@ -174,7 +174,7 @@ describePostgres('Postgres chat runtime end to end', () => {
       .selectFrom('org_audit')
       .selectAll()
       .where('org_id', '=', harness.orgId)
-      .where('action', '=', 'run_started')
+      .where('action', '=', 'run_requested')
       .execute();
     expect(audit).toHaveLength(1);
     expect(audit[0]?.resource).toBe(collected.runId);

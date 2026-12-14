@@ -77,6 +77,7 @@ const TriggerTargetSchema = z.object({
 const AddonRunSummarySchema = z.object({
   runId: str,
   status: str,
+  createdAt: str,
   startedAt: z.string().nullable(),
   agentId: z.string().nullable(),
   stopReason: z.string().nullable().optional(),

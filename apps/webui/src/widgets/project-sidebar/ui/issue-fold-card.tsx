@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { resolveBoardIcon } from '@/features/manage-issues';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
-import { type FoldStats, FoldStatsMeta } from '../model/row-status';
+import { type FoldStats, FoldStatsTotal, FoldStatsTrailing } from '../model/row-status';
 import { SidebarCardRow } from './sidebar-card-row';
 
 export function IssueFoldCard({
@@ -40,7 +40,8 @@ export function IssueFoldCard({
         }
         title={issue.title}
         unread={unread && !expanded}
-        meta={<FoldStatsMeta stats={stats} />}
+        meta={<FoldStatsTotal stats={stats} />}
+        metaRight={<FoldStatsTrailing stats={stats} />}
         tags={
           board ? (
             <span className="shrink-0 rounded-full px-1.5 text-[10px] text-muted-foreground leading-4">

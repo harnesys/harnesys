@@ -81,7 +81,15 @@ export function foldStats(activities: readonly (RowActivity | null)[]): FoldStat
   return stats;
 }
 
-export function FoldStatsMeta({ stats }: { stats: FoldStats }) {
+export function FoldStatsTotal({ stats }: { stats: FoldStats }) {
+  return (
+    <span className="shrink-0">
+      {stats.total} {stats.total === 1 ? 'thread' : 'threads'}
+    </span>
+  );
+}
+
+export function FoldStatsTrailing({ stats }: { stats: FoldStats }) {
   const states: { key: RowActivity; count: number; label: string }[] = [
     { key: 'error', count: stats.errors, label: stats.errors === 1 ? 'error' : 'errors' },
     { key: 'waiting', count: stats.waiting, label: 'waiting' },
@@ -89,16 +97,18 @@ export function FoldStatsMeta({ stats }: { stats: FoldStats }) {
     { key: 'queued', count: stats.queued, label: 'queued' },
   ];
   const activeStates = states.filter((state) => state.count > 0);
+  if (activeStates.length === 0) {
+    return null;
+  }
   return (
-    <span className="flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground text-xs leading-4">
-      <span className="shrink-0">
-        {stats.total} {stats.total === 1 ? 'thread' : 'threads'}
-      </span>
-      {activeStates.map((state) => (
+    <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs leading-4">
+      {activeStates.map((state, index) => (
         <span key={state.key} className="flex shrink-0 items-center gap-1">
-          <span aria-hidden className="text-muted-foreground/40">
-            ·
-          </span>
+          {index > 0 ? (
+            <span aria-hidden className="text-muted-foreground/40">
+              ·
+            </span>
+          ) : null}
           <span className={cn('flex items-center gap-1', ACTIVITY_TEXT_CLASSES[state.key])}>
             {state.key === 'running' ? <LiveBars /> : null}
             {state.count} {state.label}

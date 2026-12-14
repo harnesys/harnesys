@@ -10,7 +10,7 @@ import {
   type RunTransitionPatch,
   type SessionEvent,
 } from 'harnesys';
-import { type Kysely, type Transaction } from 'kysely';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
@@ -231,6 +231,11 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
           .updateTable('runs')
           .set({
             status: patch.to,
+            ...(patch.to === 'running'
+              ? {
+                  started_at: sql<string>`coalesce(started_at, ${new Date().toISOString()})`,
+                }
+              : {}),
             interrupt_id:
               patch.interruptId === null ? null : (patch.interruptId ?? record.interruptId ?? null),
             wait_fire_at: waitFireAt,

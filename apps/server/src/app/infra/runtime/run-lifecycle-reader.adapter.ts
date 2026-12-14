@@ -9,6 +9,15 @@ import {
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 
+const RUN_SUMMARY_COLUMNS = [
+  'run_id as runId',
+  'status',
+  'created_at as createdAt',
+  'started_at as startedAt',
+  'agent_id as agentId',
+  'stop_reason as stopReason',
+] as const;
+
 @Injectable()
 export class RunLifecycleReaderAdapter extends RunLifecycleReaderPort {
   constructor(private readonly provider: PersistenceProvider) {
@@ -23,13 +32,7 @@ export class RunLifecycleReaderAdapter extends RunLifecycleReaderPort {
     const session = await this.provider.openOrg(orgId);
     let query = kyselyExecutorFor(orgId, session)
       .selectFrom('runs')
-      .select([
-        'run_id as runId',
-        'status',
-        'created_at as createdAt',
-        'agent_id as agentId',
-        'stop_reason as stopReason',
-      ])
+      .select([...RUN_SUMMARY_COLUMNS])
       .where('org_id', '=', orgId)
       .where('thread_id', '=', threadId);
     if (filter?.status !== undefined) {
@@ -48,13 +51,7 @@ export class RunLifecycleReaderAdapter extends RunLifecycleReaderPort {
     const session = await this.provider.openOrg(orgId);
     return await kyselyExecutorFor(orgId, session)
       .selectFrom('runs')
-      .select([
-        'run_id as runId',
-        'status',
-        'created_at as createdAt',
-        'agent_id as agentId',
-        'stop_reason as stopReason',
-      ])
+      .select([...RUN_SUMMARY_COLUMNS])
       .where('org_id', '=', orgId)
       .where('thread_id', 'in', [...threadIds])
       .where('status', 'in', [...RUN_NON_TERMINAL])

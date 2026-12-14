@@ -57,6 +57,10 @@ import {
   MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
 } from './org-migrations.model-concurrency-owner.ts';
 import {
+  applyRunStartedAtMigration,
+  RUN_STARTED_AT_MIGRATION_VERSION,
+} from './org-migrations.run-started-at.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -266,6 +270,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
     run: (sqlite) => {
       applyModelConcurrencyOwnerMigration(sqlite);
+    },
+  },
+  {
+    version: RUN_STARTED_AT_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyRunStartedAtMigration(sqlite);
     },
   },
 ];
