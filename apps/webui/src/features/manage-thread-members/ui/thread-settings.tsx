@@ -5,7 +5,11 @@ import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadStore } from '@/entities/thread';
 import { useIdeStore } from '@/features/ide';
-import { closeThread, confirmDeleteThread } from '@/features/switch-thread';
+import {
+  closeThread,
+  confirmDeleteThread,
+  deleteThreadLinkedResources,
+} from '@/features/switch-thread';
 import {
   leaveThread,
   myActorQuery,
@@ -43,7 +47,7 @@ export function ThreadSettings({ thread, className }: { thread: Thread; classNam
   const isDirect = thread.kind === 'direct';
   const isConversation = isGroup || thread.kind === 'chat' || isDirect;
   const hasAgentMember = thread.members.some((member) => member.actor.kind === 'agent');
-  const canDelete = thread.kind === 'chat' || isGroup;
+  const canDelete = thread.kind === 'chat' || isGroup || thread.kind === 'issue';
   return (
     <Popover>
       <PopoverTrigger
@@ -287,11 +291,19 @@ function DeleteThreadButton({ thread, isGroup }: { thread: Thread; isGroup: bool
       const projectId = thread.orgId;
       try {
         const next = await closeThread(thread.id);
+        try {
+          await deleteThreadLinkedResources(confirmed);
+        } catch (error) {
+          toast.add({
+            title: 'Could not delete linked issue or automations',
+            description: error instanceof Error ? error.message : 'Request failed',
+          });
+        }
         if (!projectId) {
           return;
         }
         useIdeStore.getState().closeByEntity(projectId, 'thread', thread.id);
-        if (next) {
+        if (next && useThreadStore.getState().byId(next)) {
           openThread(projectId, next);
         } else {
           openDesk();

@@ -8,7 +8,14 @@ export const ThreadAutomationImpactSchema = z.object({
 });
 export type ThreadAutomationImpact = z.infer<typeof ThreadAutomationImpactSchema>;
 
+export const ThreadLinkedIssueImpactSchema = z.object({
+  issueId: z.string().min(1),
+  title: z.string().min(1),
+});
+export type ThreadLinkedIssueImpact = z.infer<typeof ThreadLinkedIssueImpactSchema>;
+
 export const ThreadDeleteImpactSchema = z.object({
+  issue: ThreadLinkedIssueImpactSchema.nullable().default(null),
   automations: z.array(ThreadAutomationImpactSchema).default([]),
 });
 export type ThreadDeleteImpact = z.infer<typeof ThreadDeleteImpactSchema>;

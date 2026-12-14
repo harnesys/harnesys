@@ -6,4 +6,4 @@ export {
   openNewThread,
   threadById,
 } from './model/switch-thread';
-export { confirmDeleteThread } from './model/thread-dialogs';
+export { confirmDeleteThread, deleteThreadLinkedResources } from './model/thread-dialogs';

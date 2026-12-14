@@ -2,7 +2,11 @@ import { useSessionStore } from '@/entities/session';
 import { setActiveThreadId, type Thread, useThreadStore } from '@/entities/thread';
 import { useDeskStore } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
-import { confirmDeleteThread, openNewThread } from '@/features/switch-thread';
+import {
+  confirmDeleteThread,
+  deleteThreadLinkedResources,
+  openNewThread,
+} from '@/features/switch-thread';
 import { deleteThreadRecord } from '@/shared/api';
 import { useStudioNavigation } from '@/shared/config/navigation';
 export function openThreadRecord(thread: Thread, projectId: string): void {
@@ -31,7 +35,7 @@ export function useThreadActions(projectId: string) {
     useThreadStore.getState().setPinned(thread.id, thread.pinned !== true);
   };
   const removeThread = (thread: Thread) => {
-    if (thread.kind !== 'chat') {
+    if (thread.kind !== 'chat' && thread.kind !== 'issue') {
       return;
     }
     void confirmDeleteThread(thread).then((confirmed) => {
@@ -39,6 +43,7 @@ export function useThreadActions(projectId: string) {
         return;
       }
       void deleteThreadRecord(thread.id)
+        .then(() => deleteThreadLinkedResources(confirmed))
         .catch(() => {})
         .finally(() => {
           useSessionStore.getState().removeForThreads([thread.id]);
