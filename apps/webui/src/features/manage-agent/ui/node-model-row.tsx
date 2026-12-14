@@ -89,14 +89,14 @@ export function NodeModelRow({
           </span>
         ) : null}
       </div>
-      <div className="flex min-w-0 items-center gap-1.5 px-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 px-1.5">
         <ModelSelect
           id={`node-${nodeId}-model`}
           orgId={agent.orgId}
           size="sm"
           value={modelId}
           disabled={pending}
-          triggerClassName="min-w-0 flex-1"
+          triggerClassName="w-full min-w-0"
           placeholder="Select model"
           kinds={node.type === 'control:route' ? ['decision', 'chat'] : ['chat']}
           onChange={onModelChange}
@@ -115,7 +115,7 @@ export function NodeModelRow({
             <SelectTrigger
               id={`node-${nodeId}-effort`}
               size="sm"
-              className="min-w-0 flex-1"
+              className="w-full min-w-0"
               data-testid={`node-${nodeId}-effort`}
             >
               {ref.effort ? (

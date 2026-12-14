@@ -19,6 +19,12 @@ export interface LayoutNodeSize {
   width: number;
   height: number;
 }
+export interface LayoutGraphSpacing {
+  nodesep?: number;
+  ranksep?: number;
+  marginx?: number;
+  marginy?: number;
+}
 const DEFAULT_NODE_SIZE: LayoutNodeSize = {
   width: GRAPH_NODE_WIDTH,
   height: GRAPH_NODE_HEIGHT,
@@ -28,15 +34,16 @@ export function layoutGraph(
   edges: LayoutGraphEdge[],
   rankdir: GraphRankdir,
   size: LayoutNodeSize = DEFAULT_NODE_SIZE,
+  spacing: LayoutGraphSpacing = {},
 ): Record<string, GraphNodePosition> {
   const graph = new dagre.graphlib.Graph();
   graph.setDefaultEdgeLabel(() => ({}));
   graph.setGraph({
     rankdir,
-    nodesep: 72,
-    ranksep: 120,
-    marginx: 40,
-    marginy: 40,
+    nodesep: spacing.nodesep ?? 72,
+    ranksep: spacing.ranksep ?? 120,
+    marginx: spacing.marginx ?? 40,
+    marginy: spacing.marginy ?? 40,
   });
   for (const node of nodes) {
     graph.setNode(node.id, { width: size.width, height: size.height });

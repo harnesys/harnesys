@@ -619,6 +619,7 @@ export { decisionCapability } from './src/packs/decision/index.ts';
 export type { DirectoryCapabilityPorts } from './src/packs/directory/index.ts';
 export { directoryCapability } from './src/packs/directory/index.ts';
 export { imageCapability } from './src/packs/image/index.ts';
+export { projectBoardFlow } from './src/packs/issues/board-flow.ts';
 export type { IssuesCapabilityPorts } from './src/packs/issues/index.ts';
 export { issuesCapability } from './src/packs/issues/index.ts';
 export {

@@ -12,7 +12,7 @@ import {
   type RoadmapSettings,
 } from './roadmap-time';
 
-export type IssueViewMode = 'kanban' | 'list' | 'diagram' | 'roadmap';
+export type IssueViewMode = 'kanban' | 'list' | 'diagram' | 'flow' | 'roadmap';
 
 export const EPIC_RAIL_DEFAULT_WIDTH = 224;
 export const EPIC_RAIL_MIN_WIDTH = 160;
@@ -166,7 +166,9 @@ function readEpicRail(entry: PersistedEpicRailSettings | undefined): EpicRailSet
 }
 
 function readMode(value: IssueViewMode | undefined): IssueViewMode {
-  return value === 'list' || value === 'diagram' || value === 'roadmap' ? value : 'kanban';
+  return value === 'list' || value === 'diagram' || value === 'flow' || value === 'roadmap'
+    ? value
+    : 'kanban';
 }
 
 function readRoadmap(entry: PersistedRoadmapSettings | undefined): RoadmapSettings {

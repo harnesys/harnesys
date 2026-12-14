@@ -1,6 +1,6 @@
 import { RUN_SETTLED_OUTCOMES, type RunSettledOutcome } from '@harnesys/contracts';
 import { Checkbox } from '@/shared/ui/checkbox';
-import { RUN_SETTLED_OUTCOME_LABELS } from '../model/run-settled-outcomes';
+import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 
 export function OutcomesField({
   ruleId,
@@ -40,7 +40,7 @@ export function OutcomesField({
               htmlFor={id}
               className="cursor-pointer text-muted-foreground text-xs hover:text-foreground"
             >
-              {RUN_SETTLED_OUTCOME_LABELS[outcome]}
+              {runSettledOutcomeLabel(outcome)}
             </label>
           </span>
         );

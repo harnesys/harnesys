@@ -49,7 +49,7 @@ export function AssignTargetEditor({
     onChange({ kind: 'assignee-department-lead' });
   };
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
       <ActorPicker
         groups={groups}
         value={value}

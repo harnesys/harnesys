@@ -82,29 +82,41 @@ export function ActionRow({
       : undefined;
 
   return (
-    <div className="flex items-center gap-2" data-testid={`rule-action-${action.type}`}>
-      <Select
-        items={actionItems}
-        value={action.type}
-        onValueChange={(value) => {
-          const next = switchActionType(String(value), assignableAgents, statusItems, labels);
-          if (next) {
-            onPatch(next);
-          }
-        }}
-      >
-        <SelectTrigger size="sm" className={TYPE_TRIGGER_CLASS}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {actionItems.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+    <div className="flex flex-col gap-1.5" data-testid={`rule-action-${action.type}`}>
+      <div className="flex items-center gap-2">
+        <Select
+          items={actionItems}
+          value={action.type}
+          onValueChange={(value) => {
+            const next = switchActionType(String(value), assignableAgents, statusItems, labels);
+            if (next) {
+              onPatch(next);
+            }
+          }}
+        >
+          <SelectTrigger size="sm" className={TYPE_TRIGGER_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {actionItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Remove action"
+          className="ml-auto shrink-0 text-muted-foreground hover:text-destructive"
+          onClick={onRemove}
+        >
+          <TrashIcon className="size-3.5" />
+        </Button>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-start gap-2">
         {action.type === 'assign' ? (
           <AssignControls
             action={action}
@@ -192,16 +204,6 @@ export function ActionRow({
           </span>
         ) : null}
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Remove action"
-        className="shrink-0 text-muted-foreground hover:text-destructive"
-        onClick={onRemove}
-      >
-        <TrashIcon className="size-3.5" />
-      </Button>
     </div>
   );
 }
@@ -248,7 +250,7 @@ function AssignControls({
             size="sm"
             className={cn(
               FIELD_CLASS,
-              'flex-none basis-36 text-muted-foreground',
+              'min-w-0 flex-1 basis-36 text-muted-foreground',
               action.executionProfileId && 'text-foreground',
             )}
           >

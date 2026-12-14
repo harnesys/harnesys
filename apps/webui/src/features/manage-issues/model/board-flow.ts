@@ -1,0 +1,110 @@
+import type {
+  BoardFlowEdge,
+  BoardFlowWarning,
+  RuleAttemptsOp,
+  RuleAttemptsScope,
+} from '@harnesys/contracts';
+
+export type BoardFlowSelection = { kind: 'node'; id: string } | { kind: 'edge'; id: string };
+
+export const GLOBAL_NODE_ID = '__global__';
+
+const OUTCOME_SHORT: Record<string, string> = {
+  completed: 'completed',
+  failed: 'failed',
+  'budget-exhausted': 'budget',
+  cancelled: 'cancelled',
+};
+
+const ATTEMPTS_OP_SYMBOL: Record<RuleAttemptsOp, string> = {
+  lt: '<',
+  gte: '≥',
+  eq: '=',
+};
+
+const ATTEMPTS_SCOPE_SHORT: Record<RuleAttemptsScope, string> = {
+  status: 'status',
+  assignee: 'assignee',
+  rule: 'rule',
+};
+
+export function edgeKey(edge: BoardFlowEdge): string {
+  return `${edge.ruleId}:${edge.toStatusKey ?? 'retry'}`;
+}
+
+export function flowEdgeEndpoints(edge: BoardFlowEdge): { source: string; target: string } {
+  const source = edge.fromStatusKey ?? GLOBAL_NODE_ID;
+  return { source, target: edge.toStatusKey ?? source };
+}
+
+export function flowEdgeHandleIds(edge: BoardFlowEdge): { source: string; target: string } {
+  const key = edgeKey(edge);
+  return { source: `${key}:out`, target: `${key}:in` };
+}
+
+export function warningTouchesRule(warning: BoardFlowWarning, ruleId: string): boolean {
+  if ('ruleId' in warning && warning.ruleId === ruleId) {
+    return true;
+  }
+  return 'ruleIds' in warning && warning.ruleIds.includes(ruleId);
+}
+
+export function warningTouchesStatus(warning: BoardFlowWarning, statusKey: string): boolean {
+  if ('statusKey' in warning && warning.statusKey === statusKey) {
+    return true;
+  }
+  return 'statusKeys' in warning && warning.statusKeys.includes(statusKey);
+}
+
+export function warningRuleIds(warning: BoardFlowWarning): string[] {
+  if ('ruleIds' in warning) {
+    return [...warning.ruleIds];
+  }
+  if ('ruleId' in warning) {
+    return [warning.ruleId];
+  }
+  return [];
+}
+
+export function warningStatusKeys(warning: BoardFlowWarning): string[] {
+  if ('statusKeys' in warning) {
+    return [...warning.statusKeys];
+  }
+  if ('statusKey' in warning && warning.statusKey !== null) {
+    return [warning.statusKey];
+  }
+  if (warning.kind === 'global-edge' && warning.toStatusKey !== null) {
+    return [warning.toStatusKey];
+  }
+  return [];
+}
+
+export function edgeLabel(edge: BoardFlowEdge): string {
+  const parts: string[] = [];
+  if (!edge.enabled) {
+    parts.push('off');
+  }
+  parts.push(edge.outcomes.map((outcome) => OUTCOME_SHORT[outcome] ?? outcome).join(', '));
+  if (edge.noVerdict) {
+    parts.push('no verdict');
+  } else if (edge.verdicts !== null) {
+    parts.push(edge.verdicts.join('|'));
+  }
+  for (const condition of edge.conditions) {
+    if (condition.type === 'attempts') {
+      parts.push(
+        `attempts(${ATTEMPTS_SCOPE_SHORT[condition.scope]}) ${ATTEMPTS_OP_SYMBOL[condition.op]} ${condition.value}`,
+      );
+    }
+  }
+  const otherConditions = edge.conditions.filter(
+    (condition) => condition.type !== 'attempts',
+  ).length;
+  if (otherConditions > 0) {
+    parts.push(`+${otherConditions} cond`);
+  }
+  if (edge.retry) {
+    parts.push('retry in place');
+  }
+  return parts.join(' · ');
+}

@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@harnesys/brix';
 import type {
+  BoardFlow,
   BoardRuleInput,
   BoardStatusInput,
   CreateIssueBoardBody,
@@ -32,6 +33,7 @@ import {
   ReorderBoardStatusesBodySchema,
   UpdateIssueBoardBodySchema,
 } from '@harnesys/contracts';
+import { projectBoardFlow } from 'harnesys';
 import { AddBoardStatusUseCase } from '../../application/issues/add-board-status.use-case.ts';
 import { CreateIssueBoardUseCase } from '../../application/issues/create-issue-board.use-case.ts';
 import { DeleteIssueBoardUseCase } from '../../application/issues/delete-issue-board.use-case.ts';
@@ -93,6 +95,12 @@ export class BoardsController {
     @Param('boardId') boardId: string,
   ): Promise<GetIssueBoardResponse> {
     return this.getBoard.execute({ orgId, boardId });
+  }
+
+  @Get(':boardId/flow')
+  async flow(@Param('orgId') orgId: string, @Param('boardId') boardId: string): Promise<BoardFlow> {
+    const { board } = await this.getBoard.execute({ orgId, boardId });
+    return projectBoardFlow(board);
   }
 
   @UseGuards(DeskWriteGuard)

@@ -8,6 +8,7 @@ import {
   ListIcon,
   NetworkIcon,
   PlusIcon,
+  WorkflowIcon,
   XIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -35,6 +36,7 @@ import { startCreateIssue } from '../model/issues';
 import { BoardColumnsPopover } from './board-columns-popover';
 import { BoardDiagram } from './board-diagram';
 import { BoardFilterPopover } from './board-filter-popover';
+import { BoardFlowDiagram } from './board-flow-diagram';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
 import { openBoardSettingsDialog } from './board-settings-dialog';
@@ -147,6 +149,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
                   next === 'kanban' ||
                   next === 'list' ||
                   next === 'diagram' ||
+                  next === 'flow' ||
                   next === 'roadmap'
                 ) {
                   setViewMode(next);
@@ -166,6 +169,13 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
                 data-testid="issue-view-diagram"
               >
                 <NetworkIcon className="size-3.5" />
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="flow"
+                title="Automation flow — columns, settle edges, rules and warnings"
+                data-testid="issue-view-flow"
+              >
+                <WorkflowIcon className="size-3.5" />
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="roadmap"
@@ -300,6 +310,19 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           actors={actors}
           departments={departments}
           issues={scoped}
+        />
+      ) : null}
+      {settings.mode === 'flow' ? (
+        <BoardFlowDiagram
+          boardId={boardId}
+          orgId={orgId}
+          rules={board.rules}
+          statuses={statuses}
+          agents={agents}
+          actors={actors}
+          departments={departments}
+          labels={labels}
+          issues={boardIssues}
         />
       ) : null}
       {settings.mode === 'roadmap' ? (

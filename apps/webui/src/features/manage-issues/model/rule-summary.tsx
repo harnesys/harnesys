@@ -15,7 +15,7 @@ import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { ISSUE_PRIORITY_META, ISSUE_TYPE_LABELS } from './issue-meta';
 import { assignTargetLabel, notificationTargetLabel } from './rule-targets';
-import { RUN_SETTLED_OUTCOME_LABELS } from './run-settled-outcomes';
+import { runSettledOutcomeLabel } from './run-settled-outcomes';
 
 export interface RuleSummaryInput {
   rule: BoardRule;
@@ -64,7 +64,7 @@ function describeTrigger(trigger: RuleTrigger, statuses: BoardStatus[]): ReactNo
   }
   if (trigger.type === 'run_settled') {
     const outcomes = trigger.outcomes
-      .map((outcome) => RUN_SETTLED_OUTCOME_LABELS[outcome].toLowerCase())
+      .map((outcome) => runSettledOutcomeLabel(outcome).toLowerCase())
       .join(', ');
     return (
       <>

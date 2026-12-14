@@ -13,22 +13,14 @@ import type { Department } from '@/entities/department';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Switch } from '@/shared/ui/switch';
-import { sortedStatuses } from '../model/board-columns';
 import { ruleSummary } from '../model/rule-summary';
-import { DEFAULT_RUN_SETTLED_OUTCOMES } from '../model/run-settled-outcomes';
 import { ActionAdd } from './board-rule-action-add';
 import { ActionRow } from './board-rule-action-row';
 import { ConditionAdd } from './board-rule-condition-add';
 import { ConditionRow } from './board-rule-condition-row';
-import { OutcomesField } from './board-rule-outcomes-field';
-
-const EVENT_ITEMS = [
-  { value: 'status_entered', label: 'Entering a status' },
-  { value: 'issue_created', label: 'Issue created' },
-  { value: 'run_settled', label: 'A run settles' },
-];
+import { GuardsEditor } from './board-rule-guards-editor';
+import { TriggerEditor } from './board-rule-trigger-editor';
 
 export function RuleRow({
   rule,
@@ -44,6 +36,7 @@ export function RuleRow({
   onPatch,
   onRemove,
   onMove,
+  onFocus,
   showTrigger = true,
   highlight = false,
   initialOpen = false,
@@ -61,13 +54,12 @@ export function RuleRow({
   onPatch: (patch: Partial<BoardRuleInput>) => void;
   onRemove: () => void;
   onMove: (delta: number) => void;
+  onFocus?: () => void;
   showTrigger?: boolean;
   highlight?: boolean;
   initialOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initialOpen);
-  const statusItems = sortedStatuses(statuses);
-  const triggerStatusKey = rule.trigger.type === 'status_entered' ? rule.trigger.statusKey : '';
 
   return (
     <Collapsible
@@ -81,7 +73,10 @@ export function RuleRow({
       data-testid={`board-rule-${rule.id}`}
     >
       <div className="flex items-center gap-1 p-1">
-        <CollapsibleTrigger className="group/head flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50">
+        <CollapsibleTrigger
+          className="group/head flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50"
+          onClick={onFocus}
+        >
           <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted font-mono text-[10px] text-muted-foreground tabular-nums">
             {index + 1}
           </span>
@@ -152,67 +147,7 @@ export function RuleRow({
         <div className="space-y-3 px-3 py-3">
           {showTrigger ? (
             <Section label="When" hint="trigger">
-              <div className="flex items-center gap-2">
-                <Select
-                  items={EVENT_ITEMS}
-                  value={rule.trigger.type}
-                  onValueChange={(value) => {
-                    if (value === 'issue_created') {
-                      onPatch({ trigger: { type: 'issue_created' } });
-                    } else if (value === 'run_settled') {
-                      onPatch({
-                        trigger: {
-                          type: 'run_settled',
-                          outcomes: [...DEFAULT_RUN_SETTLED_OUTCOMES],
-                        },
-                      });
-                    } else if (statusItems[0]) {
-                      onPatch({
-                        trigger: { type: 'status_entered', statusKey: statusItems[0].key },
-                      });
-                    }
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-40 shrink-0 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EVENT_ITEMS.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {rule.trigger.type === 'status_entered' ? (
-                  <Select
-                    items={statusItems.map((item) => ({ value: item.key, label: item.label }))}
-                    value={triggerStatusKey}
-                    onValueChange={(value) =>
-                      value &&
-                      onPatch({ trigger: { type: 'status_entered', statusKey: String(value) } })
-                    }
-                  >
-                    <SelectTrigger size="sm" className="min-w-0 flex-1 text-xs">
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {statusItems.map((item) => (
-                        <SelectItem key={item.key} value={item.key}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : null}
-              </div>
-              {rule.trigger.type === 'run_settled' ? (
-                <OutcomesField
-                  ruleId={rule.id}
-                  outcomes={rule.trigger.outcomes}
-                  onChange={(outcomes) => onPatch({ trigger: { type: 'run_settled', outcomes } })}
-                />
-              ) : null}
+              <TriggerEditor rule={rule} statuses={statuses} onPatch={onPatch} />
             </Section>
           ) : null}
           <Section label="Only if" hint="all must match" divider={showTrigger}>
@@ -247,6 +182,9 @@ export function RuleRow({
               ruleId={rule.id}
               onAdd={(condition) => onPatch({ conditions: [...rule.conditions, condition] })}
             />
+          </Section>
+          <Section label="Guards" hint="block or skip when a check fails" divider>
+            <GuardsEditor rule={rule} labels={labels} onPatch={onPatch} />
           </Section>
           <Section label="Then" hint="in this order" divider>
             {rule.actions.map((action, actionIndex) => (

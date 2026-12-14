@@ -1,10 +1,4 @@
-import type {
-  ActorPublic,
-  BoardRule,
-  BoardRuleInput,
-  BoardRulePreview,
-  BoardStatus,
-} from '@harnesys/contracts';
+import type { ActorPublic, BoardRule, BoardRulePreview, BoardStatus } from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, CircleAlertIcon, FlaskConicalIcon, PlusIcon } from 'lucide-react';
@@ -13,22 +7,18 @@ import { useShallow } from 'zustand/react/shallow';
 import { ActorAvatar } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
-import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
+import { useIssueStore } from '@/entities/issue';
 import {
   executionProfilesQuery,
   LOCAL_EXECUTION_PROFILE_ID,
   orgActorsQuery,
   previewBoardRules,
-  removeBoardRule,
-  reorderBoardRules,
-  saveBoardRule,
 } from '@/shared/api';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
-import { toast } from '@/shared/ui/toast';
 import { sortedStatuses } from '../model/board-columns';
-import { errorMessage } from '../model/issue-errors';
+import { useBoardRuleEditor } from '../model/use-board-rule-editor';
 import { RuleRow } from './board-rule-row';
 
 export function BoardRulesEditor({
@@ -52,7 +42,7 @@ export function BoardRulesEditor({
   const { data: actorsData } = useQuery(orgActorsQuery(orgId));
   const departments = useDepartmentStore(useShallow((state) => state.inOrg(orgId)));
   const actors: readonly ActorPublic[] = actorsData?.items ?? [];
-  const upsertBoard = useIssueBoardStore((state) => state.upsert);
+  const ruleEditor = useBoardRuleEditor({ orgId, boardId });
   const [previewIssueId, setPreviewIssueId] = useState('');
   const boardIssues = useIssueStore(
     useShallow((state) =>
@@ -79,18 +69,9 @@ export function BoardRulesEditor({
   const matchedIds = new Set(preview?.matchedRuleIds ?? []);
   const previewIssue = boardIssues.find((issue) => issue.id === previewIssueId);
 
-  const persist = async (input: BoardRuleInput & { id?: string }): Promise<void> => {
-    try {
-      const board = await saveBoardRule(orgId, boardId, input);
-      upsertBoard(board);
-    } catch (error) {
-      toast.add({ title: 'Rule save failed', description: errorMessage(error), type: 'error' });
-    }
-  };
-
   const addRule = (): void => {
     const statusKey = statusScope ?? sortedStatuses(statuses)[0]?.key ?? '';
-    void persist({
+    ruleEditor.addRule({
       trigger: statusKey ? { type: 'status_entered', statusKey } : { type: 'issue_created' },
       conditions: [],
       actions: [{ type: 'assign', target: { kind: 'assignee-department-lead' } }],
@@ -98,48 +79,6 @@ export function BoardRulesEditor({
       position: ordered.length,
       enabled: true,
     });
-  };
-
-  const patchRule = (rule: BoardRule, patch: Partial<BoardRuleInput>): void => {
-    void persist({
-      id: rule.id,
-      name: patch.name ?? rule.name,
-      trigger: patch.trigger ?? rule.trigger,
-      conditions: patch.conditions ?? rule.conditions,
-      actions: patch.actions ?? rule.actions,
-      guards: patch.guards ?? rule.guards,
-      position: patch.position ?? rule.position,
-      enabled: patch.enabled ?? rule.enabled,
-    });
-  };
-
-  const removeRule = (rule: BoardRule): void => {
-    void removeBoardRule(orgId, boardId, rule.id)
-      .then(upsertBoard)
-      .catch((error) => {
-        toast.add({ title: 'Rule delete failed', description: errorMessage(error), type: 'error' });
-      });
-  };
-
-  const moveRule = (rule: BoardRule, delta: number): void => {
-    const index = visible.indexOf(rule);
-    const neighbor = visible[index + delta];
-    if (index === -1 || !neighbor) {
-      return;
-    }
-    const ids = ordered.map((item) => item.id);
-    const from = ids.indexOf(rule.id);
-    const to = ids.indexOf(neighbor.id);
-    if (from === -1 || to === -1) {
-      return;
-    }
-    ids[from] = neighbor.id;
-    ids[to] = rule.id;
-    void reorderBoardRules(orgId, boardId, ids)
-      .then(upsertBoard)
-      .catch((error) => {
-        toast.add({ title: 'Rule move failed', description: errorMessage(error), type: 'error' });
-      });
   };
 
   return (
@@ -215,9 +154,9 @@ export function BoardRulesEditor({
               showTrigger={!statusScope}
               highlight={matchedIds.has(rule.id)}
               initialOpen={visible.length === 1}
-              onPatch={(patch) => patchRule(rule, patch)}
-              onRemove={() => removeRule(rule)}
-              onMove={(delta) => moveRule(rule, delta)}
+              onPatch={(patch) => ruleEditor.patchRule(rule, patch)}
+              onRemove={() => ruleEditor.removeRule(rule)}
+              onMove={(delta) => ruleEditor.moveRule(ordered, visible, rule, delta)}
             />
           ))}
         </div>

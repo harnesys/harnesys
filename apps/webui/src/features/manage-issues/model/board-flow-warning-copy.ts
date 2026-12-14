@@ -1,0 +1,22 @@
+import type { BoardFlowWarning } from '@harnesys/contracts';
+
+export function warningTitle(warning: BoardFlowWarning): string {
+  switch (warning.kind) {
+    case 'global-edge':
+      return 'Unscoped settle edge';
+    case 'ambiguous-edge':
+      return 'Ambiguous transition';
+    case 'dead-end':
+      return 'Dead end';
+    case 'missing-executor':
+      return 'No executor';
+    case 'missing-outcome':
+      return 'Uncovered outcome';
+    case 'dead-ref':
+      return 'Missing column';
+    case 'conflicting-assign':
+      return 'Conflicting assign rules';
+    case 'unbounded-cycle':
+      return 'Unbounded loop';
+  }
+}

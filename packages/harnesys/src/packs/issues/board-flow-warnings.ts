@@ -17,6 +17,27 @@ interface SharedOutcomeGroup {
 
 type AmbiguousWarning = Extract<BoardFlowWarning, { kind: 'ambiguous-edge' }>;
 
+function ruleRef(ruleId: string, rules: BoardRule[]): string {
+  const index = rules.findIndex((rule) => rule.id === ruleId);
+  if (index === -1) {
+    return 'removed rule';
+  }
+  const rule = rules[index];
+  return rule?.name ?? `#${index + 1}`;
+}
+
+function ruleRefs(ruleIds: string[], rules: BoardRule[]): string {
+  const ordered = [...ruleIds].sort((left, right) => {
+    const leftIndex = rules.findIndex((rule) => rule.id === left);
+    const rightIndex = rules.findIndex((rule) => rule.id === right);
+    return (
+      (leftIndex === -1 ? Number.MAX_SAFE_INTEGER : leftIndex) -
+      (rightIndex === -1 ? Number.MAX_SAFE_INTEGER : rightIndex)
+    );
+  });
+  return ordered.map((ruleId) => ruleRef(ruleId, rules)).join(', ');
+}
+
 function globalEdgeWarnings(edges: BoardFlowEdge[]): BoardFlowWarning[] {
   const seen = new Set<string>();
   return edges.flatMap((edge) => {
@@ -27,7 +48,8 @@ function globalEdgeWarnings(edges: BoardFlowEdge[]): BoardFlowWarning[] {
     return [
       {
         kind: 'global-edge' as const,
-        message: `settle rule ${edge.ruleId} has no source column (global): it applies to a card in any column — pin it with statusKey to make the transition column-specific`,
+        message:
+          'this settle rule has no source column (global): it applies to a card in any column — pin it to a source column to make the transition column-specific',
         ruleId: edge.ruleId,
         toStatusKey: edge.toStatusKey,
       },
@@ -44,7 +66,7 @@ function multiTargetWarnings(sources: FlowEdgeSource[]): AmbiguousWarning[] {
     return [
       {
         kind: 'ambiguous-edge' as const,
-        message: `settle rule ${rule.id} declares ${targets.length} transitions (${targets.join(', ')}); the destination of a settled run is ambiguous — keep one set_status per rule`,
+        message: `this settle rule declares ${targets.length} transitions (${targets.join(', ')}); the destination of a settled run is ambiguous — keep one set_status per rule`,
         statusKey: trigger.statusKey ?? null,
         ruleIds: [rule.id],
         targetStatusKeys: targets,
@@ -129,7 +151,7 @@ function pinnedSourcesOf(edges: BoardFlowEdge[]): string[] {
   return [...new Set(keys)];
 }
 
-function componentWarnings(group: SharedOutcomeGroup): AmbiguousWarning[] {
+function componentWarnings(group: SharedOutcomeGroup, rules: BoardRule[]): AmbiguousWarning[] {
   if (group.fromStatusKey !== null && group.edges.every((edge) => edge.fromStatusKey === null)) {
     return [];
   }
@@ -147,7 +169,7 @@ function componentWarnings(group: SharedOutcomeGroup): AmbiguousWarning[] {
     return [
       {
         kind: 'ambiguous-edge' as const,
-        message: `outcome ${group.outcome} in ${source} maps to both ${targets.join(' and ')} (rules ${ruleIds.join(', ')}); a run reaches both targets through an unfiltered edge, a no-verdict edge or overlapping verdicts — keep one target per source, outcome and verdict branch, use disjoint verdicts and at most one no-verdict branch`,
+        message: `outcome ${group.outcome} in ${source} can reach more than one target: ${targets.join(', ')} (rules ${ruleRefs(ruleIds, rules)}); a run reaches both targets through an unfiltered edge, a no-verdict edge or overlapping verdicts — keep one target per source, outcome and verdict branch, use disjoint verdicts and at most one no-verdict branch`,
         statusKey: group.fromStatusKey,
         ruleIds,
         targetStatusKeys: targets,
@@ -156,7 +178,7 @@ function componentWarnings(group: SharedOutcomeGroup): AmbiguousWarning[] {
   });
 }
 
-function sharedOutcomeWarnings(edges: BoardFlowEdge[]): AmbiguousWarning[] {
+function sharedOutcomeWarnings(edges: BoardFlowEdge[], rules: BoardRule[]): AmbiguousWarning[] {
   const pinnedSources = pinnedSourcesOf(edges);
   const groups = new Map<string, SharedOutcomeGroup>();
   for (const edge of edges) {
@@ -174,12 +196,16 @@ function sharedOutcomeWarnings(edges: BoardFlowEdge[]): AmbiguousWarning[] {
       }
     }
   }
-  return [...groups.values()].flatMap(componentWarnings);
+  return [...groups.values()].flatMap((group) => componentWarnings(group, rules));
 }
 
-function ambiguityWarnings(sources: FlowEdgeSource[], edges: BoardFlowEdge[]): AmbiguousWarning[] {
+function ambiguityWarnings(
+  sources: FlowEdgeSource[],
+  edges: BoardFlowEdge[],
+  rules: BoardRule[],
+): AmbiguousWarning[] {
   const deduped = new Map<string, AmbiguousWarning>();
-  for (const warning of [...multiTargetWarnings(sources), ...sharedOutcomeWarnings(edges)]) {
+  for (const warning of [...multiTargetWarnings(sources), ...sharedOutcomeWarnings(edges, rules)]) {
     const key = `${warning.statusKey ?? ''}\u0000${warning.ruleIds.join(',')}`;
     deduped.set(key, deduped.get(key) ?? warning);
   }
@@ -255,6 +281,7 @@ function conflictingAssignWarnings(nodes: BoardFlowNode[], rules: BoardRule[]): 
 function deadRefWarnings(
   edges: BoardFlowEdge[],
   statusKeys: ReadonlySet<string>,
+  rules: BoardRule[],
 ): BoardFlowWarning[] {
   const missingByRule = new Map<string, Set<string>>();
   for (const edge of edges) {
@@ -273,7 +300,7 @@ function deadRefWarnings(
   }
   return [...missingByRule].map(([ruleId, missing]) => ({
     kind: 'dead-ref' as const,
-    message: `settle rule ${ruleId} references ${[...missing].join(', ')}, which no longer exists on the board; the engine skips the rule as dead-ref when it fires — update the rule with board_rule_save or re-add the status`,
+    message: `settle rule ${ruleRef(ruleId, rules)} references ${[...missing].join(', ')}, which no longer exists on the board; a run that settles with this rule stays put — update the rule to an existing column or re-add the column`,
     ruleId,
     missingStatusKeys: [...missing],
   }));
@@ -289,9 +316,9 @@ export function boardFlowWarnings(input: {
 }): BoardFlowWarning[] {
   return [
     ...globalEdgeWarnings(input.edges),
-    ...deadRefWarnings(input.edges, input.statusKeys),
+    ...deadRefWarnings(input.edges, input.statusKeys, input.rules),
     ...unboundedCycleWarnings(input.edges, input.statusOrder),
-    ...ambiguityWarnings(input.sources, input.edges),
+    ...ambiguityWarnings(input.sources, input.edges, input.rules),
     ...nodeWarnings(input.nodes),
     ...conflictingAssignWarnings(input.nodes, input.rules),
   ];

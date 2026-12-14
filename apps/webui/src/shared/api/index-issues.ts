@@ -1,3 +1,4 @@
+export { getBoardFlow } from './board-flow';
 export {
   assignIssue,
   issueAssignmentsQuery,
