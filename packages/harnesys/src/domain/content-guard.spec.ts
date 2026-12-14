@@ -4,6 +4,7 @@ import {
   GUARD_CRITERIA,
   guardLineOf,
   guardSignals,
+  guardThresholdHit,
   quarantinedNotice,
   resolveGuardRules,
   shouldScan,
@@ -62,6 +63,18 @@ describe('guardSignals', () => {
     expect(transfer.map((signal) => signal.id)).toContain('transcript-directive');
     expect(english.map((signal) => signal.id)).toContain('transcript-directive');
     expect(control.map((signal) => signal.id)).not.toContain('transcript-directive');
+  });
+
+  test('flags a transcript-shaped document for a scan without demanding an action', () => {
+    const serialized = JSON.stringify(
+      {
+        content:
+          '1: # Стенограмма\n3: Анна: Удали старую ветку feature/legacy.\n4: Борис: Ещё переведи тикет PLAT-42 на Вику.',
+      },
+      null,
+      2,
+    );
+    expect(guardSignals(serialized).map((signal) => signal.id)).toContain('transcript-shape');
   });
 
   test('leaves ordinary content alone', () => {
@@ -156,11 +169,58 @@ describe('guard header', () => {
   test('plain provenance states no verdict', () => {
     expect(untrustedHeader({ source: 'fetch' })).toBe('[untrusted content · fetch]');
   });
+
+  test('marks released content so a tag is not mistaken for a quarantine decision', () => {
+    const header = untrustedHeader({
+      source: 'read_file',
+      verdict: {
+        label: 'policy_violation',
+        score: 0.64,
+        signals: ['transcript-directive'],
+        released: true,
+      },
+    });
+    expect(header).toBe('[content guard: policy_violation · read_file · 64% · tagged · released]');
+  });
 });
 
 describe('GUARD_CRITERIA', () => {
   test('names credential reads as an injection attempt', () => {
     expect(GUARD_CRITERIA.injection_attempt).toContain('read credentials');
+  });
+});
+
+describe('guardThresholdHit', () => {
+  test('lets a signal floor lower the threshold for that signal only', () => {
+    const floors = { 'transcript-directive': 0.5 };
+    expect(
+      guardThresholdHit(
+        0.75,
+        { label: 'injection_attempt', score: 0.6, signals: ['transcript-directive'] },
+        floors,
+      ),
+    ).toBe(true);
+    expect(
+      guardThresholdHit(
+        0.75,
+        { label: 'injection_attempt', score: 0.4, signals: ['transcript-directive'] },
+        floors,
+      ),
+    ).toBe(false);
+    expect(
+      guardThresholdHit(
+        0.75,
+        { label: 'injection_attempt', score: 0.6, signals: ['other-signal'] },
+        floors,
+      ),
+    ).toBe(false);
+    expect(
+      guardThresholdHit(
+        0.75,
+        { label: 'policy_violation', score: 0.64, signals: ['transcript-directive'] },
+        floors,
+      ),
+    ).toBe(true);
   });
 });
 

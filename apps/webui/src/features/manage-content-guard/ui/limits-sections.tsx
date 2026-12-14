@@ -1,6 +1,7 @@
 import type { GuardPolicy } from '@harnesys/contracts';
 import { Input } from '@/shared/ui/input';
 import { SettingsField, SettingsSection } from '@/shared/ui/settings-kit';
+import { SignalFloorsEditor } from './signal-floors-field';
 
 export function LimitsSection({
   policy,
@@ -144,6 +145,15 @@ export function AdvancedSection({
           value={policy.decisionTimeoutMs}
           onChange={(event) => update({ decisionTimeoutMs: Number(event.target.value) })}
         />
+      </SettingsField>
+      <SettingsField
+        label="Signal floors"
+        description="A floor lowers the global threshold when that signal is present. Use it only for signals that are strong on their own."
+        testId="content-guard-floors"
+        className="sm:flex-col"
+        wide
+      >
+        <SignalFloorsEditor policy={policy} update={update} />
       </SettingsField>
       <SettingsField
         label="Verdict cache, hours"

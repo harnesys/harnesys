@@ -77,7 +77,9 @@ export async function selectRunsReport({
       sql<string>`max(usage.ts)`.as('last_ts'),
     ])
     .groupBy(['usage.run_id', 'usage.model'])
-    .orderBy(sql`sum(usage.cost_usd) desc`)
+    .orderBy(sql`max(usage.ts) desc`)
+    .orderBy('usage.run_id', 'desc')
+    .orderBy('usage.model', 'desc')
     .limit(limit)
     .offset(offset)
     .execute();

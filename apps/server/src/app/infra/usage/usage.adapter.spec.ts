@@ -238,7 +238,7 @@ describe('UsageAdapter runs report', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('aggregates by run and model and sorts by cost', async () => {
+  test('aggregates by run and model and sorts by last activity', async () => {
     await adapter.record(orgId, {
       id: 'r1-m1',
       ts: '2026-10-20T10:00:00.000Z',
@@ -294,8 +294,8 @@ describe('UsageAdapter runs report', () => {
       from: '2026-10-01T00:00:00.000Z',
       to: '2026-10-31T23:59:59.999Z',
     });
-    expect(report.rows).toHaveLength(3);
-    expect(report.rows[0]).toMatchObject({
+    expect(report.rows.map((row) => row.runId)).toEqual(['run-2', 'run-1', 'run-1']);
+    expect(report.rows[1]).toMatchObject({
       runId: 'run-1',
       model: 'model-2',
       modelId: 'model-2',
@@ -305,7 +305,7 @@ describe('UsageAdapter runs report', () => {
       pricingSource: 'manual',
       ts: '2026-10-20T12:00:00.000Z',
     });
-    expect(report.rows[1]).toMatchObject({
+    expect(report.rows[2]).toMatchObject({
       runId: 'run-1',
       model: 'model-1',
       inputTokens: 150,

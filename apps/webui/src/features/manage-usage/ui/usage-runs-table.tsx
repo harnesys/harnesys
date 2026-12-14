@@ -32,7 +32,7 @@ export function UsageRunsTable({
   canLoadMore,
   onLoadMore,
 }: UsageRunsTableProps) {
-  const rows = [...report.rows].sort((left, right) => right.costUsd - left.costUsd);
+  const rows = report.rows;
   return (
     <div className="overflow-hidden rounded-lg border" data-testid="usage-runs-table">
       <div className="overflow-x-auto">
@@ -86,7 +86,7 @@ export function UsageRunsTable({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
         <span className="text-muted-foreground text-xs">
-          Showing {report.rows.length} of {report.rowsTotal} run/model rows, most expensive first.
+          Showing {report.rows.length} of {report.rowsTotal} run/model rows, most recent first.
         </span>
         {canLoadMore ? (
           <Button variant="outline" size="sm" onClick={onLoadMore}>

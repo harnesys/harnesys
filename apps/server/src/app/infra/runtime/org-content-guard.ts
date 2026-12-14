@@ -329,7 +329,7 @@ export async function createContentGuard(
       return {
         hits,
         threshold: policy.threshold,
-        flagged: guardThresholdHit(policy.threshold, outcome.verdict),
+        flagged: guardThresholdHit(policy.threshold, outcome.verdict, policy.signalFloors),
         verdict: {
           score: outcome.verdict.score,
           label: outcome.verdict.label,

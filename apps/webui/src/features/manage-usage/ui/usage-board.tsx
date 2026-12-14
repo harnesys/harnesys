@@ -116,7 +116,7 @@ export function UsageBoard({ orgId }: { orgId: string }) {
       {board.runs ? (
         <SettingsSection
           label="Runs"
-          description="Most expensive run/model rows in the selected range. The footer totals the whole range."
+          description="Most recent run/model rows in the selected range, newest first. The footer totals the whole range."
         >
           <UsageRunsTable
             orgId={orgId}

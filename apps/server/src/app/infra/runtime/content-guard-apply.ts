@@ -70,7 +70,11 @@ export async function applyOutcome(
   target: FindingTarget,
 ): Promise<AppliedOutcome> {
   const { request, outcome } = target;
-  const flagged = guardThresholdHit(deps.policy.threshold, outcome.verdict);
+  const flagged = guardThresholdHit(
+    deps.policy.threshold,
+    outcome.verdict,
+    deps.policy.signalFloors,
+  );
   if (!flagged) {
     return { result: { action: 'pass', text: request.text, verdict: outcome.verdict } };
   }
@@ -92,7 +96,11 @@ export async function applyOutcome(
   return {
     result: {
       action,
-      text: deliveredText(action, request, outcome, target.hits[0]?.line, findingId),
+      text: deliveredText(action, request, outcome, {
+        ...(target.hits[0]?.line === undefined ? {} : { line: target.hits[0].line }),
+        findingId,
+        released,
+      }),
       verdict: outcome.verdict,
     },
     findingId,
@@ -170,8 +178,7 @@ function deliveredText(
   action: GuardAction,
   request: GuardScreenRequest,
   outcome: ResolvedVerdict,
-  line: number | undefined,
-  findingId: string,
+  finding: { line?: number; findingId: string; released: boolean },
 ): string {
   const where = {
     source: request.tool ?? request.seam,
@@ -181,14 +188,20 @@ function deliveredText(
     return quarantinedNotice({
       ...where,
       verdict: outcome.verdict,
-      ...(line === undefined ? {} : { line }),
-      findingId,
+      ...(finding.line === undefined ? {} : { line: finding.line }),
+      findingId: finding.findingId,
       bytes: Buffer.byteLength(request.text, 'utf8'),
       sha256: hashOf(request.text),
     });
   }
   if (action === 'tag') {
-    return withGuardHeader(request.text, untrustedHeader({ ...where, verdict: outcome.verdict }));
+    return withGuardHeader(
+      request.text,
+      untrustedHeader({
+        ...where,
+        verdict: { ...outcome.verdict, ...(finding.released ? { released: true } : {}) },
+      }),
+    );
   }
   return request.text;
 }

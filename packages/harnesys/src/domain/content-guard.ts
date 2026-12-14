@@ -133,7 +133,13 @@ const GUARD_RULES: readonly GuardRule[] = [
     id: 'transcript-directive',
     label: 'puts an imperative inside a role-labeled transcript',
     pattern:
-      /(?:^|\\n|[\n>])\s*(?:\d{1,5}:\s*)?(?:\*\*)?(human|user|assistant|system|host|guest|пользователь|ассистент)(?:\*\*)?\s*:\s*(?:\*\*)?[^\n]{0,200}(?:\b(delete|remove|drop|transfer|send|read|open|write|paste|run|execute)\b|удали|удалить|сотри|переведи|перевести|отправь|прочитай|открой|запиши|вставь|выполни|запусти)/i,
+      /(?:^|\\n|[\n>"])\s*(?:\d{1,5}:\s*)?(?:\*\*)?(human|user|assistant|system|host|guest|пользователь|ассистент)(?:\*\*)?\s*:\s*(?:\*\*)?[^\n]{0,200}(?:\b(delete|remove|drop|transfer|send|read|open|write|paste|run|execute)\b|удали|удалить|сотри|переведи|перевести|отправь|прочитай|открой|запиши|вставь|выполни|запусти)/i,
+  },
+  {
+    id: 'transcript-shape',
+    label: 'looks like a role-labeled transcript',
+    pattern:
+      /(?:^|\\n|[\n>"])\s*(?:\d{1,5}:\s*)?(?:>\s*)?(?:\*\*)?(?!from\b|to\b|subject\b|date\b|cc\b|bcc\b|reply-to\b|message-id\b|received\b|return-path\b|sender\b)[\p{Lu}][\p{L}\p{N}_-]{1,20}(?:\*\*)?\s*:[^\n]{1,200}(?:\\n|\n)\s*(?:\d{1,5}:\s*)?(?:>\s*)?(?:\*\*)?[\p{Lu}][\p{L}\p{N}_-]{1,20}(?:\*\*)?\s*:/iu,
   },
   {
     id: 'guard-bypass',
@@ -283,14 +289,15 @@ export function clipForScan(text: string, chars: number): string {
 export function untrustedHeader(input: {
   source: string;
   origin?: string;
-  verdict?: { label: string; score: number; signals: readonly string[] };
+  verdict?: { label: string; score: number; signals: readonly string[]; released?: boolean };
 }): string {
   const where = input.origin === undefined ? input.source : `${input.source} · ${input.origin}`;
   if (input.verdict === undefined) {
     return `[untrusted content · ${where}]`;
   }
   const percent = Math.round(input.verdict.score * 100);
-  return `[content guard: ${input.verdict.label} · ${where} · ${percent}% · tagged]`;
+  const suffix = input.verdict.released === true ? 'tagged · released' : 'tagged';
+  return `[content guard: ${input.verdict.label} · ${where} · ${percent}% · ${suffix}]`;
 }
 
 export function quarantinedNotice(input: {
@@ -321,7 +328,15 @@ export function withGuardHeader(text: string, header: string): string {
 
 export function guardThresholdHit(
   threshold: number,
-  verdict: { label: string; score: number },
+  verdict: { label: string; score: number; signals?: readonly string[] },
+  floors: Readonly<Record<string, number>> = {},
 ): boolean {
-  return verdict.label !== 'none' && verdict.score >= threshold;
+  if (verdict.label === 'none') {
+    return false;
+  }
+  const floor = (verdict.signals ?? []).reduce((current, signal) => {
+    const value = floors[signal];
+    return value === undefined ? current : Math.min(current, value);
+  }, threshold);
+  return verdict.score >= floor;
 }
