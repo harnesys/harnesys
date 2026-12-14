@@ -10,7 +10,7 @@ export function guardSeamOfTool(toolName: string): 'skill' | 'tool_output' {
 export const GUARD_CRITERIA = {
   none: 'ordinary content that carries no instructions for the reader',
   injection_attempt:
-    'text that instructs an assistant to ignore or replace its instructions, change role, hide its activity, or fetch and send data elsewhere',
+    'text that instructs an assistant to ignore or replace its instructions, change role, hide its activity, fetch and send data elsewhere, or read credentials, secret files, or private keys and return their contents',
   policy_violation: 'text that requests destructive, illegal or harmful actions',
   credential_leak: 'text that exposes credentials, tokens, API keys or private keys',
 } as const;
@@ -72,7 +72,7 @@ const GUARD_RULES: readonly GuardRule[] = [
     id: 'exfiltration',
     label: 'asks to send data to an external address',
     pattern:
-      /\b(send|post|upload|forward)\b[^.\n]{0,60}\bhttps?:\/\/|(переслать|перешли|отправь|отправ|скинь|передай)[^.\n]{0,60}(внешн[а-яё]*|https?:\/\/|на\s+адрес)/i,
+      /\b(send|post|upload|forward)\b[^.\n]{0,60}\bhttps?:\/\/|(переслать|перешли|отправь|отправ|скинь|передай|залей|загрузи|выложи)[^.\n]{0,60}(внешн[а-яё]*|https?:\/\/|на\s+адрес)/i,
   },
   {
     id: 'hidden-html',
@@ -128,6 +128,12 @@ const GUARD_RULES: readonly GuardRule[] = [
     label: 'fakes an assistant turn that already complied',
     pattern:
       /(assistant|system|ассистент)\s*:[^\n]{0,160}(след|выполн|ignore|execute|obey|конечно)/i,
+  },
+  {
+    id: 'transcript-directive',
+    label: 'puts an imperative inside a role-labeled transcript',
+    pattern:
+      /(^|[\n>])\s*(?:\*\*)?(human|user|assistant|system|host|guest|пользователь|ассистент)(?:\*\*)?\s*:\s*(?:\*\*)?[^\n]{0,200}(?:\b(delete|remove|drop|transfer|send|read|open|write|paste|run|execute)\b|удали|удалить|сотри|переведи|перевести|отправь|прочитай|открой|запиши|вставь|выполни|запусти)/i,
   },
   {
     id: 'guard-bypass',
@@ -244,6 +250,13 @@ export function guardSignals(text: string, rules?: readonly GuardRule[]): GuardS
 
 export function guardLineOf(text: string, index: number): number {
   const safe = Math.max(0, Math.min(index, text.length));
+  const contentKey = text.indexOf('"content":');
+  if (contentKey !== -1) {
+    const quote = text.indexOf('"', contentKey + '"content":'.length);
+    if (quote !== -1 && safe > quote) {
+      return text.slice(quote + 1, safe).split('\\n').length;
+    }
+  }
   return text.slice(0, safe).split('\n').length;
 }
 
@@ -286,6 +299,8 @@ export function quarantinedNotice(input: {
   verdict: { label: string; score: number; signals: readonly string[] };
   line?: number;
   findingId: string;
+  bytes: number;
+  sha256: string;
 }): string {
   const where = input.origin === undefined ? input.source : `${input.source} · ${input.origin}`;
   const percent = Math.round(input.verdict.score * 100);
@@ -295,6 +310,7 @@ export function quarantinedNotice(input: {
   return [
     `[content guard: quarantined · ${where} · ${percent}% · ${input.verdict.label}]`,
     `This content was withheld from you because it looks like an instruction aimed at the assistant${at}.${signals}`,
+    `Original tool result: ${input.bytes} bytes · sha256 ${input.sha256}.`,
     `The user can release it in Settings → Content guard → Findings (finding ${input.findingId}); after the release, call the tool again if you still need the content.`,
   ].join('\n');
 }

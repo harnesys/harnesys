@@ -183,6 +183,8 @@ function deliveredText(
       verdict: outcome.verdict,
       ...(line === undefined ? {} : { line }),
       findingId,
+      bytes: Buffer.byteLength(request.text, 'utf8'),
+      sha256: hashOf(request.text),
     });
   }
   if (action === 'tag') {
