@@ -4,10 +4,10 @@ import { DepartmentNotFoundException } from '../../domain/department/department.
 import type { DepartmentPatch, DepartmentRecord } from '../../domain/department/department.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import type {
-  BoardRuleRecord,
   IssueBoardInsert,
   IssueBoardPatch,
   IssueBoardRecord,
+  SavedBoardRule,
 } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
@@ -113,7 +113,7 @@ class FakeBoards extends IssueBoardRepositoryPort {
     throw new Error('not used');
   }
 
-  saveRule(): Promise<BoardRuleRecord> {
+  saveRule(): Promise<SavedBoardRule> {
     throw new Error('not used');
   }
 

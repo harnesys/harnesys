@@ -1,10 +1,10 @@
 import type { BoardStatus, BoardStatusInput } from '@harnesys/contracts';
 import type {
-  BoardRuleRecord,
   BoardRuleWrite,
   IssueBoardInsert,
   IssueBoardPatch,
   IssueBoardRecord,
+  SavedBoardRule,
 } from './board.ts';
 
 export abstract class IssueBoardRepositoryPort {
@@ -22,11 +22,7 @@ export abstract class IssueBoardRepositoryPort {
   ): Promise<BoardStatus>;
   abstract removeStatus(orgId: string, boardId: string, key: string): Promise<void>;
   abstract reorderStatuses(orgId: string, boardId: string, order: string[]): Promise<void>;
-  abstract saveRule(
-    orgId: string,
-    boardId: string,
-    input: BoardRuleWrite,
-  ): Promise<BoardRuleRecord>;
+  abstract saveRule(orgId: string, boardId: string, input: BoardRuleWrite): Promise<SavedBoardRule>;
   abstract removeRule(orgId: string, boardId: string, ruleId: string): Promise<void>;
   abstract reorderRules(orgId: string, boardId: string, order: string[]): Promise<void>;
 }

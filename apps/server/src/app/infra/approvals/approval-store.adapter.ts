@@ -21,7 +21,12 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { advisoryLock } from '../persistence/org-sql.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { type ApprovalRow, contextForDecision, rowToRecord } from './approval-row.ts';
+import {
+  approvalStatusOf,
+  contextForDecision,
+  findApprovalRow,
+  rowToRecord,
+} from './approval-row.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -112,7 +117,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     return this.transactions.runInTransaction(orgId, async () => {
       await this.provider.openOrg(orgId);
       const executor = this.writeExecutor(orgId);
-      const row = await findRow(executor, orgId, input.approvalId);
+      const row = await findApprovalRow(executor, orgId, input.approvalId);
       if (row === null) {
         throw new ApprovalNotFoundException(input.approvalId);
       }
@@ -138,7 +143,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
         .returning('id')
         .executeTakeFirst();
       if (updated === undefined) {
-        return { winner: false, status: await statusOf(executor, orgId, input.approvalId) };
+        return { winner: false, status: await approvalStatusOf(executor, orgId, input.approvalId) };
       }
       return { winner: true, status };
     });
@@ -154,6 +159,9 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     }
     if (filter.statuses !== undefined && filter.statuses.length > 0) {
       query = query.where('status', 'in', filter.statuses);
+    }
+    if (filter.createdBefore !== undefined) {
+      query = query.where('created_at', '<=', filter.createdBefore);
     }
     if (filter.before !== undefined) {
       const before = filter.before;
@@ -174,7 +182,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
 
   async get(orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
     const session = await this.provider.openOrg(orgId);
-    const row = await findRow(this.readExecutor(orgId, session), orgId, approvalId);
+    const row = await findApprovalRow(this.readExecutor(orgId, session), orgId, approvalId);
     return row === null ? null : rowToRecord(row);
   }
 
@@ -315,35 +323,4 @@ async function lockRunRequests(
   runId: string,
 ): Promise<void> {
   await advisoryLock(executor, session, 'harnesys_approval', `${orgId}:${runId}`);
-}
-
-async function findRow(
-  executor: OrgExecutor,
-  orgId: string,
-  approvalId: string,
-): Promise<ApprovalRow | null> {
-  const row = await executor
-    .selectFrom('approvals')
-    .selectAll()
-    .where('org_id', '=', orgId)
-    .where('id', '=', approvalId)
-    .executeTakeFirst();
-  return row ?? null;
-}
-
-async function statusOf(
-  executor: OrgExecutor,
-  orgId: string,
-  approvalId: string,
-): Promise<ApprovalStatus> {
-  const fresh = await executor
-    .selectFrom('approvals')
-    .select('status')
-    .where('org_id', '=', orgId)
-    .where('id', '=', approvalId)
-    .executeTakeFirst();
-  if (fresh === undefined) {
-    throw new ApprovalNotFoundException(approvalId);
-  }
-  return fresh.status as ApprovalStatus;
 }

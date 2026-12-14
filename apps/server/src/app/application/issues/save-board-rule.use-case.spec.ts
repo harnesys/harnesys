@@ -75,7 +75,10 @@ function build(
     findById: async () => board(),
     saveRule: async (_orgId: string, _boardId: string, input: BoardRuleWrite) => {
       writes.push(input);
-      return { id: 'rule-1', ...input, createdAt: NOW } as BoardRuleRecord;
+      return {
+        rule: { id: 'rule-1', ...input, createdAt: NOW } as BoardRuleRecord,
+        board: board(),
+      };
     },
   };
   const actors = {

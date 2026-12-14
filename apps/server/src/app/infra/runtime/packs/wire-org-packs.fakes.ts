@@ -273,3 +273,7 @@ export {
   MemoryThreadMembers,
   threadRosterFor,
 } from '../../../application/threads/thread-member.fakes.ts';
+
+export function notImplemented(): never {
+  throw new Error('not implemented');
+}

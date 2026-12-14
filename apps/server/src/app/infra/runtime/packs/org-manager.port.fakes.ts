@@ -32,6 +32,7 @@ import {
   MemoryAgents,
   MemoryThreadMembers,
   MemoryThreads,
+  notImplemented,
 } from './wire-org-packs.fakes.ts';
 
 export class FakeUsage extends UsagePort {
@@ -258,11 +259,9 @@ export class FakeBoards extends IssueBoardRepositoryPort {
   }
   async removeStatus(): Promise<void> {}
   async reorderStatuses(): Promise<void> {}
-  saveRule(): never {
-    throw new Error('not implemented');
-  }
-  async removeRule(): Promise<void> {}
-  async reorderRules(): Promise<void> {}
+  saveRule = notImplemented;
+  removeRule = notImplemented;
+  reorderRules = notImplemented;
 }
 
 export { FakeTail };

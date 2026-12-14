@@ -3,7 +3,12 @@ import type { ApprovalBudget } from '@harnesys/contracts';
 import type { RunRecord } from 'harnesys';
 import { type Kysely, type Transaction } from 'kysely';
 import type { ApprovalRequester } from '../../application/approvals/approval-request.service.ts';
-import type { ApprovalListCursor } from '../../domain/approval/approval.ts';
+import {
+  APPROVAL_DECISION_TTL_MS,
+  type ApprovalListCursor,
+  approvalExpiredNote,
+  isRunScopedApprovalKind,
+} from '../../domain/approval/approval.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import {
@@ -73,6 +78,7 @@ async function reconcileRuns(
   try {
     const parks = await restoreMissingApprovals(deps, cursors.parks);
     const pending = await discardApprovalsOfTerminalRuns(deps, approvals, cursors.pending);
+    await expireOverdueApprovals(deps, approvals);
     return {
       ...(parks === undefined ? {} : { parks }),
       ...(pending === undefined ? {} : { pending }),
@@ -132,6 +138,57 @@ async function restoreMissingApprovals(
   return parked.length < RECONCILE_LIMIT || last === undefined
     ? undefined
     : { updatedAt: last.updated_at, runId: last.run_id };
+}
+
+async function expireOverdueApprovals(
+  deps: ApprovalReconcileDeps,
+  approvals: ApprovalStorePort,
+): Promise<void> {
+  const cutoff = new Date(Date.now() - APPROVAL_DECISION_TTL_MS).toISOString();
+  const overdue = await approvals.list(deps.orgId, {
+    status: 'pending',
+    createdBefore: cutoff,
+    limit: RECONCILE_LIMIT,
+  });
+  if (overdue.length === 0) {
+    return;
+  }
+  const runIds = [...new Set(overdue.map((approval) => approval.runId))];
+  const session = await deps.provider.openOrg(deps.orgId);
+  const rows = await kyselyExecutorFor(deps.orgId, session)
+    .selectFrom('runs')
+    .select(['run_id', 'status'])
+    .where('org_id', '=', deps.orgId)
+    .where('run_id', 'in', runIds)
+    .execute();
+  const terminal = new Set(
+    rows.filter((row) => TERMINAL_RUN_STATUSES.has(row.status)).map((row) => row.run_id),
+  );
+  for (const approval of overdue) {
+    if (!isRunScopedApprovalKind(approval.kind) || terminal.has(approval.runId)) {
+      continue;
+    }
+    const result = await approvals.decide(deps.orgId, {
+      approvalId: approval.id,
+      decision: 'deny',
+      surface: 'system',
+      decidedByActorId: null,
+      note: approvalExpiredNote(),
+      resume: { decision: 'deny' },
+    });
+    if (!result.winner) {
+      continue;
+    }
+    const decided = await approvals.get(deps.orgId, approval.id);
+    if (decided === null) {
+      continue;
+    }
+    deps.logger?.info(
+      { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id },
+      'approval reconcile sweep: pending approval expired and was denied',
+    );
+    deps.approvalEvents?.emit(deps.orgId, { type: 'decided', approval: decided });
+  }
 }
 
 async function discardApprovalsOfTerminalRuns(

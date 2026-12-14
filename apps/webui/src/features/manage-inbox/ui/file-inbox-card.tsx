@@ -26,6 +26,7 @@ import {
   ApprovalTargetLine,
   approvalCardClassName,
   approvalDetailBlockClassName,
+  DecisionDeadline,
   StatusBadge,
 } from './inbox-card-badges';
 import { InboxStopRunButton } from './inbox-stop-run-button';
@@ -87,6 +88,7 @@ export function FileInboxCard({
       </div>
       {pending ? (
         <>
+          <DecisionDeadline createdAt={approval.createdAt} />
           <RememberPanel>
             <FileScopeCrumbs
               path={file.canonicalPath}

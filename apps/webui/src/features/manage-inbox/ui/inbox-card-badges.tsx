@@ -1,6 +1,8 @@
 import type { ApprovalKind, ApprovalStatus } from '@harnesys/contracts';
+import { APPROVAL_DECISION_TTL_MS } from '@harnesys/contracts';
 import type { LucideIcon } from 'lucide-react';
 import { AlertTriangleIcon, ClockIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import {
   deciderLabel,
   type InboxApprovalRecord,
@@ -121,11 +123,26 @@ export function StaleWarning() {
   );
 }
 
-export function NoDeadlineNote() {
+export function DecisionDeadline({ createdAt }: { createdAt: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const remainingMs = Date.parse(createdAt) + APPROVAL_DECISION_TTL_MS - now;
   return (
     <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-muted-foreground text-xs">
       <ClockIcon className="size-3.5 shrink-0" />
-      No automatic deadline — this ask remains pending until it is resolved
+      {remainingMs <= 0
+        ? 'Deadline passed — this request is denied automatically and the run continues without it'
+        : `Denied automatically in ${formatCountdown(remainingMs)} — the run continues without it`}
     </div>
   );
+}
+
+function formatCountdown(remainingMs: number): string {
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }

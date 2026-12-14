@@ -202,14 +202,16 @@ for (const [dialect, makeHarness, tracksOrgs] of suites) {
         position: 0,
         enabled: true,
       });
-      expect((await h.boards.findById(owner, boardId))?.rules.map((r) => r.id)).toEqual([rule.id]);
+      expect((await h.boards.findById(owner, boardId))?.rules.map((r) => r.id)).toEqual([
+        rule.rule.id,
+      ]);
       await expect(h.boards.removeStatus(owner, boardId, 'todo')).rejects.toThrow();
       await h.issues.update(owner, issueId, { statusKey: 'doing' });
       await h.boards.removeStatus(owner, boardId, 'todo');
       expect((await h.boards.findById(owner, boardId))?.statuses.map((s) => s.key)).not.toContain(
         'todo',
       );
-      await h.boards.removeRule(owner, boardId, rule.id);
+      await h.boards.removeRule(owner, boardId, rule.rule.id);
       expect((await h.boards.findById(owner, boardId))?.rules).toEqual([]);
     });
 

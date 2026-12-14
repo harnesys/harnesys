@@ -38,7 +38,7 @@ import {
   ApprovalTargetLine,
   approvalCardClassName,
   approvalDetailBlockClassName,
-  NoDeadlineNote,
+  DecisionDeadline,
   StaleWarning,
   StatusBadge,
 } from './inbox-card-badges';
@@ -183,7 +183,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
         </div>
       ) : null}
       {staleAction ? <StaleWarning /> : null}
-      {pending ? <NoDeadlineNote /> : null}
+      {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}
       {pending ? (
         <div className="flex items-center gap-2 border-t pt-3">
           <Input
@@ -281,6 +281,7 @@ function ShellInboxCard({
       <ApprovalTargetLine approval={approval} />
       <ShellCommandBlock view={view} />
       {staleAction ? <StaleWarning /> : null}
+      {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}
       {pending ? (
         <div className="flex items-center gap-2 border-t pt-3">
           <Input

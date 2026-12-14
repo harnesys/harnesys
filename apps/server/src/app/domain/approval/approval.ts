@@ -7,12 +7,19 @@ import type {
   ApprovalStatus,
   ApprovalSurface,
 } from '@harnesys/contracts';
+import { APPROVAL_DECISION_TTL_MS } from '@harnesys/contracts';
 import type { AgentChangeDiff, CapabilityDelta } from 'harnesys';
 
 export {
+  APPROVAL_DECISION_TTL_MS,
   isRunScopedApprovalKind,
   RUN_SCOPED_APPROVAL_KINDS,
 } from '@harnesys/contracts';
+
+export function approvalExpiredNote(): string {
+  const minutes = Math.round(APPROVAL_DECISION_TTL_MS / 60_000);
+  return `No decision after ${minutes} minutes, so this request was denied automatically. The run continues without it; ask the owner to grant the permission if the work still needs it.`;
+}
 
 export const APPROVAL_LIST_DEFAULT_LIMIT = 50;
 export const APPROVAL_LIST_MAX_LIMIT = 500;
@@ -114,6 +121,7 @@ export interface ApprovalListFilter {
   statuses?: readonly ApprovalStatus[];
   limit?: number;
   before?: ApprovalListCursor;
+  createdBefore?: string;
 }
 
 export interface ApprovalDecideInput {

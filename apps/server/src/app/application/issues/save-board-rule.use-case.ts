@@ -24,7 +24,6 @@ import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.po
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { unknownRuleStatusRef } from '../../domain/issue/rule-status-refs.ts';
-import { reloadBoardAndEmit } from './board-events.ts';
 import { loadEditableBoard } from './board-guards.ts';
 import { toBoardPublic } from './issue-mappers.ts';
 
@@ -87,9 +86,9 @@ export class SaveBoardRuleUseCase {
       position: input.position,
       enabled: input.enabled,
     };
-    await this.boards.saveRule(orgId, board.id, write);
-    const updated = await reloadBoardAndEmit(this.boards, this.events, orgId, board.id);
-    return { board: toBoardPublic(updated) };
+    const saved = await this.boards.saveRule(orgId, board.id, write);
+    this.events.emit(orgId, { type: 'board', board: saved.board });
+    return { board: toBoardPublic(saved.board) };
   }
 
   private async actingActorId(

@@ -1,5 +1,6 @@
 import type { ApprovalKind, ApprovalOption } from '@harnesys/contracts';
-import type { Selectable } from 'kysely';
+import type { Kysely, Selectable, Transaction } from 'kysely';
+import { ApprovalNotFoundException } from '../../domain/approval/approval.error.ts';
 import type {
   ApprovalContext,
   ApprovalDecideInput,
@@ -7,9 +8,42 @@ import type {
   ApprovalResumeState,
   ApprovalStatus,
 } from '../../domain/approval/approval.ts';
-import type { ApprovalsTable } from '../persistence/schema/org-db.ts';
+import type { ApprovalsTable, OrgDB } from '../persistence/schema/org-db.ts';
 
 export type ApprovalRow = Selectable<ApprovalsTable>;
+
+type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+export async function findApprovalRow(
+  executor: OrgExecutor,
+  orgId: string,
+  approvalId: string,
+): Promise<ApprovalRow | null> {
+  const row = await executor
+    .selectFrom('approvals')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('id', '=', approvalId)
+    .executeTakeFirst();
+  return row ?? null;
+}
+
+export async function approvalStatusOf(
+  executor: OrgExecutor,
+  orgId: string,
+  approvalId: string,
+): Promise<ApprovalStatus> {
+  const fresh = await executor
+    .selectFrom('approvals')
+    .select('status')
+    .where('org_id', '=', orgId)
+    .where('id', '=', approvalId)
+    .executeTakeFirst();
+  if (fresh === undefined) {
+    throw new ApprovalNotFoundException(approvalId);
+  }
+  return fresh.status as ApprovalStatus;
+}
 
 export function contextForDecision(row: ApprovalRow, input: ApprovalDecideInput): ApprovalContext {
   const context = parseContext(row.context);

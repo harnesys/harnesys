@@ -6,6 +6,7 @@ import type {
   IssueBoardInsert,
   IssueBoardPatch,
   IssueBoardRecord,
+  SavedBoardRule,
 } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
@@ -123,7 +124,7 @@ export class FakeBoards extends IssueBoardRepositoryPort {
     });
   }
 
-  async saveRule(_orgId: string, boardId: string, input: BoardRuleWrite): Promise<BoardRuleRecord> {
+  async saveRule(_orgId: string, boardId: string, input: BoardRuleWrite): Promise<SavedBoardRule> {
     const current = this.rules.get(boardId) ?? [];
     const record: BoardRuleRecord = {
       id: input.id ?? crypto.randomUUID(),
@@ -142,10 +143,11 @@ export class FakeBoards extends IssueBoardRepositoryPort {
       : [...current, record];
     this.rules.set(boardId, next);
     const board = this.items.get(boardId);
-    if (board) {
-      board.rules = next;
+    if (!board) {
+      throw new Error(`board not found: ${boardId}`);
     }
-    return record;
+    board.rules = next;
+    return { rule: record, board };
   }
 
   async removeRule(_orgId: string, boardId: string, ruleId: string): Promise<void> {

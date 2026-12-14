@@ -75,11 +75,11 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
     expect(board?.rules[0]?.trigger).toEqual({ type: 'status_entered', statusKey: 'doing' });
     expect(board?.rules[0]?.actions).toHaveLength(2);
     expect(board?.rules[0]?.createdByUserId).toBe('user-1');
-    expect(saved.enabled).toBe(true);
-    expect(saved.name).toBe('Deploy watchdog');
+    expect(saved.rule.enabled).toBe(true);
+    expect(saved.rule.name).toBe('Deploy watchdog');
     expect(board?.rules[0]?.name).toBe('Deploy watchdog');
     const renamed = await adapter.saveRule(orgId, boardId, {
-      id: saved.id,
+      id: saved.rule.id,
       name: 'Renamed watchdog',
       trigger: { type: 'status_entered', statusKey: 'doing' },
       conditions: [],
@@ -88,7 +88,7 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
       position: 0,
       enabled: true,
     });
-    expect(renamed.name).toBe('Renamed watchdog');
+    expect(renamed.rule.name).toBe('Renamed watchdog');
     expect((await adapter.findById(orgId, boardId))?.rules[0]?.name).toBe('Renamed watchdog');
   });
 

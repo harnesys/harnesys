@@ -7,14 +7,15 @@ import {
   StatusNotEmptyException,
 } from '../../domain/issue/board.error.ts';
 import type {
-  BoardRuleRecord,
   BoardRuleWrite,
   IssueBoardInsert,
   IssueBoardPatch,
   IssueBoardRecord,
+  SavedBoardRule,
 } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
+import { IssueBoardNotFoundException } from '../../domain/issue/issue.error.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
@@ -225,13 +226,15 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
     });
   }
 
-  async saveRule(orgId: string, boardId: string, input: BoardRuleWrite): Promise<BoardRuleRecord> {
+  async saveRule(orgId: string, boardId: string, input: BoardRuleWrite): Promise<SavedBoardRule> {
     return this.mutateBoard(orgId, boardId, async (executor) => {
       const statuses = await loadStatuses(executor, orgId, boardId);
       assertRuleStatusRefs(statuses, input);
-      return input.id === undefined
-        ? insertRule(executor, orgId, boardId, input)
-        : updateRule(executor, orgId, boardId, input);
+      const rule =
+        input.id === undefined
+          ? await insertRule(executor, orgId, boardId, input)
+          : await updateRule(executor, orgId, boardId, input);
+      return { rule, board: await readBoard(executor, orgId, boardId) };
     });
   }
 
@@ -320,6 +323,23 @@ async function lockBoard(
       .where('id', '=', boardId),
     session,
   ).executeTakeFirst();
+}
+
+async function readBoard(
+  executor: OrgExecutor,
+  orgId: string,
+  boardId: string,
+): Promise<IssueBoardRecord> {
+  const row = await executor
+    .selectFrom('issue_boards')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('id', '=', boardId)
+    .executeTakeFirst();
+  if (row === undefined) {
+    throw new IssueBoardNotFoundException(boardId);
+  }
+  return hydrateBoard(executor, orgId, row);
 }
 
 function assertValid(statuses: BoardStatus[]): void {

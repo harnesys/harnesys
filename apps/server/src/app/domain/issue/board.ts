@@ -82,4 +82,9 @@ export interface BoardRuleWrite extends BoardRuleInput {
   createdByActorId?: string | null;
 }
 
+export interface SavedBoardRule {
+  rule: BoardRuleRecord;
+  board: IssueBoardRecord;
+}
+
 export type { BoardRuleInput, BoardStatus, BoardStatusInput };

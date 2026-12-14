@@ -16,7 +16,7 @@ import {
   ApprovalTargetLine,
   approvalCardClassName,
   approvalDetailBlockClassName,
-  NoDeadlineNote,
+  DecisionDeadline,
   StaleWarning,
   StatusBadge,
 } from './inbox-card-badges';
@@ -96,7 +96,7 @@ export function SpendInboxCard({
         </div>
       ) : null}
       {staleAction ? <StaleWarning /> : null}
-      {pending ? <NoDeadlineNote /> : null}
+      {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}
       {pending ? (
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">
           <Input
