@@ -60,7 +60,7 @@ over a runs limit is created as `waiting` and starts when a slot frees.
   slot to free, or use issue_nudge to queue a fresh run.`
 - **Card surface.** A capacity deferral records a fireTrail `queued` entry with `reasonCode:
   capacity`, the `runId` and the reason text `queued: <usage> of <limit> runs busy in <scope kind>
-  <scope label>, position <n>`; `issue_get.reason.code` is `capacity` only for that reasonCode. A
+  <scope label>, position <n> in the waiting queue`; `issue_get.reason.code` is `capacity` only for that reasonCode. A
   placement deferral (no node, profile or workspace ready) keeps recording `fired` with its `runId`
   and never reports `capacity`.
 - **Where limits are edited.** Organization concurrency in organization settings; board and column

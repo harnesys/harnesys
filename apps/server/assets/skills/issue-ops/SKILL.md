@@ -100,7 +100,7 @@ Declare one edge:
      "trigger": {
        "type": "run_settled",
        "statusKey": "in_review",
-       "outcomes": ["completed"],
+       "outcomes": ["completed", "budget-exhausted"],
        "verdicts": ["approved"]
      },
      "conditions": [],
@@ -134,8 +134,11 @@ Rules of the model:
   card and stops there.
 - An outcome is not a verdict: `failed` means the run crashed or ran out of budget, and a run that
   ends normally is always `completed` whether the agent approved or not. The business result is the
-  run's verdict (`issue_verdict`); filter the edge with `verdicts` to branch on it. A `failed` edge
-  is a crash/budget retry path.
+  run's verdict (`issue_verdict`); filter the edge with `verdicts` to branch on it. A verdict is kept
+  even when the run then ends `budget-exhausted` (a reviewer can record the verdict and still spend
+  its last tokens on the closing report), so a verdict branch lists every outcome that can co-occur:
+  `outcomes: ["completed", "budget-exhausted"]` plus `verdicts`. A branch that lists only
+  `completed` strands such a run in its review column. A `failed` edge is a crash/budget retry path.
 - A manual board (no `set_status` edge) behaves as before: the card moves only when a person or an
   agent calls `issue_move`.
 
@@ -357,16 +360,19 @@ is not optional.
    `next.onSettle` empty for the outcome means no edge, `targetStatusKey: null` on the entry means an
    assign-only retry that keeps the card in place, `reason: completed-awaiting-transition` means no
    `set_status` edge matched (including a verdict filter), `reason: failed-no-rule` means the failure
-   outcome is unhandled.
+   outcome is unhandled. You cannot force a crash: an edge for `failed`/`cancelled` is verified through
+   the same route with a run that exhausts its budget, or by cancelling a run on purpose, so state which
+   outcomes you observed live and which you only declared.
 
 Compact flows (rules not shown are the column executors from step 2):
 
 | Flow | Columns | Edges |
 |---|---|---|
-| Review loop | `in_progress` (started, Coder), `in_review` (started, Reviewer), `done` (finished) | `completed` `in_progress` -> `in_review`; `completed`+`verdicts ["rejected"]` `in_review` -> `in_progress`; `completed`+`verdicts ["approved"]` `in_review` -> `done` (or a merge-gate column) |
+| Review loop | `in_progress` (started, Coder), `in_review` (started, Reviewer), `done` (finished) | `completed` `in_progress` -> `in_review`; `completed`+`budget-exhausted`+`verdicts ["rejected"]` `in_review` -> `in_progress`; `completed`+`budget-exhausted`+`verdicts ["approved"]` `in_review` -> `done` (or a merge-gate column) |
 | Failure retry | `in_progress` (started, Coder), `blocked` (backlog), `done` | `completed` `in_progress` -> `done`; `failed`+`budget-exhausted` with `attempts status lt 2` -> assign Fixer in `in_progress`, `stop`; the same outcomes with `attempts status gte 2` -> `set_status` `blocked` |
-| CRM | `lead` (started, qualification agent), `qualified` (started, closing agent), `won` (finished), `retry` (backlog), `lost` (cancelled) | `completed` `lead` -> `qualified`; `completed`+`verdicts ["won"]` `qualified` -> `won`; `completed`+`verdicts ["lost"]` `qualified` -> `lost`; `failed`+`budget-exhausted` `lead` -> `retry` |
-| Linear-like | `backlog`, `todo`, `in_progress` (started, Coder), `in_review` (started, Reviewer), `done`, `cancelled` | `completed` `in_progress` -> `in_review`; `cancelled` `in_progress` -> `backlog`; `completed`+`verdicts ["rejected"]` `in_review` -> `in_progress`; `completed`+`verdicts ["approved"]` `in_review` -> `done` |
+| CRM | `lead` (started, qualification agent), `qualified` (started, closing agent), `won` (finished), `retry` (backlog), `lost` (cancelled) | `completed` `lead` -> `qualified`; `completed`+`budget-exhausted`+`verdicts ["won"]` `qualified` -> `won`; `completed`+`budget-exhausted`+`verdicts ["lost"]` `qualified` -> `lost`; `failed`+`budget-exhausted` `lead` -> `retry` |
+| Linear-like | `backlog`, `todo`, `in_progress` (started, Coder), `in_review` (started, Reviewer), `done`, `cancelled` | `completed` `in_progress` -> `in_review`; `cancelled` `in_progress` -> `backlog`; `completed`+`budget-exhausted`+`verdicts ["rejected"]` `in_review` -> `in_progress`; `completed`+`budget-exhausted`+`verdicts ["approved"]` `in_review` -> `done` |
+| Human queue | any `backlog` column assigned to a person (an exception, review or triage column), plus a `run_settled` rule with a `notify` action on the outcomes routed there | the edge that routes a card to a person also pushes it: add `notify` (owner, role or unit) to that rule, otherwise the card is only visible on the board |
 
 - Review loop: the reviewer records `rejected` or `approved` and ends; the platform moves the card on
   settle through the matching verdict edge and starts the Coder or lands it in `done`. The reviewer
