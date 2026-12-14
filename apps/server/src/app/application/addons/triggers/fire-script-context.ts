@@ -22,6 +22,7 @@ export function scriptContextOf(context: FireScriptContext): TriggerScriptContex
     addonId: input.addonId,
     instanceId: input.instanceId,
     triggerId: instance.triggerId,
+    label: instance.label,
     threadId: context.threadId,
     agentId: target.agentId ?? '',
     ...(input.payload === undefined ? {} : { payload: input.payload }),

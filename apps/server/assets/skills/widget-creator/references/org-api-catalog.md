@@ -164,6 +164,7 @@ Query: none
 | `items[].label` | string |
 | `items[].description` | string |
 | `items[].status` | "active" \| "paused" \| "failed" |
+| `items[].running` | boolean |
 | `items[].threadId` | string \| null |
 | `items[].targetAgentId` | string \| null |
 | `items[].targetKind` | "thread" \| "notify" |
@@ -515,10 +516,12 @@ Query: none
 | `[].createdAt` | string |
 | `[].exitCode` | number \| null |
 | `[].exited` | boolean |
-| `[].origin` | "user" \| "agent" |
+| `[].origin` | "user" \| "agent" \| "automation" |
 | `[].orgId` | string |
 | `[].name` | string |
 | `[].target` | string |
+| `[].hostId` | string |
+| `[].readOnly` | boolean |
 
 ## threads — Threads
 

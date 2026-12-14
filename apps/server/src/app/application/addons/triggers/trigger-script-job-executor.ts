@@ -8,6 +8,7 @@ import {
   TriggerScriptProcessPort,
   type TriggerScriptProcessResult,
 } from './trigger-script-process.port.ts';
+import { scriptRunMeta } from './trigger-script-types.ts';
 
 const LOG_FLUSH_MS = 1000;
 
@@ -101,6 +102,7 @@ export class TriggerScriptJobExecutor {
         script,
         cwd,
         stdin: stdinDoc('pre', scriptContext, cwd),
+        meta: scriptRunMeta('pre', scriptContext),
         env: harnessEnv('pre', scriptContext, cwd),
         signal,
         captureLimitChars: MAX_CAPTURE_CHARS,

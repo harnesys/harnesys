@@ -72,7 +72,8 @@ function contextOf(value: unknown): TriggerScriptContext | null {
   if (record === null) {
     return null;
   }
-  const { orgId, addonId, instanceId, triggerId, threadId, agentId, firedAt, payload } = record;
+  const { orgId, addonId, instanceId, triggerId, label, threadId, agentId, firedAt, payload } =
+    record;
   if (
     !isString(orgId) ||
     !isString(addonId) ||
@@ -89,6 +90,7 @@ function contextOf(value: unknown): TriggerScriptContext | null {
     addonId,
     instanceId,
     triggerId,
+    ...(isString(label) ? { label } : {}),
     threadId,
     agentId,
     firedAt,

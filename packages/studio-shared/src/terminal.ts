@@ -1,4 +1,4 @@
-export type TerminalSessionOrigin = 'user' | 'agent';
+export type TerminalSessionOrigin = 'user' | 'agent' | 'automation';
 export interface TerminalSessionRecord {
   id: string;
   projectId: string;
@@ -12,6 +12,7 @@ export interface TerminalSessionRecord {
   name?: string;
   target?: string;
   hostId?: string;
+  readOnly?: boolean;
 }
 export type TerminalWatchEvent =
   | { type: 'changed'; session: TerminalSessionRecord }

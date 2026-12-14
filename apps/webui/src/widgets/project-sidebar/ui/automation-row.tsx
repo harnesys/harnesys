@@ -6,6 +6,7 @@ import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
+import { RowActivityTrailing } from '../model/row-status';
 import { SidebarCardRow } from './sidebar-card-row';
 export function AutomationRow({
   automation,
@@ -56,9 +57,15 @@ export function AutomationRow({
         </span>
       }
       metaRight={
-        <span className={cn('shrink-0 font-medium text-[11px]', automationInk(automation.status))}>
-          {archived ? 'Archived' : automationStatusLabel(automation.status)}
-        </span>
+        automation.running && !archived ? (
+          <RowActivityTrailing activity="running" />
+        ) : (
+          <span
+            className={cn('shrink-0 font-medium text-[11px]', automationInk(automation.status))}
+          >
+            {archived ? 'Archived' : automationStatusLabel(automation.status)}
+          </span>
+        )
       }
       actions={
         archived ? (

@@ -1,9 +1,24 @@
-import type { TerminalSessionRecord } from '@harnesys/studio-shared';
+import type { TerminalSessionOrigin, TerminalSessionRecord } from '@harnesys/studio-shared';
 import type { ProcessJobRegistry, ProcessJobTarget } from 'harnesys';
 
 export type TerminalDataListener = (chunk: string) => void;
 
 export type TerminalExitListener = (code: number | null) => void;
+
+export interface OpenTerminalStreamInput {
+  orgId: string;
+  cwd: string;
+  title: string;
+  origin: TerminalSessionOrigin;
+  readOnly?: boolean;
+  onStop?: () => void;
+}
+
+export interface TerminalStreamHandle {
+  readonly id: string;
+  append(chunk: string): void;
+  finish(exitCode: number | null): void;
+}
 
 export interface CreateTerminalSessionInput {
   projectId: string;
@@ -39,6 +54,7 @@ export abstract class TerminalSessionsPort {
   abstract listAll(orgId?: string): TerminalSessionRecord[];
   abstract get(sessionId: string): TerminalSessionRecord | null;
   abstract create(input: CreateTerminalSessionInput): TerminalSessionRecord;
+  abstract openStream(input: OpenTerminalStreamInput): TerminalStreamHandle;
   abstract upsertExternal(job: TerminalJobSnapshot): void;
   abstract jobRegistry(): ProcessJobRegistry;
   abstract write(sessionId: string, data: string): boolean;

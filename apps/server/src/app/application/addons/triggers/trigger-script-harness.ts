@@ -6,6 +6,7 @@ export type TriggerRunStatus = 'completed' | 'failed' | 'cancelled';
 
 export interface PostContext {
   triggerId?: string;
+  label?: string;
   threadId?: string;
   agentId?: string;
   payload?: unknown;
@@ -101,6 +102,7 @@ export function parseContext(json: string): PostContext {
 export function postContextOf(context: TriggerScriptContext): PostContext {
   return {
     triggerId: context.triggerId,
+    ...(context.label === undefined ? {} : { label: context.label }),
     threadId: context.threadId,
     agentId: context.agentId,
     ...(context.payload === undefined ? {} : { payload: context.payload }),

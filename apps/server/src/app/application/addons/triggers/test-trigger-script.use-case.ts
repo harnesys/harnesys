@@ -5,6 +5,7 @@ import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trig
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
 import { evaluateGate, scriptStatusOf } from './trigger-script-policy.ts';
 import { TriggerScriptProcessPort } from './trigger-script-process.port.ts';
+import { scriptRunMeta } from './trigger-script-types.ts';
 
 const OUTPUT_MAX = 4000;
 
@@ -64,6 +65,17 @@ export class TestTriggerScriptUseCase {
     const result = await this.process.run({
       script: input.body.script,
       cwd,
+      meta: scriptRunMeta(
+        'pre',
+        {
+          orgId: instance.orgId,
+          addonId: instance.addonId,
+          instanceId: instance.id,
+          triggerId: instance.triggerId,
+          label: instance.label,
+        },
+        { test: true },
+      ),
       stdin: JSON.stringify({
         kind: 'trigger-script',
         stage: 'pre',

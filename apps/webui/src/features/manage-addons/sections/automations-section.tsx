@@ -283,6 +283,7 @@ function automationFromInstance(
     label: instance.label,
     description: '',
     status: instance.status === 'active' ? 'active' : 'paused',
+    running: false,
     threadId: typeof target.threadId === 'string' ? target.threadId : null,
     targetAgentId: typeof target.agentId === 'string' ? target.agentId : null,
     targetKind: target.kind === 'notify' ? 'notify' : 'thread',

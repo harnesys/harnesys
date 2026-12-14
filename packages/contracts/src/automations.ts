@@ -33,6 +33,7 @@ export const AutomationItemSchema = z.object({
   label: z.string().min(1),
   description: z.string().default(''),
   status: AutomationStatusSchema,
+  running: z.boolean().default(false),
   threadId: z.string().uuid().nullable().default(null),
   targetAgentId: z.string().uuid().nullable().default(null),
   targetKind: z.enum(['thread', 'notify']).optional(),

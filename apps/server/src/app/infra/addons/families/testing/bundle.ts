@@ -43,7 +43,12 @@ import {
   WorkerFamilyModule,
   WorkerReportService,
 } from '../worker/worker.family.ts';
-import { FakeAddonCallPort, FakeLogger, FakePackRegistry } from './fakes.ts';
+import {
+  FakeAddonCallPort,
+  FakeAutomationActivity,
+  FakeLogger,
+  FakePackRegistry,
+} from './fakes.ts';
 import {
   FakeBindingRepository,
   FakeEventBus,
@@ -106,6 +111,7 @@ export function buildFamilyBundle(): FamilyBundle {
     bindings,
     orgAddons,
     catalog,
+    new FakeAutomationActivity(),
   );
   const jobScheduler = new AddonJobScheduler(jobState, calls, new BundleClock(), logger);
   const workerStore = new WorkerDescriptorStore();

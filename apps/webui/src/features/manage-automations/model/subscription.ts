@@ -266,6 +266,7 @@ export function subscriptionAutomationOf(
     label: instance.label,
     description: '',
     status: instance.status === 'paused' ? 'paused' : 'active',
+    running: false,
     threadId: target.threadId ?? null,
     targetAgentId: target.agentId ?? null,
     targetKind: target.kind === 'notify' ? 'notify' : 'thread',

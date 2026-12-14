@@ -15,6 +15,7 @@ import { BindingRepositoryPort } from '../../../../domain/addons/ports/binding-r
 import { OrgAddonRepositoryPort } from '../../../../domain/addons/ports/org-addon-repository.port.ts';
 import type { TriggerInstanceRow } from '../../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../../domain/addons/ports/trigger-instance-repository.port.ts';
+import { AutomationActivityPort } from '../../../../domain/automations/automation-activity.port.ts';
 import type { AutomationCatalogItemsOptions } from '../../../../domain/automations/automation-catalog.port.ts';
 import { AutomationCatalogContributorPort } from '../../../../domain/automations/automation-catalog-contributor.port.ts';
 import { channelConnectionState } from '../../../notifications/channel-connection.ts';
@@ -150,6 +151,7 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
       label: row.label,
       description: '',
       status: row.enabled ? 'active' : 'paused',
+      running: this.activity.isRunning(orgId, row.id),
       threadId: typeof target.threadId === 'string' ? target.threadId : null,
       targetAgentId: typeof target.agentId === 'string' ? target.agentId : null,
       targetKind: target.kind === 'notify' ? 'notify' : 'thread',
@@ -182,6 +184,7 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
     private readonly bindings: BindingRepositoryPort,
     private readonly orgAddons: OrgAddonRepositoryPort,
     private readonly catalog: AddonPackageCatalogPort,
+    private readonly activity: AutomationActivityPort,
   ) {
     super();
   }

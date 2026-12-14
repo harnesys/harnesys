@@ -12,13 +12,16 @@ import { TerminalNameConflictException } from '../../domain/terminal/terminal.er
 import { TerminalEventsPort } from '../../domain/terminal/terminal-events.port.ts';
 import {
   type CreateTerminalSessionInput,
+  type OpenTerminalStreamInput,
   type TerminalDataListener,
   type TerminalExitListener,
   type TerminalJobSnapshot,
   type TerminalScrollback,
   TerminalSessionsPort,
+  type TerminalStreamHandle,
 } from '../../domain/terminal/terminal-session.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
+import { TerminalStreamSessions } from './terminal-stream-sessions.ts';
 
 interface SessionMeta {
   projectId: string;
@@ -70,6 +73,7 @@ const SWEEP_SSH_SOCKET_MAX_AGE_MS = 11 * 60 * 1000;
 @Injectable()
 export class TerminalSessionsAdapter extends TerminalSessionsPort {
   private readonly jobs: ProcessJobRegistry;
+  private readonly streams: TerminalStreamSessions;
   private readonly metaBySession = new Map<string, SessionMeta>();
   private readonly titleIndexByProject = new Map<string, number>();
   private readonly exitWatched = new Set<string>();
@@ -82,6 +86,10 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     super();
     this.jobs = createProcessJobRegistry(undefined, {
       sshRuntimeDir: `${this.layout.runDir()}/ssh`,
+    });
+    this.streams = new TerminalStreamSessions({
+      onChanged: (sessionId) => this.emitChanged(sessionId),
+      onRemoved: (orgId, sessionId) => this.events.emit(orgId, { type: 'removed', sessionId }),
     });
     this.sweepSshSockets();
   }
@@ -109,10 +117,15 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
       }
       records.push(toSessionRecord(job, meta));
     }
+    records.push(...this.streams.listAll(orgId));
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
   get(sessionId: string): TerminalSessionRecord | null {
+    const stream = this.streams.get(sessionId);
+    if (stream !== null) {
+      return stream;
+    }
     const job = this.jobs.get(sessionId);
     const meta = this.metaBySession.get(sessionId);
     if (!job || meta === undefined) {
@@ -143,6 +156,10 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     this.watchExit(job.id);
     this.emitChanged(job.id);
     return toSessionRecord(job, meta);
+  }
+
+  openStream(input: OpenTerminalStreamInput): TerminalStreamHandle {
+    return this.streams.open(input);
   }
 
   private resolveTitle(projectId: string, title: string | undefined): string {
@@ -185,10 +202,17 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   write(sessionId: string, data: string): boolean {
+    if (this.streams.has(sessionId)) {
+      return false;
+    }
     return this.jobs.write(sessionId, data);
   }
 
   rename(sessionId: string, title: string): TerminalSessionRecord | null {
+    const streamRenamed = this.streams.rename(sessionId, title);
+    if (streamRenamed !== null) {
+      return streamRenamed ? this.get(sessionId) : null;
+    }
     if (this.jobs.get(sessionId) === null) {
       return null;
     }
@@ -202,6 +226,9 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   resize(sessionId: string, cols: number, rows: number): boolean {
+    if (this.streams.has(sessionId)) {
+      return false;
+    }
     return this.jobs.resize(sessionId, cols, rows);
   }
 
@@ -210,10 +237,18 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     onData: TerminalDataListener,
     onExit?: TerminalExitListener,
   ): (() => void) | null {
+    const streamSubscription = this.streams.subscribe(sessionId, onData, onExit);
+    if (streamSubscription !== null) {
+      return streamSubscription;
+    }
     return this.jobs.subscribe(sessionId, onData, onExit);
   }
 
   scrollback(sessionId: string): TerminalScrollback | null {
+    const streamScrollback = this.streams.scrollback(sessionId);
+    if (streamScrollback !== null) {
+      return streamScrollback;
+    }
     const result = this.jobs.read(sessionId);
     if (result === null) {
       return null;
@@ -222,10 +257,18 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   stop(sessionId: string): boolean {
+    const streamStopped = this.streams.stop(sessionId);
+    if (streamStopped !== null) {
+      return streamStopped;
+    }
     return this.jobs.kill(sessionId);
   }
 
   delete(sessionId: string): boolean {
+    const streamDeleted = this.streams.delete(sessionId);
+    if (streamDeleted !== null) {
+      return streamDeleted;
+    }
     const meta = this.metaBySession.get(sessionId);
     const removed = this.jobs.delete(sessionId);
     if (removed) {

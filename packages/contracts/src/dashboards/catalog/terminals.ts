@@ -10,10 +10,12 @@ export const TerminalSessionSchema = z.object({
   createdAt: z.string(),
   exitCode: z.number().nullable(),
   exited: z.boolean(),
-  origin: z.enum(['user', 'agent']),
+  origin: z.enum(['user', 'agent', 'automation']),
   orgId: z.string().optional(),
   name: z.string().optional(),
   target: z.string().optional(),
+  hostId: z.string().optional(),
+  readOnly: z.boolean().optional(),
 });
 export type TerminalSession = z.infer<typeof TerminalSessionSchema>;
 

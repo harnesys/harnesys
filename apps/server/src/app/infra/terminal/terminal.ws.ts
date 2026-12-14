@@ -144,25 +144,35 @@ function attach(input: {
       } satisfies ServerMessage),
     );
   }
-  if (session.exited && ws.readyState === 1) {
-    ws.send(JSON.stringify({ type: 'exit', code: session.exitCode } satisfies ServerMessage));
+  let exitSent = false;
+  const sendExit = (code: number | null): void => {
+    if (exitSent) {
+      return;
+    }
+    exitSent = true;
+    if (ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: 'exit', code } satisfies ServerMessage));
+    }
+  };
+  if (session.exited) {
+    sendExit(session.exitCode);
   }
   const onData: TerminalDataListener = (chunk) => {
     if (ws.readyState === 1) {
       ws.send(JSON.stringify({ type: 'out', data: chunk } satisfies ServerMessage));
     }
   };
-  const onExit: TerminalExitListener = (code) => {
-    if (ws.readyState === 1) {
-      ws.send(JSON.stringify({ type: 'exit', code } satisfies ServerMessage));
-    }
-  };
+  const onExit: TerminalExitListener = (code) => sendExit(code);
   const unsubscribe = sessions.subscribe(sessionId, onData, onExit);
   if (!unsubscribe) {
     ws.close(1011, 'failed to attach');
     return;
   }
-  attachments.set(rawOf(ws), { sessionId, readonly: ro === true, unsubscribe });
+  attachments.set(rawOf(ws), {
+    sessionId,
+    readonly: ro === true || session.readOnly === true,
+    unsubscribe,
+  });
 }
 
 function onMessage(

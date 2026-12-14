@@ -15,6 +15,7 @@ import {
   type TriggerStartParams,
   type TriggerStopParams,
 } from '../../../../domain/addons/ports/addon-call.port.ts';
+import { AutomationActivityPort } from '../../../../domain/automations/automation-activity.port.ts';
 import { PackRegistryPort } from '../../../../domain/capabilities/pack-registry.port.ts';
 
 export const OWNER: OwnerKey = {
@@ -47,6 +48,22 @@ export class FakeLogger extends Logger {
   override debug(): void {}
   override warn(): void {}
   override error(): void {}
+}
+
+export class FakeAutomationActivity extends AutomationActivityPort {
+  private readonly running = new Set<string>();
+
+  override begin(orgId: string, instanceId: string, _kind: string): void {
+    this.running.add(`${orgId}\u0000${instanceId}`);
+  }
+
+  override end(orgId: string, instanceId: string): void {
+    this.running.delete(`${orgId}\u0000${instanceId}`);
+  }
+
+  override isRunning(orgId: string, instanceId: string): boolean {
+    return this.running.has(`${orgId}\u0000${instanceId}`);
+  }
 }
 
 export class FakePackRegistry extends PackRegistryPort {

@@ -20,7 +20,7 @@ import { EventCatalogPort } from '../../../../domain/events/event-catalog.port.t
 import { matchesEventPattern } from '../../../../domain/events/event-name.ts';
 import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
 import { SourceWatchGatePort } from '../../../../domain/source/source-watch-gate.port.ts';
-import { FakeLogger } from '../testing/fakes.ts';
+import { FakeAutomationActivity, FakeLogger } from '../testing/fakes.ts';
 import {
   FakeBindingRepository,
   FakeOrgAddonRepository,
@@ -214,6 +214,7 @@ export function fixture(
     new FakeBindingRepository(),
     new FakeOrgAddonRepository(),
     new FakePackageCatalog(),
+    new FakeAutomationActivity(),
   );
   const orgs = new FakeOrgStore();
   const engine = new EventTriggerEngine(

@@ -88,12 +88,12 @@ export function TerminalRow({
       title={session.title}
       tags={
         <>
-          {session.origin === 'agent' ? (
+          {session.origin !== 'user' ? (
             <span
               className="shrink-0 rounded bg-muted px-1 py-px text-[9px] text-muted-foreground uppercase tracking-wide"
               data-testid={`terminal-origin-${session.id}`}
             >
-              agent
+              {session.origin}
             </span>
           ) : null}
           {session.hostId !== undefined || session.target?.startsWith('ssh:') ? (

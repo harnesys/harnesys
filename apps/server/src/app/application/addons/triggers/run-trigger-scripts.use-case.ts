@@ -35,6 +35,7 @@ import {
   type RunPostNowInput,
   type RunPostScriptInput,
   type RunPreScriptInput,
+  scriptRunMeta,
 } from './trigger-script-types.ts';
 
 export type { TriggerRunStatus } from './trigger-script-harness.ts';
@@ -87,6 +88,7 @@ export class RunTriggerScriptsUseCase {
       script: input.pre.script,
       cwd,
       stdin: stdinDoc('pre', input, cwd),
+      meta: scriptRunMeta('pre', input),
       env: harnessEnv('pre', input, cwd),
     });
     const gateVerdict = input.pre.gate ? evaluateGate(input.pre.gate, result) : 'not-applied';
@@ -226,6 +228,7 @@ export class RunTriggerScriptsUseCase {
         ...(runId === null ? {} : { id: runId }),
         status: runStatus,
       }),
+      meta: scriptRunMeta('post', context),
       env: harnessEnv('post', context, cwd, runId ?? undefined),
     });
     const status = scriptStatusOf(result);

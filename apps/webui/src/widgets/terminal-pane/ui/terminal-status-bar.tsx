@@ -21,6 +21,12 @@ const STATUS_LABEL: Record<TerminalConnectionStatus, string> = {
 
 const SEGMENT = 'flex shrink-0 items-center gap-1 px-1';
 
+const ORIGIN_TITLE: Record<TerminalSessionOrigin, string> = {
+  user: 'Opened by you',
+  agent: 'Opened by an agent',
+  automation: 'Created by an automation',
+};
+
 export function TerminalStatusBar({
   title,
   origin,
@@ -65,7 +71,7 @@ export function TerminalStatusBar({
       data-testid="terminal-status-bar"
     >
       <span
-        title={origin === 'agent' ? 'Opened by an agent' : 'Opened by you'}
+        title={ORIGIN_TITLE[origin]}
         data-testid="terminal-status-origin"
         className="shrink-0 rounded bg-muted px-1 py-px text-[9px] uppercase tracking-wide"
       >

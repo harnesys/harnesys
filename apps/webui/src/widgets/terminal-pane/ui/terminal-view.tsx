@@ -73,7 +73,13 @@ function createTerminalSocket(
   };
   return ws;
 }
-async function requestTerminalAccess(): Promise<{ ticket: string; readOnly: boolean }> {
+async function requestTerminalAccess(
+  readOnlySession: boolean,
+): Promise<{ ticket: string; readOnly: boolean }> {
+  if (readOnlySession) {
+    const grant: NodeTicketGrant = await requestNodeTicket(['terminal.open:ro']);
+    return { ticket: grant.ticket, readOnly: true };
+  }
   try {
     const grant: NodeTicketGrant = await requestNodeTicket(['terminal.open']);
     return { ticket: grant.ticket, readOnly: false };
@@ -117,6 +123,7 @@ function applyServerMessage(
 export function TerminalView({ sessionId, projectId }: { sessionId: string; projectId?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const session = useOrgTerminals().find((item) => item.id === sessionId);
+  const sessionReadOnly = session?.readOnly === true;
   const [status, setStatus] = useState<TerminalConnectionStatus>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -178,7 +185,7 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
     const openSocket = async (): Promise<void> => {
       let access: { ticket: string; readOnly: boolean };
       try {
-        access = await requestTerminalAccess();
+        access = await requestTerminalAccess(sessionReadOnly);
       } catch (err) {
         if (!disposed) {
           setStatus('error');
@@ -189,7 +196,7 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
       if (disposed) {
         return;
       }
-      readonly = access.readOnly;
+      readonly = access.readOnly || sessionReadOnly;
       setReadOnly(readonly);
       if (readonly) {
         term.options.cursorBlink = false;
@@ -234,7 +241,7 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
       ws?.close();
       term.dispose();
     };
-  }, [sessionId, projectId]);
+  }, [sessionId, projectId, sessionReadOnly]);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-testid="ide-terminal">
       {truncated ? (
@@ -254,7 +261,7 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
         {...(session?.hostId === undefined ? {} : { hostId: session.hostId })}
         status={status}
         exitCode={exitCode}
-        readOnly={readOnly}
+        readOnly={readOnly || sessionReadOnly}
         cols={dims.cols}
         rows={dims.rows}
         createdAt={session?.createdAt ?? ''}

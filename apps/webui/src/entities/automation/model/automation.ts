@@ -36,6 +36,7 @@ export interface ClientAutomation {
   label: string;
   description: string;
   status: AutomationStatus;
+  running: boolean;
   threadId: string | null;
   targetAgentId: string | null;
   targetKind: 'thread' | 'notify';
@@ -56,6 +57,7 @@ export function toClientAutomation(item: AutomationItem): ClientAutomation {
     label: item.label,
     description: item.description,
     status: item.status,
+    running: item.running,
     threadId: item.threadId,
     targetAgentId: item.targetAgentId,
     targetKind: item.targetKind ?? 'thread',
