@@ -32,6 +32,7 @@ export interface RunRecord {
   leaseEpoch: number;
   lastSeq: number;
   createdAt: string;
+  startedAt?: string;
   updatedAt: string;
   attribution?: RunAttribution;
   environmentJson?: string;

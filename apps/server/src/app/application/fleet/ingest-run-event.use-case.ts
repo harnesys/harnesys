@@ -126,6 +126,7 @@ export class IngestRunEventUseCase {
           journal: this.executionJournal,
           events: this.issueEvents,
           worktrees: this.worktrees,
+          runs: lifecycle,
         },
         input.runId,
         now,

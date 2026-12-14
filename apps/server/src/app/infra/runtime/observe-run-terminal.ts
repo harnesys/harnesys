@@ -1,4 +1,4 @@
-import type { Logger, SessionEvent } from 'harnesys';
+import type { Logger, RunLifecycleStore, SessionEvent } from 'harnesys';
 import { issueRunOutcomeOf } from '../../application/issues/issue-run-outcome.ts';
 import { releaseIssueExecution } from '../../application/issues/release-issue-execution.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
@@ -12,6 +12,7 @@ export interface ObserveRunTerminalDeps {
   journal?: IssueExecutionJournalPort;
   events?: IssueEventsPort;
   worktrees?: RepositoryWorktreePort;
+  runs?: Pick<RunLifecycleStore, 'get'>;
   logger?: Logger;
 }
 

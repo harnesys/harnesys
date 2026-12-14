@@ -61,6 +61,7 @@ export async function recoverIssueExecutions(deps: RecoverIssueExecutionsDeps): 
         issueExecutions: deps.executions,
         ...(deps.journal === undefined ? {} : { journal: deps.journal }),
         ...(deps.events === undefined ? {} : { events: deps.events }),
+        runs: deps.lifecycle,
       },
       execution.runId,
       now,

@@ -161,6 +161,7 @@ export function createOrgRunStores(
             ...(deps.issueExecutions ? { issueExecutions: deps.issueExecutions } : {}),
             ...(deps.journal ? { journal: deps.journal } : {}),
             ...(deps.worktrees ? { worktrees: deps.worktrees } : {}),
+            runs: runLifecycle,
           },
           runId,
           events,

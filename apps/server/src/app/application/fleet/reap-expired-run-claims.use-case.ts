@@ -76,6 +76,7 @@ export class ReapExpiredRunClaimsUseCase {
         ...(this.executionJournal === undefined ? {} : { journal: this.executionJournal }),
         events: this.issueEvents,
         worktrees: this.worktrees,
+        runs: lifecycle,
       },
       record.runId,
       now,

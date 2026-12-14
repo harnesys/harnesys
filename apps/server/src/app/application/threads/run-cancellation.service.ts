@@ -61,7 +61,8 @@ export class RunCancellationService {
     if (hadPending) {
       this.fleetEvents.emit(orgId);
     }
-    const rec = await (await this.executor.lifecycle(orgId)).get(runId);
+    const lifecycle = await this.executor.lifecycle(orgId);
+    const rec = await lifecycle.get(runId);
     if (rec !== null && !RUN_TERMINAL_STATUSES.has(rec.status)) {
       throw new RunConflictException(`run ${runId} is still ${rec.status} after cancellation`, {
         runId,
@@ -73,6 +74,7 @@ export class RunCancellationService {
         issueExecutions: this.issueExecutions,
         ...(this.executionJournal === undefined ? {} : { journal: this.executionJournal }),
         events: this.issueEvents,
+        runs: lifecycle,
         worktrees: this.worktrees,
       },
       runId,

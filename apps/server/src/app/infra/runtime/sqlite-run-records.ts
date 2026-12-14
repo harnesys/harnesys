@@ -34,6 +34,7 @@ export interface RunRecordRow extends RunAttributionRow {
   environment: string | null;
   purpose: string | null;
   stopReason: string | null;
+  startedAt: string | null;
 }
 
 export const RUN_RECORD_COLUMNS = [
@@ -57,6 +58,7 @@ export const RUN_RECORD_COLUMNS = [
   'environment',
   'purpose',
   'stop_reason as stopReason',
+  'started_at as startedAt',
   'created_at as createdAt',
   'updated_at as updatedAt',
 ] as const;
@@ -78,6 +80,7 @@ export function rowToRecord(row: RunRecordRow): RunRecord {
     leaseEpoch: row.leaseEpoch,
     lastSeq: row.lastSeq,
     createdAt: row.createdAt,
+    ...(row.startedAt !== null ? { startedAt: row.startedAt } : {}),
     updatedAt: row.updatedAt,
     attribution: runAttributionOf(row),
     ...(row.environment !== null ? { environmentJson: row.environment } : {}),

@@ -1,5 +1,5 @@
-import type { IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
-import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import type { RunLifecycleStore } from 'harnesys';
+import type { IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import type { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import type { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
@@ -11,6 +11,7 @@ export interface ReleaseIssueExecutionDeps {
   journal?: IssueExecutionJournalPort;
   events?: IssueEventsPort;
   worktrees?: RepositoryWorktreePort;
+  runs?: Pick<RunLifecycleStore, 'get'>;
 }
 
 export interface ReleaseIssueExecutionOptions {
@@ -32,6 +33,7 @@ export async function releaseIssueExecution(
   }
   const journalRow =
     settled ?? (await settledRowOf(deps.journal, deps.orgId, released.issueId, runId));
+  const startedAt = (await deps.runs?.get(runId))?.startedAt ?? released.createdAt;
   deps.events?.emit(
     deps.orgId,
     settledEventOf({
@@ -39,6 +41,7 @@ export async function releaseIssueExecution(
       runId,
       outcome,
       journalRow,
+      startedAt,
       settledAt: at,
       fromCancellation: options.fromCancellation === true,
     }),
@@ -81,6 +84,7 @@ function settledEventOf(input: {
   runId: string;
   outcome: IssueRunOutcome;
   journalRow: IssueExecution | null;
+  startedAt: string;
   settledAt: string;
   fromCancellation: boolean;
 }): IssueDomainEvent {
@@ -102,7 +106,7 @@ function settledEventOf(input: {
     ...(input.outcome.message === undefined ? {} : { message: input.outcome.message }),
     ...(input.outcome.code === undefined ? {} : { code: input.outcome.code }),
     ...(input.outcome.report === undefined ? {} : { report: input.outcome.report }),
-    startedAt: input.released.createdAt,
+    startedAt: input.startedAt,
     settledAt: input.settledAt,
     ...(input.fromCancellation ? { fromCancellation: true } : {}),
     ...(outcome === 'budget-exhausted'
