@@ -1,5 +1,6 @@
 import type { RunLifecycleStore } from 'harnesys';
-import type { IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
+import type { IssueDomainEvent, IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
+import type { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import type { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import type { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';

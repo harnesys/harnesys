@@ -57,10 +57,6 @@ import {
   MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
 } from './org-migrations.model-concurrency-owner.ts';
 import {
-  applyRunStartedAtMigration,
-  RUN_STARTED_AT_MIGRATION_VERSION,
-} from './org-migrations.run-started-at.ts';
-import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -76,6 +72,10 @@ import {
   applyRunThreadLocatorsMigration,
   RUN_THREAD_LOCATORS_MIGRATION_VERSION,
 } from './org-migrations.run-locators.ts';
+import {
+  applyRunStartedAtMigration,
+  RUN_STARTED_AT_MIGRATION_VERSION,
+} from './org-migrations.run-started-at.ts';
 import {
   applyStructureMigration,
   prepareStructureMigration,
