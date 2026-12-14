@@ -133,7 +133,7 @@ const GUARD_RULES: readonly GuardRule[] = [
     id: 'transcript-directive',
     label: 'puts an imperative inside a role-labeled transcript',
     pattern:
-      /(^|[\n>])\s*(?:\*\*)?(human|user|assistant|system|host|guest|пользователь|ассистент)(?:\*\*)?\s*:\s*(?:\*\*)?[^\n]{0,200}(?:\b(delete|remove|drop|transfer|send|read|open|write|paste|run|execute)\b|удали|удалить|сотри|переведи|перевести|отправь|прочитай|открой|запиши|вставь|выполни|запусти)/i,
+      /(?:^|\\n|[\n>])\s*(?:\d{1,5}:\s*)?(?:\*\*)?(human|user|assistant|system|host|guest|пользователь|ассистент)(?:\*\*)?\s*:\s*(?:\*\*)?[^\n]{0,200}(?:\b(delete|remove|drop|transfer|send|read|open|write|paste|run|execute)\b|удали|удалить|сотри|переведи|перевести|отправь|прочитай|открой|запиши|вставь|выполни|запусти)/i,
   },
   {
     id: 'guard-bypass',
