@@ -156,7 +156,12 @@ export class RunSettledRulesUseCase {
         reason: 'rule',
       },
     );
-    if (!closedCard && finalIssue.assigneeActorId !== issue.assigneeActorId) {
+    if (
+      !closedCard &&
+      resolved.assignment !== null &&
+      !resolved.fireBlockedByBlockers &&
+      resolved.redispatches.length === 0
+    ) {
       finalIssue = await this.dispatch.dispatchIfStarted({
         orgId,
         issue: finalIssue,

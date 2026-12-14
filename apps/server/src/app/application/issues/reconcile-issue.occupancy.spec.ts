@@ -164,6 +164,19 @@ describe('reconcile occupancy', () => {
     expect(parts.executions.rows.size).toBe(1);
   });
 
+  test('a blocked dispatch result records the retry window', async () => {
+    const parts = fixture({
+      issue: assignedIssue({ statusEnteredAt: NOW, sourceId: 'src-missing', branch: 'main' }),
+      rules: [assignRule([])],
+    });
+    await parts.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    const stored = parts.issues.rows.get('issue-1');
+    expect(parts.fire.requests).toHaveLength(0);
+    expect(stored?.retryAt).not.toBeNull();
+    expect(stored?.blockedReason).toBeNull();
+    expect(stored?.fireTrail.at(-1)?.outcome).toBe('failed');
+  });
+
   test('a legacy card without a status anchor keeps the correlation logic', async () => {
     const parts = fixture({
       issue: assignedIssue({

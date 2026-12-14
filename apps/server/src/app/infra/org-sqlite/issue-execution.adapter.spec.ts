@@ -17,7 +17,7 @@ let orgSeq = 0;
 let runSeq = 0;
 let seqMoment = Date.parse('2026-01-01T00:00:00.000Z');
 
-describe('IssueExecutionAdapter verdict (sqlite)', () => {
+describe('IssueExecutionAdapter (sqlite)', () => {
   const home = mkdtempSync(join(tmpdir(), 'harnesys-exec-verdict-'));
   const layout = createTestLayout(home);
   const provider = new SqlitePersistenceProvider(layout);
@@ -57,6 +57,100 @@ describe('IssueExecutionAdapter verdict (sqlite)', () => {
     await executions.activate(orgId, reserved.id, runId, at);
     return { id: reserved.id, runId, at };
   }
+
+  async function activeRowsFor(
+    issueId: string,
+  ): Promise<Array<{ id: string; state: string; agent_id: string }>> {
+    const { kysely } = await provider.openOrg(orgId);
+    return await kysely
+      .selectFrom('issue_executions')
+      .select(['id', 'state', 'agent_id'])
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .where('state', 'in', ['reserved', 'active', 'handoff'])
+      .execute();
+  }
+
+  test('fresh org gets both active execution unique indexes through migrations', async () => {
+    const session = await provider.openOrg(orgId);
+    const indexes = session.sqlite.query(`PRAGMA index_list('issue_executions')`).all() as Array<{
+      name: string;
+      unique: number;
+      partial: number;
+    }>;
+
+    expect(indexes).toContainEqual(
+      expect.objectContaining({
+        name: 'issue_executions_active_issue_unique',
+        unique: 1,
+        partial: 1,
+      }),
+    );
+    expect(indexes).toContainEqual(
+      expect.objectContaining({
+        name: 'issue_executions_org_correlation_unique',
+        unique: 1,
+        partial: 1,
+      }),
+    );
+  });
+
+  test('reserve returns the existing active execution for the same issue', async () => {
+    seqMoment += 1000;
+    const at = new Date(seqMoment).toISOString();
+    const issueId = crypto.randomUUID();
+    const first = await executions.reserve({
+      id: crypto.randomUUID(),
+      orgId,
+      issueId,
+      agentId: 'agent-1',
+      correlationId: `issue:${issueId}:review:agent-1:first`,
+      requestedStatus: 'review',
+      createdAt: at,
+      updatedAt: at,
+    });
+
+    seqMoment += 1000;
+    const later = new Date(seqMoment).toISOString();
+    const second = await executions.reserve({
+      id: crypto.randomUUID(),
+      orgId,
+      issueId,
+      agentId: 'agent-2',
+      correlationId: `issue:${issueId}:review:agent-2:second`,
+      requestedStatus: 'in_progress',
+      createdAt: later,
+      updatedAt: later,
+    });
+
+    expect(second.id).toBe(first.id);
+    expect(second.agentId).toBe('agent-1');
+    expect(second.correlationId).toBe(first.correlationId);
+    expect(second.requestedStatus).toBe('review');
+    expect(await activeRowsFor(issueId)).toEqual([
+      { id: first.id, state: 'reserved', agent_id: 'agent-1' },
+    ]);
+
+    await executions.release(orgId, first.id, later);
+    expect(await executions.findActiveByIssue(orgId, issueId)).toBeNull();
+    expect(await activeRowsFor(issueId)).toEqual([]);
+
+    const third = await executions.reserve({
+      id: crypto.randomUUID(),
+      orgId,
+      issueId,
+      agentId: 'agent-3',
+      correlationId: `issue:${issueId}:review:agent-3:third`,
+      requestedStatus: 'review',
+      createdAt: later,
+      updatedAt: later,
+    });
+    expect(third.id).not.toBe(first.id);
+    expect(third.agentId).toBe('agent-3');
+    expect(await activeRowsFor(issueId)).toEqual([
+      { id: third.id, state: 'reserved', agent_id: 'agent-3' },
+    ]);
+  });
 
   test('setVerdict updates an active run, last call wins, and settle keeps it', async () => {
     const { id, runId, at } = await activeRun();

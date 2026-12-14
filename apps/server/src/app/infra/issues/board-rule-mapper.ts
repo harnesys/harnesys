@@ -54,6 +54,7 @@ export function triggerPayload(trigger: RuleTrigger): Record<string, unknown> {
       outcomes: trigger.outcomes,
       ...(trigger.statusKey === undefined ? {} : { statusKey: trigger.statusKey }),
       ...(trigger.verdicts === undefined ? {} : { verdicts: trigger.verdicts }),
+      ...(trigger.noVerdict === undefined ? {} : { noVerdict: trigger.noVerdict }),
     };
   }
   return {};

@@ -13,6 +13,7 @@ import type {
   IssueCap,
   IssueDependencyPublic,
   IssueDispatchState,
+  IssueEscalationWatch,
   IssueFireSuppression,
   IssueFireTrailEntry,
   IssueInactiveReason,
@@ -168,6 +169,8 @@ export interface IssueDetail {
   dependents: IssueDependencyRecord[];
   attachments: IssueAttachmentRecord[];
   rules: BoardRuleRecord[];
+  escalation: IssueEscalationWatch | null;
+  lastEscalation: EscalationEventPublic | null;
 }
 export interface IssueSourceSummary {
   name: string;

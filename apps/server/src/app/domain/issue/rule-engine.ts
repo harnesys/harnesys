@@ -55,6 +55,9 @@ export function triggerMatches(
     if (trigger.statusKey !== undefined && trigger.statusKey !== event.statusKey) {
       return false;
     }
+    if (trigger.noVerdict === true) {
+      return event.verdict === undefined;
+    }
     if (options.ignoreVerdicts === true || trigger.verdicts === undefined) {
       return true;
     }

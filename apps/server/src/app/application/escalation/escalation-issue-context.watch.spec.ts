@@ -238,6 +238,60 @@ describe('issueEscalationWatch', () => {
     expect(watch?.nextStepAt).toBeNull();
   });
 
+  test('a card with open blockers has no escalation watch', async () => {
+    const policy = statusAgedPolicy({ id: 'policy-org', statusKeys: ['blocked'] });
+    const watch = await issueEscalationWatch(deps({ policies: [policy] }), {
+      orgId: 'org-1',
+      issue: issue(),
+      boardDepartmentId: null,
+      openBlockers: true,
+    });
+    expect(watch).toBeNull();
+  });
+
+  test('a blocker-close anchor shifts the next step time and skips steps fired at it', async () => {
+    const policy = statusAgedPolicy({ id: 'policy-org', statusKeys: ['blocked'], afterMinutes: 60 });
+    const anchor = '2026-12-03T10:30:00.000Z';
+    const pending = await issueEscalationWatch(deps({ policies: [policy] }), {
+      orgId: 'org-1',
+      issue: issue(),
+      boardDepartmentId: null,
+      anchorAt: anchor,
+    });
+    expect(pending?.inStatusSince).toBe(anchor);
+    expect(pending?.nextStepPosition).toBe(0);
+    expect(pending?.nextStepAt).toBe('2026-12-03T11:30:00.000Z');
+    const fired = await issueEscalationWatch(
+      deps({
+        policies: [policy],
+        events: [
+          {
+            id: 'event-1',
+            orgId: 'org-1',
+            policyId: policy.id,
+            policyName: policy.name,
+            stepId: `${policy.id}-step-1`,
+            stepPosition: 0,
+            subjectKind: 'issue',
+            subjectId: 'issue-1',
+            anchorAt: anchor,
+            state: 'done',
+            attempts: 1,
+            actionKind: 'notify',
+            targetActorId: null,
+            detail: null,
+            lastError: null,
+            claimedAt: anchor,
+            finishedAt: anchor,
+          },
+        ],
+      }),
+      { orgId: 'org-1', issue: issue(), boardDepartmentId: null, anchorAt: anchor },
+    );
+    expect(fired?.nextStepPosition).toBeNull();
+    expect(fired?.nextStepAt).toBeNull();
+  });
+
   test('closed, archived and never-transitioned cards have no escalation watch', async () => {
     const policy = statusAgedPolicy({ id: 'policy-org', statusKeys: ['blocked'] });
     const depsValue = deps({ policies: [policy] });

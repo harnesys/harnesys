@@ -4,6 +4,7 @@ import { resolveWorkdirPath } from '../adapters/actions/path-resolve.ts';
 import type { ToolOutputSettings } from '../domain/agent-definition.ts';
 import { guardSeamOfTool } from '../domain/content-guard.ts';
 import {
+  keepsFullOutput,
   type ResolvedToolOutputSettings,
   resolveToolOutputSettings,
 } from '../domain/tool-output.ts';
@@ -66,7 +67,7 @@ export async function presentToolOutput(input: {
   const text = serializeToolOutput(input.value);
   const settings = resolveToolOutputSettings(input.settings);
   const safe = settings.redactSecrets ? redactSecrets(text) : text;
-  if (safe.length <= settings.maxChars) {
+  if (safe.length <= settings.maxChars || keepsFullOutput(input.toolName)) {
     return safe;
   }
   let savedPath: string | null = null;

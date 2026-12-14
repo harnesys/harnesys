@@ -148,6 +148,10 @@ function onSettleRules(
         rule !== undefined && rule.trigger.type === 'run_settled'
           ? (rule.trigger.verdicts ?? null)
           : null,
+      noVerdict:
+        rule !== undefined && rule.trigger.type === 'run_settled'
+          ? rule.trigger.noVerdict === true
+          : false,
     };
   });
 }

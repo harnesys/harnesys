@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BoardRuleSchema } from './boards.ts';
-import { IssueEscalationWatchSchema } from './escalation.ts';
+import { EscalationEventPublicSchema, IssueEscalationWatchSchema } from './escalation.ts';
 import { ProfileSelectedBySchema } from './execution-profile.ts';
 import {
   ExecutionProfileIdSchema,
@@ -79,5 +79,6 @@ export const GetIssueResponseSchema = z.object({
   placement: IssuePlacementDiagnosisSchema.nullable(),
   launchPreview: IssueLaunchPreviewSchema,
   escalation: IssueEscalationWatchSchema.nullable().optional(),
+  lastEscalation: EscalationEventPublicSchema.nullable().optional(),
 });
 export type GetIssueResponse = z.infer<typeof GetIssueResponseSchema>;

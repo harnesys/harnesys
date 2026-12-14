@@ -102,6 +102,34 @@ export const STALLED_ANCHOR_SQL: RawBuilder<unknown> = sql`(
   ) activity
 )`;
 
+export const NO_OPEN_BLOCKERS_SQL: RawBuilder<unknown> = sql`NOT EXISTS (
+  SELECT 1 FROM issue_dependencies dependency
+  JOIN issues blocker
+    ON blocker.org_id = dependency.org_id
+   AND blocker.id = dependency.depends_on_issue_id
+  LEFT JOIN board_statuses blocker_status
+    ON blocker_status.org_id = blocker.org_id
+   AND blocker_status.board_id = blocker.board_id
+   AND blocker_status.key = blocker.status_key
+  WHERE dependency.org_id = i.org_id
+    AND dependency.issue_id = i.id
+    AND dependency.type = 'blocks'
+    AND blocker.archived_at IS NULL
+    AND blocker.closed_at IS NULL
+    AND COALESCE(blocker_status.category, '') NOT IN ('finished', 'cancelled')
+)`;
+
+export const LATEST_BLOCKER_CLOSED_AT_SQL: RawBuilder<unknown> = sql`(
+  SELECT MAX(COALESCE(blocker.closed_at, blocker.archived_at))
+  FROM issue_dependencies dependency
+  JOIN issues blocker
+    ON blocker.org_id = dependency.org_id
+   AND blocker.id = dependency.depends_on_issue_id
+  WHERE dependency.org_id = i.org_id
+    AND dependency.issue_id = i.id
+    AND dependency.type = 'blocks'
+)`;
+
 export const NO_ACTIVE_EXECUTION_SQL: RawBuilder<unknown> = sql`NOT EXISTS (
   SELECT 1 FROM issue_executions execution
   WHERE execution.org_id = i.org_id

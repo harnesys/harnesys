@@ -262,17 +262,19 @@ describe('dispatchIssueExecution with active execution', () => {
     });
     const fire = new StubIssueFire();
     const events = new RecordingEvents();
-    expect(
-      dispatchIssueExecution(
-        buildInput({
-          issue: makeIssue({}),
-          fire,
-          executions,
-          events,
-          actorAgentId: 'agent-1',
-        }),
-      ),
-    ).rejects.toThrow(IssueExecutionActiveException);
+    const failure = await dispatchIssueExecution(
+      buildInput({
+        issue: makeIssue({}),
+        fire,
+        executions,
+        events,
+        actorAgentId: 'agent-1',
+      }),
+    ).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(IssueExecutionActiveException);
+    expect(failure).toMatchObject({
+      message: expect.stringMatching(/\(run run-old\).*finished or cancelled column/),
+    });
     expect(fire.requests).toHaveLength(0);
   });
 

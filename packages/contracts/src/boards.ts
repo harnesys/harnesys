@@ -80,14 +80,20 @@ export type RunSettledOutcome = (typeof RUN_SETTLED_OUTCOMES)[number];
 export const RunSettledOutcomeSchema = z.enum(RUN_SETTLED_OUTCOMES);
 export const RUN_SETTLED_OUTCOME_ERROR =
   'run_settled rules must list the settled outcomes they react to: completed, failed, budget-exhausted, cancelled (include cancelled explicitly to react to cancelled runs)';
-export const RunSettledTriggerSchema = z.object({
-  type: z.literal(RULE_TRIGGER_TYPES[2]),
-  outcomes: z
-    .array(RunSettledOutcomeSchema, { error: RUN_SETTLED_OUTCOME_ERROR })
-    .min(1, { message: RUN_SETTLED_OUTCOME_ERROR }),
-  statusKey: BoardStatusKeySchema.optional(),
-  verdicts: IssueVerdictsSchema.optional(),
-});
+export const RunSettledTriggerSchema = z
+  .object({
+    type: z.literal(RULE_TRIGGER_TYPES[2]),
+    outcomes: z
+      .array(RunSettledOutcomeSchema, { error: RUN_SETTLED_OUTCOME_ERROR })
+      .min(1, { message: RUN_SETTLED_OUTCOME_ERROR }),
+    statusKey: BoardStatusKeySchema.optional(),
+    verdicts: IssueVerdictsSchema.optional(),
+    noVerdict: z.boolean().optional(),
+  })
+  .refine((trigger) => trigger.verdicts === undefined || trigger.noVerdict !== true, {
+    message:
+      'run_settled rules match either a recorded verdict or the absence of one, not both: verdicts lists the recorded tokens to react to, noVerdict reacts to a run that recorded no verdict — drop one of them',
+  });
 export type RunSettledTrigger = z.infer<typeof RunSettledTriggerSchema>;
 
 export const RuleTriggerSchema = z.discriminatedUnion('type', [

@@ -15,6 +15,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { applyDispatchResult } from './apply-dispatch-result.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 
@@ -73,7 +74,7 @@ export class IssueAssignmentDispatchService {
       agentProfileId: agent.executionProfileId,
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
-    await dispatchIssueExecution({
+    const result = await dispatchIssueExecution({
       orgId,
       issue,
       board,
@@ -100,6 +101,17 @@ export class IssueAssignmentDispatchService {
       createIssueWorktree: this.createIssueWorktree,
       logger: this.log,
     });
+    await applyDispatchResult(
+      {
+        ports: { issues: this.issues, events: this.events },
+        orgId,
+        issue,
+        agentId: agent.id,
+        ruleId: input.ruleId ?? null,
+        now: new Date().toISOString(),
+      },
+      result,
+    );
     return (await this.issues.findById(orgId, issue.id)) ?? issue;
   }
 }

@@ -118,6 +118,27 @@ describe('settleCoverage', () => {
     expect(coverage).toEqual({ kind: 'none', ruleIds: [], missingStatusKeys: [] });
   });
 
+  test('a no-verdict rule covers only a run that recorded no verdict', () => {
+    const board = boardOf([
+      rule({
+        id: 'absence',
+        trigger: { type: 'run_settled', outcomes: ['failed'], noVerdict: true },
+        actions: [{ type: 'set_status', statusKey: 'done' }],
+      }),
+    ]);
+    expect(
+      settleCoverage({ board, issue: { statusKey: 'doing' }, outcome: 'failed', verdict: null }),
+    ).toEqual({ kind: 'moved', ruleIds: ['absence'], missingStatusKeys: [] });
+    expect(
+      settleCoverage({
+        board,
+        issue: { statusKey: 'doing' },
+        outcome: 'failed',
+        verdict: 'approved',
+      }),
+    ).toEqual({ kind: 'none', ruleIds: [], missingStatusKeys: [] });
+  });
+
   test('a verdict-filtered rule covers a run that recorded its verdict', () => {
     const coverage = settleCoverage({
       board: boardOf([

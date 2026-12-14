@@ -12,6 +12,8 @@ import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
   ISSUE_OPEN_SQL,
   ISSUE_OWNING_DEPARTMENT_SQL,
+  LATEST_BLOCKER_CLOSED_AT_SQL,
+  NO_OPEN_BLOCKERS_SQL,
   unitFilterClause,
 } from './escalation-subject.sql.ts';
 
@@ -43,18 +45,33 @@ export class IssueStatusAgedSubjectProvider extends EscalationSubjectProviderPor
              candidate.anchor_at, candidate.owning_department_id,
              candidate.assignee_actor_id
       FROM (
-        SELECT i.id AS subject_id,
-               i.board_id AS board_id,
-               i.status_key AS status_key,
-               i.status_entered_at AS anchor_at,
-               ${ISSUE_OWNING_DEPARTMENT_SQL} AS owning_department_id,
-               i.assignee_actor_id AS assignee_actor_id
-        FROM issues i
-        WHERE i.org_id = ${query.orgId}
-          AND i.status_entered_at IS NOT NULL
-          AND i.status_key IN (${statusKeys})
-          AND ${ISSUE_OPEN_SQL}
-          ${boardClause(query.boardId)}
+        SELECT base.subject_id AS subject_id,
+               base.board_id AS board_id,
+               base.status_key AS status_key,
+               CASE
+                 WHEN base.blocker_closed_at IS NOT NULL
+                   AND base.blocker_closed_at > base.entered_at
+                   THEN base.blocker_closed_at
+                 ELSE base.entered_at
+               END AS anchor_at,
+               base.owning_department_id AS owning_department_id,
+               base.assignee_actor_id AS assignee_actor_id
+        FROM (
+          SELECT i.id AS subject_id,
+                 i.board_id AS board_id,
+                 i.status_key AS status_key,
+                 i.status_entered_at AS entered_at,
+                 ${LATEST_BLOCKER_CLOSED_AT_SQL} AS blocker_closed_at,
+                 ${ISSUE_OWNING_DEPARTMENT_SQL} AS owning_department_id,
+                 i.assignee_actor_id AS assignee_actor_id
+          FROM issues i
+          WHERE i.org_id = ${query.orgId}
+            AND i.status_entered_at IS NOT NULL
+            AND i.status_key IN (${statusKeys})
+            AND ${ISSUE_OPEN_SQL}
+            AND ${NO_OPEN_BLOCKERS_SQL}
+            ${boardClause(query.boardId)}
+        ) base
       ) candidate
       WHERE candidate.anchor_at <= ${query.cutoffAt}
         AND candidate.anchor_at >= ${query.effectiveFrom}
@@ -76,18 +93,33 @@ export class IssueStatusAgedSubjectProvider extends EscalationSubjectProviderPor
     );
     const session = await this.provider.openOrg(orgId);
     const row = await sql<StatusAgedSubjectRow>`
-      SELECT i.id AS subject_id,
-             i.board_id AS board_id,
-             i.status_key AS status_key,
-             i.status_entered_at AS anchor_at,
-             ${ISSUE_OWNING_DEPARTMENT_SQL} AS owning_department_id,
-             i.assignee_actor_id AS assignee_actor_id
-      FROM issues i
-      WHERE i.org_id = ${orgId}
-        AND i.id = ${subjectId}
-        AND i.status_entered_at IS NOT NULL
-        AND ${ISSUE_OPEN_SQL}
-        AND i.status_key IN (${statusKeys})
+      SELECT base.subject_id AS subject_id,
+             base.board_id AS board_id,
+             base.status_key AS status_key,
+             CASE
+               WHEN base.blocker_closed_at IS NOT NULL
+                 AND base.blocker_closed_at > base.entered_at
+                 THEN base.blocker_closed_at
+               ELSE base.entered_at
+             END AS anchor_at,
+             base.owning_department_id AS owning_department_id,
+             base.assignee_actor_id AS assignee_actor_id
+      FROM (
+        SELECT i.id AS subject_id,
+               i.board_id AS board_id,
+               i.status_key AS status_key,
+               i.status_entered_at AS entered_at,
+               ${LATEST_BLOCKER_CLOSED_AT_SQL} AS blocker_closed_at,
+               ${ISSUE_OWNING_DEPARTMENT_SQL} AS owning_department_id,
+               i.assignee_actor_id AS assignee_actor_id
+        FROM issues i
+        WHERE i.org_id = ${orgId}
+          AND i.id = ${subjectId}
+          AND i.status_entered_at IS NOT NULL
+          AND ${ISSUE_OPEN_SQL}
+          AND ${NO_OPEN_BLOCKERS_SQL}
+          AND i.status_key IN (${statusKeys})
+      ) base
     `.execute(kyselyExecutorFor(orgId, session));
     const candidate = row.rows[0];
     return candidate === undefined ? null : toCandidate(candidate);

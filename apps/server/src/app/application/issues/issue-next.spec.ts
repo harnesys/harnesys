@@ -28,6 +28,7 @@ describe('buildIssueNext', () => {
         assignee: expect.objectContaining({ id: CODER.id, kind: 'agent' }),
         targetStatusKey: null,
         verdicts: null,
+        noVerdict: false,
       },
       {
         ruleId: R2,
@@ -35,6 +36,7 @@ describe('buildIssueNext', () => {
         assignee: null,
         targetStatusKey: 'done',
         verdicts: null,
+        noVerdict: false,
       },
     ]);
   });
@@ -61,6 +63,7 @@ describe('buildIssueNext', () => {
         assignee: null,
         targetStatusKey: 'done',
         verdicts: null,
+        noVerdict: false,
       },
     ]);
   });

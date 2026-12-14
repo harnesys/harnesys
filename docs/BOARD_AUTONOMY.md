@@ -32,7 +32,7 @@ For cards with `status_entered_at`, "already done" no longer relies on the dispa
 ## Status SLA (`issue.status_aged`)
 
 - Escalation policies can watch a set of statuses (`statuses`, 1..N) with one SLA per policy. Sets must not overlap within one scope (board/unit/org); overlap and board+unit stacking are configuration errors.
-- Anchor is `issues.status_entered_at`; `NULL` never ages. Comments and edits do not reset the SLA.
+- Anchor is `issues.status_entered_at`; `NULL` never ages. Comments and edits do not reset the SLA. A card with an open `blocks` dependency is not a subject: it is waiting, not stuck, and its anchor restarts at the last blocker close (`closed_at` or `archived_at`) when that is later than the status entry.
 - Board authors create and edit board-scope policies through `board_watchdog_set` without org-admin rights (statuses, steps, notify/assign/set_status; assign starts a run in a started column).
 - Selection: among policies covering the card's current status, board → nearest unit → org. `issue_get.escalation` and `issue_escalate` preview use the same winner as the sweep.
 - No default policy is shipped. A blocked-SLA is a policy the board author creates, e.g. `statuses: ['blocked']`, `afterMinutes: 240`, notify or assign the owner.

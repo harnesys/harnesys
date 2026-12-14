@@ -35,6 +35,8 @@ import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
 import type { EngineRefs } from '../../domain/issue/rule-engine.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { issueEscalationWatch } from '../escalation/escalation-issue-context.watch.ts';
+import { toEscalationEventPublic } from '../escalation/escalation-mappers.ts';
+import { issueEscalationAnchorAt } from '../escalation/issue-escalation-anchor.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { toPublicWorktree } from '../source/to-public-worktree.ts';
 import {
@@ -113,24 +115,38 @@ export class GetIssueUseCase {
       issue,
       dependencies,
     );
+    const escalationAnchorAt = await issueEscalationAnchorAt({
+      orgId,
+      issue,
+      dependencies,
+      issues: this.issues,
+    });
     const refs =
       board === undefined
         ? null
         : await engineRefs({ board, labels: this.labels, snapshot: directorySnapshot, orgId });
-    const [attemptsSnapshot, lastSettled, issuePublic, escalation] = await Promise.all([
-      this.journal.getAttemptsSnapshot(orgId, issue.id, issue.statusKey, issue.assigneeAgentId),
-      this.journal.findLatestSettled(orgId, issue.id),
-      this.publics.one(orgId, issue),
-      issueEscalationWatch(
-        {
-          policies: this.escalationPolicies,
-          departments: this.departments,
-          memberships: this.memberships,
-          events: this.escalationEvents,
-        },
-        { orgId, issue, boardDepartmentId: board?.departmentId ?? null },
-      ),
-    ]);
+    const [attemptsSnapshot, lastSettled, issuePublic, escalation, escalationEvents] =
+      await Promise.all([
+        this.journal.getAttemptsSnapshot(orgId, issue.id, issue.statusKey, issue.assigneeAgentId),
+        this.journal.findLatestSettled(orgId, issue.id),
+        this.publics.one(orgId, issue),
+        issueEscalationWatch(
+          {
+            policies: this.escalationPolicies,
+            departments: this.departments,
+            memberships: this.memberships,
+            events: this.escalationEvents,
+          },
+          {
+            orgId,
+            issue,
+            boardDepartmentId: board?.departmentId ?? null,
+            openBlockers,
+            anchorAt: escalationAnchorAt,
+          },
+        ),
+        this.escalationEvents.listBySubject(orgId, 'issue', issue.id, 1),
+      ]);
     const { reason, next } = await buildIssueProjections(
       {
         journal: this.journal,
@@ -175,6 +191,8 @@ export class GetIssueUseCase {
       worktree: worktreeRow ? toPublicWorktree(worktreeRow, null) : null,
       placement: await issuePlacementDiagnosis(orgId, execution, this.pending),
       escalation,
+      lastEscalation:
+        escalationEvents[0] === undefined ? null : toEscalationEventPublic(escalationEvents[0]),
       launchPreview: await this.launchPreviewSection({
         orgId,
         board,

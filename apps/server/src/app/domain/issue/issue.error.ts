@@ -70,8 +70,13 @@ export class IssueValidationException extends ValidationException {
 }
 
 export class IssueExecutionActiveException extends ConflictException {
-  constructor(issueId: string, executionId: string) {
-    super(`Issue already has an active execution: ${issueId}`, { issueId, executionId });
+  constructor(issueId: string, executionId: string, runId: string | null) {
+    super(
+      `Issue already has an active execution: ${issueId}${
+        runId === null ? '' : ` (run ${runId})`
+      }; the card keeps one run at a time — wait for it to settle, or move the card to a finished or cancelled column to stop it`,
+      { issueId, executionId, runId },
+    );
   }
 }
 

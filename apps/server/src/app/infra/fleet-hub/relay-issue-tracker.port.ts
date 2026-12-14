@@ -98,7 +98,13 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
       issueId,
       statusKey: options?.statusKey,
     })) as IssueDetail;
-    return { ...res, issue: toIssueToolRow(res.issue), subtasks: res.subtasks.map(toIssueToolRow) };
+    return {
+      ...res,
+      escalation: res.escalation ?? null,
+      lastEscalation: res.lastEscalation ?? null,
+      issue: toIssueToolRow(res.issue),
+      subtasks: res.subtasks.map(toIssueToolRow),
+    };
   }
 
   async create(_scope: CapabilityScope, input: IssueCreateInput): Promise<IssueTransitionResult> {
@@ -191,7 +197,6 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
   ): Promise<IssueEscalationFireResult> {
     return this.escalation.fire(scope, issueId, input);
   }
-
   nudge(_scope: CapabilityScope, issueId: string): Promise<IssueNudgeResponse> {
     return this.ops.nudge(issueId);
   }

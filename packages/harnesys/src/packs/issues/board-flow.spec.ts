@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { RunSettledTriggerSchema } from '@harnesys/contracts';
 import {
   A1,
   A2,
@@ -11,6 +12,7 @@ import {
   REVIEW,
   settleRule,
   T1,
+  T2,
   T3,
   TODO,
 } from './board-flow.fixtures.ts';
@@ -36,7 +38,7 @@ describe('projectBoardFlow nodes and edges', () => {
     );
     expect(flow.mode).toBe('manual');
     expect(flow.warnings).toEqual([]);
-    expect(flow.nodes).toEqual([
+    expect(flow.nodes.map(({ outcomes, ...node }) => node)).toEqual([
       {
         statusKey: 'todo',
         label: 'TODO',
@@ -71,6 +73,7 @@ describe('projectBoardFlow nodes and edges', () => {
         fromStatusKey: 'doing',
         outcomes: ALL_OUTCOMES,
         verdicts: null,
+        noVerdict: false,
         toStatusKey: null,
         assignTarget: CODER,
         conditions: [],
@@ -108,6 +111,7 @@ describe('projectBoardFlow nodes and edges', () => {
         fromStatusKey: 'doing',
         outcomes: ALL_OUTCOMES,
         verdicts: null,
+        noVerdict: false,
         toStatusKey: 'done',
         assignTarget: CODER,
         conditions: [],
@@ -143,6 +147,43 @@ describe('projectBoardFlow nodes and edges', () => {
         fromStatusKey: 'review',
         outcomes: ALL_OUTCOMES,
         verdicts: ['approved', 'rejected'],
+        noVerdict: false,
+        toStatusKey: 'done',
+        assignTarget: null,
+        conditions: [],
+        ruleId: T1,
+        enabled: true,
+        retry: false,
+      },
+    ]);
+  });
+
+  test('a no-verdict settle edge reports the absence branch', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, REVIEW, DONE],
+        [
+          executorRule(A2, 'review', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'review',
+            outcomes: ALL_OUTCOMES,
+            noVerdict: true,
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    expect(flow.mode).toBe('flow');
+    expect(flow.warnings).toEqual([]);
+    expect(flow.edges).toEqual([
+      {
+        kind: 'run_settled',
+        fromStatusKey: 'review',
+        outcomes: ALL_OUTCOMES,
+        verdicts: null,
+        noVerdict: true,
         toStatusKey: 'done',
         assignTarget: null,
         conditions: [],
@@ -207,7 +248,41 @@ describe('projectBoardFlow nodes and edges', () => {
     expect(flow.warnings.map((warning) => warning.kind)).toEqual(['global-edge']);
   });
 
-  test('a fully declared loop is not warned about', () => {
+  test('a started column reports per-outcome branch coverage of its settle edges', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, REVIEW, DONE],
+        [
+          executorRule(A1, 'review', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'review',
+            outcomes: ['completed', 'failed'],
+            verdicts: ['approved', 'rejected'],
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+          settleRule({
+            id: T2,
+            position: 2,
+            statusKey: 'review',
+            outcomes: ['completed', 'failed'],
+            noVerdict: true,
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    const review = flow.nodes.find((node) => node.statusKey === 'review');
+    expect(review?.outcomes.map((entry) => entry.outcome)).toEqual(ALL_OUTCOMES);
+    const completed = review?.outcomes.find((entry) => entry.outcome === 'completed');
+    expect(completed?.ruleIds).toEqual([T1, T2]);
+    expect(completed?.unfiltered).toBe(false);
+    expect(completed?.noVerdict).toBe(true);
+    expect(completed?.verdicts).toEqual(['approved', 'rejected']);
+  });
+
+  test('a fully declared loop without an attempt-bounded exit is a cycle warning', () => {
     const flow = projectBoardFlow(
       boardOf(
         [TODO, DOING, REVIEW, DONE],
@@ -231,8 +306,14 @@ describe('projectBoardFlow nodes and edges', () => {
         ],
       ),
     );
-    expect(flow.mode).toBe('flow');
-    expect(flow.warnings).toEqual([]);
+    expect(flow.warnings).toEqual([
+      {
+        kind: 'unbounded-cycle',
+        message: expect.stringContaining('cycle doing → review'),
+        statusKeys: ['doing', 'review'],
+        ruleIds: [T1, T3],
+      },
+    ]);
   });
 
   test('carries the board and column concurrency limits', () => {
@@ -246,5 +327,24 @@ describe('projectBoardFlow nodes and edges', () => {
       ['doing', 1],
       ['done', null],
     ]);
+  });
+});
+
+describe('run_settled trigger verdict branch', () => {
+  test('verdicts and noVerdict are mutually exclusive', () => {
+    const both = RunSettledTriggerSchema.safeParse({
+      type: 'run_settled',
+      outcomes: ['completed'],
+      verdicts: ['approved'],
+      noVerdict: true,
+    });
+    expect(both.success).toBe(false);
+    expect(both.success ? '' : both.error.issues[0]?.message).toContain('not both');
+    const absent = RunSettledTriggerSchema.safeParse({
+      type: 'run_settled',
+      outcomes: ['completed'],
+      noVerdict: true,
+    });
+    expect(absent.success).toBe(true);
   });
 });

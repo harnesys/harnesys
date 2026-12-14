@@ -162,7 +162,7 @@ const SQLITE_TABLES = tableColumns(SQLITE_DDL);
 const POSTGRES_TABLES = tableColumns(POSTGRES_DDL);
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0076 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0078 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
 
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);

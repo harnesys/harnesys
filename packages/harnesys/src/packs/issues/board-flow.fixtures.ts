@@ -17,6 +17,8 @@ export const A3 = '33333333-3333-4333-8333-333333333333';
 export const T1 = '44444444-4444-4444-8444-444444444444';
 export const T2 = '55555555-5555-4555-8555-555555555555';
 export const T3 = '66666666-6666-4666-8666-666666666666';
+export const T4 = '77777777-7777-4777-8777-777777777777';
+export const T5 = '88888888-8888-4888-8888-888888888888';
 
 export const ALL_OUTCOMES: RunSettledOutcome[] = [
   'completed',
@@ -69,18 +71,22 @@ export function settleRule(parts: {
   statusKey?: string;
   outcomes: RunSettledOutcome[];
   verdicts?: string[];
+  noVerdict?: boolean;
   actions: RuleAction[];
+  conditions?: RuleCondition[];
   enabled?: boolean;
 }): BoardRule {
   return ruleOf({
     id: parts.id,
     position: parts.position,
+    conditions: parts.conditions,
     enabled: parts.enabled,
     trigger: {
       type: 'run_settled',
       outcomes: parts.outcomes,
       ...(parts.statusKey === undefined ? {} : { statusKey: parts.statusKey }),
       ...(parts.verdicts === undefined ? {} : { verdicts: parts.verdicts }),
+      ...(parts.noVerdict === undefined ? {} : { noVerdict: parts.noVerdict }),
     },
     actions: parts.actions,
   });
@@ -116,3 +122,4 @@ export const TODO = statusOf('todo', 'backlog', 0, true);
 export const DOING = statusOf('doing', 'started', 1);
 export const REVIEW = statusOf('review', 'started', 2);
 export const DONE = statusOf('done', 'finished', 3);
+export const TRIAGE = statusOf('triage', 'started', 4);

@@ -227,3 +227,68 @@ describe('projectBoardFlow edge warnings', () => {
     );
   });
 });
+
+describe('projectBoardFlow no-verdict branches', () => {
+  test('a no-verdict branch and a verdict branch are disjoint', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, REVIEW, DONE],
+        [
+          executorRule(A2, 'review', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'review',
+            outcomes: ALL_OUTCOMES,
+            noVerdict: true,
+            actions: [{ type: 'set_status', statusKey: 'todo' }],
+          }),
+          settleRule({
+            id: T2,
+            position: 2,
+            statusKey: 'review',
+            outcomes: ALL_OUTCOMES,
+            verdicts: ['approved'],
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    expect(flow.warnings).toEqual([]);
+  });
+
+  test('a no-verdict branch conflicts with an unfiltered edge on another target', () => {
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, REVIEW, DONE],
+        [
+          executorRule(A2, 'review', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'review',
+            outcomes: ALL_OUTCOMES,
+            noVerdict: true,
+            actions: [{ type: 'set_status', statusKey: 'todo' }],
+          }),
+          settleRule({
+            id: T2,
+            position: 2,
+            statusKey: 'review',
+            outcomes: ALL_OUTCOMES,
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+        ],
+      ),
+    );
+    expect(flow.warnings).toEqual([
+      {
+        kind: 'ambiguous-edge',
+        message: expect.stringContaining('no-verdict edge'),
+        statusKey: 'review',
+        ruleIds: [T1, T2],
+        targetStatusKeys: ['todo', 'done'],
+      },
+    ]);
+  });
+});

@@ -95,7 +95,7 @@ export class RedispatchIssueUseCase {
     const target = await this.resolveTarget(orgId, board, issue, request.body.agentId);
     const active = await this.executions.findActiveByIssue(orgId, issue.id);
     if (active) {
-      throw new IssueExecutionActiveException(issue.id, active.id);
+      throw new IssueExecutionActiveException(issue.id, active.id, active.runId);
     }
     const agent = await this.agents.findById(orgId, target.agentId);
     if (!agent) {

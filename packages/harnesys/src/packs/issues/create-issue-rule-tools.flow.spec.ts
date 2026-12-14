@@ -110,7 +110,7 @@ describe('board_rule_save returns the board flow', () => {
     ]);
   });
 
-  test('a complete two-column loop saves with no warnings', async () => {
+  test('a complete two-column loop saves with an unbounded-cycle warning', async () => {
     const port = fakePort(
       [TODO, DOING, REVIEW, DONE],
       [executorRule(A1, 'doing', 0), executorRule(A2, 'review', 1)],
@@ -127,7 +127,14 @@ describe('board_rule_save returns the board flow', () => {
     })) as FlowResponse;
     expect(result.board.rules).toHaveLength(4);
     expect(result.flow.mode).toBe('flow');
-    expect(result.flow.warnings).toEqual([]);
+    expect(result.flow.warnings).toEqual([
+      {
+        kind: 'unbounded-cycle',
+        message: expect.stringContaining('cycle doing → review'),
+        statusKeys: ['doing', 'review'],
+        ruleIds: [expect.any(String), expect.any(String)],
+      },
+    ]);
   });
 
   test('a manual board returns mode manual and no warnings', async () => {

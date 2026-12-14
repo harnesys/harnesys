@@ -15,6 +15,7 @@ import { IssueStatusAgedSubjectProvider } from './issue-status-aged-subject.prov
 const NOW = '2026-12-03T12:00:00.000Z';
 const ENTERED = '2026-12-01T08:00:00.000Z';
 const COMMENT_AT = '2026-12-02T09:00:00.000Z';
+const BLOCKER_CLOSED_AT = '2026-12-02T10:00:00.000Z';
 
 let harness: PersistenceHarness;
 let orgId: string;
@@ -90,6 +91,50 @@ beforeAll(async () => {
     enteredAt: ENTERED,
     archivedAt: null,
   });
+  await insertIssue(db, {
+    id: 'issue-waiting',
+    boardId: 'board-1',
+    statusKey: 'blocked',
+    enteredAt: ENTERED,
+    archivedAt: null,
+  });
+  await insertIssue(db, {
+    id: 'issue-waiting-closed',
+    boardId: 'board-1',
+    statusKey: 'blocked',
+    enteredAt: ENTERED,
+    archivedAt: null,
+  });
+  await insertIssue(db, {
+    id: 'issue-related',
+    boardId: 'board-1',
+    statusKey: 'blocked',
+    enteredAt: ENTERED,
+    archivedAt: null,
+  });
+  await insertIssue(db, {
+    id: 'issue-blocker-late',
+    boardId: 'board-1',
+    statusKey: 'blocked',
+    enteredAt: ENTERED,
+    archivedAt: null,
+    closedAt: BLOCKER_CLOSED_AT,
+  });
+  await insertIssue(db, {
+    id: 'issue-waiting-late',
+    boardId: 'board-1',
+    statusKey: 'blocked',
+    enteredAt: ENTERED,
+    archivedAt: null,
+  });
+  await sql`
+    INSERT INTO issue_dependencies (org_id, issue_id, depends_on_issue_id, type, created_at)
+    VALUES
+      (${orgId}, 'issue-waiting', 'issue-blocked', 'blocks', ${NOW}),
+      (${orgId}, 'issue-waiting-closed', 'issue-closed', 'blocks', ${NOW}),
+      (${orgId}, 'issue-waiting-late', 'issue-blocker-late', 'blocks', ${NOW}),
+      (${orgId}, 'issue-related', 'issue-blocked', 'relates', ${NOW})
+  `.execute(db);
   await sql`
     INSERT INTO issue_comments (id, org_id, issue_id, author_type, author_agent_id, body, created_at)
     VALUES ('comment-1', ${orgId}, 'issue-blocked', 'agent', NULL, 'still blocked', ${COMMENT_AT})
@@ -161,7 +206,10 @@ describe('issue.status_aged subject provider', () => {
     expect(rows.map((row) => row.subjectId).sort()).toEqual([
       'issue-blocked',
       'issue-blocked-lab',
+      'issue-related',
       'issue-review',
+      'issue-waiting-closed',
+      'issue-waiting-late',
     ]);
     const blocked = rows.find((row) => row.subjectId === 'issue-blocked');
     expect(blocked?.anchorAt).toBe(ENTERED);
@@ -189,7 +237,37 @@ describe('issue.status_aged subject provider', () => {
   test('a board-scoped query only sees issues on that board', async () => {
     const provider = new IssueStatusAgedSubjectProvider(harness.provider, policyStore(harness));
     const rows = await provider.listDue(query({ boardId: 'board-1' }));
-    expect(rows.map((row) => row.subjectId).sort()).toEqual(['issue-blocked']);
+    expect(rows.map((row) => row.subjectId).sort()).toEqual([
+      'issue-blocked',
+      'issue-related',
+      'issue-waiting-closed',
+      'issue-waiting-late',
+    ]);
+  });
+
+  test('an issue with an open blocks dependency is not status-aged until its blocker closes', async () => {
+    const provider = new IssueStatusAgedSubjectProvider(harness.provider, policyStore(harness));
+    const rows = await provider.listDue(query({ statusKeys: ['blocked', 'review'] }));
+    const ids = rows.map((row) => row.subjectId);
+    expect(ids).not.toContain('issue-waiting');
+    expect(ids).toContain('issue-waiting-closed');
+    expect(ids).toContain('issue-related');
+    expect(await provider.findSubject(orgId, 'issue-waiting')).toBeNull();
+    expect((await provider.findSubject(orgId, 'issue-waiting-closed'))?.subjectId).toBe(
+      'issue-waiting-closed',
+    );
+  });
+
+  test('waiting time on an open blocker does not count: the anchor restarts at the blocker close', async () => {
+    const provider = new IssueStatusAgedSubjectProvider(harness.provider, policyStore(harness));
+    const rows = await provider.listDue(query({ statusKeys: ['blocked', 'review'] }));
+    const late = rows.find((row) => row.subjectId === 'issue-waiting-late');
+    expect(late?.anchorAt).toBe(BLOCKER_CLOSED_AT);
+    const waitless = rows.find((row) => row.subjectId === 'issue-waiting-closed');
+    expect(waitless?.anchorAt).toBe(ENTERED);
+    expect((await provider.findSubject(orgId, 'issue-waiting-late'))?.anchorAt).toBe(
+      BLOCKER_CLOSED_AT,
+    );
   });
 
   test('findSubject accepts issues watched by an enabled policy and rejects unwatched statuses', async () => {

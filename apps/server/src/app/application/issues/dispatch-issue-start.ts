@@ -88,7 +88,11 @@ export async function resolveDispatchStart(
     return { kind: 'result', result: { kind: 'pending' } };
   }
   if (evaluation.kind === 'active') {
-    throw new IssueExecutionActiveException(input.issue.id, evaluation.execution.id);
+    throw new IssueExecutionActiveException(
+      input.issue.id,
+      evaluation.execution.id,
+      evaluation.execution.runId,
+    );
   }
   if (evaluation.kind === 'handoff-blocked') {
     throw new IssueHandoffBlockedException(input.issue.id, evaluation.reason);

@@ -3,7 +3,8 @@ import { Cron } from 'croner';
 import { worktreeAutoCreateFailedText } from '../../application/issues/issue-dispatch-support.ts';
 import { ReconcileIssueUseCase } from '../../application/issues/reconcile-issue.use-case.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
+import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueReconcilerPort } from '../../domain/issue/issue-reconciler.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
@@ -18,6 +19,7 @@ export class IssueReconcilerAdapter
 {
   private readonly log: Logger;
   private readonly inFlight = new Set<string>();
+  private readonly pending = new Set<string>();
   private readonly notifiedFailures = new Set<string>();
   private sweeping = false;
   private job: Cron | null = null;
@@ -28,6 +30,7 @@ export class IssueReconcilerAdapter
     private readonly reconcile: ReconcileIssueUseCase,
     private readonly issues: IssueRepositoryPort,
     private readonly boards: IssueBoardRepositoryPort,
+    private readonly dependencies: IssueDependencyRepositoryPort,
     private readonly orgs: OrgMachineStore,
     private readonly events: IssueEventsPort,
     private readonly worktreeEvents: WorktreeEventsPort,
@@ -79,21 +82,7 @@ export class IssueReconcilerAdapter
   }
 
   async reconcileIssue(orgId: string, issueId: string): Promise<void> {
-    const key = `${orgId}:${issueId}`;
-    if (this.inFlight.has(key)) {
-      return;
-    }
-    this.inFlight.add(key);
-    try {
-      await this.reconcile.execute({ orgId, issueId });
-    } catch (error) {
-      this.log.warn(
-        { orgId, issueId, err: error instanceof Error ? error.message : String(error) },
-        'issue reconcile failed',
-      );
-    } finally {
-      this.inFlight.delete(key);
-    }
+    await this.reconcileWithDependencies(orgId, issueId, undefined);
   }
 
   async reconcileOrg(orgId: string): Promise<void> {
@@ -107,6 +96,7 @@ export class IssueReconcilerAdapter
         ),
       ]),
     );
+    let dependencies: IssueDependencyRecord[] | undefined;
     for (const issue of await this.issues.listByOrg(orgId)) {
       if (issue.archivedAt !== null) {
         continue;
@@ -115,7 +105,49 @@ export class IssueReconcilerAdapter
       if (!isActive && issue.blockedReason === null && issue.retryAt === null) {
         continue;
       }
-      await this.reconcileIssue(orgId, issue.id);
+      dependencies ??= await this.dependencies.listAll(orgId);
+      await this.reconcileWithDependencies(orgId, issue.id, dependencies);
+    }
+  }
+
+  private async reconcileWithDependencies(
+    orgId: string,
+    issueId: string,
+    dependencies: IssueDependencyRecord[] | undefined,
+  ): Promise<void> {
+    const key = `${orgId}:${issueId}`;
+    if (this.inFlight.has(key)) {
+      this.pending.add(key);
+      return;
+    }
+    this.inFlight.add(key);
+    try {
+      await this.executePass(orgId, issueId, dependencies);
+      if (this.pending.delete(key)) {
+        await this.executePass(orgId, issueId, undefined);
+      }
+    } finally {
+      this.pending.delete(key);
+      this.inFlight.delete(key);
+    }
+  }
+
+  private async executePass(
+    orgId: string,
+    issueId: string,
+    dependencies: IssueDependencyRecord[] | undefined,
+  ): Promise<void> {
+    try {
+      await this.reconcile.execute({
+        orgId,
+        issueId,
+        ...(dependencies === undefined ? {} : { dependencies }),
+      });
+    } catch (error) {
+      this.log.warn(
+        { orgId, issueId, err: error instanceof Error ? error.message : String(error) },
+        'issue reconcile failed',
+      );
     }
   }
 

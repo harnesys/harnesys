@@ -54,4 +54,15 @@ describe('run_settled trigger persistence', () => {
     expect(payload).toEqual({ outcomes: ['completed'], verdicts: ['approved', 'rejected'] });
     expect(toRuleRecord(row(JSON.stringify(payload))).trigger).toEqual(trigger);
   });
+
+  test('a no-verdict branch survives the payload and the loaded record', () => {
+    const trigger: RunSettledTrigger = {
+      type: 'run_settled',
+      outcomes: ['completed', 'failed'],
+      noVerdict: true,
+    };
+    const payload = triggerPayload(trigger);
+    expect(payload).toEqual({ outcomes: ['completed', 'failed'], noVerdict: true });
+    expect(toRuleRecord(row(JSON.stringify(payload))).trigger).toEqual(trigger);
+  });
 });

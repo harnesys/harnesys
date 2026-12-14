@@ -16,7 +16,7 @@ function columns(sqlite: Database, table: string): string[] {
 describe('0073_issue_verdict', () => {
   test('is the last SQLite migration version', () => {
     expect(ISSUE_VERDICT_MIGRATION_VERSION).toBe('0073_issue_verdict');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0077_run_started_at');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0078_issue_execution_unique');
   });
 
   test('fresh issue_executions DDL declares a nullable verdict', () => {

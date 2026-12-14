@@ -7,6 +7,7 @@ import type {
   IssueBoardRecord,
 } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import { ImmediateTransactions } from './assignment.service.fixture.ts';
 import {
@@ -183,6 +184,7 @@ export function harness(
   journal: MemoryIssueExecutionJournal = new MemoryIssueExecutionJournal([]),
   maxRunsPerStatus?: number,
   statuses?: BoardStatusRecord[],
+  dependencies: IssueDependencyRepositoryPort = new MemoryDependencies(),
 ): Harness {
   const issues = new MemoryIssues();
   const fire = new StubIssueFire();
@@ -218,7 +220,7 @@ export function harness(
   const useCase = new RunSettledRulesUseCase(
     issues,
     boards,
-    new MemoryDependencies(),
+    dependencies,
     labels,
     events,
     new StubWake(),

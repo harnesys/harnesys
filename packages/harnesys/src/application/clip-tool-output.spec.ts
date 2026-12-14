@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { GuardInspection, GuardScreenRequest, GuardScreenResult } from '@harnesys/contracts';
 import { ContentGuardPort } from '../ports/content-guard.ts';
-import { presentCallResult } from './clip-tool-output.ts';
+import { presentCallResult, presentToolOutput } from './clip-tool-output.ts';
 
 class RecordingGuard extends ContentGuardPort {
   readonly seen: GuardScreenRequest[] = [];
@@ -25,6 +25,31 @@ class RecordingGuard extends ContentGuardPort {
 }
 
 const CALL = { id: 'call-1', name: 'fetch' };
+
+describe('presentToolOutput clipping', () => {
+  const text = 'x'.repeat(40000);
+
+  test('clips an ordinary tool result and spills the full text', async () => {
+    const out = await presentToolOutput({
+      value: text,
+      toolName: 'fetch',
+      toolCallId: 'c-1',
+      sessionId: '',
+    });
+    expect(out).toContain('chars omitted');
+  });
+
+  test('returns load_skill instructions whole', async () => {
+    const out = await presentToolOutput({
+      value: { instructions: text },
+      toolName: 'load_skill',
+      toolCallId: 'c-2',
+      sessionId: '',
+    });
+    expect(out).not.toContain('chars omitted');
+    expect(out).toContain(text);
+  });
+});
 
 describe('presentCallResult with a content guard', () => {
   test('keeps the message byte-identical when no guard is wired', async () => {

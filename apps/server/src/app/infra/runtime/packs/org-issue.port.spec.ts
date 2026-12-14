@@ -111,6 +111,35 @@ describe('OrgIssuePort tool payloads (W3-4)', () => {
     expect(res.issue.assigneeAgentId).toBe('agent-9');
   });
 
+  test('issue_get: carries the watchdog watch and the last escalation event', async () => {
+    const escalation = { policyName: 'Stage SLA 2/5 min', nextStepAt: '2026-01-01T00:02:00.000Z' };
+    const lastEscalation = {
+      policyName: 'Stage SLA 2/5 min',
+      stepPosition: 1,
+      actionKind: 'set_status',
+    };
+    const res = await port({
+      getIssue: {
+        execute: async () => ({
+          issue: issuePublic('issue-1'),
+          subtasks: [],
+          comments: [],
+          dependencies: [],
+          dependents: [],
+          attachments: [],
+          rules: [],
+          escalation,
+          lastEscalation,
+        }),
+      },
+    }).get(SCOPE, 'issue-1');
+    expect(res.escalation?.policyName).toBe(escalation.policyName);
+    expect(res.escalation?.nextStepAt).toBe(escalation.nextStepAt);
+    expect(res.lastEscalation?.policyName).toBe(lastEscalation.policyName);
+    expect(res.lastEscalation?.stepPosition).toBe(lastEscalation.stepPosition);
+    expect(res.lastEscalation?.actionKind).toBe('set_status');
+  });
+
   test('issue_create echo: no avatar, fireSuppressed survives', async () => {
     const suppression = {
       blockers: [{ id: 'blocker-1', title: 'Blocked card' }],

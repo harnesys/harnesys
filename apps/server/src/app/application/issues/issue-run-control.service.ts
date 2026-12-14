@@ -85,7 +85,7 @@ export class IssueRunControlService extends IssueRunControlPort {
     await this.cancellation.cancel(orgId, active.runId, reason, { fromCancellation: true });
     const remaining = await this.executions.findActiveByIssue(orgId, issueId);
     if (remaining !== null) {
-      throw new IssueExecutionActiveException(issueId, remaining.id);
+      throw new IssueExecutionActiveException(issueId, remaining.id, remaining.runId);
     }
     return active.runId;
   }

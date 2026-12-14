@@ -11,6 +11,7 @@ import { ORG_ESCALATION_STATUS_AGED_MIGRATION } from './postgres-escalation-stat
 import { ORG_ESCALATIONS_MIGRATIONS } from './postgres-escalations-migrations.ts';
 import { ORG_FLEET_MIGRATIONS } from './postgres-fleet-migrations.ts';
 import { ORG_GRAPH_MODELS_MIGRATIONS } from './postgres-graph-models-migrations.ts';
+import { ORG_ISSUE_EXECUTION_UNIQUE_MIGRATION } from './postgres-issue-execution-unique-migration.ts';
 import { ORG_ISSUE_HIERARCHY_TYPES_MIGRATION } from './postgres-issue-hierarchy-types-migration.ts';
 import { ORG_ISSUE_RELIABILITY_MIGRATION } from './postgres-issue-reliability-migration.ts';
 import { ORG_ISSUE_START_DATE_MIGRATION } from './postgres-issue-start-date-migration.ts';
@@ -64,6 +65,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MODEL_CONCURRENCY_MIGRATION,
   ORG_MODEL_CONCURRENCY_OWNER_MIGRATION,
   ORG_RUN_STARTED_AT_MIGRATION,
+  ORG_ISSUE_EXECUTION_UNIQUE_MIGRATION,
   ...ORG_CONTENT_GUARD_MIGRATIONS,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {

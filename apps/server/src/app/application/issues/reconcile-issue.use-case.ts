@@ -7,7 +7,7 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import { decideDispatch } from '../../domain/issue/dispatch-decision.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -23,6 +23,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { applyDispatchResult } from './apply-dispatch-result.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
@@ -35,11 +36,7 @@ import {
   ruleAssigningActor,
   toEngineIssue,
 } from './issue-rule-support.ts';
-import {
-  clearReconcileState,
-  type ReconcileStatePorts,
-  recordBlockedAttempt,
-} from './reconcile-issue-state.ts';
+import { clearReconcileState, type ReconcileStatePorts } from './reconcile-issue-state.ts';
 import {
   applyLegacyDecision,
   applyOccupancyDecision,
@@ -53,6 +50,7 @@ import { RuleDirectoryService } from './rule-directory.service.ts';
 export interface ReconcileIssueRequest {
   orgId: string;
   issueId: string;
+  dependencies?: IssueDependencyRecord[];
 }
 
 @Injectable()
@@ -107,7 +105,15 @@ export class ReconcileIssueUseCase {
             activeExecution,
             executions: await this.journal.listByIssue(orgId, issueId),
           });
-    const desired = started ? await this.resolveDesired(orgId, board, issue, occupancy) : null;
+    const desired = started
+      ? await this.resolveDesired({
+          orgId,
+          board,
+          issue,
+          occupancy,
+          ...(request.dependencies === undefined ? {} : { dependencies: request.dependencies }),
+        })
+      : null;
     const now = new Date().toISOString();
     if (!started) {
       await clearReconcileState(state, orgId, issue, now);
@@ -121,6 +127,7 @@ export class ReconcileIssueUseCase {
             issue,
             board,
             ruleId: desired.ruleId,
+            ...(request.dependencies === undefined ? {} : { dependencies: request.dependencies }),
             ports: {
               issues: this.issues,
               boards: this.boards,
@@ -230,24 +237,17 @@ export class ReconcileIssueUseCase {
         logger: this.log,
         contentProxy: this.contentProxy,
       });
-      if (result.kind === 'blocked') {
-        await recordBlockedAttempt({
+      await applyDispatchResult(
+        {
           ports: state,
           orgId,
           issue: current.issue,
           agentId: target.agentId,
           ruleId: target.ruleId,
           now,
-          notification: result.notification,
-        });
-      }
-      if (result.kind === 'worktree-failed') {
-        await clearReconcileState(state, orgId, current.issue, now);
-      }
-      if (result.kind === 'idempotent') {
-        const settled = (await this.issues.findById(orgId, current.issue.id)) ?? current.issue;
-        await clearReconcileState(state, orgId, settled, now);
-      }
+        },
+        result,
+      );
     } catch (error) {
       this.log.warn(
         {
@@ -261,12 +261,14 @@ export class ReconcileIssueUseCase {
     }
   }
 
-  private async resolveDesired(
-    orgId: string,
-    board: IssueBoardRecord,
-    issue: IssueRecord,
-    occupancy: IssueOccupancy,
-  ): Promise<DesiredDispatch | null> {
+  private async resolveDesired(input: {
+    orgId: string;
+    board: IssueBoardRecord;
+    issue: IssueRecord;
+    occupancy: IssueOccupancy;
+    dependencies?: IssueDependencyRecord[];
+  }): Promise<DesiredDispatch | null> {
+    const { orgId, board, issue, occupancy } = input;
     if (issue.assignee?.kind === 'user') {
       return null;
     }
@@ -275,11 +277,8 @@ export class ReconcileIssueUseCase {
       issues: this.issues,
       boards: this.boards,
     });
-    const blocked = await hasOpenBlockersAsync(
-      await this.dependencies.listAll(orgId),
-      issue.id,
-      isClosed,
-    );
+    const dependencies = input.dependencies ?? (await this.dependencies.listAll(orgId));
+    const blocked = await hasOpenBlockersAsync(dependencies, issue.id, isClosed);
     const refs = await engineRefs({
       board,
       labels: this.labels,

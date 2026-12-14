@@ -110,6 +110,39 @@ describe('buildIssueNext verdict edges', () => {
         assignee: null,
         targetStatusKey: 'done',
         verdicts: ['approved'],
+        noVerdict: false,
+      },
+    ]);
+  });
+
+  test('reports a no-verdict edge with noVerdict and still lists it before any verdict exists', async () => {
+    const boardRecord = board();
+    boardRecord.rules = boardRecord.rules.map((rule) => ({
+      ...rule,
+      trigger: { type: 'run_settled', outcomes: ['completed'], noVerdict: true },
+    }));
+    const next = buildIssueNext({
+      issue: issue(),
+      board: boardRecord,
+      refs: await engineRefs({
+        board: boardRecord,
+        labels: { findById: async () => undefined } as never,
+        snapshot,
+        orgId: ORG,
+      }),
+      openBlockers: false,
+      attempts: { status: 0, assignee: 0, byRule: {} },
+      reason: null,
+      escalation: null,
+    });
+    expect(next.onSettle).toEqual([
+      {
+        ruleId: RULE,
+        outcomes: ['completed'],
+        assignee: null,
+        targetStatusKey: 'done',
+        verdicts: null,
+        noVerdict: true,
       },
     ]);
   });

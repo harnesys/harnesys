@@ -139,6 +139,31 @@ describe('IssueAssignmentDispatchService', () => {
     expect(executions.single()?.agentId).toBe('agent-1');
   });
 
+  test('a blocked dispatch records a retry and a failed trail entry', async () => {
+    const issues = new MemoryIssues();
+    const fire = new StubIssueFire();
+    const executions = new MemoryIssueExecutions();
+    const assigned = issueRecord({
+      sourceId: null,
+      branch: 'main',
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    issues.rows.set('issue-1', assigned);
+    const result = await service({ issues, fire, executions }).dispatchIfStarted({
+      orgId: ORG,
+      issue: assigned,
+    });
+    expect(fire.requests).toHaveLength(0);
+    expect(executions.single()).toBeNull();
+    expect(result.retryAt).not.toBeNull();
+    expect(result.fireTrail.at(-1)).toMatchObject({
+      agentId: 'agent-1',
+      statusKey: 'todo',
+      outcome: 'failed',
+    });
+  });
+
   test('a human assignment starts no run and creates no execution', async () => {
     const issues = new MemoryIssues();
     const fire = new StubIssueFire();

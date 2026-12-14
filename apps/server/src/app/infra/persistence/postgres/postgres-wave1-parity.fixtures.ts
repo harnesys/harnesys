@@ -24,6 +24,7 @@ export const WAVE1_VERSIONS = [
   '0075_model_concurrency_leases',
   '0076_model_concurrency_leases_owner',
   '0077_run_started_at',
+  '0078_issue_execution_unique',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {

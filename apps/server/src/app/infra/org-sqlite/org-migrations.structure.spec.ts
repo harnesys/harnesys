@@ -204,6 +204,7 @@ describe('0043_structure migration', () => {
         { version: '0075_model_concurrency_leases' },
         { version: '0076_model_concurrency_leases_owner' },
         { version: '0077_run_started_at' },
+        { version: '0078_issue_execution_unique' },
       ]);
     } finally {
       sqlite.close();

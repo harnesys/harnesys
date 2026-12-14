@@ -125,6 +125,7 @@ export const IssueNextOnSettleRuleSchema = z.object({
   assignee: ActorRefSchema.nullable(),
   targetStatusKey: z.string().min(1).nullable(),
   verdicts: IssueVerdictsSchema.nullable(),
+  noVerdict: z.boolean(),
 });
 export type IssueNextOnSettleRule = z.infer<typeof IssueNextOnSettleRuleSchema>;
 

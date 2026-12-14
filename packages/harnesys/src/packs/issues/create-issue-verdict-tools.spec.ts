@@ -135,7 +135,7 @@ describe('issue_verdict tool', () => {
     expect(meta?.description).toContain('does not move');
   });
 
-  test('board_rule_save accepts a run_settled verdict filter', () => {
+  test('board_rule_save accepts a run_settled verdict filter and a no-verdict branch', () => {
     const save = createIssueRuleTools({
       issues: {} as never,
       resolveScope: () => scope,
@@ -151,6 +151,12 @@ describe('issue_verdict tool', () => {
       uniqueItems: true,
       items: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,38}$' },
     });
+    expect(trigger?.properties?.noVerdict).toEqual({
+      type: 'boolean',
+      description:
+        'run_settled only, optional: fire only for a settled run that recorded no verdict at all. Mutually exclusive with verdicts: match either a recorded verdict or the absence of one, not both.',
+    });
     expect(save.description).toContain('list verdicts (1–20 unique lowercase tokens)');
+    expect(save.description).toContain('noVerdict: true (mutually exclusive with verdicts)');
   });
 });

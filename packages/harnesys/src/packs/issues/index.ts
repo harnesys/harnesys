@@ -70,7 +70,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_rule_save',
         description:
-          'Create or update a board automation rule (trigger -> conditions -> actions; conditions: has_label, has_not_label, has_priority, has_type, has_open_blockers). Omit ruleId to append a new rule; pass ruleId to update. A run_settled trigger may name the source column (statusKey) and filter on the run verdict (verdicts), so one column can branch on approved versus rejected after settle.',
+          'Create or update a board automation rule (trigger -> conditions -> actions; conditions: has_label, has_not_label, has_priority, has_type, has_open_blockers). Omit ruleId to append a new rule; pass ruleId to update. A run_settled trigger may name the source column (statusKey) and filter on the run verdict (verdicts) or on the absence of one (noVerdict: true, mutually exclusive with verdicts), so one column can branch on approved versus rejected versus no result after settle.',
       },
       {
         name: 'board_rule_delete',
@@ -133,7 +133,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_get',
         description:
-          "Full issue view: comments, subtasks, dependencies, attachments and board automation rules. assignee is {id, kind, displayName}; dispatch names the run state explicitly (agent state may be handoff: the run moved the card and the next run waits for settle). sourcePath is the absolute source root on this host, worktree is {branch, path}; attachments carry source name, source root and relative path. lastRun is the latest settled execution with its outcome and verdict (null when the run recorded no verdict). next.onSettle lists the settle rules that match the card's current column; a rule with a set_status action is the edge that moves the card and names its targetStatusKey (null when the rule only re-assigns in place), verdicts is null without a verdict filter (a verdict-filtered edge fires only for a listed verdict and is listed even before one exists), a pinned edge applies only to its source column and a card moved mid-run does not fire another column's edges.",
+          "Full issue view: comments, subtasks, dependencies, attachments and board automation rules. assignee is {id, kind, displayName}; dispatch names the run state explicitly (agent state may be handoff: the run moved the card and the next run waits for settle). sourcePath is the absolute source root on this host, worktree is {branch, path}; attachments carry source name, source root and relative path. lastRun is the latest settled execution with its outcome and verdict (null when the run recorded no verdict). next.onSettle lists the settle rules that match the card's current column; a rule with a set_status action is the edge that moves the card and names its targetStatusKey (null when the rule only re-assigns in place), verdicts is null without a verdict filter (a verdict-filtered edge fires only for a listed verdict and is listed even before one exists), noVerdict is true only for an edge that fires when the run recorded no verdict (mutually exclusive with verdicts), a pinned edge applies only to its source column and a card moved mid-run does not fire another column's edges.",
       },
       {
         name: 'issue_list',

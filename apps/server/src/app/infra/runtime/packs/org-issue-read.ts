@@ -88,5 +88,7 @@ export async function getIssueForTool(
     dependents: res.dependents,
     attachments: res.attachments.map((attachment) => toToolAttachment(attachment, sources)),
     rules: res.rules,
+    escalation: res.escalation ?? null,
+    lastEscalation: res.lastEscalation ?? null,
   };
 }

@@ -6,10 +6,23 @@ import {
   RunSettledOutcomeSchema,
   StatusCategorySchema,
 } from './boards.ts';
-import { IssueVerdictsSchema } from './issue-fields.ts';
+import { IssueVerdictSchema, IssueVerdictsSchema } from './issue-fields.ts';
 
 export const BoardFlowModeSchema = z.enum(['manual', 'flow']);
 export type BoardFlowMode = z.infer<typeof BoardFlowModeSchema>;
+
+export const BoardFlowOutcomeCoverageSchema = z
+  .object({
+    outcome: RunSettledOutcomeSchema,
+    ruleIds: z.array(z.string().uuid()),
+    unfiltered: z.boolean(),
+    noVerdict: z.boolean(),
+    verdicts: z.array(IssueVerdictSchema),
+  })
+  .describe(
+    'Branch coverage of one settled outcome in one column: ruleIds are the enabled settle edges that list the outcome and apply to the column, unfiltered is true only when at least one of them branches on any verdict, noVerdict is true when at least one branches on the absence of a verdict, verdicts are the union of the verdict tokens they branch on',
+  );
+export type BoardFlowOutcomeCoverage = z.infer<typeof BoardFlowOutcomeCoverageSchema>;
 
 export const BoardFlowNodeSchema = z.object({
   statusKey: BoardStatusKeySchema,
@@ -19,6 +32,7 @@ export const BoardFlowNodeSchema = z.object({
   maxRunsPerStatus: z.number().int().positive().nullable(),
   maxConcurrentRuns: z.number().int().positive().nullable(),
   assignTarget: AssignmentTargetSchema.nullable(),
+  outcomes: z.array(BoardFlowOutcomeCoverageSchema),
 });
 export type BoardFlowNode = z.infer<typeof BoardFlowNodeSchema>;
 
@@ -28,6 +42,7 @@ export const BoardFlowEdgeSchema = z
     fromStatusKey: BoardStatusKeySchema.nullable(),
     outcomes: z.array(RunSettledOutcomeSchema).min(1),
     verdicts: IssueVerdictsSchema.nullable(),
+    noVerdict: z.boolean(),
     toStatusKey: z.string().min(1).nullable(),
     assignTarget: AssignmentTargetSchema.nullable(),
     conditions: z.array(RuleConditionSchema),
@@ -36,7 +51,7 @@ export const BoardFlowEdgeSchema = z
     retry: z.boolean(),
   })
   .describe(
-    'toStatusKey is null exactly when retry is true: the assign-only rule re-runs the card in place, at fromStatusKey (null when the rule is not pinned to a source column). verdicts is null for a rule without a verdict filter; otherwise the edge fires only for a settled run whose recorded verdict is listed',
+    'toStatusKey is null exactly when retry is true: the assign-only rule re-runs the card in place, at fromStatusKey (null when the rule is not pinned to a source column). verdicts is null for a rule without a verdict filter; otherwise the edge fires only for a settled run whose recorded verdict is listed. noVerdict is true only when the rule reacts to a settled run that recorded no verdict at all; it is mutually exclusive with verdicts and disjoint from every verdict branch',
   );
 export type BoardFlowEdge = z.infer<typeof BoardFlowEdgeSchema>;
 
@@ -81,6 +96,12 @@ export const BoardFlowWarningSchema = z.discriminatedUnion('kind', [
     message: z.string().trim().min(1),
     statusKey: BoardStatusKeySchema,
     ruleIds: z.array(z.string().uuid()).min(2),
+  }),
+  z.object({
+    kind: z.literal('unbounded-cycle'),
+    message: z.string().trim().min(1),
+    statusKeys: z.array(BoardStatusKeySchema).min(2),
+    ruleIds: z.array(z.string().uuid()).min(1),
   }),
 ]);
 export type BoardFlowWarning = z.infer<typeof BoardFlowWarningSchema>;

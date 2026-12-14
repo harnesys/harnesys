@@ -7,7 +7,7 @@ import {
   IssueBoardNotFoundException,
   IssueNotFoundException,
 } from '../../domain/issue/issue.error.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
 import type { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
@@ -30,6 +30,7 @@ export interface ResolveGuardFailuresInput {
   issue: IssueRecord;
   board: IssueBoardRecord;
   ruleId: string | null;
+  dependencies?: IssueDependencyRecord[];
   ports: GuardEvaluationPorts;
 }
 
@@ -51,7 +52,7 @@ export async function resolveGuardFailures(
   const labelIds = new Set(
     (await input.ports.labels.listByOrg(input.orgId)).map((label) => label.id),
   );
-  const dependencies = await input.ports.dependencies.listAll(input.orgId);
+  const dependencies = input.dependencies ?? (await input.ports.dependencies.listAll(input.orgId));
   return evaluateGuards(rule.guards, {
     sourceId: input.issue.sourceId,
     branch: input.issue.branch,

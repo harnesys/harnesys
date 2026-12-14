@@ -176,8 +176,7 @@ export function issueClosedChecker(input: {
     if (!board) {
       return true;
     }
-    const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
-    return category === 'finished' || category === 'cancelled';
+    return issueCardIsClosed(issue, board);
   };
 }
 

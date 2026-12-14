@@ -624,12 +624,6 @@ CREATE TABLE IF NOT EXISTS issue_executions (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS issue_executions_active_issue_unique
-  ON issue_executions(org_id, issue_id)
-  WHERE state IN ('reserved', 'active', 'handoff');
-CREATE UNIQUE INDEX IF NOT EXISTS issue_executions_org_correlation_unique
-  ON issue_executions(org_id, correlation_id)
-  WHERE state IN ('reserved', 'active', 'handoff');
 CREATE INDEX IF NOT EXISTS issue_executions_run_idx ON issue_executions(org_id, run_id);
 ${CREATE_ISSUE_EXECUTIONS_ISSUE_UPDATED_INDEX_SQL}
 `;

@@ -265,13 +265,19 @@ Constraints that follow from the engine:
      than the one that settled. Assigning the same agent changes nothing; a same-agent retry is a
      `redispatch` action.
    - One target per source column and outcome: two enabled edges mapping one outcome to different
-     targets, or one rule with two `set_status` actions, are `ambiguous-edge`. Conditions do not
-     clear it — the projection reads declared targets, not runtime conditions. Assign-only retry
-     edges are exempt.
+     targets, or one rule with two `set_status` actions, are `ambiguous-edge`. Disjoint `verdicts`
+     lists never overlap, and neither do complementary `attempts` on the same scope (`lt N` against
+     `gte N`, or an `eq` outside the other bound). Every other condition does not clear it — the
+     projection reads declared targets, not runtime conditions. Assign-only retry edges are exempt.
+   - A settle loop (a verdict sending the card back a stage) is intended but must be bounded: keep
+     the return edge with `attempts` `lt N` and add an edge on the same trigger and verdict with
+     `attempts` `gte N` to triage. Two such edges are complementary, so they do not raise
+     `ambiguous-edge`; without the escape edge the loop is `unbounded-cycle`.
 4. **Graph check.** `board_flow_get` with the board id. `mode: "flow"` means at least one enabled
    `run_settled` rule carries `set_status`; a retry-only or edge-less board is `manual` and carries
    no warnings. Fix its warnings in this order: `dead-ref`, `global-edge`, `dead-end`,
-   `missing-executor`, `missing-outcome`, `ambiguous-edge`, `conflicting-assign`.
+   `missing-executor`, `missing-outcome`, `ambiguous-edge`, `conflicting-assign`,
+   `unbounded-cycle`.
 
    | Warning | Meaning | Fix |
    |---|---|---|
@@ -282,6 +288,7 @@ Constraints that follow from the engine:
    | `missing-outcome` | The column has an executor and at least one enabled settle edge, but some of the four outcomes (`completed`, `failed`, `budget-exhausted`, `cancelled`) appear in no edge; the message lists them. | Add a rule for each missing outcome, or an edge into a `backlog` column assigned to the person who handles it. An enabled global edge covers every column. A verdict-filtered edge covers an outcome only for runs that recorded one of its verdicts, so the audit can be clear while a verdict-less run strands. |
    | `ambiguous-edge` | One enabled rule declares several `set_status` targets, or two enabled non-retry edges map one source column and outcome to different targets; a global edge and a pinned edge on the same outcome are compared too, because a run in the pinned column matches both. Two edges whose `verdicts` lists are disjoint never overlap. Messages end with `keep one set_status per rule` or `keep one target per source and outcome`. | Keep one `set_status` per rule and one target per source and outcome: narrow one edge's `outcomes`, or delete the extra rule (`board_rule_delete`, `confirm: true`). |
    | `conflicting-assign` | Two or more enabled unconditional `status_entered` assign rules in one column; only the first by `position` applies. Message: `column <key> has <n> unconditional status_entered assign rules; only the first by position decides the executor — remove the extra rules or add conditions`. | Delete the extra rules (`board_rule_delete`, `confirm: true`) or add a distinguishing condition. |
+   | `unbounded-cycle` | The `set_status` edges of enabled settle rules form a cycle and no edge leaving it carries an `attempts` condition. The card repeats the loop on every settle until the column run cap suppresses the next run and leaves it `blocked`; nothing else stops it. Message names the cycle and its internal rule ids. | Bound the loop at the repeated stage: keep the loop edge with `attempts` `lt N` and add an edge on the same trigger and verdict with `attempts` `gte N` to triage. The pair is complementary, so it raises no `ambiguous-edge`. |
 5. **One-card test.** Create a card in the entry column, let the first run settle, and watch the card
    move with no `issue_move` from the agent: a verdict-owning run records `issue_verdict` and ends.
    If it stays, `issue_get` names the gap: no `next.onSettle` entry for the outcome means no edge; a
@@ -482,14 +489,15 @@ board is refused until `board_archive` with `archived=false` restores it. The re
   `assignTarget`, `conditions`, `ruleId`, `enabled`, `retry`, `verdicts` (`null` when the edge has no
   verdict filter, otherwise the declared tokens).
 - `warnings`: `dead-ref`, `global-edge`, `ambiguous-edge`, `dead-end`, `missing-executor`,
-  `missing-outcome`, `conflicting-assign`; emitted only in `flow` mode, each with `kind`, an
-  actionable `message` and its subject (`statusKey`, `ruleId`/`ruleIds`, `missingOutcomes`,
-  `missingStatusKeys`, `targetStatusKeys`, `toStatusKey`). `dead-ref` means an edge's source or
-  target column no longer
-  exists, so the engine skips the rule at fire time. `ambiguous-edge` also compares a global edge
-  with a pinned edge on the same outcome; two edges whose `verdicts` lists are disjoint never
-  overlap. `dead-end` and `missing-outcome` count an enabled global edge as an outgoing edge for
-  every started column. There is no cycle or unreachable warning — loops are intended. The
+  `missing-outcome`, `conflicting-assign`, `unbounded-cycle`; emitted only in `flow` mode, each
+  with `kind`, an actionable `message` and its subject (`statusKey`, `ruleId`/`ruleIds`,
+  `missingOutcomes`, `missingStatusKeys`, `targetStatusKeys`, `toStatusKey`, `statusKeys`).
+  `dead-ref` means an edge's source or target column no longer exists, so the engine skips the rule
+  at fire time. `ambiguous-edge` also compares a global edge with a pinned edge on the same
+  outcome; two edges whose `verdicts` lists are disjoint never overlap, and neither do
+  complementary `attempts` bounds on one scope. `dead-end` and `missing-outcome` count an enabled
+  global edge as an outgoing edge for every started column. `unbounded-cycle` means a settle loop
+  has no attempt-bounded exit, so only the column run cap can stop it. The
   [authoring checklist](#authoring-a-flow) maps each code to its fix, and
   [Ready pipeline](#ready-pipeline) is the pass gate.
 

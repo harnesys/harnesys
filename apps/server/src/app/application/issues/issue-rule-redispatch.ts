@@ -18,6 +18,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
+import { applyDispatchResult } from './apply-dispatch-result.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 
@@ -133,20 +134,26 @@ async function runRuleRedispatch(
     createIssueWorktree: deps.createIssueWorktree,
     logger: deps.log,
   });
-  if (
-    result.kind === 'dispatched' ||
-    result.kind === 'idempotent' ||
-    result.kind === 'pending' ||
-    result.kind === 'queued'
-  ) {
-    return (await deps.issues.findById(orgId, issue.id)) ?? issue;
+  if (result.kind === 'cap-blocked') {
+    return await persistSuppressedRedispatch(deps.issues, {
+      orgId,
+      issue,
+      agentId,
+      ruleId: redispatch.ruleId,
+    });
   }
-  return await persistSuppressedRedispatch(deps.issues, {
-    orgId,
-    issue,
-    agentId,
-    ruleId: redispatch.ruleId,
-  });
+  await applyDispatchResult(
+    {
+      ports: { issues: deps.issues, events: deps.events },
+      orgId,
+      issue,
+      agentId,
+      ruleId: redispatch.ruleId,
+      now: new Date().toISOString(),
+    },
+    result,
+  );
+  return (await deps.issues.findById(orgId, issue.id)) ?? issue;
 }
 
 async function persistSuppressedRedispatch(

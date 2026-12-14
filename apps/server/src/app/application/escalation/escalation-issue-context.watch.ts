@@ -28,11 +28,19 @@ export async function issueEscalationWatch(
     orgId: string;
     issue: IssueRecord;
     boardDepartmentId: string | null | undefined;
+    openBlockers?: boolean;
+    anchorAt?: string | null;
   },
 ): Promise<IssueEscalationWatch | null> {
   const { issue } = input;
-  const anchorAt = issue.statusEnteredAt ?? null;
-  if (issue.closedAt !== null || issue.archivedAt !== null || anchorAt === null) {
+  const anchorAt =
+    input.anchorAt === undefined ? (issue.statusEnteredAt ?? null) : input.anchorAt;
+  if (
+    input.openBlockers === true ||
+    issue.closedAt !== null ||
+    issue.archivedAt !== null ||
+    anchorAt === null
+  ) {
     return null;
   }
   const [policies, departments] = await Promise.all([

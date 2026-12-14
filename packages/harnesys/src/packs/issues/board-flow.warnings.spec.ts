@@ -44,6 +44,7 @@ describe('projectBoardFlow warnings', () => {
         fromStatusKey: null,
         outcomes: ALL_OUTCOMES,
         verdicts: null,
+        noVerdict: false,
         toStatusKey: 'done',
         assignTarget: CODER,
         conditions: [],

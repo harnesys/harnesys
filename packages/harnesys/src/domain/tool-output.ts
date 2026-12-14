@@ -4,6 +4,7 @@ import {
   DEFAULT_TOOL_OUTPUT_TAIL_CHARS,
 } from '../constants.ts';
 import type { ToolOutputSettings } from './agent-definition.ts';
+import { LOAD_SKILL_ALIAS, LOAD_SKILL_TOOL } from './content-guard.ts';
 
 export {
   DEFAULT_TOOL_OUTPUT_HEAD_CHARS,
@@ -21,6 +22,11 @@ function positiveInt(value: number | undefined | null, fallback: number): number
     return fallback;
   }
   return Math.floor(value);
+}
+const FULL_OUTPUT_TOOLS: ReadonlySet<string> = new Set([LOAD_SKILL_TOOL, LOAD_SKILL_ALIAS]);
+/** Tools whose result is the payload itself: clipping would hand the agent instructions cut in half. */
+export function keepsFullOutput(toolName: string): boolean {
+  return FULL_OUTPUT_TOOLS.has(toolName);
 }
 export function resolveToolOutputSettings(
   settings?: ToolOutputSettings | null,

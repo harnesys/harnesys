@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import type { BoardRule, BoardStatus, RuleAction, RuleTrigger } from '@harnesys/contracts';
+import type {
+  BoardFlow,
+  BoardRule,
+  BoardStatus,
+  RuleAction,
+  RuleTrigger,
+} from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueBoardRecord, IssueTrackerPort } from '../../ports/issue-tracker.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
@@ -17,6 +23,8 @@ const NOW = '2026-01-01T00:00:00.000Z';
 const BOARD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const A1 = '11111111-1111-4111-8111-111111111111';
 const T1 = '44444444-4444-4444-8444-444444444444';
+const T2 = '55555555-5555-4555-8555-555555555555';
+const T3 = '66666666-6666-4666-8666-666666666666';
 
 const CODER = { kind: 'actor' as const, actorId: 'actor-coder' };
 
@@ -26,11 +34,30 @@ const STATUSES: BoardStatus[] = [
   { key: 'done', label: 'Done', category: 'finished', order: 2, isEntry: false },
 ];
 
-function ruleOf(id: string, trigger: RuleTrigger, actions: RuleAction[]): BoardRule {
-  return { id, trigger, actions, conditions: [], guards: [], position: 0, enabled: true };
+const FOUR_STATUSES: BoardStatus[] = [
+  { key: 'todo', label: 'Todo', category: 'backlog', order: 0, isEntry: true },
+  { key: 'doing', label: 'Doing', category: 'started', order: 1, isEntry: false },
+  { key: 'review', label: 'Review', category: 'started', order: 2, isEntry: false },
+  { key: 'done', label: 'Done', category: 'finished', order: 3, isEntry: false },
+];
+
+function ruleOf(
+  id: string,
+  trigger: RuleTrigger,
+  actions: RuleAction[],
+  enabled = true,
+): BoardRule {
+  return { id, trigger, actions, conditions: [], guards: [], position: 0, enabled };
 }
 
-function boardOf(parts: { archivedAt?: string | null; status?: 'active' | 'archived' } = {}) {
+function boardOf(
+  parts: {
+    archivedAt?: string | null;
+    status?: 'active' | 'archived';
+    rules?: BoardRule[];
+    statuses?: BoardStatus[];
+  } = {},
+) {
   return {
     id: BOARD,
     name: 'Board',
@@ -42,9 +69,9 @@ function boardOf(parts: { archivedAt?: string | null; status?: 'active' | 'archi
     archivedAt: parts.archivedAt ?? null,
     createdAt: NOW,
     updatedAt: NOW,
-    statuses: STATUSES,
+    statuses: parts.statuses ?? STATUSES,
     maxConcurrentRuns: null,
-    rules: [
+    rules: parts.rules ?? [
       ruleOf(A1, { type: 'status_entered', statusKey: 'doing' }, [
         { type: 'assign', target: CODER },
       ]),
@@ -107,7 +134,7 @@ describe('board_flow_get', () => {
     expect(result.mode).toBe('flow');
     expect(result.warnings).toEqual([]);
     expect(result.nodes).toHaveLength(3);
-    expect(result.nodes[1]).toEqual({
+    expect(result.nodes[1]).toMatchObject({
       statusKey: 'doing',
       label: 'Doing',
       category: 'started',
@@ -122,6 +149,7 @@ describe('board_flow_get', () => {
         fromStatusKey: 'doing',
         outcomes: ['completed', 'failed', 'budget-exhausted', 'cancelled'],
         verdicts: null,
+        noVerdict: false,
         toStatusKey: 'done',
         assignTarget: null,
         conditions: [],
@@ -130,6 +158,91 @@ describe('board_flow_get', () => {
         retry: false,
       },
     ]);
+  });
+
+  test('an unfiltered edge flips the column coverage and keeps the verdict branches listed', async () => {
+    const result = (await execute(
+      issuesOf(
+        [
+          boardOf({
+            rules: [
+              ruleOf(A1, { type: 'status_entered', statusKey: 'doing' }, [
+                { type: 'assign', target: CODER },
+              ]),
+              ruleOf(
+                T1,
+                {
+                  type: 'run_settled',
+                  statusKey: 'doing',
+                  outcomes: ['completed'],
+                  verdicts: ['approved'],
+                },
+                [{ type: 'set_status', statusKey: 'done' }],
+              ),
+              ruleOf(T3, { type: 'run_settled', statusKey: 'doing', outcomes: ['completed'] }, [
+                { type: 'set_status', statusKey: 'done' },
+              ]),
+            ],
+          }),
+        ],
+        { listed: 0 },
+      ),
+      { boardId: BOARD },
+    )) as BoardFlow;
+    const completed = result.nodes
+      .find((node) => node.statusKey === 'doing')
+      ?.outcomes.find((entry) => entry.outcome === 'completed');
+    expect(completed).toEqual({
+      outcome: 'completed',
+      ruleIds: [T1, T3],
+      unfiltered: true,
+      noVerdict: false,
+      verdicts: ['approved'],
+    });
+  });
+
+  test('a global edge counts for every started column and a disabled edge is ignored', async () => {
+    const result = (await execute(
+      issuesOf(
+        [
+          boardOf({
+            statuses: FOUR_STATUSES,
+            rules: [
+              ruleOf(A1, { type: 'status_entered', statusKey: 'doing' }, [
+                { type: 'assign', target: CODER },
+              ]),
+              ruleOf(
+                T2,
+                {
+                  type: 'run_settled',
+                  statusKey: 'doing',
+                  outcomes: ['completed'],
+                  noVerdict: true,
+                },
+                [{ type: 'set_status', statusKey: 'done' }],
+                false,
+              ),
+              ruleOf(T3, { type: 'run_settled', outcomes: ['completed'] }, [
+                { type: 'set_status', statusKey: 'done' },
+              ]),
+            ],
+          }),
+        ],
+        { listed: 0 },
+      ),
+      { boardId: BOARD },
+    )) as BoardFlow;
+    expect(result.nodes.map((node) => [node.statusKey, node.outcomes[0]?.ruleIds])).toEqual([
+      ['todo', []],
+      ['doing', [T3]],
+      ['review', [T3]],
+      ['done', []],
+    ]);
+    const backlog = result.nodes[0]?.outcomes ?? [];
+    expect(backlog).toHaveLength(4);
+    expect(backlog.every((entry) => entry.ruleIds.length === 0)).toBe(true);
+    expect(backlog.every((entry) => !entry.unfiltered && !entry.noVerdict)).toBe(true);
+    expect(backlog.every((entry) => entry.verdicts.length === 0)).toBe(true);
   });
 
   test('rejects a board id that is not in the organization', async () => {
@@ -158,14 +271,21 @@ describe('board_flow_get', () => {
     expect(flowTool.description).toContain('mode="flow"');
     expect(flowTool.description).toContain('missing-executor');
     expect(flowTool.description).toContain('dead-ref');
-    expect(flowTool.description).toContain('never warned as cycles');
+    expect(flowTool.description).toContain('unbounded-cycle');
+    expect(flowTool.description).toContain('complementary on the same scope');
     expect(flowTool.description).toContain('verdicts (null without a verdict filter');
+    expect(flowTool.description).toContain(
+      'noVerdict (true only when the edge branches after settle',
+    );
     expect(flowTool.description).toContain(
       'maxConcurrentRuns (the board concurrency limit; null when the board sets none)',
     );
     expect(flowTool.description).toContain(
       'maxConcurrentRuns (the per-column concurrency limit; null when the column sets none)',
     );
+    expect(flowTool.description).toContain('outcomes (per-outcome branch coverage');
+    expect(flowTool.description).toContain('outcomes[].unfiltered');
+    expect(flowTool.description).toContain('does not prove branch coverage');
   });
 
   test('passes board and column concurrency limits through', async () => {
