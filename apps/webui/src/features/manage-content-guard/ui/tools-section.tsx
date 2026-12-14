@@ -75,6 +75,8 @@ export function ToolsSection({
               : 'A listed tool result passes without a scan or a finding.'
           }
           testId="content-guard-tools-field"
+          className="sm:flex-col"
+          wide
         >
           <GuardToolsField
             testId="content-guard-tools"

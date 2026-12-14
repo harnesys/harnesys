@@ -39,7 +39,7 @@ export function GuardToolsField({
 
   return (
     <div className="flex w-full flex-col items-end gap-2" data-testid={testId}>
-      <div className="flex flex-wrap justify-end gap-1.5">
+      <div className="flex w-full flex-wrap justify-start gap-1.5">
         {names.length === 0 ? (
           <span className="text-muted-foreground text-xs">
             {mode === 'only'
