@@ -190,7 +190,7 @@ function flushHarness() {
       } else if (sql.includes('set omitted = 0')) {
         state.omitted = 0;
       }
-      return { changes: 1 };
+      return { changes: 1, lastInsertRowid: 0 };
     },
     batch: async () => [],
   };
@@ -203,7 +203,11 @@ function flushHarness() {
       warn: async () => {},
       error: async () => {},
     },
-    runs: { list: async () => [] },
+    runs: {
+      list: async () => [],
+      dispatch: async () => ({ runId: 'run-1' }),
+      cancel: async () => ({ ok: true as const }),
+    },
     bridge: {
       inbound: async (message) => {
         sent.push(message.text);

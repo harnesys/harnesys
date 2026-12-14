@@ -24,6 +24,7 @@ interface FakeServices {
   runs?: Array<{
     runId: string;
     status: string;
+    createdAt?: string;
     startedAt: string | null;
     agentId: string | null;
   }>;
@@ -65,7 +66,11 @@ function makeContext(services: FakeServices): { ctx: AddonContext; sent: SentMes
     },
     runs: {
       dispatch: async () => ({ runId: 'r-dispatch' }),
-      list: async () => services.runs ?? [],
+      list: async () =>
+        (services.runs ?? []).map((run) => ({
+          ...run,
+          createdAt: run.createdAt ?? run.startedAt ?? new Date(0).toISOString(),
+        })),
       cancel: async (params: { threadId: string; runId: string }) => {
         services.cancelled?.push(params);
         return { ok: true as const };

@@ -2,7 +2,6 @@ import {
   codedRunError,
   type PendingSessionEvent,
   RUN_NON_TERMINAL,
-  RUN_TERMINAL_STATUSES,
   type RunCreateInput,
   type RunEventAppendSink,
   type RunLifecycleStore,
@@ -32,7 +31,7 @@ import {
   assertTransitionAllowed,
   claimRunRow,
   createRunInTx,
-  maxRunThreadSeqOf,
+  endThreadSeqForRun,
   RUN_RECORD_COLUMNS,
   renewLeaseRow,
   rowToRecord,
@@ -209,10 +208,6 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const captured: SessionEvent[] = [];
     const append = this.appendCaptured(captured);
     const stopReason = patch.to === 'cancelled' ? (patch.stopReason ?? null) : null;
-    const startedAt =
-      patch.to === 'running'
-        ? sql<string>`coalesce(started_at, ${new Date().toISOString()})`
-        : null;
     return this.deps.transactions.runInTransaction(
       this.deps.orgId,
       async () => {
@@ -226,16 +221,18 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
         await append(executor, runId, record.threadId, patch.events ?? [], {
           park: patch.to === 'needs_input',
         });
-        const endThreadSeq = RUN_TERMINAL_STATUSES.has(patch.to)
-          ? await maxRunThreadSeqOf(executor, this.deps.orgId, runId)
-          : null;
+        const seq = await endThreadSeqForRun(executor, this.deps.orgId, runId, patch.to);
         const waitFireAt = mergeNullableValue(record.waitFireAt ?? null, patch.waitFireAt);
         const wakeKey = mergeNullableValue(record.wakeKey ?? null, patch.wakeKey);
         const row = await executor
           .updateTable('runs')
           .set({
             status: patch.to,
-            ...(startedAt === null ? {} : { started_at: startedAt }),
+            ...(patch.to === 'running'
+              ? {
+                  started_at: sql<string>`coalesce(started_at, ${new Date().toISOString()})`,
+                }
+              : {}),
             interrupt_id:
               patch.interruptId === null ? null : (patch.interruptId ?? record.interruptId ?? null),
             wait_fire_at: waitFireAt,
@@ -245,7 +242,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
             lease_instance_id: null,
             lease_expires_at: null,
             lease_epoch: record.leaseEpoch + 1,
-            end_thread_seq: endThreadSeq,
+            end_thread_seq: seq,
             updated_at: new Date().toISOString(),
           })
           .where('org_id', '=', this.deps.orgId)

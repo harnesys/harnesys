@@ -1,6 +1,7 @@
 import {
   codedRunError,
   type PendingSessionEvent,
+  RUN_TERMINAL_STATUSES,
   type RunAttribution,
   type RunCreateInput,
   type RunLifecycleStatus,
@@ -162,6 +163,15 @@ export async function maxRunThreadSeqOf(
     .where('run_id', '=', runId)
     .executeTakeFirst();
   return row?.value ?? null;
+}
+
+export async function endThreadSeqForRun(
+  executor: RunWriteExecutor,
+  orgId: string,
+  runId: string,
+  to: RunLifecycleStatus,
+): Promise<number | null> {
+  return RUN_TERMINAL_STATUSES.has(to) ? await maxRunThreadSeqOf(executor, orgId, runId) : null;
 }
 
 export async function claimRunRow(
