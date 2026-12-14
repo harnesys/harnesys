@@ -70,7 +70,7 @@ describe('evaluateRunCapacity', () => {
       limit: 5,
       usage: 5,
       position: 1,
-      reason: 'queued: 5 of 5 runs busy in organization Acme, position 1',
+      reason: 'queued: 5 of 5 runs busy in organization Acme, position 1 in the waiting queue',
     });
   });
 
@@ -85,7 +85,9 @@ describe('evaluateRunCapacity', () => {
     }
     expect(decision.position).toBe(3);
     expect(decision.scope.kind).toBe('column');
-    expect(decision.reason).toBe('queued: 3 of 3 runs busy in column Review, position 3');
+    expect(decision.reason).toBe(
+      'queued: 3 of 3 runs busy in column Review, position 3 in the waiting queue',
+    );
   });
 
   test('prefers the most saturated scope when several block', () => {

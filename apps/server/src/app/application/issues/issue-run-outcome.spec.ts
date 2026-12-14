@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SessionEvent } from 'harnesys';
-import { issueRunOutcomeOf } from './issue-run-outcome.ts';
+import { issueRunOutcomeOf, issueRunStopReasonOf } from './issue-run-outcome.ts';
 
 function cancelled(reason: string, code?: string): SessionEvent {
   return { type: 'run.cancelled', reason, ...(code === undefined ? {} : { code }) } as SessionEvent;
@@ -38,5 +38,18 @@ describe('issueRunOutcomeOf', () => {
       code: 'budget_exceeded',
     });
     expect(issueRunOutcomeOf([{ type: 'run.started', attempt: 1 }])).toBeNull();
+  });
+});
+
+describe('issueRunStopReasonOf', () => {
+  test('keeps the cause for a failed or budget-exhausted settle and drops it for completed', () => {
+    expect(issueRunStopReasonOf({ kind: 'completed', message: 'done' })).toBeNull();
+    expect(issueRunStopReasonOf({ kind: 'cancelled', message: 'stop' })).toBe('stop');
+    expect(issueRunStopReasonOf({ kind: 'failed', message: 'boom' })).toBe('boom');
+    expect(issueRunStopReasonOf({ kind: 'budget-exhausted', message: 'budget exhausted' })).toBe(
+      'budget exhausted',
+    );
+    expect(issueRunStopReasonOf({ kind: 'budget-exhausted' })).toBe('budget exhausted');
+    expect(issueRunStopReasonOf({ kind: 'failed' })).toBeNull();
   });
 });

@@ -47,5 +47,5 @@ export interface RunCapacityBlockedReasonInput {
 
 export function runCapacityBlockedReason(input: RunCapacityBlockedReasonInput): string {
   const scope = `${input.scopeKind} ${input.scopeLabel}`;
-  return `queued: ${input.usage} of ${input.limit} runs busy in ${scope}, position ${input.position}`;
+  return `queued: ${input.usage} of ${input.limit} runs busy in ${scope}, position ${input.position} in the waiting queue`;
 }

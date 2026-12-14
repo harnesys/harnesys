@@ -36,6 +36,15 @@ function compactIssue(issue: IssueTransitionResult, warning?: string) {
     ...(warning === undefined ? {} : { warning }),
   };
 }
+function definedEntries<T extends object>(value: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, entry]) => entry !== undefined),
+  ) as Partial<T>;
+}
+function batchDefaultsOf(input: IssueCreateToolInput): Partial<IssueCreateInput> {
+  const { issues, compact, title, ...rest } = input;
+  return definedEntries(rest);
+}
 function issueUpdatePatch(input: IssueUpdateEntry | IssueUpdateToolInput): IssueUpdateInput {
   return {
     boardId: input.boardId,
@@ -99,15 +108,17 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
     const sources = input.issues?.some((entry) => entry.sourcePath === undefined)
       ? await deps.issues.listSources(scope)
       : undefined;
+    const defaults = batchDefaultsOf(input);
     const outcome = await runBatch(
       input.issues ?? [],
       'issues',
       (entry) => {
-        const boardId = entry.boardId ?? input.boardId;
+        const merged = { ...defaults, ...definedEntries(entry) } as IssueCreateInput;
+        const boardId = merged.boardId;
         if (boardId === undefined) {
           throw new Error('entry needs boardId, or pass a top-level boardId as the batch default');
         }
-        return createEntry(scope, { ...entry, boardId });
+        return createEntry(scope, { ...merged, boardId });
       },
       (entry, error) => ({ title: entry.title, error }),
     );
@@ -128,7 +139,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
   return [
     tool('issue_create', {
       group: 'issues',
-      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. clientKey makes a create retry-safe, unique per board: a repeat with the same clientKey returns the existing card with created:false and fires nothing — no rules, no dispatch, no comments, no events; a fresh create answers created:true. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. sourcePath is the absolute source root from source_list; a worktree path is rejected. With a branch, its worktree is used if it exists, else a checkout on that branch, else the worktree is created automatically and the run waits until it is ready (Create now still pre-creates it). One issue or an issues batch ({ created, duplicates, issues, failed, warning? }): duplicates counts entries whose clientKey already existed (each returns the existing card, never fires anything); two identical clientKeys in one batch create once and the second is a duplicate; compact returns short summaries. A card without a sourcePath returns a warning when connected repositories exist: its runs start in the organization default source, so set sourcePath (issue_update) when the work belongs in a repository.`,
+      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. clientKey makes a create retry-safe, unique per board: a repeat with the same clientKey returns the existing card with created:false and fires nothing — no rules, no dispatch, no comments, no events; a fresh create answers created:true. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. sourcePath is the absolute source root from source_list; a worktree path is rejected. With a branch, its worktree is used if it exists, else a checkout on that branch, else the worktree is created automatically and the run waits until it is ready (Create now still pre-creates it). One issue or an issues batch ({ created, duplicates, issues, failed, warning? }): duplicates counts entries whose clientKey already existed (each returns the existing card, never fires anything); two identical clientKeys in one batch create once and the second is a duplicate; top-level fields (boardId, sourcePath, branch, worktreeOnStatus, statusKey, priority, type, labels, assignee, parentIssueId, dates, dependencies) are defaults for batch entries that omit them; compact returns short summaries. A card without a sourcePath returns a warning when connected repositories exist: its runs start in the organization default source, so set sourcePath (issue_update) when the work belongs in a repository.`,
       input: {
         type: 'object',
         properties: {
