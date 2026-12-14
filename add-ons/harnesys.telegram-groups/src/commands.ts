@@ -63,6 +63,7 @@ const ACTIVE_RUN_STATUSES: readonly string[] = ['running', 'queued', 'waiting', 
 export interface RunLike {
   runId: string;
   status: string;
+  createdAt?: string;
   startedAt: string | null;
 }
 
@@ -91,11 +92,12 @@ type CompactResult =
   | { compacted: false; reason?: string };
 
 export function pickStoppableRun(runs: RunLike[]): RunLike | null {
+  const startedOrRequested = (run: RunLike): string => run.startedAt ?? run.createdAt ?? '';
   return runs
     .filter((run) => ACTIVE_RUN_STATUSES.includes(run.status))
     .reduce<RunLike | null>(
       (latest, run) =>
-        latest === null || (run.startedAt ?? '') > (latest.startedAt ?? '') ? run : latest,
+        latest === null || startedOrRequested(run) > startedOrRequested(latest) ? run : latest,
       null,
     );
 }

@@ -101,8 +101,8 @@ async function replyFailure(
 
 async function stopCommand(ctx: AddonContext, threadId: string): Promise<string> {
   const runs = await ctx.runs.list({ threadId });
-  const startedMs = (run: { startedAt: string | null }): number =>
-    run.startedAt === null ? 0 : Date.parse(run.startedAt);
+  const startedMs = (run: { createdAt: string; startedAt: string | null }): number =>
+    Date.parse(run.startedAt ?? run.createdAt);
   const active = runs
     .filter((run) => ACTIVE_RUN_STATUSES.has(run.status))
     .sort((a, b) => startedMs(b) - startedMs(a));

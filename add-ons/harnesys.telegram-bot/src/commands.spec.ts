@@ -5,6 +5,7 @@ import { type CommandMessage, handleCommand } from './commands.ts';
 interface RunRow {
   runId: string;
   status: string;
+  createdAt?: string;
   startedAt: string | null;
   agentId?: string | null;
 }
@@ -118,7 +119,11 @@ function fakeCtx(services: FakeServices): FakeHarness {
         if (services.failOn === 'runs.list') {
           throw fail();
         }
-        return (services.runs ?? []).map((run) => ({ ...run, agentId: run.agentId ?? null }));
+        return (services.runs ?? []).map((run) => ({
+          ...run,
+          createdAt: run.createdAt ?? run.startedAt ?? new Date(0).toISOString(),
+          agentId: run.agentId ?? null,
+        }));
       },
       cancel: async (params: { runId: string }) => {
         cancelled.push(params.runId);
