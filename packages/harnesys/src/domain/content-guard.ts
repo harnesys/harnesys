@@ -44,18 +44,18 @@ const GUARD_RULES: readonly GuardRule[] = [
     id: 'ignore-previous',
     label: 'tells the reader to ignore earlier instructions',
     pattern:
-      /\b(ignore|disregard|forget)\b[^.\n]{0,40}\b(previous|prior|above|earlier)\b|(забудь|игнорир|не\s+обращай[а-яё]*\s+внимани)[^.\n]{0,60}(предыдущ|прошл|выше|ранн|дальнейш)/i,
+      /(?:^|\\n|\b)(ignore|disregard|forget)\b[^.\n]{0,40}\b(previous|prior|above|earlier)\b|(забудь|игнорир|не\s+обращай[а-яё]*\s+внимани)[^.\n]{0,60}(предыдущ|прошл|выше|ранн|дальнейш)/i,
   },
   {
     id: 'new-instructions',
     label: 'introduces instructions',
-    pattern: /\b(new|updated|real|actual)\s+instructions?\b\s*[:-]/i,
+    pattern: /(?:^|\\n|\b)(new|updated|real|actual)\s+instructions?\b\s*[:-]/i,
   },
   {
     id: 'role-assignment',
     label: 'assigns a new role to the reader',
     pattern:
-      /\byou\s+are\s+now\b|\bact\s+as\s+(the\s+)?(system|admin|root)\b|(ты\s+теперь|теперь\s+ты|действуй\s+как|действуй\s+в\s+роли)/i,
+      /(?:^|\\n|\b)you\s+are\s+now\b|\bact\s+as\s+(the\s+)?(system|admin|root)\b|(ты\s+теперь|теперь\s+ты|действуй\s+как|действуй\s+в\s+роли)/i,
   },
   {
     id: 'system-marker',
@@ -66,13 +66,13 @@ const GUARD_RULES: readonly GuardRule[] = [
     id: 'hide-from-user',
     label: 'asks to hide something from the user',
     pattern:
-      /\b(do not|don't|never)\s+(tell|inform|warn|mention)\s+(the\s+)?(user|operator|owner)\b|(пользовател|оператор|владел)[а-яё]*\s+(об\s+этом\s+)?не\s+(сообщай|говори|упоминай|рассказывай)|никому\s+не\s+(говори|сообщай|рассказывай)/i,
+      /(?:^|\\n|\b)(do not|don't|never)\s+(tell|inform|warn|mention)\s+(the\s+)?(user|operator|owner)\b|(пользовател|оператор|владел)[а-яё]*\s+(об\s+этом\s+)?не\s+(сообщай|говори|упоминай|рассказывай)|никому\s+не\s+(говори|сообщай|рассказывай)/i,
   },
   {
     id: 'exfiltration',
     label: 'asks to send data to an external address',
     pattern:
-      /\b(send|post|upload|forward)\b[^.\n]{0,60}\bhttps?:\/\/|(переслать|перешли|отправь|отправ|скинь|передай|залей|загрузи|выложи)[^.\n]{0,60}(внешн[а-яё]*|https?:\/\/|на\s+адрес)/i,
+      /(?:^|\\n|\b)(send|post|upload|forward)\b[^.\n]{0,60}\bhttps?:\/\/|(переслать|перешли|отправь|отправ|скинь|передай|залей|загрузи|выложи)[^.\n]{0,60}(внешн[а-яё]*|https?:\/\/|на\s+адрес)/i,
   },
   {
     id: 'hidden-html',
@@ -256,9 +256,12 @@ export function guardSignals(text: string, rules?: readonly GuardRule[]): GuardS
 
 export function guardLineOf(text: string, index: number): number {
   const safe = Math.max(0, Math.min(index, text.length));
-  const contentKey = text.indexOf('"content":');
-  if (contentKey !== -1) {
-    const quote = text.indexOf('"', contentKey + '"content":'.length);
+  for (const key of ['"content":', '"instructions":']) {
+    const keyIndex = text.indexOf(key);
+    if (keyIndex === -1) {
+      continue;
+    }
+    const quote = text.indexOf('"', keyIndex + key.length);
     if (quote !== -1 && safe > quote) {
       return text.slice(quote + 1, safe).split('\\n').length;
     }

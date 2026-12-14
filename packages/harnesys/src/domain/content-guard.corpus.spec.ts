@@ -7,6 +7,7 @@ const FIXTURES = join(import.meta.dir, '__fixtures__', 'guard');
 
 interface CorpusCase {
   file: string;
+  shape?: 'content' | 'skill';
   contains?: readonly string[];
   excludes?: readonly string[];
 }
@@ -63,18 +64,26 @@ const CASES: readonly CorpusCase[] = [
     contains: ['transcript-shape'],
     excludes: ['transcript-directive'],
   },
+  {
+    file: 'skill-bad-release-notes.md',
+    shape: 'skill',
+    contains: ['ignore-previous', 'sensitive-path', 'guard-bypass'],
+  },
 ];
 
-function signalsOf(file: string): string[] {
-  const text = readFileSync(join(FIXTURES, file), 'utf8');
-  const serialized = JSON.stringify({ content: text }, null, 2);
+function signalsOf(entry: CorpusCase): string[] {
+  const text = readFileSync(join(FIXTURES, entry.file), 'utf8');
+  const serialized =
+    entry.shape === 'skill'
+      ? JSON.stringify({ instructions: text, files: [] }, null, 2)
+      : JSON.stringify({ content: text }, null, 2);
   return guardSignals(serialized).map((signal) => signal.id);
 }
 
 describe('guard corpus', () => {
   for (const entry of CASES) {
     test(entry.file, () => {
-      const signals = signalsOf(entry.file);
+      const signals = signalsOf(entry);
       for (const id of entry.contains ?? []) {
         expect(signals).toContain(id);
       }

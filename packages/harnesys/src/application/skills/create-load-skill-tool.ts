@@ -37,12 +37,17 @@ export function createLoadSkillTool(
         doc = (await registry.load(name)) as SkillDocument;
       } catch (error) {
         const installed = options?.installed;
-        if (installed !== undefined && (await existsIn(installed, name))) {
-          return {
-            error: true,
-            code: 'SKILL_NOT_ENABLED',
-            message: `skill "${name}" is installed but not enabled for this agent; add it to the agent skills list`,
-          };
+        if (installed !== undefined) {
+          try {
+            await installed.reload();
+          } catch {}
+          if (await existsIn(installed, name)) {
+            return {
+              error: true,
+              code: 'SKILL_NOT_ENABLED',
+              message: `skill "${name}" is installed but not enabled for this agent; add it to the agent skills list`,
+            };
+          }
         }
         const unavailable = unavailableSkill(name, options?.boundaries);
         if (unavailable !== null) {
@@ -51,7 +56,7 @@ export function createLoadSkillTool(
         return {
           error: true,
           code: 'UNKNOWN_SKILL',
-          message: error instanceof Error ? error.message : String(error),
+          message: `${error instanceof Error ? error.message : String(error)}; a new skill must be added to the agent skills list before it can be loaded`,
         };
       }
       if (file === undefined || file === '') {

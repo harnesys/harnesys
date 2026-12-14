@@ -59,6 +59,25 @@ describe('load_skill', () => {
     expect(result).toMatchObject({ error: true, code: 'SKILL_NOT_ENABLED' });
   });
 
+  test('reloads the installed registry before calling a just-created skill unknown', async () => {
+    let visible = false;
+    const installed: SkillRegistry = {
+      list: () => (visible ? [{ name: DOC.name, description: DOC.description }] : []),
+      load: (id: string) => {
+        if (!visible || id !== DOC.name) {
+          throw new Error(`unknown skill: ${id}`);
+        }
+        return DOC;
+      },
+      loadFile: (id: string, relPath: string) => ({ path: relPath, content: `${id}:${relPath}` }),
+      reload: () => {
+        visible = true;
+      },
+    };
+    const result = await load(EMPTY, 'automations', installed);
+    expect(result).toMatchObject({ error: true, code: 'SKILL_NOT_ENABLED' });
+  });
+
   test('stays UNKNOWN_SKILL when the skill is not installed at all', async () => {
     const result = await load(EMPTY, 'missing', EMPTY);
     expect(result).toMatchObject({ error: true, code: 'UNKNOWN_SKILL' });
