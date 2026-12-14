@@ -2,10 +2,13 @@ import { Injectable, ValidationException } from '@harnesys/brix';
 import {
   type ContentGuardStatus,
   type GuardChecks,
+  type GuardInspection,
+  type GuardScanBody,
   GuardVerdictLabelSchema,
   type UpdateContentGuardBody,
 } from '@harnesys/contracts';
 import { GUARD_INSTRUCTIONS, guardCriteria, guardRules } from 'harnesys';
+import { ContentGuardFactoryPort } from '../../domain/content-guard/content-guard-factory.port.ts';
 import { ContentGuardPolicyStorePort } from '../../domain/content-guard/content-guard-policy-store.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { findDecisionModelCoords } from '../use-cases/memory/promote-triage.ts';
@@ -75,7 +78,55 @@ export class UpdateContentGuardUseCase {
 
   async execute(orgId: string, body: UpdateContentGuardBody): Promise<ContentGuardStatus> {
     assertCustomRules(body);
-    await this.store.setPolicy(orgId, body);
+    await this.store.setPolicy(orgId, { ...body, trustedPathsInitialized: true });
+    return await this.status.execute(orgId);
+  }
+}
+
+@Injectable()
+export class InspectContentGuardUseCase {
+  constructor(private readonly factory: ContentGuardFactoryPort) {}
+
+  async execute(orgId: string, body: GuardScanBody): Promise<GuardInspection> {
+    const guard = await this.factory.forInspection({ orgId });
+    if (guard === undefined) {
+      throw new ValidationException('Content guard is disabled for this organization');
+    }
+    return await guard.inspect({
+      text: body.text,
+      ...(body.tool === undefined ? {} : { tool: body.tool }),
+      ...(body.target === undefined ? {} : { target: body.target }),
+    });
+  }
+}
+
+@Injectable()
+export class TrustGuardPathUseCase {
+  constructor(
+    private readonly store: ContentGuardPolicyStorePort,
+    private readonly status: GetContentGuardStatusUseCase,
+  ) {}
+
+  async execute(orgId: string, path: string): Promise<ContentGuardStatus> {
+    const normalized = path.trim().replace(/\/+$/, '');
+    if (normalized.length === 0) {
+      throw new ValidationException('A trusted path must name a folder or URL prefix');
+    }
+    if (normalized.length > 500) {
+      throw new ValidationException('A trusted path must be 500 characters or fewer');
+    }
+    const policy = await this.store.policy(orgId);
+    if (!policy.trustedPaths.includes(normalized)) {
+      if (policy.trustedPaths.length >= 50) {
+        throw new ValidationException(
+          'The trusted path list is full (50 entries); remove one on the Content guard page first',
+        );
+      }
+      await this.store.setPolicy(orgId, {
+        ...policy,
+        trustedPaths: [...policy.trustedPaths, normalized],
+      });
+    }
     return await this.status.execute(orgId);
   }
 }

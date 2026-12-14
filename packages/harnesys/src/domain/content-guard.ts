@@ -154,6 +154,8 @@ export interface CustomGuardRule {
 
 export interface GuardRuleConfig {
   disabled: readonly string[];
+  removed?: readonly string[];
+  overrides?: Readonly<Record<string, { label?: string; pattern?: string }>>;
   custom: readonly CustomGuardRule[];
 }
 
@@ -163,21 +165,47 @@ export interface GuardRubricConfig {
 }
 
 export function resolveGuardRules(config: GuardRuleConfig): GuardRule[] {
-  const disabled = new Set(config.disabled);
-  const rules = GUARD_RULES.filter((rule) => !disabled.has(rule.id));
+  const skipped = new Set([...config.disabled, ...(config.removed ?? [])]);
+  const overrides = config.overrides ?? {};
+  const rules = GUARD_RULES.flatMap((rule) => {
+    const resolved = skipped.has(rule.id)
+      ? undefined
+      : resolveRule(rule.id, rule.label, rule.pattern, overrides[rule.id]);
+    return resolved === undefined ? [] : [resolved];
+  });
   const seen = new Set(rules.map((rule) => rule.id));
   for (const custom of config.custom) {
-    if (seen.has(custom.id) || disabled.has(custom.id)) {
+    if (seen.has(custom.id) || skipped.has(custom.id)) {
       continue;
     }
-    const pattern = compilePattern(custom.pattern);
-    if (pattern === undefined) {
+    const resolved = resolveRule(custom.id, custom.label, custom.pattern, overrides[custom.id]);
+    if (resolved === undefined) {
       continue;
     }
-    rules.push({ id: custom.id, label: custom.label, pattern });
+    rules.push(resolved);
     seen.add(custom.id);
   }
   return rules;
+}
+
+function resolveRule(
+  id: string,
+  label: string,
+  pattern: string | RegExp,
+  override: { label?: string; pattern?: string } | undefined,
+): GuardRule | undefined {
+  let compiled: RegExp | undefined;
+  if (override?.pattern !== undefined) {
+    compiled = compilePattern(override.pattern);
+  } else if (typeof pattern === 'string') {
+    compiled = compilePattern(pattern);
+  } else {
+    compiled = pattern;
+  }
+  if (compiled === undefined) {
+    return undefined;
+  }
+  return { id, label: override?.label ?? label, pattern: compiled };
 }
 
 function compilePattern(source: string): RegExp | undefined {

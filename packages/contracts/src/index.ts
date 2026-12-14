@@ -6,6 +6,7 @@ export * from './browser-credential.ts';
 export * from './capacity.ts';
 export * from './compaction.ts';
 export * from './content-guard.ts';
+export * from './content-guard-findings.ts';
 export * from './dashboards/index.ts';
 export * from './department.ts';
 export * from './domains-agents.ts';

@@ -1,6 +1,8 @@
 import { Module } from '@harnesys/brix';
 import {
   GetContentGuardStatusUseCase,
+  InspectContentGuardUseCase,
+  TrustGuardPathUseCase,
   UpdateContentGuardUseCase,
 } from './content-guard.use-cases.ts';
 import {
@@ -16,6 +18,8 @@ import {
   providers: [
     GetContentGuardStatusUseCase,
     UpdateContentGuardUseCase,
+    InspectContentGuardUseCase,
+    TrustGuardPathUseCase,
     ListGuardFindingsUseCase,
     ClearGuardFindingsUseCase,
     ReleaseGuardFindingUseCase,
@@ -26,6 +30,8 @@ import {
   exports: [
     GetContentGuardStatusUseCase,
     UpdateContentGuardUseCase,
+    InspectContentGuardUseCase,
+    TrustGuardPathUseCase,
     ListGuardFindingsUseCase,
     ClearGuardFindingsUseCase,
     ReleaseGuardFindingUseCase,

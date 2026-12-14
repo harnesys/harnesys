@@ -5,4 +5,5 @@ export abstract class ContentGuardFactoryPort {
     orgId: string;
     threadId?: string;
   }): Promise<ContentGuardPort | undefined>;
+  abstract forInspection(input: { orgId: string }): Promise<ContentGuardPort | undefined>;
 }

@@ -779,7 +779,7 @@ export type {
   BoardWatchdogPort,
   BoardWatchdogSetInput,
 } from './src/ports/board-watchdog.ts';
-export { ContentGuardPort } from './src/ports/content-guard.ts';
+export { ContentGuardPort, type GuardInspectRequest } from './src/ports/content-guard.ts';
 export type {
   AgentRosterEntry,
   AgentsResolve,

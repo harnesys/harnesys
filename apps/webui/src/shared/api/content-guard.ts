@@ -2,6 +2,8 @@ import type {
   ClearGuardFindingsResponse,
   ContentGuardStatus,
   GuardFindingsQuery,
+  GuardInspection,
+  GuardScanBody,
   ListGuardFindingsResponse,
   ListGuardReleasesResponse,
   ReleaseGuardFindingResponse,
@@ -26,6 +28,20 @@ export function saveContentGuardPolicy(
   return apiJson<ContentGuardStatus>(base(orgId), {
     method: 'PUT',
     body: JSON.stringify(body),
+  });
+}
+
+export function scanContentGuard(orgId: string, body: GuardScanBody): Promise<GuardInspection> {
+  return apiJson<GuardInspection>(`${base(orgId)}/scan`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function trustGuardPath(orgId: string, path: string): Promise<ContentGuardStatus> {
+  return apiJson<ContentGuardStatus>(`${base(orgId)}/trusted-paths`, {
+    method: 'POST',
+    body: JSON.stringify({ path }),
   });
 }
 

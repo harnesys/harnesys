@@ -1,3 +1,4 @@
+import type { Source } from '@harnesys/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { projectQueryKey } from '@/shared/api/projects';
 import { toast } from '@/shared/ui/toast';
@@ -14,6 +15,7 @@ export interface FailedAttach {
 interface AddSourceMutationHooks {
   onFailed: (failure: FailedAttach) => void;
   onReset: () => void;
+  onAdded?: (source: Source) => Promise<void> | void;
   onResolved?: (added: boolean) => void;
 }
 
@@ -32,10 +34,11 @@ export function useAddSourceMutation(orgId: string | null, hooks: AddSourceMutat
         void queryClient.invalidateQueries({ queryKey: ['sources', orgId] });
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (source: Source) => {
       hooks.onReset();
       await queryClient.invalidateQueries({ queryKey: projectQueryKey });
       toast.add({ title: 'Source added' });
+      await hooks.onAdded?.(source);
       hooks.onResolved?.(true);
     },
   });

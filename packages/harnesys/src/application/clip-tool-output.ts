@@ -118,7 +118,7 @@ export async function presentCallResult(
   },
 ): Promise<ToolMessage> {
   const output = await presentCallOutput(ctx, call, result.result);
-  const target = guardTargetOf(call.args);
+  const target = guardTargetOf(call.args, ctx.paths?.cwd);
   const screened =
     ctx.guard === undefined
       ? output
@@ -152,7 +152,7 @@ function formatClipped(
   const omitted = Math.max(0, text.length - settings.headChars - settings.tailChars);
   return `${head}\n\n… ${omitted} chars omitted …\n\n${tail}\n\n${spilledOutputLine(text.length, savedPath)}`;
 }
-function guardTargetOf(args: unknown): string | undefined {
+function guardTargetOf(args: unknown, cwd: string | undefined): string | undefined {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) {
     return undefined;
   }
@@ -160,10 +160,17 @@ function guardTargetOf(args: unknown): string | undefined {
   for (const key of ['path', 'url', 'target', 'file', 'dir']) {
     const value = record[key];
     if (typeof value === 'string' && value.trim() !== '') {
-      return value;
+      return absoluteTargetOf(value, cwd);
     }
   }
   return undefined;
+}
+
+function absoluteTargetOf(value: string, cwd: string | undefined): string {
+  if (value.includes('://') || path.isAbsolute(value) || cwd === undefined) {
+    return value;
+  }
+  return path.resolve(cwd, value);
 }
 
 function safeSegment(value: string, fallback: string): string {

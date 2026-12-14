@@ -5,7 +5,7 @@ import {
   UpdateContentGuardBodySchema,
 } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   contentGuardStatusQuery,
   contentGuardStatusQueryKey,
@@ -13,6 +13,7 @@ import {
   providersQuery,
   saveContentGuardPolicy,
 } from '@/shared/api';
+import { listSourcesQuery } from '@/shared/api/sources';
 import { SettingsErrorBanner, SettingsSave, SettingsWarnBanner } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { GuardChecksEditor } from './ui/guard-checks-editor';
@@ -27,6 +28,7 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
   const status = useQuery(contentGuardStatusQuery(orgId));
   const providers = useQuery(providersQuery(orgId));
   const tools = useQuery(orgToolsQuery(orgId));
+  const sources = useQuery(listSourcesQuery(orgId));
   const saved = status.data?.policy;
   const [draft, setDraft] = useState<GuardPolicy | null>(null);
   useEffect(() => {
@@ -36,6 +38,23 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
   }, [saved]);
   const policy = draft ?? saved ?? parseGuardPolicy(undefined);
   const parsed = UpdateContentGuardBodySchema.safeParse(policy);
+  const seededTrust = useRef(false);
+  useEffect(() => {
+    if (seededTrust.current || draft === null || sources.data === undefined) {
+      return;
+    }
+    seededTrust.current = true;
+    if (draft.trustedPathsInitialized) {
+      return;
+    }
+    const paths = sources.data.sources.flatMap((source) =>
+      source.path === null ? [] : [source.path],
+    );
+    const merged = [...new Set([...draft.trustedPaths, ...paths])];
+    if (merged.length !== draft.trustedPaths.length) {
+      setDraft({ ...draft, trustedPaths: merged });
+    }
+  }, [draft, sources.data]);
   const save = useMutation({
     mutationFn: (body: GuardPolicy) => saveContentGuardPolicy(orgId, body),
     onSuccess: async (next: ContentGuardStatus) => {
@@ -74,7 +93,12 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
       <ScreeningSection policy={policy} update={update} />
       <ModelSection policy={policy} update={update} providers={providers.data ?? []} />
       <LimitsSection policy={policy} update={update} />
-      <ToolsSection policy={policy} update={update} tools={tools.data?.tools ?? []} />
+      <ToolsSection
+        policy={policy}
+        update={update}
+        tools={tools.data?.tools ?? []}
+        sources={sources.data?.sources ?? []}
+      />
       <AdvancedSection policy={policy} update={update} />
       {status.data === undefined ? null : (
         <GuardChecksEditor policy={policy} update={update} checks={status.data.checks} />

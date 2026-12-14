@@ -1,17 +1,26 @@
-import type { GuardPolicy, GuardToolMode, OrgTool } from '@harnesys/contracts';
+import {
+  DEFAULT_GUARD_POLICY,
+  type GuardPolicy,
+  type GuardToolMode,
+  type OrgTool,
+  type Source,
+} from '@harnesys/contracts';
+import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/shared/ui/select';
 import { SettingsField, SettingsSection } from '@/shared/ui/settings-kit';
-import { Textarea } from '@/shared/ui/textarea';
 import { GuardToolsField } from './guard-tools-field';
+import { TrustedPathsTable } from './trusted-paths-table';
 
 export function ToolsSection({
   policy,
   update,
   tools,
+  sources,
 }: {
   policy: GuardPolicy;
   update: (patch: Partial<GuardPolicy>) => void;
   tools: readonly OrgTool[];
+  sources: readonly Source[];
 }) {
   return (
     <SettingsSection
@@ -21,47 +30,41 @@ export function ToolsSection({
     >
       <SettingsField
         label="Scope"
-        description="All tools, only a listed set, or everything except a listed set."
+        description="The default screens every tool except the listed metadata and write-status tools. Switching to Only these tools leaves every unlisted tool unscreened."
         testId="content-guard-tools-mode"
       >
-        <Select
-          value={policy.tools.mode}
-          onValueChange={(mode) => update({ tools: { ...policy.tools, mode: toolModeOf(mode) } })}
-        >
-          <SelectTrigger className="w-56" data-testid="content-guard-tools-mode-select">
-            <span>{toolModeLabel(policy.tools.mode)}</span>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All tools</SelectItem>
-            <SelectItem value="only">Only these tools</SelectItem>
-            <SelectItem value="except">All except these tools</SelectItem>
-          </SelectContent>
-        </Select>
-      </SettingsField>
-      <SettingsField
-        label="Trusted paths"
-        description="A result whose target starts with one of these prefixes (file path or URL from the tool call) is not scanned. One prefix per line; keep the list short and specific."
-        htmlFor="content-guard-trusted-paths"
-        testId="content-guard-trusted-paths"
-        className="sm:flex-col"
-        wide
-      >
-        <Textarea
-          id="content-guard-trusted-paths"
-          rows={4}
-          className="w-full font-mono text-xs"
-          placeholder="/Users/me/Projects/my-repo&#10;https://docs.my-company.test"
-          value={policy.trustedPaths.join('\n')}
-          data-testid="content-guard-trusted-paths-input"
-          onChange={(event) =>
-            update({
-              trustedPaths: event.target.value
-                .split('\n')
-                .map((line) => line.trim())
-                .filter((line) => line.length > 0),
-            })
-          }
-        />
+        <div className="flex flex-col items-end gap-2">
+          <Select
+            value={policy.tools.mode}
+            onValueChange={(mode) => {
+              const next = toolModeOf(mode);
+              update({
+                tools: {
+                  mode: next,
+                  names: next === policy.tools.mode ? policy.tools.names : [],
+                },
+              });
+            }}
+          >
+            <SelectTrigger className="w-56" data-testid="content-guard-tools-mode-select">
+              <span>{toolModeLabel(policy.tools.mode)}</span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All tools</SelectItem>
+              <SelectItem value="only">Only these tools</SelectItem>
+              <SelectItem value="except">All except these tools</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            data-testid="content-guard-tools-recommended"
+            onClick={() => update({ tools: DEFAULT_GUARD_POLICY.tools })}
+          >
+            Use recommended scope
+          </Button>
+        </div>
       </SettingsField>
       {policy.tools.mode === 'all' ? null : (
         <SettingsField
@@ -82,6 +85,19 @@ export function ToolsSection({
           />
         </SettingsField>
       )}
+      <SettingsField
+        label="Trusted sources"
+        description="A tool result whose target starts with a trusted prefix (file path or URL from the tool call) is not screened. The Add source dialog trusts a new source by default; switch any source off here to screen it again."
+        testId="content-guard-trusted-paths"
+        className="sm:flex-col"
+        wide
+      >
+        <TrustedPathsTable
+          paths={policy.trustedPaths}
+          sources={sources}
+          onChange={(trustedPaths) => update({ trustedPaths })}
+        />
+      </SettingsField>
     </SettingsSection>
   );
 }

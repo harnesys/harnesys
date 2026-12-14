@@ -34,4 +34,8 @@ export class ContentGuardFactoryAdapter extends ContentGuardFactoryPort {
       threadId: input.threadId ?? '',
     });
   }
+
+  forInspection(input: { orgId: string }): Promise<ContentGuardPort | undefined> {
+    return this.forInbound({ orgId: input.orgId });
+  }
 }

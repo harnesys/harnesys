@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { GuardScreenRequest, GuardScreenResult } from '@harnesys/contracts';
+import type { GuardInspection, GuardScreenRequest, GuardScreenResult } from '@harnesys/contracts';
 import { ContentGuardPort } from '../ports/content-guard.ts';
 import { presentCallResult } from './clip-tool-output.ts';
 
@@ -17,6 +17,10 @@ class RecordingGuard extends ContentGuardPort {
       action: text === request.text ? 'pass' : 'tag',
       text,
     });
+  }
+
+  inspect(): Promise<GuardInspection> {
+    return Promise.resolve({ hits: [], threshold: 0.75, flagged: false });
   }
 }
 

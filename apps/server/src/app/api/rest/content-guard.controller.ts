@@ -4,6 +4,11 @@ import {
   type ContentGuardStatus,
   type GuardFindingsQuery,
   GuardFindingsQuerySchema,
+  type GuardInspection,
+  type GuardScanBody,
+  GuardScanBodySchema,
+  type GuardTrustedPathBody,
+  GuardTrustedPathBodySchema,
   type ListGuardFindingsResponse,
   type ListGuardReleasesResponse,
   type ReleaseGuardFindingResponse,
@@ -13,6 +18,8 @@ import {
 } from '@harnesys/contracts';
 import {
   GetContentGuardStatusUseCase,
+  InspectContentGuardUseCase,
+  TrustGuardPathUseCase,
   UpdateContentGuardUseCase,
 } from '../../application/content-guard/content-guard.use-cases.ts';
 import {
@@ -31,6 +38,8 @@ export class ContentGuardController {
   constructor(
     private readonly status: GetContentGuardStatusUseCase,
     private readonly update: UpdateContentGuardUseCase,
+    private readonly inspect: InspectContentGuardUseCase,
+    private readonly trustPath: TrustGuardPathUseCase,
     private readonly listFindings: ListGuardFindingsUseCase,
     private readonly clearFindings: ClearGuardFindingsUseCase,
     private readonly releaseFinding: ReleaseGuardFindingUseCase,
@@ -51,6 +60,24 @@ export class ContentGuardController {
     @Body(UpdateContentGuardBodySchema) body: UpdateContentGuardBody,
   ): Promise<ContentGuardStatus> {
     return this.update.execute(orgId, body);
+  }
+
+  @Post('scan')
+  @HttpCode(200)
+  scan(
+    @Param('orgId') orgId: string,
+    @Body(GuardScanBodySchema) body: GuardScanBody,
+  ): Promise<GuardInspection> {
+    return this.inspect.execute(orgId, body);
+  }
+
+  @Post('trusted-paths')
+  @HttpCode(200)
+  trust(
+    @Param('orgId') orgId: string,
+    @Body(GuardTrustedPathBodySchema) body: GuardTrustedPathBody,
+  ): Promise<ContentGuardStatus> {
+    return this.trustPath.execute(orgId, body.path);
   }
 
   @Get('findings')

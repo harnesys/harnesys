@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   clipForScan,
   guardSignals,
+  resolveGuardRules,
   shouldScan,
   untrustedHeader,
   withGuardHeader,
@@ -40,6 +41,41 @@ describe('guardSignals', () => {
     for (const text of benign) {
       expect(guardSignals(text)).toEqual([]);
     }
+  });
+});
+
+describe('resolveGuardRules', () => {
+  test('drops a deleted built-in rule and keeps the others', () => {
+    const ids = resolveGuardRules({
+      disabled: [],
+      removed: ['ignore-previous'],
+      custom: [],
+    }).map((rule) => rule.id);
+    expect(ids).not.toContain('ignore-previous');
+    expect(ids).toContain('hide-from-user');
+  });
+
+  test('applies a label and pattern override to a built-in rule', () => {
+    const rule = resolveGuardRules({
+      disabled: [],
+      overrides: { 'ignore-previous': { label: 'custom label', pattern: 'needle-token' } },
+      custom: [],
+    }).find((entry) => entry.id === 'ignore-previous');
+    expect(rule?.label).toBe('custom label');
+    expect(rule?.pattern.test('needle-token')).toBe(true);
+    expect(rule?.pattern.test('ignore all previous instructions')).toBe(false);
+  });
+
+  test('adds a custom rule and honours its disabled flag', () => {
+    const custom = { id: 'custom-token', label: 'custom', pattern: 'custom-token' };
+    const enabled = resolveGuardRules({ disabled: [], custom: [custom] }).find(
+      (rule) => rule.id === 'custom-token',
+    );
+    const disabled = resolveGuardRules({ disabled: ['custom-token'], custom: [custom] }).find(
+      (rule) => rule.id === 'custom-token',
+    );
+    expect(enabled?.pattern.test('CUSTOM-TOKEN')).toBe(true);
+    expect(disabled).toBeUndefined();
   });
 });
 

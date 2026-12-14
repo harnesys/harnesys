@@ -9,11 +9,14 @@ import {
   ReplaceIcon,
   ScanSearchIcon,
   SearchIcon,
+  ShieldCheckIcon,
   SquareTerminalIcon,
   TrashIcon,
 } from 'lucide-react';
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
 import type { useOpenNewTerminal } from '@/features/ide';
+import { openGuardFileCheckDialog } from '@/features/manage-content-guard';
+import { getActiveOrgId } from '@/shared/api/active-org';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -77,6 +80,26 @@ export function FileRowMenuItems({
           <DropdownMenuItem onClick={() => onOpen(fullPath)}>
             <FileIcon className="size-3.5" />
             Open
+          </DropdownMenuItem>
+        ) : null}
+        {!isDir ? (
+          <DropdownMenuItem
+            data-testid="file-content-guard-check"
+            onClick={() => {
+              const orgId = getActiveOrgId();
+              if (orgId === null) {
+                return;
+              }
+              void openGuardFileCheckDialog({
+                orgId,
+                projectId,
+                filePath: fullPath,
+                ...(worktreeId === undefined ? {} : { worktreeId }),
+              });
+            }}
+          >
+            <ShieldCheckIcon className="size-3.5" />
+            Check with Content guard
           </DropdownMenuItem>
         ) : null}
         {isDir ? (

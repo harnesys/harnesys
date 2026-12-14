@@ -1,20 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { type UseFormReturn, useForm } from 'react-hook-form';
-import { openDetachSourceDialog } from '@/features/detach-source';
+import { useForm } from 'react-hook-form';
 import { fleetNodesQuery, hostsQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { contentGuardStatusQueryKey, trustGuardPath } from '@/shared/api/content-guard';
 import { selfNodeCached } from '@/shared/api/fleet';
-import { type BridgedProject, projectQuery } from '@/shared/api/projects';
+import { projectQuery } from '@/shared/api/projects';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
-import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { Tabs, TabsContent } from '@/shared/ui/tabs';
+import { toast } from '@/shared/ui/toast';
 import {
   type AddSourceFieldsInput,
   type AddSourceFieldsOutput,
@@ -23,6 +22,7 @@ import {
   addSourceFieldsSchema,
   emptyAddSourceFields,
 } from '../model/add-source-fields';
+import { failedProject, runDetach } from '../model/failed-attach';
 import { folderNameFromPath } from '../model/folder-name';
 import {
   buildHostOptions,
@@ -35,10 +35,14 @@ import { type FailedAttach, useAddSourceMutation } from '../model/use-add-source
 import { useAddonSourceKinds } from '../model/use-addon-source-tabs';
 import { SourceTabTriggers } from './add-source-tab-triggers';
 import { AddonSourceSelect, type AddonSourceSelection } from './addon-source-select';
-import { GitSourceFields } from './git-source-fields';
 import { SourceDestinationField } from './source-destination-field';
-
-type AddSourceForm = UseFormReturn<AddSourceFieldsInput, unknown, AddSourceFieldsOutput>;
+import {
+  type AddSourceForm,
+  FailedSourcePanel,
+  GitTabContent,
+  TrustGuardField,
+  VisibilityField,
+} from './source-form-sections';
 
 function hostModeForTab(tab: AddSourceTab): 'folder' | 'clone' | 'local' {
   if (tab === 'folder') {
@@ -125,45 +129,6 @@ function changeDestination(
   }
 }
 
-function failedProject(
-  projects: readonly BridgedProject[],
-  failed: FailedAttach | null,
-): BridgedProject | null {
-  if (failed === null) {
-    return null;
-  }
-  return (
-    projects.find((project) => project.path !== null && project.path === failed.path.trim()) ?? null
-  );
-}
-
-async function detachFailedSource(source: BridgedProject, orgId: string): Promise<boolean | null> {
-  return await openDetachSourceDialog(
-    {
-      id: source.id,
-      name: source.name,
-      isDefault: source.isDefault === true,
-      path: source.path,
-      pathKind: source.pathKind,
-      distributionKind: source.driver ?? 'host-bound',
-      hasGit: source.hasGit === true,
-      ...(source.addonId ? { addonId: source.addonId } : {}),
-    },
-    orgId,
-  );
-}
-
-function runDetach(source: BridgedProject | null, orgId: string | null, onDone: () => void): void {
-  if (!source || !orgId) {
-    return;
-  }
-  void detachFailedSource(source, orgId).then((detached) => {
-    if (detached) {
-      onDone();
-    }
-  });
-}
-
 export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolean, AddSourceSeed>) {
   const orgId = getActiveOrgId();
   const seed = data ?? {};
@@ -177,8 +142,10 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
     resolver: zodResolver(addSourceFieldsSchema),
     defaultValues: emptyAddSourceFields(seed),
   });
+  const queryClient = useQueryClient();
   const nameTouchedRef = useRef(false);
   const [failed, setFailed] = useState<FailedAttach | null>(null);
+  const [trustGuard, setTrustGuard] = useState(true);
   const [addonValue, setAddonValue] = useState('');
   const tab = form.watch('tab');
   const hostId = form.watch('hostId') ?? '';
@@ -193,6 +160,24 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
     onFailed: setFailed,
     onReset: () => {
       setFailed(null);
+    },
+    onAdded: async (source) => {
+      if (!(trustGuard && orgId && source.path)) {
+        return;
+      }
+      try {
+        await trustGuardPath(orgId, source.path);
+        await queryClient.invalidateQueries({ queryKey: contentGuardStatusQueryKey(orgId) });
+      } catch (error) {
+        toast.add({
+          type: 'error',
+          title: 'Source added, but content guard trust failed',
+          description:
+            error instanceof Error
+              ? error.message
+              : 'Try adding the path on the Content guard page.',
+        });
+      }
     },
     onResolved: (added) => {
       onResolve?.(added);
@@ -262,6 +247,7 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
             error={form.formState.errors.destinationPath?.message ?? null}
           />
           <VisibilityField form={form} />
+          <TrustGuardField checked={trustGuard} onChange={setTrustGuard} />
         </FieldGroup>
         <TabsContent value="folder">
           <p className="text-muted-foreground text-xs">
@@ -327,86 +313,5 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-function FailedSourcePanel({
-  failure,
-  sourceId,
-  pending,
-  onRetry,
-  onDetach,
-}: {
-  failure: FailedAttach;
-  sourceId: string | null;
-  pending: boolean;
-  onRetry: () => void;
-  onDetach: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3">
-      <SettingsErrorBanner message={`Source failed: ${failure.message}`} />
-      <p className="text-muted-foreground text-xs">
-        Path: <span className="font-mono">{failure.path || 'Unavailable'}</span>
-      </p>
-      <div className="flex gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onRetry}>
-          Retry
-        </Button>
-        <Button type="button" size="sm" variant="ghost" disabled={!sourceId} onClick={onDetach}>
-          Detach
-        </Button>
-      </div>
-      {sourceId ? null : (
-        <p className="text-muted-foreground text-xs">
-          Detach becomes available once the failed source appears in the source list.
-        </p>
-      )}
-    </div>
-  );
-}
-
-function VisibilityField({ form }: { form: AddSourceForm }) {
-  return (
-    <Field>
-      <FieldLabel htmlFor="add-source-visibility">Visibility</FieldLabel>
-      <Select
-        items={[
-          { value: 'org', label: 'Entire org' },
-          { value: 'host', label: 'This host only' },
-        ]}
-        value={form.watch('uiVisibility')}
-        onValueChange={(next) => {
-          if (next === 'org' || next === 'host') {
-            form.setValue('uiVisibility', next);
-          }
-        }}
-      >
-        <SelectTrigger id="add-source-visibility" size="sm" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="w-full" align="start">
-          <SelectItem value="org">Entire org</SelectItem>
-          <SelectItem value="host">This host only</SelectItem>
-        </SelectContent>
-      </Select>
-      <FieldDescription>
-        Host-only hides this source from other machines in the org.
-      </FieldDescription>
-    </Field>
-  );
-}
-
-function GitTabContent({
-  form,
-  onDefaultName,
-}: {
-  form: AddSourceForm;
-  onDefaultName: (name: string) => void;
-}) {
-  return (
-    <TabsContent value="git">
-      <GitSourceFields form={form} onDefaultName={onDefaultName} />
-    </TabsContent>
   );
 }
