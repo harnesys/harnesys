@@ -37,7 +37,7 @@ export function AgentBulletList({
   const atLimit = bullets.length >= AGENT_BULLETS_LIMIT;
   return (
     <section>
-      <div className="mb-2.5 flex items-center justify-between gap-2">
+      <div className="mb-2.5 flex h-6 items-center justify-between gap-2">
         <CategoryLandingSectionLabel className="mb-0">Start with</CategoryLandingSectionLabel>
         {editable && !adding ? (
           <Button

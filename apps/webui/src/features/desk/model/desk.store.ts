@@ -15,7 +15,7 @@ type DeskStore = DeskState & {
 };
 const initialDesk: DeskState = {
   inspectorTab: 'inspector',
-  inspectorOpen: false,
+  inspectorOpen: true,
   focusedThreadId: null,
 };
 export const useDeskStore = create<DeskStore>((set) => ({

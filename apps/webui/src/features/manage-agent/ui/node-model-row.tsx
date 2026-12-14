@@ -7,7 +7,7 @@ import { type Agent, formatContextWindow } from '@/entities/agent';
 import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { formatPricePer1M } from '@/shared/lib/format-price';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
+import { Slider } from '@/shared/ui/slider';
 import { toast } from '@/shared/ui/toast';
 import { specByType } from '../model/agent-graph-catalog';
 import { modelIdOfRef, refOfModelId, withModelRef } from '../model/agent-graph-model-ref';
@@ -102,36 +102,14 @@ export function NodeModelRow({
           onChange={onModelChange}
         />
         {ref && levels.length > 0 ? (
-          <Select
-            items={levels.map((item) => ({ value: item, label: effortLabel(item) }))}
+          <EffortSlider
+            id={`node-${nodeId}-effort`}
+            levels={levels}
             value={ref.effort ?? null}
+            fallback={model?.defaultEffort}
             disabled={pending}
-            onValueChange={(next) => {
-              if (typeof next === 'string') {
-                onEffortChange(next);
-              }
-            }}
-          >
-            <SelectTrigger
-              id={`node-${nodeId}-effort`}
-              size="sm"
-              className="w-full min-w-0"
-              data-testid={`node-${nodeId}-effort`}
-            >
-              {ref.effort ? (
-                <span className="min-w-0 flex-1 truncate text-left">{effortLabel(ref.effort)}</span>
-              ) : (
-                <SelectValue placeholder="Effort" />
-              )}
-            </SelectTrigger>
-            <SelectContent className="w-full" align="start">
-              {levels.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {effortLabel(item)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={onEffortChange}
+          />
         ) : null}
       </div>
       {model ? (
@@ -139,6 +117,66 @@ export function NodeModelRow({
           {modelSummary(model)}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function EffortSlider({
+  id,
+  levels,
+  value,
+  fallback,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  levels: string[];
+  value: string | null;
+  fallback?: string;
+  disabled: boolean;
+  onChange: (next: string | null) => void;
+}) {
+  const initial = value ?? (fallback && levels.includes(fallback) ? fallback : undefined);
+  const initialIndex = initial ? levels.indexOf(initial) : 0;
+  const [draft, setDraft] = useState<number | null>(null);
+  const index = draft ?? Math.max(0, initialIndex);
+  const current = levels[index] ?? initial;
+  const max = Math.max(0, levels.length - 1);
+  return (
+    <div className="flex flex-col gap-1.5" data-slot="effort-slider" data-testid={id}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[11px] text-muted-foreground">Effort</span>
+        <span className="font-medium text-[12px]">
+          {current ? effortLabel(current) : 'Default'}
+        </span>
+      </div>
+      <Slider
+        min={0}
+        max={max}
+        step={1}
+        value={index}
+        disabled={disabled}
+        onValueChange={(next) => {
+          const resolved = Array.isArray(next) ? next[0] : next;
+          if (typeof resolved === 'number' && Number.isFinite(resolved)) {
+            setDraft(resolved);
+          }
+        }}
+        onValueCommitted={() => {
+          if (draft === null) {
+            return;
+          }
+          const next = levels[draft];
+          setDraft(null);
+          if (next && next !== value) {
+            onChange(next);
+          }
+        }}
+      />
+      <div className="mt-1.5 flex justify-between font-mono text-[9px] text-muted-foreground/70">
+        <span>{effortLabel(levels[0] ?? '')}</span>
+        <span>{effortLabel(levels[max] ?? '')}</span>
+      </div>
     </div>
   );
 }

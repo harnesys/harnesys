@@ -60,9 +60,11 @@ export function ThreadEmpty({
       <div className="mt-8 grid items-start gap-x-8 gap-y-7 md:grid-cols-2">
         <AgentBulletList key={agent.id} agent={agent} threadId={threadId} />
         <section>
-          <CategoryLandingSectionLabel icon={<MessagesSquareIcon />}>
-            Recent threads
-          </CategoryLandingSectionLabel>
+          <div className="mb-2.5 flex h-6 items-center">
+            <CategoryLandingSectionLabel icon={<MessagesSquareIcon />} className="mb-0">
+              Recent threads
+            </CategoryLandingSectionLabel>
+          </div>
           {recentThreads.length > 0 ? (
             <CategoryLandingList>
               {recentThreads.map((thread) => (
