@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
+import type {
+  IssueDependencyRecord,
+  IssueDependencyType,
+  IssueRecord,
+} from '../../domain/issue/issue.ts';
 import { issueEscalationAnchorAt } from './issue-escalation-anchor.ts';
 
 const ORG = 'org-1';
@@ -22,7 +26,7 @@ function card(id: string, patch: Partial<IssueRecord> = {}): IssueRecord {
 function dependency(
   issueId: string,
   dependsOnIssueId: string,
-  type: IssueDependencyRecord['type'] = 'blocks',
+  type: IssueDependencyType = 'blocks',
 ): IssueDependencyRecord {
   return { orgId: ORG, issueId, dependsOnIssueId, type, createdAt: ENTERED };
 }

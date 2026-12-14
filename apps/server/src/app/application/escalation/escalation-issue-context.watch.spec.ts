@@ -250,7 +250,11 @@ describe('issueEscalationWatch', () => {
   });
 
   test('a blocker-close anchor shifts the next step time and skips steps fired at it', async () => {
-    const policy = statusAgedPolicy({ id: 'policy-org', statusKeys: ['blocked'], afterMinutes: 60 });
+    const policy = statusAgedPolicy({
+      id: 'policy-org',
+      statusKeys: ['blocked'],
+      afterMinutes: 60,
+    });
     const anchor = '2026-12-03T10:30:00.000Z';
     const pending = await issueEscalationWatch(deps({ policies: [policy] }), {
       orgId: 'org-1',

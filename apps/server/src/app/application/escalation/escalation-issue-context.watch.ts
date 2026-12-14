@@ -33,8 +33,7 @@ export async function issueEscalationWatch(
   },
 ): Promise<IssueEscalationWatch | null> {
   const { issue } = input;
-  const anchorAt =
-    input.anchorAt === undefined ? (issue.statusEnteredAt ?? null) : input.anchorAt;
+  const anchorAt = input.anchorAt === undefined ? (issue.statusEnteredAt ?? null) : input.anchorAt;
   if (
     input.openBlockers === true ||
     issue.closedAt !== null ||

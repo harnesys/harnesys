@@ -632,7 +632,10 @@ count toward the SLA.
   scope, statuses), `inStatusSince` (the effective SLA anchor: status entry, or the last blocker
   close when that is later) and the next step (`position`, `afterMinutes`, `nextStepAt`, measured
   from that anchor). It is `null` when the card is closed or archived, has no status entry time,
-  has an open `blocks` blocker, or no policy applies. `lastEscalation` shows the most recent watchdog event recorded for the card even after
+  has an open `blocks` blocker, or no policy applies. `escalation.inStatusSince` is the SLA
+  anchor (status entry, or the last blocker close when later); the card's own `issue.inStatusSince`
+  stays the status entry, so read the next step time from `escalation`, not from the card.
+  The sweep ticks every 30 seconds, so a step fires up to ~30 s after its `nextStepAt` threshold. `lastEscalation` shows the most recent watchdog event recorded for the card even after
   the step moved it out of a watched column, so a triage agent can tell a watchdog move from a
   rule move. `issue_escalate` previews the same firing and reports `issue.status_aged` with
   `inStatusSince`.
