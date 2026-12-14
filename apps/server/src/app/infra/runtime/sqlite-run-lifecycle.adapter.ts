@@ -209,6 +209,10 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
     const captured: SessionEvent[] = [];
     const append = this.appendCaptured(captured);
     const stopReason = patch.to === 'cancelled' ? (patch.stopReason ?? null) : null;
+    const startedAt =
+      patch.to === 'running'
+        ? sql<string>`coalesce(started_at, ${new Date().toISOString()})`
+        : null;
     return this.deps.transactions.runInTransaction(
       this.deps.orgId,
       async () => {
@@ -231,11 +235,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
           .updateTable('runs')
           .set({
             status: patch.to,
-            ...(patch.to === 'running'
-              ? {
-                  started_at: sql<string>`coalesce(started_at, ${new Date().toISOString()})`,
-                }
-              : {}),
+            ...(startedAt === null ? {} : { started_at: startedAt }),
             interrupt_id:
               patch.interruptId === null ? null : (patch.interruptId ?? record.interruptId ?? null),
             wait_fire_at: waitFireAt,

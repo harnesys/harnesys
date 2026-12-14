@@ -92,14 +92,12 @@ type CompactResult =
   | { compacted: false; reason?: string };
 
 export function pickStoppableRun(runs: RunLike[]): RunLike | null {
-  const startedOrRequested = (run: RunLike): string => run.startedAt ?? run.createdAt ?? '';
   return runs
     .filter((run) => ACTIVE_RUN_STATUSES.includes(run.status))
-    .reduce<RunLike | null>(
-      (latest, run) =>
-        latest === null || startedOrRequested(run) > startedOrRequested(latest) ? run : latest,
-      null,
-    );
+    .reduce<RunLike | null>((latest, run) => {
+      const at = (entry: RunLike): string => entry.startedAt ?? entry.createdAt ?? '';
+      return latest === null || at(run) > at(latest) ? run : latest;
+    }, null);
 }
 
 export interface BindingLike {
