@@ -2,18 +2,23 @@ import type {
   BoardRuleInput,
   BoardRulePreview,
   BoardStatusInput,
+  BoardTransferDocument,
   CreateIssueBoardBody,
   CreateIssueBoardResponse,
   CreateIssueBody,
   CreateIssueResponse,
   GetIssueBoardResponse,
+  ImportIssueBoardBody,
+  ImportIssueBoardResponse,
   IssueBoardPublic,
   IssueNudgeResponse,
   IssuePublic,
+  IssueVerdict,
   ListIssueBoardsResponse,
   ListIssuesResponse,
   PreviewBoardRulesResponse,
   RedispatchIssueBody,
+  RunSettledOutcome,
   UpdateIssueBoardBody,
   UpdateIssueBody,
   UpdateIssueStatusBody,
@@ -162,16 +167,44 @@ export async function removeBoardRule(
   return boardFrom(res);
 }
 
+export interface PreviewBoardRulesInput {
+  issueId: string;
+  statusKey?: string;
+  outcome?: RunSettledOutcome;
+  verdict?: IssueVerdict;
+}
+
 export async function previewBoardRules(
   orgId: string,
   boardId: string,
-  issueId: string,
+  input: string | PreviewBoardRulesInput,
 ): Promise<BoardRulePreview> {
+  const body = typeof input === 'string' ? { issueId: input } : input;
   const res = await apiJson<PreviewBoardRulesResponse>(
     `${boardsBase(requireOrgId(orgId))}/${encodeURIComponent(boardId)}/rules/preview`,
-    { method: 'POST', body: JSON.stringify({ issueId }) },
+    { method: 'POST', body: JSON.stringify(body) },
   );
   return res.preview;
+}
+
+export async function exportIssueBoardDocument(
+  orgId: string,
+  boardId: string,
+): Promise<BoardTransferDocument> {
+  return apiJson<BoardTransferDocument>(
+    `${boardsBase(requireOrgId(orgId))}/${encodeURIComponent(boardId)}/export`,
+  );
+}
+
+export async function importIssueBoard(
+  orgId: string,
+  body: ImportIssueBoardBody,
+): Promise<IssueBoardRecord> {
+  const res = await apiJson<ImportIssueBoardResponse>(`${boardsBase(requireOrgId(orgId))}/import`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  return res.board;
 }
 
 export async function deleteIssueBoard(orgId: string, boardId: string): Promise<void> {

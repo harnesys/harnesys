@@ -4,15 +4,16 @@ import type {
   ActorRef,
   BoardRuleInput,
   IssueDispatchPreview,
+  IssueVerdict,
   PreviewBoardRulesResponse,
   RuleTrigger,
+  RunSettledOutcome,
 } from '@harnesys/contracts';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-
 import {
   IssueBoardNotFoundException,
   IssueNotFoundException,
@@ -51,7 +52,6 @@ import {
 import { resolveExplicitAssignment } from './issue-status-assignment.ts';
 import { assertStatusOnBoard } from './issue-status-guards.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
-
 export interface PreviewBoardRulesRequest {
   orgId: string;
   boardId?: string;
@@ -60,10 +60,11 @@ export interface PreviewBoardRulesRequest {
   assigneeActorId?: string | null;
   assigneeAgentId?: string | null;
   actorAgentId?: string | null;
+  outcome?: RunSettledOutcome;
+  verdict?: IssueVerdict;
   rule?: BoardRuleInput;
   ruleId?: string;
 }
-
 @Injectable()
 export class PreviewBoardRulesUseCase {
   constructor(
@@ -111,10 +112,7 @@ export class PreviewBoardRulesUseCase {
         ? board.rules
         : rulesWithHypothetical(board, request.rule, request.ruleId ?? randomUUID());
     const fireBoard = request.rule === undefined ? board : { ...board, rules };
-    const event =
-      request.rule === undefined
-        ? ({ type: 'status_entered', statusKey: targetStatusKey } as const)
-        : ruleTriggerEvent(request.rule.trigger, targetStatusKey);
+    const event = previewRuleEvent(request, targetStatusKey);
     const attemptsStatusKey = engineAttemptsStatusKey(event, issue.statusKey);
     const attempts = await engineAttempts({
       journal: this.journal,
@@ -313,7 +311,23 @@ function rulesWithHypothetical(
   }
   return board.rules.map((row) => (row.id === ruleId ? record : row));
 }
-
+function previewRuleEvent(
+  request: PreviewBoardRulesRequest,
+  targetStatusKey: string,
+): RuleEvent | RuleEvent[] {
+  if (request.rule !== undefined) {
+    return ruleTriggerEvent(request.rule.trigger, targetStatusKey);
+  }
+  if (request.outcome !== undefined) {
+    return {
+      type: 'run_settled',
+      outcome: request.outcome,
+      statusKey: targetStatusKey,
+      ...(request.verdict !== undefined ? { verdict: request.verdict } : {}),
+    };
+  }
+  return { type: 'status_entered', statusKey: targetStatusKey };
+}
 function ruleTriggerEvent(trigger: RuleTrigger, targetStatusKey: string): RuleEvent | RuleEvent[] {
   if (trigger.type === 'run_settled') {
     const verdicts = trigger.verdicts ?? [undefined];

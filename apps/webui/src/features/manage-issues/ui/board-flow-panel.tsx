@@ -6,9 +6,13 @@ import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { executionProfilesQuery, LOCAL_EXECUTION_PROFILE_ID } from '@/shared/api';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import type { BoardFlowSelection } from '../model/board-flow';
+import type { BoardFlowIssue, BoardFlowSelection } from '../model/board-flow';
+import { warningFixDraft } from '../model/board-flow-warning-fixes';
+import { useBoardFlowPanelWidth } from '../model/use-board-flow-panel-width';
 import { useBoardRuleEditor } from '../model/use-board-rule-editor';
+import { BoardFlowDryRun } from './board-flow-dry-run';
 import { EdgeDetails } from './board-flow-edge-details';
 import { NodeDetails } from './board-flow-node-details';
 import { Overview } from './board-flow-overview';
@@ -20,6 +24,7 @@ export interface BoardFlowPanelProps {
   flow: BoardFlow;
   selection: BoardFlowSelection | null;
   rules: BoardRule[];
+  issues: BoardFlowIssue[];
   statuses: BoardStatus[];
   agents: Agent[];
   actors: readonly ActorPublic[];
@@ -29,6 +34,7 @@ export interface BoardFlowPanelProps {
   onSelect: (selection: BoardFlowSelection | null) => void;
   onWarning: (warning: BoardFlowWarning) => void;
   onRuleFocus: (rule: BoardRule) => void;
+  onPreviewRules: (ruleIds: string[]) => void;
 }
 
 function panelTitle(nodeKey: string | null, editingRule: boolean): string {
@@ -44,6 +50,18 @@ function panelTitle(nodeKey: string | null, editingRule: boolean): string {
 export function BoardFlowPanel(props: BoardFlowPanelProps) {
   const { flow, selection, rules, onSelect, orgId, boardId } = props;
   const ruleEditor = useBoardRuleEditor({ orgId, boardId });
+  const panel = useBoardFlowPanelWidth();
+  const applyWarningFix = (warning: BoardFlowWarning) => {
+    const draft = warningFixDraft({
+      warning,
+      flow,
+      rules,
+      statuses: props.statuses,
+    });
+    if (draft !== null) {
+      ruleEditor.addRule(draft);
+    }
+  };
   const profilesQuery = useQuery(executionProfilesQuery(orgId));
   const context: RuleEditorContext = {
     orgId,
@@ -58,6 +76,7 @@ export function BoardFlowPanel(props: BoardFlowPanelProps) {
     editor: ruleEditor,
     onSelect,
     onWarning: props.onWarning,
+    onWarningFix: applyWarningFix,
     onRuleFocus: props.onRuleFocus,
   };
   const node =
@@ -85,39 +104,107 @@ export function BoardFlowPanel(props: BoardFlowPanelProps) {
     body = <Overview flow={flow} context={context} />;
   }
   return (
-    <aside
-      aria-label="Automation flow details"
-      className="flex w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l p-3"
-      data-testid="board-flow-panel"
+    <div
+      className={cn('flex min-h-0 shrink-0', panel.isResizing && 'select-none')}
+      style={{ width: panel.width }}
     >
-      <div className="flex items-center gap-2">
-        {selection === null ? null : (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="size-6 p-0"
-            title="Back to overview"
-            onClick={() => onSelect(null)}
-          >
-            <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
-          </Button>
-        )}
-        <h2 className="font-medium text-foreground text-xs uppercase tracking-wider">
-          {panelTitle(node?.statusKey ?? null, rule !== undefined)}
-        </h2>
-        {selection === null ? null : (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto size-6 p-0"
-            title="Clear selection"
-            onClick={() => onSelect(null)}
-          >
-            <XIcon aria-hidden="true" className="size-3.5" />
-          </Button>
-        )}
+      {/* biome-ignore lint/a11y/useSemanticElements: interactive splitter must be a focusable separator */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize flow sidebar"
+        aria-valuemin={panel.minWidth}
+        aria-valuemax={panel.maxWidth}
+        aria-valuenow={Math.round(panel.width)}
+        tabIndex={0}
+        title="Drag to resize · double-click to reset"
+        data-testid="board-flow-panel-resizer"
+        className="group relative w-1.5 shrink-0 touch-none outline-none focus-visible:bg-accent"
+        style={{ cursor: 'col-resize' }}
+        onPointerDown={panel.onPointerDown}
+        onPointerMove={panel.onPointerMove}
+        onPointerUp={panel.onPointerUp}
+        onPointerCancel={panel.onPointerCancel}
+        onKeyDown={panel.onKeyDown}
+        onDoubleClick={panel.onDoubleClick}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-colors',
+            panel.isResizing ? 'bg-foreground/50' : 'group-hover:bg-foreground/25',
+          )}
+        />
       </div>
-      {body}
-    </aside>
+      <aside
+        aria-label="Automation flow details"
+        className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+        data-testid="board-flow-panel"
+      >
+        <div className="flex items-center gap-2">
+          {selection === null ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="size-6 p-0"
+              title="Back to overview"
+              onClick={() => onSelect(null)}
+            >
+              <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+            </Button>
+          )}
+          <h2 className="font-medium text-foreground text-xs uppercase tracking-wider">
+            {panelTitle(node?.statusKey ?? null, rule !== undefined)}
+          </h2>
+          {selection === null ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto size-6 p-0"
+              title="Clear selection"
+              onClick={() => onSelect(null)}
+            >
+              <XIcon aria-hidden="true" className="size-3.5" />
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+          <span
+            className={cn(
+              'rounded px-1.5 py-0 font-medium uppercase',
+              flow.mode === 'flow'
+                ? 'bg-primary/10 text-primary'
+                : 'bg-muted text-muted-foreground',
+            )}
+          >
+            {flow.mode}
+          </span>
+          <span>
+            {flow.nodes.length} columns · {flow.edges.length} edges
+          </span>
+          {flow.warnings.length > 0 ? (
+            <span className="rounded bg-amber-500/10 px-1.5 py-0 text-amber-700 dark:text-amber-400">
+              {flow.warnings.length} warning{flow.warnings.length === 1 ? '' : 's'}
+            </span>
+          ) : (
+            <span className="rounded bg-emerald-500/10 px-1.5 py-0 text-emerald-600 dark:text-emerald-400">
+              no warnings
+            </span>
+          )}
+        </div>
+        <BoardFlowDryRun
+          orgId={orgId}
+          boardId={boardId}
+          flow={flow}
+          rules={rules}
+          issues={props.issues}
+          statuses={props.statuses}
+          labels={props.labels}
+          selection={selection}
+          onPreviewRules={props.onPreviewRules}
+        />
+        {body}
+      </aside>
+    </div>
   );
 }

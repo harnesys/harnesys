@@ -4,9 +4,11 @@ import { MarkerType } from '@xyflow/react';
 import type { Department } from '@/entities/department';
 import { layoutGraph } from '@/features/manage-agent/model/agent-graph-layout';
 import {
+  type BoardFlowEdgeTone,
   type BoardFlowSelection,
   edgeKey,
   edgeLabel,
+  edgeTone,
   flowEdgeEndpoints,
   flowEdgeHandleIds,
   GLOBAL_NODE_ID,
@@ -161,6 +163,13 @@ export function toCanvasNodes(input: {
   });
 }
 
+function markerColorOf(tone: BoardFlowEdgeTone): string {
+  if (tone === 'success') {
+    return 'var(--flow-edge-success)';
+  }
+  return tone === 'failure' ? 'var(--flow-edge-failure)' : 'var(--flow-edge-mixed)';
+}
+
 export function toCanvasEdges(input: {
   flow: BoardFlow;
   nodes: { id: string; position: BoardFlowNodePosition }[];
@@ -193,6 +202,7 @@ export function toCanvasEdges(input: {
     const endpoints = flowEdgeEndpoints(edge);
     const handles = flowEdgeHandleIds(edge);
     const placement = placements.get(id) ?? { route: { kind: 'straight' as const }, labelAt: 0.5 };
+    const tone = edgeTone(edge);
     return {
       id,
       source: endpoints.source,
@@ -205,12 +215,13 @@ export function toCanvasEdges(input: {
         type: MarkerType.ArrowClosed,
         width: 14,
         height: 14,
-        color: 'var(--muted-foreground)',
+        color: markerColorOf(tone),
       },
       data: {
         label: labels.get(id) ?? '',
         labelAt: placement.labelAt,
         route: placement.route,
+        tone,
         disabled: !edge.enabled,
         retry: edge.retry,
         warned: warningRuleIds.has(edge.ruleId),

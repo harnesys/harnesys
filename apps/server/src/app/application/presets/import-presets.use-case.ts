@@ -15,6 +15,7 @@ import { toCatalogItem } from '../../domain/presets/preset-view.ts';
 import { ownerOf } from './preset-path.ts';
 import { comparePresetVersions } from './preset-versioning.ts';
 import { validateTeamBody } from './save-preset.use-case.ts';
+import { validateBoardPresetBody } from './validate-board-preset.ts';
 
 export interface ImportPresetsRequest {
   envelope: PresetEnvelope;
@@ -106,6 +107,8 @@ export class ImportPresetsUseCase {
     }
     if (preset.kind === 'team') {
       validateTeamBody(preset.body, (ref) => this.agentExists(ref, envelope, storedAgentRefs));
+    } else if (preset.kind === 'board') {
+      validateBoardPresetBody(preset.body);
     }
   }
 

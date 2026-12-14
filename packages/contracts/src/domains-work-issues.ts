@@ -1,6 +1,7 @@
 export * from './board-flow.ts';
 export { declaresSettledTransitions } from './board-settle.ts';
 export { BOARD_TEMPLATES } from './board-templates.ts';
+export * from './board-transfer.ts';
 export type {
   AddLabelAction,
   AssignAction,
@@ -123,6 +124,8 @@ export type {
   CreateIssueLabelResponse,
   CreateIssueResponse,
   GetIssueBoardResponse,
+  ImportIssueBoardBody,
+  ImportIssueBoardResponse,
   IssueAttachmentKind,
   IssueAttachmentPublic,
   IssueBlockerRef,
@@ -170,6 +173,8 @@ export {
   CreateIssueResponseSchema,
   ExecutionProfileIdSchema,
   GetIssueBoardResponseSchema,
+  ImportIssueBoardBodySchema,
+  ImportIssueBoardResponseSchema,
   IssueAttachmentKindSchema,
   IssueAttachmentPublicSchema,
   IssueBlockerRefSchema,

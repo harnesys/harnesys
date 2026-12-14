@@ -7,7 +7,16 @@ import type {
 
 export type BoardFlowSelection = { kind: 'node'; id: string } | { kind: 'edge'; id: string };
 
+export type BoardFlowEdgeTone = 'success' | 'failure' | 'mixed';
+
 export const GLOBAL_NODE_ID = '__global__';
+
+export interface BoardFlowIssue {
+  id: string;
+  title: string;
+  statusKey: string;
+  archivedAt?: string | null;
+}
 
 const OUTCOME_SHORT: Record<string, string> = {
   completed: 'completed',
@@ -77,6 +86,15 @@ export function warningStatusKeys(warning: BoardFlowWarning): string[] {
     return [warning.toStatusKey];
   }
   return [];
+}
+
+export function edgeTone(edge: BoardFlowEdge): BoardFlowEdgeTone {
+  const hasCompleted = edge.outcomes.includes('completed');
+  const hasFailure = edge.outcomes.some((outcome) => outcome !== 'completed');
+  if (hasCompleted && !hasFailure) {
+    return 'success';
+  }
+  return hasCompleted ? 'mixed' : 'failure';
 }
 
 export function edgeLabel(edge: BoardFlowEdge): string {

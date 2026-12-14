@@ -133,7 +133,7 @@ export const CHECKLIST_HINTS: Record<OnboardingChecklistKey, string> = {
   dashboard: 'Ask Genie to draw dashboards for your company.',
   board: 'Boards hold the tasks and their column rules.',
   issue: 'A task on a board, from idea to done.',
-  issueDone: 'Move the task to Todo so the rule fires, then close it.',
+  issueDone: 'Move an issue to a finished column when the work is done.',
 };
 
 export const CHECKLIST_STARTERS: Record<OnboardingChecklistKey, string> = {

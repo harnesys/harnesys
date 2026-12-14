@@ -14,9 +14,12 @@ import type {
   BoardFlow,
   BoardRuleInput,
   BoardStatusInput,
+  BoardTransferDocument,
   CreateIssueBoardBody,
   CreateIssueBoardResponse,
   GetIssueBoardResponse,
+  ImportIssueBoardBody,
+  ImportIssueBoardResponse,
   ListIssueBoardsResponse,
   PreviewBoardRulesBody,
   PreviewBoardRulesResponse,
@@ -28,6 +31,7 @@ import {
   BoardRuleInputSchema,
   BoardStatusInputSchema,
   CreateIssueBoardBodySchema,
+  ImportIssueBoardBodySchema,
   PreviewBoardRulesBodySchema,
   ReorderBoardRulesBodySchema,
   ReorderBoardStatusesBodySchema,
@@ -37,7 +41,9 @@ import { projectBoardFlow } from 'harnesys';
 import { AddBoardStatusUseCase } from '../../application/issues/add-board-status.use-case.ts';
 import { CreateIssueBoardUseCase } from '../../application/issues/create-issue-board.use-case.ts';
 import { DeleteIssueBoardUseCase } from '../../application/issues/delete-issue-board.use-case.ts';
+import { ExportIssueBoardUseCase } from '../../application/issues/export-issue-board.use-case.ts';
 import { GetIssueBoardUseCase } from '../../application/issues/get-issue-board.use-case.ts';
+import { ImportIssueBoardUseCase } from '../../application/issues/import-issue-board.use-case.ts';
 import { ListIssueBoardsUseCase } from '../../application/issues/list-issue-boards.use-case.ts';
 import { PreviewBoardRulesUseCase } from '../../application/issues/preview-board-rules.use-case.ts';
 import { RemoveBoardRuleUseCase } from '../../application/issues/remove-board-rule.use-case.ts';
@@ -61,6 +67,8 @@ export class BoardsController {
     private readonly listBoards: ListIssueBoardsUseCase,
     private readonly createBoard: CreateIssueBoardUseCase,
     private readonly getBoard: GetIssueBoardUseCase,
+    private readonly exportBoard: ExportIssueBoardUseCase,
+    private readonly importBoard: ImportIssueBoardUseCase,
     private readonly updateBoard: UpdateIssueBoardUseCase,
     private readonly addBoardStatus: AddBoardStatusUseCase,
     private readonly updateBoardStatus: UpdateBoardStatusUseCase,
@@ -89,12 +97,36 @@ export class BoardsController {
     return this.createBoard.execute({ orgId, body });
   }
 
+  @UseGuards(DeskWriteGuard)
+  @Post('import')
+  @HttpCode(201)
+  import(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
+    @Body(ImportIssueBoardBodySchema) body: ImportIssueBoardBody,
+  ): Promise<ImportIssueBoardResponse> {
+    return this.importBoard.execute({
+      orgId,
+      principal,
+      actorUserId: principalUserId(principal),
+      body,
+    });
+  }
+
   @Get(':boardId')
   get(
     @Param('orgId') orgId: string,
     @Param('boardId') boardId: string,
   ): Promise<GetIssueBoardResponse> {
     return this.getBoard.execute({ orgId, boardId });
+  }
+
+  @Get(':boardId/export')
+  exportDocument(
+    @Param('orgId') orgId: string,
+    @Param('boardId') boardId: string,
+  ): Promise<BoardTransferDocument> {
+    return this.exportBoard.execute({ orgId, boardId });
   }
 
   @Get(':boardId/flow')
@@ -196,6 +228,8 @@ export class BoardsController {
       ...(body.statusKey !== undefined ? { statusKey: body.statusKey } : {}),
       ...(body.assigneeActorId !== undefined ? { assigneeActorId: body.assigneeActorId } : {}),
       ...(body.assigneeAgentId !== undefined ? { assigneeAgentId: body.assigneeAgentId } : {}),
+      ...(body.outcome !== undefined ? { outcome: body.outcome } : {}),
+      ...(body.verdict !== undefined ? { verdict: body.verdict } : {}),
     });
   }
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentPresetBudgetSchema } from './agent.ts';
+import { type BoardTransferBoard, BoardTransferBoardSchema } from './board-transfer.ts';
 import {
   BoardStatusSchema,
   RuleConditionSchema,
@@ -14,7 +15,7 @@ export type { PresetId } from './preset-id.ts';
 
 export const PRESET_ENVELOPE_MAX_BYTES = 512 * 1024;
 
-export const PresetKindSchema = z.enum(['agent', 'team']);
+export const PresetKindSchema = z.enum(['agent', 'team', 'board']);
 export type PresetKind = z.infer<typeof PresetKindSchema>;
 
 export const PresetOriginSchema = z.enum(['system', 'user', 'registry']);
@@ -117,6 +118,9 @@ export const TeamPresetBodySchema = z.object({
 });
 export type TeamPresetBody = z.infer<typeof TeamPresetBodySchema>;
 
+export type BoardPresetBody = BoardTransferBoard;
+export const BoardPresetBodySchema = BoardTransferBoardSchema;
+
 export const AgentCatalogItemSchema = z.object({
   kind: z.literal('agent'),
   id: PresetIdSchema,
@@ -149,9 +153,27 @@ export const TeamCatalogItemSchema = z.object({
 });
 export type TeamCatalogItem = z.infer<typeof TeamCatalogItemSchema>;
 
+export const BoardCatalogItemSchema = z.object({
+  kind: z.literal('board'),
+  id: PresetIdSchema,
+  origin: PresetOriginSchema,
+  version: SemverSchema,
+  name: z.string().min(1),
+  description: z.string().optional(),
+  author: z.string().optional(),
+  tags: z.array(z.string()),
+  installedFrom: z.string().optional(),
+  statusCount: z.number().int().nonnegative(),
+  ruleCount: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type BoardCatalogItem = z.infer<typeof BoardCatalogItemSchema>;
+
 export const CatalogItemSchema = z.discriminatedUnion('kind', [
   AgentCatalogItemSchema,
   TeamCatalogItemSchema,
+  BoardCatalogItemSchema,
 ]);
 export type CatalogItem = z.infer<typeof CatalogItemSchema>;
 
@@ -165,9 +187,15 @@ export const TeamPresetDetailSchema = TeamCatalogItemSchema.extend({
 });
 export type TeamPresetDetail = z.infer<typeof TeamPresetDetailSchema>;
 
+export const BoardPresetDetailSchema = BoardCatalogItemSchema.extend({
+  body: BoardPresetBodySchema,
+});
+export type BoardPresetDetail = z.infer<typeof BoardPresetDetailSchema>;
+
 export const PresetDetailSchema = z.discriminatedUnion('kind', [
   AgentPresetDetailSchema,
   TeamPresetDetailSchema,
+  BoardPresetDetailSchema,
 ]);
 export type PresetDetail = z.infer<typeof PresetDetailSchema>;
 
@@ -193,9 +221,21 @@ export const SaveTeamPresetBodySchema = z.object({
 });
 export type SaveTeamPresetBody = z.infer<typeof SaveTeamPresetBodySchema>;
 
+export const SaveBoardPresetBodySchema = z.object({
+  kind: z.literal('board'),
+  id: PresetIdSchema,
+  name: z.string().trim().min(1),
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  version: SemverSchema.optional(),
+  body: BoardPresetBodySchema,
+});
+export type SaveBoardPresetBody = z.infer<typeof SaveBoardPresetBodySchema>;
+
 export const SavePresetBodySchema = z.discriminatedUnion('kind', [
   SaveAgentPresetBodySchema,
   SaveTeamPresetBodySchema,
+  SaveBoardPresetBodySchema,
 ]);
 export type SavePresetBody = z.infer<typeof SavePresetBodySchema>;
 
@@ -238,9 +278,21 @@ export const EnvelopeTeamSchema = z.object({
 });
 export type EnvelopeTeam = z.infer<typeof EnvelopeTeamSchema>;
 
+export const EnvelopeBoardSchema = z.object({
+  kind: z.literal('board'),
+  id: PresetIdSchema,
+  version: SemverSchema,
+  name: z.string().min(1),
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  body: BoardPresetBodySchema,
+});
+export type EnvelopeBoard = z.infer<typeof EnvelopeBoardSchema>;
+
 export const EnvelopePresetSchema = z.discriminatedUnion('kind', [
   EnvelopeAgentSchema,
   EnvelopeTeamSchema,
+  EnvelopeBoardSchema,
 ]);
 export type EnvelopePreset = z.infer<typeof EnvelopePresetSchema>;
 

@@ -98,3 +98,37 @@ export function resolveRuleFocus(flow: BoardFlow, rule: BoardRule): FlowFocus {
     fitIds: fitIdsOf(flow, edgeNodeIds(flow, [rule.id])),
   };
 }
+
+export function resolveRuleHighlight(
+  flow: BoardFlow,
+  rules: BoardRule[],
+  ruleIds: string[],
+): FlowFocus {
+  const ruleSet = new Set(ruleIds);
+  const edgeIds = [
+    ...new Set(flow.edges.filter((edge) => ruleSet.has(edge.ruleId)).map((edge) => edge.ruleId)),
+  ];
+  const statusKeys = new Set<string>();
+  for (const ruleId of ruleIds) {
+    const rule = rules.find((entry) => entry.id === ruleId);
+    if (rule?.trigger.type === 'status_entered') {
+      statusKeys.add(rule.trigger.statusKey);
+    }
+  }
+  const fitIds = new Set<string>(statusKeys);
+  for (const edge of flow.edges) {
+    if (!ruleSet.has(edge.ruleId)) {
+      continue;
+    }
+    fitIds.add(edge.fromStatusKey ?? GLOBAL_NODE_ID);
+    if (edge.toStatusKey !== null) {
+      fitIds.add(edge.toStatusKey);
+    }
+  }
+  return {
+    selection: null,
+    ruleIds: edgeIds,
+    statusKeys: [...statusKeys],
+    fitIds: fitIdsOf(flow, fitIds),
+  };
+}

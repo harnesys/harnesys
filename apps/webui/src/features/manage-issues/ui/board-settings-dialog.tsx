@@ -9,8 +9,10 @@ import { useIssueBoardStore, useIssueLabelStore } from '@/entities/issue';
 import {
   composePrefillFromBoard,
   openComposeTeamPresetDialog,
+  openSavePresetDialog,
 } from '@/features/preset-marketplace';
-import { orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
+import { exportIssueBoardDocument, orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
+import { downloadJson } from '@/shared/lib/download-json';
 import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { alert, type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -78,6 +80,7 @@ export function BoardSettingsDialog({
   const [departmentId, setDepartmentId] = useState(board?.departmentId ?? '');
   const [maxConcurrentRuns, setMaxConcurrentRuns] = useState(limitText(board?.maxConcurrentRuns));
   const [saving, setSaving] = useState(false);
+  const [transferring, setTransferring] = useState<'export' | 'preset' | null>(null);
 
   if (!board) {
     return null;
@@ -114,6 +117,50 @@ export function BoardSettingsDialog({
     setSaving(false);
     if (ok) {
       onResolve?.(creating ? 'created' : 'saved');
+    }
+  };
+
+  const exportBoard = async (): Promise<void> => {
+    setTransferring('export');
+    try {
+      const document = await exportIssueBoardDocument(orgId, board.id);
+      const slug = board.name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      downloadJson(`${slug || 'board'}.board.json`, document);
+      toast.add({ title: 'Board exported', description: board.name });
+    } catch (error) {
+      toast.add({
+        title: 'Board export failed',
+        description: errorMessage(error),
+        type: 'error',
+      });
+    } finally {
+      setTransferring(null);
+    }
+  };
+
+  const saveBoardPreset = async (): Promise<void> => {
+    setTransferring('preset');
+    try {
+      const document = await exportIssueBoardDocument(orgId, board.id);
+      await openSavePresetDialog({
+        orgId,
+        kind: 'board',
+        body: document.board,
+        name: board.name,
+        description: board.description,
+      });
+    } catch (error) {
+      toast.add({
+        title: 'Board preset failed',
+        description: errorMessage(error),
+        type: 'error',
+      });
+    } finally {
+      setTransferring(null);
     }
   };
 
@@ -250,7 +297,7 @@ export function BoardSettingsDialog({
           <BoardDangerZone orgId={orgId} board={board} onArchived={() => onResolve?.('archived')} />
         )}
       </div>
-      <DialogFooter>
+      <DialogFooter className="flex-wrap">
         {creating ? null : (
           <Button
             variant="ghost"
@@ -300,7 +347,27 @@ export function BoardSettingsDialog({
             );
           }}
         >
-          Save as preset
+          Team preset
+        </Button>
+        <Button
+          variant="outline"
+          disabled={transferring !== null}
+          data-testid="board-save-board-preset"
+          onClick={() => {
+            void saveBoardPreset();
+          }}
+        >
+          {transferring === 'preset' ? 'Saving…' : 'Board preset'}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={transferring !== null}
+          data-testid="board-export"
+          onClick={() => {
+            void exportBoard();
+          }}
+        >
+          {transferring === 'export' ? 'Exporting…' : 'Export'}
         </Button>
         <Button variant="outline" onClick={() => onResolve?.()}>
           Cancel

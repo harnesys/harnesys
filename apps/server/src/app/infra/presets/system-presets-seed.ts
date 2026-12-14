@@ -224,7 +224,7 @@ function toExistingRecord(row: PresetsTable): PresetRecord {
   try {
     return toPresetRecord(row);
   } catch {
-    const kind: PresetKind = row.kind === 'team' ? 'team' : 'agent';
+    const kind: PresetKind = presetKindOfRow(row.kind);
     return {
       id: row.id,
       kind,
@@ -240,4 +240,14 @@ function toExistingRecord(row: PresetsTable): PresetRecord {
       updatedAt: row.updated_at,
     };
   }
+}
+
+function presetKindOfRow(kind: string): PresetKind {
+  if (kind === 'team') {
+    return 'team';
+  }
+  if (kind === 'board') {
+    return 'board';
+  }
+  return 'agent';
 }

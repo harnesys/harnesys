@@ -1,5 +1,6 @@
 import type {
   AgentPresetBody,
+  BoardPresetBody,
   PresetKind,
   PresetOrigin,
   TeamPresetBody,
@@ -12,7 +13,7 @@ export interface PresetRecord {
   version: string;
   name: string;
   description: string | null;
-  body: AgentPresetBody | TeamPresetBody;
+  body: AgentPresetBody | TeamPresetBody | BoardPresetBody;
   author: string | null;
   installedFrom: string | null;
   tags: string[];
@@ -30,7 +31,7 @@ export interface PresetSaveInput {
   author?: string | null;
   installedFrom?: string | null;
   tags?: string[];
-  body: AgentPresetBody | TeamPresetBody;
+  body: AgentPresetBody | TeamPresetBody | BoardPresetBody;
 }
 
 export abstract class PresetLibraryPort {

@@ -11,6 +11,7 @@ import type { Agent } from '@/entities/agent';
 export const PRESET_KIND_COLORS: Record<PresetKind, string> = {
   agent: '#6366f1',
   team: '#0ea5e9',
+  board: '#f59e0b',
 };
 
 export const PRESET_ORIGIN_COLORS: Record<PresetOrigin, string> = {
@@ -22,6 +23,9 @@ export const PRESET_ORIGIN_COLORS: Record<PresetOrigin, string> = {
 export function presetColorHex(preset: PresetDetail): string {
   if (preset.kind === 'team') {
     return PRESET_KIND_COLORS.team;
+  }
+  if (preset.kind === 'board') {
+    return preset.body.color ?? PRESET_KIND_COLORS.board;
   }
   return ENTITY_COLOR_HEX[preset.body.color ?? fallbackPresetColor(preset.id)];
 }
@@ -60,6 +64,9 @@ export function localPresetId(name: string): string {
 export function catalogRoleLabel(item: CatalogItem): string {
   if (item.kind === 'agent') {
     return item.role;
+  }
+  if (item.kind === 'board') {
+    return `${item.statusCount} columns · ${item.ruleCount} rules`;
   }
   return item.roles.map((role) => role.name).join(', ');
 }

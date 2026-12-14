@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BoardImportMappingSchema, BoardTransferBoardSchema } from './board-transfer.ts';
 import { BoardRuleSchema, BoardStatusSchema, BoardTemplateKeySchema } from './boards.ts';
 import {
   IssueBoardMaxConcurrentRunsSchema,
@@ -74,3 +75,15 @@ export const CreateIssueBoardResponseSchema = z.object({
   board: IssueBoardPublicSchema,
 });
 export type CreateIssueBoardResponse = z.infer<typeof CreateIssueBoardResponseSchema>;
+
+export const ImportIssueBoardBodySchema = z.object({
+  board: BoardTransferBoardSchema,
+  name: z.string().trim().min(1).optional(),
+  mapping: BoardImportMappingSchema,
+});
+export type ImportIssueBoardBody = z.infer<typeof ImportIssueBoardBodySchema>;
+
+export const ImportIssueBoardResponseSchema = z.object({
+  board: IssueBoardPublicSchema,
+});
+export type ImportIssueBoardResponse = z.infer<typeof ImportIssueBoardResponseSchema>;

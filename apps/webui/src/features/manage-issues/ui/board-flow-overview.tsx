@@ -1,8 +1,9 @@
 import type { BoardFlow, BoardFlowMode } from '@harnesys/contracts';
 import { PlusIcon } from 'lucide-react';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { sortedStatuses } from '../model/board-columns';
+import { warningFixLabel } from '../model/board-flow-warning-fixes';
+import { FlowLegend } from './board-flow-legend';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
 import { RuleRow } from './board-rule-row';
 
@@ -14,7 +15,6 @@ function overviewIntro(mode: BoardFlowMode): string {
 }
 
 export function Overview({ flow, context }: { flow: BoardFlow; context: RuleEditorContext }) {
-  const started = flow.nodes.filter((node) => node.category === 'started').length;
   const nonEdgeRules = context.ordered.filter((rule) => rule.trigger.type !== 'run_settled');
   const freeStatus = (statusKey: string) =>
     !context.ordered.some(
@@ -40,24 +40,8 @@ export function Overview({ flow, context }: { flow: BoardFlow; context: RuleEdit
   };
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span
-          className={cn(
-            'rounded px-1.5 py-0 font-medium text-[10px] uppercase',
-            flow.mode === 'flow' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
-          )}
-        >
-          {flow.mode} mode
-        </span>
-        <span className="font-mono text-[10px] text-muted-foreground">
-          {started}/{flow.nodes.length} started · {flow.edges.length} edges · {flow.warnings.length}{' '}
-          warnings ·{' '}
-          {flow.maxConcurrentRuns === null
-            ? 'unlimited concurrent runs'
-            : `${flow.maxConcurrentRuns} concurrent runs max`}
-        </span>
-      </div>
       <p className="text-[10px] text-muted-foreground leading-snug">{overviewIntro(flow.mode)}</p>
+      <FlowLegend />
       {flow.warnings.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <SectionTitle>Warnings ({flow.warnings.length})</SectionTitle>
@@ -66,6 +50,14 @@ export function Overview({ flow, context }: { flow: BoardFlow; context: RuleEdit
               key={warningIndex}
               warning={warning}
               onClick={() => context.onWarning(warning)}
+              action={
+                warningFixLabel(warning) === null
+                  ? undefined
+                  : {
+                      label: warningFixLabel(warning) ?? '',
+                      onClick: () => context.onWarningFix(warning),
+                    }
+              }
             />
           ))}
         </div>
@@ -109,8 +101,10 @@ export function Overview({ flow, context }: { flow: BoardFlow; context: RuleEdit
                 defaultProfileId={context.defaultProfileId}
                 showTrigger
                 initialOpen={false}
+                saving={context.editor.pendingRuleIds.has(rule.id)}
                 onPatch={(patch) => context.editor.patchRule(rule, patch)}
                 onRemove={() => context.editor.removeRule(rule)}
+                onDuplicate={() => context.editor.duplicateRule(rule, context.ordered)}
                 onFocus={() => context.onRuleFocus(rule)}
                 onMove={(delta) =>
                   context.editor.moveRule(context.ordered, nonEdgeRules, rule, delta)

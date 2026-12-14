@@ -11,6 +11,7 @@ import {
   IssueInactiveReasonSchema,
   IssuePrioritySchema,
   IssueTypeSchema,
+  IssueVerdictSchema,
   IssueVerdictsSchema,
 } from './issue-fields.ts';
 
@@ -316,12 +317,12 @@ export const IssuePreviewBodySchema = z.object({
   assigneeAgentId: z.string().uuid().nullable().optional(),
 });
 export type IssuePreviewBody = z.infer<typeof IssuePreviewBodySchema>;
-
 export const PreviewBoardRulesBodySchema = IssuePreviewBodySchema.extend({
   issueId: z.string().uuid(),
+  outcome: RunSettledOutcomeSchema.optional(),
+  verdict: IssueVerdictSchema.optional(),
 });
 export type PreviewBoardRulesBody = z.infer<typeof PreviewBoardRulesBodySchema>;
-
 export const PreviewBoardRulesResponseSchema = z.object({ preview: BoardRulePreviewSchema });
 export type PreviewBoardRulesResponse = z.infer<typeof PreviewBoardRulesResponseSchema>;
 

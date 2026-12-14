@@ -36,7 +36,7 @@ import { startCreateIssue } from '../model/issues';
 import { BoardColumnsPopover } from './board-columns-popover';
 import { BoardDiagram } from './board-diagram';
 import { BoardFilterPopover } from './board-filter-popover';
-import { BoardFlowDiagram } from './board-flow-diagram';
+import { BoardFlowDiagram } from './board-flow-page';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
 import { openBoardSettingsDialog } from './board-settings-dialog';

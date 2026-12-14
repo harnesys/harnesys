@@ -1,6 +1,5 @@
 import type { ActorPublic, BoardFlow, BoardFlowWarning, BoardRule } from '@harnesys/contracts';
 import type { BoardStatus, IssueLabelRecord } from '@harnesys/studio-shared';
-import { useQuery } from '@tanstack/react-query';
 import '@xyflow/react/dist/style.css';
 import './board-issue-graph.css';
 import {
@@ -8,32 +7,36 @@ import {
   Background,
   type NodeChange,
   type OnNodeDrag,
+  Panel,
   ReactFlow,
   type ReactFlowInstance,
 } from '@xyflow/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
-import { getBoardFlow } from '@/shared/api';
 import {
+  type BoardFlowIssue,
   type BoardFlowSelection,
   edgeKey,
   GLOBAL_NODE_ID,
   warningRuleIds,
 } from '../model/board-flow';
-import { resolveRuleFocus, resolveWarningFocus } from '../model/board-flow-focus';
+import {
+  resolveRuleFocus,
+  resolveRuleHighlight,
+  resolveWarningFocus,
+} from '../model/board-flow-focus';
 import { savedBoardFlowPositions, useBoardFlowLayoutStore } from '../model/board-flow-layout.store';
 import { positionsOf, toCanvasEdges, toCanvasNodes } from './board-flow-canvas-layout';
 import { type BoardFlowCanvasEdge, BoardFlowEdgeView } from './board-flow-edge';
 import { type BoardFlowCanvasNode, BoardFlowNodeView } from './board-flow-node';
 import { BoardFlowPanel } from './board-flow-panel';
 import { BoardFlowToolbar } from './board-flow-toolbar';
-import { openBoardSettingsDialog } from './board-settings-dialog';
 
 const NODE_TYPES = { 'board-flow-node': BoardFlowNodeView };
 const EDGE_TYPES = { 'board-flow-edge': BoardFlowEdgeView };
 
-interface FlowCanvasProps {
+export interface FlowCanvasProps {
   boardId: string;
   orgId: string;
   flow: BoardFlow;
@@ -43,12 +46,12 @@ interface FlowCanvasProps {
   actors: readonly ActorPublic[];
   departments: Department[];
   labels: IssueLabelRecord[];
-  issues: { statusKey: string }[];
+  issues: BoardFlowIssue[];
   refreshing: boolean;
   onReload: () => void;
 }
 
-function BoardFlowCanvas(props: FlowCanvasProps) {
+export function BoardFlowCanvas(props: FlowCanvasProps) {
   const { boardId, orgId, flow, rules, statuses, issues, actors, departments } = props;
   const [selection, setSelection] = useState<BoardFlowSelection | null>(null);
   const [focusedRuleIds, setFocusedRuleIds] = useState<string[]>([]);
@@ -198,6 +201,12 @@ function BoardFlowCanvas(props: FlowCanvasProps) {
     setHighlightedStatusKeys(focus.statusKeys);
     fitNodes(focus.fitIds);
   };
+  const highlightRules = (ruleIds: string[]) => {
+    const focus = resolveRuleHighlight(flow, rules, ruleIds);
+    setHighlightedRuleIds(focus.ruleIds);
+    setHighlightedStatusKeys(focus.statusKeys);
+    fitNodes(focus.fitIds);
+  };
   const cardCounts: Record<string, number> = {};
   for (const issue of issues) {
     cardCounts[issue.statusKey] = (cardCounts[issue.statusKey] ?? 0) + 1;
@@ -231,14 +240,6 @@ function BoardFlowCanvas(props: FlowCanvasProps) {
   return (
     <div className="flex min-h-0 flex-1" data-testid="board-flow">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <BoardFlowToolbar
-          flow={flow}
-          refreshing={props.refreshing}
-          onReload={props.onReload}
-          onResetLayout={resetLayout}
-          onFitView={() => void instance?.fitView({ padding: 0.2, duration: 350 })}
-          onOpenSettings={() => openBoardSettingsDialog(orgId, boardId)}
-        />
         <div className="relative min-h-0 flex-1">
           <ReactFlow
             className="board-issue-graph h-full w-full bg-background"
@@ -268,18 +269,16 @@ function BoardFlowCanvas(props: FlowCanvasProps) {
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={16} size={1} />
+            <Panel position="top-right">
+              <BoardFlowToolbar
+                refreshing={props.refreshing}
+                onReload={props.onReload}
+                onResetLayout={resetLayout}
+                onFitView={() => void instance?.fitView({ padding: 0.2, duration: 350 })}
+              />
+            </Panel>
           </ReactFlow>
         </div>
-        <footer className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2 text-muted-foreground text-xs">
-          <span>
-            Dashed: settle transition · solid: selected edge · short dash: retry in place · grey:
-            disabled · label: outcomes · verdict branch · attempts bound · click an edge for the
-            full rule
-          </span>
-          <span className="ml-auto font-mono text-[10px] text-muted-foreground/70">
-            {flow.nodes.length} columns · {flow.edges.length} edges
-          </span>
-        </footer>
       </div>
       <BoardFlowPanel
         orgId={orgId}
@@ -287,6 +286,7 @@ function BoardFlowCanvas(props: FlowCanvasProps) {
         flow={flow}
         selection={selection}
         rules={props.rules}
+        issues={issues}
         statuses={statuses}
         agents={props.agents}
         actors={actors}
@@ -296,70 +296,8 @@ function BoardFlowCanvas(props: FlowCanvasProps) {
         onSelect={handleSelect}
         onWarning={focusWarning}
         onRuleFocus={focusRule}
+        onPreviewRules={highlightRules}
       />
-    </div>
-  );
-}
-
-export function BoardFlowDiagram({
-  boardId,
-  orgId,
-  rules,
-  statuses,
-  agents,
-  actors,
-  departments,
-  labels,
-  issues,
-}: {
-  boardId: string;
-  orgId: string;
-  rules: BoardRule[];
-  statuses: BoardStatus[];
-  agents: Agent[];
-  actors: readonly ActorPublic[];
-  departments: Department[];
-  labels: IssueLabelRecord[];
-  issues: { statusKey: string }[];
-}) {
-  const flowQuery = useQuery({
-    queryKey: ['orgs', orgId, 'boards', boardId, 'flow'],
-    queryFn: () => getBoardFlow(orgId, boardId),
-  });
-  if (flowQuery.data === undefined) {
-    if (flowQuery.isPending) {
-      return <FlowMessage text="Reading the board flow…" />;
-    }
-    return (
-      <FlowMessage
-        text={`The board flow is unavailable: ${
-          flowQuery.error instanceof Error ? flowQuery.error.message : 'request failed'
-        }`}
-      />
-    );
-  }
-  return (
-    <BoardFlowCanvas
-      boardId={boardId}
-      orgId={orgId}
-      flow={flowQuery.data}
-      rules={rules}
-      statuses={statuses}
-      agents={agents}
-      actors={actors}
-      departments={departments}
-      labels={labels}
-      issues={issues}
-      refreshing={flowQuery.isFetching}
-      onReload={() => void flowQuery.refetch()}
-    />
-  );
-}
-
-function FlowMessage({ text }: { text: string }) {
-  return (
-    <div className="flex flex-1 items-center justify-center p-6 text-center text-muted-foreground text-sm">
-      {text}
     </div>
   );
 }

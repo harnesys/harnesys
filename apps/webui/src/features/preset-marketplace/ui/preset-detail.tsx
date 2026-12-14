@@ -1,15 +1,6 @@
 import type { PresetDetail } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowRightIcon,
-  BotIcon,
-  CopyIcon,
-  DownloadIcon,
-  PencilIcon,
-  TrashIcon,
-  UsersIcon,
-  XIcon,
-} from 'lucide-react';
+import { ArrowRightIcon, CopyIcon, DownloadIcon, PencilIcon, TrashIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { createAgentFromPresetFlow } from '@/features/manage-agent/model/agent-create-flow';
 import { deletePreset, exportPresetDownload, savePreset, toLegacyPresetRecord } from '@/shared/api';
@@ -29,6 +20,8 @@ import {
   presetGraphSummary,
   presetOriginLabel,
 } from '../model/preset-mappers';
+import { openBoardImportDialog } from './board-import-dialog';
+import { presetCreateLabel, presetDetailIcon, presetRuleLabel } from './preset-detail-helpers';
 import { openSavePresetDialog } from './save-preset-dialog';
 import { openTeamFromPresetDialog } from './team-from-preset-dialog';
 
@@ -43,7 +36,7 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const isUser = detail.origin === 'user';
-  const Icon = detail.kind === 'team' ? UsersIcon : BotIcon;
+  const Icon = presetDetailIcon(detail);
   const color = presetColorHex(detail);
 
   const refresh = async () => {
@@ -60,6 +53,15 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
           await queryClient.invalidateQueries({ queryKey: orgActorsQueryKey(orgId) });
           await queryClient.invalidateQueries({ queryKey: orgDepartmentsQueryKey(orgId) });
           toast.add({ title: `Agent ${created.agent.name} created` });
+          onDone();
+        }
+        return;
+      }
+      if (detail.kind === 'board') {
+        const created = await openBoardImportDialog(orgId, detail.body, {
+          sourceLabel: `Preset ${detail.name}`,
+        });
+        if (created) {
           onDone();
         }
         return;
@@ -111,6 +113,8 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
       };
       if (detail.kind === 'agent') {
         await savePreset({ kind: 'agent', ...common, body: detail.body });
+      } else if (detail.kind === 'board') {
+        await savePreset({ kind: 'board', ...common, body: detail.body });
       } else {
         await savePreset({ kind: 'team', ...common, body: detail.body });
       }
@@ -194,11 +198,7 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
       ) : null}
       <div className="max-h-[26vh] min-h-0 overflow-y-auto pr-1">
         <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {detail.kind === 'agent' ? (
-            <AgentPresetSummary detail={detail} />
-          ) : (
-            <TeamPresetSummary detail={detail} />
-          )}
+          <PresetSummary detail={detail} />
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -257,11 +257,26 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
             void handleCreate();
           }}
         >
-          {detail.kind === 'agent' ? 'Create agent' : 'Create team'}
+          {presetCreateLabel(detail)}
         </Button>
       </div>
     </div>
   );
+}
+
+function presetSummary(detail: PresetDetail) {
+  if (detail.kind === 'agent') {
+    return <AgentPresetSummary detail={detail} />;
+  }
+  return detail.kind === 'board' ? (
+    <BoardPresetSummary detail={detail} />
+  ) : (
+    <TeamPresetSummary detail={detail} />
+  );
+}
+
+function PresetSummary({ detail }: { detail: PresetDetail }) {
+  return presetSummary(detail);
 }
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
@@ -327,6 +342,68 @@ export function AgentPresetSummary({
             value={body.budget?.maxSteps !== undefined ? String(body.budget.maxSteps) : '—'}
           />
           <SummaryRow label="graph" value={presetGraphSummary(body)} />
+        </Section>
+      </div>
+    </>
+  );
+}
+
+function BoardPresetSummary({ detail }: { detail: Extract<PresetDetail, { kind: 'board' }> }) {
+  const body = detail.body;
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <Section label="Columns">
+          <div className="flex flex-wrap gap-1">
+            {body.statuses.map((status) => (
+              <span
+                key={status.key}
+                className="flex items-center gap-1 rounded border px-1.5 py-0 text-[10px] text-muted-foreground"
+              >
+                <span
+                  className="size-1.5 rounded-full"
+                  style={{ backgroundColor: status.color ?? '#64748b' }}
+                />
+                {status.label}
+                {status.isEntry ? ' · entry' : ''}
+              </span>
+            ))}
+          </div>
+        </Section>
+        <Section label="Limits">
+          <SummaryRow label="runs per column" value={String(body.maxRunsPerStatus)} />
+          <SummaryRow
+            label="concurrent runs"
+            value={body.maxConcurrentRuns === null ? 'Unlimited' : String(body.maxConcurrentRuns)}
+          />
+        </Section>
+      </div>
+      <div className="flex flex-col gap-3">
+        <Section label="Rules">
+          {body.rules.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              {body.rules.map((rule, index) => (
+                <p
+                  key={`${rule.trigger.type}-${index}`}
+                  className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground"
+                >
+                  {presetRuleLabel(rule)}
+                  <ArrowRightIcon className="size-3 shrink-0" />
+                  <span className="truncate">
+                    {rule.actions.map((action) => action.type).join(', ')}
+                  </span>
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-xs">No rules.</p>
+          )}
+        </Section>
+        <Section label="References">
+          <SummaryRow label="agents & people" value={String(body.references.actors.length)} />
+          <SummaryRow label="agents" value={String(body.references.agents.length)} />
+          <SummaryRow label="labels" value={String(body.references.labels.length)} />
+          <SummaryRow label="units" value={String(body.references.departments.length)} />
         </Section>
       </div>
     </>

@@ -15,6 +15,10 @@ export {
 } from './model/preset-mappers';
 export { saveAgentAsPreset } from './model/save-agent-as-preset';
 export {
+  type BoardImportDialogData,
+  openBoardImportDialog,
+} from './ui/board-import-dialog';
+export {
   type ComposeTeamPresetData,
   type ComposeTeamPresetPrefill,
   openComposeTeamPresetDialog,

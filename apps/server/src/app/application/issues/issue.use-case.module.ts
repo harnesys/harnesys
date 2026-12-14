@@ -18,10 +18,12 @@ import { DeleteIssueAttachmentUseCase } from './delete-issue-attachment.use-case
 import { DeleteIssueBoardUseCase } from './delete-issue-board.use-case.ts';
 import { DeleteIssueLabelUseCase } from './delete-issue-label.use-case.ts';
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
+import { ExportIssueBoardUseCase } from './export-issue-board.use-case.ts';
 import { FireIssueUseCase } from './fire-issue.use-case.ts';
 import { GetIssueUseCase } from './get-issue.use-case.ts';
 import { GetIssueAttachmentUseCase } from './get-issue-attachment.use-case.ts';
 import { GetIssueBoardUseCase } from './get-issue-board.use-case.ts';
+import { ImportIssueBoardUseCase } from './import-issue-board.use-case.ts';
 import { IssueAssignmentUseCaseModule } from './issue-assignment.use-case.module.ts';
 import { IssueExecutionSettledCoordinator } from './issue-execution-settled.coordinator.ts';
 import { IssueFireBinding } from './issue-fire.binding.ts';
@@ -70,6 +72,8 @@ const useCases = [
   PreviewBoardRulesUseCase,
   SetIssueBoardArchiveUseCase,
   DeleteIssueBoardUseCase,
+  ExportIssueBoardUseCase,
+  ImportIssueBoardUseCase,
   CreateIssueUseCase,
   ListIssuesUseCase,
   GetIssueUseCase,

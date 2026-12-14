@@ -3,6 +3,7 @@ import { PlusIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { warningTouchesStatus } from '../model/board-flow';
+import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { defaultSettleOutcomes, settleDraft } from '../model/board-settle-draft';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
@@ -134,10 +135,10 @@ export function NodeDetails({
               <span
                 key={entry.outcome}
                 className={cn(
-                  'rounded px-1.5 py-0.5 text-[9px]',
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px]',
                   entry.ruleIds.length === 0
-                    ? 'bg-destructive/10 text-destructive'
-                    : 'bg-muted text-muted-foreground',
+                    ? 'border-destructive/30 bg-destructive/5 text-destructive'
+                    : 'border-border/80 bg-muted/40 text-muted-foreground',
                 )}
               >
                 {runSettledOutcomeLabel(entry.outcome)} · {entry.ruleIds.length}
@@ -169,8 +170,10 @@ export function NodeDetails({
                   defaultProfileId={context.defaultProfileId}
                   showTrigger
                   initialOpen={false}
+                  saving={context.editor.pendingRuleIds.has(rule.id)}
                   onPatch={(patch) => context.editor.patchRule(rule, patch)}
                   onRemove={() => context.editor.removeRule(rule)}
+                  onDuplicate={() => context.editor.duplicateRule(rule, context.ordered)}
                   onFocus={() => context.onRuleFocus(rule)}
                   onMove={(delta) =>
                     context.editor.moveRule(context.ordered, settleRules, rule, delta)
@@ -226,8 +229,10 @@ export function NodeDetails({
                 defaultProfileId={context.defaultProfileId}
                 showTrigger={false}
                 initialOpen={columnRules.length === 1}
+                saving={context.editor.pendingRuleIds.has(rule.id)}
                 onPatch={(patch) => context.editor.patchRule(rule, patch)}
                 onRemove={() => context.editor.removeRule(rule)}
+                onDuplicate={() => context.editor.duplicateRule(rule, context.ordered)}
                 onFocus={() => context.onRuleFocus(rule)}
                 onMove={(delta) =>
                   context.editor.moveRule(context.ordered, columnRules, rule, delta)
@@ -245,6 +250,14 @@ export function NodeDetails({
               key={warningIndex}
               warning={warning}
               onClick={() => context.onWarning(warning)}
+              action={
+                warningFixLabel(warning) === null
+                  ? undefined
+                  : {
+                      label: warningFixLabel(warning) ?? '',
+                      onClick: () => context.onWarningFix(warning),
+                    }
+              }
             />
           ))}
         </div>

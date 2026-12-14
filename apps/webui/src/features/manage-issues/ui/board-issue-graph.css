@@ -17,3 +17,15 @@
 .board-issue-graph .react-flow__edge.issue-edge-duplicate .react-flow__edge-path {
   stroke-dasharray: 2 4;
 }
+
+[data-testid="board-flow"] {
+  --flow-edge-success: #3f8a6d;
+  --flow-edge-failure: #aa5568;
+  --flow-edge-mixed: #7361ad;
+}
+
+.dark [data-testid="board-flow"] {
+  --flow-edge-success: #4fa782;
+  --flow-edge-failure: #c06b7b;
+  --flow-edge-mixed: #907bc9;
+}

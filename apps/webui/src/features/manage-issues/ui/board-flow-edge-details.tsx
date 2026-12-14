@@ -2,6 +2,7 @@ import type { BoardFlow, BoardFlowEdge, BoardRule } from '@harnesys/contracts';
 import { ArrowLeftIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { warningTouchesRule } from '../model/board-flow';
+import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
@@ -93,8 +94,10 @@ export function EdgeDetails({
         defaultProfileId={context.defaultProfileId}
         showTrigger
         initialOpen
+        saving={context.editor.pendingRuleIds.has(rule.id)}
         onPatch={(patch) => context.editor.patchRule(rule, patch)}
         onRemove={() => context.editor.removeRule(rule)}
+        onDuplicate={() => context.editor.duplicateRule(rule, context.ordered)}
         onFocus={() => context.onRuleFocus(rule)}
         onMove={(delta) => context.editor.moveRule(context.ordered, context.ordered, rule, delta)}
       />
@@ -106,6 +109,14 @@ export function EdgeDetails({
               key={warningIndex}
               warning={warning}
               onClick={() => context.onWarning(warning)}
+              action={
+                warningFixLabel(warning) === null
+                  ? undefined
+                  : {
+                      label: warningFixLabel(warning) ?? '',
+                      onClick: () => context.onWarningFix(warning),
+                    }
+              }
             />
           ))}
         </div>

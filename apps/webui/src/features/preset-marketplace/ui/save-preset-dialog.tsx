@@ -1,7 +1,9 @@
 import type {
   AgentPresetBody,
+  BoardPresetBody,
   PresetDetail,
   PresetKind,
+  SavePresetBody,
   TeamPresetBody,
 } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,7 +21,7 @@ import { localPresetId, presetSlug } from '../model/preset-mappers';
 export interface SavePresetDialogData {
   orgId: string;
   kind: PresetKind;
-  body: AgentPresetBody | TeamPresetBody;
+  body: AgentPresetBody | TeamPresetBody | BoardPresetBody;
   name: string;
   description?: string;
   tags?: string[];
@@ -78,14 +80,18 @@ function SavePresetDialog({
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(tagList.length > 0 ? { tags: tagList } : {}),
       };
-      const payload =
-        kind === 'agent'
-          ? {
-              kind,
-              ...meta,
-              body: { ...(body as AgentPresetBody), name: name.trim(), instructions },
-            }
-          : { kind, ...meta, body: body as TeamPresetBody };
+      let payload: SavePresetBody;
+      if (kind === 'agent') {
+        payload = {
+          kind: 'agent',
+          ...meta,
+          body: { ...(body as AgentPresetBody), name: name.trim(), instructions },
+        };
+      } else if (kind === 'board') {
+        payload = { kind: 'board', ...meta, body: body as BoardPresetBody };
+      } else {
+        payload = { kind: 'team', ...meta, body: body as TeamPresetBody };
+      }
       const saved = await savePreset(payload);
       await queryClient.invalidateQueries({ queryKey: ['presets'] });
       toast.add({ title: 'Preset saved' });

@@ -11,6 +11,7 @@ import { PresetLibraryPort } from '../../domain/presets/preset-library.port.ts';
 import { toPresetDetail } from '../../domain/presets/preset-view.ts';
 import { ownerOf, type PresetPathInput } from './preset-path.ts';
 import { nextVersion } from './preset-versioning.ts';
+import { validateBoardPresetBody } from './validate-board-preset.ts';
 
 const SYSTEM_OWNER = 'harnesys';
 
@@ -44,6 +45,8 @@ export class SavePresetUseCase {
     }
     if (body.kind === 'team') {
       await this.assertTeamBody(body.body);
+    } else if (body.kind === 'board') {
+      validateBoardPresetBody(body.body);
     }
     const record = await this.library.save({
       id: body.id,

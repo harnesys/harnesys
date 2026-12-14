@@ -1,6 +1,8 @@
 import {
   type AgentPresetBody,
   AgentPresetBodySchema,
+  type BoardPresetBody,
+  BoardPresetBodySchema,
   type PresetKind,
   PresetKindSchema,
   PresetOriginSchema,
@@ -56,7 +58,10 @@ export function toPresetValues(record: PresetRecord): PresetsTable {
   };
 }
 
-export function parsePresetBody(kind: PresetKind, raw: string): AgentPresetBody | TeamPresetBody {
+export function parsePresetBody(
+  kind: PresetKind,
+  raw: string,
+): AgentPresetBody | TeamPresetBody | BoardPresetBody {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -65,10 +70,21 @@ export function parsePresetBody(kind: PresetKind, raw: string): AgentPresetBody 
       `invalid preset body JSON: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
-  const result =
-    kind === 'team'
-      ? TeamPresetBodySchema.safeParse(parsed)
-      : AgentPresetBodySchema.safeParse(parsed);
+  if (kind === 'team') {
+    const result = TeamPresetBodySchema.safeParse(parsed);
+    if (!result.success) {
+      throw new PresetValidationException('invalid preset body', result.error.issues);
+    }
+    return result.data;
+  }
+  if (kind === 'board') {
+    const result = BoardPresetBodySchema.safeParse(parsed);
+    if (!result.success) {
+      throw new PresetValidationException('invalid preset body', result.error.issues);
+    }
+    return result.data;
+  }
+  const result = AgentPresetBodySchema.safeParse(parsed);
   if (!result.success) {
     throw new PresetValidationException('invalid preset body', result.error.issues);
   }

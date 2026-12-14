@@ -6,13 +6,29 @@ import type {
   ExecutionProfileListItem,
 } from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, TrashIcon } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  EllipsisIcon,
+  Loader2Icon,
+  TrashIcon,
+} from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui/collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/shared/ui/dropdown-menu';
+import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
 import { ruleSummary } from '../model/rule-summary';
 import { ActionAdd } from './board-rule-action-add';
@@ -35,8 +51,10 @@ export function RuleRow({
   defaultProfileId,
   onPatch,
   onRemove,
+  onDuplicate,
   onMove,
   onFocus,
+  saving = false,
   showTrigger = true,
   highlight = false,
   initialOpen = false,
@@ -53,98 +71,122 @@ export function RuleRow({
   defaultProfileId: string;
   onPatch: (patch: Partial<BoardRuleInput>) => void;
   onRemove: () => void;
+  onDuplicate?: () => void;
   onMove: (delta: number) => void;
   onFocus?: () => void;
+  saving?: boolean;
   showTrigger?: boolean;
   highlight?: boolean;
   initialOpen?: boolean;
 }) {
   const [open, setOpen] = useState(initialOpen);
 
+  const summary = ruleSummary({ rule, agents, actors, departments, statuses, labels, showTrigger });
+  const title = rule.name ?? summary;
   return (
     <Collapsible
       open={open}
       onOpenChange={setOpen}
       className={cn(
-        'rounded-lg border bg-card transition-colors',
-        !rule.enabled && 'bg-muted/30',
+        'group/rule rounded-lg border border-border/60 bg-card/40 transition-colors hover:border-border hover:bg-card/70',
+        open && 'border-border bg-card/80',
+        !rule.enabled && 'bg-muted/20 opacity-75',
         highlight && 'border-primary/50 ring-1 ring-primary/25',
       )}
       data-testid={`board-rule-${rule.id}`}
     >
-      <div className="flex items-center gap-1 p-1">
+      <div className="flex items-center gap-1 p-1.5">
         <CollapsibleTrigger
-          className="group/head flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="group/head flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50"
           onClick={onFocus}
         >
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted font-mono text-[10px] text-muted-foreground tabular-nums">
+          <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted/70 font-mono text-[10px] text-muted-foreground tabular-nums">
             {index + 1}
           </span>
-          <span
-            className={cn(
-              'min-w-0 flex-1 truncate text-xs',
-              !rule.enabled && 'text-muted-foreground',
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span
+              className={cn(
+                'truncate text-xs',
+                rule.name !== undefined ? 'font-medium text-foreground' : undefined,
+                !rule.enabled && 'text-muted-foreground',
+              )}
+              title={rule.name}
+            >
+              {title}
+            </span>
+            {rule.name === undefined ? null : (
+              <span className="truncate text-[10px] text-muted-foreground">{summary}</span>
             )}
-          >
-            {rule.name ??
-              ruleSummary({ rule, agents, actors, departments, statuses, labels, showTrigger })}
           </span>
+          {saving ? (
+            <Loader2Icon
+              aria-hidden="true"
+              className="size-3 shrink-0 animate-spin text-muted-foreground"
+            />
+          ) : null}
           {rule.enabled ? null : (
-            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground">
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[9px] text-muted-foreground uppercase">
               Off
             </span>
           )}
           <ChevronRightIcon
             className={cn(
-              'size-3.5 shrink-0 text-muted-foreground transition-transform',
+              'size-3 shrink-0 text-muted-foreground/50 transition-transform',
               open && 'rotate-90',
             )}
           />
         </CollapsibleTrigger>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Switch
-            size="sm"
-            checked={rule.enabled}
-            aria-label={rule.enabled ? 'Rule enabled' : 'Rule disabled'}
-            title={rule.enabled ? 'Disable rule' : 'Enable rule'}
-            className="mr-1"
-            onCheckedChange={(enabled) => onPatch({ enabled })}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Move rule up"
-            title="Move up"
-            onClick={() => onMove(-1)}
+        <Switch
+          size="sm"
+          checked={rule.enabled}
+          aria-label={rule.enabled ? 'Rule enabled' : 'Rule disabled'}
+          title={rule.enabled ? 'Disable rule' : 'Enable rule'}
+          onCheckedChange={(enabled) => onPatch({ enabled })}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Rule actions"
+                title="Rule actions"
+                className="text-muted-foreground/60 hover:text-foreground"
+              />
+            }
           >
-            <ArrowUpIcon className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Move rule down"
-            title="Move down"
-            onClick={() => onMove(1)}
-          >
-            <ArrowDownIcon className="size-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Remove rule"
-            title="Delete rule"
-            className="text-muted-foreground hover:text-destructive"
-            onClick={onRemove}
-          >
-            <TrashIcon className="size-3.5" />
-          </Button>
-        </div>
+            <EllipsisIcon className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-44">
+            <DropdownMenuItem onClick={() => onMove(-1)}>
+              <ArrowUpIcon />
+              Move up
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onMove(1)}>
+              <ArrowDownIcon />
+              Move down
+            </DropdownMenuItem>
+            {onDuplicate === undefined ? null : (
+              <DropdownMenuItem onClick={onDuplicate}>
+                <CopyIcon />
+                Duplicate
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={onRemove}>
+              <TrashIcon />
+              Delete rule
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <CollapsibleContent className="border-t">
         <div className="space-y-3 px-3 py-3">
+          <RuleNameInput
+            name={rule.name ?? ''}
+            onCommit={(name) => onPatch({ name: name === '' ? undefined : name })}
+          />
           {showTrigger ? (
             <Section label="When" hint="trigger">
               <TriggerEditor rule={rule} statuses={statuses} onPatch={onPatch} />
@@ -222,6 +264,33 @@ export function RuleRow({
         </div>
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+function RuleNameInput({ name, onCommit }: { name: string; onCommit: (name: string) => void }) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => {
+    setDraft(name);
+  }, [name]);
+  return (
+    <Input
+      value={draft}
+      placeholder="Rule name (optional)"
+      aria-label="Rule name"
+      className="h-7 text-xs"
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        const trimmed = draft.trim();
+        if (trimmed !== name) {
+          onCommit(trimmed);
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.currentTarget.blur();
+        }
+      }}
+    />
   );
 }
 

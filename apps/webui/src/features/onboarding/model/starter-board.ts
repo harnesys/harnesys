@@ -75,12 +75,18 @@ export const STARTER_BOARD_TASKS: readonly StarterBoardTask[] = [
   },
 ];
 
+// Starter board seeding is disabled temporarily; existing seeded boards remain readable by onboarding.
+const STARTER_BOARD_SEEDING_ENABLED = false;
+
 let seeding: Promise<StarterBoardResult | null> | null = null;
 
 export function ensureStarterBoard(
   orgId: string,
   queryClient: QueryClient,
 ): Promise<StarterBoardResult | null> {
+  if (!STARTER_BOARD_SEEDING_ENABLED) {
+    return Promise.resolve(null);
+  }
   if (!seeding) {
     seeding = seedStarterBoard(orgId, queryClient).finally(() => {
       seeding = null;
