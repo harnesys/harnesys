@@ -33,6 +33,9 @@ export function pathForIdeTab(orgId: string, projectId: string, tab: IdeTab): st
   if (tab.kind === 'terminal' && tab.terminalSessionId) {
     return studioPath.terminal(orgId, projectId, tab.terminalSessionId);
   }
+  if (tab.kind === 'preview') {
+    return orgId ? studioPath.desk(orgId) : null;
+  }
   return null;
 }
 

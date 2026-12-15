@@ -80,6 +80,7 @@ import {
 } from './rest/plugin-registries.controller.ts';
 import { PluginsController } from './rest/plugins.controller.ts';
 import { PresetsController } from './rest/presets.controller.ts';
+import { PreviewController } from './rest/preview.controller.ts';
 import { ProvidersController } from './rest/providers.controller.ts';
 
 import { SessionController } from './rest/session.controller.ts';
@@ -173,6 +174,7 @@ export const API_CONTROLLERS = [
   PluginRegistriesController,
   PluginCatalogController,
   PresetsController,
+  PreviewController,
   LspController,
   ToolchainController,
   AddonsPackagesController,

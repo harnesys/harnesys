@@ -29,6 +29,10 @@ curl -sf https://harnesys.example.com/api/health
 
 From another machine, enroll with `relayUrl=https://harnesys.example.com` (same origin as UI).
 
+## Preview gateway (wildcard subdomain)
+
+Browser previews use per-session origins `<token>.preview.<your-domain>` derived from `PUBLIC_URL` (`*.preview.<PUBLIC_URL hostname>`; local/desktop falls back to `*.preview.localhost`). There is no separate preview-domain override. For remote web, set `PUBLIC_URL=https://<your-domain>` on the service, add a wildcard DNS record `*.preview.<your-domain>` → the same service port `8080` (`app:8080` unified, `web:8080` split), and use a TLS certificate covering `*.preview.<your-domain>`; keep WebSocket upgrades and SSE unbuffered on that route. The web wrapper proxies every preview request (any path/method, including `/api/*` and WebSocket upgrades) to the host server with `x-forwarded-host`/`x-forwarded-proto` and forwards filtered request headers on preview WebSocket upgrades; preview HTTP redirects reach the browser instead of being followed server-side. Preview URLs are bearer capabilities for short-lived in-memory sessions; unknown or expired tokens return the 404 preview page. Details: [`docs/PREVIEW_GATEWAY.md`](../docs/PREVIEW_GATEWAY.md).
+
 ## Install as an app (PWA)
 
 The UI is installable on phones, tablets, and desktop Chromium from `PUBLIC_URL` — no store and no extra container. It needs the HTTPS domain from the Domains tab: browsers register a service worker and offer installation only in a secure context. Serve the app at the domain root and keep `/sw.js` reachable without redirects or rewrites.
@@ -46,14 +50,14 @@ Pin a release instead of `latest` (e.g. `ghcr.io/harnesys/harnesys:0.10.4`) to c
 1. In the Dokploy project create a **Docker Compose** service, provider **Raw**.
 2. Paste `deploy/docker-compose.unified.yml`.
 3. Environment tab: `PUBLIC_URL=https://harnesys.example.com` (and optional vars below).
-4. Domains tab: hostname → service `app`, port `8080`, HTTPS on.
+4. Domains tab: hostname → service `app`, port `8080`, HTTPS on. For browser previews also add `*.preview.<your-domain>` → `app:8080` with wildcard TLS (see [Preview gateway](#preview-gateway-wildcard-subdomain)).
 5. Deploy; the container must turn healthy. First owner: set `OWNER_PASSWORD` in the Environment tab before deploying (or after — then restart the service once).
 
 ## Env switches
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PUBLIC_URL` | — | public origin, becomes `host.publicOrigin` and the relay URL hint |
+| `PUBLIC_URL` | — | public origin; becomes `host.publicOrigin`, the relay URL hint, and the preview host suffix `<token>.preview.<hostname>`; unset falls back to `*.preview.localhost` |
 | `HARNESYS_WEB_ENABLED` | `true` | `false` = API-only node (port `47474`, no UI) |
 | `OWNER_PASSWORD` | required when `HARNESYS_WEB_ENABLED=false` | first owner password, applied at boot only while no users exist; API-only nodes refuse to start without it |
 | `OWNER_LOGIN` / `OWNER_NAME` | `owner` / `Owner` | optional first-owner overrides |

@@ -21,9 +21,18 @@ import {
 import { remapProjectPaths } from './ide-path-remap';
 import { loadPersisted, persist, workspaceFromPersisted } from './ide-persist';
 import { normalizeIdeFilePath, tabIdFor } from './ide-tab-id';
+import { isValidPreviewPort } from './preview-port';
 
 export { firstGroupOfLayout, type IdeSplitNode, lastGroupOfLayout } from './ide-tree';
-export type IdeTabKind = 'thread' | 'file' | 'spawn' | 'diff' | 'terminal' | 'board' | 'dashboard';
+export type IdeTabKind =
+  | 'thread'
+  | 'file'
+  | 'spawn'
+  | 'diff'
+  | 'terminal'
+  | 'board'
+  | 'dashboard'
+  | 'preview';
 export interface IdeTab {
   id: string;
   kind: IdeTabKind;
@@ -40,6 +49,7 @@ export interface IdeTab {
   worktreeId?: string;
   worktreeBranch?: string;
   dirty?: boolean;
+  previewPort?: number;
 }
 export type { IdeGroup, IdeSplitOrientation, IdeSplitSide, IdeWorkspaceState } from './ide-layout';
 
@@ -67,6 +77,8 @@ type IdeStore = IdeState & {
   openBoard: (projectId: string, boardId: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
   openTerminal: (projectId: string, sessionId: string) => void;
+  openPreview: (projectId: string) => void;
+  setPreviewPort: (tabId: string, port: number | null) => void;
   closeTab: (tabId: string) => void;
   closeAll: () => void;
   closeProjectTabs: (projectId: string) => void;
@@ -155,6 +167,37 @@ export const useIdeStore = create<IdeStore>((set) => ({
         terminalSessionId: sessionId,
       };
       return withWs(state, upsertTabState(state.workspace, tab));
+    }),
+  openPreview: (projectId) =>
+    set((state) => {
+      const id = tabIdFor('preview', projectId, 'preview');
+      const tab: IdeTab = { id, kind: 'preview', projectId };
+      return withWs(state, upsertTabState(state.workspace, tab));
+    }),
+  setPreviewPort: (tabId, port) =>
+    set((state) => {
+      if (port !== null && !isValidPreviewPort(port)) {
+        return state;
+      }
+      const tab = state.workspace.tabs.find((item) => item.id === tabId);
+      if (tab?.kind !== 'preview' || (tab.previewPort ?? null) === port) {
+        return state;
+      }
+      return {
+        workspace: {
+          ...state.workspace,
+          tabs: state.workspace.tabs.map((item) => {
+            if (item.id !== tabId) {
+              return item;
+            }
+            if (port === null) {
+              const { previewPort: _cleared, ...rest } = item;
+              return rest;
+            }
+            return { ...item, previewPort: port };
+          }),
+        },
+      };
     }),
   closeTab: (tabId) => set((state) => withWs(state, closeTabState(state.workspace, tabId))),
   closeAll: () => set(() => ({ workspace: loadPersisted() })),

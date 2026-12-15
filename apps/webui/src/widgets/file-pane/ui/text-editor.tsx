@@ -327,6 +327,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
       theme={resolved}
       options={options}
       previewKind={previewKind}
+      previewRef={target}
       viewerMode={mode}
       readOnly={readOnly}
       dirty={dirty}

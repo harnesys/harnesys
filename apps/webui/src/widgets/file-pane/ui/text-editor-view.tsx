@@ -3,6 +3,7 @@ import { CodeIcon, DownloadIcon, EyeIcon, PencilIcon } from 'lucide-react';
 import type { editor } from 'monaco-editor';
 import { useState } from 'react';
 import type { LspBridgeStatus, LspGap } from '@/features/lsp-bridge';
+import type { FileRef } from '@/features/open-file';
 import { monacoLanguageId } from '@/shared/lib/monaco';
 import { FileViewerStatusBar } from '@/shared/ui/file-viewer-status-bar';
 import {
@@ -61,6 +62,7 @@ interface TextEditorViewProps {
   theme: string;
   options: editor.IStandaloneEditorConstructionOptions;
   previewKind: DocumentPreviewKind | null;
+  previewRef: FileRef | null;
   viewerMode: DocumentViewerMode;
   readOnly: boolean;
   dirty: boolean;
@@ -89,6 +91,7 @@ export function TextEditorView({
   theme,
   options,
   previewKind,
+  previewRef,
   viewerMode,
   readOnly,
   dirty,
@@ -142,6 +145,7 @@ export function TextEditorView({
         text={value}
         path={path}
         displayPath={displayPath}
+        previewRef={previewRef}
         widthMode={widthMode}
         readOnly={readOnly}
         dirty={dirty}

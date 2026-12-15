@@ -24,6 +24,8 @@ import {
 import { StorageSelection } from './app/infra/persistence/storage-selection.ts';
 import { importLegacyUserPresets } from './app/infra/presets/legacy-user-presets.ts';
 import { systemPresetsSeed } from './app/infra/presets/system-presets-seed.ts';
+import { PreviewGateway } from './app/infra/preview/preview.gateway.ts';
+import { installPreviewHostDispatch } from './app/infra/preview/preview-host-dispatch.ts';
 import { seedSystemSkills } from './app/infra/skills/system-skills-seed.ts';
 import { registerTerminalWs } from './app/infra/terminal/terminal.ws';
 import { AppConfigSchema } from './config.schema';
@@ -180,6 +182,8 @@ try {
   actorReconcileLogger.warn({ error }, 'legacy agent owner backfill failed');
 }
 
+const previewGateway = app.container.resolve<PreviewGateway>(PreviewGateway);
+installPreviewHostDispatch(app.hono, previewGateway);
 await app.serve({ idleTimeout: 120, websocket: fleetWorkerWebsocket as object });
 void app.container
   .resolve<RefreshAllSourceVcsUseCase>(RefreshAllSourceVcsUseCase)

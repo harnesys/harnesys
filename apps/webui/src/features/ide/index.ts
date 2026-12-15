@@ -29,4 +29,9 @@ export {
   useOpenTerminalTab,
   useOpenThreadTab,
 } from './model/open-ide';
+export {
+  isValidPreviewPort,
+  PREVIEW_PORT_MAX,
+  PREVIEW_PORT_MIN,
+} from './model/preview-port';
 export { remappedPathAfterMove, rememberProjectMoves } from './model/recent-path-moves';

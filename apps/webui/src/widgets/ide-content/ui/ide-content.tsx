@@ -15,6 +15,7 @@ import { Spinner } from '@/shared/ui/spinner';
 import { ChatComposer } from '@/widgets/chat-composer';
 import { SpawnView, ThreadPanel } from '@/widgets/chat-transcript';
 import { AddonViewerFrame, FileRefPreview, TextEditor, useAddonViewer } from '@/widgets/file-pane';
+import { PreviewTabContent } from '@/widgets/preview-pane';
 import { ThreadDock } from '@/widgets/thread-dock';
 import { JournalComposer, ThreadJournal } from '@/widgets/thread-journal';
 
@@ -170,7 +171,8 @@ function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) 
 }
 
 export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: string }) {
-  const orgId = useOrgId() ?? projectId;
+  const orgId = useOrgId();
+  const dashboardOrgId = orgId ?? projectId;
   const hydrateScope = tab.kind === 'thread' || tab.kind === 'spawn' ? projectId : null;
   const isHydrating = !useDeskReady(hydrateScope, THREAD_DESK_SLICES);
   if (tab.kind === 'thread' && tab.threadId) {
@@ -182,7 +184,7 @@ export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: stri
   if (tab.kind === 'dashboard' && tab.dashboardId) {
     return (
       <Suspense fallback={<SurfaceFallback />}>
-        <DashboardSurface orgId={orgId} dashboardId={tab.dashboardId} />
+        <DashboardSurface orgId={dashboardOrgId} dashboardId={tab.dashboardId} />
       </Suspense>
     );
   }
@@ -205,6 +207,9 @@ export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: stri
         <TerminalView projectId={projectId} sessionId={tab.terminalSessionId} />
       </Suspense>
     );
+  }
+  if (tab.kind === 'preview') {
+    return <PreviewTabContent tab={tab} orgId={orgId} />;
   }
   return null;
 }

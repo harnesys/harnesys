@@ -1,4 +1,4 @@
-import { EllipsisIcon, PanelRightIcon, XIcon } from 'lucide-react';
+import { EllipsisIcon, GlobeIcon, PanelRightIcon, XIcon } from 'lucide-react';
 import {
   type ReactNode,
   type RefObject,
@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { useActiveOrgStore } from '@/entities/org-machine';
 import { setActiveThreadId, useThreadStore } from '@/entities/thread';
 import { useAgentsDisplayStore, useDeskStore } from '@/features/desk';
@@ -37,6 +37,7 @@ export function IdeGroupTabs({
   const group = useIdeGroup(groupId);
   const ws = useIdeTabs();
   const navigate = useNavigate();
+  const { projectId: routeProjectId } = useParams();
   const urlOrgId = useOrgId();
   const storeOrgId = useActiveOrgStore((state) => state.orgId);
   const orgId = urlOrgId ?? storeOrgId ?? '';
@@ -78,6 +79,11 @@ export function IdeGroupTabs({
   }
   const activeId = group.activeId;
   const hasActiveTab = ws.tabs.some((t) => t.id === ws.activeId);
+  const tabProjectId =
+    tabs.find((tab) => tab.id === activeId)?.projectId ?? tabs[0]?.projectId ?? null;
+  const tabRealProjectId = tabProjectId && tabProjectId !== orgId ? tabProjectId : null;
+  const previewProjectId =
+    routeProjectId && routeProjectId !== orgId ? routeProjectId : tabRealProjectId;
   return (
     <div
       role="tablist"
@@ -125,6 +131,24 @@ export function IdeGroupTabs({
           ))}
         </div>
       </ScrollArea>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-testid="open-preview"
+        title="Open preview"
+        aria-label="Open preview"
+        disabled={!previewProjectId}
+        className="shrink-0"
+        onClick={() => {
+          if (!previewProjectId) {
+            return;
+          }
+          useIdeStore.getState().openPreview(previewProjectId);
+          openDesk();
+        }}
+      >
+        <GlobeIcon />
+      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger
           data-testid="ide-group-menu"

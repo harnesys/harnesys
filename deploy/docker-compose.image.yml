@@ -3,7 +3,9 @@
 #
 #   1. Dokploy → Create Service → Compose → Raw, paste this file.
 #   2. Environment tab: PUBLIC_URL=https://your-domain
-#   3. Domains tab: hostname → service `web`, port 8080, HTTPS on.
+#   3. Domains tab: hostname → service `web`, port 8080, HTTPS on. For browser
+#      previews also route `*.preview.<your-domain>` → `web:8080` with wildcard TLS
+#      (see docs/PREVIEW_GATEWAY.md).
 #   4. Deploy. First owner: Containers → `host` → Open Terminal →
 #      run the owner-init one-liner from deploy/DOKPLOY.md.
 #
@@ -40,6 +42,7 @@ services:
     image: ghcr.io/harnesys/web:latest
     environment:
       NODE_ENV: production
+      PUBLIC_URL: ${PUBLIC_URL:-}
       HARNESYS_WEB_PORT: 8080
       HARNESYS_UPSTREAM: http://host:47474
       HARNESYS_WEB_STATIC: /srv/dist

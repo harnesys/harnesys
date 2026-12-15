@@ -6,7 +6,8 @@
 #   2. Environment tab: PUBLIC_URL=https://your-domain, OWNER_PASSWORD=change-me,
 #      POSTGRES_PASSWORD=<openssl rand -hex 24>. The password must be URL-safe:
 #      use hex, not base64. Optionally SEARXNG_SECRET=<openssl rand -hex 24>.
-#   3. Domains tab: hostname → service `app`, port 8080, HTTPS on.
+#   3. Domains tab: hostname → service `app`, port 8080, HTTPS on. For browser
+#      previews also route `*.preview.<your-domain>` → `app:8080` with wildcard TLS.
 #   4. Deploy — the first owner is created from OWNER_PASSWORD at boot
 #      (only while no users exist, then the variable is ignored).
 #      Then in the UI: Settings → Browser → provider `searxng`,

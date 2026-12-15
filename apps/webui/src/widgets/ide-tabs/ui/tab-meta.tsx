@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   FileDiffIcon,
   FileIcon,
+  GlobeIcon,
   LayoutDashboardIcon,
   MessageSquareIcon,
   SquareTerminalIcon,
@@ -12,7 +13,7 @@ import { useIssueBoardStore } from '@/entities/issue';
 import { useThreadStore } from '@/entities/thread';
 import { dashboardsListQuery } from '@/features/dashboards/dashboards-queries';
 import { useOrgTerminals } from '@/features/desk';
-import type { IdeTab } from '@/features/ide';
+import { type IdeTab, isValidPreviewPort } from '@/features/ide';
 import { resolveBoardIcon } from '@/features/manage-issues';
 import { useRunPhase } from '@/features/send-message';
 import { useOrgId } from '@/shared/config/location';
@@ -50,6 +51,9 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
   }
   if (tab.kind === 'terminal') {
     return <SquareTerminalIcon className="size-3.5 shrink-0 opacity-70" />;
+  }
+  if (tab.kind === 'preview') {
+    return <GlobeIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   return <FileIcon className="size-3.5 shrink-0 opacity-70" />;
 }
@@ -137,6 +141,9 @@ export function useTabLabel(tab: IdeTab): string {
   if (tab.kind === 'terminal') {
     const session = terminals.find((item) => item.id === tab.terminalSessionId);
     return session?.title ?? 'Terminal';
+  }
+  if (tab.kind === 'preview') {
+    return isValidPreviewPort(tab.previewPort) ? `Preview :${tab.previewPort}` : 'Preview';
   }
   return tab.kind;
 }

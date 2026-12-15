@@ -15,6 +15,7 @@ import {
   type IdeWorkspaceState,
 } from './ide-layout';
 import { normalizeIdeFilePath } from './ide-tab-id';
+import { isValidPreviewPort } from './preview-port';
 
 function targetFromPersisted(tab: PersistedIdeTab): FileRef | null {
   const stored = validStoredTarget(tab.target);
@@ -108,6 +109,14 @@ function migrateTab(tab: PersistedIdeTab): IdeTab | null {
   }
   if (tab.kind === 'attachment' || tab.kind === 'thread-file' || tab.kind === 'file') {
     return null;
+  }
+  if (tab.kind === 'preview') {
+    return {
+      id: tab.id,
+      kind: 'preview',
+      projectId: tab.projectId,
+      ...(isValidPreviewPort(tab.previewPort) ? { previewPort: tab.previewPort } : {}),
+    };
   }
   return { ...tab, dirty: tab.dirty === true } as IdeTab;
 }

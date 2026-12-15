@@ -34,7 +34,8 @@ export type IdeTabKind =
   | 'board'
   | 'dashboard'
   | 'attachment'
-  | 'thread-file';
+  | 'thread-file'
+  | 'preview';
 export interface PersistedFileRef {
   source: 'project' | 'thread' | 'thread-attachment' | 'issue-attachment';
   projectId?: string;
@@ -67,6 +68,7 @@ export interface PersistedIdeTab {
   worktreeId?: string;
   worktreeBranch?: string;
   dirty?: boolean;
+  previewPort?: number;
 }
 export interface PersistedIdeGroup {
   id: string;
