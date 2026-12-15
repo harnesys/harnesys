@@ -1,14 +1,15 @@
-import type {
-  ApprovalBudget,
-  ApprovalBudgetKind,
-  ApprovalOption,
-  ApprovalRule,
-} from '@harnesys/contracts';
-import { CheckIcon, CoinsIcon, FlagIcon, XIcon } from 'lucide-react';
+import type { ApprovalOption, ApprovalRule } from '@harnesys/contracts';
+import { CheckIcon, FlagIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { InboxApprovalRecord } from '@/entities/approval';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import {
+  APPROVAL_KIND_ICONS,
+  budgetUnit,
+  defaultBudgetAmount,
+  extendBudgetAmount,
+} from '../model/approval-presentation';
 import {
   AgeBadge,
   ApprovalFooter,
@@ -21,30 +22,6 @@ import {
   StatusBadge,
 } from './inbox-card-badges';
 import { InboxStopRunButton } from './inbox-stop-run-button';
-
-function budgetUnit(kind: ApprovalBudgetKind | undefined): string {
-  if (kind === 'tokens') {
-    return 'tokens';
-  }
-  if (kind === 'deadline') {
-    return 'min';
-  }
-  return 'steps';
-}
-
-function defaultAmount(budget: ApprovalBudget | undefined): number {
-  if (!budget) {
-    return 1;
-  }
-  if (budget.kind === 'deadline') {
-    return Math.max(1, Math.round(budget.defaultExtend / 60000));
-  }
-  return Math.max(1, budget.defaultExtend);
-}
-
-function extendAmount(kind: ApprovalBudgetKind, amount: number): number {
-  return kind === 'deadline' ? amount * 60000 : Math.floor(amount);
-}
 
 export function SpendInboxCard({
   approval,
@@ -67,16 +44,16 @@ export function SpendInboxCard({
 }) {
   const budget = approval.context.budget;
   const unit = budgetUnit(budget?.kind);
-  const [amount, setAmount] = useState(() => String(defaultAmount(budget)));
+  const [amount, setAmount] = useState(() => String(defaultBudgetAmount(budget)));
   const canClose = approval.options.includes('close');
   const canDeny = approval.options.includes('deny');
   const parsed = Number(amount);
   const valid = Number.isFinite(parsed) && parsed >= 1;
-  const extend = budget && valid ? extendAmount(budget.kind, parsed) : undefined;
+  const extend = budget && valid ? extendBudgetAmount(budget.kind, parsed) : undefined;
   return (
     <article className={approvalCardClassName(approval.kind, pending)} data-testid="inbox-card">
       <header className="flex items-center gap-2.5">
-        <ApprovalKindBadge kind={approval.kind} icon={CoinsIcon} />
+        <ApprovalKindBadge kind={approval.kind} icon={APPROVAL_KIND_ICONS.spend} />
         <span className="min-w-0 truncate text-muted-foreground text-xs">
           {agentName ?? `${approval.agentId.slice(0, 8)}…`}
         </span>

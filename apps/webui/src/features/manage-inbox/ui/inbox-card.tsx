@@ -1,19 +1,6 @@
 import type { ApprovalDecisionScope, ApprovalOption, ApprovalRule } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import {
-  BrainIcon,
-  CheckIcon,
-  CoinsIcon,
-  FileIcon,
-  MessageCircleQuestionIcon,
-  PlayIcon,
-  RepeatIcon,
-  SlidersHorizontalIcon,
-  TerminalIcon,
-  WrenchIcon,
-  XIcon,
-} from 'lucide-react';
-import { useState } from 'react';
+import { TerminalIcon } from 'lucide-react';
 import {
   ApprovalButtons,
   defaultShellScope,
@@ -27,8 +14,12 @@ import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { useOrgId } from '@/shared/config/location';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
-import { confirmDecision } from '../model/approval-confirm';
-import { useApprovalDecide } from '../model/use-approvals';
+import {
+  APPROVAL_KIND_ICONS,
+  isOldPendingAction,
+  PRIMARY_DECISION_BUTTONS,
+} from '../model/approval-presentation';
+import { useApprovalDecision } from '../model/use-approval-decision';
 import { AgentChangeCard } from './agent-change-card';
 import { FileInboxCard } from './file-inbox-card';
 import {
@@ -45,72 +36,15 @@ import {
 import { InboxStopRunButton } from './inbox-stop-run-button';
 import { SpendInboxCard } from './spend-inbox-card';
 
-const ONE_HOUR_MS = 60 * 60 * 1000;
-
-const DECISION_BUTTONS: {
-  option: ApprovalOption;
-  scope?: ApprovalDecisionScope;
-  label: string;
-  icon: typeof CheckIcon;
-}[] = [
-  { option: 'approve', label: 'Approve', icon: CheckIcon },
-  { option: 'approve_once', label: 'Once', icon: PlayIcon },
-  { option: 'approve', scope: 'run', label: 'This run', icon: RepeatIcon },
-  { option: 'deny', label: 'Deny', icon: XIcon },
-];
-
-const KIND_ICONS = {
-  tool: WrenchIcon,
-  spend: CoinsIcon,
-  memory: BrainIcon,
-  question: MessageCircleQuestionIcon,
-  file_access: FileIcon,
-  agent_change: SlidersHorizontalIcon,
-} as const;
-
-function isOldPendingAction(approval: InboxApprovalRecord): boolean {
-  if (approval.status !== 'pending') {
-    return false;
-  }
-  if (approval.kind !== 'tool' && approval.kind !== 'spend') {
-    return false;
-  }
-  return Date.now() - Date.parse(approval.createdAt) >= ONE_HOUR_MS;
-}
-
 export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
   const orgId = useOrgId() ?? '';
   const { data: agents } = useQuery(orgScopedAgentsQuery(orgId));
-  const decide = useApprovalDecide();
-  const [note, setNote] = useState('');
+  const { note, setNote, busy, decideWith } = useApprovalDecision(approval);
   const agentName = agents?.items.find((agent) => agent.id === approval.agentId)?.name;
   const pending = approval.status === 'pending';
   const staleAction = isOldPendingAction(approval);
   const tool = approval.context.tool;
-  const KindIcon = KIND_ICONS[approval.kind];
-  const decideWith = async (
-    decision: ApprovalOption,
-    rule?: ApprovalRule,
-    extend?: number,
-    scope?: ApprovalDecisionScope,
-  ) => {
-    const confirmed = await confirmDecision(approval, decision);
-    if (!confirmed) {
-      return;
-    }
-    decide.mutate({
-      approval,
-      body: {
-        decision,
-        surface: 'web',
-        ...(note.trim() === '' ? {} : { note: note.trim() }),
-        ...(rule === undefined ? {} : { rule }),
-        ...(extend === undefined ? {} : { extend }),
-        ...(scope === undefined ? {} : { scope }),
-      },
-    });
-    setNote('');
-  };
+  const KindIcon = APPROVAL_KIND_ICONS[approval.kind];
   if (tool?.name === 'shell') {
     return (
       <ShellInboxCard
@@ -120,7 +54,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
         staleAction={staleAction}
         note={note}
         setNote={setNote}
-        busy={decide.isPending}
+        busy={busy}
         onDecide={decideWith}
       />
     );
@@ -134,7 +68,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
         pending={pending}
         note={note}
         setNote={setNote}
-        busy={decide.isPending}
+        busy={busy}
         onDecide={decideWith}
       />
     );
@@ -151,7 +85,7 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
         staleAction={staleAction}
         note={note}
         setNote={setNote}
-        busy={decide.isPending}
+        busy={busy}
         onDecide={decideWith}
       />
     );
@@ -197,30 +131,28 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
           />
           <div className="flex shrink-0 items-center gap-1.5">
             <InboxStopRunButton approval={approval} />
-            {DECISION_BUTTONS.filter((button) => approval.options.includes(button.option)).map(
-              (button) => (
-                <Button
-                  key={
-                    button.scope === undefined ? button.option : `${button.option}-${button.scope}`
-                  }
-                  variant={
-                    button.option === 'approve' && button.scope === undefined
-                      ? 'default'
-                      : 'outline'
-                  }
-                  size="sm"
-                  className={button.option === 'deny' ? 'text-destructive' : undefined}
-                  disabled={decide.isPending}
-                  onClick={() => {
-                    void decideWith(button.option, undefined, undefined, button.scope);
-                  }}
-                  data-testid={`inbox-${button.option}${button.scope ? `-${button.scope}` : ''}`}
-                >
-                  <button.icon data-icon="inline-start" />
-                  {button.label}
-                </Button>
-              ),
-            )}
+            {PRIMARY_DECISION_BUTTONS.filter((button) =>
+              approval.options.includes(button.option),
+            ).map((button) => (
+              <Button
+                key={
+                  button.scope === undefined ? button.option : `${button.option}-${button.scope}`
+                }
+                variant={
+                  button.option === 'approve' && button.scope === undefined ? 'default' : 'outline'
+                }
+                size="sm"
+                className={button.option === 'deny' ? 'text-destructive' : undefined}
+                disabled={busy}
+                onClick={() => {
+                  void decideWith(button.option, undefined, undefined, button.scope);
+                }}
+                data-testid={`inbox-${button.option}${button.scope ? `-${button.scope}` : ''}`}
+              >
+                <button.icon data-icon="inline-start" />
+                {button.label}
+              </Button>
+            ))}
           </div>
         </div>
       ) : (

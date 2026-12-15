@@ -45,6 +45,10 @@ export function approvalDetailBlockClassName(kind: ApprovalKind): string {
   );
 }
 
+export function approvalKindIconClassName(kind: ApprovalKind): string {
+  return cn(APPROVAL_KIND_TONE[kind].chip, APPROVAL_KIND_TONE[kind].text);
+}
+
 export function approvalCardClassName(kind: ApprovalKind, pending: boolean): string {
   return cn(
     'flex flex-col gap-3 rounded-lg border border-l-2 bg-card p-4 pl-5 transition-opacity',

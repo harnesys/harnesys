@@ -1,0 +1,129 @@
+import type { ReactNode } from 'react';
+import { AgentAvatar, initialsFromName } from '@/entities/agent';
+import {
+  deciderLabel,
+  type InboxApprovalRecord,
+  statusLabel,
+  statusTone,
+} from '@/entities/approval';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
+import { formatDayTime } from '@/shared/lib/format-clock';
+import { Input } from '@/shared/ui/input';
+import { StatusDot } from '@/shared/ui/status-dot';
+import { approvalIcon, approvalKindDisplayLabel } from '../model/approval-presentation';
+import { approvalKindIconClassName } from './inbox-card-badges';
+import {
+  InboxDetailHeader,
+  InboxDetailMetaSeparator,
+  InboxDetailShell,
+  InboxDetailStatus,
+} from './inbox-detail-shell';
+
+export function ApprovalDetailFrame({
+  approval,
+  agentName,
+  children,
+  footer,
+}: {
+  approval: InboxApprovalRecord;
+  agentName: string | null;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const Icon = approvalIcon(approval);
+  const pending = approval.status === 'pending';
+  return (
+    <InboxDetailShell footer={pending ? footer : <ApprovalOutcomeFooter approval={approval} />}>
+      <InboxDetailHeader
+        icon={Icon}
+        iconClassName={approvalKindIconClassName(approval.kind)}
+        label={approvalKindDisplayLabel(approval)}
+        status={
+          pending ? (
+            <InboxDetailStatus>Waiting for decision</InboxDetailStatus>
+          ) : (
+            <InboxDetailStatus>{statusLabel(approval.status)}</InboxDetailStatus>
+          )
+        }
+        title={approval.question}
+        meta={<ApprovalMeta approval={approval} agentName={agentName} />}
+      />
+      <div className="mt-5 flex flex-col gap-4">{children}</div>
+    </InboxDetailShell>
+  );
+}
+
+export function ApprovalNoteField({
+  value,
+  onChange,
+  testId,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  testId: string;
+}) {
+  return (
+    <Input
+      value={value}
+      placeholder="Add a note (optional)"
+      onChange={(event) => {
+        onChange(event.target.value);
+      }}
+      className="h-9 border-border/70 bg-background text-sm"
+      data-testid={testId}
+    />
+  );
+}
+
+function ApprovalMeta({
+  approval,
+  agentName,
+}: {
+  approval: InboxApprovalRecord;
+  agentName: string | null;
+}) {
+  const timeZone = useOrgTimeZone();
+  return (
+    <>
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-foreground/80">
+        {agentName ? (
+          <AgentAvatar
+            initials={initialsFromName(agentName)}
+            color={null}
+            size="sm"
+            title={agentName}
+            className="size-4 text-[7px]"
+          />
+        ) : null}
+        <span className="truncate font-medium">
+          {agentName ?? `${approval.agentId.slice(0, 8)}…`}
+        </span>
+      </span>
+      <InboxDetailMetaSeparator />
+      <span className="tabular-nums">{formatDayTime(approval.createdAt, timeZone)}</span>
+      {approval.target ? (
+        <>
+          <InboxDetailMetaSeparator />
+          <span>
+            For{' '}
+            <span className="font-medium text-foreground/80">{approval.target.displayName}</span>
+          </span>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function ApprovalOutcomeFooter({ approval }: { approval: InboxApprovalRecord }) {
+  const timeZone = useOrgTimeZone();
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
+      <StatusDot tone={statusTone(approval.status)} />
+      <span className="font-medium text-foreground/80">{statusLabel(approval.status)}</span>
+      <span>by {deciderLabel(approval)}</span>
+      {approval.decidedAt ? (
+        <span className="tabular-nums">{formatDayTime(approval.decidedAt, timeZone)}</span>
+      ) : null}
+    </div>
+  );
+}

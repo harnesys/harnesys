@@ -2,7 +2,6 @@ import type { InboxItem, NotificationRecord } from '@harnesys/contracts';
 import { NOTIFICATION_ITEM_PREFIX } from '@/shared/api/inbox';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
-import { inboxKindLabel } from '../model/inbox-kind';
 import { approvalIdOfItem } from '../model/inbox-subjects';
 import { InboxApprovalDetail } from './inbox-approval-detail';
 import { InboxItemDetail } from './inbox-item-detail';
@@ -11,12 +10,7 @@ export type InboxEventDialogData =
   | { kind: 'item'; item: InboxItem }
   | { kind: 'approval'; approvalId: string; fallbackTitle?: string };
 
-function dialogTitle(data: InboxEventDialogData): string {
-  if (data.kind === 'approval') {
-    return 'Approval';
-  }
-  return data.item.kind === 'approval' ? 'Approval' : inboxKindLabel(data.item.kind);
-}
+const DIALOG_CLASS_NAME = 'gap-0 overflow-hidden p-0 sm:max-w-2xl';
 
 export function openInboxEventDialog(item: InboxItem): void {
   if (item.kind === 'approval') {
@@ -25,9 +19,8 @@ export function openInboxEventDialog(item: InboxItem): void {
   }
   const data: InboxEventDialogData = { kind: 'item', item };
   void dialog.open(InboxEventDialog, {
-    title: dialogTitle(data),
     data,
-    className: 'sm:max-w-xl',
+    className: DIALOG_CLASS_NAME,
     testId: 'inbox-event-dialog',
   });
 }
@@ -35,9 +28,8 @@ export function openInboxEventDialog(item: InboxItem): void {
 export function openApprovalDialog(approvalId: string, fallbackTitle?: string): void {
   const data: InboxEventDialogData = { kind: 'approval', approvalId, fallbackTitle };
   void dialog.open(InboxEventDialog, {
-    title: dialogTitle(data),
     data,
-    className: 'sm:max-w-xl',
+    className: DIALOG_CLASS_NAME,
     testId: 'inbox-event-dialog',
   });
 }
