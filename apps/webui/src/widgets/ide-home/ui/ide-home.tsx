@@ -1,10 +1,11 @@
-import { CircleDotIcon, MessagesSquareIcon } from 'lucide-react';
+import { CircleDotIcon, GlobeIcon, MessagesSquareIcon, ZapIcon } from 'lucide-react';
 import { useIssueBoardStore } from '@/entities/issue';
 import { useActiveOrgStore } from '@/entities/org-machine';
 import { setActiveThreadId, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
-import { useDeskStore } from '@/features/desk';
+import { useDeskStore, useProjectAgents } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
+import { useCreateAutomation } from '@/features/manage-automations';
 import { startCreateIssue } from '@/features/manage-issues/model/issues';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
@@ -22,7 +23,9 @@ export function IdeHome() {
   const urlOrgId = useOrgId();
   const storeOrgId = useActiveOrgStore((state) => state.orgId);
   const orgId = urlOrgId ?? storeOrgId ?? '';
-  const { openBoard, openThread } = useStudioNavigation();
+  const { openBoard, openDesk, openThread } = useStudioNavigation();
+  const agents = useProjectAgents(orgId || null);
+  const createAutomation = useCreateAutomation(agents);
   return (
     <CategoryLanding data-testid="ide-home">
       <CategoryLandingEyebrow>HOME</CategoryLandingEyebrow>
@@ -75,6 +78,24 @@ export function IdeHome() {
                 openBoard(boardId);
               });
             }}
+          />
+          <CategoryLandingActionCard
+            icon={<GlobeIcon />}
+            title="Open browser"
+            description="Open a browser tab to preview a site."
+            onClick={() => {
+              if (!orgId) {
+                return;
+              }
+              useIdeStore.getState().openPreview(orgId);
+              openDesk();
+            }}
+          />
+          <CategoryLandingActionCard
+            icon={<ZapIcon />}
+            title="New automation"
+            description="Schedule recurring work for an agent."
+            onClick={createAutomation}
           />
         </CategoryLandingActions>
       </div>

@@ -19,6 +19,7 @@ import {
 } from '@/shared/ui/preview-viewport';
 import { toast } from '@/shared/ui/toast';
 import { postToPreview } from '../model/preview-bridge';
+import { usePreviewConsoleStore } from '../model/preview-console.store';
 import {
   previewElementInsertPayload,
   previewInsertTargetName,
@@ -38,10 +39,8 @@ import {
 import { previewProxyQueryKey, usePreviewProxy } from '../model/preview-proxy';
 import { usePreviewBridge } from '../model/use-preview-bridge';
 import { usePreviewBrowser } from '../model/use-preview-browser';
-import { usePreviewConsole } from '../model/use-preview-console';
 import { usePreviewInsertTarget } from '../model/use-preview-insert-target';
 import { PreviewBrowserToolbar } from './preview-browser-toolbar';
-import { PreviewConsolePanel } from './preview-console-panel';
 import { PreviewInsertTargetControl } from './preview-insert-target-control';
 import { PreviewPortForm } from './preview-port-form';
 import {
@@ -91,7 +90,11 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
     }
     return previewOriginOf(session.url);
   })();
-  const previewConsole = usePreviewConsole();
+  const appendConsoleLog = usePreviewConsoleStore((state) => state.appendLog);
+  const clearConsoleLogs = usePreviewConsoleStore((state) => state.clearLogs);
+  const nextEvalId = usePreviewConsoleStore((state) => state.nextEvalId);
+  const registerEvaluator = usePreviewConsoleStore((state) => state.registerEvaluator);
+  const unregisterEvaluator = usePreviewConsoleStore((state) => state.unregisterEvaluator);
   const browser = usePreviewBrowser({
     tab,
     sessionId,
@@ -105,7 +108,7 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   usePreviewBridge(browser.iframeRef, {
     onLocation: (location) => browser.handleLocation(location),
     onConsole: (level, args, timestamp) =>
-      previewConsole.appendLog(level, args.join(' '), timestamp),
+      appendConsoleLog(tab.id, level, args.join(' '), timestamp),
     onElement: (element) => {
       if (!insertTarget.selectedThreadId) {
         toast.add({ title: 'Select an agent and thread in the preview toolbar', type: 'error' });
@@ -124,7 +127,7 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
       });
     },
     onEvalResult: (ok, value) => {
-      previewConsole.appendLog(ok ? 'result' : 'error', ok ? value : `Error: ${value}`, Date.now());
+      appendConsoleLog(tab.id, ok ? 'result' : 'error', ok ? value : `Error: ${value}`, Date.now());
     },
     onInspectorStopped: () => browser.resetInspector(),
     onNewTab: (url) => {
@@ -140,6 +143,23 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   useEffect(() => {
     setPortInput(validPort !== null ? String(validPort) : '');
   }, [validPort]);
+
+  const iframeRef = browser.iframeRef;
+  useEffect(() => {
+    const evaluator = (code: string) => {
+      if (!sessionUrl) {
+        return;
+      }
+      postToPreview(iframeRef.current, sessionUrl, {
+        action: 'eval',
+        id: nextEvalId(),
+        code,
+      });
+    };
+    registerEvaluator(tab.id, evaluator);
+    return () => unregisterEvaluator(tab.id, evaluator);
+  }, [iframeRef, nextEvalId, registerEvaluator, sessionUrl, tab.id, unregisterEvaluator]);
+  useEffect(() => () => clearConsoleLogs(tab.id), [clearConsoleLogs, tab.id]);
 
   const stopPreview = useMutation({
     mutationFn: (sessionToStop: string) => {
@@ -173,16 +193,6 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
     },
   });
 
-  const evaluate = (code: string) => {
-    if (!sessionUrl) {
-      return;
-    }
-    postToPreview(browser.iframeRef.current, sessionUrl, {
-      action: 'eval',
-      id: previewConsole.nextEvalId(),
-      code,
-    });
-  };
   const renderedFrameSrc = withPreviewTheme(browser.frameUrl, previewTheme);
 
   const selectPort = (nextPort: number) => {
@@ -289,8 +299,6 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
         onViewportChange={setViewport}
         inspectorActive={browser.inspectorActive}
         onToggleInspector={browser.toggleInspector}
-        consoleOpen={previewConsole.open}
-        onToggleConsole={previewConsole.toggleOpen}
         onReload={browser.reloadPreview}
         onOpenExternal={() => void openSupportUrl(browser.currentPageUrl)}
         stopPending={stopPreview.isPending}
@@ -313,14 +321,6 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
           title={isExternalSession ? 'Website preview' : `Preview on port ${validPort}`}
         />
       </PreviewViewportCanvas>
-      {previewConsole.open ? (
-        <PreviewConsolePanel
-          logs={previewConsole.logs}
-          onEvaluate={evaluate}
-          onClear={previewConsole.clear}
-          onClose={previewConsole.close}
-        />
-      ) : null}
       <PreviewStatusBar
         session={session}
         validPort={validPort}

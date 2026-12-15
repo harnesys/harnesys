@@ -6,7 +6,6 @@ import {
   MousePointerClickIcon,
   PowerIcon,
   RotateCwIcon,
-  SquareTerminalIcon,
 } from 'lucide-react';
 import {
   type FormEvent,
@@ -65,8 +64,6 @@ export interface PreviewBrowserToolbarProps {
   onViewportChange: (viewport: PreviewViewport) => void;
   inspectorActive: boolean;
   onToggleInspector: () => void;
-  consoleOpen: boolean;
-  onToggleConsole: () => void;
   onReload: () => void;
   onOpenExternal: () => void;
   stopPending: boolean;
@@ -88,8 +85,6 @@ export function PreviewBrowserToolbar({
   onViewportChange,
   inspectorActive,
   onToggleInspector,
-  consoleOpen,
-  onToggleConsole,
   onReload,
   onOpenExternal,
   stopPending,
@@ -169,13 +164,6 @@ export function PreviewBrowserToolbar({
         testId="preview-inspector"
         pressed={inspectorActive}
         onClick={onToggleInspector}
-      />
-      <ViewerToolbarButton
-        icon={SquareTerminalIcon}
-        label="Toggle console"
-        testId="preview-console-toggle"
-        pressed={consoleOpen}
-        onClick={onToggleConsole}
       />
       <PreviewViewportControl viewport={viewport} onChange={onViewportChange} />
       <ViewerToolbarButton

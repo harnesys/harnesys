@@ -8,7 +8,9 @@ const empty: OverlayState = {
   options: null,
   resolver: null,
 };
+let nextInstanceId = 0;
 type OverlayStore = OverlayState & {
+  instanceId: number;
   open: (
     kind: OverlayKind,
     component: ComponentType<OverlayComponentProps<unknown, unknown>>,
@@ -20,11 +22,13 @@ type OverlayStore = OverlayState & {
 };
 export const useOverlayStore = create<OverlayStore>((set) => ({
   ...empty,
+  instanceId: 0,
   open(kind, component, options, resolver) {
-    set({ kind, component, options, resolver });
+    nextInstanceId += 1;
+    set({ kind, component, options, resolver, instanceId: nextInstanceId });
   },
   close() {
-    set(empty);
+    set((state) => ({ ...empty, instanceId: state.instanceId }));
   },
   patchOptions(partial) {
     set((state) => {

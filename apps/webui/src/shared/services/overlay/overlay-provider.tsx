@@ -45,6 +45,7 @@ function DialogHost() {
       <DialogContent
         data-testid={options.testId}
         layoutKey={options.layoutKey ?? options.testId}
+        focusPopup={options.focusPopup}
         className={cn('flex max-h-[90vh] min-h-0 flex-col', options.className ?? 'sm:max-w-md')}
       >
         {(options.title || options.description) && (

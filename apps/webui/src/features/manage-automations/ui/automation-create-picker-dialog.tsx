@@ -1,10 +1,9 @@
 import type { AutomationKind } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightIcon, PlusIcon } from 'lucide-react';
+import { ArrowRightIcon } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { useActiveOrgStore } from '@/entities/org-machine';
-import { useAutomationConfig } from '@/features/manage-automations';
 import type { WebuiIntegrationDescriptor } from '@/integrations/registry';
 import { findIntegrationUi } from '@/integrations/registry';
 import { listAutomationKinds } from '@/shared/api';
@@ -13,8 +12,8 @@ import { useOrgId } from '@/shared/config/location';
 import { softTint } from '@/shared/lib/color';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
-import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
+import { useAutomationConfig } from '../model/use-automation-config';
 
 interface PickerData {
   orgId: string;
@@ -177,28 +176,4 @@ export function useCreateAutomation(agents: Agent[], onDone?: () => void): () =>
       await createFromIntegration(choice);
     })();
   };
-}
-
-export function AutomationsSectionCreateButton({
-  agents,
-  onDone,
-}: {
-  agents: Agent[];
-  onDone?: () => void;
-}) {
-  const createAutomation = useCreateAutomation(agents, onDone);
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      title="New automation"
-      aria-label="New automation"
-      data-testid="automations-create"
-      onClick={createAutomation}
-    >
-      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-      <span className="sr-only">New automation</span>
-    </Button>
-  );
 }

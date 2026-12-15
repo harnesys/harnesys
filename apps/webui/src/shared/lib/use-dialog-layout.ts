@@ -74,18 +74,25 @@ function clampToViewport(rect: DialogRect): DialogRect {
   return { left, top, width, height };
 }
 
+function storedRect(layoutKey?: string): DialogRect | null {
+  if (!layoutKey) {
+    return null;
+  }
+  const stored = useDialogLayoutStore.getState().layouts[layoutKey];
+  return stored ? clampToViewport(stored) : null;
+}
+
 export function useDialogLayout(layoutKey?: string): DialogLayoutControls {
   const ref = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragStart | null>(null);
   const resizeRef = useRef<ResizeStart | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [rect, setRect] = useState<DialogRect | null>(() => {
-    if (!layoutKey) {
-      return null;
-    }
-    const stored = useDialogLayoutStore.getState().layouts[layoutKey];
-    return stored ? clampToViewport(stored) : null;
-  });
+  const [layoutKeyState, setLayoutKeyState] = useState(layoutKey);
+  const [rect, setRect] = useState<DialogRect | null>(() => storedRect(layoutKey));
+  if (layoutKeyState !== layoutKey) {
+    setLayoutKeyState(layoutKey);
+    setRect(storedRect(layoutKey));
+  }
 
   function measure(): DialogRect | null {
     const box = ref.current?.getBoundingClientRect();

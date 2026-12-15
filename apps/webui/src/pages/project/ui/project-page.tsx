@@ -24,6 +24,7 @@ import { useTheme } from '@/shared/ui/theme-provider';
 import { AgentInspector } from '@/widgets/agent-inspector';
 import { FileInspector } from '@/widgets/file-inspector';
 import { IdeHome } from '@/widgets/ide-home';
+import { PreviewInspector } from '@/widgets/preview-pane';
 import { ProjectRail } from '@/widgets/project-rail';
 import { ProjectSidebar } from '@/widgets/project-sidebar';
 import { useInspectorWidth } from '../model/inspector-width';
@@ -72,6 +73,9 @@ function InspectorFallback({
         <DashboardInspector width={width} orgId={orgId} dashboardId={activeTab.dashboardId ?? ''} />
       </Suspense>
     );
+  }
+  if (activeTab.kind === 'preview') {
+    return <PreviewInspector tabId={activeTab.id} width={width} />;
   }
   return <AgentInspector width={width} />;
 }
@@ -129,7 +133,8 @@ function ProjectShell({
     (activeTab.kind === 'thread' ||
       activeTab.kind === 'spawn' ||
       activeTab.kind === 'file' ||
-      activeTab.kind === 'dashboard');
+      activeTab.kind === 'dashboard' ||
+      activeTab.kind === 'preview');
   const hasTabs = workspace.tabs.length > 0;
   if (bareProject) {
     return <Navigate to={orgId ? studioPath.desk(orgId) : '/'} replace />;

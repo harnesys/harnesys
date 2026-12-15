@@ -1,11 +1,11 @@
 import type { AutomationKind } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRightIcon, ZapIcon } from 'lucide-react';
+import { ChevronRightIcon, PlusIcon, ZapIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { type ClientAutomation, toClientAutomation } from '@/entities/automation';
 import { deskAutomationsQueryKey, useAutomationsInProjects } from '@/features/desk';
-import { useAutomationConfig } from '@/features/manage-automations';
+import { useAutomationConfig, useCreateAutomation } from '@/features/manage-automations';
 import { automationKindLabel } from '@/integrations/registry';
 import { restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
 import {
@@ -16,16 +16,37 @@ import {
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
-import {
-  AutomationsSectionCreateButton,
-  useCreateAutomation,
-} from './automation-create-picker-dialog';
 import { AutomationRow } from './automation-row';
 import { AutomationsFilterMenu } from './automations-filter-menu';
 import { SectionSearch } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
+
+function AutomationsSectionCreateButton({
+  agents,
+  onDone,
+}: {
+  agents: Agent[];
+  onDone?: () => void;
+}) {
+  const createAutomation = useCreateAutomation(agents, onDone);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      title="New automation"
+      aria-label="New automation"
+      data-testid="automations-create"
+      onClick={createAutomation}
+    >
+      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+      <span className="sr-only">New automation</span>
+    </Button>
+  );
+}
 
 export function AutomationsSectionActions({
   agents,
