@@ -1,5 +1,5 @@
 import type { InboxItem } from '@harnesys/contracts';
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, Trash2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -9,7 +9,7 @@ import { Button } from '@/shared/ui/button';
 import { Markdown } from '@/shared/ui/markdown';
 import { INBOX_KIND_ICONS, INBOX_KIND_TONES, inboxKindLabel } from '../model/inbox-kind';
 import { inboxItemHasSubject, openInboxItemSubject } from '../model/inbox-subjects';
-import { useMarkInboxRead } from '../model/use-inbox-items';
+import { useDeleteInboxNotification, useMarkInboxRead } from '../model/use-inbox-items';
 import {
   InboxDetailFields,
   InboxDetailHeader,
@@ -42,11 +42,13 @@ export function InboxItemDetail({
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   const markRead = useMarkInboxRead();
+  const remove = useDeleteInboxNotification();
   const [read, setRead] = useState(item.readAt !== null);
   const Icon = INBOX_KIND_ICONS[item.kind];
   const tone = INBOX_KIND_TONES[item.kind];
   const unread = item.kind !== 'approval' && !item.readOnly && !read;
   const canOpen = inboxItemHasSubject(item);
+  const deletable = item.kind !== 'approval';
   const open = () => {
     if (item.sourceKind === 'approval' && item.sourceId !== null) {
       onOpenApproval(item.sourceId);
@@ -64,8 +66,26 @@ export function InboxItemDetail({
     statusNode = <InboxDetailStatus>Shared with organization</InboxDetailStatus>;
   }
   const footer =
-    unread || canOpen ? (
+    unread || canOpen || deletable ? (
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {deletable ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-destructive"
+            disabled={remove.isPending}
+            onClick={() => {
+              remove.mutate(item.id, {
+                onSuccess: onClose,
+              });
+            }}
+            data-testid={`inbox-detail-delete-${item.id}`}
+          >
+            <Trash2Icon data-icon="inline-start" />
+            Delete
+          </Button>
+        ) : null}
         {unread ? (
           <Button
             type="button"

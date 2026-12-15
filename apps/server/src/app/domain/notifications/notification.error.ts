@@ -15,7 +15,7 @@ export class InboxItemNotFound extends DomainException {
   constructor(itemId: string) {
     super(
       'INBOX_ITEM_NOT_FOUND',
-      `Inbox item not found: ${itemId}. Only your own notifications can be marked read; org notices are read-only in the inbox`,
+      `Inbox item not found: ${itemId}. Only your own notifications can be marked read; org notices are shared and cannot be marked read individually`,
       { itemId },
       404,
     );

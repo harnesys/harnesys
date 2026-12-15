@@ -1,5 +1,6 @@
 export { INBOX_KIND_ICONS, INBOX_KIND_TONES } from './model/inbox-kind';
 export {
+  useDeleteInboxNotification,
   useInboxItems,
   useInboxUnread,
   useMarkAllInboxRead,

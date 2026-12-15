@@ -16,6 +16,7 @@ import { NotificationStorePort } from '../../domain/notifications/notification-s
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { deleteNotificationForActor } from './notification.store.delete.ts';
 import {
   findRowByDedupe,
   type NotificationRow,
@@ -191,6 +192,10 @@ export class NotificationStore extends NotificationStorePort {
       },
       'notification mark all read',
     );
+  }
+
+  override async deleteForActor(orgId: string, id: string, actorId: string): Promise<boolean> {
+    return await deleteNotificationForActor(this.provider, orgId, id, actorId);
   }
 
   override async unreadCount(orgId: string): Promise<number> {

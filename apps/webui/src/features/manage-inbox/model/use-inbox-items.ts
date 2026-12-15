@@ -1,6 +1,7 @@
 import type { InboxItemKind, InboxStatus } from '@harnesys/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  deleteInboxNotification,
   inboxInfiniteQuery,
   inboxQuery,
   inboxScopeKey,
@@ -24,6 +25,24 @@ export function useMarkInboxRead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (itemId: string) => markInboxNotificationRead(orgId, itemId),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
+    },
+  });
+}
+
+export function useDeleteInboxNotification() {
+  const orgId = useOrgId() ?? '';
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (itemId: string) => deleteInboxNotification(orgId, itemId),
+    onError: (error) => {
+      toast.add({
+        title: 'Could not delete notification',
+        description: error instanceof Error ? error.message : 'try again',
+        type: 'error',
+      });
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
     },

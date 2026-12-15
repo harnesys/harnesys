@@ -101,3 +101,10 @@ export function markInboxNotificationRead(orgId: string, itemId: string): Promis
 export function markAllInboxRead(orgId: string): Promise<InboxReadAllResponse> {
   return apiJson<InboxReadAllResponse>(`${inboxBase(orgId)}/read-all`, { method: 'POST' });
 }
+
+export function deleteInboxNotification(orgId: string, itemId: string): Promise<void> {
+  const id = notificationIdOf(itemId);
+  return apiJson<void>(`${inboxBase(orgId)}/notifications/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}

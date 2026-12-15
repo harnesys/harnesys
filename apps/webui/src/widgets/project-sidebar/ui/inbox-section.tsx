@@ -5,6 +5,7 @@ import { useAgentStore } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 import {
   openInboxEventDialog,
+  useDeleteInboxNotification,
   useInboxItems,
   useInboxUnread,
   useMarkInboxRead,
@@ -59,6 +60,7 @@ export function InboxSection({
   const reset = useInboxFilter((state) => state.reset);
   const itemsQuery = useInboxItems(undefined, status);
   const markRead = useMarkInboxRead();
+  const deleteItem = useDeleteInboxNotification();
   const itemRows = itemsQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const agentNameOf = (thread: Thread): string => {
     const agent: Agent | undefined = thread.agentId
@@ -184,10 +186,12 @@ export function InboxSection({
           status === 'history' || (entry.item.kind !== 'approval' && entry.item.readAt !== null)
         }
         markPending={markRead.isPending}
+        deletePending={deleteItem.isPending}
         onOpen={() => {
           openInboxEventDialog(entry.item);
         }}
         onMarkRead={() => markRead.mutate(entry.item.id)}
+        onDelete={() => deleteItem.mutate(entry.item.id)}
       />
     );
   }

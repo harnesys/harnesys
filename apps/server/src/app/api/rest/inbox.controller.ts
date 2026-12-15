@@ -1,6 +1,7 @@
-import { Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@harnesys/brix';
+import { Controller, Delete, Get, HttpCode, Param, Post, Query, UseGuards } from '@harnesys/brix';
 import type { InboxListQuery, InboxListResponse, InboxReadAllResponse } from '@harnesys/contracts';
 import { InboxListQuerySchema } from '@harnesys/contracts';
+import { DeleteInboxNotificationUseCase } from '../../application/notifications/delete-inbox-notification.use-case.ts';
 import { ListInboxUseCase } from '../../application/notifications/list-inbox.use-case.ts';
 import { MarkAllInboxReadUseCase } from '../../application/notifications/mark-all-inbox-read.use-case.ts';
 import { MarkInboxReadUseCase } from '../../application/notifications/mark-inbox-read.use-case.ts';
@@ -15,6 +16,7 @@ export class InboxController {
     private readonly listInbox: ListInboxUseCase,
     private readonly markRead: MarkInboxReadUseCase,
     private readonly markAllRead: MarkAllInboxReadUseCase,
+    private readonly deleteNotification: DeleteInboxNotificationUseCase,
   ) {}
 
   @Get()
@@ -42,5 +44,15 @@ export class InboxController {
     @SessionPrincipal() principal: Principal,
   ): Promise<InboxReadAllResponse> {
     return this.markAllRead.execute({ principal, orgId });
+  }
+
+  @Delete('notifications/:id')
+  @HttpCode(204)
+  async removeNotification(
+    @Param('orgId') orgId: string,
+    @Param('id') id: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<void> {
+    await this.deleteNotification.execute({ principal, orgId, id });
   }
 }

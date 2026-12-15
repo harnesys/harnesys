@@ -1,5 +1,5 @@
 import type { InboxItem } from '@harnesys/contracts';
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, Trash2Icon } from 'lucide-react';
 import { INBOX_KIND_ICONS, INBOX_KIND_TONES } from '@/features/manage-inbox';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
@@ -11,14 +11,18 @@ export function InboxEventRow({
   item,
   dimmed,
   markPending,
+  deletePending,
   onOpen,
   onMarkRead,
+  onDelete,
 }: {
   item: InboxItem;
   dimmed: boolean;
   markPending: boolean;
+  deletePending: boolean;
   onOpen: () => void;
   onMarkRead: () => void;
+  onDelete: () => void;
 }) {
   const Icon = INBOX_KIND_ICONS[item.kind];
   const tone = INBOX_KIND_TONES[item.kind];
@@ -60,22 +64,43 @@ export function InboxEventRow({
       }
       tooltip={meta || item.title}
       actions={
-        unread ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title="Mark read"
-            aria-label="Mark read"
-            disabled={markPending}
-            data-testid={`inbox-item-read-${item.id}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onMarkRead();
-            }}
-          >
-            <CheckIcon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-          </Button>
+        unread || item.kind !== 'approval' ? (
+          <>
+            {unread ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                title="Mark read"
+                aria-label="Mark read"
+                disabled={markPending}
+                data-testid={`inbox-item-read-${item.id}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onMarkRead();
+                }}
+              >
+                <CheckIcon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+              </Button>
+            ) : null}
+            {item.kind !== 'approval' ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                title="Delete notification"
+                aria-label="Delete notification"
+                disabled={deletePending}
+                data-testid={`inbox-item-delete-${item.id}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onDelete();
+                }}
+              >
+                <Trash2Icon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+              </Button>
+            ) : null}
+          </>
         ) : null
       }
       onClick={onOpen}

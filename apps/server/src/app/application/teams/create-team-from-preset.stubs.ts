@@ -70,6 +70,9 @@ export class UnusedNotifications extends NotificationStorePort {
   async markAllReadForActor(): Promise<number> {
     return 0;
   }
+  async deleteForActor(): Promise<boolean> {
+    return false;
+  }
   async unreadCount(): Promise<number> {
     return 0;
   }

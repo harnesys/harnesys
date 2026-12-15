@@ -11,7 +11,10 @@ import type { ApprovalRecord } from '../../domain/approval/approval.ts';
 import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import type { ApprovalEligibilitySnapshot } from '../../domain/approval/approval-eligibility.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import { InboxItemNotFound } from '../../domain/notifications/notification.error.ts';
+import {
+  InboxItemNotFound,
+  NotificationNotFound,
+} from '../../domain/notifications/notification.error.ts';
 import type {
   NotificationCursor,
   NotificationRecord,
@@ -118,6 +121,14 @@ export class InboxService {
   async markAllRead(principal: Principal, orgId: string): Promise<number> {
     const actor = await this.actorOf(principal, orgId);
     return await this.notifications.markAllReadForActor(orgId, actor.id);
+  }
+
+  async delete(principal: Principal, orgId: string, id: string): Promise<void> {
+    const actor = await this.actorOf(principal, orgId);
+    const deleted = await this.notifications.deleteForActor(orgId, id, actor.id);
+    if (!deleted) {
+      throw new NotificationNotFound(id);
+    }
   }
 
   private async visibleApprovals(input: VisibleApprovalInput): Promise<ApprovalRecord[]> {

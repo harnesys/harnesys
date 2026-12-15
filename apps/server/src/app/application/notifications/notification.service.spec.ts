@@ -94,6 +94,10 @@ class MemoryNotificationStore extends NotificationStorePort {
     return 0;
   }
 
+  override async deleteForActor(): Promise<boolean> {
+    return false;
+  }
+
   override async unreadCount(): Promise<number> {
     return 0;
   }

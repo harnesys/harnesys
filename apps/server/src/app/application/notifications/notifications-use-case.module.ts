@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
 import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts';
+import { DeleteInboxNotificationUseCase } from './delete-inbox-notification.use-case.ts';
 import { InboxService } from './inbox.service.ts';
 import { ListInboxUseCase } from './list-inbox.use-case.ts';
 import { ListNotificationsUseCase } from './list-notifications.use-case.ts';
@@ -16,6 +17,7 @@ const useCases = [
   ListInboxUseCase,
   MarkInboxReadUseCase,
   MarkAllInboxReadUseCase,
+  DeleteInboxNotificationUseCase,
 ];
 const services = [NotificationService, NotificationTargetResolver, InboxService];
 

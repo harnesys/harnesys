@@ -97,6 +97,17 @@ export class InboxStore extends NotificationStorePort {
     return updated;
   }
 
+  async deleteForActor(_orgId: string, id: string, actorId: string): Promise<boolean> {
+    const index = this.rows.findIndex(
+      (row) => row.id === id && (row.recipientActorId === actorId || row.recipientActorId === null),
+    );
+    if (index === -1) {
+      return false;
+    }
+    this.rows.splice(index, 1);
+    return true;
+  }
+
   async unreadCount(): Promise<number> {
     return this.rows.filter((row) => row.recipientActorId === null && row.readAt === null).length;
   }
