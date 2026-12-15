@@ -23,7 +23,7 @@ export function OverlayProvider() {
   );
 }
 function DialogHost() {
-  const { kind, component: Component, options, resolver, close } = useOverlayStore();
+  const { kind, component: Component, options, resolver, close, instanceId } = useOverlayStore();
   function handleOpenChange(isOpen: boolean) {
     if (isOpen || !options) {
       return;
@@ -43,8 +43,9 @@ function DialogHost() {
   return (
     <Dialog open onOpenChange={handleOpenChange}>
       <DialogContent
+        key={instanceId}
         data-testid={options.testId}
-        layoutKey={options.layoutKey ?? options.testId}
+        layoutKey={options.layoutKey}
         focusPopup={options.focusPopup}
         className={cn('flex max-h-[90vh] min-h-0 flex-col', options.className ?? 'sm:max-w-md')}
       >
