@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useIdeStore } from '@/features/ide';
 import { type FileRef, writableTextContentBackend } from '@/features/open-file';
+import type { AutoSaveMode } from '@/shared/lib/editor-preferences';
 
 export function useTextPersistence(input: {
   setDrafts: (updater: (prev: Record<string, string>) => Record<string, string>) => void;
@@ -73,4 +74,36 @@ export function useTextPersistence(input: {
   );
 
   return { flushIfDirty, requestSave, savingRef };
+}
+
+export function useFlushOnWindowChange(input: {
+  autoSaveModeRef: { current: AutoSaveMode };
+  activeRef: { current: { target: FileRef } | null };
+  flushRef: { current: (target: FileRef) => Promise<void> };
+}) {
+  const inputRef = useRef(input);
+  inputRef.current = input;
+  useEffect(() => {
+    const flushActive = () => {
+      const current = inputRef.current;
+      if (current.autoSaveModeRef.current !== 'onWindowChange') {
+        return;
+      }
+      const active = current.activeRef.current;
+      if (active) {
+        void current.flushRef.current(active.target);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushActive();
+      }
+    };
+    window.addEventListener('blur', flushActive);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('blur', flushActive);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 }

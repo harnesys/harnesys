@@ -15,7 +15,7 @@ export interface LspCatalogSpec {
 export const LSP_CATALOG: LspCatalogSpec[] = [
   {
     serverId: 'typescript',
-    label: 'TypeScript / JavaScript',
+    label: 'TypeScript / JavaScript (typescript-language-server)',
     description: 'Diagnostics, hover, references for TS and JS projects.',
     command: 'typescript-language-server',
     args: ['--stdio'],
@@ -26,6 +26,48 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
       '.jsx': 'javascriptreact',
     },
     plan: { kind: 'npm', packages: ['typescript-language-server', 'typescript'] },
+  },
+  {
+    serverId: 'typescript-vtsls',
+    label: 'TypeScript / JavaScript (Vtsls)',
+    description: 'VSCode TypeScript server wrapper with richer hover, navigation and refactorings.',
+    command: 'vtsls',
+    args: ['--stdio'],
+    extensionToLanguage: {
+      '.ts': 'typescript',
+      '.tsx': 'typescriptreact',
+      '.js': 'javascript',
+      '.jsx': 'javascriptreact',
+    },
+    plan: { kind: 'npm', packages: ['@vtsls/language-server', 'typescript'] },
+  },
+  {
+    serverId: 'typescript-tsgo',
+    label: 'TypeScript / JavaScript (tsgo preview)',
+    description: 'Native Go TypeScript 7 language server preview with fast startup and hover.',
+    command: 'tsgo',
+    args: ['--lsp', '--stdio'],
+    extensionToLanguage: {
+      '.ts': 'typescript',
+      '.tsx': 'typescriptreact',
+      '.js': 'javascript',
+      '.jsx': 'javascriptreact',
+    },
+    plan: { kind: 'npm', packages: ['@typescript/native-preview'] },
+  },
+  {
+    serverId: 'typescript-deno',
+    label: 'TypeScript / JavaScript (Deno)',
+    description: 'Deno language server for Deno-style TS and JS resolution, hover and diagnostics.',
+    command: 'deno',
+    args: ['lsp'],
+    extensionToLanguage: {
+      '.ts': 'typescript',
+      '.tsx': 'typescriptreact',
+      '.js': 'javascript',
+      '.jsx': 'javascriptreact',
+    },
+    plan: { kind: 'npm', packages: ['deno'] },
   },
   {
     serverId: 'python',

@@ -1,3 +1,4 @@
+import type { ContentStat } from '@harnesys/contracts';
 import { apiUrl } from './client';
 import { selfNodeCached } from './fleet';
 import { authenticatedFetch } from './session';
@@ -144,6 +145,27 @@ export async function readContentFile(
   const meta = body as ContentReadResult;
   const etag = response.headers.get('ETag') ?? meta.etag;
   return { ...meta, etag };
+}
+
+export async function statContentEntry(
+  orgId: string,
+  sourceId: string,
+  path: string,
+  worktreeId?: string,
+): Promise<ContentStat> {
+  const qs = new URLSearchParams({ path });
+  if (worktreeId) {
+    qs.set('worktreeId', worktreeId);
+  }
+  const response = await apiRequest(
+    `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/content/stat?${qs}`,
+    { orgId },
+  );
+  const body = await parseJsonBody(response);
+  if (!response.ok) {
+    throwApiError(response, body);
+  }
+  return body as ContentStat;
 }
 
 export interface WriteContentInput {

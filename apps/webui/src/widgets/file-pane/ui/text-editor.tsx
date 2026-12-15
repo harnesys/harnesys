@@ -1,4 +1,3 @@
-import type { OnMount } from '@monaco-editor/react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import type { editor } from 'monaco-editor';
@@ -25,16 +24,14 @@ import { editorModelPath, isBinaryContentError } from '../model/text-editor-targ
 import { useDocumentViewerMode } from '../model/use-document-viewer-mode';
 import { useEditorLspBridge } from '../model/use-editor-lsp-bridge';
 import { useFileDisplayPath } from '../model/use-file-display-path';
-import { useTextPersistence } from '../model/use-text-persistence';
-import { bindMonacoDefinitionOpener, setMonacoDefinitionNavContext } from './monaco-definition-nav';
-import {
-  bindMonacoImportLinkOpener,
-  ensureMonacoImportLinkProviders,
-  setMonacoImportLinkContext,
-} from './monaco-import-links';
-import { ensureJsxTagSemanticTokens } from './monaco-jsx-tags';
-import { defineAppThemes } from './monaco-themes';
+import { useFlushOnWindowChange, useTextPersistence } from '../model/use-text-persistence';
+import { setMonacoDefinitionNavContext } from './monaco-definition-nav';
+import { setMonacoImportLinkContext } from './monaco-import-links';
 import { TextEditorView } from './text-editor-view';
+import { useEditorMenus } from './use-editor-menus';
+import { useHoverPeek } from './use-hover-peek';
+import { useMonacoEditorBinding } from './use-monaco-editor-binding';
+import { useReferencePeek } from './use-reference-peek';
 
 export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean }) {
   const backend = textContentBackend(target);
@@ -129,28 +126,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
   }, [path, scopeKey, projectId, worktreeId, flushIfDirty, target]);
   const flushRef = useRef(flushIfDirty);
   flushRef.current = flushIfDirty;
-  useEffect(() => {
-    const flushActive = () => {
-      if (autoSaveModeRef.current !== 'onWindowChange') {
-        return;
-      }
-      const active = lastActiveRef.current;
-      if (active) {
-        void flushRef.current(active.target);
-      }
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        flushActive();
-      }
-    };
-    window.addEventListener('blur', flushActive);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.removeEventListener('blur', flushActive);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
+  useFlushOnWindowChange({ autoSaveModeRef, activeRef: lastActiveRef, flushRef });
   useEffect(() => {
     return () => {
       const active = lastActiveRef.current;
@@ -203,8 +179,6 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [save]);
-  const importLinksDisposeRef = useRef<(() => void) | null>(null);
-  const editorSubsDisposeRef = useRef<(() => void) | null>(null);
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const detectedLanguage = activePath ? (detectLanguage(path) ?? 'plaintext') : 'plaintext';
   const languageOverride = activePath
@@ -220,6 +194,38 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     restartFileServer,
     installFileServer,
   } = useEditorLspBridge(projectId, project && !worktreeId ? activePath : null, language);
+  const hidden = previewKind !== null && mode === 'view';
+  const editorMenus = useEditorMenus();
+  const {
+    onReferenceTrigger,
+    popup: referencePeek,
+    isOpen: referencePeekOpen,
+  } = useReferencePeek({
+    project,
+    path,
+    currentContent: value,
+    theme: resolved,
+    editorRef,
+    hidden: hidden || editorMenus.isOpen,
+  });
+  const { onHoverDwell, onHoverLeave, hoverPeek } = useHoverPeek({
+    project,
+    path,
+    hidden: hidden || referencePeekOpen || editorMenus.isOpen,
+  });
+  const { handleBeforeMount, handleMount } = useMonacoEditorBinding({
+    autoSaveModeRef,
+    activeRef: lastActiveRef,
+    flushRef,
+    editorRef,
+    theme,
+    setCursor,
+    onReferenceTrigger,
+    onHoverDwell,
+    onHoverLeave,
+    onContextMenu: editorMenus.onContextMenu,
+    onCommandPalette: editorMenus.onCommandPalette,
+  });
   useLayoutEffect(() => {
     if (!project) {
       setMonacoImportLinkContext(null);
@@ -248,55 +254,11 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     editor.setPosition(position);
     editor.revealPositionInCenter(position);
   }, [activePath]);
-  useEffect(() => {
-    return () => {
-      editorSubsDisposeRef.current?.();
-      editorSubsDisposeRef.current = null;
-      editorRef.current = null;
-      importLinksDisposeRef.current?.();
-      importLinksDisposeRef.current = null;
-    };
-  }, []);
-  const handleBeforeMount = (monaco: Parameters<OnMount>[1]) => {
-    defineAppThemes(monaco);
-    void ensureJsxTagSemanticTokens(monaco);
-    ensureMonacoImportLinkProviders(monaco);
+  const baseOptions = {
+    ...createEditorOptions(prefs),
+    hover: { enabled: 'off' as const },
+    contextmenu: false,
   };
-  const handleMount: OnMount = (editor, monaco) => {
-    editorRef.current = editor;
-    const flushOnEditorBlur = () => {
-      if (autoSaveModeRef.current !== 'onFocusChange') {
-        return;
-      }
-      const active = lastActiveRef.current;
-      if (active) {
-        void flushRef.current(active.target);
-      }
-    };
-    editorSubsDisposeRef.current?.();
-    const blurText = editor.onDidBlurEditorText(flushOnEditorBlur);
-    const blurWidget = editor.onDidBlurEditorWidget(flushOnEditorBlur);
-    const cursorSub = editor.onDidChangeCursorPosition((event) => {
-      setCursor({ line: event.position.lineNumber, column: event.position.column });
-    });
-    editorSubsDisposeRef.current = () => {
-      blurText.dispose();
-      blurWidget.dispose();
-      cursorSub.dispose();
-    };
-    importLinksDisposeRef.current?.();
-    const importLinksDispose = bindMonacoImportLinkOpener(editor, monaco);
-    const definitionNavDispose = bindMonacoDefinitionOpener(monaco);
-    importLinksDisposeRef.current = () => {
-      importLinksDispose();
-      definitionNavDispose();
-    };
-    editor.updateOptions({});
-    defineAppThemes(monaco);
-    void ensureJsxTagSemanticTokens(monaco);
-    monaco.editor.setTheme(editorThemeName(theme));
-  };
-  const baseOptions = createEditorOptions(prefs);
   const options = readOnly ? { ...baseOptions, readOnly: true } : baseOptions;
   if (!activePath) {
     if (contentQuery.isError) {
@@ -315,38 +277,43 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     );
   }
   return (
-    <TextEditorView
-      projectId={scopeSource}
-      path={path}
-      displayPath={displayPath}
-      modelPath={editorModelPath(target)}
-      value={value}
-      language={language}
-      detectedLanguage={detectedLanguage}
-      languageOverride={languageOverride}
-      theme={resolved}
-      options={options}
-      previewKind={previewKind}
-      previewRef={target}
-      viewerMode={mode}
-      readOnly={readOnly}
-      dirty={dirty}
-      cursor={cursor}
-      lspStatus={lspStatus}
-      lspPulse={lspPulse}
-      lspGap={lspGap}
-      lspInstalling={lspInstalling}
-      beforeMount={handleBeforeMount}
-      onMount={handleMount}
-      onChange={(text) => {
-        draftsRef.current = { ...draftsRef.current, [activePath]: text };
-        setDrafts((prev) => ({ ...prev, [activePath]: text }));
-        useIdeStore.getState().setFileDirty(target, text !== serverText);
-      }}
-      onSelectLanguage={(next) => selectLanguage(path, next)}
-      onSelectViewerMode={(next) => selectMode(path, next)}
-      onRestartFileServer={restartFileServer}
-      onInstallFileServer={installFileServer}
-    />
+    <>
+      <TextEditorView
+        projectId={scopeSource}
+        path={path}
+        displayPath={displayPath}
+        modelPath={editorModelPath(target)}
+        value={value}
+        language={language}
+        detectedLanguage={detectedLanguage}
+        languageOverride={languageOverride}
+        theme={resolved}
+        options={options}
+        previewKind={previewKind}
+        previewRef={target}
+        viewerMode={mode}
+        readOnly={readOnly}
+        dirty={dirty}
+        cursor={cursor}
+        lspStatus={lspStatus}
+        lspPulse={lspPulse}
+        lspGap={lspGap}
+        lspInstalling={lspInstalling}
+        beforeMount={handleBeforeMount}
+        onMount={handleMount}
+        onChange={(text) => {
+          draftsRef.current = { ...draftsRef.current, [activePath]: text };
+          setDrafts((prev) => ({ ...prev, [activePath]: text }));
+          useIdeStore.getState().setFileDirty(target, text !== serverText);
+        }}
+        onSelectLanguage={(next) => selectLanguage(path, next)}
+        onSelectViewerMode={(next) => selectMode(path, next)}
+        onRestartFileServer={restartFileServer}
+        onInstallFileServer={installFileServer}
+      />
+      {referencePeek}
+      {hoverPeek}
+      {editorMenus.overlays}
+    </>
   );
 }

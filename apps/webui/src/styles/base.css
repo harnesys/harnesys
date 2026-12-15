@@ -32,6 +32,28 @@
   background: color-mix(in oklab, var(--live) 28%, transparent);
 }
 
+/* References peek preview: the selected usage line and symbol inside the read-only Monaco view. */
+.reference-peek-line {
+  background: color-mix(in oklab, var(--live) 9%, transparent);
+}
+
+.reference-peek-match {
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--live) 30%, transparent);
+}
+
+/* Hover peek: the symbol signature reads as a header, while example blocks keep the Markdown card. */
+.hover-peek-signature .markdown {
+  padding-inline: 0;
+}
+
+.hover-peek-signature pre {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
 /* Chat viewport: the thumb stays transparent on autoscroll, even on hover. */
 [data-slot="message-scroller-viewport"][data-autoscrolling] {
   scrollbar-color: transparent transparent;

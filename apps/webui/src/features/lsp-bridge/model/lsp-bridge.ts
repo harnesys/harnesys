@@ -167,6 +167,10 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     provideDefinition: async (_target, position) =>
       toOpenableLocations(await queryPosition('definition', position), monaco, sourceId),
   });
+  const referenceProvider = monaco.languages.registerReferenceProvider(languageId, {
+    provideReferences: async (_target, position) =>
+      toOpenableLocations(await queryPosition('references', position), monaco, sourceId),
+  });
   return {
     dispose() {
       if (disposed) {
@@ -183,6 +187,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       changeSubscription.dispose();
       hoverProvider.dispose();
       definitionProvider.dispose();
+      referenceProvider.dispose();
       closeSse();
       resumeBuiltinOnce();
       setStatus('off');

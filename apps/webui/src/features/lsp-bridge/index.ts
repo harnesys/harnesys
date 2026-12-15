@@ -1,4 +1,4 @@
-export { toOpenableLocations } from './model/definition-locations';
+export { ensureLocationModels, toOpenableLocations } from './model/definition-locations';
 export {
   attachLspBridge,
   type LspBridge,
