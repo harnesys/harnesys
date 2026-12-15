@@ -3,56 +3,56 @@ import {
   ArrowUpIcon,
   ChevronDownIcon,
   GitBranchIcon,
+  HistoryIcon,
   RefreshCwIcon,
 } from 'lucide-react';
+import { BranchSwitcherPopover } from '@/features/git-branch';
 import { Button } from '@/shared/ui/button';
 
 interface SourceControlHeaderProps {
+  sourceId: string;
+  worktreeId?: string;
   branch: string | null;
   detached: boolean;
   ahead: number;
   behind: number;
   hasRemote: boolean;
   isFetching: boolean;
-  onSwitchBranch: () => void;
   onFetch: () => void;
   onPull: () => void;
   onPush: () => void;
+  onHistory?: () => void;
 }
 
 export function SourceControlHeader({
+  sourceId,
+  worktreeId,
   branch,
   detached,
   ahead,
   behind,
   hasRemote,
   isFetching,
-  onSwitchBranch,
   onFetch,
   onPull,
   onPush,
+  onHistory,
 }: SourceControlHeaderProps) {
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="max-w-[220px] justify-start gap-1.5"
-        title="Switch branch"
-        onClick={onSwitchBranch}
-      >
-        <GitBranchIcon className="size-3.5 shrink-0" />
-        <span className="truncate font-mono text-xs">
+    <div className="flex min-w-0 max-w-full items-center gap-0.5 py-1">
+      <BranchSwitcherPopover sourceId={sourceId} worktreeId={worktreeId} currentBranch={branch}>
+        <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="truncate font-mono text-[12px]">
           {branch ?? (detached ? 'HEAD' : 'No branch')}
         </span>
         <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" />
-      </Button>
-      <div className="ml-auto flex items-center gap-0.5">
+      </BranchSwitcherPopover>
+      <div className="flex shrink-0 items-center">
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
+          className="text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
           onClick={onFetch}
           disabled={!hasRemote || isFetching}
           title="Fetch"
@@ -63,12 +63,12 @@ export function SourceControlHeader({
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
+          className="relative text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
           onClick={onPull}
           disabled={!hasRemote}
           title="Pull"
           aria-label="Pull"
-          className="relative"
         >
           <ArrowDownIcon className="size-3.5" />
           {behind > 0 ? <SyncBadge value={behind} /> : null}
@@ -76,16 +76,29 @@ export function SourceControlHeader({
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
+          className="relative text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
           onClick={onPush}
           disabled={!hasRemote}
           title="Push"
           aria-label="Push"
-          className="relative"
         >
           <ArrowUpIcon className="size-3.5" />
           {ahead > 0 ? <SyncBadge value={ahead} /> : null}
         </Button>
+        {onHistory ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+            onClick={onHistory}
+            title="Show history"
+            aria-label="Show history"
+          >
+            <HistoryIcon className="size-3.5" />
+          </Button>
+        ) : null}
       </div>
     </div>
   );
@@ -93,7 +106,7 @@ export function SourceControlHeader({
 
 function SyncBadge({ value }: { value: number }) {
   return (
-    <span className="absolute -top-0.5 -right-0.5 flex min-w-3 items-center justify-center rounded-full bg-muted px-0.5 font-mono text-[9px] text-muted-foreground leading-tight">
+    <span className="absolute -top-0.5 -right-0.5 flex min-w-3 items-center justify-center rounded-full bg-sidebar px-0.5 font-mono text-[8px] text-sidebar-foreground/80 leading-tight">
       {value > 99 ? '99+' : value}
     </span>
   );

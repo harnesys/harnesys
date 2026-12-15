@@ -32,7 +32,8 @@ export type IdeTabKind =
   | 'terminal'
   | 'board'
   | 'dashboard'
-  | 'preview';
+  | 'preview'
+  | 'git-history';
 export interface IdeTab {
   id: string;
   kind: IdeTabKind;
@@ -78,6 +79,7 @@ type IdeStore = IdeState & {
   openDashboard: (projectId: string, dashboardId: string) => void;
   openTerminal: (projectId: string, sessionId: string) => void;
   openPreview: (projectId: string) => void;
+  openGitHistory: (projectId: string) => void;
   setPreviewPort: (tabId: string, port: number | null) => void;
   closeTab: (tabId: string) => void;
   closeAll: () => void;
@@ -172,6 +174,12 @@ export const useIdeStore = create<IdeStore>((set) => ({
     set((state) => {
       const id = tabIdFor('preview', projectId, 'preview');
       const tab: IdeTab = { id, kind: 'preview', projectId };
+      return withWs(state, upsertTabState(state.workspace, tab));
+    }),
+  openGitHistory: (projectId) =>
+    set((state) => {
+      const id = tabIdFor('git-history', projectId, 'log');
+      const tab: IdeTab = { id, kind: 'git-history', projectId };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   setPreviewPort: (tabId, port) =>

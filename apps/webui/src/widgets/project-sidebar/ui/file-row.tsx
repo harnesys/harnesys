@@ -2,6 +2,7 @@ import type { GitFileStatus, GitFileStatusMap, ProjectFileEntry } from '@harnesy
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRightIcon } from 'lucide-react';
 import { useOpenNewTerminal } from '@/features/ide';
+import { isStagedStatus } from '@/features/source-control';
 import { getGitFileStatus } from '@/shared/api/git';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
 import { cn } from '@/shared/lib/utils';
@@ -162,6 +163,8 @@ export function FileRow({
   renamePath,
   gitMap,
   gitTruncated,
+  gitEnabled,
+  gitStagedPaths,
   onToggle,
   onSelect,
   onOpen,
@@ -181,6 +184,8 @@ export function FileRow({
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
   gitTruncated?: boolean;
+  gitEnabled?: boolean;
+  gitStagedPaths?: Set<string>;
   onToggle: (fullPath: string) => void;
   onSelect: (fullPath: string, event?: React.MouseEvent, isDir?: boolean) => void;
   onOpen: (fullPath: string) => void;
@@ -291,6 +296,9 @@ export function FileRow({
     entry,
     fullPath,
     isDir,
+    gitEnabled: Boolean(gitEnabled && !worktreeId && git.status !== 'ignored'),
+    gitStatus: git.status,
+    gitStaged: Boolean(git.status && (gitStagedPaths?.has(fullPath) || isStagedStatus(git.status))),
     openNewTerminal,
     entryActions,
     onOpen,

@@ -22,6 +22,7 @@ export function syncIdeFocus({ focus, projectId, org, navigate }: FocusSyncArgs)
   const handlers: Partial<Record<FocusKind, FocusHandler>> = {
     file: syncFileFocus,
     diff: syncDiffFocus,
+    'git-history': syncGitHistoryFocus,
     spawn: syncSpawnFocus,
     terminal: syncTerminalFocus,
     board: syncBoardFocus,
@@ -63,6 +64,14 @@ function syncDiffFocus({ focus, projectId, org, navigate }: FocusSyncArgs): void
   }
   ide.openDiff(projectId, normalized);
   ide.setActive(tabIdFor('diff', projectId, normalized));
+}
+function syncGitHistoryFocus({ focus, projectId }: FocusSyncArgs): void {
+  if (focus.kind !== 'git-history') {
+    return;
+  }
+  const ide = useIdeStore.getState();
+  ide.openGitHistory(projectId);
+  ide.setActive(tabIdFor('git-history', projectId, 'log'));
 }
 function syncSpawnFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'spawn') {

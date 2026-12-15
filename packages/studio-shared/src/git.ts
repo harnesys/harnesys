@@ -64,6 +64,8 @@ export interface GitOrgFileStatus {
   sourceId: string;
   map: GitFileStatusMap;
   truncated: boolean;
+  stagedPaths?: string[];
+  unstagedPaths?: string[];
 }
 export interface GitSourceSummary {
   sourceId: string;

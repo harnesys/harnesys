@@ -53,6 +53,7 @@ function projectLevelFocus(matches: {
   thread?: { params: { projectId?: string; threadId?: string } };
   file?: { params: { projectId?: string; '*'?: string | undefined } };
   diff?: { params: { projectId?: string; '*'?: string | undefined } };
+  gitHistory?: { params: { projectId?: string } };
   spawn?: { params: { projectId?: string; threadId?: string; spawnId?: string } };
   terminal?: { params: { projectId?: string; sessionId?: string } };
   attachment?: { params: { projectId?: string; issueId?: string; attachmentId?: string } };
@@ -72,6 +73,10 @@ function projectLevelFocus(matches: {
   const diff = matches.diff;
   if (diff?.params.projectId && diff.params['*']) {
     return { kind: 'diff', projectId: diff.params.projectId, path: `/${diff.params['*']}` };
+  }
+  const gitHistory = matches.gitHistory;
+  if (gitHistory?.params.projectId) {
+    return { kind: 'git-history', projectId: gitHistory.params.projectId };
   }
   const spawn = matches.spawn;
   if (spawn?.params.projectId && spawn.params.threadId && spawn.params.spawnId) {
@@ -116,6 +121,7 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
   const thread = useMatch('/o/:orgId/:projectId/thread/:threadId');
   const file = useMatch('/o/:orgId/:projectId/file/*');
   const diff = useMatch('/o/:orgId/:projectId/diff/*');
+  const gitHistory = useMatch('/o/:orgId/:projectId/git-history');
   const spawn = useMatch('/o/:orgId/:projectId/spawn/:threadId/:spawnId');
   const terminal = useMatch('/o/:orgId/:projectId/terminal/:sessionId');
   const attachment = useMatch('/o/:orgId/:projectId/attachment/:issueId/:attachmentId');
@@ -145,6 +151,7 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
     thread: thread ?? undefined,
     file: file ?? undefined,
     diff: diff ?? undefined,
+    gitHistory: gitHistory ?? undefined,
     spawn: spawn ?? undefined,
     terminal: terminal ?? undefined,
     attachment: attachment ?? undefined,

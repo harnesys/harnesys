@@ -146,10 +146,8 @@ export function TextEditorView({
         path={path}
         displayPath={displayPath}
         previewRef={previewRef}
-        widthMode={widthMode}
         readOnly={readOnly}
         dirty={dirty}
-        onToggleWidth={() => setWidthMode(widthMode === 'full' ? 'container' : 'full')}
         onToggleMode={() => onSelectViewerMode('edit')}
       />
     );

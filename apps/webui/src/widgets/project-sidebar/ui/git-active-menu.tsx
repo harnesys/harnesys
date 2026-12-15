@@ -1,14 +1,24 @@
 import {
+  ArrowDownToLineIcon,
   DownloadIcon,
   GitBranchIcon,
   GitCommitVerticalIcon,
+  HistoryIcon,
   PlusIcon,
   RefreshCwIcon,
   SearchIcon,
+  Undo2Icon,
   UploadIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { openBranchSwitcherDialog } from '@/features/git-branch';
+import {
+  type GitStatus,
+  useGitActions,
+  useGitDiscard,
+  useGitFileChanges,
+  useOpenGitHistory,
+} from '@/features/source-control';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -20,8 +30,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { Input } from '@/shared/ui/input';
 import { useFileSelectionStore } from '../model/file-selection.store';
-import { useGitActions } from '../model/use-git-actions';
-import { type GitStatus, useGitFileChanges } from '../model/use-git-changes';
+import { focusGitComposer } from '../model/focus-git';
 import { BranchRow } from './branch-row';
 import { formatCountsShort } from './git-counts';
 
@@ -133,16 +142,21 @@ export function GitActiveRepoMenuItems({
   const [filter, setFilter] = useState('');
   const selectedPaths = useFileSelectionStore((s) => s.selectedPaths);
   const { files: changedFiles, counts: changeCounts } = useGitFileChanges(projectId);
+  const selectedEntries = changedFiles.filter((file) => selectedPaths.includes(file.path));
   const dirty = changedFiles.length > 0;
+  const openHistory = useOpenGitHistory();
+  const { discard, isPending: discardPending } = useGitDiscard();
   const {
     mergeMutation,
     pushMutation,
     pullMutation,
+    fetchMutation,
     stageMutation,
+    unstageMutation,
     deleteMutation,
-    handleCommit,
     handlePush,
     handlePull,
+    handleFetch,
     handleAddAll,
     handleAddSelected,
     handleNewBranch,
@@ -164,7 +178,7 @@ export function GitActiveRepoMenuItems({
   return (
     <>
       <DropdownMenuGroup>
-        <DropdownMenuItem onClick={handleCommit} disabled={!dirty}>
+        <DropdownMenuItem onClick={() => focusGitComposer(projectId)} disabled={!dirty}>
           <GitCommitVerticalIcon className="size-3" />
           Commit{commitSuffix}
         </DropdownMenuItem>
@@ -175,6 +189,14 @@ export function GitActiveRepoMenuItems({
         <DropdownMenuItem onClick={handlePull} disabled={!hasRemote || pullMutation.isPending}>
           <DownloadIcon className="size-3" />
           Update
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={handleFetch} disabled={!hasRemote || fetchMutation.isPending}>
+          <RefreshCwIcon className="size-3" />
+          Fetch
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => openHistory(projectId)}>
+          <HistoryIcon className="size-3" />
+          Show History
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={stageMutation.isPending}>
@@ -193,6 +215,38 @@ export function GitActiveRepoMenuItems({
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={unstageMutation.isPending}>
+            <ArrowDownToLineIcon className="size-3" />
+            Unstage
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuItem
+              onClick={() => unstageMutation.mutate([])}
+              disabled={unstageMutation.isPending}
+            >
+              All
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => unstageMutation.mutate(selectedPaths)}
+              disabled={selectedPaths.length === 0 || unstageMutation.isPending}
+            >
+              Selected{selectedPaths.length ? ` (${selectedPaths.length})` : ''}
+            </DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        {selectedEntries.length > 0 ? (
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={discardPending}
+            onClick={() => {
+              void discard([{ projectId, files: selectedEntries }]);
+            }}
+          >
+            <Undo2Icon className="size-3" />
+            Discard Selected…
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuGroup>

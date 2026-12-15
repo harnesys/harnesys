@@ -1,8 +1,11 @@
 import type { GitFileStatus, ProjectFileEntry } from '@harnesys/studio-shared';
 import {
+  ArrowDownToLineIcon,
+  ArrowUpFromLineIcon,
   ClipboardIcon,
   CopyIcon,
   DownloadIcon,
+  FileDiffIcon,
   FileIcon,
   FolderIcon,
   PenLineIcon,
@@ -12,10 +15,12 @@ import {
   ShieldCheckIcon,
   SquareTerminalIcon,
   TrashIcon,
+  Undo2Icon,
 } from 'lucide-react';
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
 import type { useOpenNewTerminal } from '@/features/ide';
 import { openGuardFileCheckDialog } from '@/features/manage-content-guard';
+import { useGitActions, useGitDiscard, useOpenGitDiff } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import {
   DropdownMenuGroup,
@@ -37,6 +42,9 @@ export interface FileRowMenuProps {
   entry: ProjectFileEntry;
   fullPath: string;
   isDir: boolean;
+  gitEnabled?: boolean;
+  gitStatus?: GitFileStatus;
+  gitStaged?: boolean;
   openNewTerminal: OpenNewTerminal;
   entryActions: EntryActions;
   onOpen: (fullPath: string) => void;
@@ -51,6 +59,9 @@ export function FileRowMenuItems({
   entry,
   fullPath,
   isDir,
+  gitEnabled = false,
+  gitStatus,
+  gitStaged = false,
   openNewTerminal,
   entryActions,
   onOpen,
@@ -60,6 +71,10 @@ export function FileRowMenuItems({
 }: FileRowMenuProps) {
   const start = useExplorerDraftStore((state) => state.start);
   const viewerCreates = useViewerCreates();
+  const { stageMutation, unstageMutation } = useGitActions(projectId);
+  const { discard, isPending: discardPending } = useGitDiscard();
+  const openDiff = useOpenGitDiff();
+  const showGitActions = Boolean(gitEnabled && !worktreeId && gitStatus && gitStatus !== 'ignored');
   const templateItems = viewerCreates.map((template) => (
     <DropdownMenuItem
       key={template.viewerId}
@@ -152,6 +167,46 @@ export function FileRowMenuItems({
           </>
         ) : null}
       </DropdownMenuGroup>
+      {showGitActions && gitStatus ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            {!isDir ? (
+              <DropdownMenuItem onClick={() => openDiff(projectId, fullPath)}>
+                <FileDiffIcon className="size-3.5" />
+                Show Diff
+              </DropdownMenuItem>
+            ) : null}
+            {gitStaged ? (
+              <DropdownMenuItem
+                disabled={unstageMutation.isPending}
+                onClick={() => unstageMutation.mutate([fullPath])}
+              >
+                <ArrowDownToLineIcon className="size-3.5" />
+                Unstage
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                disabled={stageMutation.isPending}
+                onClick={() => stageMutation.mutate([fullPath])}
+              >
+                <ArrowUpFromLineIcon className="size-3.5" />
+                Stage
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={discardPending}
+              onClick={() => {
+                void discard([{ projectId, files: [{ path: fullPath, status: gitStatus }] }]);
+              }}
+            >
+              <Undo2Icon className="size-3.5" />
+              Discard changes…
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </>
+      ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
         <DropdownMenuItem onClick={() => onStartRename(fullPath)}>

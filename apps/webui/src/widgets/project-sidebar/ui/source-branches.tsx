@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useOrgGitSummaries } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import type { BridgedProject } from '@/shared/api/projects';
 import {
@@ -10,7 +11,6 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui
 import { SIDEBAR_ROW_INDENT, SidebarRow } from '@/shared/ui/sidebar-row';
 import { Spinner } from '@/shared/ui/spinner';
 import { useExplorerExpandStore } from '../model/explorer-expand.store';
-import { useOrgGitSummaries } from '../model/use-git-changes';
 import { useWorktreesHidden } from '../model/worktrees-visibility.store';
 import { BranchFolderLabel } from './branch-folder-label';
 import { ACTIVE_BRANCH_KEY } from './branch-keys';

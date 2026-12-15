@@ -49,6 +49,8 @@ export interface EventsWatchGitFileStatusFrame {
   sourceId: string;
   map: GitFileStatusMap;
   truncated: boolean;
+  stagedPaths?: string[];
+  unstagedPaths?: string[];
 }
 export interface EventsWatchSourceChangeFrame {
   orgId: OrgId;

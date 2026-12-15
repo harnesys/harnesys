@@ -1,48 +1,34 @@
 import type { GitCommitDetail, GitCommitSummary } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getGitLog, getGitShow, gitLogQueryKey, gitShowQueryKey } from '@/shared/api/git';
+import { alert } from '@/shared/services/overlay';
 import { Input } from '@/shared/ui/input';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { historyDateLabel, remoteCommitUrl, splitPatchByFile } from '../model/source-control';
 import { buildCommitGraph, type GraphRow } from '../model/source-control-graph';
+import { useGitActions } from '../model/use-git-actions';
+import { useGitStatus } from '../model/use-git-changes';
 import { CommitRow } from './source-control-commit-row';
-import { RevertCommitConfirm, SourceControlHistoryDetail } from './source-control-history-detail';
+import { SourceControlHistoryDetail } from './source-control-history-detail';
 
-interface SourceControlHistoryProps {
-  projectId: string;
-  active: boolean;
-  remote: string | null;
-  revertPending: boolean;
-  tabs: ReactNode;
-  onRevert: (sha: string) => void;
-  onBranchFrom: (sha: string) => void;
-}
-
-export function SourceControlHistory({
-  projectId,
-  active,
-  remote,
-  revertPending,
-  tabs,
-  onRevert,
-  onBranchFrom,
-}: SourceControlHistoryProps) {
+export function SourceControlHistoryPage({ projectId }: { projectId: string }) {
   const [filter, setFilter] = useState('');
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [revertSha, setRevertSha] = useState<string | null>(null);
+  const status = useGitStatus(projectId);
+  const { revertMutation, handleBranchFrom } = useGitActions(projectId);
   const logQuery = useQuery({
     queryKey: gitLogQueryKey(projectId),
     queryFn: () => getGitLog(projectId),
-    enabled: Boolean(projectId) && active,
+    enabled: Boolean(projectId),
     staleTime: 20000,
   });
   const showQuery = useQuery({
     queryKey: selectedSha ? gitShowQueryKey(projectId, selectedSha) : ['git-show-none'],
     queryFn: () => getGitShow(projectId, selectedSha as string),
-    enabled: Boolean(projectId && active && selectedSha),
+    enabled: Boolean(projectId && selectedSha),
   });
   const commits = logQuery.data?.commits ?? [];
   const filtered = filterCommits(commits, filter);
@@ -61,11 +47,24 @@ export function SourceControlHistory({
     setSelectedSha(sha);
     setSelectedFile(null);
   };
+  const requestRevert = async () => {
+    if (!selectedSha) {
+      return;
+    }
+    const confirmed = await alert.confirm({
+      title: `Revert commit ${selectedSha.slice(0, 7)}?`,
+      description: 'This creates a new commit that undoes the selected change.',
+      confirmText: 'Revert commit',
+      variant: 'destructive',
+    });
+    if (confirmed) {
+      revertMutation.mutate(selectedSha);
+    }
+  };
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
-      <div className="flex min-h-0 w-[348px] shrink-0 flex-col border-r">
-        <div className="shrink-0 border-b p-2">{tabs}</div>
-        <div className="shrink-0 p-2">
+      <div className="flex min-h-0 w-[380px] shrink-0 flex-col border-r">
+        <div className="shrink-0 border-b p-2">
           <Input
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
@@ -91,33 +90,19 @@ export function SourceControlHistory({
         isError={showQuery.isError}
         detail={detail}
         patch={patch}
-        remote={remote}
+        remote={status?.remote ?? null}
         selectedFile={selectedFile}
         onSelectFile={(path) => setSelectedFile((prev) => (prev === path ? null : path))}
         onRevert={() => {
-          if (selectedSha) {
-            setRevertSha(selectedSha);
-          }
+          void requestRevert();
         }}
         onBranchFrom={() => {
           if (selectedSha) {
-            onBranchFrom(selectedSha);
+            handleBranchFrom(selectedSha);
           }
         }}
+        revertPending={revertMutation.isPending}
       />
-      {revertSha ? (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/80 p-4 backdrop-blur-xs">
-          <RevertCommitConfirm
-            sha={revertSha}
-            pending={revertPending}
-            onCancel={() => setRevertSha(null)}
-            onConfirm={() => {
-              onRevert(revertSha);
-              setRevertSha(null);
-            }}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -204,6 +189,7 @@ function HistoryDetailPane({
   onSelectFile,
   onRevert,
   onBranchFrom,
+  revertPending,
 }: {
   selectedSha: string | null;
   pending: boolean;
@@ -215,6 +201,7 @@ function HistoryDetailPane({
   onSelectFile: (path: string) => void;
   onRevert: () => void;
   onBranchFrom: () => void;
+  revertPending: boolean;
 }) {
   if (!selectedSha) {
     return (
@@ -246,6 +233,7 @@ function HistoryDetailPane({
         selectedFile={selectedFile}
         onSelectFile={onSelectFile}
         onRevert={onRevert}
+        onRevertPending={revertPending}
         onBranchFrom={onBranchFrom}
       />
     </div>

@@ -120,6 +120,7 @@ async function getPatch(cwd: string, ref: string): Promise<{ patch: string; trun
   const res = await execGit(cwd, [
     'show',
     '--patch',
+    '--first-parent',
     '--format=',
     '--no-color',
     '--no-ext-diff',

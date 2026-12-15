@@ -18,11 +18,11 @@ import {
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
 import { useOpenNewTerminal } from '@/features/ide';
 import { openProjectSettingsDialog } from '@/features/manage-project-settings';
+import { useGitActions } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { refreshOrgAddonSource } from '@/shared/api/addon-sources';
 import { revealProjectEntry, sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { selfNodeCached } from '@/shared/api/fleet';
-import { invalidateGitOrgSummary, pushGit } from '@/shared/api/git';
 import { type BridgedProject, projectQueryKey } from '@/shared/api/projects';
 import { getSourceHostStatus, refreshGitSource } from '@/shared/api/sources';
 import { Button } from '@/shared/ui/button';
@@ -346,27 +346,14 @@ function WorktreesToggleItem({ projectId }: { projectId: string }) {
 }
 
 function PublishMenuItem({ projectId }: { projectId: string }) {
-  const qc = useQueryClient();
-  const publish = useMutation({
-    mutationFn: () => pushGit(projectId),
-    onSuccess: async () => {
-      invalidateGitOrgSummary(qc);
-      toast.add({ title: 'Published' });
-    },
-    onError: (err: unknown) => {
-      toast.add({
-        title: 'Publish failed',
-        description: err instanceof Error ? err.message : undefined,
-      });
-    },
-  });
+  const { pushMutation } = useGitActions(projectId);
   return (
     <DropdownMenuItem
       data-testid="project-publish"
-      disabled={publish.isPending}
+      disabled={pushMutation.isPending}
       onClick={(event) => {
         event.stopPropagation();
-        publish.mutate();
+        pushMutation.mutate();
       }}
     >
       <CloudUploadIcon className="size-3.5" />

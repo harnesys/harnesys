@@ -30,13 +30,22 @@ export function RailSectionPanel({
           <span className="ml-auto flex shrink-0 items-center gap-1">{parts.actions}</span>
         ) : null}
       </header>
-      <ScrollArea
-        className="min-h-0 flex-1"
-        horizontal={parts.horizontalScroll}
-        data-testid={`rail-panel-content-${id}`}
-      >
-        <div className="px-2 pb-2">{parts.content}</div>
-      </ScrollArea>
+      {parts.fill ? (
+        <div
+          className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 pb-1"
+          data-testid={`rail-panel-content-${id}`}
+        >
+          {parts.content}
+        </div>
+      ) : (
+        <ScrollArea
+          className="min-h-0 flex-1"
+          horizontal={parts.horizontalScroll}
+          data-testid={`rail-panel-content-${id}`}
+        >
+          <div className="px-2 pb-2">{parts.content}</div>
+        </ScrollArea>
+      )}
     </section>
   );
 }

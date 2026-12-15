@@ -33,7 +33,13 @@ export async function discardPaths(
     throw new Error('paths are required');
   }
   if (clean.length > 0) {
-    await execGit(cwd, ['restore', '--staged', '--', ...clean]);
+    const indexed = await filterIndexed(cwd, clean);
+    if (indexed.length > 0) {
+      const res = await execGit(cwd, ['restore', '--staged', '--', ...indexed]);
+      if (res.code !== 0) {
+        throw new Error((res.stderr || res.stdout).trim() || `git restore failed (${res.code})`);
+      }
+    }
     await restoreTracked(cwd, clean);
   }
   if (cleanUntracked.length > 0) {
@@ -41,14 +47,19 @@ export async function discardPaths(
   }
 }
 
-async function restoreTracked(cwd: string, paths: string[]): Promise<void> {
-  const tracked: string[] = [];
+async function filterIndexed(cwd: string, paths: string[]): Promise<string[]> {
+  const indexed: string[] = [];
   for (const path of paths) {
     const res = await execGit(cwd, ['ls-files', '--error-unmatch', '--', path]);
     if (res.code === 0) {
-      tracked.push(path);
+      indexed.push(path);
     }
   }
+  return indexed;
+}
+
+async function restoreTracked(cwd: string, paths: string[]): Promise<void> {
+  const tracked = await filterIndexed(cwd, paths);
   if (tracked.length === 0) {
     return;
   }

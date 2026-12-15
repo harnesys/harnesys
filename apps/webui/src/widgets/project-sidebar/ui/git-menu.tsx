@@ -1,48 +1,17 @@
-import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { PlusIcon, RefreshCwIcon } from 'lucide-react';
 import {
-  DownloadIcon,
-  GitCommitVerticalIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  UploadIcon,
-} from 'lucide-react';
-import { useProjects } from '@/entities/project';
-import { sourceFilesTreeQueryKey } from '@/shared/api/files';
-import {
-  getGitStatus,
-  gitStatusQueryKey,
-  initGit,
-  invalidateGitOrgSummary,
-  refreshGitFileStatus,
-} from '@/shared/api/git';
-import { projectQueryKey } from '@/shared/api/projects';
-import { Button } from '@/shared/ui/button';
-import { DropdownMenuGroup, DropdownMenuItem } from '@/shared/ui/dropdown-menu';
-import { toast } from '@/shared/ui/toast';
-import { useGitActions } from '../model/use-git-actions';
-import {
-  type GitProjectChanges,
-  type GitStatus,
   gitDirtyFileCount,
+  useGitActions,
   useGitChanges,
+  useGitStatus,
   useOrgGitSummaries,
-} from '../model/use-git-changes';
+} from '@/features/source-control';
+import { invalidateGitQueries } from '@/shared/api/git';
+import { DropdownMenuGroup, DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { GitActiveRepoMenuItems } from './git-active-menu';
 import { SectionMenu } from './section-menu';
 
-export function useGitStatus(projectId: string): GitStatus | null {
-  const projectQuery = useProjects();
-  const project = projectQuery.data?.find((row) => row.id === projectId);
-  const query = useQuery({
-    queryKey: gitStatusQueryKey(projectId),
-    queryFn: () => getGitStatus(projectId),
-    enabled: Boolean(projectId) && Boolean(project?.hasGit),
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
-  return query.data?.isGit ? (query.data as GitStatus) : null;
-}
 export function GitTitle() {
   const summaries = useOrgGitSummaries() ?? [];
   const changes = useGitChanges();
@@ -79,76 +48,7 @@ export function GitSectionActions() {
   if (!entry) {
     return null;
   }
-  return (
-    <>
-      <GitQuickActions entry={entry} />
-      <GitSectionMenu projectId={entry.project.id} />
-    </>
-  );
-}
-
-export function invalidateGitRepoQueries(qc: QueryClient, projectId: string): void {
-  void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
-  refreshGitFileStatus(qc, projectId);
-  void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
-  void qc.invalidateQueries({ queryKey: projectQueryKey });
-  invalidateGitOrgSummary(qc);
-}
-
-function GitQuickActions({ entry }: { entry: GitProjectChanges }) {
-  const qc = useQueryClient();
-  const projectId = entry.project.id;
-  const dirty = entry.files.length > 0;
-  const { pushMutation, pullMutation, handleCommit, handlePush, handlePull } =
-    useGitActions(projectId);
-  const iconClass = 'text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground';
-  return (
-    <>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        title="Commit"
-        aria-label="Commit"
-        data-testid="git-quick-commit"
-        disabled={!dirty}
-        onClick={handleCommit}
-      >
-        <GitCommitVerticalIcon className={iconClass} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        title="Push"
-        aria-label="Push"
-        data-testid="git-quick-push"
-        disabled={!entry.remote || pushMutation.isPending}
-        onClick={handlePush}
-      >
-        <UploadIcon className={iconClass} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        title="Update"
-        aria-label="Update"
-        data-testid="git-quick-update"
-        disabled={!entry.remote || pullMutation.isPending}
-        onClick={handlePull}
-      >
-        <DownloadIcon className={iconClass} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        title="Refresh"
-        aria-label="Refresh"
-        data-testid="git-quick-refresh"
-        onClick={() => invalidateGitRepoQueries(qc, projectId)}
-      >
-        <RefreshCwIcon className={iconClass} />
-      </Button>
-    </>
-  );
+  return <GitSectionMenu projectId={entry.project.id} />;
 }
 export function GitRepoMenuItems({
   projectId,
@@ -163,7 +63,7 @@ export function GitRepoMenuItems({
 }) {
   const qc = useQueryClient();
   const status = useGitStatus(projectId);
-  const refresh = () => invalidateGitRepoQueries(qc, projectId);
+  const refresh = () => invalidateGitQueries(qc, projectId);
   if (!status) {
     return (
       <GitInitMenuItems
@@ -200,21 +100,15 @@ function GitInitMenuItems({
   onRemoteRefresh?: () => void;
   remoteRefreshPending?: boolean;
 }) {
-  const handleInit = () => {
-    void initGit(projectId)
-      .then(() => {
-        refresh();
-        toast.add({ title: 'Git repository initialized' });
-      })
-      .catch((error) => {
-        toast.add({
-          title: error instanceof Error ? error.message : 'Could not initialize git',
-        });
-      });
-  };
+  const { initMutation } = useGitActions(projectId);
   return (
     <DropdownMenuGroup>
-      <DropdownMenuItem onClick={handleInit}>
+      <DropdownMenuItem
+        disabled={initMutation.isPending}
+        onClick={() => {
+          initMutation.mutate(undefined, { onSuccess: refresh });
+        }}
+      >
         <PlusIcon className="size-3" />
         Initialize repository
       </DropdownMenuItem>

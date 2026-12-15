@@ -114,6 +114,7 @@ export function ExplorerContent({
   });
   const gitMap = gitFileStatusQuery.data?.map ?? {};
   const gitTruncated = Boolean(gitFileStatusQuery.data?.truncated);
+  const gitStagedPaths = new Set(gitFileStatusQuery.data?.stagedPaths ?? []);
   const invalidateTree = () => {
     void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
     void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
@@ -284,6 +285,8 @@ export function ExplorerContent({
     renamePath,
     gitMap: gitTruncated ? undefined : gitMap,
     gitTruncated,
+    gitEnabled: mayHaveGit,
+    gitStagedPaths,
     onToggle: toggleDir,
     onSelect: handleSelect,
     onOpen: handleOpen,

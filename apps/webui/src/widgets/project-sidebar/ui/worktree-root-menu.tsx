@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { openBranchSwitcherDialog, openNewBranchDialog } from '@/features/git-branch';
 import { useIdeStore } from '@/features/ide';
 import { revealProjectEntry } from '@/shared/api/files';
-import { invalidateGitCheckout } from '@/shared/api/git';
+import { invalidateGitQueries } from '@/shared/api/git';
 import {
   deleteRepositoryWorktree,
   type RepositoryWorktree,
@@ -98,7 +98,7 @@ export function WorktreeRootMenuItems({
           useIdeStore.getState().closeTab(tab.id);
         }
       }
-      invalidateGitCheckout(qc, projectId);
+      invalidateGitQueries(qc, projectId);
       await qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, projectId) });
       await qc.invalidateQueries({
         queryKey: worktreeFilesTreeQueryKey(projectId, worktree.id),

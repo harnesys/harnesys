@@ -20,6 +20,7 @@ interface AccordionSectionProps {
   dragging?: boolean;
   dropHint?: 'before' | 'after' | null;
   horizontalScroll?: boolean;
+  fill?: boolean;
 }
 export function AccordionSection({
   id,
@@ -35,6 +36,7 @@ export function AccordionSection({
   dragging = false,
   dropHint = null,
   horizontalScroll = false,
+  fill = false,
 }: AccordionSectionProps) {
   const collapsed = useAccordionStore((state) => state.collapsed[id] ?? false);
   const toggle = useAccordionStore((state) => state.toggle);
@@ -99,14 +101,24 @@ export function AccordionSection({
       {shown ? (
         <>
           {resizer}
-          <ScrollArea
-            data-accordion-content={id}
-            horizontal={horizontalScroll}
-            style={{ flexGrow: size, flexBasis: 0 }}
-            className="min-h-0"
-          >
-            {children}
-          </ScrollArea>
+          {fill ? (
+            <div
+              data-accordion-content={id}
+              style={{ flexGrow: size, flexBasis: 0 }}
+              className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+            >
+              {children}
+            </div>
+          ) : (
+            <ScrollArea
+              data-accordion-content={id}
+              horizontal={horizontalScroll}
+              style={{ flexGrow: size, flexBasis: 0 }}
+              className="min-h-0"
+            >
+              {children}
+            </ScrollArea>
+          )}
         </>
       ) : null}
     </div>

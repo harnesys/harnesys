@@ -19,6 +19,7 @@ export interface BranchCheckoutState {
   target: RepositoryWorktree | null;
   isPending: boolean;
   branches: string[];
+  recentBranches: string[];
   currentBranch: string | null;
   trackedChanges: string[];
   reservationTitle: string | null;
@@ -88,7 +89,8 @@ export function useBranchCheckout(sourceId: string, worktreeId?: string): Branch
   return {
     target,
     isPending: worktreesQuery.isPending || statusQuery.isPending,
-    branches: (status?.branches?.local ?? []).map((branch) => branch.name),
+    branches: branchNames(status?.branches?.local),
+    recentBranches: branchNames(status?.branches?.recent),
     currentBranch: status?.branch ?? target?.branch ?? null,
     trackedChanges,
     reservationTitle: issueId ? (issueQuery.data?.issue.title ?? 'Unavailable') : null,
@@ -96,4 +98,17 @@ export function useBranchCheckout(sourceId: string, worktreeId?: string): Branch
     branchElsewhere: (branch: string) =>
       worktrees.find((row) => row.id !== target?.id && row.branch === branch) ?? null,
   };
+}
+
+function branchNames(rows?: { name: string }[]): string[] {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const row of rows ?? []) {
+    if (seen.has(row.name)) {
+      continue;
+    }
+    seen.add(row.name);
+    names.push(row.name);
+  }
+  return names;
 }

@@ -23,6 +23,9 @@ export function useStudioNavigation() {
     openDiff(projectId: string, path: string) {
       void navigate(studioPath.diff(orgId, projectId, path));
     },
+    openGitHistory(projectId: string) {
+      void navigate(studioPath.gitHistory(orgId, projectId));
+    },
     openBoard(boardId: string) {
       void navigate(studioPath.board(orgId, boardId));
     },

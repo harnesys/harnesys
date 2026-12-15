@@ -10,6 +10,7 @@ export interface SectionParts {
   badge?: ReactNode;
   actions?: ReactNode;
   horizontalScroll?: boolean;
+  fill?: boolean;
   content: ReactNode;
 }
 
@@ -96,7 +97,9 @@ function SectionRailButton({
             </span>
           ) : null}
         </div>
-        <div className="min-h-0 flex-1 overflow-auto overscroll-contain">{content}</div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain">
+          {content}
+        </div>
       </HoverCardContent>
     </HoverCard>
   );

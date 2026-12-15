@@ -4,38 +4,38 @@ import { type ReactNode, useState } from 'react';
 import { type FileRef, fileRefPath } from '@/features/open-file';
 import { createStaticPreview } from '@/shared/api/previews';
 import { useOrgId } from '@/shared/config/location';
-import { cn } from '@/shared/lib/utils';
 import { FileViewerStatusBar } from '@/shared/ui/file-viewer-status-bar';
+import { FileViewerToolbar, ViewerToolbarButton } from '@/shared/ui/file-viewer-toolbar';
+import { usePreviewTheme, withPreviewTheme } from '@/shared/ui/preview-theme';
 import {
-  FileViewerToolbar,
-  ViewerToolbarButton,
-  type ViewerWidthMode,
-  ViewerWidthToggle,
-} from '@/shared/ui/file-viewer-toolbar';
+  type PreviewViewport,
+  PreviewViewportCanvas,
+  PreviewViewportControl,
+  previewViewportFrameClassName,
+} from '@/shared/ui/preview-viewport';
 
 export function HtmlFilePreview({
   text,
   path,
   displayPath,
   previewRef,
-  widthMode,
   readOnly,
   dirty,
-  onToggleWidth,
   onToggleMode,
 }: {
   text: string;
   path: string;
   displayPath: string;
   previewRef: FileRef | null;
-  widthMode: ViewerWidthMode;
   readOnly: boolean;
   dirty: boolean;
-  onToggleWidth: () => void;
   onToggleMode: () => void;
 }) {
   const orgId = useOrgId();
+  const previewTheme = usePreviewTheme();
   const [frameKey, setFrameKey] = useState(0);
+  const [viewport, setViewport] = useState<PreviewViewport>({ kind: 'full' });
+  const frameClassName = previewViewportFrameClassName(viewport);
   const projectRef = previewRef?.source === 'project' ? previewRef : null;
   const sourceId = projectRef?.projectId ?? '';
   const projectPath = projectRef ? fileRefPath(projectRef) : '';
@@ -69,7 +69,7 @@ export function HtmlFilePreview({
   let frame: ReactNode;
   if (useSession && sessionQuery.isPending) {
     frame = (
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-white text-muted-foreground">
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center bg-white text-muted-foreground">
         <Loader2Icon className="size-5 animate-spin" />
       </div>
     );
@@ -77,7 +77,7 @@ export function HtmlFilePreview({
     frame = (
       <iframe
         key={frameKey}
-        className="min-h-0 w-full flex-1 border-0 bg-white"
+        className={frameClassName}
         data-testid="html-preview-frame"
         sandbox="allow-scripts allow-forms allow-modals allow-popups"
         srcDoc={text}
@@ -88,21 +88,18 @@ export function HtmlFilePreview({
     frame = (
       <iframe
         key={frameKey}
-        className="min-h-0 w-full flex-1 border-0 bg-white"
+        className={frameClassName}
         data-testid="html-preview-frame"
         sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"
-        src={sessionQuery.data.url}
+        src={withPreviewTheme(sessionQuery.data.url, previewTheme)}
         title={displayPath}
       />
     );
   }
   return (
-    <div
-      className="relative flex min-h-0 flex-1 flex-col bg-muted/20"
-      data-testid="html-file-preview"
-    >
+    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="html-file-preview">
       <FileViewerToolbar>
-        <ViewerWidthToggle mode={widthMode} onToggle={onToggleWidth} />
+        <PreviewViewportControl viewport={viewport} onChange={setViewport} />
         <ViewerToolbarButton
           icon={readOnly ? CodeIcon : PencilIcon}
           label={readOnly ? 'Show source' : 'Edit source'}
@@ -122,16 +119,7 @@ export function HtmlFilePreview({
           onClick={downloadFile}
         />
       </FileViewerToolbar>
-      <div className="flex min-h-0 flex-1 flex-col p-4">
-        <div
-          className={cn(
-            'flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-white shadow-sm',
-            widthMode === 'container' && 'mx-auto w-full max-w-6xl',
-          )}
-        >
-          {frame}
-        </div>
-      </div>
+      <PreviewViewportCanvas viewport={viewport}>{frame}</PreviewViewportCanvas>
       <FileViewerStatusBar path={displayPath} dirty={dirty}>
         <span className="px-1">HTML</span>
       </FileViewerStatusBar>

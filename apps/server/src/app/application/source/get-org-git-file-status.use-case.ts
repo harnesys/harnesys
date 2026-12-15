@@ -44,8 +44,8 @@ export class GetOrgGitFileStatusUseCase {
         hostId,
         worktreeId: primary.id,
       });
-      const { map, truncated } = await this.git.getFileStatus(cwd);
-      return { sourceId, map, truncated };
+      const { map, truncated, stagedPaths, unstagedPaths } = await this.git.getFileStatus(cwd);
+      return { sourceId, map, truncated, stagedPaths, unstagedPaths };
     } catch {
       return { sourceId, map: {}, truncated: false };
     }

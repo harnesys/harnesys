@@ -7,7 +7,7 @@ import { type IdeTab, useIdeStore } from '@/features/ide';
 import { BoardSurface } from '@/features/manage-issues';
 import { type FileRef, fileRefKey, fileRefKind, isTextFileRef } from '@/features/open-file';
 import { HitlPrompt } from '@/features/send-message';
-import { SourceControlDiffView } from '@/features/source-control';
+import { SourceControlDiffPage, SourceControlHistoryPage } from '@/features/source-control';
 import { ApiError, getOrgAgent, getThreadSummary } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
@@ -197,7 +197,14 @@ export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: stri
   if (tab.kind === 'diff' && tab.path) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-diff">
-        <SourceControlDiffView projectId={projectId} path={tab.path} />
+        <SourceControlDiffPage projectId={projectId} path={tab.path} />
+      </div>
+    );
+  }
+  if (tab.kind === 'git-history') {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-git-history">
+        <SourceControlHistoryPage projectId={projectId} />
       </div>
     );
   }

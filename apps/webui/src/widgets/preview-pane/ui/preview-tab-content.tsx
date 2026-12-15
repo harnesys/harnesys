@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLinkIcon, PowerIcon, RotateCwIcon } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useState } from 'react';
 import {
   type IdeTab,
   isValidPreviewPort,
@@ -10,19 +10,26 @@ import {
 } from '@/features/ide';
 import { openSupportUrl } from '@/features/support/model/support-links';
 import { deletePreview, type PreviewSessionView } from '@/shared/api/previews';
-import { cn } from '@/shared/lib/utils';
 import { FileViewerStatusBar } from '@/shared/ui/file-viewer-status-bar';
+import { FileViewerToolbar, ViewerToolbarButton } from '@/shared/ui/file-viewer-toolbar';
+import { usePreviewTheme, withPreviewTheme } from '@/shared/ui/preview-theme';
 import {
-  FileViewerToolbar,
-  ViewerToolbarButton,
-  type ViewerWidthMode,
-  ViewerWidthToggle,
-} from '@/shared/ui/file-viewer-toolbar';
+  type PreviewViewport,
+  PreviewViewportCanvas,
+  PreviewViewportControl,
+  previewViewportFrameClassName,
+  previewViewportSize,
+} from '@/shared/ui/preview-viewport';
 import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
 import { PreviewHint } from '@/widgets/ide-content/ui/preview-hint';
 import { previewProxyQueryKey, usePreviewProxy } from '../model/preview-proxy';
 import { PreviewPortForm } from './preview-port-form';
+
+const previewCanvasStyle = {
+  background:
+    'radial-gradient(ellipse 70% 55% at 50% 40%, color-mix(in oklab, var(--live) 6%, transparent), transparent 70%)',
+} satisfies CSSProperties;
 
 function previewErrorMessage(error: Error, port: number): string {
   const reason = error.message.trim();
@@ -34,8 +41,11 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   const validPort = isValidPreviewPort(tab.previewPort) ? tab.previewPort : null;
   const [portInput, setPortInput] = useState(() => (validPort !== null ? String(validPort) : ''));
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [widthMode, setWidthMode] = useState<ViewerWidthMode>('container');
   const [frameKey, setFrameKey] = useState(0);
+  const [viewport, setViewport] = useState<PreviewViewport>({ kind: 'full' });
+  const previewTheme = usePreviewTheme();
+  const viewportSize = previewViewportSize(viewport);
+  const frameClassName = previewViewportFrameClassName(viewport);
   const queryClient = useQueryClient();
   const query = usePreviewProxy(orgId, validPort);
   useEffect(() => {
@@ -117,7 +127,7 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   );
   if (!orgId) {
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col bg-muted/20" data-testid="preview-pane">
+      <div className="relative flex min-h-0 flex-1 flex-col" data-testid="preview-pane">
         <div
           className="flex min-h-0 flex-1 flex-col items-center justify-center p-6 text-center text-muted-foreground text-sm"
           data-testid="preview-missing-org"
@@ -130,8 +140,11 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   }
   if (validPort === null) {
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col bg-muted/20" data-testid="preview-pane">
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
+      <div className="relative flex min-h-0 flex-1 flex-col" data-testid="preview-pane">
+        <div
+          className="flex min-h-0 flex-1 flex-col items-center justify-center p-6"
+          style={previewCanvasStyle}
+        >
           {portForm}
         </div>
       </div>
@@ -139,8 +152,11 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   }
   if (query.isPending) {
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col bg-muted/20" data-testid="preview-pane">
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
+      <div className="relative flex min-h-0 flex-1 flex-col" data-testid="preview-pane">
+        <div
+          className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground"
+          style={previewCanvasStyle}
+        >
           <Spinner className="size-5" />
           <span className="text-sm">Starting preview on port {validPort}…</span>
         </div>
@@ -149,7 +165,11 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   }
   if (query.isError) {
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col bg-muted/20" data-testid="preview-pane">
+      <div
+        className="relative flex min-h-0 flex-1 flex-col"
+        data-testid="preview-pane"
+        style={previewCanvasStyle}
+      >
         <PreviewHint text={previewErrorMessage(query.error, validPort)} />
         <div className="flex shrink-0 justify-center px-4 pb-6">{portForm}</div>
       </div>
@@ -158,8 +178,11 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
   const session = query.data;
   if (!session) {
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col bg-muted/20" data-testid="preview-pane">
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
+      <div className="relative flex min-h-0 flex-1 flex-col" data-testid="preview-pane">
+        <div
+          className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground"
+          style={previewCanvasStyle}
+        >
           <Spinner className="size-5" />
           <span className="text-sm">Starting preview on port {validPort}…</span>
         </div>
@@ -167,12 +190,9 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
     );
   }
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-muted/20" data-testid="preview-pane">
+    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="preview-pane">
       <FileViewerToolbar>
-        <ViewerWidthToggle
-          mode={widthMode}
-          onToggle={() => setWidthMode((mode) => (mode === 'full' ? 'container' : 'full'))}
-        />
+        <PreviewViewportControl viewport={viewport} onChange={setViewport} />
         <ViewerToolbarButton
           icon={RotateCwIcon}
           label="Reload preview"
@@ -196,25 +216,23 @@ export function PreviewTabContent({ tab, orgId }: { tab: IdeTab; orgId: string |
           }}
         />
       </FileViewerToolbar>
-      <div className="flex min-h-0 flex-1 flex-col p-4">
-        <div
-          className={cn(
-            'flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background shadow-sm',
-            widthMode === 'container' && 'mx-auto w-full max-w-6xl',
-          )}
-        >
-          <iframe
-            key={`${session.id}:${frameKey}`}
-            className="min-h-0 w-full flex-1 border-0 bg-white"
-            data-testid="preview-frame"
-            sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"
-            src={session.url}
-            title={`Preview on port ${validPort}`}
-          />
-        </div>
-      </div>
+      <PreviewViewportCanvas viewport={viewport}>
+        <iframe
+          key={`${session.id}:${frameKey}`}
+          className={frameClassName}
+          data-testid="preview-frame"
+          sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-same-origin"
+          src={withPreviewTheme(session.url, previewTheme)}
+          title={`Preview on port ${validPort}`}
+        />
+      </PreviewViewportCanvas>
       <FileViewerStatusBar path={session.url}>
         <span className="px-1">Port {validPort}</span>
+        {viewportSize ? (
+          <span className="px-1" data-testid="preview-viewport-dimensions">
+            {viewportSize.width}×{viewportSize.height}
+          </span>
+        ) : null}
         <span className="px-1">Dev server</span>
       </FileViewerStatusBar>
     </div>

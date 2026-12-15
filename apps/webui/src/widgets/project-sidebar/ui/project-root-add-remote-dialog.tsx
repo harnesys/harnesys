@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { invalidateGitOrgSummary, setGitRemote } from '@/shared/api/git';
+import { invalidateGitQueries, setGitRemote } from '@/shared/api/git';
 import { projectQueryKey } from '@/shared/api/projects';
 import { Button } from '@/shared/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
@@ -23,8 +23,8 @@ export function AddRemoteDialog({
     onSuccess: async () => {
       onClose();
       setUrl('');
+      invalidateGitQueries(qc, projectId);
       await qc.invalidateQueries({ queryKey: projectQueryKey });
-      invalidateGitOrgSummary(qc);
       toast.add({ title: 'Remote added' });
     },
     onError: (err: unknown) => {

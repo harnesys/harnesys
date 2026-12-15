@@ -108,6 +108,8 @@ export function useDeskOrgExtrasSync(orgId: string | null): void {
       queryClient.setQueryData(gitFileStatusQueryKey(entry.sourceId), {
         map: entry.map,
         truncated: entry.truncated,
+        stagedPaths: entry.stagedPaths,
+        unstagedPaths: entry.unstagedPaths,
       });
     }
   }, [fileStatusQuery.data, queryClient]);
@@ -130,6 +132,8 @@ export function useDeskOrgExtrasSync(orgId: string | null): void {
       queryClient.setQueryData(gitFileStatusQueryKey(frame.sourceId), {
         map: frame.map,
         truncated: frame.truncated,
+        stagedPaths: frame.stagedPaths,
+        unstagedPaths: frame.unstagedPaths,
       });
     }, orgId);
   }, [orgId, queryClient]);

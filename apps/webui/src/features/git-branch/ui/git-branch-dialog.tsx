@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { revealProjectEntry } from '@/shared/api/files';
-import { createGitBranch, invalidateGitCheckout } from '@/shared/api/git';
+import { createGitBranch, invalidateGitQueries } from '@/shared/api/git';
 import { switchWorktreeBranch } from '@/shared/api/repository-worktrees';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -79,7 +79,7 @@ export function NewBranchDialog({
       });
     },
     onSuccess: (_result, values) => {
-      invalidateGitCheckout(qc, sourceId);
+      invalidateGitQueries(qc, sourceId);
       onResolve?.(values);
     },
     onError: (error: unknown) => {

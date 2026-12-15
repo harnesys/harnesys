@@ -11,7 +11,9 @@ import type {
 import type { QueryClient } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson } from './client';
+import { sourceFilesTreeQueryKey } from './files';
 import { selfNodeCached } from './fleet';
+import { projectQueryKey } from './project-base';
 import { repositoryWorktreesQueryKey } from './repository-worktrees';
 import { getSourceHostStatus, refreshGitSource } from './sources';
 
@@ -93,12 +95,14 @@ export const checkoutGitStatusQueryKey = (sourceId: string, worktreeId: string) 
 export const checkoutGitFileStatusQueryKey = (sourceId: string, worktreeId: string) =>
   ['sources', sourceId, 'git', 'file-status', worktreeId] as const;
 
-export function invalidateGitCheckout(qc: QueryClient, sourceId: string): void {
+export function invalidateGitQueries(qc: QueryClient, sourceId: string): void {
   const orgId = getActiveOrgId();
   void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'git'] });
-  void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'files-tree'] });
+  void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(sourceId), exact: false });
   void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'worktrees'] });
   void qc.invalidateQueries({ queryKey: ['source-file-content', sourceId] });
+  void qc.invalidateQueries({ queryKey: projectQueryKey });
+  void qc.invalidateQueries({ queryKey: ['git-branches'] });
   if (orgId) {
     void qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, sourceId) });
   }

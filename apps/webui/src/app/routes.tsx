@@ -184,6 +184,7 @@ export const routes: RouteObject[] = [
                   { path: 'thread/:threadId', element: null },
                   { path: 'file/*', element: null },
                   { path: 'diff/*', element: null },
+                  { path: 'git-history', element: null },
                   { path: 'spawn/:threadId/:spawnId', element: null },
                   { path: 'terminal/:sessionId', element: null },
                   { path: 'attachment/:issueId/:attachmentId', element: null },

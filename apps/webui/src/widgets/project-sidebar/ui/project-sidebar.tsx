@@ -215,7 +215,7 @@ export function ProjectSidebar({
         {iconMode ? (
           <SectionRail ids={visibleSections} parts={partsFor} signals={signals} />
         ) : (
-          <div ref={containerRef} className="flex min-h-0 flex-auto flex-col gap-1 px-2 pb-2">
+          <div ref={containerRef} className="flex h-full min-h-0 flex-1 flex-col gap-1 px-2 pb-2">
             {visibleSections.map((id) => {
               const parts = partsFor(id);
               return (
@@ -229,6 +229,7 @@ export function ProjectSidebar({
                     badge={parts.badge}
                     actions={parts.actions}
                     horizontalScroll={parts.horizontalScroll}
+                    fill={parts.fill}
                     size={shares[id] ?? 1}
                     headerDragProps={headerProps(id)}
                     dragging={draggingId === id}

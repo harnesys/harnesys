@@ -35,7 +35,8 @@ export type IdeTabKind =
   | 'dashboard'
   | 'attachment'
   | 'thread-file'
-  | 'preview';
+  | 'preview'
+  | 'git-history';
 export interface PersistedFileRef {
   source: 'project' | 'thread' | 'thread-attachment' | 'issue-attachment';
   projectId?: string;

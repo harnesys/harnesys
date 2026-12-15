@@ -3,6 +3,7 @@ import {
   FileDiffIcon,
   FileIcon,
   GlobeIcon,
+  HistoryIcon,
   LayoutDashboardIcon,
   MessageSquareIcon,
   SquareTerminalIcon,
@@ -54,6 +55,9 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
   }
   if (tab.kind === 'preview') {
     return <GlobeIcon className="size-3.5 shrink-0 opacity-70" />;
+  }
+  if (tab.kind === 'git-history') {
+    return <HistoryIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   return <FileIcon className="size-3.5 shrink-0 opacity-70" />;
 }
@@ -144,6 +148,9 @@ export function useTabLabel(tab: IdeTab): string {
   }
   if (tab.kind === 'preview') {
     return isValidPreviewPort(tab.previewPort) ? `Preview :${tab.previewPort}` : 'Preview';
+  }
+  if (tab.kind === 'git-history') {
+    return 'Git History';
   }
   return tab.kind;
 }

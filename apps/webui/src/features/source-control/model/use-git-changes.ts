@@ -1,6 +1,6 @@
 import type {
   GitFileStatus,
-  GitFileStatusMap,
+  GitFileStatusResponse,
   GitSourceSummary,
   GitStatusCounts,
   GitStatusResponse,
@@ -10,8 +10,14 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useActiveOrgStore } from '@/entities/org-machine';
 import { type Project, useProjects } from '@/entities/project';
 import { deskGitSummaryQuery } from '@/features/desk';
-import { getGitFileStatus, gitFileStatusQueryKey } from '@/shared/api/git';
+import {
+  getGitFileStatus,
+  getGitStatus,
+  gitFileStatusQueryKey,
+  gitStatusQueryKey,
+} from '@/shared/api/git';
 import { useStudioLocation } from '@/shared/config/location';
+import { deriveFileGroups, type FileGroups } from './source-control';
 
 export type GitStatus = Extract<
   GitStatusResponse,
@@ -27,6 +33,7 @@ export interface GitFileRow {
 
 export interface GitFileChanges {
   files: GitFileRow[];
+  groups: FileGroups;
   counts: GitStatusCounts;
   truncated: boolean;
 }
@@ -34,6 +41,7 @@ export interface GitFileChanges {
 export interface GitProjectChanges {
   project: Project;
   files: GitFileRow[];
+  groups: FileGroups;
   counts: GitStatusCounts;
   truncated: boolean;
   branch: string | null;
@@ -55,8 +63,6 @@ export function useOrgGitSummaries(): GitSourceSummary[] | null {
   const { orgId: routeOrgId } = useStudioLocation();
   const storeOrgId = useActiveOrgStore((state) => state.orgId);
   const orgId = routeOrgId ?? storeOrgId;
-  // Читатель кэша: инициализацией кэша владеет useDeskOrgExtrasSync
-  // (один HTTP-фетч при монтировании DeskSync + SSE setQueryData).
   const summaryQuery = useQuery({
     ...deskGitSummaryQuery(orgId ?? ''),
     enabled: false,
@@ -64,26 +70,34 @@ export function useOrgGitSummaries(): GitSourceSummary[] | null {
   return orgId ? (summaryQuery.data ?? null) : null;
 }
 
-function toFileRows(map: GitFileStatusMap): GitFileRow[] {
-  return Object.entries(map)
-    .filter(([, status]) => status !== 'ignored')
-    .map(([path, status]) => ({ path, status }))
-    .sort((a, b) => a.path.localeCompare(b.path));
+export function useGitStatus(projectId: string): GitStatus | null {
+  const projectQuery = useProjects();
+  const project = projectQuery.data?.find((row) => row.id === projectId);
+  const query = useQuery({
+    queryKey: gitStatusQueryKey(projectId),
+    queryFn: () => getGitStatus(projectId),
+    enabled: Boolean(projectId) && Boolean(project?.hasGit),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  return query.data?.isGit ? query.data : null;
 }
 
-// Единый источник изменений: per-source карта file-status, гидратированная при
-// старте (useDeskOrgExtrasSync) и обновляемая только SSE. Читается из кэша, без HTTP.
 export function useGitFileChanges(projectId: string): GitFileChanges {
   const query = useQuery({
     queryKey: gitFileStatusQueryKey(projectId),
     queryFn: () => getGitFileStatus(projectId),
     enabled: false,
   });
-  const map = query.data?.map ?? {};
+  const response = query.data;
+  const map = response?.map ?? {};
+  const groups = deriveFileGroups(response);
   return {
-    files: toFileRows(map),
+    files: groups.files,
+    groups,
     counts: countGitFileStatuses(map),
-    truncated: query.data?.truncated ?? false,
+    truncated: response?.truncated ?? false,
   };
 }
 
@@ -101,18 +115,16 @@ export function useGitChanges(): GitProjectChanges[] {
   const bySource = new Map(summaries.map((summary) => [summary.sourceId, summary]));
   const changes: GitProjectChanges[] = [];
   gitProjects.forEach((project, index) => {
-    const data = results[index]?.data;
-    const map = data?.map ?? {};
-    const files = toFileRows(map);
-    const truncated = data?.truncated ?? false;
-    if (files.length === 0 && !truncated) {
-      return;
-    }
+    const response: GitFileStatusResponse | undefined = results[index]?.data;
+    const map = response?.map ?? {};
+    const groups = deriveFileGroups(response);
+    const truncated = response?.truncated ?? false;
     const summary = bySource.get(project.id);
     const isGit = summary?.isGit ?? false;
     changes.push({
       project,
-      files,
+      files: groups.files,
+      groups,
       counts: countGitFileStatuses(map),
       truncated,
       branch: isGit ? (summary?.branch ?? null) : null,

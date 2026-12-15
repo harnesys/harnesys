@@ -1,7 +1,14 @@
 import { CLIENT_ABORTED_STATUS, Injectable } from '@harnesys/brix';
 import type { PreviewSession } from '../../domain/preview/preview-session.ts';
 import { previewErrorResponse } from './preview-error-page.ts';
-import { loopbackOrigin, rewriteUpstreamHeaders, stripHopByHopHeaders } from './preview-request.ts';
+import {
+  type LoopbackTarget,
+  loopbackTargets,
+  previewThemeFromUrl,
+  rewriteUpstreamHeaders,
+  stripHopByHopHeaders,
+  stripPreviewHostQuery,
+} from './preview-request.ts';
 
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 const WEB_SOCKET_HANDSHAKE_HEADERS = [
@@ -13,34 +20,40 @@ const WEB_SOCKET_HANDSHAKE_HEADERS = [
 ];
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
+interface UpstreamAttempt {
+  response: Response;
+  target: LoopbackTarget;
+}
+
 @Injectable()
 export class PreviewProxyServer {
   async handleHttp(request: Request, session: PreviewSession): Promise<Response> {
+    const incoming = new URL(request.url);
+    const theme = previewThemeFromUrl(incoming);
     if (session.port === null) {
       return previewErrorResponse(
         502,
         'Dev server unavailable',
         'This preview has no upstream port.',
+        { theme },
       );
     }
     const port = session.port;
-    const incoming = new URL(request.url);
-    const upstreamUrl = `${loopbackOrigin(port)}${incoming.pathname}${incoming.search}`;
-    const headers = rewriteUpstreamHeaders(request.headers, port);
-    let upstream: Response;
-    try {
-      upstream = await fetch(upstreamUrl, buildFetchInit(request, headers));
-    } catch {
+    const retryHref = `${incoming.pathname}${incoming.search}`;
+    const pathAndQuery = stripPreviewHostQuery(retryHref);
+    const attempt = await fetchLoopbackUpstream(request, pathAndQuery, port);
+    if (attempt === null) {
       if (request.signal.aborted) {
         return new Response(null, { status: CLIENT_ABORTED_STATUS });
       }
       return previewErrorResponse(
         502,
         'Dev server unavailable',
-        `The dev server is not running on port ${port}. Start it, then retry.`,
-        { retryHref: `${incoming.pathname}${incoming.search}` },
+        `The dev server is not reachable on port ${port} at 127.0.0.1 or [::1]. Start it, then retry.`,
+        { retryHref, theme, port },
       );
     }
+    const { response: upstream, target } = attempt;
     const responseHeaders = new Headers(upstream.headers);
     stripHopByHopHeaders(responseHeaders);
     responseHeaders.delete('x-frame-options');
@@ -59,7 +72,7 @@ export class PreviewProxyServer {
       responseHeaders.delete('content-length');
     }
     const previewOrigin = incoming.origin;
-    rewriteResponseHeaders(responseHeaders, port, previewOrigin);
+    rewriteResponseHeaders(responseHeaders, target.port, previewOrigin);
     return new Response(sendBody ? upstream.body : null, {
       status: upstream.status,
       statusText: upstream.statusText,
@@ -68,15 +81,48 @@ export class PreviewProxyServer {
   }
 }
 
-function buildFetchInit(request: Request, headers: Headers): RequestInit {
+async function fetchLoopbackUpstream(
+  request: Request,
+  pathAndQuery: string,
+  port: number,
+): Promise<UpstreamAttempt | null> {
+  const targets = loopbackTargets(port);
+  const bodyBranches = request.body === null ? null : request.body.tee();
+  for (let index = 0; index < targets.length; index += 1) {
+    const target = targets[index];
+    if (!target) {
+      continue;
+    }
+    const headers = rewriteUpstreamHeaders(request.headers, target);
+    const body = bodyBranches === null ? null : (bodyBranches[index] ?? null);
+    try {
+      const response = await fetch(
+        `${target.origin}${pathAndQuery}`,
+        buildFetchInit(request, headers, body),
+      );
+      return { response, target };
+    } catch {
+      if (request.signal.aborted) {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function buildFetchInit(
+  request: Request,
+  headers: Headers,
+  body: ReadableStream<Uint8Array> | null,
+): RequestInit {
   const init: RequestInit & { duplex?: 'half' } = {
     method: request.method,
     headers,
     redirect: 'manual',
     signal: request.signal,
   };
-  if (request.method !== 'GET' && request.method !== 'HEAD' && request.body !== null) {
-    init.body = request.body;
+  if (request.method !== 'GET' && request.method !== 'HEAD' && body !== null) {
+    init.body = body;
     init.duplex = 'half';
   }
   return init;
@@ -155,8 +201,8 @@ function stripCookieDomain(cookie: string): string {
   return cookie.replace(/;\s*domain=[^;]*/gi, '');
 }
 
-export function buildWebSocketUpstreamHeaders(headers: Headers, port: number): Headers {
-  const outgoing = rewriteUpstreamHeaders(headers, port);
+export function buildWebSocketUpstreamHeaders(headers: Headers, target: LoopbackTarget): Headers {
+  const outgoing = rewriteUpstreamHeaders(headers, target);
   for (const name of WEB_SOCKET_HANDSHAKE_HEADERS) {
     outgoing.delete(name);
   }

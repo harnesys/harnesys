@@ -10,6 +10,7 @@ import {
   setMoveDrag,
   useMoveProjectFiles,
 } from '@/features/move-project-files';
+import { useOrgGitSummaries } from '@/features/source-control';
 import { selfNodeCached } from '@/shared/api/fleet';
 import type { BridgedProject } from '@/shared/api/projects';
 import { useOrgId } from '@/shared/config/location';
@@ -22,7 +23,6 @@ import { useExplorerExpandStore } from '../model/explorer-expand.store';
 import { useFileSelectionStore } from '../model/file-selection.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { useHiddenSourceIds, useSourceVisibilityStore } from '../model/source-visibility.store';
-import { useOrgGitSummaries } from '../model/use-git-changes';
 import { AddRemoteDialog } from './project-root-add-remote-dialog';
 import { ProjectRootMenu, ProjectRootMenuItems } from './project-root-menu';
 import { SectionSearch, SectionSearchEmpty } from './section-search';

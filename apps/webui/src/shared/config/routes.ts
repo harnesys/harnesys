@@ -13,7 +13,8 @@ export type StudioFocusKind =
   | 'terminal'
   | 'board'
   | 'dashboard'
-  | 'attachment';
+  | 'attachment'
+  | 'git-history';
 
 export type StudioFocus =
   | { kind: 'none' }
@@ -25,7 +26,8 @@ export type StudioFocus =
   | { kind: 'terminal'; projectId: string; sessionId: string }
   | { kind: 'board'; projectId: string; boardId: string }
   | { kind: 'dashboard'; projectId: string; dashboardId: string }
-  | { kind: 'attachment'; projectId: string; issueId: string; attachmentId: string };
+  | { kind: 'attachment'; projectId: string; issueId: string; attachmentId: string }
+  | { kind: 'git-history'; projectId: string };
 
 export const studioPath = {
   onboardingChoose: '/onboarding/choose',
@@ -46,6 +48,7 @@ export const studioPath = {
     `/o/${orgId}/${projectId}/file${path.startsWith('/') ? path : `/${path}`}`,
   diff: (orgId: string, projectId: string, path: string) =>
     `/o/${orgId}/${projectId}/diff${path.startsWith('/') ? path : `/${path}`}`,
+  gitHistory: (orgId: string, projectId: string) => `/o/${orgId}/${projectId}/git-history`,
   board: (orgId: string, boardId: string) => `/o/${orgId}/board/${boardId}`,
   dashboard: (orgId: string, dashboardId: string) => `/o/${orgId}/dashboard/${dashboardId}`,
   attachment: (orgId: string, projectId: string, issueId: string, attachmentId: string) =>

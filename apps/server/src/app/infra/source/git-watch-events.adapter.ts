@@ -98,7 +98,14 @@ export class GitWatchEventsAdapter extends GitWatchEventsPort {
     this.fileStatusPending.delete(sourceId);
     try {
       const status = await this.getGitFileStatus.execute({ orgId, sourceId });
-      this.publishFileStatus({ orgId, sourceId, map: status.map, truncated: status.truncated });
+      this.publishFileStatus({
+        orgId,
+        sourceId,
+        map: status.map,
+        truncated: status.truncated,
+        stagedPaths: status.stagedPaths,
+        unstagedPaths: status.unstagedPaths,
+      });
     } catch (err) {
       trace('git-watch-events', 'file-status failed', { orgId, sourceId, error: String(err) });
     }

@@ -1,6 +1,5 @@
 import type { GitCommitDetail } from '@harnesys/studio-shared';
 import {
-  CheckIcon,
   CopyIcon,
   ExternalLinkIcon,
   GitBranchIcon,
@@ -21,6 +20,7 @@ interface SourceControlHistoryDetailProps {
   selectedFile: string | null;
   onSelectFile: (path: string) => void;
   onRevert: () => void;
+  onRevertPending: boolean;
   onBranchFrom: () => void;
 }
 
@@ -31,6 +31,7 @@ export function SourceControlHistoryDetail({
   selectedFile,
   onSelectFile,
   onRevert,
+  onRevertPending,
   onBranchFrom,
 }: SourceControlHistoryDetailProps) {
   const { commit, files, body, truncated } = detail;
@@ -70,8 +71,14 @@ export function SourceControlHistoryDetail({
               <GitBranchIcon />
               Branch
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onRevert}>
-              <RotateCcwIcon />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={onRevertPending}
+              onClick={onRevert}
+            >
+              {onRevertPending ? <Loader2Icon className="animate-spin" /> : <RotateCcwIcon />}
               Revert…
             </Button>
           </div>
@@ -131,41 +138,13 @@ export function SourceControlHistoryDetail({
               Patch truncated
             </div>
           ) : null}
-          <SourceControlPatch patch={patch} />
+          {patch.trim() ? (
+            <SourceControlPatch patch={patch} />
+          ) : (
+            <div className="p-4 text-muted-foreground text-xs">No textual diff</div>
+          )}
         </ScrollArea>
       </div>
     </>
-  );
-}
-
-export function RevertCommitConfirm({
-  sha,
-  pending,
-  onCancel,
-  onConfirm,
-}: {
-  sha: string;
-  pending: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="flex w-full max-w-sm flex-col gap-3 rounded-xl border bg-popover p-4 shadow-lg">
-      <div className="flex flex-col gap-1">
-        <h3 className="font-medium text-sm">Revert commit {sha.slice(0, 7)}?</h3>
-        <p className="text-muted-foreground text-xs">
-          This creates a new commit that undoes the selected change.
-        </p>
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
-          Cancel
-        </Button>
-        <Button type="button" variant="destructive" onClick={onConfirm} disabled={pending}>
-          {pending ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckIcon />}
-          Revert commit
-        </Button>
-      </div>
-    </div>
   );
 }

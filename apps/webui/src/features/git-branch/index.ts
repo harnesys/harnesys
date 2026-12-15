@@ -4,5 +4,7 @@ export {
   createBranchSchema,
 } from './model/git-branch';
 export { openBranchSwitcherDialog, openNewBranchDialog } from './model/git-branch-dialogs';
+export { BranchSwitcherContent } from './ui/branch-switcher-content';
 export { BranchSwitcherDialog } from './ui/branch-switcher-dialog';
+export { BranchSwitcherPopover } from './ui/branch-switcher-popover';
 export { NewBranchDialog } from './ui/git-branch-dialog';

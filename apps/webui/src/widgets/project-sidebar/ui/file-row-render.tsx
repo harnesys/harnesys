@@ -12,6 +12,8 @@ export interface FileTreeRowHandlers {
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
   gitTruncated?: boolean;
+  gitEnabled?: boolean;
+  gitStagedPaths?: Set<string>;
   onToggle: (fullPath: string) => void;
   onSelect: (fullPath: string, event?: React.MouseEvent, isDir?: boolean) => void;
   onOpen: (fullPath: string) => void;
@@ -64,6 +66,8 @@ export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): Rea
       renamePath={h.renamePath}
       gitMap={h.gitMap}
       gitTruncated={h.gitTruncated}
+      gitEnabled={h.gitEnabled}
+      gitStagedPaths={h.gitStagedPaths}
       onToggle={h.onToggle}
       onSelect={h.onSelect}
       onOpen={h.onOpen}

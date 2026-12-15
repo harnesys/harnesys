@@ -36,6 +36,9 @@ export function pathForIdeTab(orgId: string, projectId: string, tab: IdeTab): st
   if (tab.kind === 'preview') {
     return orgId ? studioPath.desk(orgId) : null;
   }
+  if (tab.kind === 'git-history') {
+    return studioPath.gitHistory(orgId, projectId);
+  }
   return null;
 }
 

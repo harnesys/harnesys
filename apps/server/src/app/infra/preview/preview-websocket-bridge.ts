@@ -1,11 +1,12 @@
 import type { WSContext, WSEvents } from 'hono/ws';
 import { buildWebSocketUpstreamHeaders } from './preview-proxy-server.ts';
+import { loopbackTargets, loopbackWebSocketUrl } from './preview-request.ts';
 
 export function createProxyWebSocketEvents(request: Request, port: number): WSEvents {
   const incomingUrl = new URL(request.url);
-  const upstreamUrl = `ws://127.0.0.1:${port}${incomingUrl.pathname}${incomingUrl.search}`;
+  const pathAndQuery = `${incomingUrl.pathname}${incomingUrl.search}`;
   const protocols = parseProtocols(request.headers.get('sec-websocket-protocol')).slice(0, 1);
-  const headers = buildWebSocketUpstreamHeaders(request.headers, port);
+  const targets = loopbackTargets(port);
   let upstream: WebSocket | null = null;
   let downstream: WSContext | null = null;
   let upstreamOpen = false;
@@ -25,20 +26,53 @@ export function createProxyWebSocketEvents(request: Request, port: number): WSEv
     }
   };
 
-  const openUpstream = (): void => {
+  function retryOrFail(targetIndex: number): void {
+    const nextTarget = targets[targetIndex + 1];
+    if (nextTarget) {
+      openUpstream(targetIndex + 1);
+      return;
+    }
+    closeDownstream(1011, `dev server unavailable on port ${port}`);
+  }
+
+  function openUpstream(targetIndex: number): void {
+    const target = targets[targetIndex];
+    if (!target) {
+      closeDownstream(1011, `dev server unavailable on port ${port}`);
+      return;
+    }
     let socket: WebSocket;
     try {
-      socket = new WebSocket(upstreamUrl, {
-        headers,
+      socket = new WebSocket(loopbackWebSocketUrl(target, pathAndQuery), {
+        headers: buildWebSocketUpstreamHeaders(request.headers, target),
         ...(protocols.length > 0 ? { protocols } : {}),
       });
     } catch {
-      closeDownstream(1011, `dev server unavailable on port ${port}`);
+      retryOrFail(targetIndex);
       return;
     }
     upstream = socket;
     socket.binaryType = 'arraybuffer';
+    let opened = false;
+    let failedBeforeOpen = false;
+
+    const failBeforeOpen = (): void => {
+      if (failedBeforeOpen) {
+        return;
+      }
+      failedBeforeOpen = true;
+      if (upstream === socket) {
+        upstream = null;
+        upstreamOpen = false;
+      }
+      retryOrFail(targetIndex);
+    };
+
     socket.addEventListener('open', () => {
+      if (failedBeforeOpen || downstreamClosed || upstream !== socket) {
+        return;
+      }
+      opened = true;
       upstreamOpen = true;
       for (const message of queue.splice(0)) {
         if (socket.readyState === WebSocket.OPEN) {
@@ -47,25 +81,35 @@ export function createProxyWebSocketEvents(request: Request, port: number): WSEv
       }
     });
     socket.addEventListener('message', (event) => {
-      if (!downstream || downstreamClosed || downstream.readyState !== 1) {
+      if (upstream !== socket || !downstream || downstreamClosed || downstream.readyState !== 1) {
         return;
       }
       forwardToClient(downstream, event.data);
     });
     socket.addEventListener('close', (event) => {
-      upstream = null;
-      upstreamOpen = false;
+      if (!opened) {
+        failBeforeOpen();
+        return;
+      }
+      if (upstream === socket) {
+        upstream = null;
+        upstreamOpen = false;
+      }
       closeDownstream(event.code, event.reason);
     });
     socket.addEventListener('error', () => {
+      if (!opened) {
+        failBeforeOpen();
+        return;
+      }
       closeDownstream(1011, `dev server unavailable on port ${port}`);
     });
-  };
+  }
 
   return {
     onOpen: (_evt, ws) => {
       downstream = ws;
-      openUpstream();
+      openUpstream(0);
     },
     onMessage: (evt) => {
       if (upstream && upstreamOpen && upstream.readyState === WebSocket.OPEN) {

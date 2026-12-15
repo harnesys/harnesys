@@ -6,11 +6,11 @@ import type { Agent } from '@/entities/agent';
 import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
 import { useIssueDrawerStore } from '@/features/manage-issues/model';
 import { useRunPhase } from '@/features/send-message';
+import { useGitStatus } from '@/features/source-control';
 import { executionProfilesQuery, updateThreadBinding } from '@/shared/api';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { listSourcesQuery, sourceHasGitVcs } from '@/shared/api/sources';
 import { toast } from '@/shared/ui/toast';
-import { useGitStatus } from '@/widgets/project-sidebar/ui/git-menu';
 import {
   BindingLockBadge,
   BranchControl,

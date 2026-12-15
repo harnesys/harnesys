@@ -19,25 +19,25 @@ export function PreviewPortForm({
 }) {
   return (
     <form
-      className="flex w-full max-w-sm flex-col gap-3 rounded-lg border bg-background p-4 shadow-sm"
+      className="flex w-full max-w-md flex-col gap-4 rounded-xl border border-border/80 bg-card p-6 shadow-[0_6px_18px_-14px_rgba(24,24,27,0.18),0_1px_3px_rgba(24,24,27,0.04)] dark:shadow-[0_8px_24px_-18px_rgba(0,0,0,0.45),0_1px_4px_rgba(0,0,0,0.18)]"
       data-testid="preview-port-form"
       onSubmit={onSubmit}
     >
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-          <GlobeIcon className="size-4" />
+      <div className="flex items-center gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-muted/60 text-muted-foreground ring-1 ring-foreground/5">
+          <GlobeIcon className="size-5" />
         </span>
         <div className="min-w-0">
-          <div className="font-medium text-sm">Open local preview</div>
-          <p className="text-muted-foreground text-xs">
+          <div className="font-medium text-[15px] leading-5">Open local preview</div>
+          <p className="text-muted-foreground text-sm">
             Proxy a dev server running on a local port.
           </p>
         </div>
       </div>
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-2.5">
         <label
           htmlFor={inputId}
-          className="flex min-w-0 flex-1 flex-col gap-1 text-muted-foreground text-xs"
+          className="flex min-w-0 flex-1 flex-col gap-1.5 text-muted-foreground text-xs"
         >
           Port
           <Input
@@ -48,12 +48,17 @@ export function PreviewPortForm({
             step={1}
             value={value}
             placeholder="5173"
+            className="h-9 font-mono"
             data-testid="preview-port-input"
             aria-invalid={error ? true : undefined}
             onChange={(event) => onChange(event.currentTarget.value)}
           />
         </label>
-        <Button type="submit" size="sm" data-testid="preview-open">
+        <Button
+          type="submit"
+          className="h-9 shrink-0 border border-transparent px-4 dark:border-white/10 dark:bg-white/[0.08] dark:text-foreground dark:active:bg-white/[0.14] dark:hover:bg-white/[0.14]"
+          data-testid="preview-open"
+        >
           Open preview
         </Button>
       </div>
@@ -62,6 +67,9 @@ export function PreviewPortForm({
           {error}
         </p>
       ) : null}
+      <div className="flex items-center justify-center border-t pt-4 text-muted-foreground text-xs">
+        Harnesys Preview · local dev server
+      </div>
     </form>
   );
 }

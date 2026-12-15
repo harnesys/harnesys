@@ -9,9 +9,9 @@ import {
   useWaitingThreads,
 } from '@/features/desk';
 import { useInboxUnread } from '@/features/manage-inbox';
+import { gitDirtyFileCount, useGitChanges } from '@/features/source-control';
 import { useOrgId } from '@/shared/config/location';
 import type { SidebarSectionId } from '../ui/sections-meta';
-import { gitDirtyFileCount, useGitChanges } from './use-git-changes';
 
 export interface SectionSignal {
   live: boolean;

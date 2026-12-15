@@ -1,5 +1,33 @@
-export type { FileEntry } from './model/source-control';
-export { buildDiscardRequest, isDeletableStatus } from './model/source-control';
-export { openSourceControlDialog } from './model/source-control-dialogs';
-export { SourceControlDialog } from './ui/source-control-dialog';
+export { useCommitDraftStore } from './model/commit-draft.store';
+export { useGitPanelStore } from './model/git-panel.store';
+export {
+  buildDiscardRequest,
+  type DiscardRequest,
+  deriveFileGroups,
+  type FileEntry,
+  type FileGroups,
+  isDeletableStatus,
+  isStagedStatus,
+} from './model/source-control';
+export { useCommitSelection } from './model/use-commit-selection';
+export { useGitActions } from './model/use-git-actions';
+export {
+  type GitFileChanges,
+  type GitFileRow,
+  type GitProjectChanges,
+  type GitStatus,
+  gitDirtyFileCount,
+  useGitChanges,
+  useGitFileChanges,
+  useGitStatus,
+  useOrgGitSummaries,
+} from './model/use-git-changes';
+export { type GitDiscardTarget, useGitDiscard } from './model/use-git-discard';
+export { useOpenGitDiff } from './model/use-open-git-diff';
+export { useOpenGitHistory } from './model/use-open-git-history';
+export { SourceControlChangeList } from './ui/source-control-change-list';
+export { SourceControlComposer } from './ui/source-control-composer';
+export { SourceControlDiffPage } from './ui/source-control-diff-page';
 export { SourceControlDiffView } from './ui/source-control-diff-view';
+export { SourceControlHeader } from './ui/source-control-header';
+export { SourceControlHistoryPage } from './ui/source-control-history';

@@ -23,6 +23,7 @@ export const EXPLORER_SHOW_HIDDEN_STORAGE_KEY = 'harnesys.explorer-show-hidden';
 export const SOURCES_VISIBILITY_STORAGE_KEY = 'harnesys.sources-visibility';
 export const EXPLORER_EXPAND_STORAGE_KEY = 'harnesys.explorer-expand';
 export const SOURCE_CONTROL_DRAFT_STORAGE_KEY = 'harnesys.source-control-drafts';
+export const SOURCE_CONTROL_MESSAGE_HEIGHT_STORAGE_KEY = 'harnesys.source-control-message-height';
 export const SCALE_STORAGE_KEY = 'ui-scale';
 export const ACCENT_STORAGE_KEY = 'ui-accent';
 export const MOBILE_BREAKPOINT = 768;

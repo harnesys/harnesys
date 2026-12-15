@@ -1,13 +1,5 @@
 import type { GitFileStatus, GitFileStatusResponse } from '@harnesys/studio-shared';
 
-export interface SourceControlDialogData {
-  projectId: string;
-  message?: string;
-  focusPath?: string;
-}
-
-export type SourceControlTab = 'changes' | 'history';
-
 export interface FileEntry {
   path: string;
   status: GitFileStatus;
