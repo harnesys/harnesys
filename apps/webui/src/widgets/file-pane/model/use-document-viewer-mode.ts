@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { isCsvPath, isMarkdownPath, isSvgPath } from '@/features/open-file';
+import { isCsvPath, isHtmlPath, isMarkdownPath, isSvgPath } from '@/features/open-file';
 
 export type DocumentViewerMode = 'edit' | 'view';
-export type DocumentPreviewKind = 'markdown' | 'svg' | 'csv';
+export type DocumentPreviewKind = 'markdown' | 'svg' | 'csv' | 'html';
 
 function previewKindOf(path: string | null): DocumentPreviewKind | null {
   if (!path) {
@@ -16,6 +16,9 @@ function previewKindOf(path: string | null): DocumentPreviewKind | null {
   }
   if (isCsvPath(path)) {
     return 'csv';
+  }
+  if (isHtmlPath(path)) {
+    return 'html';
   }
   return null;
 }

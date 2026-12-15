@@ -31,6 +31,7 @@ const DEFAULT_COLLAPSED: Record<string, boolean> = {
   terminal: true,
 };
 const DEFAULT_ORDER: string[] = [
+  'inbox',
   'threads',
   'issues',
   'projects',
@@ -60,7 +61,7 @@ function migrateLegacyFlags(input: Record<string, boolean> | undefined): Record<
   }
   return next;
 }
-const ALL_SECTION_IDS: string[] = ['inbox', ...DEFAULT_ORDER];
+const ALL_SECTION_IDS: string[] = [...DEFAULT_ORDER];
 function isValidSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
@@ -106,8 +107,12 @@ function sanitizeOrder(input: string[] | undefined): string[] {
       seen.add(id);
     }
   }
+  if (!seen.has('inbox')) {
+    next.unshift('inbox');
+    seen.add('inbox');
+  }
   if (!seen.has('threads')) {
-    next.unshift('threads');
+    next.splice(next.indexOf('inbox') + 1, 0, 'threads');
     seen.add('threads');
   }
   for (const id of DEFAULT_ORDER) {

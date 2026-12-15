@@ -38,7 +38,6 @@ export const studioPath = {
   org: (orgId: string) => `/o/${orgId}/settings/hosts`,
   hosts: (orgId: string) => `/o/${orgId}/settings/hosts`,
   usage: (orgId: string) => `/o/${orgId}/settings/usage`,
-  inbox: (orgId: string) => `/o/${orgId}/inbox`,
   thread: (orgId: string, projectId: string, threadId: string) =>
     projectId === orgId
       ? `/o/${orgId}/thread/${threadId}`

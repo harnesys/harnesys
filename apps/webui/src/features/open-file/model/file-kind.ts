@@ -9,6 +9,7 @@ const DOCX_EXTS = new Set(['docx']);
 const XLSX_EXTS = new Set(['xlsx', 'xls']);
 const CSV_EXTS = new Set(['csv', 'tsv']);
 const MARKDOWN_EXTS = new Set(['md', 'mdx', 'markdown']);
+const HTML_EXTS = new Set(['html', 'htm']);
 export function fileBasename(path: string): string {
   return path.replaceAll('\\', '/').split('/').pop() ?? path;
 }
@@ -60,4 +61,7 @@ export function isSvgPath(path: string): boolean {
 }
 export function isCsvPath(path: string): boolean {
   return CSV_EXTS.has(fileExtension(path));
+}
+export function isHtmlPath(path: string): boolean {
+  return HTML_EXTS.has(fileExtension(path));
 }

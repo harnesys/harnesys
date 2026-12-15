@@ -1,4 +1,14 @@
 import type { InboxItemKind } from '@harnesys/contracts';
+import {
+  AtSignIcon,
+  BotIcon,
+  Building2Icon,
+  InboxIcon,
+  InfoIcon,
+  ShieldCheckIcon,
+  TriangleAlertIcon,
+  UserPlusIcon,
+} from 'lucide-react';
 
 const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   system: 'System',
@@ -13,3 +23,62 @@ const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
 export function inboxKindLabel(kind: InboxItemKind): string {
   return INBOX_KIND_LABELS[kind];
 }
+
+export const INBOX_KIND_ICONS: Record<InboxItemKind, typeof InboxIcon> = {
+  system: InfoIcon,
+  assignment: UserPlusIcon,
+  mention: AtSignIcon,
+  escalation: TriangleAlertIcon,
+  structure: Building2Icon,
+  agent: BotIcon,
+  approval: ShieldCheckIcon,
+};
+
+export interface InboxTone {
+  strip: string;
+  icon: string;
+  chip: string;
+  label: string;
+}
+
+const NEUTRAL_TONE: InboxTone = {
+  strip: 'border-l-muted-foreground/50',
+  icon: 'bg-muted text-foreground',
+  chip: 'bg-muted',
+  label: 'text-muted-foreground',
+};
+
+export const INBOX_KIND_TONES: Record<InboxItemKind, InboxTone> = {
+  system: NEUTRAL_TONE,
+  structure: NEUTRAL_TONE,
+  agent: {
+    strip: 'border-l-status-violet',
+    icon: 'bg-status-violet/20 text-status-violet',
+    chip: 'bg-status-violet/15',
+    label: 'text-status-violet',
+  },
+  assignment: {
+    strip: 'border-l-status-info',
+    icon: 'bg-status-info/20 text-status-info',
+    chip: 'bg-status-info/15',
+    label: 'text-status-info',
+  },
+  mention: {
+    strip: 'border-l-live',
+    icon: 'bg-live/20 text-live',
+    chip: 'bg-live/15',
+    label: 'text-live',
+  },
+  escalation: {
+    strip: 'border-l-status-warn',
+    icon: 'bg-status-warn/20 text-status-warn',
+    chip: 'bg-status-warn/15',
+    label: 'text-status-warn',
+  },
+  approval: {
+    strip: 'border-l-status-ok',
+    icon: 'bg-status-ok/20 text-status-ok',
+    chip: 'bg-status-ok/15',
+    label: 'text-status-ok',
+  },
+};

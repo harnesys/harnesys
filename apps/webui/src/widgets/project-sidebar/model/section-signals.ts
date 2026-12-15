@@ -8,6 +8,7 @@ import {
   useOrgTerminals,
   useWaitingThreads,
 } from '@/features/desk';
+import { useInboxUnread } from '@/features/manage-inbox';
 import { useOrgId } from '@/shared/config/location';
 import type { SidebarSectionId } from '../ui/sections-meta';
 import { gitDirtyFileCount, useGitChanges } from './use-git-changes';
@@ -29,6 +30,7 @@ function hasSignal(signal: SectionSignal | undefined): boolean {
 
 export function useSectionSignals(): SectionSignals {
   const orgId = useOrgId();
+  const inboxUnread = useInboxUnread(orgId ?? '').data?.unread ?? 0;
   const projectIds = (useProjects().data ?? []).map((project) => project.id);
   const scopeIds = orgId ? [...projectIds, orgId] : projectIds;
   const threads = useThreadStore(
@@ -102,7 +104,7 @@ export function useSectionSignals(): SectionSignals {
   return {
     inbox: {
       live: false,
-      attention: inboxThreadIds.size,
+      attention: inboxThreadIds.size + inboxUnread,
       critical: errored.length > 0,
     },
     threads: summarize(threads),

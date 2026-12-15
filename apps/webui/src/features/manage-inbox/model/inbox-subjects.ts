@@ -23,7 +23,7 @@ export function openIssueSubject(orgId: string, issueId: string, navigate: Inbox
       navigate(studioPath.board(orgId, detail.issue.boardId));
     })
     .catch(() => {
-      navigate(studioPath.inbox(orgId));
+      navigate(studioPath.desk(orgId));
     });
 }
 
@@ -35,7 +35,7 @@ export function openThreadSubject(orgId: string, threadId: string, navigate: Inb
         openThreadSubject(orgId, threadId, navigate);
         return;
       }
-      navigate(studioPath.inbox(orgId));
+      navigate(studioPath.desk(orgId));
     });
     return;
   }
@@ -43,15 +43,6 @@ export function openThreadSubject(orgId: string, threadId: string, navigate: Inb
   useIdeStore.getState().openThread(projectId, thread.agentId, threadId);
   useDeskStore.getState().setFocusedThreadId(threadId);
   navigate(studioPath.thread(orgId, projectId, threadId));
-}
-
-export function openApprovalSubject(
-  orgId: string,
-  approvalId: string,
-  navigate: InboxNavigate,
-): void {
-  const params = new URLSearchParams({ tab: 'approvals', approval: approvalId });
-  navigate(`${studioPath.inbox(orgId)}?${params.toString()}`);
 }
 
 export function approvalIdOfItem(item: InboxItem): string {
@@ -79,7 +70,6 @@ export function openInboxItemSubject(
   navigate: InboxNavigate,
 ): void {
   if (item.kind === 'approval') {
-    openApprovalSubject(orgId, approvalIdOfItem(item), navigate);
     return;
   }
   const sourceId = item.sourceId;
@@ -92,9 +82,5 @@ export function openInboxItemSubject(
   }
   if (item.sourceKind === 'thread') {
     openThreadSubject(orgId, sourceId, navigate);
-    return;
-  }
-  if (item.sourceKind === 'approval') {
-    openApprovalSubject(orgId, sourceId, navigate);
   }
 }

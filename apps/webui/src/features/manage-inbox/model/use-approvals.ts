@@ -1,44 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  applyApprovalFrame,
-  approvalsQuery,
   approvalsScopeKey,
   decideInbox,
   type InboxApprovalRecord,
   type InboxDecideInput,
 } from '@/entities/approval';
 import { ApiError } from '@/shared/api/client';
-import { watchApprovalEvents } from '@/shared/api/events';
 import { inboxScopeKey } from '@/shared/api/inbox';
 import { cancelRun } from '@/shared/api/threads';
 import { useOrgId } from '@/shared/config/location';
-import { playNotifySound } from '@/shared/lib/notification-sound';
-import { showSystemNotification } from '@/shared/lib/system-notification';
 import { toast } from '@/shared/ui/toast';
 
 const APPROVAL_FORBIDDEN = 'APPROVAL_FORBIDDEN';
-
-export function useApprovals() {
-  const orgId = useOrgId() ?? '';
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    if (!orgId) {
-      return;
-    }
-    return watchApprovalEvents((eventOrgId, frame) => {
-      if (eventOrgId === orgId) {
-        if (frame.type === 'requested') {
-          playNotifySound({ kind: 'approval-requested', approvalId: frame.approval.id });
-          showSystemNotification('Approval needed', frame.approval.question);
-        }
-        applyApprovalFrame(queryClient, orgId, frame);
-        void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
-      }
-    }, orgId);
-  }, [orgId, queryClient]);
-  return useQuery(approvalsQuery(orgId));
-}
 
 export interface ApprovalDecideVariables {
   approval: InboxApprovalRecord;

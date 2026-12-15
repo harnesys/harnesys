@@ -32,7 +32,6 @@ import {
   useSidebar,
 } from '@/shared/ui/sidebar';
 import { AssistantChatToggle } from '@/widgets/assistant-chat';
-import { InboxBell } from '@/widgets/inbox-bell';
 import { normalizeShares, useAccordionStore } from '../model/accordion.store';
 import { useSectionSignals } from '../model/section-signals';
 import { useFindInFilesHotkey } from '../model/use-find-in-files-hotkey';
@@ -44,15 +43,11 @@ import { SECTION_META, type SidebarSectionId } from './sections-meta';
 import { SidebarSectionsConfig } from './sidebar-sections-config';
 import { SidebarSectionsVisibility } from './sidebar-sections-visibility';
 
-type OrderedSectionId = Exclude<SidebarSectionId, 'inbox'>;
 function isIconMode(state: 'expanded' | 'collapsed', isMobile: boolean): boolean {
   return state === 'collapsed' && !isMobile;
 }
-function railSectionIds(
-  visibleSections: OrderedSectionId[],
-  inboxVisible: boolean,
-): SidebarSectionId[] {
-  return inboxVisible ? ['inbox', ...visibleSections] : visibleSections;
+function isSidebarSectionId(id: string): id is SidebarSectionId {
+  return Object.hasOwn(SECTION_META, id);
 }
 function startAccordionResize({
   event,
@@ -148,25 +143,24 @@ export function ProjectSidebar({
   const [dragPair, setDragPair] = useState<string | null>(null);
   const { draggingId, dropHintFor, headerProps } = useSectionDnd();
   const signals = useSectionSignals();
-  const visibleSections = order.filter((id): id is OrderedSectionId => !hidden[id]);
+  const visibleSections = order.filter(
+    (id): id is SidebarSectionId => isSidebarSectionId(id) && !hidden[id],
+  );
   const expanded = visibleSections.filter((id) => !(collapsed[id] ?? false));
-  const inboxVisible = !hidden.inbox;
-  const inboxExpanded = inboxVisible && !(collapsed.inbox ?? false);
-  const expandedWithInbox = inboxExpanded ? ['inbox', ...expanded] : expanded;
-  const shares = normalizeShares(expandedWithInbox, sizes);
+  const shares = normalizeShares(expanded, sizes);
   const resizePairs: {
     upper: string;
     lower: string;
   }[] = [];
   let lastExpanded: string | null = null;
-  for (const id of expandedWithInbox) {
+  for (const id of expanded) {
     if (lastExpanded) {
       resizePairs.push({ upper: lastExpanded, lower: id });
     }
     lastExpanded = id;
   }
   const pairBefore = (id: string) => resizePairs.find((pair) => pair.lower === id) ?? null;
-  const resizeNode = (id: OrderedSectionId) => {
+  const resizeNode = (id: SidebarSectionId) => {
     const pair = pairBefore(id);
     if (!pair) {
       return null;
@@ -213,33 +207,15 @@ export function ProjectSidebar({
             <OrgHeader />
           </div>
           <OnboardingChecklist className="shrink-0 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden" />
-          <InboxBell className="shrink-0 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden" />
           <AssistantChatToggle className="shrink-0 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden" />{' '}
         </div>
       </SidebarHeader>
 
       <SidebarContent className="gap-1 group-data-[collapsible=icon]:overflow-y-auto">
         {iconMode ? (
-          <SectionRail
-            ids={railSectionIds(visibleSections, inboxVisible)}
-            parts={partsFor}
-            signals={signals}
-          />
+          <SectionRail ids={visibleSections} parts={partsFor} signals={signals} />
         ) : (
           <div ref={containerRef} className="flex min-h-0 flex-auto flex-col gap-1 px-2 pb-2">
-            {inboxVisible ? (
-              <AccordionSection
-                id="inbox"
-                resizer={null}
-                icon={partsFor('inbox').icon}
-                title={partsFor('inbox').title}
-                signal={signals.inbox}
-                badge={partsFor('inbox').badge}
-                size={shares.inbox ?? 1}
-              >
-                {partsFor('inbox').content}
-              </AccordionSection>
-            ) : null}
             {visibleSections.map((id) => {
               const parts = partsFor(id);
               return (

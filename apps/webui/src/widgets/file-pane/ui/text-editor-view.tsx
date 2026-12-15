@@ -15,10 +15,40 @@ import { MonacoBoundary } from '@/shared/ui/monaco-boundary';
 import type { DocumentPreviewKind, DocumentViewerMode } from '../model/use-document-viewer-mode';
 import { CsvFilePreview } from './csv-file-preview';
 import { type EditorCursor, EditorStatusBar } from './editor-status-bar';
+import { HtmlFilePreview } from './html-file-preview';
 import { MarkdownFilePreview } from './markdown-file-preview';
 import { SvgFilePreview } from './svg-file-preview';
 
 type Monaco = Parameters<OnMount>[1];
+const PREVIEW_META: Record<
+  DocumentPreviewKind,
+  { toggleLabel: string; toggleTestId: string; statusLabel: string; mime: string }
+> = {
+  markdown: {
+    toggleLabel: 'Preview markdown',
+    toggleTestId: 'markdown-mode-toggle',
+    statusLabel: 'Markdown',
+    mime: 'text/markdown;charset=utf-8',
+  },
+  svg: {
+    toggleLabel: 'Preview SVG',
+    toggleTestId: 'svg-mode-toggle',
+    statusLabel: 'SVG',
+    mime: 'image/svg+xml;charset=utf-8',
+  },
+  csv: {
+    toggleLabel: 'Preview table',
+    toggleTestId: 'csv-mode-toggle',
+    statusLabel: 'CSV',
+    mime: 'text/csv;charset=utf-8',
+  },
+  html: {
+    toggleLabel: 'Preview HTML',
+    toggleTestId: 'html-mode-toggle',
+    statusLabel: 'HTML',
+    mime: 'text/html;charset=utf-8',
+  },
+};
 interface TextEditorViewProps {
   projectId: string;
   path: string;
@@ -77,27 +107,16 @@ export function TextEditorView({
 }: TextEditorViewProps) {
   const [widthMode, setWidthMode] = useState<ViewerWidthMode>('container');
   const showPreview = previewKind !== null && viewerMode === 'view';
+  const previewMeta = previewKind ? PREVIEW_META[previewKind] : null;
   let toggleIcon = EyeIcon;
-  let toggleLabel = 'Preview SVG';
-  let toggleTestId = 'svg-mode-toggle';
-  if (previewKind === 'markdown') {
-    toggleLabel = 'Preview markdown';
-    toggleTestId = 'markdown-mode-toggle';
-  } else if (previewKind === 'csv') {
-    toggleLabel = 'Preview table';
-    toggleTestId = 'csv-mode-toggle';
-  }
+  let toggleLabel = previewMeta?.toggleLabel ?? 'Preview SVG';
   if (viewerMode === 'view') {
     toggleIcon = readOnly ? CodeIcon : PencilIcon;
     toggleLabel = readOnly ? 'Show source' : 'Edit source';
   }
+  const toggleTestId = previewMeta?.toggleTestId ?? 'svg-mode-toggle';
   const downloadFile = () => {
-    let mime = 'image/svg+xml;charset=utf-8';
-    if (previewKind === 'markdown') {
-      mime = 'text/markdown;charset=utf-8';
-    } else if (previewKind === 'csv') {
-      mime = 'text/csv;charset=utf-8';
-    }
+    const mime = previewMeta?.mime ?? 'image/svg+xml;charset=utf-8';
     const url = URL.createObjectURL(new Blob([value], { type: mime }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -113,6 +132,20 @@ export function TextEditorView({
         displayPath={displayPath}
         readOnly={readOnly}
         dirty={dirty}
+        onToggleMode={() => onSelectViewerMode('edit')}
+      />
+    );
+  }
+  if (previewKind === 'html' && showPreview) {
+    return (
+      <HtmlFilePreview
+        text={value}
+        path={path}
+        displayPath={displayPath}
+        widthMode={widthMode}
+        readOnly={readOnly}
+        dirty={dirty}
+        onToggleWidth={() => setWidthMode(widthMode === 'full' ? 'container' : 'full')}
         onToggleMode={() => onSelectViewerMode('edit')}
       />
     );
@@ -174,7 +207,7 @@ export function TextEditorView({
               Read-only
             </span>
           ) : null}
-          <span className="px-1">{previewKind === 'markdown' ? 'Markdown' : 'SVG'}</span>
+          <span className="px-1">{previewMeta?.statusLabel ?? 'SVG'}</span>
         </FileViewerStatusBar>
       ) : (
         <EditorStatusBar

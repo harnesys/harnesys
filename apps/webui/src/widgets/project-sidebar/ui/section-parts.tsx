@@ -1,8 +1,5 @@
-import { InboxIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
-import { Badge } from '@/shared/ui/badge';
 import { AllFlatSortMenu } from './all-flat-sort-menu';
 import { AllSection, AllSectionActions } from './all-section';
 import { AllConfigureMenu } from './all-sections-menu';
@@ -10,7 +7,7 @@ import { AutomationsSection, AutomationsSectionActions } from './automations-sec
 import { DashboardsSection, DashboardsSectionActions } from './dashboards-section';
 import { GitSectionActions, GitTitle } from './git-menu';
 import { GitSection } from './git-section';
-import { InboxSection } from './inbox-section';
+import { InboxSection, InboxSectionActions, InboxSectionBadge } from './inbox-section';
 import { IssuesSection, IssuesSectionActions } from './issues-section';
 import { ProjectsActions, ProjectsTitle, ProjectsTrees } from './projects-section';
 import type { SectionParts } from './section-rail';
@@ -36,12 +33,14 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
   switch (id) {
     case 'inbox':
       return {
-        icon: <InboxIcon />,
+        icon: <Icon />,
         title: 'Inbox',
-        badge: inboxCountBadge(ctx.errorThreads.length, ctx.inboxThreads.length),
+        badge: <InboxSectionBadge waiting={ctx.inboxThreads} errors={ctx.errorThreads} />,
+        actions: <InboxSectionActions />,
         content: (
           <InboxSection
-            threads={[...ctx.errorThreads, ...ctx.inboxThreads]}
+            waitingThreads={ctx.inboxThreads}
+            errorThreads={ctx.errorThreads}
             activeThreadId={ctx.activeThreadId}
             onSelectDone={onSelectDone}
           />
@@ -124,31 +123,4 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         ),
       };
   }
-}
-
-function inboxCountBadge(errors: number, waiting: number): ReactNode {
-  const badges: ReactNode[] = [];
-  if (errors > 0) {
-    badges.push(
-      <Badge
-        key="errors"
-        variant="destructive"
-        className="h-4 px-1.5 font-normal text-[10px] tabular-nums leading-none"
-      >
-        {errors}
-      </Badge>,
-    );
-  }
-  if (waiting > 0) {
-    badges.push(
-      <Badge
-        key="waiting"
-        variant="secondary"
-        className="h-4 bg-status-warn/15 px-1.5 font-normal text-[10px] text-status-warn tabular-nums leading-none"
-      >
-        {waiting}
-      </Badge>,
-    );
-  }
-  return badges.length > 0 ? <span className="flex items-center gap-1">{badges}</span> : null;
 }

@@ -16,9 +16,6 @@ import { AssistantChat } from '@/widgets/assistant-chat';
 const AcceptInvitePage = lazy(() =>
   import('@/pages/accept-invite').then((module) => ({ default: module.AcceptInvitePage })),
 );
-const InboxPage = lazy(() =>
-  import('@/pages/inbox').then((module) => ({ default: module.InboxPage })),
-);
 const OnboardingChoosePage = lazy(() =>
   import('@/pages/onboarding').then((module) => ({ default: module.OnboardingChoosePage })),
 );
@@ -170,7 +167,6 @@ export const routes: RouteObject[] = [
           { path: 'settings/:category', element: <SettingsPage /> },
           { path: 'settings/addons/:addonId', element: <SettingsPage /> },
           { path: 'settings/apps/:providerId', element: <SettingsPage /> },
-          { path: 'inbox', element: <InboxPage /> },
           {
             element: <ProjectPage />,
             children: [

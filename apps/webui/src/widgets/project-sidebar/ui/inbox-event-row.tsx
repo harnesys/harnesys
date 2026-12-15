@@ -1,0 +1,84 @@
+import type { InboxItem } from '@harnesys/contracts';
+import { CheckIcon } from 'lucide-react';
+import { INBOX_KIND_ICONS, INBOX_KIND_TONES } from '@/features/manage-inbox';
+import { relativeTimeText } from '@/shared/lib/relative-time';
+import { cn } from '@/shared/lib/utils';
+import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
+import { SidebarCardRow } from './sidebar-card-row';
+
+export function InboxEventRow({
+  item,
+  dimmed,
+  markPending,
+  onOpen,
+  onMarkRead,
+}: {
+  item: InboxItem;
+  dimmed: boolean;
+  markPending: boolean;
+  onOpen: () => void;
+  onMarkRead: () => void;
+}) {
+  const Icon = INBOX_KIND_ICONS[item.kind];
+  const tone = INBOX_KIND_TONES[item.kind];
+  const unread = item.kind !== 'approval' && !item.readOnly && item.readAt === null;
+  const fieldsSummary = item.fields.map((field) => `${field.label}: ${field.value}`).join(' · ');
+  const meta =
+    item.kind === 'approval'
+      ? 'Review and decide'
+      : item.text || fieldsSummary || (item.readOnly ? 'Org notice' : '');
+  return (
+    <SidebarCardRow
+      testId={`inbox-item-${item.id}`}
+      selected={false}
+      archived={dimmed}
+      unread={unread}
+      leading={
+        <span
+          className={cn(
+            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+            tone.icon,
+          )}
+        >
+          <Icon className="size-3.5" aria-hidden />
+        </span>
+      }
+      title={item.title}
+      meta={meta}
+      metaRight={
+        <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
+          {relativeTimeText(item.createdAt)}
+        </span>
+      }
+      tags={
+        item.readOnly ? (
+          <Badge variant="outline" className="shrink-0 px-1 text-[9px] leading-4">
+            Org
+          </Badge>
+        ) : null
+      }
+      tooltip={meta || item.title}
+      actions={
+        unread ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title="Mark read"
+            aria-label="Mark read"
+            disabled={markPending}
+            data-testid={`inbox-item-read-${item.id}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMarkRead();
+            }}
+          >
+            <CheckIcon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+          </Button>
+        ) : null
+      }
+      onClick={onOpen}
+    />
+  );
+}

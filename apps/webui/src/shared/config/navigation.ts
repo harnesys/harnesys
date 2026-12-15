@@ -17,9 +17,6 @@ export function useStudioNavigation() {
     openUsage() {
       void navigate(studioPath.usage(orgId));
     },
-    openInbox() {
-      void navigate(studioPath.inbox(orgId));
-    },
     openThread(projectId: string, threadId: string) {
       void navigate(studioPath.thread(orgId, projectId, threadId));
     },

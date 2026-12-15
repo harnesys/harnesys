@@ -3,7 +3,7 @@ import { OrgHeader } from '@/features/switch-org';
 import { cn } from '@/shared/lib/utils';
 import { Resizer } from '@/shared/ui/resizer';
 import { useSidebar } from '@/shared/ui/sidebar';
-import { InboxBell } from '@/widgets/inbox-bell';
+import { AssistantChatToggle } from '@/widgets/assistant-chat';
 import {
   type SectionParts,
   type SidebarSectionId,
@@ -42,9 +42,6 @@ export function ProjectRail({
   const { open, setOpen } = useSidebar();
 
   const visible: SidebarSectionId[] = [];
-  if (!hidden.inbox) {
-    visible.push('inbox');
-  }
   for (const id of order) {
     if (isRailSectionId(id) && !hidden[id]) {
       visible.push(id);
@@ -71,7 +68,7 @@ export function ProjectRail({
           <OrgHeader compact avatarClassName="size-6.5 text-xs" />
         </div>
         <div className="flex shrink-0 items-center justify-center">
-          <InboxBell />
+          <AssistantChatToggle />
         </div>
         <div aria-hidden className="mx-auto my-2 h-px w-6 shrink-0 bg-sidebar-border" />
         <nav
@@ -83,7 +80,7 @@ export function ProjectRail({
         >
           {visible.map((id) => {
             const parts = partsFor(id);
-            const reorderable = id !== 'inbox' && visible.length > 1;
+            const reorderable = visible.length > 1;
             return (
               <RailNavButton
                 key={id}

@@ -2,12 +2,8 @@ import type { NotificationKind, NotificationRecord } from '@harnesys/contracts';
 import { isRunScopedApprovalKind } from '@harnesys/contracts';
 import type { EventsWatchApprovalRecord } from '@harnesys/studio-shared';
 import { useThreadStore } from '@/entities/thread';
-import {
-  openApprovalSubject,
-  openIssueSubject,
-  openThreadSubject,
-} from '@/features/manage-inbox/model/inbox-subjects';
-import { studioPath } from '@/shared/config/routes';
+import { openApprovalDialog, openNotificationDialog } from '@/features/manage-inbox';
+import { openIssueSubject, openThreadSubject } from '@/features/manage-inbox/model/inbox-subjects';
 import { toast } from '@/shared/ui/toast';
 import { useDeskStore } from './desk.store';
 
@@ -17,7 +13,7 @@ export interface RunToastNav {
   openThread: (threadId: string) => void;
   openIssue: (issueId: string) => void;
   openApproval: (approvalId: string) => void;
-  openInbox: () => void;
+  openNotification: (notification: NotificationRecord) => void;
 }
 
 export function createRunToastNav(orgId: string, navigate: (to: string) => void): RunToastNav {
@@ -36,10 +32,10 @@ export function createRunToastNav(orgId: string, navigate: (to: string) => void)
       openIssueSubject(orgId, issueId, go);
     },
     openApproval: (approvalId) => {
-      openApprovalSubject(orgId, approvalId, go);
+      openApprovalDialog(approvalId);
     },
-    openInbox: () => {
-      navigate(studioPath.inbox(orgId));
+    openNotification: (notification) => {
+      openNotificationDialog(notification);
     },
   };
 }
@@ -194,7 +190,7 @@ export function toastNotification(notification: NotificationRecord, nav: RunToas
 function notificationOpen(notification: NotificationRecord, nav: RunToastNav): () => void {
   const sourceId = notification.sourceId;
   if (sourceId === null) {
-    return () => nav.openInbox();
+    return () => nav.openNotification(notification);
   }
   if (notification.sourceKind === 'issue') {
     return () => nav.openIssue(sourceId);
@@ -202,7 +198,7 @@ function notificationOpen(notification: NotificationRecord, nav: RunToastNav): (
   if (notification.sourceKind === 'thread') {
     return () => nav.openThread(sourceId);
   }
-  return () => nav.openInbox();
+  return () => nav.openNotification(notification);
 }
 
 function threadLabel(threadId: string): string | undefined {

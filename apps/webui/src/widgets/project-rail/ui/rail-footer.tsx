@@ -3,7 +3,6 @@ import { UserRoundIcon } from 'lucide-react';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { UserAvatar } from '@/shared/ui/user-avatar';
-import { AssistantChatToggle } from '@/widgets/assistant-chat';
 import { SidebarSectionsConfig, SidebarSectionsVisibility } from '@/widgets/project-sidebar';
 
 const FOOTER_ICON_CLASS = 'size-7 justify-center p-0';
@@ -11,7 +10,6 @@ const FOOTER_ICON_CLASS = 'size-7 justify-center p-0';
 export function RailFooter() {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1.5 p-2" data-testid="rail-footer">
-      <AssistantChatToggle />
       <SidebarSectionsVisibility className={FOOTER_ICON_CLASS} />
       <SidebarSectionsConfig className={FOOTER_ICON_CLASS} />
       <AccountAvatarButton />

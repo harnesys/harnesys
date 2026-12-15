@@ -12,6 +12,7 @@ export {
   fileBasename,
   fileExtension,
   isCsvPath,
+  isHtmlPath,
   isMarkdownPath,
   isSvgPath,
   type OpenFileKind,
