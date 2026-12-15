@@ -31,7 +31,46 @@ From another machine, enroll with `relayUrl=https://harnesys.example.com` (same 
 
 ## Preview gateway (wildcard subdomain)
 
-Browser previews use per-session origins `<token>.preview.<your-domain>` derived from `PUBLIC_URL` (`*.preview.<PUBLIC_URL hostname>`; local/desktop falls back to `*.preview.localhost`). There is no separate preview-domain override. For remote web, set `PUBLIC_URL=https://<your-domain>` on the service, add a wildcard DNS record `*.preview.<your-domain>` → the same service port `8080` (`app:8080` unified, `web:8080` split), and use a TLS certificate covering `*.preview.<your-domain>`; keep WebSocket upgrades and SSE unbuffered on that route. The web wrapper proxies every preview request (any path/method, including `/api/*` and WebSocket upgrades) to the host server with `x-forwarded-host`/`x-forwarded-proto` and forwards filtered request headers on preview WebSocket upgrades; preview HTTP redirects reach the browser instead of being followed server-side. Preview URLs are bearer capabilities for short-lived in-memory sessions; unknown or expired tokens return the 404 preview page. Details: [`docs/PREVIEW_GATEWAY.md`](../docs/PREVIEW_GATEWAY.md).
+Browser previews use per-session origins `<token>.preview.<your-domain>` derived from `PUBLIC_URL` (`*.preview.<PUBLIC_URL hostname>`; local/desktop falls back to `*.preview.localhost`). There is no separate preview-domain override. The web wrapper proxies every preview request (any path/method, including `/api/*` and WebSocket upgrades) to the host server with `x-forwarded-host`/`x-forwarded-proto` and forwards filtered request headers on preview WebSocket upgrades; preview HTTP redirects reach the browser instead of being followed server-side. Preview URLs are bearer capabilities for short-lived in-memory sessions; unknown or expired tokens return the 404 preview page. Details: [`docs/PREVIEW_GATEWAY.md`](../docs/PREVIEW_GATEWAY.md).
+
+### Make browser previews work on Dokploy
+
+Dokploy's free `*.sslip.io` domains are HTTP-only and you do not control their DNS, so they cannot pass the DNS-01 challenge a wildcard Let's Encrypt certificate requires. Preview subdomains need your own domain.
+
+1. **Domain and DNS.** Point `A` records for `harnesys.example.com` and `*.preview.example.com` at the VPS IP. On Cloudflare use DNS only (grey cloud) for both.
+2. **Environment.** Set `PUBLIC_URL=https://harnesys.example.com` on the Compose service (unified image passes it to host and web), then redeploy.
+3. **Traefik DNS-01 resolver.** Wildcard certificates require DNS-01. In **Settings → Web Server → Traefik → Environment Variables**, add the DNS provider token (Cloudflare: `CF_DNS_API_TOKEN`, permissions `Zone → DNS → Edit` on the zone). In **Traefik File System → `/etc/dokploy/traefik/traefik.yml`**, keep the existing `letsencrypt` resolver and add one with `dnsChallenge`:
+
+   ```yaml
+   certificatesResolvers:
+     letsencrypt:
+       acme:
+         email: you@example.com
+         storage: /etc/dokploy/traefik/dynamic/acme.json
+         httpChallenge:
+           entryPoint: web
+     letsencrypt-dns:
+       acme:
+         email: you@example.com
+         storage: /etc/dokploy/traefik/dynamic/acme-dns.json
+         dnsChallenge:
+           provider: cloudflare
+           resolvers:
+             - "1.1.1.1:53"
+             - "8.8.8.8:53"
+   ```
+
+   Replace `provider` and the token env var for other DNS providers (see Traefik DNS challenge docs). Restart Traefik in **Settings → Web Server → Restart** (or `docker restart dokploy-traefik`); `traefik.yml` is static config and is not hot-reloaded.
+4. **Domains tab** (Compose service; redeploy after changes because Compose uses Traefik Docker labels):
+   - `harnesys.example.com` → service `app`, port `8080`, HTTPS on, certificate provider Let's Encrypt.
+   - `*.preview.example.com` → service `app`, port `8080`, HTTPS on, certificate provider **Custom Resolver** → `letsencrypt-dns`.
+5. **Verify.**
+   ```bash
+   dig +short test.preview.example.com        # VPS IP
+   curl -sf https://harnesys.example.com/healthz
+   curl -vk https://test.preview.example.com/ 2>&1 | grep -E "subject|issuer"  # cert covers *.preview.example.com
+   ```
+   The invalid test token returns the 404 preview page; that proves TLS and routing work. After a restart, old in-memory preview tokens are invalid — open a fresh preview from the app. If issuance fails, check `docker logs dokploy-traefik | grep -iE "acme|challenge"`.
 
 ## Install as an app (PWA)
 

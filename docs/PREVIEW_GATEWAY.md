@@ -43,7 +43,7 @@ For remote web builds, preview origins are subdomains of the public host. Config
 
 1. `PUBLIC_URL=https://harnesys.example.com` on the host **and** the web service (compose passes it to both). Without `PUBLIC_URL`, host-side URL generation falls back to `*.preview.localhost`, which browsers cannot reach from another machine.
 2. Wildcard DNS record `*.preview.harnesys.example.com` → the same entry point as the main domain.
-3. A TLS certificate covering `*.preview.harnesys.example.com` (wildcard for the preview label; a single-label wildcard does not cover deeper nesting).
+3. A TLS certificate covering `*.preview.harnesys.example.com` (wildcard for the preview label; a single-label wildcard does not cover deeper nesting). Wildcard certificates require a DNS-01 challenge; [Dokploy setup steps](../deploy/DOKPLOY.md#make-browser-previews-work-on-dokploy) cover the Traefik resolver and notes that free `sslip.io` domains cannot issue them.
 4. Edge routing `*.preview.harnesys.example.com` → `web:8080` (split) or `app:8080` (unified), with WebSocket upgrades and SSE unbuffered. Do not add redirects or auth gates that block subdomain requests unless the host server's preview auth handles them.
 
 Local and desktop installs need no DNS or TLS: `*.preview.localhost` resolves to loopback automatically and browsers treat localhost as a secure context.
