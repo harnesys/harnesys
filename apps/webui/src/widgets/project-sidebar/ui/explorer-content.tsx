@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { startTransition, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useProjects } from '@/entities/project';
 import { useIdeStore, useOpenFile } from '@/features/ide';
 import {
@@ -69,7 +69,6 @@ export function ExplorerContent({
     projectId,
     mutate: moveMutation.mutate,
   });
-  const selectedPaths = useFileSelectionStore((s) => s.selectedPaths);
   const selectionProjectId = useFileSelectionStore((s) => s.projectId);
   const selectionScope = useFileSelectionStore((s) => s.scopeWorktreeId);
   const setScope = useFileSelectionStore((s) => s.setScope);
@@ -78,8 +77,6 @@ export function ExplorerContent({
   const selectSingle = useFileSelectionStore((s) => s.selectSingle);
   const togglePath = useFileSelectionStore((s) => s.togglePath);
   const selectRange = useFileSelectionStore((s) => s.selectRange);
-  const activeSelectedPaths =
-    selectionProjectId === projectId && !selectionScope ? selectedPaths : [];
   const showHidden = useExplorerHiddenStore((store) => store.showHidden);
   const treeKey = sourceFilesTreeQueryKey(projectId, showHidden);
   const lazyState = useRef(createLazyChildrenState());
@@ -166,7 +163,7 @@ export function ExplorerContent({
     });
   };
   const toggleDir = (dirPath: string) => {
-    startTransition(() => toggleDirStore(projectId, dirPath));
+    toggleDirStore(projectId, dirPath);
     if (!expandedDirs.has(dirPath)) {
       ensureLazyChildren(dirPath);
     }
@@ -187,7 +184,7 @@ export function ExplorerContent({
   }, [treeQuery.data, dirPaths, qc, treeKey, projectId]);
   const ensureDirOpen = (dirPath: string) => {
     if (dirPath && !expandedDirs.has(dirPath)) {
-      startTransition(() => toggleDirStore(projectId, dirPath));
+      toggleDirStore(projectId, dirPath);
     }
     ensureLazyChildren(dirPath);
   };
@@ -284,7 +281,6 @@ export function ExplorerContent({
   const rowHandlers = {
     projectId,
     expandedDirs,
-    selectedPaths: activeSelectedPaths,
     renamePath,
     gitMap: gitTruncated ? undefined : gitMap,
     gitTruncated,
@@ -299,6 +295,7 @@ export function ExplorerContent({
     onMoveInto: handleMoveInto,
     onDelete: handleDelete,
     onCreateFinish: finishCreate,
+    onPrefetch: ensureLazyChildren,
   };
   const renderRow = (row: FlatTreeRow) => renderFileTreeRow(row, rowHandlers);
   return (

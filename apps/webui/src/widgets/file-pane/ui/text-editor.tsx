@@ -22,8 +22,9 @@ import {
 } from '../model/editor-languages';
 import { createEditorOptions, editorThemeName } from '../model/editor-setup';
 import { editorModelPath, isBinaryContentError } from '../model/text-editor-target';
+import { useDocumentViewerMode } from '../model/use-document-viewer-mode';
 import { useEditorLspBridge } from '../model/use-editor-lsp-bridge';
-import { useMarkdownEditorMode } from '../model/use-markdown-editor-mode';
+import { useFileDisplayPath } from '../model/use-file-display-path';
 import { useTextPersistence } from '../model/use-text-persistence';
 import { bindMonacoDefinitionOpener, setMonacoDefinitionNavContext } from './monaco-definition-nav';
 import {
@@ -42,6 +43,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
   }
   const readOnly = writableTextContentBackend(target) === null;
   const path = fileRefPath(target);
+  const displayPath = useFileDisplayPath(target);
   const project = target.source === 'project' ? target : null;
   const projectId = project?.projectId ?? '';
   const worktreeId = project?.worktreeId;
@@ -209,9 +211,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     ? (langOverrides[editorLanguageKey(scopeSource, path)] ?? null)
     : null;
   const language = languageOverride ?? detectedLanguage;
-  const { showMarkdownMode, markdownMode, selectMarkdownMode } = useMarkdownEditorMode(
-    activePath ? path : null,
-  );
+  const { previewKind, mode, selectMode } = useDocumentViewerMode(activePath ? path : null);
   const {
     status: lspStatus,
     pulse: lspPulse,
@@ -318,6 +318,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     <TextEditorView
       projectId={scopeSource}
       path={path}
+      displayPath={displayPath}
       modelPath={editorModelPath(target)}
       value={value}
       language={language}
@@ -325,8 +326,8 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
       languageOverride={languageOverride}
       theme={resolved}
       options={options}
-      markdownMode={markdownMode}
-      showMarkdownMode={showMarkdownMode}
+      previewKind={previewKind}
+      viewerMode={mode}
       readOnly={readOnly}
       dirty={dirty}
       cursor={cursor}
@@ -342,7 +343,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
         useIdeStore.getState().setFileDirty(target, text !== serverText);
       }}
       onSelectLanguage={(next) => selectLanguage(path, next)}
-      onSelectMarkdownMode={(mode) => selectMarkdownMode(path, mode)}
+      onSelectViewerMode={(next) => selectMode(path, next)}
       onRestartFileServer={restartFileServer}
       onInstallFileServer={installFileServer}
     />

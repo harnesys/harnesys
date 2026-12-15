@@ -4,6 +4,7 @@ import type {
   ThreadFilesTreeResponse,
 } from '@harnesys/contracts';
 import type { ThreadAttachment } from '@harnesys/studio-shared';
+import { decodeTextBytes } from '@/shared/lib/text-encoding';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson, apiUrl } from './client';
 import { authenticatedFetch } from './session';
@@ -65,7 +66,7 @@ export function threadFileQueryKey(
 
 export async function readThreadFileText(threadId: string, path: string): Promise<string> {
   const blob = await loadThreadFileContent(threadId, path);
-  return blob.text();
+  return decodeTextBytes(await blob.arrayBuffer());
 }
 
 export function writeThreadFileContent(

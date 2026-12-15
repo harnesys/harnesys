@@ -10,6 +10,7 @@ import { IconRef } from '@/shared/ui/icon';
 import { FileTypeIcon, FolderTypeIcon } from '@/shared/ui/icons';
 import { SIDEBAR_FILE_ROW_HEIGHT, SidebarRow } from '@/shared/ui/sidebar-row';
 import { useAddonFileIcon } from '../model/addon-file-icon';
+import { useFileSelectionStore } from '../model/file-selection.store';
 import { useEntryActions } from '../model/use-entry-actions';
 import type { FileRowMenuProps } from './file-row-actions';
 import { FileRowMenuItems } from './file-row-actions';
@@ -157,8 +158,7 @@ export function FileRow({
   depth,
   projectId,
   worktreeId,
-  expandedDirs,
-  selectedPaths,
+  isExpanded,
   renamePath,
   gitMap,
   gitTruncated,
@@ -170,14 +170,14 @@ export function FileRow({
   onRenameFinish,
   onMoveInto,
   onDelete,
+  onPrefetch,
 }: {
   entry: ProjectFileEntry;
   fullPath: string;
   depth: number;
   projectId: string;
   worktreeId?: string;
-  expandedDirs: Set<string>;
-  selectedPaths: string[];
+  isExpanded: boolean;
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
   gitTruncated?: boolean;
@@ -189,10 +189,15 @@ export function FileRow({
   onRenameFinish: (fullPath: string, name: string) => void;
   onMoveInto: (targetDir: string, paths: string[]) => void;
   onDelete: (fullPath: string) => void;
+  onPrefetch?: (fullPath: string) => void;
 }) {
   const isDir = entry.kind === 'dir';
-  const isExpanded = expandedDirs.has(fullPath);
-  const selected = selectedPaths.includes(fullPath);
+  const selected = useFileSelectionStore(
+    (s) =>
+      s.projectId === projectId &&
+      s.scopeWorktreeId === (worktreeId ?? null) &&
+      s.selectedPaths.includes(fullPath),
+  );
   const dirGitQuery = useQuery({
     queryKey: ['projects', projectId, 'git', 'file-status', fullPath],
     queryFn: () => getGitFileStatus(projectId, fullPath),
@@ -227,17 +232,33 @@ export function FileRow({
     fullPath,
     isDir,
     selected,
-    selectedPaths,
     onMoveInto,
   });
-  const handleClick = (event: React.MouseEvent) => {
+  const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) {
+      return;
+    }
+    handlePrefetch();
     if (isDir && (event.target as Element | null)?.closest?.('[data-dir-chevron]')) {
       onToggle(fullPath);
       return;
     }
     onSelect(fullPath, event, isDir);
   };
-  const handleDoubleClick = () => {
+  const handleClick = (event: React.MouseEvent) => {
+    if (event.detail !== 0) {
+      return;
+    }
+    if (isDir && (event.target as Element | null)?.closest?.('[data-dir-chevron]')) {
+      onToggle(fullPath);
+      return;
+    }
+    onSelect(fullPath, event, isDir);
+  };
+  const handleDoubleClick = (event: React.MouseEvent) => {
+    if ((event.target as Element | null)?.closest?.('[data-dir-chevron]')) {
+      return;
+    }
     if (isDir) {
       onToggle(fullPath);
       return;
@@ -257,6 +278,11 @@ export function FileRow({
   const handleContextMenu = () => {
     if (!selected) {
       onSelect(fullPath, undefined, isDir);
+    }
+  };
+  const handlePrefetch = () => {
+    if (isDir && entry.pruned === true) {
+      onPrefetch?.(fullPath);
     }
   };
   const menuProps: FileRowMenuProps = {
@@ -285,6 +311,7 @@ export function FileRow({
         ) : (
           <SidebarRow
             selected={selected}
+            hover="text"
             depth={depth}
             height={SIDEBAR_FILE_ROW_HEIGHT}
             testId={`file-${fullPath}`}
@@ -308,6 +335,9 @@ export function FileRow({
             onDoubleClick={handleDoubleClick}
             onKeyDown={handleKeyDown}
             onContextMenu={handleContextMenu}
+            onPointerEnter={handlePrefetch}
+            onPointerDown={handlePointerDown}
+            onFocus={handlePrefetch}
           >
             <FileRowLabel
               entry={entry}

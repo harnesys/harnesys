@@ -44,6 +44,7 @@ export function detectLanguage(filepath: string): string | undefined {
     css: 'css',
     scss: 'scss',
     html: 'html',
+    svg: 'xml',
     sh: 'bash',
     bash: 'bash',
     zsh: 'bash',

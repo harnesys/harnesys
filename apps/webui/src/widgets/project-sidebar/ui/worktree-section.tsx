@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { startTransition, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIdeStore, useOpenFile } from '@/features/ide';
 import {
   buildMoveItems,
@@ -66,12 +66,9 @@ export function WorktreeSection({
     enabled: expanded,
     staleTime: 30000,
   });
-  const selectedPaths = useFileSelectionStore((s) => s.selectedPaths);
   const selectionProjectId = useFileSelectionStore((s) => s.projectId);
   const selectionScope = useFileSelectionStore((s) => s.scopeWorktreeId);
   const setVisiblePaths = useFileSelectionStore((s) => s.setVisiblePaths);
-  const activeSelectedPaths =
-    selectionProjectId === projectId && selectionScope === worktree.id ? selectedPaths : [];
   const moveMutation = useMoveProjectFiles(projectId, worktree.id);
   const lazyState = useRef(createLazyChildrenState());
   const treeIndex = indexFileTree(treeQuery.data ?? []);
@@ -99,21 +96,22 @@ export function WorktreeSection({
     void qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, projectId) });
   };
 
+  const ensureLazyChildren = (dirPath: string) => {
+    ensurePrunedChildren({
+      qc,
+      treeKey,
+      projectId,
+      dirPath,
+      state: lazyState.current,
+      worktreeId: worktree.id,
+    });
+  };
   const toggleDir = (dirPath: string) => {
-    startTransition(() =>
-      setDirs((prev) =>
-        prev.includes(dirPath) ? prev.filter((p) => p !== dirPath) : [...prev, dirPath],
-      ),
+    setDirs((prev) =>
+      prev.includes(dirPath) ? prev.filter((p) => p !== dirPath) : [...prev, dirPath],
     );
-    if (!dirs.includes(dirPath)) {
-      ensurePrunedChildren({
-        qc,
-        treeKey,
-        projectId,
-        dirPath,
-        state: lazyState.current,
-        worktreeId: worktree.id,
-      });
+    if (!expandedDirs.has(dirPath)) {
+      ensureLazyChildren(dirPath);
     }
   };
 
@@ -197,8 +195,24 @@ export function WorktreeSection({
     moveMutation.mutate(items);
   };
 
-  const handleRootClick = (event: React.MouseEvent) => {
+  const handleRootPointerDown = (event: React.PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
     if ((event.target as Element | null)?.closest?.('[data-branch-chevron]')) {
+      toggleBranch(projectId, branchKey);
+    }
+  };
+  const handleRootClick = (event: React.MouseEvent) => {
+    if (event.detail !== 0) {
+      return;
+    }
+    if ((event.target as Element | null)?.closest?.('[data-branch-chevron]')) {
+      toggleBranch(projectId, branchKey);
+    }
+  };
+  const handleRootDoubleClick = (event: React.MouseEvent) => {
+    if (!(event.target as Element | null)?.closest?.('[data-branch-chevron]')) {
       toggleBranch(projectId, branchKey);
     }
   };
@@ -244,7 +258,6 @@ export function WorktreeSection({
     projectId,
     worktreeId: worktree.id,
     expandedDirs,
-    selectedPaths: activeSelectedPaths,
     renamePath,
     onToggle: toggleDir,
     onSelect: handleSelect,
@@ -257,6 +270,7 @@ export function WorktreeSection({
     onMoveInto: handleMoveInto,
     onDelete: handleDelete,
     onCreateFinish: finishCreate,
+    onPrefetch: ensureLazyChildren,
   };
   const renderRow = (row: FlatTreeRow) => renderFileTreeRow(row, rowHandlers);
 
@@ -270,6 +284,7 @@ export function WorktreeSection({
           <SidebarRow
             depth={depthOffset}
             variant="card"
+            hover="text"
             actions={
               <WorktreeRootMenu
                 projectId={projectId}
@@ -289,13 +304,14 @@ export function WorktreeSection({
             onDragOver={handleRootDragOver}
             onDragLeave={handleRootDragLeave}
             onDrop={handleRootDrop}
+            onPointerDown={handleRootPointerDown}
             onClick={handleRootClick}
-            onDoubleClick={() => toggleBranch(projectId, branchKey)}
+            onDoubleClick={handleRootDoubleClick}
           >
             <BranchFolderLabel
               open={expanded}
               label={rootLabel}
-              titleClassName="text-sidebar-foreground/70"
+              titleClassName="text-sidebar-foreground/70 group-data-[hover=text]/row:text-sidebar-foreground"
             />
             <span className="truncate pl-11 text-[10px] text-muted-foreground">
               {worktree.path}

@@ -11,7 +11,9 @@ export {
 export {
   fileBasename,
   fileExtension,
+  isCsvPath,
   isMarkdownPath,
+  isSvgPath,
   type OpenFileKind,
   openFileKind,
 } from './model/file-kind';

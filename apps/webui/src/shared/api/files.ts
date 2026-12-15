@@ -1,7 +1,9 @@
 import type { ProjectFileEntry, ProjectMoveItem, ProjectMoveResult } from '@harnesys/studio-shared';
+import { decodeTextBytes } from '@/shared/lib/text-encoding';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson } from './client';
 import {
+  base64ToBytes,
   type ContentEntry,
   type ContentTreeResponse,
   downloadContentEntry,
@@ -283,7 +285,11 @@ export async function readProjectFileText(
   const orgId = requireOrgId();
   const result = await readContentFile(orgId, projectId, path, worktreeId);
   if (result.encoding === 'base64') {
-    throw new ApiError(415, 'Binary file preview not supported');
+    const bytes = base64ToBytes(result.content);
+    if (bytes.includes(0)) {
+      throw new ApiError(415, 'Binary file preview not supported');
+    }
+    return decodeTextBytes(bytes);
   }
   return result.content;
 }

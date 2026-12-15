@@ -17,7 +17,7 @@ import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
-import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
+import { SIDEBAR_FILE_ROW_HEIGHT, SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
 import { useExplorerExpandStore } from '../model/explorer-expand.store';
 import { useFileSelectionStore } from '../model/file-selection.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
@@ -107,6 +107,8 @@ function ProjectRoot({
       <ContextMenu>
         <ContextMenuTrigger className="block" onContextMenu={onSelect}>
           <SidebarRow
+            height={SIDEBAR_FILE_ROW_HEIGHT}
+            hover="text"
             className={cn(
               dropState === 'valid' && 'bg-live/15 ring-1 ring-live ring-inset',
               dropState === 'invalid' && 'cursor-not-allowed opacity-60',
@@ -122,14 +124,31 @@ function ProjectRoot({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            onClick={(event) => {
+            onPointerDown={(event) => {
+              if (event.button !== 0) {
+                return;
+              }
               if ((event.target as Element | null)?.closest?.('[data-root-chevron]')) {
                 onToggle();
                 return;
               }
               onSelect();
             }}
-            onDoubleClick={onToggle}
+            onClick={(event) => {
+              if (event.detail !== 0) {
+                return;
+              }
+              if ((event.target as Element | null)?.closest?.('[data-root-chevron]')) {
+                onToggle();
+                return;
+              }
+              onSelect();
+            }}
+            onDoubleClick={(event) => {
+              if (!(event.target as Element | null)?.closest?.('[data-root-chevron]')) {
+                onToggle();
+              }
+            }}
             actions={
               <ProjectRootMenu
                 projectId={projectId}

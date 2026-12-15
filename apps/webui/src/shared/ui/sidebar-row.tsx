@@ -4,7 +4,7 @@ import { cn } from '@/shared/lib/utils';
 const ICON_SLOT = 'flex size-4 shrink-0 items-center justify-center [&>svg]:size-3.5';
 
 export const SIDEBAR_ROW_HEIGHT = 28;
-export const SIDEBAR_FILE_ROW_HEIGHT = 26;
+export const SIDEBAR_FILE_ROW_HEIGHT = 24;
 export const SIDEBAR_ROW_INDENT = 16;
 
 export const SIDEBAR_SELECTED_ROW = 'bg-sidebar-accent text-sidebar-accent-foreground';
@@ -15,6 +15,7 @@ interface SidebarRowProps extends Omit<ComponentProps<'button'>, 'className' | '
   actions?: ReactNode;
   selected?: boolean;
   variant?: 'line' | 'card';
+  hover?: 'background' | 'text';
   height?: number;
   depth?: number;
   testId?: string;
@@ -28,6 +29,7 @@ export function SidebarRow({
   actions,
   selected = false,
   variant = 'line',
+  hover = 'background',
   height = SIDEBAR_ROW_HEIGHT,
   depth = 0,
   testId,
@@ -41,10 +43,11 @@ export function SidebarRow({
   return (
     <div
       className={cn(
-        'group/row relative flex rounded-md pl-1 transition-colors',
-        selected ? SIDEBAR_SELECTED_ROW : 'hover:bg-sidebar-accent/70',
+        'group/row relative flex rounded-md pl-1',
+        selected ? SIDEBAR_SELECTED_ROW : hover === 'background' && 'hover:bg-sidebar-accent/70',
         className,
       )}
+      data-hover={hover}
       data-testid={testId}
       data-selected={selected ? 'true' : 'false'}
     >
@@ -106,7 +109,10 @@ export function SidebarRowTitle({
 }) {
   return (
     <span
-      className={cn('block truncate text-[13px] text-sidebar-foreground/90 leading-4', className)}
+      className={cn(
+        'block truncate text-[13px] text-sidebar-foreground/90 leading-4 group-data-[hover=text]/row:text-sidebar-foreground',
+        className,
+      )}
     >
       {children}
     </span>

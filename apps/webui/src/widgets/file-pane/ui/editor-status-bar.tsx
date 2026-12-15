@@ -6,7 +6,6 @@ import {
   type LspSessionEntry,
   useLspSessions,
 } from '@/features/lsp-bridge';
-import { cn } from '@/shared/lib/utils';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,15 +15,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
-import type { MarkdownEditorMode } from '../model/use-markdown-editor-mode';
 import { STATUS_SEGMENT } from './lsp-status-display';
 import { LspStatusMenu } from './lsp-status-menu';
 export interface EditorCursor {
   line: number;
   column: number;
 }
-export type { MarkdownEditorMode };
-
 const AUTO_LANGUAGE = '__auto';
 const LANGUAGE_OPTIONS: {
   id: string;
@@ -52,6 +48,7 @@ const LANGUAGE_OPTIONS: {
 export function EditorStatusBar({
   projectId,
   path,
+  displayPath = path,
   detectedLanguage,
   languageOverride,
   languageId,
@@ -63,14 +60,13 @@ export function EditorStatusBar({
   cursor,
   content,
   onSelectLanguage,
-  markdownMode,
-  onSelectMarkdownMode,
   readOnly,
   onRestartFileServer,
   onInstallFileServer,
 }: {
   projectId: string;
   path: string;
+  displayPath?: string;
   detectedLanguage: string;
   languageOverride: string | null;
   languageId: string;
@@ -82,8 +78,6 @@ export function EditorStatusBar({
   cursor: EditorCursor;
   content: string;
   onSelectLanguage: (language: string | null) => void;
-  markdownMode?: MarkdownEditorMode;
-  onSelectMarkdownMode?: (mode: MarkdownEditorMode) => void;
   readOnly?: boolean;
   onRestartFileServer: () => void;
   onInstallFileServer: () => void;
@@ -100,14 +94,14 @@ export function EditorStatusBar({
   );
   const copyPath = async () => {
     try {
-      await navigator.clipboard.writeText(path);
+      await navigator.clipboard.writeText(displayPath);
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     } catch {}
   };
   return (
     <footer
-      className="flex h-6 shrink-0 select-none items-center gap-1 border-border/60 border-t bg-muted/30 px-2 text-[11px] text-muted-foreground"
+      className="flex h-6 shrink-0 select-none items-center gap-1 overflow-x-auto border-border/60 border-t bg-muted/30 px-2 text-[11px] text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       data-testid="editor-status-bar"
     >
       {dirty ? (
@@ -116,11 +110,11 @@ export function EditorStatusBar({
       <button
         type="button"
         onClick={copyPath}
-        title={`${path} — click to copy`}
+        title={`${displayPath} — click to copy`}
         data-testid="editor-path-copy"
-        className="group/path flex min-w-0 flex-1 items-center gap-1 truncate px-1 hover:text-foreground"
+        className="group/path flex shrink-0 items-center gap-1 whitespace-nowrap px-1 hover:text-foreground"
       >
-        <span className="truncate">{path}</span>
+        <span>{displayPath}</span>
         {copied ? (
           <CheckIcon className="size-3 shrink-0 text-status-ok" />
         ) : (
@@ -135,41 +129,6 @@ export function EditorStatusBar({
             className="px-1 text-muted-foreground"
           >
             Read-only
-          </span>
-        ) : null}
-        {markdownMode && onSelectMarkdownMode ? (
-          <span
-            className="mr-1 flex shrink-0 items-center rounded-sm border border-border/60"
-            data-testid="markdown-mode-toggle"
-          >
-            <button
-              type="button"
-              title={readOnly ? 'Show markdown source' : 'Edit markdown source'}
-              data-testid="markdown-mode-edit"
-              aria-pressed={markdownMode === 'edit'}
-              onClick={() => onSelectMarkdownMode('edit')}
-              className={cn(
-                STATUS_SEGMENT,
-                'rounded-none first:rounded-l-[2px]',
-                markdownMode === 'edit' && 'bg-muted text-foreground',
-              )}
-            >
-              {readOnly ? 'Source' : 'Edit'}
-            </button>
-            <button
-              type="button"
-              title="Preview markdown"
-              data-testid="markdown-mode-view"
-              aria-pressed={markdownMode === 'view'}
-              onClick={() => onSelectMarkdownMode('view')}
-              className={cn(
-                STATUS_SEGMENT,
-                'rounded-none last:rounded-r-[2px]',
-                markdownMode === 'view' && 'bg-muted text-foreground',
-              )}
-            >
-              View
-            </button>
           </span>
         ) : null}
         <LspStatusMenu

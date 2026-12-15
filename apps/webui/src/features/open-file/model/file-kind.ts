@@ -1,14 +1,6 @@
-export type OpenFileKind =
-  | 'text'
-  | 'image'
-  | 'video'
-  | 'audio'
-  | 'pdf'
-  | 'docx'
-  | 'xlsx'
-  | 'dxf'
-  | 'csv';
-const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
+export type OpenFileKind = 'text' | 'image' | 'video' | 'audio' | 'pdf' | 'docx' | 'xlsx' | 'dxf';
+const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
+const SVG_EXTS = new Set(['svg']);
 const VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'm4v']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'ogg', 'm4a', 'flac']);
 const DXF_EXTS = new Set(['dxf']);
@@ -34,6 +26,9 @@ export function fileExtension(path: string): string {
 /** Anything without a dedicated renderer opens as text; the reader rejects binary content. */
 export function openFileKind(path: string): OpenFileKind {
   const ext = fileExtension(path);
+  if (SVG_EXTS.has(ext) || CSV_EXTS.has(ext)) {
+    return 'text';
+  }
   if (IMAGE_EXTS.has(ext)) {
     return 'image';
   }
@@ -52,9 +47,6 @@ export function openFileKind(path: string): OpenFileKind {
   if (XLSX_EXTS.has(ext)) {
     return 'xlsx';
   }
-  if (CSV_EXTS.has(ext)) {
-    return 'csv';
-  }
   if (DXF_EXTS.has(ext)) {
     return 'dxf';
   }
@@ -62,4 +54,10 @@ export function openFileKind(path: string): OpenFileKind {
 }
 export function isMarkdownPath(path: string): boolean {
   return MARKDOWN_EXTS.has(fileExtension(path));
+}
+export function isSvgPath(path: string): boolean {
+  return SVG_EXTS.has(fileExtension(path));
+}
+export function isCsvPath(path: string): boolean {
+  return CSV_EXTS.has(fileExtension(path));
 }

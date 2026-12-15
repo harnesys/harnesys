@@ -66,7 +66,7 @@ export function ViewerToolbar({
   const { zoomIn, zoomOut, centerView } = useControls();
   const changed = editsChanged(edits);
   return (
-    <div className="absolute right-3 bottom-3 z-10 flex items-center gap-0.5 rounded-lg border bg-background/90 p-0.5 shadow-sm backdrop-blur-sm">
+    <div className="absolute bottom-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg bg-background/90 p-0.5 shadow-sm backdrop-blur-sm">
       <button type="button" title="Zoom out" onClick={() => zoomOut()} className={TOOL_BUTTON}>
         <MinusIcon className="size-3.5" />
       </button>

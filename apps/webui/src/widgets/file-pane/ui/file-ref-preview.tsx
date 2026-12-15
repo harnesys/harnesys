@@ -6,17 +6,27 @@ import {
 } from '@/features/open-file';
 import { useAuthedBlobUrl } from '@/shared/api/blob-url';
 import { PreviewHint } from '@/widgets/ide-content/ui/preview-hint';
+import { useFileDisplayPath } from '../model/use-file-display-path';
 import { DxfPreview } from './dxf-preview';
 import { FilePreview, type FilePreviewKind } from './file-preview';
 
 export function FileRefPreview({ target, kind }: { target: FileRef; kind: OpenFileKind }) {
+  const displayPath = useFileDisplayPath(target);
   if (kind === 'dxf') {
     return <DxfPreview target={target} />;
   }
-  return <BlobFilePreview target={target} kind={kind} />;
+  return <BlobFilePreview target={target} kind={kind} displayPath={displayPath} />;
 }
 
-function BlobFilePreview({ target, kind }: { target: FileRef; kind: FilePreviewKind }) {
+function BlobFilePreview({
+  target,
+  kind,
+  displayPath,
+}: {
+  target: FileRef;
+  kind: FilePreviewKind;
+  displayPath: string;
+}) {
   const backend = blobContentBackend(target);
   const { url, error } = useAuthedBlobUrl(backend.load, backend.key);
   if (error) {
@@ -33,6 +43,7 @@ function BlobFilePreview({ target, kind }: { target: FileRef; kind: FilePreviewK
       name={path}
       kind={kind}
       path={project?.path}
+      displayPath={displayPath}
       projectId={project?.projectId}
       worktreeId={project?.worktreeId}
     />

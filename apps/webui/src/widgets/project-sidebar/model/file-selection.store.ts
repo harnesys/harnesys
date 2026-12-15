@@ -61,9 +61,17 @@ export const useFileSelectionStore = create<FileSelectionStore>((set, _get) => (
       };
     }),
   setVisiblePaths: (paths) => set({ visiblePaths: paths }),
-  setFilesActive: (active) => set({ filesActive: active }),
-  selectSingle: (path) => set({ selectedPaths: [path], anchorPath: path }),
-  setSelectedDir: (path) => set({ selectedDirPath: path }),
+  setFilesActive: (active) =>
+    set((state) => (state.filesActive === active ? state : { filesActive: active })),
+  selectSingle: (path) =>
+    set((state) => {
+      if (state.selectedPaths.length === 1 && state.selectedPaths[0] === path) {
+        return state.anchorPath === path ? state : { anchorPath: path };
+      }
+      return { selectedPaths: [path], anchorPath: path };
+    }),
+  setSelectedDir: (path) =>
+    set((state) => (state.selectedDirPath === path ? state : { selectedDirPath: path })),
   togglePath: (path) =>
     set((state) => {
       const exists = state.selectedPaths.includes(path);

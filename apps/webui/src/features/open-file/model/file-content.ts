@@ -15,6 +15,7 @@ import {
   sourceFileContentQueryKey,
   writeProjectFileContent,
 } from '@/shared/api/files';
+import { decodeTextBytes } from '@/shared/lib/text-encoding';
 import { type OpenFileKind, openFileKind } from './file-kind';
 import { type FileRef, fileRefKey, fileRefPath } from './file-ref';
 
@@ -131,7 +132,7 @@ export function isTextFileRef(ref: FileRef): boolean {
 }
 
 async function readBlobText(blob: Blob): Promise<string> {
-  const text = await blob.text();
+  const text = decodeTextBytes(await blob.arrayBuffer());
   if (text.includes('\u0000')) {
     throw new ApiError(415, 'Binary content cannot be shown as text');
   }
@@ -139,6 +140,9 @@ async function readBlobText(blob: Blob): Promise<string> {
 }
 
 function kindFromMediaType(mediaType: string, name: string): OpenFileKind {
+  if (mediaType === 'image/svg+xml') {
+    return 'text';
+  }
   if (mediaType.startsWith('image/')) {
     return 'image';
   }
@@ -152,7 +156,7 @@ function kindFromMediaType(mediaType: string, name: string): OpenFileKind {
     return 'pdf';
   }
   if (mediaType === 'text/csv') {
-    return 'csv';
+    return 'text';
   }
   const byName = openFileKind(name);
   return byName === 'text' ? 'text' : byName;

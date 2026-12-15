@@ -200,7 +200,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     content = view.kindGroups.map(renderKind);
   }
   return (
-    <div className="flex flex-col gap-2 pb-1" data-testid="all-section">
+    <div className="flex flex-col gap-1.5 pb-1" data-testid="all-section">
       <AllSectionToolbar />
       {content}
     </div>

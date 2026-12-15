@@ -1,6 +1,6 @@
 import {
+  FolderIcon,
   GitBranchIcon,
-  HardDriveIcon,
   InboxIcon,
   LayoutDashboardIcon,
   type LucideIcon,
@@ -28,7 +28,7 @@ export const SECTION_META: Record<
   inbox: { label: 'Inbox', icon: InboxIcon },
   threads: { label: 'Threads', icon: MessagesSquareIcon },
   issues: { label: 'Issues', icon: SquareKanbanIcon },
-  projects: { label: 'Sources', icon: HardDriveIcon },
+  projects: { label: 'Sources', icon: FolderIcon },
   dashboards: { label: 'Dashboards', icon: LayoutDashboardIcon },
   automations: { label: 'Automations', icon: ZapIcon },
   git: { label: 'Git', icon: GitBranchIcon },

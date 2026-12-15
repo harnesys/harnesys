@@ -9,6 +9,7 @@ import {
   setMoveDrag,
 } from '@/features/move-project-files';
 import { setFileRefDrag } from '@/shared/lib/file-ref-drag';
+import { useFileSelectionStore } from '../model/file-selection.store';
 
 type DropState = 'valid' | 'invalid' | null;
 
@@ -58,7 +59,6 @@ export function useFileRowDrag({
   fullPath,
   isDir,
   selected,
-  selectedPaths,
   onMoveInto,
 }: {
   projectId: string;
@@ -66,13 +66,17 @@ export function useFileRowDrag({
   fullPath: string;
   isDir: boolean;
   selected: boolean;
-  selectedPaths: string[];
   onMoveInto: (targetDir: string, paths: string[]) => void;
 }) {
   const [dropState, setDropState] = useState<DropState>(null);
   const projects = useProjects().data ?? [];
   const handleDragStart = (event: React.DragEvent<HTMLElement>) => {
-    const roots = collapseToRoots(selectDragPaths(selected, selectedPaths, fullPath));
+    const selection = useFileSelectionStore.getState();
+    const active =
+      selection.projectId === projectId && selection.scopeWorktreeId === (worktreeId ?? null);
+    const roots = collapseToRoots(
+      selectDragPaths(selected, active ? selection.selectedPaths : [], fullPath),
+    );
     setMoveDrag({ projectId, worktreeId, paths: roots });
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData(MOVE_DRAG_MIME, roots.join('\n'));

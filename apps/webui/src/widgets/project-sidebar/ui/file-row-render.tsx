@@ -9,7 +9,6 @@ export interface FileTreeRowHandlers {
   projectId: string;
   worktreeId?: string;
   expandedDirs: Set<string>;
-  selectedPaths: string[];
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
   gitTruncated?: boolean;
@@ -22,6 +21,7 @@ export interface FileTreeRowHandlers {
   onMoveInto: (targetDir: string, paths: string[]) => void;
   onDelete: (fullPath: string) => void;
   onCreateFinish: (name: string) => void;
+  onPrefetch?: (fullPath: string) => void;
 }
 
 export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): React.ReactNode {
@@ -60,8 +60,7 @@ export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): Rea
       depth={row.depth}
       projectId={h.projectId}
       worktreeId={h.worktreeId}
-      expandedDirs={h.expandedDirs}
-      selectedPaths={h.selectedPaths}
+      isExpanded={h.expandedDirs.has(row.fullPath)}
       renamePath={h.renamePath}
       gitMap={h.gitMap}
       gitTruncated={h.gitTruncated}
@@ -73,6 +72,7 @@ export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): Rea
       onRenameFinish={h.onRenameFinish}
       onMoveInto={h.onMoveInto}
       onDelete={h.onDelete}
+      onPrefetch={h.onPrefetch}
     />
   );
 }

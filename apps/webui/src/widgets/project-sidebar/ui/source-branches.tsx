@@ -105,8 +105,24 @@ function ActiveBranchFolder({
   const toggle = () => {
     toggleBranch(projectId, ACTIVE_BRANCH_KEY);
   };
-  const handleClick = (event: React.MouseEvent) => {
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
     if ((event.target as Element | null)?.closest?.('[data-branch-chevron]')) {
+      toggle();
+    }
+  };
+  const handleClick = (event: React.MouseEvent) => {
+    if (event.detail !== 0) {
+      return;
+    }
+    if ((event.target as Element | null)?.closest?.('[data-branch-chevron]')) {
+      toggle();
+    }
+  };
+  const handleDoubleClick = (event: React.MouseEvent) => {
+    if (!(event.target as Element | null)?.closest?.('[data-branch-chevron]')) {
       toggle();
     }
   };
@@ -118,8 +134,9 @@ function ActiveBranchFolder({
             depth={depthOffset}
             aria-expanded={open}
             title={`${sourceName} · ${label}`}
+            onPointerDown={handlePointerDown}
             onClick={handleClick}
-            onDoubleClick={toggle}
+            onDoubleClick={handleDoubleClick}
           >
             <BranchFolderLabel open={open} label={label} titleClassName="text-sidebar-foreground" />
           </SidebarRow>

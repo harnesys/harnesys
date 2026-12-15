@@ -1,0 +1,31 @@
+import { useState } from 'react';
+import { isCsvPath, isMarkdownPath, isSvgPath } from '@/features/open-file';
+
+export type DocumentViewerMode = 'edit' | 'view';
+export type DocumentPreviewKind = 'markdown' | 'svg' | 'csv';
+
+function previewKindOf(path: string | null): DocumentPreviewKind | null {
+  if (!path) {
+    return null;
+  }
+  if (isMarkdownPath(path)) {
+    return 'markdown';
+  }
+  if (isSvgPath(path)) {
+    return 'svg';
+  }
+  if (isCsvPath(path)) {
+    return 'csv';
+  }
+  return null;
+}
+
+export function useDocumentViewerMode(path: string | null) {
+  const [modes, setModes] = useState<Record<string, DocumentViewerMode>>({});
+  const previewKind = previewKindOf(path);
+  const mode: DocumentViewerMode = previewKind && path ? (modes[path] ?? 'view') : 'edit';
+  const selectMode = (targetPath: string, next: DocumentViewerMode) => {
+    setModes((prev) => ({ ...prev, [targetPath]: next }));
+  };
+  return { previewKind, mode, selectMode };
+}
