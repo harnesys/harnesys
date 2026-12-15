@@ -104,28 +104,31 @@ export function migrateRepositoryWorktreePathColumns(
     { name: 'is_primary', ddl: 'INTEGER NOT NULL DEFAULT 0' },
     { name: 'layout_version', ddl: 'INTEGER NOT NULL DEFAULT 1' },
   ]);
-  ensureSqliteUniqueIndex(
+  ensureSqliteUniqueIndex({
     exec,
     all,
-    'repository_worktrees',
-    'repository_worktrees_path_unique',
-    REPOSITORY_WORKTREES_PATH_UNIQUE_SQL,
-    [REPOSITORY_WORKTREES_PATH_DUPLICATES_SQL, REPOSITORY_WORKTREES_PATH_OVERLAPS_SQL],
-  );
-  ensureSqliteUniqueIndex(
+    table: 'repository_worktrees',
+    indexName: 'repository_worktrees_path_unique',
+    createSql: REPOSITORY_WORKTREES_PATH_UNIQUE_SQL,
+    offendingSql: [
+      REPOSITORY_WORKTREES_PATH_DUPLICATES_SQL,
+      REPOSITORY_WORKTREES_PATH_OVERLAPS_SQL,
+    ],
+  });
+  ensureSqliteUniqueIndex({
     exec,
     all,
-    'repository_worktrees',
-    'repository_worktrees_primary_unique',
-    REPOSITORY_WORKTREES_PRIMARY_UNIQUE_SQL,
-    [REPOSITORY_WORKTREES_PRIMARY_DUPLICATES_SQL],
-  );
-  ensureSqliteUniqueIndex(
+    table: 'repository_worktrees',
+    indexName: 'repository_worktrees_primary_unique',
+    createSql: REPOSITORY_WORKTREES_PRIMARY_UNIQUE_SQL,
+    offendingSql: [REPOSITORY_WORKTREES_PRIMARY_DUPLICATES_SQL],
+  });
+  ensureSqliteUniqueIndex({
     exec,
     all,
-    'repository_worktrees',
-    'repository_worktrees_operation_unique',
-    REPOSITORY_WORKTREES_OPERATION_UNIQUE_SQL,
-    [REPOSITORY_WORKTREES_OPERATION_DUPLICATES_SQL],
-  );
+    table: 'repository_worktrees',
+    indexName: 'repository_worktrees_operation_unique',
+    createSql: REPOSITORY_WORKTREES_OPERATION_UNIQUE_SQL,
+    offendingSql: [REPOSITORY_WORKTREES_OPERATION_DUPLICATES_SQL],
+  });
 }

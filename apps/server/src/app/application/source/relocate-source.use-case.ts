@@ -150,7 +150,14 @@ export class RelocateSourceUseCase {
         allowEqualSourceId: input.sourceId,
       });
       return input.mode === 'move'
-        ? await this.runMove(input, source, materialization, rows, newRoot, operationId)
+        ? await this.runMove({
+            input,
+            source,
+            materialization,
+            rows,
+            newRoot,
+            operationId,
+          })
         : await this.runAdopt({
             input,
             source,
@@ -169,14 +176,15 @@ export class RelocateSourceUseCase {
     }
   }
 
-  private async runMove(
-    input: RelocateSourceInput,
-    source: SourceRecord,
-    materialization: MaterializationRecord,
-    rows: readonly RepositoryWorktree[],
-    newRoot: string,
-    operationId: string,
-  ): Promise<RelocateSourceResult> {
+  private async runMove(params: {
+    input: RelocateSourceInput;
+    source: SourceRecord;
+    materialization: MaterializationRecord;
+    rows: readonly RepositoryWorktree[];
+    newRoot: string;
+    operationId: string;
+  }): Promise<RelocateSourceResult> {
+    const { input, source, materialization, rows, newRoot, operationId } = params;
     const isGit = hasGitVcs(source);
     const oldRoot = materialization.localPath as string;
     assertRelocatableRoot(oldRoot, newRoot);

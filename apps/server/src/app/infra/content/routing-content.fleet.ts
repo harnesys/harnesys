@@ -67,7 +67,7 @@ export function fleetContentPort(
     },
     read: async (_orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
-      return await proxyRead(proxy, hostId, sourceId, relPath, paths, worktreeId);
+      return await proxyRead({ proxy, hostId, sourceId, relPath, paths, worktreeId });
     },
     write: async (_orgId, sourceId, relPath, bytes, options) => {
       const paths = await resolvePaths(options?.worktreeId);
@@ -128,7 +128,7 @@ export function fleetContentPort(
     },
     download: async (_orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
-      return await proxyDownload(proxy, hostId, sourceId, relPath, paths, worktreeId);
+      return await proxyDownload({ proxy, hostId, sourceId, relPath, paths, worktreeId });
     },
     search: async (_orgId, sourceId, query, options, worktreeId) => {
       const paths = await resolvePaths(worktreeId);

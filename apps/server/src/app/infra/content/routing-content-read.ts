@@ -14,14 +14,23 @@ export function pathFields(paths: ContentPaths): { sourcePath: string; worktreeP
   };
 }
 
-export function proxyRead(
-  proxy: FleetContentProxyPort,
-  hostId: string,
-  sourceId: string,
-  relPath: string,
-  paths: ContentPaths,
-  worktreeId?: string,
-): Promise<ContentReadResult> {
+interface ProxyPathRequest {
+  proxy: FleetContentProxyPort;
+  hostId: string;
+  sourceId: string;
+  relPath: string;
+  paths: ContentPaths;
+  worktreeId?: string;
+}
+
+export function proxyRead({
+  proxy,
+  hostId,
+  sourceId,
+  relPath,
+  paths,
+  worktreeId,
+}: ProxyPathRequest): Promise<ContentReadResult> {
   return proxyWorkerJson<{
     bytesBase64: string;
     etag: string;
@@ -41,14 +50,14 @@ export function proxyRead(
   }));
 }
 
-export function proxyDownload(
-  proxy: FleetContentProxyPort,
-  hostId: string,
-  sourceId: string,
-  relPath: string,
-  paths: ContentPaths,
-  worktreeId?: string,
-): Promise<ContentDownload> {
+export function proxyDownload({
+  proxy,
+  hostId,
+  sourceId,
+  relPath,
+  paths,
+  worktreeId,
+}: ProxyPathRequest): Promise<ContentDownload> {
   return proxyWorkerJson<{ name: string; bytesBase64: string }>(proxy, hostId, {
     op: 'download',
     sourceId,

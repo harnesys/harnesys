@@ -150,15 +150,15 @@ export function migrateSourceDefaultColumn(
     exec('ALTER TABLE sources ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0');
     exec(`UPDATE sources SET is_default = CASE WHEN managed = 1 THEN 1 ELSE 0 END`);
   }
-  ensureSqliteUniqueIndex(
+  ensureSqliteUniqueIndex({
     exec,
     all,
-    'sources',
-    'sources_default_unique',
-    `CREATE UNIQUE INDEX sources_default_unique
+    table: 'sources',
+    indexName: 'sources_default_unique',
+    createSql: `CREATE UNIQUE INDEX sources_default_unique
   ON sources(org_id) WHERE is_default = 1;`,
-    [SOURCE_DEFAULT_DUPLICATES_SQL],
-  );
+    offendingSql: [SOURCE_DEFAULT_DUPLICATES_SQL],
+  });
 }
 
 export function ensureSqliteColumns(
@@ -175,14 +175,23 @@ export function ensureSqliteColumns(
   }
 }
 
-export function ensureSqliteUniqueIndex(
-  exec: (sql: string) => void,
-  all: (sql: string) => ColumnInfo[],
-  table: string,
-  indexName: string,
-  createSql: string,
-  offendingSql: readonly string[],
-): void {
+interface SqliteUniqueIndexRequest {
+  exec: (sql: string) => void;
+  all: (sql: string) => ColumnInfo[];
+  table: string;
+  indexName: string;
+  createSql: string;
+  offendingSql: readonly string[];
+}
+
+export function ensureSqliteUniqueIndex({
+  exec,
+  all,
+  table,
+  indexName,
+  createSql,
+  offendingSql,
+}: SqliteUniqueIndexRequest): void {
   const indexes = all(`PRAGMA index_list(${table})`);
   if (indexes.some((index) => index.name === indexName)) {
     return;
@@ -206,22 +215,25 @@ export function migrateSourceMaterializationPathColumns(
     { name: 'layout_version', ddl: 'INTEGER NOT NULL DEFAULT 1' },
     { name: 'operation_id', ddl: 'TEXT' },
   ]);
-  ensureSqliteUniqueIndex(
+  ensureSqliteUniqueIndex({
     exec,
     all,
-    'source_materializations',
-    'source_materializations_path_unique',
-    SOURCE_MATERIALIZATIONS_PATH_UNIQUE_SQL,
-    [SOURCE_MATERIALIZATIONS_PATH_DUPLICATES_SQL, SOURCE_MATERIALIZATIONS_PATH_OVERLAPS_SQL],
-  );
-  ensureSqliteUniqueIndex(
+    table: 'source_materializations',
+    indexName: 'source_materializations_path_unique',
+    createSql: SOURCE_MATERIALIZATIONS_PATH_UNIQUE_SQL,
+    offendingSql: [
+      SOURCE_MATERIALIZATIONS_PATH_DUPLICATES_SQL,
+      SOURCE_MATERIALIZATIONS_PATH_OVERLAPS_SQL,
+    ],
+  });
+  ensureSqliteUniqueIndex({
     exec,
     all,
-    'source_materializations',
-    'source_materializations_operation_unique',
-    SOURCE_MATERIALIZATIONS_OPERATION_UNIQUE_SQL,
-    [SOURCE_MATERIALIZATIONS_OPERATION_DUPLICATES_SQL],
-  );
+    table: 'source_materializations',
+    indexName: 'source_materializations_operation_unique',
+    createSql: SOURCE_MATERIALIZATIONS_OPERATION_UNIQUE_SQL,
+    offendingSql: [SOURCE_MATERIALIZATIONS_OPERATION_DUPLICATES_SQL],
+  });
 }
 
 export function migrateSourceMaterializationProjectionPathColumns(
