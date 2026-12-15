@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import { Hono } from 'hono';
+import type { BunWebSocketData } from 'hono/bun';
 import type { WSEvents } from 'hono/ws';
 import { PreviewSessionRegistryPort } from '../../domain/preview/preview-session-registry.port.ts';
 import { firstHeaderValue } from '../../domain/preview/preview-url.port.ts';
@@ -13,7 +14,7 @@ import { PreviewStaticServer } from './preview-static-server.ts';
 import { createProxyWebSocketEvents, rejectWebSocketEvents } from './preview-websocket-bridge.ts';
 
 export interface PreviewUpgradeOptions {
-  data?: unknown;
+  data?: BunWebSocketData;
   headers?: Headers | Record<string, string>;
 }
 
@@ -21,9 +22,13 @@ export interface PreviewUpgradeServer {
   upgrade(request: Request, options?: PreviewUpgradeOptions): boolean;
 }
 
+interface PreviewWebSocketEnv extends PreviewUpgradeServer {
+  previewToken?: string;
+}
+
 @Injectable()
 export class PreviewGateway {
-  private readonly webSocketApp = new Hono();
+  private readonly webSocketApp = new Hono<{ Bindings: PreviewWebSocketEnv }>();
 
   constructor(
     private readonly hosts: PreviewHostResolver,
@@ -34,7 +39,7 @@ export class PreviewGateway {
   ) {
     this.webSocketApp.get(
       '*',
-      upgradeWebSocket((c) => this.webSocketEvents(c.req.raw)),
+      upgradeWebSocket((c) => this.webSocketEvents(c.req.raw, c.env.previewToken)),
     );
   }
 
@@ -46,12 +51,20 @@ export class PreviewGateway {
     return this.hosts.isBlockedOrigin(origin);
   }
 
-  async handlePreviewRequest(
+  handlePreviewRequest(
     request: Request,
     server: PreviewUpgradeServer | undefined,
     match: PreviewHostMatch,
   ): Promise<Response> {
-    const session = this.registry.findByToken(match.token);
+    return this.handleSessionRequest(request, server, match.token);
+  }
+
+  async handleSessionRequest(
+    request: Request,
+    server: PreviewUpgradeServer | undefined,
+    token: string,
+  ): Promise<Response> {
+    const session = this.registry.findByToken(token);
     if (!session) {
       return previewErrorResponse(
         404,
@@ -83,7 +96,7 @@ export class PreviewGateway {
       return this.externalProxyServer.handleHttp(request, session);
     }
     if (isWebSocketUpgrade(request)) {
-      return this.handleWebSocketUpgrade(request, server);
+      return this.handleWebSocketUpgrade(request, server, token);
     }
     return this.proxyServer.handleHttp(request, session);
   }
@@ -91,6 +104,7 @@ export class PreviewGateway {
   private async handleWebSocketUpgrade(
     request: Request,
     server: PreviewUpgradeServer | undefined,
+    token: string,
   ): Promise<Response> {
     if (!server) {
       return previewErrorResponse(
@@ -100,7 +114,8 @@ export class PreviewGateway {
       );
     }
     const protocol = firstHeaderValue(request.headers.get('sec-websocket-protocol'));
-    const upgradeServer: PreviewUpgradeServer = {
+    const env: PreviewWebSocketEnv = {
+      previewToken: token,
       upgrade: (upgradeRequest, options = {}) => {
         const headers = new Headers(options.headers);
         if (protocol !== null) {
@@ -109,15 +124,15 @@ export class PreviewGateway {
         return server.upgrade(upgradeRequest, { ...options, headers });
       },
     };
-    return await this.webSocketApp.fetch(request, upgradeServer);
+    return await this.webSocketApp.fetch(request, env);
   }
 
-  private webSocketEvents(request: Request): WSEvents {
-    const match = this.hosts.match(request);
-    if (!match) {
+  private webSocketEvents(request: Request, previewToken?: string): WSEvents {
+    const token = previewToken ?? this.hosts.match(request)?.token;
+    if (!token) {
       return rejectWebSocketEvents('preview host not found');
     }
-    const session = this.registry.findByToken(match.token);
+    const session = this.registry.findByToken(token);
     if (session?.kind !== 'proxy' || session.port === null) {
       return rejectWebSocketEvents('preview session not found');
     }

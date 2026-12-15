@@ -31,7 +31,7 @@ From another machine, enroll with `relayUrl=https://harnesys.example.com` (same 
 
 ## Preview gateway (wildcard subdomain)
 
-Browser previews use per-session origins `<token>.preview.<your-domain>` derived from `PUBLIC_URL` (`*.preview.<PUBLIC_URL hostname>`; local/desktop falls back to `*.preview.localhost`). There is no separate preview-domain override. The web wrapper proxies every preview request (any path/method, including `/api/*` and WebSocket upgrades) to the host server with `x-forwarded-host`/`x-forwarded-proto` and forwards filtered request headers on preview WebSocket upgrades; preview HTTP redirects reach the browser instead of being followed server-side. Preview URLs are bearer capabilities for short-lived in-memory sessions; unknown or expired tokens return the 404 preview page. Details: [`docs/PREVIEW_GATEWAY.md`](../docs/PREVIEW_GATEWAY.md).
+Browser previews use per-session origins `<token>.preview.<your-domain>` derived from `PUBLIC_URL` (`*.preview.<PUBLIC_URL hostname>`; local/desktop uses per-session loopback ports). There is no separate preview-domain override. The web wrapper proxies every preview request (any path/method, including `/api/*` and WebSocket upgrades) to the host server with `x-forwarded-host`/`x-forwarded-proto` and forwards filtered request headers on preview WebSocket upgrades; preview HTTP redirects reach the browser instead of being followed server-side. Preview URLs are bearer capabilities for short-lived in-memory sessions; unknown or expired tokens return the 404 preview page. Details: [`docs/PREVIEW_GATEWAY.md`](../docs/PREVIEW_GATEWAY.md).
 
 ### Make browser previews work on Dokploy
 
@@ -96,7 +96,7 @@ Pin a release instead of `latest` (e.g. `ghcr.io/harnesys/harnesys:0.10.4`) to c
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PUBLIC_URL` | — | public origin; becomes `host.publicOrigin`, the relay URL hint, and the preview host suffix `<token>.preview.<hostname>`; unset falls back to `*.preview.localhost` |
+| `PUBLIC_URL` | — | public origin; becomes `host.publicOrigin`, the relay URL hint, and the preview host suffix `<token>.preview.<hostname>`; unset makes remote previews unreachable (local/desktop uses per-session loopback ports) |
 | `HARNESYS_WEB_ENABLED` | `true` | `false` = API-only node (port `47474`, no UI) |
 | `OWNER_PASSWORD` | required when `HARNESYS_WEB_ENABLED=false` | first owner password, applied at boot only while no users exist; API-only nodes refuse to start without it |
 | `OWNER_LOGIN` / `OWNER_NAME` | `owner` / `Owner` | optional first-owner overrides |

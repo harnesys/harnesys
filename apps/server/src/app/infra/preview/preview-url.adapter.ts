@@ -1,5 +1,6 @@
 import { Configuration, Injectable } from '@harnesys/brix';
 import type { AppConfig } from '../../../config.schema.ts';
+import { PreviewLoopbackPort } from '../../domain/preview/preview-loopback.port.ts';
 import {
   type BuildPreviewOriginInput,
   type PreviewRequestOrigin,
@@ -8,7 +9,10 @@ import {
 
 @Injectable()
 export class PreviewUrlAdapter extends PreviewUrlPort {
-  constructor(@Configuration() private readonly appConfig: AppConfig) {
+  constructor(
+    @Configuration() private readonly appConfig: AppConfig,
+    private readonly loopback: PreviewLoopbackPort,
+  ) {
     super();
   }
 
@@ -29,9 +33,27 @@ export class PreviewUrlAdapter extends PreviewUrlPort {
     if (!parsed) {
       return `${request.protocol}://${token}.preview.localhost`;
     }
+    if (this.isLoopbackHost(parsed.hostname, request)) {
+      const port = this.loopback.allocate(token);
+      const host = previewLoopbackHost(parsed.hostname);
+      return `http://${host}:${port}`;
+    }
     const hostname = loopbackToLocalhost(parsed.hostname);
     return `${request.protocol}://${token}.preview.${hostname}${portSuffix(parsed.port)}`;
   }
+
+  private isLoopbackHost(hostname: string, request: PreviewRequestOrigin): boolean {
+    if (request.forwardedHost !== null) {
+      return false;
+    }
+    return LOOPBACK_HOSTNAMES.has(hostname.toLowerCase());
+  }
+}
+
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+function previewLoopbackHost(requestHostname: string): string {
+  return requestHostname.toLowerCase() === 'localhost' ? '127.0.0.1' : 'localhost';
 }
 
 function parseUrl(raw: string): URL | null {

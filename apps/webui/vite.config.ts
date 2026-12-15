@@ -103,7 +103,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': {
           target: `http://127.0.0.1:${apiPort}`,
-          changeOrigin: true,
+          changeOrigin: false,
           timeout: 0,
           proxyTimeout: 0,
           ws: true,
