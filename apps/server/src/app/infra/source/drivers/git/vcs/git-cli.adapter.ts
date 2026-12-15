@@ -10,9 +10,9 @@ import type {
   GitCommitDetail,
   GitCommitSummary,
   GitDiffResponse,
-  GitFileStatusMap,
   GitFileStatusResponse,
   GitStatusResponse,
+  GitSummaryMeta,
 } from '../../../../../domain/source/git-vcs.types.ts';
 import { getAheadBehind } from './git-ahead-behind.ts';
 import {
@@ -28,19 +28,12 @@ import { execGit, execGitTrim } from './git-exec.ts';
 import { getLog, getShow, revertCommit } from './git-log.ts';
 import { readMachineInfo, writeGlobalIdentity } from './git-machine.ts';
 import { fetchRemote, pullRemote, pushRemote } from './git-remote.ts';
-import { getFileStatus, getMtimeKey, getStatus } from './git-status.ts';
-
-interface StatusCache {
-  map: GitFileStatusMap;
-  truncated: boolean;
-  mtimeKey: string;
-  ts: number;
-  slowCount: number;
-}
+import { type GitStatusCache, getFileStatus, getStatus, refreshFileStatus } from './git-status.ts';
+import { getSummaryMeta } from './git-summary-meta.ts';
 
 @Injectable()
 export class GitCliAdapter extends GitVcsPort {
-  private readonly statusCache = new Map<string, StatusCache>();
+  private readonly statusCache: GitStatusCache = new Map();
   private gitVersionCache: string | null | undefined = undefined;
 
   async probe(cwd: string): Promise<VcsProbeRaw> {
@@ -74,9 +67,22 @@ export class GitCliAdapter extends GitVcsPort {
     );
   }
 
-  async getFileStatus(cwd: string, subPath?: string): Promise<GitFileStatusResponse> {
+  async getFileStatus(cwd: string): Promise<GitFileStatusResponse> {
     const safeCwd = await this.resolveCwd(cwd);
-    return getFileStatus(safeCwd, this.statusCache, (c) => getMtimeKey(c), subPath);
+    return getFileStatus(safeCwd, this.statusCache);
+  }
+
+  async refreshFileStatus(
+    cwd: string,
+    changedPaths: string[],
+  ): Promise<GitFileStatusResponse | null> {
+    const safeCwd = await this.resolveCwd(cwd);
+    return refreshFileStatus(safeCwd, this.statusCache, changedPaths);
+  }
+
+  async getSummaryMeta(cwd: string): Promise<GitSummaryMeta | null> {
+    const safeCwd = await this.resolveCwd(cwd);
+    return getSummaryMeta(safeCwd);
   }
 
   async listBranches(cwd: string): Promise<{

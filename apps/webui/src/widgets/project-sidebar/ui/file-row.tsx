@@ -1,9 +1,7 @@
 import type { GitFileStatus, GitFileStatusMap, ProjectFileEntry } from '@harnesys/studio-shared';
-import { useQuery } from '@tanstack/react-query';
 import { ChevronRightIcon } from 'lucide-react';
 import { useOpenNewTerminal } from '@/features/ide';
 import { isStagedStatus } from '@/features/source-control';
-import { getGitFileStatus } from '@/shared/api/git';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
@@ -98,36 +96,15 @@ function FileRowLabel({
   );
 }
 
-function resolveEffectiveMap({
-  gitTruncated,
-  isDir,
-  isExpanded,
-  gitMap,
-  fetched,
-}: {
-  gitTruncated: boolean;
-  isDir: boolean;
-  isExpanded: boolean;
-  gitMap: GitFileStatusMap | undefined;
-  fetched: GitFileStatusMap | undefined;
-}): GitFileStatusMap | undefined {
-  if (!gitTruncated) {
-    return gitMap;
-  }
-  return isDir && isExpanded ? fetched : undefined;
-}
-
 function resolveGitDecoration({
   isDir,
   fullPath,
-  effectiveMap,
   gitMap,
   colors,
   ignored,
 }: {
   isDir: boolean;
   fullPath: string;
-  effectiveMap: GitFileStatusMap | undefined;
   gitMap: GitFileStatusMap | undefined;
   colors: Record<string, string>;
   ignored: boolean;
@@ -143,9 +120,7 @@ function resolveGitDecoration({
       decorationClass: gitStatusColorClass('ignored'),
     };
   }
-  const status = isDir
-    ? getDirAggregatedStatus(fullPath, effectiveMap ?? gitMap)
-    : effectiveMap?.[fullPath];
+  const status = isDir ? getDirAggregatedStatus(fullPath, gitMap) : gitMap?.[fullPath];
   return {
     status,
     color: status ? colors[status] : undefined,
@@ -162,7 +137,6 @@ export function FileRow({
   isExpanded,
   renamePath,
   gitMap,
-  gitTruncated,
   gitEnabled,
   gitStagedPaths,
   onToggle,
@@ -183,7 +157,6 @@ export function FileRow({
   isExpanded: boolean;
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
-  gitTruncated?: boolean;
   gitEnabled?: boolean;
   gitStagedPaths?: Set<string>;
   onToggle: (fullPath: string) => void;
@@ -203,26 +176,10 @@ export function FileRow({
       s.scopeWorktreeId === (worktreeId ?? null) &&
       s.selectedPaths.includes(fullPath),
   );
-  const dirGitQuery = useQuery({
-    queryKey: ['projects', projectId, 'git', 'file-status', fullPath],
-    queryFn: () => getGitFileStatus(projectId, fullPath),
-    enabled: Boolean(gitTruncated && isDir && isExpanded),
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
-  const effectiveMap = resolveEffectiveMap({
-    gitTruncated: Boolean(gitTruncated),
-    isDir,
-    isExpanded,
-    gitMap,
-    fetched: dirGitQuery.data?.map,
-  });
   const gitColors = useGitStatusColors((state) => state.colors);
   const git = resolveGitDecoration({
     isDir,
     fullPath,
-    effectiveMap,
     gitMap,
     colors: gitColors,
     ignored: entry.ignored === true,

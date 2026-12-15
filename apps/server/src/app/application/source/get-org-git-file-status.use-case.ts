@@ -37,17 +37,17 @@ export class GetOrgGitFileStatusUseCase {
   ): Promise<GitOrgFileStatus> {
     const primary = await this.worktrees.findPrimary(orgId, sourceId, hostId);
     if (!primary) {
-      return { sourceId, map: {}, truncated: false };
+      return { sourceId, map: {}, stagedPaths: [], unstagedPaths: [] };
     }
     try {
       const { cwd } = await this.resolver.resolve(orgId, sourceId, {
         hostId,
         worktreeId: primary.id,
       });
-      const { map, truncated, stagedPaths, unstagedPaths } = await this.git.getFileStatus(cwd);
-      return { sourceId, map, truncated, stagedPaths, unstagedPaths };
+      const { map, stagedPaths, unstagedPaths } = await this.git.getFileStatus(cwd);
+      return { sourceId, map, stagedPaths, unstagedPaths };
     } catch {
-      return { sourceId, map: {}, truncated: false };
+      return { sourceId, map: {}, stagedPaths: [], unstagedPaths: [] };
     }
   }
 }

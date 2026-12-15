@@ -1,3 +1,4 @@
+import type { GitSourceSummary, GitStatusResponse } from '@harnesys/studio-shared';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
@@ -11,6 +12,7 @@ import { watchAutomationsEvents } from '@/shared/api/events';
 import {
   gitFileStatusQueryKey,
   gitOrgSummaryQueryKey,
+  gitStatusQueryKey,
   watchGitFileStatus,
   watchGitSummary,
 } from '@/shared/api/git';
@@ -154,7 +156,6 @@ export function useDeskOrgExtrasSync(orgId: string | null): void {
     for (const entry of fileStatusQuery.data) {
       queryClient.setQueryData(gitFileStatusQueryKey(entry.sourceId), {
         map: entry.map,
-        truncated: entry.truncated,
         stagedPaths: entry.stagedPaths,
         unstagedPaths: entry.unstagedPaths,
       });
@@ -164,8 +165,40 @@ export function useDeskOrgExtrasSync(orgId: string | null): void {
     if (!orgId) {
       return;
     }
-    return watchGitSummary((summaries) => {
-      queryClient.setQueryData(gitOrgSummaryQueryKey(orgId), summaries);
+    return watchGitSummary((summary) => {
+      queryClient.setQueryData(
+        gitOrgSummaryQueryKey(orgId),
+        (prev: GitSourceSummary[] | undefined): GitSourceSummary[] => {
+          const list = prev ?? [];
+          const index = list.findIndex((item) => item.sourceId === summary.sourceId);
+          if (index < 0) {
+            return [...list, summary];
+          }
+          const next = list.slice();
+          next[index] = summary;
+          return next;
+        },
+      );
+      queryClient.setQueryData(
+        gitStatusQueryKey(summary.sourceId),
+        (prev: GitStatusResponse | undefined): GitStatusResponse | undefined => {
+          if (!prev?.isGit) {
+            return prev;
+          }
+          if (!summary.isGit) {
+            return prev;
+          }
+          return {
+            ...prev,
+            branch: summary.branch ?? null,
+            detached: !summary.branch && Boolean(summary.head),
+            head: summary.head ?? null,
+            ahead: summary.ahead ?? 0,
+            behind: summary.behind ?? 0,
+            ...(summary.remote === false ? { remote: null } : {}),
+          };
+        },
+      );
     }, orgId);
   }, [orgId, queryClient]);
   useEffect(() => {
@@ -178,7 +211,6 @@ export function useDeskOrgExtrasSync(orgId: string | null): void {
       }
       queryClient.setQueryData(gitFileStatusQueryKey(frame.sourceId), {
         map: frame.map,
-        truncated: frame.truncated,
         stagedPaths: frame.stagedPaths,
         unstagedPaths: frame.unstagedPaths,
       });

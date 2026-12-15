@@ -11,9 +11,8 @@ import { SourceControlDiffView } from './source-control-diff-view';
 
 export function SourceControlDiffPage({ projectId, path }: { projectId: string; path: string }) {
   const [sideBySide, setSideBySide] = useState(true);
-  const { groups } = useGitFileChanges(projectId);
-  const entry = groups.files.find((file) => file.path === path) ?? null;
-  const staged = groups.staged.some((file) => file.path === path);
+  const { files } = useGitFileChanges(projectId);
+  const entry = files.find((file) => file.path === path) ?? null;
   const { stageMutation, unstageMutation } = useGitActions(projectId);
   const { discard, isPending: discardPending } = useGitDiscard();
   const openFile = useOpenFile();
@@ -40,19 +39,7 @@ export function SourceControlDiffPage({ projectId, path }: { projectId: string; 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {entry ? (
             <>
-              {staged ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={unstageMutation.isPending}
-                  onClick={() => unstageMutation.mutate([entry.path])}
-                  data-testid="git-diff-unstage"
-                >
-                  {unstageMutation.isPending ? <Loader2Icon className="animate-spin" /> : null}
-                  Unstage
-                </Button>
-              ) : (
+              {entry.unstaged ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -64,7 +51,20 @@ export function SourceControlDiffPage({ projectId, path }: { projectId: string; 
                   {stageMutation.isPending ? <Loader2Icon className="animate-spin" /> : null}
                   Stage
                 </Button>
-              )}
+              ) : null}
+              {entry.staged ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  disabled={unstageMutation.isPending}
+                  onClick={() => unstageMutation.mutate([entry.path])}
+                  data-testid="git-diff-unstage"
+                >
+                  {unstageMutation.isPending ? <Loader2Icon className="animate-spin" /> : null}
+                  Unstage
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"

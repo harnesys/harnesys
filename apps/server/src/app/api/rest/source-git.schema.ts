@@ -14,11 +14,6 @@ export const GitHostQuerySchema = z.object({
 });
 export type GitHostQuery = z.infer<typeof GitHostQuerySchema>;
 
-export const GitFileStatusQuerySchema = GitHostWorktreeQuerySchema.extend({
-  path: z.string().optional(),
-});
-export type GitFileStatusQuery = z.infer<typeof GitFileStatusQuerySchema>;
-
 export const GitDiffQuerySchema = GitHostWorktreeQuerySchema.extend({
   path: z.string().min(1),
 });

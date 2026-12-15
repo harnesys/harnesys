@@ -7,7 +7,7 @@ import type {
 export abstract class GitWatchEventsPort {
   abstract subscribe(listener: (frame: EventsWatchGitSummaryFrame) => void): () => void;
 
-  abstract publish(orgId: string, summaries: GitSourceSummary[]): void;
+  abstract publish(orgId: string, summary: GitSourceSummary): void;
 
   abstract subscribeFileStatus(
     listener: (frame: EventsWatchGitFileStatusFrame) => void,

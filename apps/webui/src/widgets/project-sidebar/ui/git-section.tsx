@@ -22,16 +22,7 @@ function filterEntry(entry: GitProjectChanges, query: string): GitProjectChanges
   if (files.length === 0) {
     return null;
   }
-  const paths = new Set(files.map((file) => file.path));
-  return {
-    ...entry,
-    files,
-    groups: {
-      staged: entry.groups.staged.filter((file) => paths.has(file.path)),
-      unstaged: entry.groups.unstaged.filter((file) => paths.has(file.path)),
-      files: entry.groups.files.filter((file) => paths.has(file.path)),
-    },
-  };
+  return { ...entry, files };
 }
 
 export function GitSection() {

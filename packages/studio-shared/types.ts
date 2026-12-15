@@ -147,7 +147,6 @@ export type {
   GitStatusBase,
   GitStatusCounts,
   GitStatusResponse,
-  GitSummaryCounts,
 } from './src/git.ts';
 export { countGitFileStatuses } from './src/git.ts';
 export type {

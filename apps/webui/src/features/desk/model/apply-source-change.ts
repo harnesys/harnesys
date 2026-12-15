@@ -1,7 +1,6 @@
 import type { EventsWatchSourceChangeFrame } from '@harnesys/studio-shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { isLocalFileWrite, sourceFilesTreeQueryKey } from '@/shared/api/files';
-import { gitStatusQueryKey } from '@/shared/api/git';
 import { projectQueryKey } from '@/shared/api/project-base';
 import { sourcesListQueryKey } from '@/shared/api/sources';
 
@@ -30,10 +29,6 @@ export function applySourceChange(
         exact: false,
       });
     }
-    void queryClient.invalidateQueries({
-      queryKey: gitStatusQueryKey(frame.sourceId),
-      exact: false,
-    });
     return;
   }
   const changedPath = frame.event.changedPath;

@@ -5,6 +5,7 @@ import type {
   GitDiffResponse,
   GitFileStatusResponse,
   GitStatusResponse,
+  GitSummaryMeta,
 } from './git-vcs.types.ts';
 
 export interface VcsProbeRaw {
@@ -27,7 +28,12 @@ export interface GitIdentity {
 export abstract class GitVcsPort {
   abstract probe(cwd: string): Promise<VcsProbeRaw>;
   abstract getStatus(cwd: string): Promise<GitStatusResponse>;
-  abstract getFileStatus(cwd: string, subPath?: string): Promise<GitFileStatusResponse>;
+  abstract getFileStatus(cwd: string): Promise<GitFileStatusResponse>;
+  abstract refreshFileStatus(
+    cwd: string,
+    changedPaths: string[],
+  ): Promise<GitFileStatusResponse | null>;
+  abstract getSummaryMeta(cwd: string): Promise<GitSummaryMeta | null>;
   abstract getDiff(cwd: string, filePath: string): Promise<GitDiffResponse>;
   abstract listBranches(cwd: string): Promise<{
     local: GitBranch[];

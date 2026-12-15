@@ -73,14 +73,13 @@ export class SourceGitController {
   fileStatus(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
-    @Query(gitSchema.GitFileStatusQuerySchema) query: gitSchema.GitFileStatusQuery,
+    @Query(gitSchema.GitHostWorktreeQuerySchema) query: gitSchema.GitHostWorktreeQuery,
   ): Promise<GitFileStatusResponse> {
     return this.getFileStatus.execute({
       orgId,
       sourceId,
       hostId: query.hostId,
       worktreeId: query.worktreeId,
-      path: query.path,
     });
   }
 

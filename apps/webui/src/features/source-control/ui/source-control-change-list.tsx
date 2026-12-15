@@ -16,10 +16,10 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { RowListSkeleton } from '@/shared/ui/settings-kit';
-import { type FileEntry, type FileGroups, statusColor, statusLabel } from '../model/source-control';
+import { type FileEntry, statusColor, statusLabel } from '../model/source-control';
 
 interface SourceControlChangeListProps {
-  groups: FileGroups;
+  files: FileEntry[];
   selectedPaths: Set<string>;
   checkedPaths: Set<string>;
   isLoading?: boolean;
@@ -34,7 +34,7 @@ interface SourceControlChangeListProps {
 const COMPACT_CHECKBOX = 'size-3.5 rounded-[3px] [&_[data-slot=checkbox-indicator]>svg]:size-3';
 
 export function SourceControlChangeList({
-  groups,
+  files,
   selectedPaths,
   checkedPaths,
   isLoading,
@@ -48,14 +48,16 @@ export function SourceControlChangeList({
   if (isLoading) {
     return <RowListSkeleton rows={5} testId="source-control-files-loading" />;
   }
-  if (groups.files.length === 0) {
+  if (files.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center px-3 py-6 text-center text-muted-foreground text-xs">
         No changes to commit
       </div>
     );
   }
-  const allChecked = groups.files.every((file) => checkedPaths.has(file.path));
+  const allChecked = files.every((file) => checkedPaths.has(file.path));
+  const hasStaged = files.some((file) => file.staged);
+  const hasUnstaged = files.some((file) => file.unstaged);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-y-auto py-0.5">
       <div className="flex min-w-0 items-center gap-2 px-2 py-0.5">
@@ -68,112 +70,50 @@ export function SourceControlChangeList({
         />
         <span className="min-w-0 truncate text-[11px] text-sidebar-foreground/80">Select all</span>
         <span className="ml-auto shrink-0 text-[10px] text-muted-foreground tabular-nums">
-          {checkedPaths.size} of {groups.files.length}
+          {checkedPaths.size} of {files.length}
         </span>
       </div>
-      {groups.staged.length > 0 ? (
-        <FileGroup
-          label="Staged"
-          staged
-          files={groups.staged}
-          selectedPaths={selectedPaths}
-          checkedPaths={checkedPaths}
-          onSelect={onSelect}
-          onToggleChecked={onToggleChecked}
-          action={<ButtonRowAction onClick={() => onUnstage([])}>Unstage all</ButtonRowAction>}
-          onStage={onStage}
-          onUnstage={onUnstage}
-          onDiscard={onDiscard}
-        />
-      ) : null}
-      {groups.unstaged.length > 0 ? (
-        <FileGroup
-          label="Changes"
-          staged={false}
-          files={groups.unstaged}
-          selectedPaths={selectedPaths}
-          checkedPaths={checkedPaths}
-          onSelect={onSelect}
-          onToggleChecked={onToggleChecked}
-          action={
-            <div className="flex items-center gap-0.5">
-              <ButtonRowAction onClick={() => onStage([])}>Stage all</ButtonRowAction>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="size-5 rounded-md text-muted-foreground hover:bg-sidebar-accent"
-                      aria-label="More change actions"
-                      title="More change actions"
-                    />
-                  }
-                >
-                  <MoreHorizontalIcon className="size-3.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => onDiscard(groups.unstaged)}
-                  >
-                    <Trash2Icon />
-                    Discard all…
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          }
-          onStage={onStage}
-          onUnstage={onUnstage}
-          onDiscard={onDiscard}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function FileGroup({
-  label,
-  staged,
-  files,
-  selectedPaths,
-  checkedPaths,
-  action,
-  onSelect,
-  onToggleChecked,
-  onStage,
-  onUnstage,
-  onDiscard,
-}: {
-  label: string;
-  staged: boolean;
-  files: FileEntry[];
-  selectedPaths: Set<string>;
-  checkedPaths: Set<string>;
-  action: ReactNode;
-  onSelect: (path: string, event: MouseEvent) => void;
-  onToggleChecked: (path: string) => void;
-  onStage: (paths: string[]) => void;
-  onUnstage: (paths: string[]) => void;
-  onDiscard: (entries: FileEntry[]) => void;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col">
       <div className="flex h-6 min-w-0 items-center gap-2 px-2">
-        <span className="min-w-0 truncate text-[11px] text-sidebar-foreground/70">{label}</span>
+        <span className="min-w-0 truncate text-[11px] text-sidebar-foreground/70">Changes</span>
         <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
           {files.length}
         </span>
-        <div className="ml-auto shrink-0">{action}</div>
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          {hasUnstaged ? (
+            <ButtonRowAction onClick={() => onStage([])}>Stage all</ButtonRowAction>
+          ) : null}
+          {hasStaged ? (
+            <ButtonRowAction onClick={() => onUnstage([])}>Unstage all</ButtonRowAction>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="size-5 rounded-md text-muted-foreground hover:bg-sidebar-accent"
+                  aria-label="More change actions"
+                  title="More change actions"
+                />
+              }
+            >
+              <MoreHorizontalIcon className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem variant="destructive" onClick={() => onDiscard(files)}>
+                <Trash2Icon />
+                Discard all…
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
       <ul className="flex flex-col">
         {files.map((file) => (
           <FileRow
             key={file.path}
             file={file}
-            staged={staged}
             active={selectedPaths.has(file.path)}
             checked={checkedPaths.has(file.path)}
             onSelect={onSelect}
@@ -190,7 +130,6 @@ function FileGroup({
 
 function FileRow({
   file,
-  staged,
   active,
   checked,
   onSelect,
@@ -200,7 +139,6 @@ function FileRow({
   onDiscard,
 }: {
   file: FileEntry;
-  staged: boolean;
   active: boolean;
   checked: boolean;
   onSelect: (path: string, event: MouseEvent) => void;
@@ -238,19 +176,20 @@ function FileRow({
         </span>
       </button>
       <div className="absolute top-1/2 right-1 flex -translate-y-1/2 items-center gap-0.5 rounded-md bg-sidebar/95 p-0.5 opacity-0 shadow-sm transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-        {staged ? (
-          <IconAction
-            label={`Unstage ${file.path}`}
-            onClick={() => onUnstage([file.path])}
-            icon={<ArrowDownToLineIcon />}
-          />
-        ) : (
+        {file.unstaged ? (
           <IconAction
             label={`Stage ${file.path}`}
             onClick={() => onStage([file.path])}
             icon={<ArrowUpFromLineIcon />}
           />
-        )}
+        ) : null}
+        {file.staged ? (
+          <IconAction
+            label={`Unstage ${file.path}`}
+            onClick={() => onUnstage([file.path])}
+            icon={<ArrowDownToLineIcon />}
+          />
+        ) : null}
         <IconAction
           label={`Discard ${file.path}`}
           onClick={() => onDiscard([file])}

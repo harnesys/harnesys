@@ -19,6 +19,7 @@ import { GetGitFileStatusUseCase } from './get-git-file-status.use-case.ts';
 import { GetGitLogUseCase } from './get-git-log.use-case.ts';
 import { GetGitMachineInfoUseCase } from './get-git-machine-info.use-case.ts';
 import { GetGitShowUseCase } from './get-git-show.use-case.ts';
+import { GetGitSourceSummaryUseCase } from './get-git-source-summary.use-case.ts';
 import { GetGitStatusUseCase } from './get-git-status.use-case.ts';
 import { GetOrgGitFileStatusUseCase } from './get-org-git-file-status.use-case.ts';
 import { GetOrgGitSummaryUseCase } from './get-org-git-summary.use-case.ts';
@@ -38,6 +39,7 @@ import { PullGitUseCase } from './pull-git.use-case.ts';
 import { PushGitUseCase } from './push-git.use-case.ts';
 import { RecoverSourceOperationUseCase } from './recover-source-operation.use-case.ts';
 import { RefreshAllSourceVcsUseCase } from './refresh-all-source-vcs.use-case.ts';
+import { RefreshGitFileStatusUseCase } from './refresh-git-file-status.use-case.ts';
 import { RefreshGitSourceUseCase } from './refresh-git-source.use-case.ts';
 import { RefreshSourceVcsUseCase } from './refresh-source-vcs.use-case.ts';
 import { RelocateSourceUseCase } from './relocate-source.use-case.ts';
@@ -86,6 +88,8 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     ListGitBranchesUseCase,
     GetGitStatusUseCase,
     GetGitFileStatusUseCase,
+    RefreshGitFileStatusUseCase,
+    GetGitSourceSummaryUseCase,
     GetGitMachineInfoUseCase,
     GetOrgGitFileStatusUseCase,
     GetOrgGitSummaryUseCase,
@@ -145,6 +149,8 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     ListGitBranchesUseCase,
     GetGitStatusUseCase,
     GetGitFileStatusUseCase,
+    RefreshGitFileStatusUseCase,
+    GetGitSourceSummaryUseCase,
     GetGitMachineInfoUseCase,
     GetOrgGitFileStatusUseCase,
     GetOrgGitSummaryUseCase,

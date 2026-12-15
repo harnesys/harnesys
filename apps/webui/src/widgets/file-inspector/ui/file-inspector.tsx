@@ -19,6 +19,9 @@ export function FileInspector({ width, file }: { width: number; file: FileTab })
     queryKey: gitFileStatusQueryKey(file.projectId),
     queryFn: () => getGitFileStatus(file.projectId),
     enabled: Boolean(file.projectId) && mayHaveGit,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const gitStatus = gitQuery.data?.map?.[file.path];
   const basename = file.path.split('/').pop() ?? file.path;
@@ -80,7 +83,6 @@ export function FileInspector({ width, file }: { width: number; file: FileTab })
                   <p>
                     Git: {Object.values(gitQuery.data.map).filter((s) => s !== 'ignored').length}{' '}
                     changed files
-                    {gitQuery.data.truncated ? ' (truncated)' : ''}
                   </p>
                 </div>
               ) : null}

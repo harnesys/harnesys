@@ -12,7 +12,6 @@ import {
   useGitActions,
   useGitDiscard,
   useGitPanelStore,
-  useGitStatus,
   useOpenGitDiff,
   useOpenGitHistory,
 } from '@/features/source-control';
@@ -20,8 +19,7 @@ import { Button } from '@/shared/ui/button';
 
 export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
   const projectId = entry.project.id;
-  const { files, groups } = entry;
-  const status = useGitStatus(projectId);
+  const { files } = entry;
   const openDiff = useOpenGitDiff();
   const openHistory = useOpenGitHistory();
   const { checkedPaths, toggleChecked, toggleAll } = useCommitSelection(files);
@@ -108,11 +106,11 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
   const branchBar = (
     <SourceControlHeader
       sourceId={projectId}
-      branch={status?.branch ?? entry.branch}
-      detached={status?.detached ?? false}
-      ahead={status?.ahead ?? entry.ahead}
-      behind={status?.behind ?? entry.behind}
-      hasRemote={status ? Boolean(status.remote) : entry.remote}
+      branch={entry.branch}
+      detached={entry.branch === null && entry.head !== null}
+      ahead={entry.ahead}
+      behind={entry.behind}
+      hasRemote={entry.remote}
       isFetching={fetchMutation.isPending}
       onFetch={() => fetchMutation.mutate()}
       onPull={() => pullMutation.mutate()}
@@ -125,11 +123,6 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-0.5 overflow-hidden"
       data-testid={`git-panel-${projectId}`}
     >
-      {entry.truncated ? (
-        <div className="mx-2 shrink-0 py-1 text-[10px] text-status-warn">
-          Large repo — change list may be incomplete.
-        </div>
-      ) : null}
       {selectedPaths.size > 0 ? (
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 py-1 pl-1">
           <span className="min-w-0 truncate text-[10px] text-sidebar-foreground/75 tabular-nums">
@@ -160,7 +153,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
         </div>
       ) : null}
       <SourceControlChangeList
-        groups={groups}
+        files={files}
         selectedPaths={selectedPaths}
         checkedPaths={checkedPaths}
         onSelect={selectRow}
@@ -183,13 +176,13 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
         generatePending={generateMutation.isPending}
         amend={amend}
         onAmendChange={setAmend}
-        headSha={status?.head ?? entry.head}
+        headSha={entry.head}
         checkedCount={checkedPaths.size}
         totalCount={files.length}
         canCommit={canCommit}
         commitPending={commitMutation.isPending}
         onCommit={() => runCommit(false)}
-        canPush={status ? Boolean(status.remote) : entry.remote}
+        canPush={entry.remote}
         pushPending={pushMutation.isPending}
         onCommitPush={() => runCommit(true)}
         focusSignal={focusSignal}

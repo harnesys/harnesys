@@ -3,12 +3,8 @@ import type { GitFileStatus, GitFileStatusResponse } from '@harnesys/studio-shar
 export interface FileEntry {
   path: string;
   status: GitFileStatus;
-}
-
-export interface FileGroups {
-  staged: FileEntry[];
-  unstaged: FileEntry[];
-  files: FileEntry[];
+  staged: boolean;
+  unstaged: boolean;
 }
 
 export interface DiscardRequest {
@@ -28,25 +24,21 @@ export function isDeletableStatus(status: GitFileStatus): boolean {
   return status === 'untracked' || status === 'added';
 }
 
-export function deriveFileGroups(response: GitFileStatusResponse | undefined): FileGroups {
+export function deriveFileEntries(response: GitFileStatusResponse | undefined): FileEntry[] {
   if (!response) {
-    return { staged: [], unstaged: [], files: [] };
+    return [];
   }
-  const files = Object.entries(response.map)
+  const stagedSet = new Set(response.stagedPaths);
+  const unstagedSet = new Set(response.unstagedPaths);
+  return Object.entries(response.map)
     .filter(([, status]) => status !== 'ignored')
-    .map(([path, status]) => ({ path, status }))
+    .map(([path, status]) => ({
+      path,
+      status,
+      staged: stagedSet.has(path),
+      unstaged: unstagedSet.has(path),
+    }))
     .sort((a, b) => a.path.localeCompare(b.path));
-  const stagedSet = response.stagedPaths
-    ? new Set(response.stagedPaths)
-    : new Set(files.filter((file) => isStagedStatus(file.status)).map((file) => file.path));
-  const unstagedSet = response.unstagedPaths
-    ? new Set(response.unstagedPaths)
-    : new Set(files.filter((file) => !stagedSet.has(file.path)).map((file) => file.path));
-  return {
-    staged: files.filter((file) => stagedSet.has(file.path)),
-    unstaged: files.filter((file) => unstagedSet.has(file.path)),
-    files,
-  };
 }
 
 export function buildDiscardRequest(entries: FileEntry[]): DiscardRequest {

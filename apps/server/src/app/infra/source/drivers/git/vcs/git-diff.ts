@@ -42,6 +42,7 @@ export async function getDiff(safeCwd: string, filePath: string): Promise<GitDif
 
 async function resolveDiffStatus(safeCwd: string, cleanPath: string): Promise<GitFileStatus> {
   const rawStatus = await execGit(safeCwd, [
+    '--no-optional-locks',
     'status',
     '--porcelain=v1',
     '-z',

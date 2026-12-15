@@ -31,6 +31,8 @@ export function SourceControlDiffView({
     queryFn: () => getGitDiff(projectId, path as string),
     enabled: Boolean(projectId && path),
     staleTime: 10000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   if (!path) {
     return (

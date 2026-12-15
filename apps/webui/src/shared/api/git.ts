@@ -62,15 +62,9 @@ export function initGit(projectId: string): Promise<{ ok: true }> {
   );
 }
 
-export async function getGitFileStatus(
-  projectId: string,
-  subPath = '',
-): Promise<GitFileStatusResponse> {
+export async function getGitFileStatus(projectId: string): Promise<GitFileStatusResponse> {
   const location = await resolveGitLocation(projectId);
-  const q = new URLSearchParams({
-    ...location,
-    ...(subPath ? { path: subPath } : {}),
-  });
+  const q = new URLSearchParams(location);
   return apiJson(orgSourceGitPath(projectId, `file-status?${q.toString()}`));
 }
 
@@ -97,7 +91,9 @@ export const checkoutGitFileStatusQueryKey = (sourceId: string, worktreeId: stri
 
 export function invalidateGitQueries(qc: QueryClient, sourceId: string): void {
   const orgId = getActiveOrgId();
-  void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'git'] });
+  for (const view of ['diff', 'log', 'show'] as const) {
+    void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'git', view], exact: false });
+  }
   void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(sourceId), exact: false });
   void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'worktrees'] });
   void qc.invalidateQueries({ queryKey: ['source-file-content', sourceId] });
@@ -106,8 +102,6 @@ export function invalidateGitQueries(qc: QueryClient, sourceId: string): void {
   if (orgId) {
     void qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, sourceId) });
   }
-  refreshGitFileStatus(qc, sourceId);
-  invalidateGitOrgSummary(qc);
 }
 
 export async function mergeGitBranch(projectId: string, branch: string): Promise<{ ok: true }> {
@@ -273,24 +267,8 @@ export const gitOrgSummaryQueryKey = (orgId: string) => ['orgs', orgId, 'git', '
 export const gitOrgFileStatusQueryKey = (orgId: string) =>
   ['orgs', orgId, 'git', 'file-status'] as const;
 export const gitMachineInfoQueryKey = (orgId: string) => ['orgs', orgId, 'git', 'machine'] as const;
-export const gitFileStatusQueryKey = (projectId: string, subPath = '') =>
-  ['sources', projectId, 'git', 'file-status', subPath] as const;
-export function invalidateGitOrgSummary(qc: QueryClient): void {
-  const orgId = getActiveOrgId();
-  if (orgId) {
-    void qc.invalidateQueries({ queryKey: gitOrgSummaryQueryKey(orgId) });
-  }
-}
-export function refreshGitFileStatus(qc: QueryClient, projectId: string): void {
-  void qc
-    .fetchQuery({
-      queryKey: gitFileStatusQueryKey(projectId),
-      queryFn: () => getGitFileStatus(projectId),
-      staleTime: 0,
-    })
-    .catch(() => undefined);
-  void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });
-}
+export const gitFileStatusQueryKey = (projectId: string) =>
+  ['sources', projectId, 'git', 'file-status'] as const;
 export const gitDiffQueryKey = (projectId: string, filePath: string) =>
   ['sources', projectId, 'git', 'diff', filePath] as const;
 export const gitLogQueryKey = (projectId: string, limit = 50) =>

@@ -1,5 +1,4 @@
 import type {
-  GitFileStatus,
   GitFileStatusResponse,
   GitSourceSummary,
   GitStatusCounts,
@@ -17,7 +16,7 @@ import {
   gitStatusQueryKey,
 } from '@/shared/api/git';
 import { useStudioLocation } from '@/shared/config/location';
-import { deriveFileGroups, type FileGroups } from './source-control';
+import { deriveFileEntries, type FileEntry } from './source-control';
 
 export type GitStatus = Extract<
   GitStatusResponse,
@@ -26,24 +25,15 @@ export type GitStatus = Extract<
   }
 >;
 
-export interface GitFileRow {
-  path: string;
-  status: GitFileStatus;
-}
-
 export interface GitFileChanges {
-  files: GitFileRow[];
-  groups: FileGroups;
+  files: FileEntry[];
   counts: GitStatusCounts;
-  truncated: boolean;
 }
 
 export interface GitProjectChanges {
   project: Project;
-  files: GitFileRow[];
-  groups: FileGroups;
+  files: FileEntry[];
   counts: GitStatusCounts;
-  truncated: boolean;
   branch: string | null;
   head: string | null;
   ahead: number;
@@ -92,12 +82,9 @@ export function useGitFileChanges(projectId: string): GitFileChanges {
   });
   const response = query.data;
   const map = response?.map ?? {};
-  const groups = deriveFileGroups(response);
   return {
-    files: groups.files,
-    groups,
+    files: deriveFileEntries(response),
     counts: countGitFileStatuses(map),
-    truncated: response?.truncated ?? false,
   };
 }
 
@@ -117,16 +104,12 @@ export function useGitChanges(): GitProjectChanges[] {
   gitProjects.forEach((project, index) => {
     const response: GitFileStatusResponse | undefined = results[index]?.data;
     const map = response?.map ?? {};
-    const groups = deriveFileGroups(response);
-    const truncated = response?.truncated ?? false;
     const summary = bySource.get(project.id);
     const isGit = summary?.isGit ?? false;
     changes.push({
       project,
-      files: groups.files,
-      groups,
+      files: deriveFileEntries(response),
       counts: countGitFileStatuses(map),
-      truncated,
       branch: isGit ? (summary?.branch ?? null) : null,
       head: isGit ? (summary?.head ?? null) : null,
       ahead: isGit ? (summary?.ahead ?? 0) : 0,

@@ -1,5 +1,3 @@
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { countGitFileStatuses } from '@harnesys/studio-shared';
 import type {
   GitBranch,
@@ -10,15 +8,23 @@ import type {
 import { execGit, execGitTrim } from './git-exec.ts';
 import { parsePorcelain, parsePorcelainSides } from './git-helpers.ts';
 
-const GIT_SLOW_THRESHOLD_MS = 800;
+const STATUS_ARGS = [
+  '--no-optional-locks',
+  'status',
+  '--porcelain=v1',
+  '-z',
+  '--no-renames',
+  '--untracked-files=all',
+];
+const MAX_INCREMENTAL_PATHS = 128;
 
-interface StatusCache {
+export interface GitStatusState {
   map: GitFileStatusMap;
-  truncated: boolean;
-  mtimeKey: string;
-  ts: number;
-  slowCount: number;
+  staged: Set<string>;
+  unstaged: Set<string>;
 }
+
+export type GitStatusCache = Map<string, GitStatusState>;
 
 export async function getStatus(
   safeCwd: string,
@@ -40,14 +46,7 @@ export async function getStatus(
     await Promise.all([
       execGitTrim(safeCwd, ['symbolic-ref', '--short', 'HEAD']).catch(() => ''),
       execGitTrim(safeCwd, ['rev-parse', '--short', 'HEAD']).catch(() => ''),
-      execGit(safeCwd, [
-        'status',
-        '--porcelain=v1',
-        '-z',
-        '--no-renames',
-        '--untracked-files=all',
-        '--ignored',
-      ])
+      execGit(safeCwd, STATUS_ARGS)
         .then((r) => (r.code === 0 ? r.stdout : ''))
         .catch(() => ''),
       getAheadBehind(safeCwd),
@@ -103,60 +102,159 @@ async function resolveHeadState(
   return { branch: null, detached: true, headShort: head || null, noCommits: false };
 }
 
-export async function getFileStatus(
-  safeCwd: string,
-  statusCache: Map<string, StatusCache>,
-  getMtimeKey: (cwd: string) => Promise<string>,
-  subPath?: string,
-): Promise<GitFileStatusResponse> {
-  const inside = await execGitTrim(safeCwd, ['rev-parse', '--is-inside-work-tree']).catch(() => '');
-  if (inside !== 'true') {
-    return { map: {}, truncated: false, stagedPaths: [], unstagedPaths: [] };
-  }
-  const cacheKey = subPath ? `${safeCwd}::${subPath}` : safeCwd;
-  const now = Date.now();
-  const mtimeKey = await getMtimeKey(safeCwd).catch(() => '');
-  const start = Date.now();
-  const args = [
-    'status',
-    '--porcelain=v1',
-    '-z',
-    '--no-renames',
-    '--untracked-files=all',
-    '--ignored',
-  ];
-  if (subPath) {
-    args.push('--', subPath);
-  }
-  const raw = await execGit(safeCwd, args)
-    .then((r) => (r.code === 0 ? r.stdout : ''))
-    .catch(() => '');
-  const elapsed = Date.now() - start;
-  const prev = statusCache.get(cacheKey);
-  const map = parsePorcelain(raw);
+function parseState(raw: string): GitStatusState {
   const { stagedPaths, unstagedPaths } = parsePorcelainSides(raw);
-  if (elapsed > GIT_SLOW_THRESHOLD_MS) {
-    const slowCount = (prev?.slowCount ?? 0) + 1;
-    const truncated = slowCount >= 2;
-    statusCache.set(cacheKey, { map, truncated, mtimeKey, ts: now, slowCount });
-    return { map, truncated, stagedPaths, unstagedPaths };
-  }
-  statusCache.set(cacheKey, { map, truncated: false, mtimeKey, ts: now, slowCount: 0 });
-  return { map, truncated: false, stagedPaths, unstagedPaths };
+  return {
+    map: parsePorcelain(raw),
+    staged: new Set(stagedPaths),
+    unstaged: new Set(unstagedPaths),
+  };
 }
 
-export async function getMtimeKey(cwd: string): Promise<string> {
-  const gitDir = await execGitTrim(cwd, ['rev-parse', '--git-dir']).catch(() => '.git');
-  const absGitDir = gitDir.startsWith('/') ? gitDir : join(cwd, gitDir);
-  const idx = join(absGitDir, 'index');
-  const head = join(absGitDir, 'HEAD');
-  const [a, b] = await Promise.all([
-    stat(idx)
-      .then((s) => String(s.mtimeMs))
-      .catch(() => '0'),
-    stat(head)
-      .then((s) => String(s.mtimeMs))
-      .catch(() => '0'),
-  ]);
-  return `${a}:${b}`;
+function toResponse(state: GitStatusState): GitFileStatusResponse {
+  return {
+    map: { ...state.map },
+    stagedPaths: [...state.staged],
+    unstagedPaths: [...state.unstaged],
+  };
+}
+
+function emptyResponse(): GitFileStatusResponse {
+  return { map: {}, stagedPaths: [], unstagedPaths: [] };
+}
+
+async function runStatus(cwd: string, paths: string[]): Promise<string | null> {
+  const args = paths.length > 0 ? [...STATUS_ARGS, '--', ...paths] : STATUS_ARGS;
+  const result = await execGit(cwd, args);
+  return result.code === 0 ? result.stdout : null;
+}
+
+export async function getFileStatus(
+  safeCwd: string,
+  cache: GitStatusCache,
+): Promise<GitFileStatusResponse> {
+  const raw = await runStatus(safeCwd, []);
+  if (raw === null) {
+    cache.delete(safeCwd);
+    return emptyResponse();
+  }
+  const state = parseState(raw);
+  cache.set(safeCwd, state);
+  return toResponse(state);
+}
+
+export async function refreshFileStatus(
+  safeCwd: string,
+  cache: GitStatusCache,
+  changedPaths: string[],
+): Promise<GitFileStatusResponse | null> {
+  const paths = normalizeChangedPaths(changedPaths);
+  if (paths.length === 0) {
+    return null;
+  }
+  const state = cache.get(safeCwd);
+  if (!state || shouldFullRefresh(paths)) {
+    return getFileStatus(safeCwd, cache);
+  }
+  const raw = await runStatus(safeCwd, paths);
+  if (raw === null) {
+    return getFileStatus(safeCwd, cache);
+  }
+  const patched = parseState(raw);
+  const affected = affectedPaths(state, paths, patched);
+  if (!hasStatusChanges(state, affected, patched)) {
+    return null;
+  }
+  applyStatusPatch(state, affected, patched);
+  return toResponse(state);
+}
+
+function shouldFullRefresh(paths: string[]): boolean {
+  return paths.length > MAX_INCREMENTAL_PATHS || paths.some(isIgnoreFile);
+}
+
+function affectedPaths(
+  state: GitStatusState,
+  paths: string[],
+  patched: GitStatusState,
+): Set<string> {
+  const affected = new Set<string>();
+  for (const key of Object.keys(state.map)) {
+    if (matchesAny(key, paths)) {
+      affected.add(key);
+    }
+  }
+  for (const key of Object.keys(patched.map)) {
+    affected.add(key);
+  }
+  return affected;
+}
+
+function hasStatusChanges(
+  state: GitStatusState,
+  affected: Set<string>,
+  patched: GitStatusState,
+): boolean {
+  for (const path of affected) {
+    if (
+      state.map[path] !== patched.map[path] ||
+      state.staged.has(path) !== patched.staged.has(path) ||
+      state.unstaged.has(path) !== patched.unstaged.has(path)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function applyStatusPatch(
+  state: GitStatusState,
+  affected: Set<string>,
+  patched: GitStatusState,
+): void {
+  for (const path of affected) {
+    delete state.map[path];
+    state.staged.delete(path);
+    state.unstaged.delete(path);
+  }
+  for (const [path, status] of Object.entries(patched.map)) {
+    state.map[path] = status;
+    if (patched.staged.has(path)) {
+      state.staged.add(path);
+    }
+    if (patched.unstaged.has(path)) {
+      state.unstaged.add(path);
+    }
+  }
+}
+
+function normalizeChangedPaths(paths: string[]): string[] {
+  const unique = new Set<string>();
+  for (const raw of paths) {
+    const path = raw.replace(/\\/g, '/').replace(/^\.\//, '');
+    if (
+      !path ||
+      path.includes('\0') ||
+      path.includes('\n') ||
+      path.startsWith('/') ||
+      path.split('/').includes('..')
+    ) {
+      continue;
+    }
+    unique.add(path);
+  }
+  return [...unique];
+}
+
+function matchesAny(path: string, prefixes: string[]): boolean {
+  for (const prefix of prefixes) {
+    if (path === prefix || path.startsWith(`${prefix}/`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isIgnoreFile(path: string): boolean {
+  return path === '.gitignore' || path.endsWith('/.gitignore');
 }

@@ -42,15 +42,14 @@ export interface SourceWatchEvent {
 }
 export interface EventsWatchGitSummaryFrame {
   orgId: OrgId;
-  summaries: GitSourceSummary[];
+  summary: GitSourceSummary;
 }
 export interface EventsWatchGitFileStatusFrame {
   orgId: OrgId;
   sourceId: string;
   map: GitFileStatusMap;
-  truncated: boolean;
-  stagedPaths?: string[];
-  unstagedPaths?: string[];
+  stagedPaths: string[];
+  unstagedPaths: string[];
 }
 export interface EventsWatchSourceChangeFrame {
   orgId: OrgId;

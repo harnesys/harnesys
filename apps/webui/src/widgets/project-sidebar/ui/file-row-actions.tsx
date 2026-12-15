@@ -198,7 +198,19 @@ export function FileRowMenuItems({
               variant="destructive"
               disabled={discardPending}
               onClick={() => {
-                void discard([{ projectId, files: [{ path: fullPath, status: gitStatus }] }]);
+                void discard([
+                  {
+                    projectId,
+                    files: [
+                      {
+                        path: fullPath,
+                        status: gitStatus,
+                        staged: gitStaged,
+                        unstaged: !gitStaged,
+                      },
+                    ],
+                  },
+                ]);
               }}
             >
               <Undo2Icon className="size-3.5" />

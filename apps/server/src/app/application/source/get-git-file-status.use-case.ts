@@ -12,7 +12,6 @@ export interface GetGitFileStatusInput {
   sourceId: string;
   hostId?: string;
   worktreeId?: string;
-  path?: string;
 }
 
 @Injectable()
@@ -29,14 +28,14 @@ export class GetGitFileStatusUseCase {
       throw new SourceNotFoundException(input.sourceId);
     }
     if (!hasGitVcs(record)) {
-      return { map: {}, truncated: false };
+      return { map: {}, stagedPaths: [], unstagedPaths: [] };
     }
     const { cwd } = await this.worktrees.resolve(input.orgId, input.sourceId, {
       ...(input.hostId ? { hostId: input.hostId } : {}),
       ...(input.worktreeId ? { worktreeId: input.worktreeId } : {}),
     });
     try {
-      return await this.git.getFileStatus(cwd, input.path);
+      return await this.git.getFileStatus(cwd);
     } catch (err) {
       return mapGitVcsError(err);
     }

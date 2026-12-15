@@ -11,7 +11,6 @@ export interface FileTreeRowHandlers {
   expandedDirs: Set<string>;
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
-  gitTruncated?: boolean;
   gitEnabled?: boolean;
   gitStagedPaths?: Set<string>;
   onToggle: (fullPath: string) => void;
@@ -65,7 +64,6 @@ export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): Rea
       isExpanded={h.expandedDirs.has(row.fullPath)}
       renamePath={h.renamePath}
       gitMap={h.gitMap}
-      gitTruncated={h.gitTruncated}
       gitEnabled={h.gitEnabled}
       gitStagedPaths={h.gitStagedPaths}
       onToggle={h.onToggle}

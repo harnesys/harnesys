@@ -20,6 +20,9 @@ export function GitPane({ projectId }: { projectId: string }) {
     queryKey: gitStatusQueryKey(projectId),
     queryFn: () => getGitStatus(projectId),
     enabled: Boolean(projectId),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const status = statusQuery.data;
   const isGit = status?.isGit === true;

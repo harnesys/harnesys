@@ -3,9 +3,8 @@ export { useGitPanelStore } from './model/git-panel.store';
 export {
   buildDiscardRequest,
   type DiscardRequest,
-  deriveFileGroups,
+  deriveFileEntries,
   type FileEntry,
-  type FileGroups,
   isDeletableStatus,
   isStagedStatus,
 } from './model/source-control';
@@ -13,7 +12,6 @@ export { useCommitSelection } from './model/use-commit-selection';
 export { useGitActions } from './model/use-git-actions';
 export {
   type GitFileChanges,
-  type GitFileRow,
   type GitProjectChanges,
   type GitStatus,
   gitDirtyFileCount,

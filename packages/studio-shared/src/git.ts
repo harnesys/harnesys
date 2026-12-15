@@ -10,9 +10,8 @@ export type GitFileStatus =
 export type GitFileStatusMap = Record<string, GitFileStatus>;
 export interface GitFileStatusResponse {
   map: GitFileStatusMap;
-  truncated: boolean;
-  stagedPaths?: string[];
-  unstagedPaths?: string[];
+  stagedPaths: string[];
+  unstagedPaths: string[];
 }
 export interface GitCommitAuthor {
   name: string;
@@ -54,30 +53,19 @@ export interface GitStatusCounts {
   conflicted: number;
   renamed: number;
 }
-export interface GitSummaryCounts {
-  modified: number;
-  staged: number;
-  untracked: number;
-  conflicted: number;
-}
 export interface GitOrgFileStatus {
   sourceId: string;
   map: GitFileStatusMap;
-  truncated: boolean;
-  stagedPaths?: string[];
-  unstagedPaths?: string[];
+  stagedPaths: string[];
+  unstagedPaths: string[];
 }
 export interface GitSourceSummary {
   sourceId: string;
   isGit: boolean;
   branch?: string;
   head?: string;
-  dirtyCount?: number;
   ahead?: number;
   behind?: number;
-  noCommits?: boolean;
-  truncated?: boolean;
-  counts?: GitSummaryCounts;
   skipped?: 'not-materialized' | 'git-error';
   remote?: boolean;
 }
@@ -96,7 +84,6 @@ export type GitStatusBase =
       dirtyCount: number;
       counts?: GitStatusCounts;
       noCommits: boolean;
-      truncated?: boolean;
     };
 export type GitStatusResponse = GitStatusBase & {
   gitVersion?: string | null;

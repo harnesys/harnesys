@@ -113,7 +113,6 @@ export function ExplorerContent({
     refetchOnReconnect: false,
   });
   const gitMap = gitFileStatusQuery.data?.map ?? {};
-  const gitTruncated = Boolean(gitFileStatusQuery.data?.truncated);
   const gitStagedPaths = new Set(gitFileStatusQuery.data?.stagedPaths ?? []);
   const invalidateTree = () => {
     void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
@@ -283,8 +282,7 @@ export function ExplorerContent({
     projectId,
     expandedDirs,
     renamePath,
-    gitMap: gitTruncated ? undefined : gitMap,
-    gitTruncated,
+    gitMap,
     gitEnabled: mayHaveGit,
     gitStagedPaths,
     onToggle: toggleDir,
@@ -309,11 +307,6 @@ export function ExplorerContent({
       onDrop={handleRootDrop}
       data-testid={`explorer-content-${projectId}`}
     >
-      {gitTruncated ? (
-        <div className="mx-2 mt-1 rounded-md bg-status-warn/10 px-2 py-1 text-[10px] text-status-warn">
-          Large repo — file decorations off. Expand a folder for status.
-        </div>
-      ) : null}
       {treeQuery.isPending ? (
         <div
           className="flex items-center gap-1.5 text-muted-foreground"

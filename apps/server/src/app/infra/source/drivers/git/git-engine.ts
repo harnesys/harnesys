@@ -234,7 +234,10 @@ export async function switchWorktreeBranch(
   if (!createFrom && current === input.branch) {
     return { branch: input.branch, head: await readHead(input.worktreePath) };
   }
-  const dirty = await runGit(['status', '--porcelain', '--untracked-files=no'], input.worktreePath);
+  const dirty = await runGit(
+    ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'],
+    input.worktreePath,
+  );
   if (dirty.trim()) {
     throw new GitOperationException(
       `checkout forbidden: worktree has tracked changes: ${input.worktreePath}`,
@@ -316,7 +319,7 @@ export async function observeWorktreeGit(worktreePath: string): Promise<Worktree
     return { dirty: false, unpushed: false, branch: null, head: null };
   }
   const status = await runGit(
-    ['status', '--porcelain', '--untracked-files=no'],
+    ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'],
     worktreePath,
   ).catch(() => '');
   const branch = await currentBranch(worktreePath);

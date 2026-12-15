@@ -24,11 +24,15 @@ export function SourceControlHistoryPage({ projectId }: { projectId: string }) {
     queryFn: () => getGitLog(projectId),
     enabled: Boolean(projectId),
     staleTime: 20000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const showQuery = useQuery({
     queryKey: selectedSha ? gitShowQueryKey(projectId, selectedSha) : ['git-show-none'],
     queryFn: () => getGitShow(projectId, selectedSha as string),
     enabled: Boolean(projectId && selectedSha),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const commits = logQuery.data?.commits ?? [];
   const filtered = filterCommits(commits, filter);

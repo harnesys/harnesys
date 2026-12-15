@@ -6,7 +6,7 @@ import type {
 import { eventsWatchUrl, watchEventSource } from './events';
 
 export function watchGitSummary(
-  onData: (summaries: GitSourceSummary[]) => void,
+  onData: (summary: GitSourceSummary) => void,
   orgId?: string,
 ): () => void {
   return watchEventSource(
@@ -15,7 +15,7 @@ export function watchGitSummary(
     (data) => {
       try {
         const frame = JSON.parse(data) as EventsWatchGitSummaryFrame;
-        onData(frame.summaries);
+        onData(frame.summary);
       } catch {
         // ignore malformed frames
       }

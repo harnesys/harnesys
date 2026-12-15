@@ -12,9 +12,16 @@ export type GitFileStatusMap = Record<string, GitFileStatus>;
 
 export interface GitFileStatusResponse {
   map: GitFileStatusMap;
-  truncated: boolean;
-  stagedPaths?: string[];
-  unstagedPaths?: string[];
+  stagedPaths: string[];
+  unstagedPaths: string[];
+}
+
+export interface GitSummaryMeta {
+  branch: string | null;
+  head: string | null;
+  ahead: number;
+  behind: number;
+  remote: boolean;
 }
 
 export interface GitCommitAuthor {
@@ -78,7 +85,6 @@ export type GitStatusBase =
       dirtyCount: number;
       counts?: GitStatusCounts;
       noCommits: boolean;
-      truncated?: boolean;
     };
 
 export type GitStatusResponse = GitStatusBase & {
