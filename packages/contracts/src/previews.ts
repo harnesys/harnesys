@@ -1,5 +1,21 @@
 import { z } from 'zod';
 
+export const DEFAULT_PREVIEW_SUBDOMAIN_PREFIX = 'preview';
+const PREVIEW_SUBDOMAIN_PREFIX_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function normalizePreviewSubdomainPrefix(raw: string | undefined): string {
+  const value = (raw ?? DEFAULT_PREVIEW_SUBDOMAIN_PREFIX).trim().toLowerCase();
+  if (value === '') {
+    return '';
+  }
+  if (!PREVIEW_SUBDOMAIN_PREFIX_PATTERN.test(value)) {
+    throw new Error(
+      'PREVIEW_SUBDOMAIN_PREFIX must be a single DNS label (a-z, 0-9, hyphen) or empty',
+    );
+  }
+  return value;
+}
+
 export const PREVIEW_PORT_MIN = 1;
 export const PREVIEW_PORT_MAX = 65535;
 

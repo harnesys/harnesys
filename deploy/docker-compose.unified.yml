@@ -4,12 +4,14 @@
 #
 #   1. Dokploy → Create Service → Compose → Raw, paste this file.
 #   2. Environment tab: PUBLIC_URL=https://your-domain, OWNER_PASSWORD=change-me,
-#      POSTGRES_PASSWORD=<openssl rand -hex 24>. The password must be URL-safe:
-#      use hex, not base64.
+#      POSTGRES_PASSWORD=<openssl rand -hex 24>, optional PREVIEW_SUBDOMAIN_PREFIX
+#      (default `preview`; empty gives `<token>.<your-domain>`). Passwords must be
+#      URL-safe: use hex, not base64.
 #   3. Domains tab: hostname → service `app`, port 8080, HTTPS on. For browser
 #      previews use your own domain (sslip.io cannot pass DNS-01): route
-#      `*.preview.<your-domain>` → `app:8080` with a wildcard Let's Encrypt cert
-#      from a DNS-01 resolver (see deploy/DOKPLOY.md and docs/PREVIEW_GATEWAY.md).
+#      `*.<prefix>.<your-domain>` (default `*.preview.<your-domain>`) → `app:8080`
+#      with a wildcard Let's Encrypt cert from a DNS-01 resolver (see
+#      deploy/DOKPLOY.md and docs/PREVIEW_GATEWAY.md).
 #   4. Deploy — the first owner is created from OWNER_PASSWORD at boot
 #      (only while no users exist, then the variable is ignored).
 #
@@ -43,6 +45,7 @@ services:
     environment:
       NODE_ENV: production
       PUBLIC_URL: ${PUBLIC_URL:-}
+      PREVIEW_SUBDOMAIN_PREFIX: "${PREVIEW_SUBDOMAIN_PREFIX-preview}"
       HARNESYS_HOME: /data
       HARNESYS_WEB_ENABLED: ${HARNESYS_WEB_ENABLED:-true}
       OWNER_PASSWORD: ${OWNER_PASSWORD:-}

@@ -2,9 +2,10 @@
 # Uses prebuilt images from ghcr.io — no fork, no build on the target VPS.
 #
 #   1. Dokploy → Create Service → Compose → Raw, paste this file.
-#   2. Environment tab: PUBLIC_URL=https://your-domain
+#   2. Environment tab: PUBLIC_URL=https://your-domain (optional
+#      PREVIEW_SUBDOMAIN_PREFIX, default `preview`; empty -> `<token>.<your-domain>`)
 #   3. Domains tab: hostname → service `web`, port 8080, HTTPS on. For browser
-#      previews also route `*.preview.<your-domain>` → `web:8080` with wildcard TLS
+#      previews also route `*.<prefix>.<your-domain>` → `web:8080` with wildcard TLS
 #      (see docs/PREVIEW_GATEWAY.md).
 #   4. Deploy. First owner: Containers → `host` → Open Terminal →
 #      run the owner-init one-liner from deploy/DOKPLOY.md.
@@ -23,6 +24,7 @@ services:
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: 47474
       PUBLIC_URL: ${PUBLIC_URL:-}
+      PREVIEW_SUBDOMAIN_PREFIX: "${PREVIEW_SUBDOMAIN_PREFIX-preview}"
       HARNESYS_HOME: /data
       STORAGE: ${STORAGE:-}
       DATABASE_URL: ${DATABASE_URL:-}
@@ -43,6 +45,7 @@ services:
     environment:
       NODE_ENV: production
       PUBLIC_URL: ${PUBLIC_URL:-}
+      PREVIEW_SUBDOMAIN_PREFIX: "${PREVIEW_SUBDOMAIN_PREFIX-preview}"
       HARNESYS_WEB_PORT: 8080
       HARNESYS_UPSTREAM: http://host:47474
       HARNESYS_WEB_STATIC: /srv/dist

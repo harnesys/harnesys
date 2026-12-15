@@ -31,14 +31,14 @@ From another machine, enroll with `relayUrl=https://harnesys.example.com` (same 
 
 ## Preview gateway (wildcard subdomain)
 
-Browser previews use per-session origins `<token>.preview.<your-domain>` derived from `PUBLIC_URL` (`*.preview.<PUBLIC_URL hostname>`; local/desktop uses per-session loopback ports). There is no separate preview-domain override. The web wrapper proxies every preview request (any path/method, including `/api/*` and WebSocket upgrades) to the host server with `x-forwarded-host`/`x-forwarded-proto` and forwards filtered request headers on preview WebSocket upgrades; preview HTTP redirects reach the browser instead of being followed server-side. Preview URLs are bearer capabilities for short-lived in-memory sessions; unknown or expired tokens return the 404 preview page. Details: [`docs/PREVIEW_GATEWAY.md`](../docs/PREVIEW_GATEWAY.md).
+Browser previews use per-session origins `<token>.<prefix>.<your-domain>` derived from `PUBLIC_URL`, where `<prefix>` is `PREVIEW_SUBDOMAIN_PREFIX` (default `preview`, so `*.preview.<PUBLIC_URL hostname>`; set `PREVIEW_SUBDOMAIN_PREFIX` empty to get `<token>.<your-domain>` and wildcard `*.<your-domain>`). Local/desktop uses per-session loopback ports. The web wrapper proxies every preview request (any path/method, including `/api/*` and WebSocket upgrades) to the host server with `x-forwarded-host`/`x-forwarded-proto` and forwards filtered request headers on preview WebSocket upgrades; preview HTTP redirects reach the browser instead of being followed server-side. Preview URLs are bearer capabilities for short-lived in-memory sessions; unknown or expired tokens return the 404 preview page. Details: [`docs/PREVIEW_GATEWAY.md`](../docs/PREVIEW_GATEWAY.md).
 
 ### Make browser previews work on Dokploy
 
 Dokploy's free `*.sslip.io` domains are HTTP-only and you do not control their DNS, so they cannot pass the DNS-01 challenge a wildcard Let's Encrypt certificate requires. Preview subdomains need your own domain.
 
-1. **Domain and DNS.** Point `A` records for `harnesys.example.com` and `*.preview.example.com` at the VPS IP. On Cloudflare use DNS only (grey cloud) for both.
-2. **Environment.** Set `PUBLIC_URL=https://harnesys.example.com` on the Compose service (unified image passes it to host and web), then redeploy.
+1. **Domain and DNS.** Point `A` records for `harnesys.example.com` and `*.preview.example.com` at the VPS IP (use `*.example.com` instead if `PREVIEW_SUBDOMAIN_PREFIX` is empty). On Cloudflare use DNS only (grey cloud) for both.
+2. **Environment.** Set `PUBLIC_URL=https://harnesys.example.com` on the Compose service (unified image passes it to host and web), optionally `PREVIEW_SUBDOMAIN_PREFIX` (default `preview`; empty removes the `preview` label so previews use `<token>.example.com`), then redeploy.
 3. **Traefik DNS-01 resolver.** Wildcard certificates require DNS-01. In **Settings → Web Server → Traefik → Environment Variables**, add the DNS provider token (Cloudflare: `CF_DNS_API_TOKEN`, permissions `Zone → DNS → Edit` on the zone). In **Traefik File System → `/etc/dokploy/traefik/traefik.yml`**, keep the existing `letsencrypt` resolver and add one with `dnsChallenge`:
 
    ```yaml
@@ -63,7 +63,7 @@ Dokploy's free `*.sslip.io` domains are HTTP-only and you do not control their D
    Replace `provider` and the token env var for other DNS providers (see Traefik DNS challenge docs). Restart Traefik in **Settings → Web Server → Restart** (or `docker restart dokploy-traefik`); `traefik.yml` is static config and is not hot-reloaded.
 4. **Domains tab** (Compose service; redeploy after changes because Compose uses Traefik Docker labels):
    - `harnesys.example.com` → service `app`, port `8080`, HTTPS on, certificate provider Let's Encrypt.
-   - `*.preview.example.com` → service `app`, port `8080`, HTTPS on, certificate provider **Custom Resolver** → `letsencrypt-dns`.
+   - `*.preview.example.com` → service `app`, port `8080`, HTTPS on, certificate provider **Custom Resolver** → `letsencrypt-dns` (with an empty `PREVIEW_SUBDOMAIN_PREFIX`, use `*.example.com`; the wildcard route and certificate must match the preview hosts).
 5. **Verify.**
    ```bash
    dig +short test.preview.example.com        # VPS IP
@@ -96,7 +96,8 @@ Pin a release instead of `latest` (e.g. `ghcr.io/harnesys/harnesys:0.10.4`) to c
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PUBLIC_URL` | — | public origin; becomes `host.publicOrigin`, the relay URL hint, and the preview host suffix `<token>.preview.<hostname>`; unset makes remote previews unreachable (local/desktop uses per-session loopback ports) |
+| `PUBLIC_URL` | — | public origin; becomes `host.publicOrigin`, the relay URL hint, and the preview host suffix `<token>.<prefix>.<hostname>`; unset makes remote previews unreachable (local/desktop uses per-session loopback ports) |
+| `PREVIEW_SUBDOMAIN_PREFIX` | `preview` | single DNS label between the token and public hostname (`<token>.<prefix>.<hostname>`); empty removes it (`<token>.<hostname>`; wildcard DNS/TLS must be `*.<hostname>`). Read by both host and web wrapper. |
 | `HARNESYS_WEB_ENABLED` | `true` | `false` = API-only node (port `47474`, no UI) |
 | `OWNER_PASSWORD` | required when `HARNESYS_WEB_ENABLED=false` | first owner password, applied at boot only while no users exist; API-only nodes refuse to start without it |
 | `OWNER_LOGIN` / `OWNER_NAME` | `owner` / `Owner` | optional first-owner overrides |

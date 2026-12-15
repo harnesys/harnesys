@@ -1,4 +1,8 @@
 import { ServerBindingSchema } from '@harnesys/brix';
+import {
+  DEFAULT_PREVIEW_SUBDOMAIN_PREFIX,
+  normalizePreviewSubdomainPrefix,
+} from '@harnesys/contracts';
 import { z } from 'zod';
 import type { ResolvedStorageConfig } from './config/storage-config.ts';
 import { StorageConfigSchema } from './config/storage-config.ts';
@@ -9,6 +13,10 @@ export const HarnesysPathsConfigSchema = z.object({
   home: EmptyableString.default(''),
   masterKey: EmptyableString.default(''),
   publicUrl: EmptyableString.default(''),
+  previewSubdomainPrefix: z
+    .string()
+    .default(DEFAULT_PREVIEW_SUBDOMAIN_PREFIX)
+    .transform(normalizePreviewSubdomainPrefix),
 });
 export type HarnesysPathsConfig = z.infer<typeof HarnesysPathsConfigSchema>;
 
@@ -40,6 +48,7 @@ export const AppConfigSchema = z.object({
     home: '',
     masterKey: '',
     publicUrl: '',
+    previewSubdomainPrefix: DEFAULT_PREVIEW_SUBDOMAIN_PREFIX,
   }),
   githubApp: GithubAppConfigSchema.default({
     appId: '',

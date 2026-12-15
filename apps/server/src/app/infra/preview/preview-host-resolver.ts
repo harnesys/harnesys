@@ -15,12 +15,14 @@ export interface PreviewHostMatch {
 @Injectable()
 export class PreviewHostResolver {
   private readonly baseHostname: string | null;
+  private readonly prefix: string;
 
   constructor(
     private readonly registry: PreviewSessionRegistryPort,
     @Configuration() appConfig: AppConfig,
   ) {
     this.baseHostname = configuredBaseHostname(appConfig.harnesys.publicUrl);
+    this.prefix = appConfig.harnesys.previewSubdomainPrefix;
   }
 
   match(request: Request): PreviewHostMatch | null {
@@ -70,7 +72,7 @@ export class PreviewHostResolver {
     if (this.explicitTokenOf(normalized) !== null) {
       return true;
     }
-    return firstPreviewLabelToken(normalized) !== null;
+    return firstPreviewLabelToken(normalized, this.prefix) !== null;
   }
 
   private matchHost(raw: string): PreviewHostMatch | null {
@@ -94,16 +96,16 @@ export class PreviewHostResolver {
 
   private explicitTokenOf(hostname: string): string | null {
     if (this.baseHostname !== null) {
-      const configured = previewTokenForBaseHostname(hostname, this.baseHostname);
+      const configured = previewTokenForBaseHostname(hostname, this.baseHostname, this.prefix);
       if (configured !== null) {
         return configured;
       }
     }
-    return previewTokenForBaseHostname(hostname, 'localhost');
+    return previewTokenForBaseHostname(hostname, 'localhost', this.prefix);
   }
 
   private activeTokenOf(hostname: string): string | null {
-    const token = firstPreviewLabelToken(hostname);
+    const token = firstPreviewLabelToken(hostname, this.prefix);
     if (!token) {
       return null;
     }

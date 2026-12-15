@@ -14,7 +14,8 @@
 # Host only (no UI): deploy/docker-compose.host.yml
 #
 # Build context is the repo root. Images tagged ghcr.io/harnesys/{host,web}.
-# Browser previews: PUBLIC_URL also derives `*.preview.<hostname>`; point a
+# Browser previews: PUBLIC_URL + PREVIEW_SUBDOMAIN_PREFIX (default `preview`,
+# empty -> `<token>.<hostname>`) derive `*.<prefix>.<hostname>`; point a
 # wildcard DNS/TLS route at `web:8080` (see docs/PREVIEW_GATEWAY.md).
 
 name: harnesys
@@ -25,6 +26,7 @@ x-host-environment: &host-environment
   SERVER_PORT: 47474
   PORT: 47474
   PUBLIC_URL: ${PUBLIC_URL:-}
+  PREVIEW_SUBDOMAIN_PREFIX: "${PREVIEW_SUBDOMAIN_PREFIX-preview}"
   HARNESYS_HOME: /data
   HARNESYS_MASTER_KEY: ${HARNESYS_MASTER_KEY:-}
   STORAGE: ${STORAGE:-}
@@ -82,6 +84,7 @@ services:
     environment:
       NODE_ENV: production
       PUBLIC_URL: ${PUBLIC_URL:-}
+      PREVIEW_SUBDOMAIN_PREFIX: "${PREVIEW_SUBDOMAIN_PREFIX-preview}"
       HARNESYS_WEB_PORT: 8080
       HARNESYS_UPSTREAM: ${UPSTREAM:-http://host:47474}
       HARNESYS_WEB_STATIC: /srv/dist

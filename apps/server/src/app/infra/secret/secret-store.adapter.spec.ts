@@ -24,7 +24,13 @@ function testAppConfig(overrides: Partial<HarnesysPathsConfig> = {}): AppConfig 
     environment: 'test',
     server: { host: '127.0.0.1', port: 47474, api: { prefix: 'api', version: undefined } },
     app: { name: 'test', version: '0' },
-    harnesys: { home: '', masterKey: '', publicUrl: '', ...overrides },
+    harnesys: {
+      home: '',
+      masterKey: '',
+      publicUrl: '',
+      previewSubdomainPrefix: 'preview',
+      ...overrides,
+    },
     githubApp: {
       appId: '',
       privateKey: '',

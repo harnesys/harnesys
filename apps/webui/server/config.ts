@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { normalizePreviewSubdomainPrefix } from '@harnesys/contracts';
 
 export interface WebConfig {
   port: number;
@@ -31,19 +32,21 @@ function hostnameOf(url: string): string | undefined {
   }
 }
 
-function resolvePreviewDomain(publicUrl: string): string {
+function resolvePreviewDomain(publicUrl: string, prefix: string): string {
   const hostname = publicUrl === '' ? undefined : hostnameOf(publicUrl);
-  return hostname === undefined ? 'preview.localhost' : `preview.${hostname}`;
+  const base = hostname ?? 'localhost';
+  return prefix ? `${prefix}.${base}` : base;
 }
 
 export function loadConfig(): WebConfig {
   const apiPort = Number(firstEnv('SERVER_PORT') ?? 47474);
   const publicUrl = trimmedEnv('PUBLIC_URL') ?? '';
+  const previewPrefix = normalizePreviewSubdomainPrefix(process.env.PREVIEW_SUBDOMAIN_PREFIX);
   return {
     port: Number(firstEnv('HARNESYS_WEB_PORT', 'WEB_PORT') ?? 8080),
     staticDir: firstEnv('HARNESYS_WEB_STATIC', 'STATIC_DIR') ?? join(import.meta.dir, '..', 'dist'),
     upstreamOrigin: firstEnv('HARNESYS_UPSTREAM', 'UPSTREAM') ?? `http://127.0.0.1:${apiPort}`,
-    previewDomain: resolvePreviewDomain(publicUrl),
+    previewDomain: resolvePreviewDomain(publicUrl, previewPrefix),
   };
 }
 

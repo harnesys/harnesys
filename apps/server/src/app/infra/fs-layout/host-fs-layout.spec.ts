@@ -10,7 +10,7 @@ function testConfig(home: string): AppConfig {
     environment: 'test',
     server: { host: '127.0.0.1', port: 47474, api: { prefix: 'api', version: undefined } },
     app: { name: 'test', version: '0.0.0' },
-    harnesys: { home, masterKey: '', publicUrl: '' },
+    harnesys: { home, masterKey: '', publicUrl: '', previewSubdomainPrefix: 'preview' },
     githubApp: {
       appId: '',
       privateKey: '',

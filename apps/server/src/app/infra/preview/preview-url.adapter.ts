@@ -21,7 +21,7 @@ export class PreviewUrlAdapter extends PreviewUrlPort {
     if (configured) {
       const base = parseUrl(configured);
       if (base) {
-        return `${base.protocol}//${input.token}.preview.${base.hostname}${portSuffix(base.port)}`;
+        return `${base.protocol}//${this.tokenHostname(input.token, base.hostname)}${portSuffix(base.port)}`;
       }
     }
     return this.originFromRequest(input.token, input.request);
@@ -31,7 +31,7 @@ export class PreviewUrlAdapter extends PreviewUrlPort {
     const hostSource = request.forwardedHost ?? request.host;
     const parsed = parseHost(hostSource, request.protocol);
     if (!parsed) {
-      return `${request.protocol}://${token}.preview.localhost`;
+      return `${request.protocol}://${this.tokenHostname(token, 'localhost')}`;
     }
     if (this.isLoopbackHost(parsed.hostname, request)) {
       const port = this.loopback.allocate(token);
@@ -39,7 +39,12 @@ export class PreviewUrlAdapter extends PreviewUrlPort {
       return `http://${host}:${port}`;
     }
     const hostname = loopbackToLocalhost(parsed.hostname);
-    return `${request.protocol}://${token}.preview.${hostname}${portSuffix(parsed.port)}`;
+    return `${request.protocol}://${this.tokenHostname(token, hostname)}${portSuffix(parsed.port)}`;
+  }
+
+  private tokenHostname(token: string, hostname: string): string {
+    const prefix = this.appConfig.harnesys.previewSubdomainPrefix;
+    return prefix ? `${token}.${prefix}.${hostname}` : `${token}.${hostname}`;
   }
 
   private isLoopbackHost(hostname: string, request: PreviewRequestOrigin): boolean {

@@ -12,9 +12,15 @@ export function hostnameOfHost(raw: string): string | null {
   }
 }
 
-export function previewTokenForBaseHostname(hostname: string, baseHostname: string): string | null {
+export function previewTokenForBaseHostname(
+  hostname: string,
+  baseHostname: string,
+  prefix = 'preview',
+): string | null {
   const normalizedHost = hostname.toLowerCase();
-  const suffix = `.preview.${baseHostname.toLowerCase()}`;
+  const normalizedBase = baseHostname.toLowerCase();
+  const normalizedPrefix = prefix.toLowerCase();
+  const suffix = normalizedPrefix ? `.${normalizedPrefix}.${normalizedBase}` : `.${normalizedBase}`;
   if (!normalizedHost.endsWith(suffix)) {
     return null;
   }
@@ -27,11 +33,15 @@ export function previewTokenForBaseHostname(hostname: string, baseHostname: stri
 
 const PREVIEW_TOKEN_LABEL_PATTERN = /^[0-9a-f]{32}$/;
 
-export function firstPreviewLabelToken(hostname: string): string | null {
+export function firstPreviewLabelToken(hostname: string, prefix = 'preview'): string | null {
   const parts = hostname.toLowerCase().split('.');
-  if (parts.length < 3 || parts[1] !== 'preview') {
+  const label = parts[0];
+  if (!label || !PREVIEW_TOKEN_LABEL_PATTERN.test(label)) {
     return null;
   }
-  const label = parts[0];
-  return label && PREVIEW_TOKEN_LABEL_PATTERN.test(label) ? label : null;
+  const normalizedPrefix = prefix.toLowerCase();
+  if (normalizedPrefix === '') {
+    return parts.length >= 2 ? label : null;
+  }
+  return parts.length >= 3 && parts[1] === normalizedPrefix ? label : null;
 }
