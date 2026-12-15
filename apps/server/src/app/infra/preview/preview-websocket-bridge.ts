@@ -4,7 +4,7 @@ import { buildWebSocketUpstreamHeaders } from './preview-proxy-server.ts';
 export function createProxyWebSocketEvents(request: Request, port: number): WSEvents {
   const incomingUrl = new URL(request.url);
   const upstreamUrl = `ws://127.0.0.1:${port}${incomingUrl.pathname}${incomingUrl.search}`;
-  const protocols = parseProtocols(request.headers.get('sec-websocket-protocol'));
+  const protocols = parseProtocols(request.headers.get('sec-websocket-protocol')).slice(0, 1);
   const headers = buildWebSocketUpstreamHeaders(request.headers, port);
   let upstream: WebSocket | null = null;
   let downstream: WSContext | null = null;

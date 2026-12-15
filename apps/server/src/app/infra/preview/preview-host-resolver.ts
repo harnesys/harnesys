@@ -70,7 +70,7 @@ export class PreviewHostResolver {
     if (this.explicitTokenOf(normalized) !== null) {
       return true;
     }
-    return this.activeTokenOf(normalized) !== null;
+    return firstPreviewLabelToken(normalized) !== null;
   }
 
   private matchHost(raw: string): PreviewHostMatch | null {

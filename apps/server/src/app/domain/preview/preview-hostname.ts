@@ -25,11 +25,13 @@ export function previewTokenForBaseHostname(hostname: string, baseHostname: stri
   return label;
 }
 
+const PREVIEW_TOKEN_LABEL_PATTERN = /^[0-9a-f]{32}$/;
+
 export function firstPreviewLabelToken(hostname: string): string | null {
   const parts = hostname.toLowerCase().split('.');
   if (parts.length < 3 || parts[1] !== 'preview') {
     return null;
   }
   const label = parts[0];
-  return label ? label : null;
+  return label && PREVIEW_TOKEN_LABEL_PATTERN.test(label) ? label : null;
 }

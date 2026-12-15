@@ -17,6 +17,15 @@ export function normalizePreviewRelativePath(raw: string): string {
   return segments.join('/');
 }
 
+export function isPathWithin(root: string, candidate: string): boolean {
+  if (candidate === root) {
+    return true;
+  }
+  const separator = root.includes('\\') && !root.includes('/') ? '\\' : '/';
+  const prefix = root.endsWith(separator) ? root : `${root}${separator}`;
+  return candidate.startsWith(prefix);
+}
+
 export function decodePreviewUrlPath(pathname: string): string[] | null {
   const segments: string[] = [];
   for (const raw of pathname.split('/')) {

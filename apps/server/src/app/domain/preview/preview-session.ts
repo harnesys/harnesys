@@ -1,6 +1,6 @@
 import type { PreviewSessionKind } from '@harnesys/contracts';
 
-export const PREVIEW_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+export const PREVIEW_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 
 export interface PreviewSession {
   id: string;

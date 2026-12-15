@@ -2,6 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import { Hono } from 'hono';
 import type { WSEvents } from 'hono/ws';
 import { PreviewSessionRegistryPort } from '../../domain/preview/preview-session-registry.port.ts';
+import { firstHeaderValue } from '../../domain/preview/preview-url.port.ts';
 import { upgradeWebSocket } from '../ws/bun-websocket.ts';
 import { isWebSocketUpgrade, previewErrorResponse } from './preview-error-page.ts';
 import { type PreviewHostMatch, PreviewHostResolver } from './preview-host-resolver.ts';
@@ -9,8 +10,13 @@ import { PreviewProxyServer } from './preview-proxy-server.ts';
 import { PreviewStaticServer } from './preview-static-server.ts';
 import { createProxyWebSocketEvents, rejectWebSocketEvents } from './preview-websocket-bridge.ts';
 
+export interface PreviewUpgradeOptions {
+  data?: unknown;
+  headers?: Headers | Record<string, string>;
+}
+
 export interface PreviewUpgradeServer {
-  upgrade(request: Request, options?: { data?: unknown; headers?: Headers }): boolean;
+  upgrade(request: Request, options?: PreviewUpgradeOptions): boolean;
 }
 
 @Injectable()
@@ -77,7 +83,17 @@ export class PreviewGateway {
         'Preview WebSocket upgrades require the Bun server.',
       );
     }
-    return await this.webSocketApp.fetch(request, server);
+    const protocol = firstHeaderValue(request.headers.get('sec-websocket-protocol'));
+    const upgradeServer: PreviewUpgradeServer = {
+      upgrade: (upgradeRequest, options = {}) => {
+        const headers = new Headers(options.headers);
+        if (protocol !== null) {
+          headers.set('sec-websocket-protocol', protocol);
+        }
+        return server.upgrade(upgradeRequest, { ...options, headers });
+      },
+    };
+    return await this.webSocketApp.fetch(request, upgradeServer);
   }
 
   private webSocketEvents(request: Request): WSEvents {

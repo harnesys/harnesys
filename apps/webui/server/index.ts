@@ -27,18 +27,14 @@ Bun.serve<ProxySocketData>({
     const previewHost = previewHostOf(request, config);
     if (previewHost !== null) {
       if (isWebsocketUpgrade(request)) {
-        const protocols =
-          request.headers
-            .get('sec-websocket-protocol')
-            ?.split(',')
-            .map((protocol) => protocol.trim())
-            .filter((protocol) => protocol !== '') ?? [];
+        const selected = selectProtocol(request);
         const upgraded = srv.upgrade(request, {
+          ...upgradeProtocolOptions(selected),
           data: {
             upstream: null,
             upstreamUrl: upstreamWsUrl(request.url, config.upstreamOrigin),
             upstreamHeaders: previewWebSocketHeaders(request, previewHost),
-            protocols,
+            protocols: selected ? [selected] : [],
             pending: [],
           },
         });
@@ -51,13 +47,15 @@ Bun.serve<ProxySocketData>({
     }
     if (isWebsocketUpgrade(request) && new URL(request.url).pathname.startsWith('/api/')) {
       const upstreamUrl = upstreamWsUrl(request.url, config.upstreamOrigin);
+      const selected = selectProtocol(request);
       if (
         srv.upgrade(request, {
+          ...upgradeProtocolOptions(selected),
           data: {
             upstream: null,
             upstreamUrl,
             upstreamHeaders: {},
-            protocols: [],
+            protocols: selected ? [selected] : [],
             pending: [],
           },
         })
@@ -93,6 +91,23 @@ Bun.serve<ProxySocketData>({
     },
   },
 });
+
+function selectProtocol(request: Request): string | null {
+  const offered =
+    request.headers
+      .get('sec-websocket-protocol')
+      ?.split(',')
+      .map((protocol) => protocol.trim())
+      .filter((protocol) => protocol !== '') ?? [];
+  return offered[0] ?? null;
+}
+
+function upgradeProtocolOptions(selected: string | null): { headers?: Record<string, string> } {
+  if (selected === null) {
+    return {};
+  }
+  return { headers: { 'sec-websocket-protocol': selected } };
+}
 
 function openUpstream(ws: ServerWebSocket<ProxySocketData>): void {
   const options: { headers: Record<string, string>; protocols?: string[] } = {

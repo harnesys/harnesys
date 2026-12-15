@@ -1,8 +1,12 @@
 import type { PreviewGateway, PreviewUpgradeServer } from './preview.gateway.ts';
 
-type FetchFunction = (request: Request, ...rest: unknown[]) => Response | Promise<Response>;
+type PreviewHostFetch = (
+  request: Request,
+  env?: unknown,
+  executionCtx?: unknown,
+) => Response | Promise<Response>;
 
-interface FetchTarget {
+interface PreviewHostTarget {
   fetch: unknown;
 }
 
@@ -12,28 +16,28 @@ const FORBIDDEN_HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
-export function installPreviewHostDispatch(target: object, gateway: PreviewGateway): void {
-  const fetchTarget = target as FetchTarget;
-  const original = fetchTarget.fetch;
-  if (typeof original !== 'function') {
+export function installPreviewHostDispatch(
+  target: PreviewHostTarget,
+  gateway: PreviewGateway,
+): void {
+  const originalFetch = target.fetch;
+  if (!isFetchFunction(originalFetch)) {
     throw new Error('Preview host dispatch requires a fetch function');
   }
-  const originalFetch = original as FetchFunction;
-  fetchTarget.fetch = (request: Request, ...rest: unknown[]) => {
+  target.fetch = (request: Request, env?: unknown, executionCtx?: unknown) => {
     const match = gateway.matchPreviewHost(request);
     if (match !== null) {
-      const server = rest[0];
-      return gateway.handlePreviewRequest(
-        request,
-        isUpgradeServer(server) ? server : undefined,
-        match,
-      );
+      return gateway.handlePreviewRequest(request, isUpgradeServer(env) ? env : undefined, match);
     }
     if (gateway.isBlockedOrigin(request.headers.get('origin'))) {
       return new Response('Forbidden', { status: 403, headers: FORBIDDEN_HEADERS });
     }
-    return originalFetch(request, ...rest);
+    return originalFetch(request, env, executionCtx);
   };
+}
+
+function isFetchFunction(value: unknown): value is PreviewHostFetch {
+  return typeof value === 'function';
 }
 
 function isUpgradeServer(value: unknown): value is PreviewUpgradeServer {

@@ -19,12 +19,12 @@ export class CreateProxyPreviewUseCase {
   constructor(
     private readonly registry: PreviewSessionRegistryPort,
     private readonly urlPort: PreviewUrlPort,
-    @Configuration() private readonly config: AppConfig & { server?: { port?: number } },
+    @Configuration() private readonly config: AppConfig,
   ) {}
 
   execute(request: CreateProxyPreviewRequest): PreviewSessionView {
     const port = request.body.port;
-    if (port === this.config.server?.port) {
+    if (port === this.config.server.port) {
       throw new PreviewPortReservedException(port);
     }
     const existing = this.registry.findActiveByDedupe({

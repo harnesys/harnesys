@@ -15,6 +15,9 @@ import {
   CreateProxyPreviewBodySchema,
   type CreateStaticPreviewBody,
   CreateStaticPreviewBodySchema,
+  type DeletePreviewResponse,
+  type ListPreviewsResponse,
+  type PreviewSessionView,
 } from '@harnesys/contracts';
 import { CreateProxyPreviewUseCase } from '../../application/preview/create-proxy-preview.use-case.ts';
 import { CreateStaticPreviewUseCase } from '../../application/preview/create-static-preview.use-case.ts';
@@ -79,7 +82,9 @@ export class PreviewController {
   }
 }
 
-function noStoreJson(body: unknown, status = 200): Response {
+type PreviewJsonBody = PreviewSessionView | ListPreviewsResponse | DeletePreviewResponse;
+
+function noStoreJson(body: PreviewJsonBody, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {

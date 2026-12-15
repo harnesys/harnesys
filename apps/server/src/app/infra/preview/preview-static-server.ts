@@ -1,7 +1,7 @@
 import { realpath, stat } from 'node:fs/promises';
-import { extname, join, resolve, sep } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { Injectable } from '@harnesys/brix';
-import { decodePreviewUrlPath } from '../../domain/preview/preview-path.ts';
+import { decodePreviewUrlPath, isPathWithin } from '../../domain/preview/preview-path.ts';
 import type { PreviewSession } from '../../domain/preview/preview-session.ts';
 import { previewErrorResponse, previewNotFoundResponse } from './preview-error-page.ts';
 
@@ -84,7 +84,7 @@ async function resolveRequestFile(
   segments: string[],
 ): Promise<ResolvedFile | null> {
   const candidate = resolve(rootReal, ...segments);
-  if (!isWithin(rootReal, candidate)) {
+  if (!isPathWithin(rootReal, candidate)) {
     return null;
   }
   const target = await resolveExisting(candidate);
@@ -152,18 +152,10 @@ async function resolveFile(candidate: string, rootReal: string): Promise<Resolve
 async function canonicalPath(candidate: string, rootReal: string): Promise<string | null> {
   try {
     const canonical = await realpath(candidate);
-    return isWithin(rootReal, canonical) ? canonical : null;
+    return isPathWithin(rootReal, canonical) ? canonical : null;
   } catch {
     return null;
   }
-}
-
-function isWithin(root: string, candidate: string): boolean {
-  if (candidate === root) {
-    return true;
-  }
-  const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
-  return candidate.startsWith(prefix);
 }
 
 function serveFile(path: string, size: number, head: boolean): Response {
