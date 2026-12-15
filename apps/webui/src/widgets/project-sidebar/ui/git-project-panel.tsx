@@ -131,7 +131,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
         </div>
       ) : null}
       {selectedPaths.size > 0 ? (
-        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 bg-sidebar-accent/25 px-2 py-1">
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 pl-1 py-1">
           <span className="min-w-0 truncate text-[10px] text-sidebar-foreground/75 tabular-nums">
             {selectedPaths.size} selected
           </span>
