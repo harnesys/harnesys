@@ -5,6 +5,7 @@ import {
   HardDriveIcon,
   type LucideIcon,
   MessageSquareTextIcon,
+  MousePointerClickIcon,
   SquareKanbanIcon,
   SquareTerminalIcon,
   WebhookIcon,
@@ -24,6 +25,7 @@ const ENTITY_ICONS: Record<Exclude<EntityKind, 'file'>, LucideIcon> = {
   mention: AtSignIcon,
   agent: BotIcon,
   thread: MessageSquareTextIcon,
+  'preview-element': MousePointerClickIcon,
 };
 
 export function EntityChipIcon({ kind, ref }: { kind: EntityKind; ref?: string }) {

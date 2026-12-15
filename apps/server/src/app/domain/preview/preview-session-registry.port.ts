@@ -12,6 +12,11 @@ export type PreviewSessionDedupeKey =
       kind: 'proxy';
       orgId: string;
       port: number;
+    }
+  | {
+      kind: 'external';
+      orgId: string;
+      externalUrl: string;
     };
 
 export abstract class PreviewSessionRegistryPort {

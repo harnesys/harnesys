@@ -33,18 +33,7 @@ export class InMemoryPreviewSessionAdapter extends PreviewSessionRegistryPort {
         this.remove(session);
         continue;
       }
-      if (key.kind === 'static') {
-        if (
-          session.kind === 'static' &&
-          session.sourceId === key.sourceId &&
-          session.worktreeId === key.worktreeId &&
-          session.path === key.path
-        ) {
-          return session;
-        }
-        continue;
-      }
-      if (session.kind === 'proxy' && session.port === key.port) {
+      if (matchesDedupe(session, key)) {
         return session;
       }
     }
@@ -106,4 +95,23 @@ export class InMemoryPreviewSessionAdapter extends PreviewSessionRegistryPort {
       this.byOrg.delete(session.orgId);
     }
   }
+}
+
+function matchesDedupe(session: PreviewSession, key: PreviewSessionDedupeKey): boolean {
+  if (key.kind === 'static') {
+    return (
+      session.kind === 'static' &&
+      session.sourceId === key.sourceId &&
+      session.worktreeId === key.worktreeId &&
+      session.path === key.path
+    );
+  }
+  if (key.kind === 'proxy') {
+    return session.kind === 'proxy' && session.port === key.port;
+  }
+  return (
+    session.kind === 'external' &&
+    session.externalOrigin !== null &&
+    `${session.externalOrigin}${session.path ?? '/'}` === key.externalUrl
+  );
 }

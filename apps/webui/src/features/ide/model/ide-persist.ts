@@ -17,6 +17,135 @@ import {
 import { normalizeIdeFilePath } from './ide-tab-id';
 import { isValidPreviewPort } from './preview-port';
 
+export function normalizePreviewPath(path: string | undefined): string {
+  const raw = typeof path === 'string' ? path.trim() : '';
+  if (!raw) {
+    return '/';
+  }
+  return raw.startsWith('/') ? raw : `/${raw}`;
+}
+
+export function normalizePreviewUrl(url: unknown): string | undefined {
+  if (typeof url !== 'string') {
+    return undefined;
+  }
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+      return undefined;
+    }
+    return trimmed;
+  } catch {
+    return undefined;
+  }
+}
+
+function updatePreviewTab(
+  workspace: IdeWorkspaceState,
+  tabId: string,
+  update: (tab: IdeTab) => IdeTab | null,
+): IdeWorkspaceState | null {
+  const tab = workspace.tabs.find((item) => item.id === tabId);
+  if (tab?.kind !== 'preview') {
+    return null;
+  }
+  const next = update(tab);
+  if (!next) {
+    return null;
+  }
+  return {
+    ...workspace,
+    tabs: workspace.tabs.map((item) => (item.id === tabId ? next : item)),
+  };
+}
+
+function hasOtherPreviewFields(tab: IdeTab): boolean {
+  return (
+    tab.previewPort !== undefined || tab.previewPath !== undefined || tab.previewTitle !== undefined
+  );
+}
+
+export function previewPortTabUpdate(
+  workspace: IdeWorkspaceState,
+  tabId: string,
+  port: number | null,
+): IdeWorkspaceState | null {
+  if (port !== null && !isValidPreviewPort(port)) {
+    return null;
+  }
+  return updatePreviewTab(workspace, tabId, (tab) => {
+    if (port === null) {
+      if (!hasOtherPreviewFields(tab) && tab.previewUrl === undefined) {
+        return null;
+      }
+      const {
+        previewPort: _p,
+        previewPath: _path,
+        previewTitle: _t,
+        previewUrl: _u,
+        ...rest
+      } = tab;
+      return rest;
+    }
+    if (tab.previewPort === port && tab.previewUrl === undefined) {
+      return null;
+    }
+    const { previewTitle: _title, previewUrl: _url, ...rest } = tab;
+    return { ...rest, previewPort: port, previewPath: '/' };
+  });
+}
+
+export function previewUrlTabUpdate(
+  workspace: IdeWorkspaceState,
+  tabId: string,
+  url: string | null,
+): IdeWorkspaceState | null {
+  return updatePreviewTab(workspace, tabId, (tab) => {
+    if (url === null) {
+      if (tab.previewUrl === undefined) {
+        return null;
+      }
+      const { previewUrl: _cleared, ...rest } = tab;
+      return rest;
+    }
+    const nextUrl = normalizePreviewUrl(url);
+    if (!nextUrl) {
+      return null;
+    }
+    if (tab.previewUrl === nextUrl && !hasOtherPreviewFields(tab)) {
+      return null;
+    }
+    const { previewPort: _p, previewPath: _path, previewTitle: _t, ...rest } = tab;
+    return { ...rest, previewUrl: nextUrl };
+  });
+}
+
+export function previewLocationTabUpdate(
+  workspace: IdeWorkspaceState,
+  tabId: string,
+  path: string,
+  title?: string,
+): IdeWorkspaceState | null {
+  return updatePreviewTab(workspace, tabId, (tab) => {
+    const nextPath = normalizePreviewPath(path);
+    const trimmedTitle = title?.trim();
+    const nextTitle = title === undefined ? tab.previewTitle : trimmedTitle || undefined;
+    if (nextPath === (tab.previewPath ?? '/') && nextTitle === tab.previewTitle) {
+      return null;
+    }
+    if (!nextTitle) {
+      const { previewTitle: _cleared, ...rest } = tab;
+      return { ...rest, previewPath: nextPath };
+    }
+    return { ...tab, previewPath: nextPath, previewTitle: nextTitle };
+  });
+}
+
 function targetFromPersisted(tab: PersistedIdeTab): FileRef | null {
   const stored = validStoredTarget(tab.target);
   if (stored) {
@@ -111,11 +240,18 @@ function migrateTab(tab: PersistedIdeTab): IdeTab | null {
     return null;
   }
   if (tab.kind === 'preview') {
+    const previewTitle = typeof tab.previewTitle === 'string' ? tab.previewTitle.trim() : '';
+    const previewUrl = normalizePreviewUrl(tab.previewUrl);
     return {
       id: tab.id,
       kind: 'preview',
       projectId: tab.projectId,
       ...(isValidPreviewPort(tab.previewPort) ? { previewPort: tab.previewPort } : {}),
+      ...(typeof tab.previewPath === 'string' && tab.previewPath.startsWith('/')
+        ? { previewPath: normalizePreviewPath(tab.previewPath) }
+        : {}),
+      ...(previewTitle ? { previewTitle } : {}),
+      ...(previewUrl ? { previewUrl } : {}),
     };
   }
   return { ...tab, dirty: tab.dirty === true } as IdeTab;

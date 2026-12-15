@@ -20,13 +20,25 @@ export function toPreviewSessionView(
   request: PreviewRequestOrigin,
 ): PreviewSessionView {
   const origin = previewOriginOf(session, urlPort, request);
-  const url =
-    session.kind === 'static' ? `${origin}/${encodeEntrySegment(session.path)}` : `${origin}/`;
+  const externalPath = session.path ?? '/';
+  const externalUrl =
+    session.kind === 'external' && session.externalOrigin !== null
+      ? `${session.externalOrigin}${externalPath}`
+      : null;
+  let url: string;
+  if (session.kind === 'static') {
+    url = `${origin}/${encodeEntrySegment(session.path)}`;
+  } else if (session.kind === 'external') {
+    url = `${origin}${externalPath}`;
+  } else {
+    url = `${origin}/`;
+  }
   return {
     id: session.id,
     kind: session.kind,
     name: session.name,
     url,
+    externalUrl,
     sourceId: session.sourceId,
     path: session.path,
     worktreeId: session.worktreeId,

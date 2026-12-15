@@ -4,7 +4,9 @@ import type { WSEvents } from 'hono/ws';
 import { PreviewSessionRegistryPort } from '../../domain/preview/preview-session-registry.port.ts';
 import { firstHeaderValue } from '../../domain/preview/preview-url.port.ts';
 import { upgradeWebSocket } from '../ws/bun-websocket.ts';
+import { isPreviewBridgePath, previewBridgeResponse } from './preview-bridge-response.ts';
 import { isWebSocketUpgrade, previewErrorResponse } from './preview-error-page.ts';
+import { PreviewExternalProxyServer } from './preview-external-proxy-server.ts';
 import { type PreviewHostMatch, PreviewHostResolver } from './preview-host-resolver.ts';
 import { PreviewProxyServer } from './preview-proxy-server.ts';
 import { PreviewStaticServer } from './preview-static-server.ts';
@@ -28,6 +30,7 @@ export class PreviewGateway {
     private readonly registry: PreviewSessionRegistryPort,
     private readonly staticServer: PreviewStaticServer,
     private readonly proxyServer: PreviewProxyServer,
+    private readonly externalProxyServer: PreviewExternalProxyServer,
   ) {
     this.webSocketApp.get(
       '*',
@@ -56,6 +59,9 @@ export class PreviewGateway {
         'This preview session does not exist or has expired.',
       );
     }
+    if (isPreviewBridgePath(new URL(request.url).pathname)) {
+      return previewBridgeResponse(request.method);
+    }
     if (session.kind === 'static') {
       if (isWebSocketUpgrade(request)) {
         return previewErrorResponse(
@@ -65,6 +71,16 @@ export class PreviewGateway {
         );
       }
       return this.staticServer.handle(request, session);
+    }
+    if (session.kind === 'external') {
+      if (isWebSocketUpgrade(request)) {
+        return previewErrorResponse(
+          501,
+          'WebSocket unavailable',
+          'WebSocket is not available for external previews.',
+        );
+      }
+      return this.externalProxyServer.handleHttp(request, session);
     }
     if (isWebSocketUpgrade(request)) {
       return this.handleWebSocketUpgrade(request, server);

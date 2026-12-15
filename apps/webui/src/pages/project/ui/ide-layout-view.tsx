@@ -46,14 +46,32 @@ function SplitNodeView({
     <IdeSplitView node={node} leadingGroupId={leadingGroupId} trailingGroupId={trailingGroupId} />
   );
 }
-function GroupContent({ activeTab }: { activeTab: IdeTab | null }) {
-  if (activeTab) {
-    return <IdeTabContent tab={activeTab} projectId={activeTab.projectId} />;
-  }
+function GroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab: IdeTab | null }) {
+  const previewTabs = tabs.filter((tab) => tab.kind === 'preview');
+  const activeNonPreview = activeTab && activeTab.kind !== 'preview' ? activeTab : null;
   return (
-    <div className="flex flex-1 items-center justify-center text-muted-foreground text-sm">
-      No tab
-    </div>
+    <>
+      {activeNonPreview && (
+        <IdeTabContent tab={activeNonPreview} projectId={activeNonPreview.projectId} />
+      )}
+      {previewTabs.map((tab) => {
+        const active = tab.id === activeTab?.id;
+        return (
+          <div
+            key={tab.id}
+            className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+            aria-hidden={active ? undefined : true}
+          >
+            <IdeTabContent tab={tab} projectId={tab.projectId} />
+          </div>
+        );
+      })}
+      {!activeTab && tabs.length === 0 && (
+        <div className="flex flex-1 items-center justify-center text-muted-foreground text-sm">
+          No tab
+        </div>
+      )}
+    </>
   );
 }
 function IdeSplitView({
@@ -146,6 +164,9 @@ function IdeGroupPane({
     return null;
   }
   const activeTab = ws.tabs.find((t) => t.id === group.activeId) ?? null;
+  const groupTabs = group.tabIds
+    .map((tabId) => ws.tabs.find((t) => t.id === tabId))
+    .filter((tab): tab is IdeTab => tab !== undefined);
   return (
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col"
@@ -169,7 +190,7 @@ function IdeGroupPane({
     >
       <IdeGroupTabs groupId={groupId} leading={leading} trailing={trailing} />
       <div className="flex min-h-0 flex-1 flex-col">
-        <GroupContent activeTab={activeTab} />
+        <GroupContent tabs={groupTabs} activeTab={activeTab} />
       </div>
     </section>
   );

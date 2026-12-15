@@ -1,8 +1,12 @@
-import type { PreviewSessionKind, PreviewSessionView } from '@harnesys/contracts';
+import type {
+  PreviewListeningPort,
+  PreviewSessionKind,
+  PreviewSessionView,
+} from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiJson } from './client';
 
-export type { PreviewSessionKind, PreviewSessionView };
+export type { PreviewListeningPort, PreviewSessionKind, PreviewSessionView };
 
 export function previewsQueryKey(orgId: string): readonly ['previews', string] {
   return ['previews', orgId] as const;
@@ -22,6 +26,32 @@ export async function listPreviews(orgId: string): Promise<PreviewSessionView[]>
     `/api/orgs/${encodeURIComponent(orgId)}/previews`,
   );
   return data.sessions;
+}
+
+export function previewPortsQueryKey(orgId: string): readonly ['preview-ports', string] {
+  return ['preview-ports', orgId] as const;
+}
+
+export function previewPortsQuery(orgId: string | null) {
+  return queryOptions({
+    queryKey: previewPortsQueryKey(orgId ?? ''),
+    queryFn: () => {
+      if (!orgId) {
+        throw new Error('Preview organization is required');
+      }
+      return listPreviewPorts(orgId);
+    },
+    enabled: Boolean(orgId),
+    staleTime: 5_000,
+    retry: 0,
+  });
+}
+
+export async function listPreviewPorts(orgId: string): Promise<PreviewListeningPort[]> {
+  const data = await apiJson<{ ports: PreviewListeningPort[] }>(
+    `/api/orgs/${encodeURIComponent(orgId)}/previews/ports`,
+  );
+  return data.ports;
 }
 
 export function createStaticPreview(
@@ -44,6 +74,16 @@ export function createProxyPreview(
   return apiJson<PreviewSessionView>(`/api/orgs/${encodeURIComponent(orgId)}/previews/proxy`, {
     method: 'POST',
     body: JSON.stringify({ port: input.port }),
+  });
+}
+
+export function createExternalPreview(
+  orgId: string,
+  input: { url: string },
+): Promise<PreviewSessionView> {
+  return apiJson<PreviewSessionView>(`/api/orgs/${encodeURIComponent(orgId)}/previews/external`, {
+    method: 'POST',
+    body: JSON.stringify({ url: input.url }),
   });
 }
 

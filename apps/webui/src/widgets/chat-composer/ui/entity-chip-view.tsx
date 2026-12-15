@@ -12,13 +12,14 @@ export function EntityChipView(props: NodeViewProps) {
   const { ref } = props.node.attrs;
   const href = props.node.attrs.href as string;
   const token = props.node.attrs.token as string;
+  const context = (props.node.attrs.context as string | undefined) ?? '';
   if (!isEntityKind(kind) || !isValidEntityRef(kind, ref)) {
     return null;
   }
   if (kind === 'file' && token) {
     return <UploadFileChip props={props} token={token} name={ref} />;
   }
-  const title = entityChipTitle(kind, ref, href);
+  const title = entityChipTitle(kind, ref, href, context);
   const label = entityChipLabel(kind, ref);
   return (
     <NodeViewWrapper
@@ -92,7 +93,10 @@ function UploadFileChip({
   );
 }
 
-function entityChipTitle(kind: EntityKind, ref: string, href: string): string {
+function entityChipTitle(kind: EntityKind, ref: string, href: string, context: string): string {
+  if (kind === 'preview-element') {
+    return context.length > 0 ? context : ref;
+  }
   if (kind === 'mention') {
     return `@${ref}`;
   }

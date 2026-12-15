@@ -19,7 +19,16 @@ import {
   withActiveTabState,
 } from './ide-layout';
 import { remapProjectPaths } from './ide-path-remap';
-import { loadPersisted, persist, workspaceFromPersisted } from './ide-persist';
+import {
+  loadPersisted,
+  normalizePreviewPath,
+  normalizePreviewUrl,
+  persist,
+  previewLocationTabUpdate,
+  previewPortTabUpdate,
+  previewUrlTabUpdate,
+  workspaceFromPersisted,
+} from './ide-persist';
 import { normalizeIdeFilePath, tabIdFor } from './ide-tab-id';
 import { isValidPreviewPort } from './preview-port';
 
@@ -51,8 +60,43 @@ export interface IdeTab {
   worktreeBranch?: string;
   dirty?: boolean;
   previewPort?: number;
+  previewPath?: string;
+  previewTitle?: string;
+  previewUrl?: string;
 }
 export type { IdeGroup, IdeSplitOrientation, IdeSplitSide, IdeWorkspaceState } from './ide-layout';
+
+export interface PreviewTabOptions {
+  key?: string;
+  port?: number;
+  path?: string;
+  title?: string;
+  url?: string;
+}
+
+function previewTabFromOptions(id: string, projectId: string, options?: PreviewTabOptions): IdeTab {
+  const previewTitle = options?.title?.trim();
+  const rawUrl = options?.url?.trim();
+  const previewUrl = normalizePreviewUrl(rawUrl);
+  if (rawUrl) {
+    return {
+      id,
+      kind: 'preview',
+      projectId,
+      ...(previewUrl ? { previewUrl } : {}),
+      ...(options?.path !== undefined ? { previewPath: normalizePreviewPath(options.path) } : {}),
+      ...(previewTitle ? { previewTitle } : {}),
+    };
+  }
+  return {
+    id,
+    kind: 'preview',
+    projectId,
+    previewPath: normalizePreviewPath(options?.path),
+    ...(isValidPreviewPort(options?.port) ? { previewPort: options.port } : {}),
+    ...(previewTitle ? { previewTitle } : {}),
+  };
+}
 
 export interface OpenAttachmentInput {
   issueId: string;
@@ -78,9 +122,11 @@ type IdeStore = IdeState & {
   openBoard: (projectId: string, boardId: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
   openTerminal: (projectId: string, sessionId: string) => void;
-  openPreview: (projectId: string) => void;
+  openPreview: (projectId: string, options?: PreviewTabOptions) => void;
   openGitHistory: (projectId: string) => void;
   setPreviewPort: (tabId: string, port: number | null) => void;
+  setPreviewUrl: (tabId: string, url: string | null) => void;
+  setPreviewLocation: (tabId: string, path: string, title?: string) => void;
   closeTab: (tabId: string) => void;
   closeAll: () => void;
   closeProjectTabs: (projectId: string) => void;
@@ -170,10 +216,10 @@ export const useIdeStore = create<IdeStore>((set) => ({
       };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
-  openPreview: (projectId) =>
+  openPreview: (projectId, options) =>
     set((state) => {
-      const id = tabIdFor('preview', projectId, 'preview');
-      const tab: IdeTab = { id, kind: 'preview', projectId };
+      const id = tabIdFor('preview', projectId, options?.key ?? randomUUID());
+      const tab = previewTabFromOptions(id, projectId, options);
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   openGitHistory: (projectId) =>
@@ -184,28 +230,18 @@ export const useIdeStore = create<IdeStore>((set) => ({
     }),
   setPreviewPort: (tabId, port) =>
     set((state) => {
-      if (port !== null && !isValidPreviewPort(port)) {
-        return state;
-      }
-      const tab = state.workspace.tabs.find((item) => item.id === tabId);
-      if (tab?.kind !== 'preview' || (tab.previewPort ?? null) === port) {
-        return state;
-      }
-      return {
-        workspace: {
-          ...state.workspace,
-          tabs: state.workspace.tabs.map((item) => {
-            if (item.id !== tabId) {
-              return item;
-            }
-            if (port === null) {
-              const { previewPort: _cleared, ...rest } = item;
-              return rest;
-            }
-            return { ...item, previewPort: port };
-          }),
-        },
-      };
+      const next = previewPortTabUpdate(state.workspace, tabId, port);
+      return next ? { workspace: next } : state;
+    }),
+  setPreviewUrl: (tabId, url) =>
+    set((state) => {
+      const next = previewUrlTabUpdate(state.workspace, tabId, url);
+      return next ? { workspace: next } : state;
+    }),
+  setPreviewLocation: (tabId, path, title) =>
+    set((state) => {
+      const next = previewLocationTabUpdate(state.workspace, tabId, path, title);
+      return next ? { workspace: next } : state;
     }),
   closeTab: (tabId) => set((state) => withWs(state, closeTabState(state.workspace, tabId))),
   closeAll: () => set(() => ({ workspace: loadPersisted() })),

@@ -12,10 +12,19 @@ export const VIEWER_TOOLBAR_BUTTON = cn(
   'disabled:pointer-events-none disabled:opacity-50',
 );
 
-export function FileViewerToolbar({ children }: { children: ReactNode }) {
+export function FileViewerToolbar({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <div
-      className="absolute bottom-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg bg-background/90 p-0.5 shadow-sm backdrop-blur-sm"
+      className={cn(
+        'absolute bottom-12 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-lg bg-background/55 p-0.5 shadow-sm backdrop-blur-sm transition-colors duration-150 hover:bg-background/90',
+        className,
+      )}
       data-testid="file-viewer-toolbar"
     >
       {children}

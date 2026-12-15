@@ -12,6 +12,7 @@ export interface PreviewSession {
   worktreeId: string | null;
   port: number | null;
   rootPath: string | null;
+  externalOrigin: string | null;
   createdAt: string;
   expiresAt: string;
 }
@@ -25,6 +26,7 @@ export interface CreatePreviewSessionInput {
   worktreeId: string | null;
   port: number | null;
   rootPath: string | null;
+  externalOrigin: string | null;
   nowMs?: number;
 }
 
@@ -40,6 +42,7 @@ export function createPreviewSession(input: CreatePreviewSessionInput): PreviewS
     worktreeId: input.worktreeId,
     port: input.port,
     rootPath: input.rootPath,
+    externalOrigin: input.externalOrigin,
     createdAt: new Date(nowMs).toISOString(),
     expiresAt: new Date(nowMs + PREVIEW_SESSION_TTL_MS).toISOString(),
   };

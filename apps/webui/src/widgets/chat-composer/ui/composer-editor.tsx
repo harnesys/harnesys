@@ -1,5 +1,5 @@
 import './composer-editor.css';
-import { Extension } from '@tiptap/core';
+import { type Editor, Extension } from '@tiptap/core';
 import { Document } from '@tiptap/extension-document';
 import { HardBreak } from '@tiptap/extension-hard-break';
 import { Paragraph } from '@tiptap/extension-paragraph';
@@ -24,6 +24,7 @@ import { type ComposerPayload, serializeComposerDoc } from '../model/composer-do
 import { clearComposerDraft, readComposerDraft, saveComposerDraft } from '../model/composer-drafts';
 import { fileItems } from '../model/composer-providers';
 import type { FileOption } from '../model/file-source';
+import type { InlineEntityAttrs } from '../model/inline-entity-node';
 import { $insertInlineEntity, InlineEntityNode } from '../model/inline-entity-node';
 import { filterMentions, type MentionOption } from '../model/mention-source';
 import { type SkillOption, useComposerSkillOptions } from '../model/skill-source';
@@ -49,6 +50,7 @@ export interface ComposerEditorHandle {
   focus(): void;
   insertFileMention(ref: string, href?: string, token?: string): void;
   insertEntity(entity: DraggedEntity, at?: number | null): void;
+  insertPreviewElement(label: string, context: string, href?: string): void;
   insertPlainText(text: string): void;
   posAtPoint(x: number, y: number): number | null;
   insertFileLinks(links: FileChipInput[], at?: number | null): void;
@@ -66,6 +68,9 @@ export interface ComposerEditorProps {
 }
 const EDITOR_CLASS = 'tiptap w-full px-3 py-3 text-[15px] leading-6 min-h-14 outline-none';
 const PICKER_WIDTH = 320;
+const EDITOR_PROPS = {
+  attributes: { class: EDITOR_CLASS, 'data-slot': 'input-group-control' },
+};
 export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
   function ComposerEditor(props, ref) {
     const latest = useRef(props);
@@ -172,20 +177,11 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         }),
       ];
     }, []);
-    const editorProps = useMemo(
-      () => ({
-        attributes: {
-          class: EDITOR_CLASS,
-          'data-slot': 'input-group-control',
-        },
-      }),
-      [],
-    );
     const editor = useEditor({
       extensions,
       editable: !props.disabled,
       content: readComposerDraft(props.draftKey)?.content ?? undefined,
-      editorProps,
+      editorProps: EDITOR_PROPS,
       onBlur: () => closePicker(),
       onUpdate: ({ editor }) => {
         const payload = serializeComposerDoc(editor.state.doc);
@@ -212,13 +208,11 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     }, [props.placeholder, editor]);
     const pickSkill = useCallback(
       (option: SkillOption) => {
-        const at = pickerAt.current;
-        $insertInlineEntity(editor, at, { kind: 'skill', ref: option.name, href: '' });
-        editor
-          .chain()
-          .insertContentAt(at + 1, ' ')
-          .focus()
-          .run();
+        insertInlineEntityAt(editor, pickerAt.current, {
+          kind: 'skill',
+          ref: option.name,
+          href: '',
+        });
         closePicker();
       },
       [editor, closePicker],
@@ -245,16 +239,27 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
           return;
         }
         const position = at ?? editor.state.selection.from;
-        $insertInlineEntity(editor, position, {
+        insertInlineEntityAt(editor, position, {
           kind: entity.kind,
           ref: entity.name,
           href: entity.id,
         });
-        editor
-          .chain()
-          .insertContentAt(position + 1, ' ')
-          .focus()
-          .run();
+      },
+      [editor],
+    );
+    const insertPreviewElement = useCallback(
+      (label: string, context: string, href?: string) => {
+        const empty = label.trim().length === 0 || context.trim().length === 0;
+        if (latest.current.disabled || empty || !isValidEntityRef('preview-element', label)) {
+          return;
+        }
+        const position = editor.state.selection.from;
+        insertInlineEntityAt(editor, position, {
+          kind: 'preview-element',
+          ref: label,
+          href: href ?? '',
+          context,
+        });
       },
       [editor],
     );
@@ -291,11 +296,20 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         focus: () => editor.commands.focus(),
         insertFileMention,
         insertEntity,
+        insertPreviewElement,
         insertPlainText,
         posAtPoint,
         insertFileLinks,
       }),
-      [editor, insertFileMention, insertEntity, insertPlainText, posAtPoint, insertFileLinks],
+      [
+        editor,
+        insertFileMention,
+        insertEntity,
+        insertPreviewElement,
+        insertPlainText,
+        posAtPoint,
+        insertFileLinks,
+      ],
     );
     return (
       <>
@@ -324,6 +338,11 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     );
   },
 );
+function insertInlineEntityAt(editor: Editor, position: number, attrs: InlineEntityAttrs): void {
+  $insertInlineEntity(editor, position, attrs);
+  editor.commands.insertContentAt(position + 1, ' ');
+  editor.commands.focus();
+}
 function safeFileItems(query: string, options: FileOption[] | undefined): FileOption[] {
   try {
     return fileItems(query, options ?? []);

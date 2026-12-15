@@ -44,6 +44,7 @@ export class CreateProxyPreviewUseCase {
       worktreeId: null,
       port,
       rootPath: null,
+      externalOrigin: null,
     });
     this.registry.save(session);
     return toPreviewSessionView(session, this.urlPort, request.request);

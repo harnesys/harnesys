@@ -70,6 +70,9 @@ export interface PersistedIdeTab {
   worktreeBranch?: string;
   dirty?: boolean;
   previewPort?: number;
+  previewPath?: string;
+  previewTitle?: string;
+  previewUrl?: string;
 }
 export interface PersistedIdeGroup {
   id: string;

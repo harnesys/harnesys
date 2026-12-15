@@ -3,6 +3,7 @@ import { extname, join, resolve } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { decodePreviewUrlPath, isPathWithin } from '../../domain/preview/preview-path.ts';
 import type { PreviewSession } from '../../domain/preview/preview-session.ts';
+import { injectPreviewBridge } from './preview-bridge-response.ts';
 import { previewErrorResponse, previewNotFoundResponse } from './preview-error-page.ts';
 
 const MIME_TYPES: Record<string, string> = {
@@ -73,9 +74,14 @@ export class PreviewStaticServer {
       return previewNotFoundResponse();
     }
     const file = await resolveRequestFile(rootReal, segments);
-    return file
-      ? serveFile(file.path, file.size, request.method === 'HEAD')
-      : previewNotFoundResponse();
+    if (!file) {
+      return previewNotFoundResponse();
+    }
+    const extension = extname(file.path).toLowerCase();
+    if (extension === '.html' || extension === '.htm') {
+      return await serveHtmlFile(file.path, request.method === 'HEAD');
+    }
+    return serveFile(file.path, file.size, request.method === 'HEAD');
   }
 }
 
@@ -159,12 +165,24 @@ async function canonicalPath(candidate: string, rootReal: string): Promise<strin
 }
 
 function serveFile(path: string, size: number, head: boolean): Response {
-  const headers = new Headers({
+  const headers = buildFileHeaders(path, size);
+  return new Response(head ? null : Bun.file(path), { status: 200, headers });
+}
+
+async function serveHtmlFile(path: string, head: boolean): Promise<Response> {
+  const html = await Bun.file(path).text();
+  const injected = injectPreviewBridge(html);
+  const size = new TextEncoder().encode(injected).byteLength;
+  const headers = buildFileHeaders(path, size);
+  return new Response(head ? null : injected, { status: 200, headers });
+}
+
+function buildFileHeaders(path: string, size: number): Headers {
+  return new Headers({
     'Content-Type': MIME_TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream',
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
     'Content-Length': String(size),
   });
-  return new Response(head ? null : Bun.file(path), { status: 200, headers });
 }

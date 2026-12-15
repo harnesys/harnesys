@@ -15,6 +15,7 @@ import { providersQuery, updateThreadMeta } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { useStudioLocation } from '@/shared/config/location';
+import { subscribeComposerInsert } from '@/shared/lib/composer-insert';
 import { InputGroup, InputGroupAddon } from '@/shared/ui/input-group';
 import { toast } from '@/shared/ui/toast';
 import { RetryBanner, useRetrySignal } from '@/widgets/thread-run-status';
@@ -132,6 +133,28 @@ export function ChatComposer({
       }),
     );
   }, [thread?.runMode, agent?.defaultModeId, agentModes]);
+  useEffect(
+    () =>
+      subscribeComposerInsert(thread.id, (payload) => {
+        const editor = editorRef.current;
+        if (!editor) {
+          return;
+        }
+        if (payload.type === 'text') {
+          const current = editor.getPayload().text;
+          const separated =
+            current.length > 0 && !current.endsWith('\n') && !payload.text.startsWith('\n')
+              ? `\n${payload.text}`
+              : payload.text;
+          editor.insertPlainText(separated);
+          editor.focus();
+          return;
+        }
+        editor.insertPreviewElement(payload.label, payload.context, payload.href);
+        editor.focus();
+      }),
+    [thread.id],
+  );
   return (
     <div className="relative mx-auto w-full max-w-3xl px-4 pb-3" data-testid="chat-composer">
       <VoiceStatusBar />

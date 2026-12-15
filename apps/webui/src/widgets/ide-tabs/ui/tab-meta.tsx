@@ -147,12 +147,23 @@ export function useTabLabel(tab: IdeTab): string {
     return session?.title ?? 'Terminal';
   }
   if (tab.kind === 'preview') {
-    return isValidPreviewPort(tab.previewPort) ? `Preview :${tab.previewPort}` : 'Preview';
+    return previewTabLabel(tab);
   }
   if (tab.kind === 'git-history') {
     return 'Git History';
   }
   return tab.kind;
+}
+
+function previewTabLabel(tab: IdeTab): string {
+  const previewTitle = tab.previewTitle?.trim();
+  if (previewTitle) {
+    return previewTitle;
+  }
+  if (tab.previewPath && tab.previewPath !== '/') {
+    return tab.previewPath;
+  }
+  return isValidPreviewPort(tab.previewPort) ? `Preview :${tab.previewPort}` : 'Preview';
 }
 
 function useDashboardTabName(tab: IdeTab): string | null {

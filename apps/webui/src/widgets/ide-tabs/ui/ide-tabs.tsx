@@ -81,9 +81,7 @@ export function IdeGroupTabs({
   const hasActiveTab = ws.tabs.some((t) => t.id === ws.activeId);
   const tabProjectId =
     tabs.find((tab) => tab.id === activeId)?.projectId ?? tabs[0]?.projectId ?? null;
-  const tabRealProjectId = tabProjectId && tabProjectId !== orgId ? tabProjectId : null;
-  const previewProjectId =
-    routeProjectId && routeProjectId !== orgId ? routeProjectId : tabRealProjectId;
+  const previewProjectId = routeProjectId ?? tabProjectId ?? orgId;
   return (
     <div
       role="tablist"

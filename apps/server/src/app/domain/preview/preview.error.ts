@@ -12,6 +12,12 @@ export class PreviewPathInvalidException extends ValidationException {
   }
 }
 
+export class PreviewExternalUrlException extends ValidationException {
+  constructor(reason: string) {
+    super(`Could not open website: ${reason}`);
+  }
+}
+
 export class PreviewPortReservedException extends DomainException {
   constructor(port: number) {
     super(

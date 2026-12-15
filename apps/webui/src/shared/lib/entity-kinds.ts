@@ -8,7 +8,8 @@ export type EntityKind =
   | 'webhook'
   | 'mention'
   | 'agent'
-  | 'thread';
+  | 'thread'
+  | 'preview-element';
 export interface EntityChipProps {
   kind: EntityKind;
   ref: string;
@@ -24,6 +25,7 @@ const ENTITY_KINDS: readonly EntityKind[] = [
   'mention',
   'agent',
   'thread',
+  'preview-element',
 ];
 const SKILL_REF_PATTERN = /^[A-Za-z0-9:_-]{1,120}$/;
 const FILE_REF_PATTERN = /^[^\n\r[\]]{1,256}$/;

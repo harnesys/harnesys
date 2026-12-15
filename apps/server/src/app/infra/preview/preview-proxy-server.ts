@@ -1,5 +1,6 @@
 import { CLIENT_ABORTED_STATUS, Injectable } from '@harnesys/brix';
 import type { PreviewSession } from '../../domain/preview/preview-session.ts';
+import { injectPreviewBridge } from './preview-bridge-response.ts';
 import { previewErrorResponse } from './preview-error-page.ts';
 import {
   type LoopbackTarget,
@@ -73,12 +74,35 @@ export class PreviewProxyServer {
     }
     const previewOrigin = incoming.origin;
     rewriteResponseHeaders(responseHeaders, target.port, previewOrigin);
+    if (sendBody && upstream.body !== null && shouldInjectHtml(upstream.status, responseHeaders)) {
+      const html = await upstream.text();
+      const injected = injectPreviewBridge(html);
+      responseHeaders.delete('content-length');
+      responseHeaders.delete('content-encoding');
+      return new Response(injected, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: responseHeaders,
+      });
+    }
     return new Response(sendBody ? upstream.body : null, {
       status: upstream.status,
       statusText: upstream.statusText,
       headers: responseHeaders,
     });
   }
+}
+
+function shouldInjectHtml(status: number, headers: Headers): boolean {
+  if (status >= 300 && status < 400) {
+    return false;
+  }
+  const contentType = headers.get('content-type');
+  if (contentType === null) {
+    return false;
+  }
+  const normalized = contentType.trim().toLowerCase();
+  return normalized.startsWith('text/html') && !normalized.startsWith('text/event-stream');
 }
 
 async function fetchLoopbackUpstream(

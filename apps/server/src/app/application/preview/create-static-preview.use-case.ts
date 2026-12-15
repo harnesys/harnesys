@@ -74,6 +74,7 @@ export class CreateStaticPreviewUseCase {
       worktreeId: resolved.worktreeId,
       port: null,
       rootPath,
+      externalOrigin: null,
     });
     this.registry.save(session);
     return toPreviewSessionView(session, this.urlPort, request.request);

@@ -10,13 +10,14 @@ export interface InlineEntityAttrs {
   ref: string;
   href: string;
   token?: string;
+  context?: string;
 }
 export const INLINE_ENTITY_TYPE = 'inlineEntity';
 export function inlineEntityText(kind: EntityKind, ref: string, href: string): string {
   if (kind === 'mention') {
     return `@${ref}`;
   }
-  if (kind === 'skill') {
+  if (kind === 'skill' || kind === 'preview-element') {
     return ref;
   }
   if (kind === 'file') {
@@ -80,6 +81,16 @@ export const InlineEntityNode = Node.create<InlineEntityAttrs>({
         },
         rendered: false,
       },
+      context: {
+        default: '',
+        parseHTML: (element) => element.getAttribute('data-entity-context') ?? '',
+        validate: (value): void => {
+          if (typeof value !== 'string') {
+            throw new Error('inlineEntity: invalid entity context');
+          }
+        },
+        rendered: false,
+      },
     };
   },
   parseHTML() {
@@ -93,6 +104,7 @@ export const InlineEntityNode = Node.create<InlineEntityAttrs>({
         'data-entity-ref': node.attrs.ref,
         'data-entity-href': node.attrs.href,
         'data-entity-token': node.attrs.token,
+        'data-entity-context': node.attrs.context,
       },
     ];
   },
