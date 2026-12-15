@@ -1,5 +1,6 @@
 import { useProjects } from '@/entities/project';
 import {
+  SIDEBAR_DESK_SLICES,
   useAgentsInProjects,
   useDeskReady,
   useErroredThreads,
@@ -24,7 +25,7 @@ export function useRailParts(): (id: SidebarSectionId) => SectionParts {
   const inboxThreads = useWaitingThreads(agentScopeIds);
   const errorThreads = useErroredThreads(agentScopeIds);
   const agents = useAgentsInProjects(agentScopeIds);
-  const deskPending = !useDeskReady(orgId);
+  const deskPending = !useDeskReady(orgId, SIDEBAR_DESK_SLICES);
   const ideTabs = useIdeTabs();
   const activeThreadId = ideTabs.tabs.find((tab) => tab.id === ideTabs.activeId)?.threadId ?? null;
   const context: SectionPartsContext = {

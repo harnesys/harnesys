@@ -25,6 +25,7 @@ export {
 } from './model/desk-queries';
 export {
   type DeskSliceName,
+  SIDEBAR_DESK_SLICES,
   THREAD_DESK_SLICES,
   useDeskReady,
 } from './model/desk-store-sync';

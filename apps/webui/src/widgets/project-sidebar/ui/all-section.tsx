@@ -162,7 +162,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     resetSections();
   };
   let content: ReactNode;
-  if (loading && threads.length === 0) {
+  if (loading) {
     content = <AllSectionSkeleton />;
   } else if (threads.length === 0) {
     content = (

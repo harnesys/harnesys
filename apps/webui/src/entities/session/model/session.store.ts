@@ -259,3 +259,8 @@ export const useSessionStore = create<SessionStoreState & SessionStoreActions>((
     },
   };
 });
+
+export function isThreadOpen(threadId: string): boolean {
+  const state = useSessionStore.getState();
+  return state.focusedThreadId === threadId || state.mountedThreads.includes(threadId);
+}

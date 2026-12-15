@@ -1,5 +1,5 @@
 export { type DirectiveBadge, splitDirectiveTags } from './model/directive-tag';
-export { useSyncedThread } from './model/thread-sync';
+export { useSyncedThread, useThreadHistoryPrefetch } from './model/thread-sync';
 export { useNow } from './model/use-now';
 export { AssistantMessageView, FailedMessageView, SystemMessageView } from './ui/agent-turn';
 export { ChatSkeleton } from './ui/chat-skeleton';

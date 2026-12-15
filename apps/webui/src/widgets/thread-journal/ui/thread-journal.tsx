@@ -55,7 +55,7 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
   const thread = useThreadStore((state) => state.byId(threadId));
   const streaming = useSessionStore((state) => Boolean(state.activeRuns[threadId]));
   const compacting = useCompactingStore((state) => Boolean(state.byThread[threadId]));
-  const synced = useSyncedThread(threadId, agent.orgId);
+  const synced = useSyncedThread(threadId);
   const renderWindow = useRenderWindow(threadId, feed?.runs ?? []);
   let body: ReactNode;
   if (!synced && events.length === 0 && !streaming && !compacting) {

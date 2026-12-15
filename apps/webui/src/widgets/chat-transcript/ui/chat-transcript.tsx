@@ -10,8 +10,13 @@ import {
   useSelectedThread,
 } from '@/features/desk';
 import { MAX_MOUNTED_THREADS } from '@/shared/config/constants';
-import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
+import {
+  studioFocusProjectId,
+  studioFocusThreadId,
+  useStudioLocation,
+} from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
+import { useThreadHistoryPrefetch } from '../model/thread-sync';
 import { ChatSkeleton } from './chat-skeleton';
 import { NoThreads } from './no-threads';
 import { ThreadPanel } from './thread-panel';
@@ -19,9 +24,12 @@ import { ThreadPanel } from './thread-panel';
 const MOUNTED_KEY_SEPARATOR = '\u0000';
 
 export function ChatTranscript() {
-  const projectId = studioFocusProjectId(useStudioLocation().focus);
+  const { focus } = useStudioLocation();
+  const projectId = studioFocusProjectId(focus);
+  const routeThreadId = studioFocusThreadId(focus);
   const deskReady = useDeskReady(projectId, THREAD_DESK_SLICES);
   const isHydrating = Boolean(projectId) && !deskReady;
+  useThreadHistoryPrefetch(routeThreadId);
   const agent = useSelectedAgent();
   const thread = useSelectedThread();
   const threads = useAgentThreads(agent?.id ?? null);
@@ -37,13 +45,10 @@ export function ChatTranscript() {
     useSessionStore.getState().setFocusedThread(focusedThreadId ?? thread?.id ?? null);
   }, [focusedThreadId, thread?.id]);
   if (!agent) {
-    return null;
-  }
-  if (isHydrating) {
-    return <ChatSkeleton />;
+    return isHydrating ? <ChatSkeleton /> : null;
   }
   if (!thread) {
-    return <NoThreads agent={agent} />;
+    return isHydrating ? <ChatSkeleton /> : <NoThreads agent={agent} />;
   }
   return (
     <div className="relative h-full min-h-0" data-testid="chat-transcript-stack">

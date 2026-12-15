@@ -6,7 +6,7 @@ import { applyApprovalFrame } from '@/entities/approval';
 import { useActiveOrgStore, useOrgActivityStore } from '@/entities/org-machine';
 import { permissionRulesQueryKey } from '@/entities/permission-rule/api/permission-rule';
 import { useProjects } from '@/entities/project';
-import { useSessionStore } from '@/entities/session';
+import { isThreadOpen, useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import {
   dispatchThreadEvents,
@@ -32,7 +32,12 @@ import { applySourceChange } from '../model/apply-source-change';
 import { ensureApprovalChimeUnlock, notifyApprovalRequested } from '../model/approval-chime';
 import { useDeskStore } from '../model/desk.store';
 import { hydrateDeskChrome } from '../model/desk-chrome';
-import { useDeskOrgExtrasSync, useDeskReady, useDeskStoreSync } from '../model/desk-store-sync';
+import {
+  THREAD_DESK_SLICES,
+  useDeskOrgExtrasSync,
+  useDeskReady,
+  useDeskStoreSync,
+} from '../model/desk-store-sync';
 import { applyTerminalEvent } from '../model/patch-terminals';
 import { refreshThread } from '../model/refresh-thread';
 import { resyncOrgState } from '../model/resync-org-state';
@@ -60,8 +65,7 @@ export function DeskSync() {
     projectDeskFocus && projectId && projectId !== activeOrgId ? projectId : null;
   const projectQuery = useProjects();
   const lastSelfNodeRef = useRef<string | null>(null);
-  const visibleReady = useDeskReady(deskReadyScope);
-  useDeskStoreSync(activeOrgId ?? null, { orgEntities: true, orgId: activeOrgId ?? undefined });
+  const visibleReady = useDeskReady(deskReadyScope, THREAD_DESK_SLICES);
   useDeskStoreSync(projectScopeId, { orgId: activeOrgId ?? undefined });
   useDeskOrgExtrasSync(activeOrgId ?? null);
   useNotificationsSync(activeOrgId ?? null);
@@ -142,7 +146,7 @@ export function DeskSync() {
       watchThreadLogChanged(org.orgId, (frame) => {
         useSessionStore.getState().applyDeletions(frame.threadId, frame.deletions);
         const session = useSessionStore.getState();
-        if (session.history[frame.threadId] === undefined) {
+        if (session.history[frame.threadId] === undefined || !isThreadOpen(frame.threadId)) {
           return;
         }
         session.setHistoryCursor(frame.threadId, frame.serverMax);
@@ -211,24 +215,24 @@ export function DeskSync() {
           viewing: useThreadStore.getState().isViewingAtEnd?.(event.threadId) ?? false,
         });
         toastRunFailed(event.threadId, event.runId, event.message, nav);
-        void refreshThread(event.threadId, { force: true });
+        refreshOpenThread(event.threadId);
         return;
       }
       if (event.type === 'parked') {
         toastRunWaiting(event.threadId, event.runId, nav);
-        void refreshThread(event.threadId, { force: true });
+        refreshOpenThread(event.threadId);
         void syncThreadsFromServer(activeOrgId);
         return;
       }
       if (event.type === 'finished') {
         toastRunFinished(event.threadId, event.runId, event.status, nav);
-        void refreshThread(event.threadId, { force: true });
+        refreshOpenThread(event.threadId);
         void syncThreadsFromServer(activeOrgId);
         return;
       }
       if (event.type === 'cleared') {
         useThreadStore.getState().setLastError(event.threadId, null);
-        void refreshThread(event.threadId, { force: true });
+        refreshOpenThread(event.threadId);
         return;
       }
     }, activeOrgId);
@@ -254,7 +258,7 @@ export function DeskSync() {
       }
       applyApprovalFrame(queryClient, activeOrgId, frame);
       void queryClient.invalidateQueries({ queryKey: inboxScopeKey(activeOrgId) });
-      if (frame.approval.threadId) {
+      if (frame.approval.threadId && isThreadOpen(frame.approval.threadId)) {
         void refreshThread(frame.approval.threadId);
       }
     }, activeOrgId);
@@ -297,6 +301,12 @@ export function DeskSync() {
     storeOrgId,
   ]);
   return null;
+}
+
+function refreshOpenThread(threadId: string): void {
+  if (isThreadOpen(threadId)) {
+    void refreshThread(threadId, { force: true });
+  }
 }
 
 function revealAgent(agentId: string): void {

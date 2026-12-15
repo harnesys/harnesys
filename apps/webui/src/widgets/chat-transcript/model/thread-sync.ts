@@ -1,18 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useSessionStore } from '@/entities/session';
-import { refreshThread, THREAD_DESK_SLICES, useDeskReady } from '@/features/desk';
+import { refreshThread } from '@/features/desk';
 import { AROUND_THREAD_SEQ_PARAM, parseAroundThreadSeq } from '@/shared/config/routes';
 
-export function useSyncedThread(threadId: string | null, orgId: string): boolean {
+export function useSyncedThread(threadId: string | null): boolean {
   const loaded = useSessionStore((state) =>
     threadId ? state.history[threadId] !== undefined : false,
   );
-  const hydrated = useDeskReady(orgId, THREAD_DESK_SLICES);
   const [searchParams] = useSearchParams();
   const aroundThreadSeq = parseAroundThreadSeq(searchParams.get(AROUND_THREAD_SEQ_PARAM));
   const [fetched, setFetched] = useState(false);
   const centered = useRef<string | null>(null);
+  useEffect(() => {
+    if (!threadId) {
+      return;
+    }
+    const session = useSessionStore.getState();
+    if (!session.mountedThreads.includes(threadId)) {
+      session.setMountedThreads([...session.mountedThreads, threadId]);
+    }
+    return () => {
+      const current = useSessionStore.getState();
+      if (current.mountedThreads.includes(threadId)) {
+        current.setMountedThreads(current.mountedThreads.filter((id) => id !== threadId));
+      }
+    };
+  }, [threadId]);
   useEffect(() => {
     setFetched(false);
     if (!threadId) {
@@ -24,9 +38,6 @@ export function useSyncedThread(threadId: string | null, orgId: string): boolean
       if (centerKey !== null) {
         centered.current = centerKey;
       }
-      return;
-    }
-    if (!hydrated) {
       return;
     }
     if (centerKey !== null) {
@@ -51,8 +62,19 @@ export function useSyncedThread(threadId: string | null, orgId: string): boolean
     return () => {
       cancelled = true;
     };
-  }, [threadId, loaded, hydrated, aroundThreadSeq]);
+  }, [threadId, loaded, aroundThreadSeq]);
   return loaded || fetched;
+}
+
+export function useThreadHistoryPrefetch(threadId: string | null): void {
+  const [searchParams] = useSearchParams();
+  const aroundThreadSeq = parseAroundThreadSeq(searchParams.get(AROUND_THREAD_SEQ_PARAM));
+  useEffect(() => {
+    if (!threadId || aroundThreadSeq !== undefined) {
+      return;
+    }
+    void refreshThread(threadId).catch(() => {});
+  }, [threadId, aroundThreadSeq]);
 }
 
 function windowCoversSeq(threadId: string, threadSeq: number): boolean {

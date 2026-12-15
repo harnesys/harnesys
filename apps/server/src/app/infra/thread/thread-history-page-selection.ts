@@ -53,31 +53,60 @@ function arrayBytes(sizes: readonly number[]): number {
   return sizes.length > 0 ? total - 1 : total;
 }
 
+interface EventGroup {
+  items: SizedEvent[];
+  bytes: number;
+}
+
+function groupSizedEvents(sized: readonly SizedEvent[]): EventGroup[] {
+  const groups = new Map<string, EventGroup>();
+  for (const item of sized) {
+    const key = item.event.runId ?? `threadSeq:${item.event.threadSeq ?? 0}`;
+    let group = groups.get(key);
+    if (group === undefined) {
+      group = { items: [], bytes: 0 };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+    group.bytes += item.size + 1;
+  }
+  return [...groups.values()];
+}
+
+function removeLeadingGroups(
+  groups: readonly EventGroup[],
+  maxBytes: number,
+  total: number,
+): { removed: Set<SizedEvent>; total: number } {
+  const removed = new Set<SizedEvent>();
+  let groupAt = 0;
+  let remaining = total;
+  while (remaining > maxBytes && groups.length - groupAt > 1) {
+    const group = groups[groupAt];
+    if (group !== undefined) {
+      for (const item of group.items) {
+        removed.add(item);
+      }
+      remaining -= group.bytes;
+    }
+    groupAt += 1;
+  }
+  return { removed, total: remaining };
+}
+
 export function trimEventsToBytes(events: SessionEvent[], maxBytes: number): TrimmedEvents {
   const sized: SizedEvent[] = events.map((event) => ({
     event,
     size: Buffer.byteLength(JSON.stringify(event)),
   }));
-  if (arrayBytes(sized.map((item) => item.size)) <= maxBytes) {
+  let total = arrayBytes(sized.map((item) => item.size));
+  if (total <= maxBytes) {
     return { events, trimmed: false };
   }
-  const groups = new Map<string, SizedEvent[]>();
-  for (const item of sized) {
-    const key = item.event.runId ?? `threadSeq:${item.event.threadSeq ?? 0}`;
-    const group = groups.get(key) ?? [];
-    group.push(item);
-    groups.set(key, group);
-  }
-  const groupList = [...groups.values()];
-  let kept = [...sized];
-  let total = arrayBytes(kept.map((item) => item.size));
-  let groupAt = 0;
-  while (total > maxBytes && groupList.length - groupAt > 1) {
-    const removed = new Set(groupList[groupAt] ?? []);
-    kept = kept.filter((item) => !removed.has(item));
-    total = arrayBytes(kept.map((item) => item.size));
-    groupAt += 1;
-  }
+  const grouped = removeLeadingGroups(groupSizedEvents(sized), maxBytes, total);
+  total = grouped.total;
+  const kept =
+    grouped.removed.size === 0 ? sized : sized.filter((item) => !grouped.removed.has(item));
   let cut = 0;
   while (total > maxBytes && kept.length - cut > 1) {
     total -= (kept[cut]?.size ?? 0) + 1;

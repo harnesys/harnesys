@@ -39,9 +39,11 @@ export class ThreadAccessService {
     thread: ThreadRecord,
     principal: Principal,
   ): Promise<ThreadAccessContext> {
-    const actor = await this.resolveUserActor(orgId, principal);
-    const members = await this.members.listByThread(orgId, thread.id);
-    const orgActors = await this.actors.listAll(orgId);
+    const [actor, members, orgActors] = await Promise.all([
+      this.resolveUserActor(orgId, principal),
+      this.members.listByThread(orgId, thread.id),
+      this.actors.listAll(orgId),
+    ]);
     const activeActorIds = new Set(
       orgActors.filter((row) => row.status === 'active').map((row) => row.id),
     );

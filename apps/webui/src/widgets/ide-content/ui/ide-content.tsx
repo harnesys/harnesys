@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientThread, useThreadStore } from '@/entities/thread';
-import { THREAD_DESK_SLICES, useDeskReady } from '@/features/desk';
 import { type IdeTab, useIdeStore } from '@/features/ide';
 import { BoardSurface } from '@/features/manage-issues';
 import { type FileRef, fileRefKey, fileRefKind, isTextFileRef } from '@/features/open-file';
@@ -13,7 +12,7 @@ import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { Spinner } from '@/shared/ui/spinner';
 import { ChatComposer } from '@/widgets/chat-composer';
-import { SpawnView, ThreadPanel } from '@/widgets/chat-transcript';
+import { SpawnView, ThreadPanel, useThreadHistoryPrefetch } from '@/widgets/chat-transcript';
 import { AddonViewerFrame, FileRefPreview, TextEditor, useAddonViewer } from '@/widgets/file-pane';
 import { PreviewTabContent } from '@/widgets/preview-pane';
 import { ThreadDock } from '@/widgets/thread-dock';
@@ -55,16 +54,9 @@ function useCloseMissingTab(tabId: string, isMissing: boolean): void {
   }, [isMissing, openDesk, tabId]);
 }
 
-function ThreadTabContent({
-  tab,
-  threadId,
-  isHydrating,
-}: {
-  tab: IdeTab;
-  threadId: string;
-  isHydrating: boolean;
-}) {
+function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) {
   const orgId = useOrgId() ?? tab.projectId;
+  useThreadHistoryPrefetch(threadId);
   const thread = useThreadStore((state) => state.items.find((item) => item.id === threadId));
   const agentId = thread?.agentId ?? null;
   const agent = useAgentStore((state) =>
@@ -73,7 +65,7 @@ function ThreadTabContent({
   const threadQuery = useQuery({
     queryKey: ['thread-detail', threadId],
     queryFn: () => getThreadSummary(threadId),
-    enabled: !isHydrating && !thread,
+    enabled: !thread,
     retry: false,
   });
   const agentQuery = useQuery({
@@ -173,10 +165,8 @@ function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) 
 export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: string }) {
   const orgId = useOrgId();
   const dashboardOrgId = orgId ?? projectId;
-  const hydrateScope = tab.kind === 'thread' || tab.kind === 'spawn' ? projectId : null;
-  const isHydrating = !useDeskReady(hydrateScope, THREAD_DESK_SLICES);
   if (tab.kind === 'thread' && tab.threadId) {
-    return <ThreadTabContent tab={tab} threadId={tab.threadId} isHydrating={isHydrating} />;
+    return <ThreadTabContent tab={tab} threadId={tab.threadId} />;
   }
   if (tab.kind === 'board' && tab.boardId) {
     return <BoardSurface projectId={projectId} boardId={tab.boardId} />;

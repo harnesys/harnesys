@@ -33,32 +33,35 @@ export class ThreadSummaryAssembler {
 
   async execute(input: ThreadSummaryAssemblyInput): Promise<ThreadSummary> {
     const { orgId, thread, waitingForProfileId, userId, actorId } = input;
-    let viewerActor = actorId ? await this.actors.findById(orgId, actorId) : null;
-    if (viewerActor === null && userId) {
-      viewerActor = await this.actors.findByRef(orgId, 'user', userId);
-    }
-    const active = (await this.threads.findActiveRun(orgId, thread.id)) ?? null;
-    const names = await runAttributionNamesOf(
-      this.users,
-      this.nodes,
-      orgId,
-      active ? [active] : [],
-    );
-    const readState =
+    const [byActorId, active] = await Promise.all([
+      actorId ? this.actors.findById(orgId, actorId) : Promise.resolve(null),
+      this.threads.findActiveRun(orgId, thread.id),
+    ]);
+    const viewerActor =
+      byActorId ?? (userId ? await this.actors.findByRef(orgId, 'user', userId) : null);
+    const activeRun = active ?? null;
+    const [names, readState] = await Promise.all([
+      runAttributionNamesOf(this.users, this.nodes, orgId, activeRun ? [activeRun] : []),
       viewerActor === null
-        ? undefined
-        : await this.readStates.find(orgId, thread.id, viewerActor.id);
+        ? Promise.resolve(undefined)
+        : this.readStates.find(orgId, thread.id, viewerActor.id),
+    ]);
     const deps = {
       members: this.members,
       readStates: this.readStates,
       participants: this.participants,
       actors: this.actors,
     };
+    const [members, participants, bindingLocked] = await Promise.all([
+      membersOf(deps, orgId, thread.id),
+      participantsOf(deps, orgId, thread.id),
+      this.threads.threadHasRuns(orgId, thread.id),
+    ]);
     return toThreadSummary({
       thread,
-      members: await membersOf(deps, orgId, thread.id),
-      participants: await participantsOf(deps, orgId, thread.id),
-      active,
+      members,
+      participants,
+      active: activeRun,
       unread:
         viewerActor === null
           ? false
@@ -71,7 +74,7 @@ export class ThreadSummaryAssembler {
       mutedAt: readState?.mutedAt ?? null,
       waitingForProfileId,
       names,
-      bindingLocked: await this.threads.threadHasRuns(orgId, thread.id),
+      bindingLocked,
     });
   }
 }

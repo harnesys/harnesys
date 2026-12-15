@@ -7,6 +7,7 @@ import { useProjects } from '@/entities/project';
 import { isDesktop, useAppUpdateStore } from '@/features/app-update';
 import { isNewerVersion, releasesQuery } from '@/features/app-update/model/server-update';
 import {
+  SIDEBAR_DESK_SLICES,
   useAgentsInProjects,
   useDeskReady,
   useErroredThreads,
@@ -128,7 +129,7 @@ export function ProjectSidebar({
     (thread) => !thread.issueId || !archivedIssueIds.has(thread.issueId),
   );
   const agents = useAgentsInProjects(agentScopeIds);
-  const deskPending = !useDeskReady(orgId);
+  const deskPending = !useDeskReady(orgId, SIDEBAR_DESK_SLICES);
   const { setOpenMobile, state, isMobile } = useSidebar();
   const iconMode = isIconMode(state, isMobile);
   const ideTabs = useIdeTabs();

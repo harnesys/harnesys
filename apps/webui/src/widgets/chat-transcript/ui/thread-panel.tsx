@@ -18,7 +18,6 @@ import { refreshThread, scheduleMarkThreadRead } from '@/features/desk';
 import { useOpenSpawnTab } from '@/features/ide';
 import { onScrollToEndRequest, retryRun } from '@/features/send-message';
 import { subscribeAutoRead } from '@/shared/api/voice-prefs';
-import { useOrgId } from '@/shared/config/location';
 import { AROUND_THREAD_SEQ_PARAM, parseAroundThreadSeq } from '@/shared/config/routes';
 import { prefersReducedMotion } from '@/shared/lib/motion';
 import {
@@ -65,7 +64,6 @@ export function ThreadPanel({
   active: boolean;
   assistant?: boolean;
 }) {
-  const orgId = useOrgId() ?? agent?.orgId ?? '';
   const feed = useThreadFeed(threadId);
   const eventsCount = useSessionStore((state) => state.events[threadId]?.length ?? 0);
   const thread = useThreadStore((state) => (active ? state.byId(threadId) : undefined));
@@ -94,7 +92,7 @@ export function ThreadPanel({
     }
   }, [threadId, revealState.threadId]);
   const revealKey = revealState.threadId === threadId ? revealState.key : null;
-  const synced = useSyncedThread(active ? threadId : null, orgId);
+  const synced = useSyncedThread(active ? threadId : null);
   const branchChildrenByRun = active
     ? groupBranchChildren(allThreads, threadId)
     : EMPTY_BRANCH_CHILDREN;

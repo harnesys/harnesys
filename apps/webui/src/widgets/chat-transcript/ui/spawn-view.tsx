@@ -165,7 +165,7 @@ export function SpawnView({
     queryKey: ['run-subtree', threadId, spawnId],
     queryFn: () => getRunSubtree(threadId, spawnId),
   });
-  useSyncedThread(threadId, tab.projectId);
+  useSyncedThread(threadId);
   const openSpawnTab = useOpenSpawnTab();
   const events = subtreeQuery.data?.events ?? EMPTY_EVENTS;
   const spawns = spawnsOf(events);

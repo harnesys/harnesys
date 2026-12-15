@@ -1,7 +1,7 @@
 import type { EventsWatchThreadEventsFrame, SessionEvent } from '@harnesys/studio-shared';
 import { useAgentStore } from '@/entities/agent';
 import { useActiveOrgStore, useOrgActivityStore } from '@/entities/org-machine';
-import { hasPendingAppend, useSessionStore } from '@/entities/session';
+import { hasPendingAppend, isThreadOpen, useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { type RefreshThreadOptions, refreshThread } from '@/features/desk/model/refresh-thread';
 import { useThreadQueueStore } from '@/features/message-queue';
@@ -29,9 +29,18 @@ export function dispatchThreadEvents(frame: EventsWatchThreadEventsFrame): void 
 
 export async function resyncThreadEvents(orgId: string): Promise<void> {
   const session = useSessionStore.getState();
+  const openIds = new Set([
+    ...session.mountedThreads,
+    ...(session.focusedThreadId === null ? [] : [session.focusedThreadId]),
+  ]);
   const threadIds = useThreadStore
     .getState()
-    .items.filter((thread) => thread.orgId === orgId && session.history[thread.id] !== undefined)
+    .items.filter(
+      (thread) =>
+        openIds.has(thread.id) &&
+        thread.orgId === orgId &&
+        session.history[thread.id] !== undefined,
+    )
     .map((thread) => thread.id);
   await Promise.all(threadIds.map((threadId) => reconcileThread(threadId, { force: true })));
 }
@@ -104,7 +113,9 @@ function handleTerminal(threadId: string, event: SessionEvent, orgId: string | u
   } else {
     session.finishRun(threadId);
   }
-  void reconcileThread(threadId);
+  if (isThreadOpen(threadId)) {
+    void reconcileThread(threadId);
+  }
   const viewing = useThreadStore.getState().isViewingAtEnd?.(threadId) ?? false;
   if (orgId && orgId !== useActiveOrgStore.getState().orgId) {
     useOrgActivityStore.getState().bump(orgId, 1);

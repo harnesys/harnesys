@@ -5,7 +5,7 @@ import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientDepartment, useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
 import { usePlanStore } from '@/entities/plan';
-import { useSessionStore } from '@/entities/session';
+import { isThreadOpen, useSessionStore } from '@/entities/session';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { useIssueDrawerStore } from '@/features/manage-issues/model/issue-drawer.store';
 import { useThreadQueueStore } from '@/features/message-queue';
@@ -92,7 +92,10 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
       useThreadStore.getState().upsert(toClientThread(studio));
       syncRunStateFromThread(event.thread.id, studio.activeRun ?? null);
       patchDeskThreads(nav?.queryClient, studio);
-      if (useSessionStore.getState().history[event.thread.id] !== undefined) {
+      if (
+        isThreadOpen(event.thread.id) &&
+        useSessionStore.getState().history[event.thread.id] !== undefined
+      ) {
         void refreshThread(event.thread.id);
       }
       if (useThreadQueueStore.getState().items[event.thread.id]?.length) {

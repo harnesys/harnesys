@@ -13,7 +13,6 @@ import type { ThreadHistorySlice } from '../../domain/thread/thread-history-page
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
-import { projectThreadEvents } from './thread-events-projection.ts';
 import { trimThreadHistoryEvents } from './thread-history-event-trim.ts';
 import { ThreadSummaryAssembler } from './thread-summary.assembler.ts';
 
@@ -149,7 +148,7 @@ export class GetThreadHistoryUseCase {
   }
 
   private outboundEvents(events: unknown[]): unknown[] {
-    return trimThreadHistoryEvents(projectThreadEvents(events));
+    return trimThreadHistoryEvents(events);
   }
 
   private summaryOf(

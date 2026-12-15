@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { useActiveOrgStore } from '@/entities/org-machine';
-import { deskTerminalsKey, useDeskReady } from '@/features/desk';
+import { deskTerminalsKey, THREAD_DESK_SLICES, useDeskReady } from '@/features/desk';
 import { watchDeskEvents } from '@/shared/api';
 import { useStudioLocation } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
@@ -18,7 +18,7 @@ export function useIdeSync() {
   const org = urlOrgId ?? storeOrgId ?? '';
   const projectId = focus.kind === 'none' || focus.kind === 'settings' ? null : focus.projectId;
   const needDeskEntities = focus.kind === 'thread' || focus.kind === 'spawn';
-  const deskReady = useDeskReady(needDeskEntities ? projectId : null);
+  const deskReady = useDeskReady(needDeskEntities ? projectId : null, THREAD_DESK_SLICES);
   const focusProjectRef = useRef<string | null>(projectId);
   focusProjectRef.current = projectId;
   useEffect(() => {

@@ -45,6 +45,14 @@ const ALL_DESK_SLICES: readonly DeskSliceName[] = [
 
 export const THREAD_DESK_SLICES: readonly DeskSliceName[] = ['agents', 'threads'];
 
+export const SIDEBAR_DESK_SLICES: readonly DeskSliceName[] = [
+  'agents',
+  'threads',
+  'boards',
+  'issues',
+  'departments',
+];
+
 function useDeskSlices(scopeId: string) {
   return useQueries({
     queries: [
@@ -79,11 +87,50 @@ function useDeskSlices(scopeId: string) {
   });
 }
 
+function deskSliceQuery(slice: DeskSliceName, scopeId: string) {
+  switch (slice) {
+    case 'agents':
+      return deskAgentsQuery(scopeId);
+    case 'threads':
+      return deskThreadsQuery(scopeId);
+    case 'boards':
+      return deskBoardsQuery(scopeId);
+    case 'labels':
+      return deskLabelsQuery(scopeId);
+    case 'issues':
+      return deskIssuesQuery(scopeId);
+    case 'departments':
+      return deskDepartmentsQuery(scopeId);
+  }
+}
+
+function useDeskSettled(scopeId: string, slices: readonly DeskSliceName[]) {
+  const selected = ALL_DESK_SLICES.filter((slice) => slices.includes(slice));
+  return useQueries({
+    queries: selected.map((slice) => deskSliceQuery(slice, scopeId)),
+    combine: (results) => {
+      const settledBySlice: Record<DeskSliceName, boolean> = {
+        agents: false,
+        threads: false,
+        boards: false,
+        labels: false,
+        issues: false,
+        departments: false,
+      };
+      for (const slice of selected) {
+        const index = selected.indexOf(slice);
+        settledBySlice[slice] = settled(results[index]);
+      }
+      return settledBySlice;
+    },
+  });
+}
+
 export function useDeskReady(
   scopeId: string | null,
   slices: readonly DeskSliceName[] = ALL_DESK_SLICES,
 ): boolean {
-  const { settledBySlice } = useDeskSlices(scopeId ?? '');
+  const settledBySlice = useDeskSettled(scopeId ?? '', slices);
   return scopeId === null || slices.every((slice) => settledBySlice[slice]);
 }
 
