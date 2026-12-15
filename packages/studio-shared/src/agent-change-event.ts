@@ -1,4 +1,19 @@
-import type { AgentChangeDiff, AgentChangeDiffEntry } from 'harnesys';
+import type { AgentChangeDiff } from 'harnesys';
+import {
+  agentChangeDisplayValue,
+  agentChangeFields,
+  agentChangeListDelta,
+  agentChangeRecordChanges,
+  agentChangeWorkspaceText,
+} from './agent-change/fields.ts';
+import {
+  agentChangeBudgetChanges,
+  agentChangeExposureChanges,
+  agentChangeModeChanges,
+  agentChangePluginChanges,
+  agentChangeSourceLevelChanges,
+} from './agent-change/formatters.ts';
+import type { AgentChangeField } from './agent-change/types.ts';
 import { threadEventText } from './event-prompt.ts';
 
 export type AgentChangeWakeOutcome = 'approved' | 'denied' | 'expired';
@@ -11,112 +26,87 @@ export interface AgentChangeSummaryLine {
 const MAX_VALUE_CHARS = 240;
 const MAX_LIST_ITEMS = 12;
 
-const FIELD_LABELS: Record<string, string> = {
-  tools: 'Tools',
-  exposure: 'Exposure',
-  budget: 'Budget',
-  skills: 'Skills',
-  permissions: 'Permissions',
-  modeId: 'Mode',
-  modes: 'Modes',
-  runMode: 'Thread mode',
-  workspace: 'Thread workspace',
-  mcpServers: 'MCP servers',
-  enabledPlugins: 'Plugins',
-  sharedSourceIds: 'Shared sources',
-  sourceLevels: 'Source levels',
-  secretNames: 'Secrets',
-  name: 'Name',
-  description: 'Description',
-};
-
-const LIST_FIELDS: ReadonlySet<string> = new Set([
-  'tools',
-  'skills',
-  'modes',
-  'mcpServers',
-  'sharedSourceIds',
-  'secretNames',
-]);
-
-const MAP_FIELDS: ReadonlySet<string> = new Set(['permissions', 'enabledPlugins', 'sourceLevels']);
-
 export function agentChangeSummaryLines(diff: AgentChangeDiff): AgentChangeSummaryLine[] {
-  const lines: AgentChangeSummaryLine[] = [];
-  for (const key of Object.keys(diff)) {
-    const entry = diff[key];
-    if (entry === undefined) {
-      continue;
-    }
-    lines.push({ label: FIELD_LABELS[key] ?? key, value: changeValueOf(key, entry) });
-  }
-  return lines;
+  return agentChangeFields(diff).map((field) => ({
+    label: field.label,
+    value: truncate(summaryValueOf(field)),
+  }));
 }
 
-function changeValueOf(key: string, entry: AgentChangeDiffEntry): string {
-  if (LIST_FIELDS.has(key)) {
-    return listChangeOf(entry.before, entry.after);
+function summaryValueOf(field: AgentChangeField): string {
+  switch (field.kind) {
+    case 'tools':
+    case 'list':
+    case 'sources':
+      return listSummary(field.before, field.after);
+    case 'modes':
+      return modeSummary(field.before, field.after);
+    case 'permissions':
+      return (
+        agentChangeRecordChanges(field.before, field.after)
+          .map((entry) => `${entry.key}: ${compact(entry.before)} → ${compact(entry.after)}`)
+          .join(' · ') || 'unchanged'
+      );
+    case 'budget':
+      return (
+        agentChangeBudgetChanges(field.before, field.after)
+          .map((change) => `${change.label}: ${change.before} → ${change.after}`)
+          .join(' · ') || 'unchanged'
+      );
+    case 'source-levels':
+      return (
+        agentChangeSourceLevelChanges(field.before, field.after)
+          .map((change) => `${change.source}: ${change.before} → ${change.after}`)
+          .join(' · ') || 'unchanged'
+      );
+    case 'plugins':
+      return (
+        agentChangePluginChanges(field.before, field.after)
+          .map(
+            (change) =>
+              `${change.name}: ${change.before ? 'on' : 'off'} → ${change.after ? 'on' : 'off'}`,
+          )
+          .join(' · ') || 'unchanged'
+      );
+    case 'exposure':
+      return (
+        agentChangeExposureChanges(field.before, field.after)
+          .map((change) => `${change.tool}: ${change.before} → ${change.after}`)
+          .join(' · ') || 'unchanged'
+      );
+    case 'mode':
+      return `${compact(field.before)} → ${compact(field.after)}`;
+    case 'workspace':
+      return `${agentChangeWorkspaceText(field.before)} → ${agentChangeWorkspaceText(field.after)}`;
+    default:
+      return `${compact(field.before)} → ${compact(field.after)}`;
   }
-  if (MAP_FIELDS.has(key)) {
-    return mapChangeOf(entry.before, entry.after);
-  }
-  if (key === 'exposure') {
-    return exposureChangeOf(entry.before, entry.after);
-  }
-  if (key === 'workspace') {
-    return workspaceChangeOf(entry.before, entry.after);
-  }
-  return truncate(`${compact(entry.before)} → ${compact(entry.after)}`);
 }
 
-function workspaceChangeOf(before: unknown, after: unknown): string {
-  return truncate(`${workspaceValueOf(before)} → ${workspaceValueOf(after)}`);
+function listSummary(before: unknown, after: unknown): string {
+  const delta = agentChangeListDelta(before, after);
+  const parts: string[] = [];
+  if (delta.added.length > 0) {
+    parts.push(`+${joinItems(delta.added)}`);
+  }
+  if (delta.removed.length > 0) {
+    parts.push(`−${joinItems(delta.removed)}`);
+  }
+  return parts.join(' · ') || 'unchanged';
 }
 
-function workspaceValueOf(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    return 'unset';
+function modeSummary(before: unknown, after: unknown): string {
+  const changes = agentChangeModeChanges(before, after);
+  if (changes === null) {
+    return `${agentChangeDisplayValue(before)} → ${agentChangeDisplayValue(after)}`;
   }
-  const record = value as { ref?: unknown; branch?: unknown };
-  const label = workspaceRefLabel(record.ref);
-  return typeof record.branch === 'string' ? `${label} @ ${record.branch}` : label;
-}
-
-function workspaceRefLabel(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    return 'thread directory';
-  }
-  const ref = value as {
-    kind?: unknown;
-    sourceId?: unknown;
-    worktreeId?: unknown;
-    path?: unknown;
-    subpath?: unknown;
-  };
-  const subpath = typeof ref.subpath === 'string' ? `/${ref.subpath}` : '';
-  if (ref.kind === 'folder' && typeof ref.path === 'string') {
-    return `${ref.path}${subpath}`;
-  }
-  if (ref.kind === 'source' && typeof ref.sourceId === 'string') {
-    return `source ${ref.sourceId}${subpath}`;
-  }
-  if (ref.kind === 'worktree' && typeof ref.worktreeId === 'string') {
-    return `worktree ${ref.worktreeId}${subpath}`;
-  }
-  if (ref.kind === 'thread') {
-    return 'thread directory';
-  }
-  if (ref.kind === 'inherit') {
-    return 'agent default';
-  }
-  return 'thread directory';
-}
-
-function listChangeOf(before: unknown, after: unknown): string {
-  const beforeList = stringList(before);
-  const afterList = stringList(after);
-  const added = afterList.filter((item) => !beforeList.includes(item));
-  const removed = beforeList.filter((item) => !afterList.includes(item));
+  const added = changes.filter((change) => change.kind === 'added').map((change) => change.name);
+  const removed = changes
+    .filter((change) => change.kind === 'removed')
+    .map((change) => change.name);
+  const changed = changes
+    .filter((change) => change.kind === 'changed')
+    .map((change) => change.name);
   const parts: string[] = [];
   if (added.length > 0) {
     parts.push(`+${joinItems(added)}`);
@@ -124,50 +114,10 @@ function listChangeOf(before: unknown, after: unknown): string {
   if (removed.length > 0) {
     parts.push(`−${joinItems(removed)}`);
   }
-  return truncate(parts.join(' · ') || 'unchanged');
-}
-
-function mapChangeOf(before: unknown, after: unknown): string {
-  const beforeMap = recordOf(before);
-  const afterMap = recordOf(after);
-  const keys = [...new Set([...Object.keys(beforeMap), ...Object.keys(afterMap)])].sort();
-  const changed = keys
-    .filter((key) => compact(beforeMap[key]) !== compact(afterMap[key]))
-    .map(
-      (key) => `${key}: ${compact(beforeMap[key] ?? 'none')} → ${compact(afterMap[key] ?? 'none')}`,
-    );
-  return truncate(changed.join(' · ') || 'unchanged');
-}
-
-function exposureChangeOf(before: unknown, after: unknown): string {
-  const beforeExposure = recordOf(before);
-  const afterExposure = recordOf(after);
-  const parts: string[] = [];
-  const defaultMode = compact(afterExposure.default);
-  if (beforeExposure.default !== afterExposure.default && defaultMode !== 'none') {
-    parts.push(`default: ${defaultMode}`);
+  if (changed.length > 0) {
+    parts.push(`changed ${joinItems(changed)}`);
   }
-  const direct = listChangeOf(beforeExposure.direct, afterExposure.direct);
-  if (direct !== 'unchanged') {
-    parts.push(`direct ${direct}`);
-  }
-  const deferred = listChangeOf(beforeExposure.deferred, afterExposure.deferred);
-  if (deferred !== 'unchanged') {
-    parts.push(`deferred ${deferred}`);
-  }
-  return truncate(parts.join(' · ') || 'unchanged');
-}
-
-function stringList(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : [];
-}
-
-function recordOf(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+  return parts.join(' · ') || 'unchanged';
 }
 
 function joinItems(items: readonly string[]): string {

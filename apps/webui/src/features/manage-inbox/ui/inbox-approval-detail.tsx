@@ -29,8 +29,9 @@ export function InboxApprovalDetail({
           <div className="flex items-start gap-3">
             <Skeleton className="size-9 rounded-[10px]" />
             <div className="flex flex-1 flex-col gap-2">
-              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-3 w-24" />
               <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-3 w-44" />
             </div>
           </div>
           <Skeleton className="h-28 w-full rounded-xl" />

@@ -8,9 +8,14 @@ import {
 } from '@/entities/approval';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
+import { cn } from '@/shared/lib/utils';
 import { Input } from '@/shared/ui/input';
 import { StatusDot } from '@/shared/ui/status-dot';
-import { approvalIcon, approvalKindDisplayLabel } from '../model/approval-presentation';
+import {
+  approvalIcon,
+  approvalKindDisplayLabel,
+  approvalTitle,
+} from '../model/approval-presentation';
 import { approvalKindIconClassName } from './inbox-card-badges';
 import {
   InboxDetailHeader,
@@ -40,12 +45,10 @@ export function ApprovalDetailFrame({
         label={approvalKindDisplayLabel(approval)}
         status={
           pending ? (
-            <InboxDetailStatus>Waiting for decision</InboxDetailStatus>
-          ) : (
-            <InboxDetailStatus>{statusLabel(approval.status)}</InboxDetailStatus>
-          )
+            <InboxDetailStatus tone="warn">Waiting for decision</InboxDetailStatus>
+          ) : undefined
         }
-        title={approval.question}
+        title={approvalTitle(approval, agentName)}
         meta={<ApprovalMeta approval={approval} agentName={agentName} />}
       />
       <div className="mt-5 flex flex-col gap-4">{children}</div>
@@ -92,7 +95,7 @@ function ApprovalMeta({
             color={null}
             size="sm"
             title={agentName}
-            className="size-4 text-[7px]"
+            className="size-[18px] text-[7px]"
           />
         ) : null}
         <span className="truncate font-medium">
@@ -100,7 +103,9 @@ function ApprovalMeta({
         </span>
       </span>
       <InboxDetailMetaSeparator />
-      <span className="tabular-nums">{formatDayTime(approval.createdAt, timeZone)}</span>
+      <time dateTime={approval.createdAt} className="tabular-nums">
+        {formatDayTime(approval.createdAt, timeZone)}
+      </time>
       {approval.target ? (
         <>
           <InboxDetailMetaSeparator />
@@ -119,7 +124,18 @@ function ApprovalOutcomeFooter({ approval }: { approval: InboxApprovalRecord }) 
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
       <StatusDot tone={statusTone(approval.status)} />
-      <span className="font-medium text-foreground/80">{statusLabel(approval.status)}</span>
+      <span
+        className={cn(
+          'font-medium',
+          approval.status === 'approved' && 'text-status-ok',
+          approval.status === 'denied' && 'text-destructive',
+          approval.status === 'cancelled' && 'text-status-warn',
+          (approval.status === 'pending' || approval.status === 'superseded') &&
+            'text-foreground/80',
+        )}
+      >
+        {statusLabel(approval.status)}
+      </span>
       <span>by {deciderLabel(approval)}</span>
       {approval.decidedAt ? (
         <span className="tabular-nums">{formatDayTime(approval.decidedAt, timeZone)}</span>

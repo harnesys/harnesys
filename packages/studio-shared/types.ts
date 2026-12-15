@@ -31,6 +31,33 @@ export type {
   BudgetPolicy,
 } from './src/agent.ts';
 export {
+  agentChangeDisplayValue,
+  agentChangeFields,
+  agentChangeListDelta,
+  agentChangeRecordChanges,
+  agentChangeWorkspaceText,
+} from './src/agent-change/fields.ts';
+export {
+  agentChangeBudgetChanges,
+  agentChangeExposureChanges,
+  agentChangeModeChanges,
+  agentChangePluginChanges,
+  agentChangeSourceLevelChanges,
+} from './src/agent-change/formatters.ts';
+export type {
+  AgentChangeBudgetChange,
+  AgentChangeExposureChange,
+  AgentChangeField,
+  AgentChangeFieldKind,
+  AgentChangeListDelta,
+  AgentChangeModeChange,
+  AgentChangeModeField,
+  AgentChangeModeKind,
+  AgentChangePluginChange,
+  AgentChangeRecordEntry,
+  AgentChangeSourceLevelChange,
+} from './src/agent-change/types.ts';
+export {
   type AgentChangeSummaryLine,
   type AgentChangeWakeInput,
   type AgentChangeWakeOutcome,

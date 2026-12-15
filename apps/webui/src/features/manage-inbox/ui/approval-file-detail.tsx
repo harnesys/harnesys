@@ -1,5 +1,6 @@
 import type { FileApprovalContext } from '@harnesys/contracts';
-import { FileIcon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { EyeIcon, FileIcon, PencilIcon } from 'lucide-react';
 import { useState } from 'react';
 import {
   ApprovalButtons,
@@ -11,10 +12,11 @@ import {
   type InboxApprovalRecord,
   ruleOf,
 } from '@/entities/approval';
+import { fleetNodesQuery } from '@/shared/api';
+import { isUuidText, shortTechnicalValue } from '../model/notification-fact';
 import { useApprovalDecision } from '../model/use-approval-decision';
 import { ApprovalDetailFrame, ApprovalNoteField } from './approval-detail-frame';
 import { DecisionDeadline } from './inbox-card-badges';
-import { InboxDetailMetaSeparator } from './inbox-detail-shell';
 import { InboxStopRunButton } from './inbox-stop-run-button';
 
 export function ApprovalFileDetail({
@@ -29,6 +31,7 @@ export function ApprovalFileDetail({
   const { note, setNote, busy, decideWith } = useApprovalDecision(approval);
   const [blockPath, setBlockPath] = useState(false);
   const [choice, setChoice] = useState<FileScopeOption | null>(null);
+  const nodes = useQuery(fleetNodesQuery);
   const pending = approval.status === 'pending';
   const toolName = approval.context.tool?.name;
   const selected = choice ?? defaultFileScope(file.canonicalPath, toolName);
@@ -36,6 +39,10 @@ export function ApprovalFileDetail({
   const canAllow = approval.options.includes('approve') && selected !== null;
   const canRun = approval.options.includes('approve');
   const canBlock = approval.options.includes('block_path');
+  const hostName = nodes.data?.find((node) => node.id === file.host)?.name;
+  const hostText = hostName ?? (isUuidText(file.host) ? shortTechnicalValue(file.host) : file.host);
+  const edit = file.action === 'edit';
+  const path = pathParts(file.canonicalPath);
   const footer = pending ? (
     <div className="flex flex-col gap-3">
       <ApprovalNoteField value={note} onChange={setNote} testId="inbox-note" />
@@ -68,25 +75,48 @@ export function ApprovalFileDetail({
   ) : undefined;
   return (
     <ApprovalDetailFrame approval={approval} agentName={agentName} footer={footer}>
-      <div className="overflow-hidden rounded-xl border border-border/70 bg-muted/20">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-border/60 border-b px-3.5 py-2.5 text-[12px] text-muted-foreground">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 font-medium text-foreground/80">
-            <FileIcon className="size-3.5" aria-hidden />
-            {file.action === 'edit' ? 'Edit access' : 'Read access'}
+            {edit ? (
+              <PencilIcon className="size-3.5" aria-hidden />
+            ) : (
+              <EyeIcon className="size-3.5" aria-hidden />
+            )}
+            {edit ? 'Edit access' : 'Read access'}
           </span>
-          <InboxDetailMetaSeparator />
-          <span>{file.runtime}</span>
-          <InboxDetailMetaSeparator />
-          <span>{file.host}</span>
+          <span aria-hidden>·</span>
+          <span>{file.runtime === 'container' ? 'Container' : 'Host'}</span>
+          <span aria-hidden>·</span>
+          <span className="min-w-0 break-all" title={file.host}>
+            {hostText}
+          </span>
         </div>
-        <code className="block break-all px-3.5 py-3 font-mono text-[12px] text-foreground/90 leading-relaxed">
-          {file.canonicalPath}
-        </code>
+        <div className="flex items-start gap-2" title={file.canonicalPath}>
+          <FileIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <code className="break-all font-mono text-[12.5px] text-foreground leading-relaxed">
+              {path.base}
+            </code>
+            {path.parent ? (
+              <code className="break-all font-mono text-[11px] text-muted-foreground leading-relaxed">
+                {path.parent}
+              </code>
+            ) : null}
+          </div>
+        </div>
       </div>
       {pending ? (
         <>
-          <section className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-muted/20 p-3.5">
-            <p className="font-medium text-[11px] text-muted-foreground">Remember this choice</p>
+          <section className="flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h3 className="font-medium text-[10.5px] text-muted-foreground uppercase tracking-wide">
+                Remember this choice
+              </h3>
+              <span className="text-[11px] text-muted-foreground">
+                Applies when you always allow
+              </span>
+            </div>
             <FileScopeCrumbs
               path={file.canonicalPath}
               toolName={toolName}
@@ -101,4 +131,16 @@ export function ApprovalFileDetail({
       ) : null}
     </ApprovalDetailFrame>
   );
+}
+
+function pathParts(path: string): { base: string; parent: string } {
+  const trimmed = path.endsWith('/') && path.length > 1 ? path.slice(0, -1) : path;
+  const slash = trimmed.lastIndexOf('/');
+  if (slash === -1) {
+    return { base: trimmed, parent: '' };
+  }
+  return {
+    base: trimmed.slice(slash + 1) || '/',
+    parent: slash <= 0 ? '' : trimmed.slice(0, slash + 1),
+  };
 }

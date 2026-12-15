@@ -90,7 +90,7 @@ export function ApprovalSpendDetail({
   return (
     <ApprovalDetailFrame approval={approval} agentName={agentName} footer={footer}>
       {budget ? (
-        <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5">
+        <section className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-[12px] text-muted-foreground">Budget used</span>
             <span className="font-medium text-sm tabular-nums">
@@ -101,14 +101,14 @@ export function ApprovalSpendDetail({
               </span>
             </span>
           </div>
-          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-muted-foreground/15">
+          <div className="h-1 overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full rounded-full bg-status-warn transition-[width]"
+              className="h-full rounded-full bg-foreground/50 transition-[width]"
               style={{ width: `${percent}%` }}
             />
           </div>
           {pending ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-border/60 border-t pt-3">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <label htmlFor="approval-extend-amount" className="text-[12px] text-muted-foreground">
                 Extend by
               </label>
@@ -119,13 +119,13 @@ export function ApprovalSpendDetail({
                 onChange={(event) => {
                   setAmount(event.target.value);
                 }}
-                className="h-8 w-20 bg-background text-sm tabular-nums"
+                className="h-8 w-24 rounded-lg border-border/70 bg-background text-sm tabular-nums"
                 data-testid="inbox-extend"
               />
               <span className="text-[12px] text-muted-foreground">{unit}</span>
             </div>
           ) : null}
-        </div>
+        </section>
       ) : null}
       {staleAction ? <StaleWarning /> : null}
       {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}

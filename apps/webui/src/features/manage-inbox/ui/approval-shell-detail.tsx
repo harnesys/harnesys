@@ -63,13 +63,15 @@ export function ApprovalShellDetail({
   ) : undefined;
   return (
     <ApprovalDetailFrame approval={approval} agentName={agentName} footer={footer}>
-      <div className="flex flex-col gap-2">
-        <p className="font-medium text-[11px] text-muted-foreground">Command</p>
+      <section className="flex flex-col gap-1">
+        <h3 className="font-medium text-[10.5px] text-muted-foreground uppercase tracking-wide">
+          Command
+        </h3>
         <ShellCommandBlock
           view={view}
-          className="max-h-72 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-3 text-[12.5px]"
+          className="max-h-72 rounded-md bg-muted/30 px-2.5 py-2 text-[12px]"
         />
-      </div>
+      </section>
       {staleAction ? <StaleWarning /> : null}
       {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}
     </ApprovalDetailFrame>

@@ -23,20 +23,20 @@ export function ApprovalButtons({
 }) {
   const alwaysDisabled = busy || alwaysAllowDisabled;
   return (
-    <div className="flex flex-1 items-center gap-1">
+    <div className="flex flex-1 flex-wrap items-center gap-1">
       {onDeny ? (
         <Button
           type="button"
-          variant="destructive"
+          variant="outline"
           size="sm"
           disabled={busy}
-          className="h-7"
+          className="h-7 text-destructive"
           onClick={onDeny}
         >
           {denyLabel}
         </Button>
       ) : null}
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
         {onAllowOnce ? (
           <Button
             type="button"

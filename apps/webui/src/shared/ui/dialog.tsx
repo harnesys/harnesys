@@ -35,10 +35,12 @@ function DialogContent({
   children,
   showCloseButton = true,
   layoutKey,
+  focusPopup = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   layoutKey?: string;
+  focusPopup?: boolean;
 }) {
   const layout = useDialogLayout(layoutKey);
   return (
@@ -49,6 +51,7 @@ function DialogContent({
         data-slot="dialog-content"
         data-dragging={layout.dragging}
         style={layout.style}
+        initialFocus={focusPopup ? () => layout.ref.current ?? false : undefined}
         className={cn(
           'data-open:fade-in-0 data-open:zoom-in-95 data-closed:fade-out-0 data-closed:zoom-out-95 fixed z-50 grid w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl bg-popover p-4 text-popover-foreground text-sm outline-none ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-open:animate-in sm:max-w-sm',
           layout.className,

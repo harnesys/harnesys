@@ -59,6 +59,71 @@ export function approvalKindDisplayLabel(
   return 'Capability change';
 }
 
+export function approvalTitle(
+  approval: Pick<InboxApprovalRecord, 'kind' | 'question' | 'context'>,
+  agentName: string | null,
+): string {
+  const name = agentName?.trim() || null;
+  if (approval.kind === 'agent_change') {
+    return agentChangeTitle(approval, name);
+  }
+  if (approval.kind === 'file_access') {
+    const action = approval.context.file?.action === 'edit' ? 'edit' : 'read';
+    if (name) {
+      return `${name} requests ${action} access`;
+    }
+    return `${action === 'edit' ? 'Edit' : 'Read'} access requested`;
+  }
+  if (approval.kind === 'tool') {
+    const toolName = approval.context.tool?.name;
+    if (toolName === 'shell') {
+      return 'Run a shell command';
+    }
+    if (toolName) {
+      return `Use ${toolName}`;
+    }
+    return approval.question.trim() || 'Tool approval needed';
+  }
+  if (approval.kind === 'spend') {
+    return approval.question.trim() || 'Approve extra budget';
+  }
+  if (approval.kind === 'memory') {
+    return approval.question.trim() || 'Save to memory';
+  }
+  if (approval.kind === 'question') {
+    return approval.question.trim() || 'Question for you';
+  }
+  return approval.question.trim() || 'Approval needed';
+}
+
+function agentChangeTitle(
+  approval: Pick<InboxApprovalRecord, 'question' | 'context'>,
+  agentName: string | null,
+): string {
+  const change = approval.context.change;
+  if (change === undefined) {
+    return approval.question.trim() || 'Agent change requested';
+  }
+  const diff = change.diff ?? {};
+  const keys = Object.keys(diff);
+  if (keys.length === 1 && keys[0] === 'runMode') {
+    const after = diff.runMode?.after;
+    const mode = typeof after === 'string' && after.trim().length > 0 ? after.trim() : null;
+    return mode === null ? 'Turn off the thread mode' : `Run this thread in ${mode} mode`;
+  }
+  if (keys.length === 1 && keys[0] === 'workspace') {
+    return 'Move this thread to another workspace';
+  }
+  const requester = change.requestedBy?.name.trim() || agentName || 'An agent';
+  if (agentName === null) {
+    return `${requester} requests a setup change`;
+  }
+  if (requester === agentName) {
+    return `${requester} requests changes to its setup`;
+  }
+  return `${requester} requests changes to ${agentName}`;
+}
+
 export function isOldPendingAction(approval: InboxApprovalRecord): boolean {
   if (approval.status !== 'pending') {
     return false;

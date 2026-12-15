@@ -1,9 +1,11 @@
 import type { InboxItem } from '@harnesys/contracts';
-import { CheckIcon, Trash2Icon } from 'lucide-react';
+import { ArrowUpRightIcon, CheckIcon, Trash2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { useOrgId } from '@/shared/config/location';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
 import { Markdown } from '@/shared/ui/markdown';
@@ -41,6 +43,7 @@ export function InboxItemDetail({
 }) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
+  const timeZone = useOrgTimeZone();
   const markRead = useMarkInboxRead();
   const remove = useDeleteInboxNotification();
   const [read, setRead] = useState(item.readAt !== null);
@@ -63,17 +66,17 @@ export function InboxItemDetail({
   if (unread) {
     statusNode = <InboxDetailStatus tone="live">Unread</InboxDetailStatus>;
   } else if (item.readOnly) {
-    statusNode = <InboxDetailStatus>Shared with organization</InboxDetailStatus>;
+    statusNode = <InboxDetailStatus tone="muted">Shared with organization</InboxDetailStatus>;
   }
   const footer =
     unread || canOpen || deletable ? (
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {deletable ? (
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="text-destructive"
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             disabled={remove.isPending}
             onClick={() => {
               remove.mutate(item.id, {
@@ -86,28 +89,31 @@ export function InboxItemDetail({
             Delete
           </Button>
         ) : null}
-        {unread ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={markRead.isPending}
-            onClick={() => {
-              markRead.mutate(item.id, {
-                onSuccess: () => setRead(true),
-              });
-            }}
-            data-testid={`inbox-detail-read-${item.id}`}
-          >
-            <CheckIcon data-icon="inline-start" />
-            Mark read
-          </Button>
-        ) : null}
-        {canOpen ? (
-          <Button type="button" size="sm" onClick={open} data-testid="inbox-event-open">
-            {openLabelOf(item)}
-          </Button>
-        ) : null}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {unread ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={markRead.isPending}
+              onClick={() => {
+                markRead.mutate(item.id, {
+                  onSuccess: () => setRead(true),
+                });
+              }}
+              data-testid={`inbox-detail-read-${item.id}`}
+            >
+              <CheckIcon data-icon="inline-start" />
+              Mark read
+            </Button>
+          ) : null}
+          {canOpen ? (
+            <Button type="button" size="sm" onClick={open} data-testid="inbox-event-open">
+              {openLabelOf(item)}
+              <ArrowUpRightIcon data-icon="inline-end" />
+            </Button>
+          ) : null}
+        </div>
       </div>
     ) : undefined;
   return (
@@ -118,9 +124,17 @@ export function InboxItemDetail({
         label={inboxKindLabel(item.kind)}
         status={statusNode}
         title={item.title}
-        meta={<span className="tabular-nums">{relativeTimeText(item.createdAt)}</span>}
+        meta={
+          <time
+            dateTime={item.createdAt}
+            title={formatDayTime(item.createdAt, timeZone)}
+            className="tabular-nums"
+          >
+            {relativeTimeText(item.createdAt)}
+          </time>
+        }
       />
-      <div className="mt-5 flex flex-col gap-4">
+      <div className="mt-5 flex flex-col gap-5">
         {item.text.trim() ? (
           <Markdown
             text={item.text}

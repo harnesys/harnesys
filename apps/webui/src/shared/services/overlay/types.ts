@@ -12,6 +12,7 @@ export interface OverlayOptions<T = unknown> {
   className?: string;
   testId?: string;
   layoutKey?: string;
+  focusPopup?: boolean;
   size?: 'default' | 'sm';
 }
 export type DialogComponentProps<TResult = unknown, TData = unknown> = OverlayComponentProps<

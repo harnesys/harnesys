@@ -10,17 +10,17 @@ import { InboxStopRunButton } from './inbox-stop-run-button';
 
 function ToolCallPanel({ tool }: { tool: ApprovalToolContext }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border/70 bg-muted/20">
-      <div className="flex items-center gap-2 border-border/60 border-b px-3.5 py-2.5">
+    <section className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
         <TerminalIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <span className="font-mono text-[12px] text-foreground">{tool.name}</span>
       </div>
       {tool.inputPreview ? (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-[11.5px] text-foreground/85 leading-relaxed">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/30 px-2.5 py-2 font-mono text-[11px] text-foreground/85 leading-relaxed">
           {tool.inputPreview}
         </pre>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -70,9 +70,14 @@ export function ApprovalGenericDetail({
     <ApprovalDetailFrame approval={approval} agentName={agentName} footer={footer}>
       {tool ? <ToolCallPanel tool={tool} /> : null}
       {approval.context.note ? (
-        <p className="break-words rounded-xl border border-border/70 bg-muted/20 px-3.5 py-3 text-[13px] text-foreground/85 leading-relaxed">
-          {approval.context.note}
-        </p>
+        <section className="flex flex-col gap-1.5">
+          <h3 className="font-medium text-[10.5px] text-muted-foreground uppercase tracking-wide">
+            Note
+          </h3>
+          <p className="whitespace-pre-wrap break-words text-[13px] text-foreground/90 leading-relaxed">
+            {approval.context.note}
+          </p>
+        </section>
       ) : null}
       {staleAction ? <StaleWarning /> : null}
       {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}

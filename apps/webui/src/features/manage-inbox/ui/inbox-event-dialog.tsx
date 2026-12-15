@@ -10,7 +10,7 @@ export type InboxEventDialogData =
   | { kind: 'item'; item: InboxItem }
   | { kind: 'approval'; approvalId: string; fallbackTitle?: string };
 
-const DIALOG_CLASS_NAME = 'gap-0 overflow-hidden p-0 sm:max-w-2xl';
+const DIALOG_CLASS_NAME = 'gap-0 overflow-hidden p-0 sm:max-w-[620px]';
 
 export function openInboxEventDialog(item: InboxItem): void {
   if (item.kind === 'approval') {
@@ -22,6 +22,7 @@ export function openInboxEventDialog(item: InboxItem): void {
     data,
     className: DIALOG_CLASS_NAME,
     testId: 'inbox-event-dialog',
+    focusPopup: true,
   });
 }
 
@@ -31,6 +32,7 @@ export function openApprovalDialog(approvalId: string, fallbackTitle?: string): 
     data,
     className: DIALOG_CLASS_NAME,
     testId: 'inbox-event-dialog',
+    focusPopup: true,
   });
 }
 
@@ -62,10 +64,17 @@ export function InboxEventDialog({
     onResolve?.();
   };
   if (data.kind === 'approval') {
-    return <InboxApprovalDetail approvalId={data.approvalId} fallbackTitle={data.fallbackTitle} />;
+    return (
+      <InboxApprovalDetail
+        key={`approval:${data.approvalId}`}
+        approvalId={data.approvalId}
+        fallbackTitle={data.fallbackTitle}
+      />
+    );
   }
   return (
     <InboxItemDetail
+      key={`item:${data.item.id}`}
       item={data.item}
       onClose={close}
       onOpenApproval={(approvalId) => {

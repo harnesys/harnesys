@@ -120,9 +120,9 @@ export function StatusBadge({ status }: { status: ApprovalStatus }) {
 
 export function StaleWarning() {
   return (
-    <div className="flex items-center gap-1.5 rounded-md bg-warning/10 px-2.5 py-1.5 text-warning text-xs">
-      <AlertTriangleIcon className="size-3.5 shrink-0" />
-      Ask is over an hour old — action may be stale
+    <div className="flex items-start gap-2 text-[12px] text-status-warn leading-relaxed">
+      <AlertTriangleIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <span>Ask is over an hour old — action may be stale</span>
     </div>
   );
 }
@@ -135,11 +135,13 @@ export function DecisionDeadline({ createdAt }: { createdAt: string }) {
   }, []);
   const remainingMs = Date.parse(createdAt) + APPROVAL_DECISION_TTL_MS - now;
   return (
-    <div className="flex items-center gap-1.5 rounded-md bg-muted/50 px-2.5 py-1.5 text-muted-foreground text-xs">
-      <ClockIcon className="size-3.5 shrink-0" />
-      {remainingMs <= 0
-        ? 'Deadline passed — this request is denied automatically and the run continues without it'
-        : `Denied automatically in ${formatCountdown(remainingMs)} — the run continues without it`}
+    <div className="flex items-start gap-2 text-[12px] text-muted-foreground leading-relaxed">
+      <ClockIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <span>
+        {remainingMs <= 0
+          ? 'Deadline passed — this request is denied automatically and the run continues without it'
+          : `Denied automatically in ${formatCountdown(remainingMs)} — the run continues without it`}
+      </span>
     </div>
   );
 }

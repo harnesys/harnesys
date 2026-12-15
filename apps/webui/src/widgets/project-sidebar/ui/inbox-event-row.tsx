@@ -1,22 +1,26 @@
-import type { InboxItem } from '@harnesys/contracts';
+import type { ApprovalStatus, InboxItem } from '@harnesys/contracts';
 import { CheckIcon, Trash2Icon } from 'lucide-react';
+import { statusLabel, statusTone } from '@/entities/approval';
 import { INBOX_KIND_ICONS, INBOX_KIND_TONES } from '@/features/manage-inbox';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { SidebarCardRow } from './sidebar-card-row';
 
 export function InboxEventRow({
   item,
   dimmed,
   markPending,
+  approvalStatus,
   deletePending,
   onOpen,
   onMarkRead,
   onDelete,
 }: {
   item: InboxItem;
+  approvalStatus?: ApprovalStatus | null;
   dimmed: boolean;
   markPending: boolean;
   deletePending: boolean;
@@ -51,8 +55,13 @@ export function InboxEventRow({
       title={item.title}
       meta={meta}
       metaRight={
-        <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
-          {relativeTimeText(item.createdAt)}
+        <span className="inline-flex shrink-0 items-center gap-1.5">
+          <span className="text-[10px] text-muted-foreground tabular-nums">
+            {relativeTimeText(item.createdAt)}
+          </span>
+          {approvalStatus ? (
+            <StatusDot tone={statusTone(approvalStatus)} label={statusLabel(approvalStatus)} />
+          ) : null}
         </span>
       }
       tags={

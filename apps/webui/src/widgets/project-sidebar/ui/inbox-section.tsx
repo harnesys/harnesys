@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { ChevronRightIcon, FilterIcon, InboxIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
+import { approvalsQuery } from '@/entities/approval';
 import type { Thread } from '@/entities/thread';
 import {
   openInboxEventDialog,
@@ -52,6 +54,7 @@ export function InboxSection({
   const openThread = useOpenThread();
   const query = useSectionSearchStore((state) => state.queries.inbox);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
+  const orgId = useOrgId() ?? '';
   const status = useInboxFilter((state) => state.status);
   const hiddenKinds = useInboxFilter((state) => state.hiddenKinds);
   const collapsedKinds = useInboxFilter((state) => state.collapsedKinds);
@@ -62,6 +65,13 @@ export function InboxSection({
   const markRead = useMarkInboxRead();
   const deleteItem = useDeleteInboxNotification();
   const itemRows = itemsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const approvals = useQuery({
+    ...approvalsQuery(orgId),
+    enabled: Boolean(orgId) && itemRows.some((item) => item.kind === 'approval'),
+  });
+  const approvalStatusById = new Map(
+    (approvals.data?.items ?? []).map((approval) => [approval.id, approval.status] as const),
+  );
   const agentNameOf = (thread: Thread): string => {
     const agent: Agent | undefined = thread.agentId
       ? agents.find((item) => item.id === thread.agentId)
@@ -182,6 +192,11 @@ export function InboxSection({
       <InboxEventRow
         key={entry.key}
         item={entry.item}
+        approvalStatus={
+          entry.item.kind === 'approval'
+            ? (approvalStatusById.get(entry.item.sourceId ?? '') ?? null)
+            : null
+        }
         dimmed={
           status === 'history' || (entry.item.kind !== 'approval' && entry.item.readAt !== null)
         }
