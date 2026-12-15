@@ -1,4 +1,9 @@
-import { type HookRunStatus, type TriggerPost, TriggerPostSchema } from '@harnesys/contracts';
+import {
+  type HookRunStatus,
+  type TriggerPost,
+  TriggerPostSchema,
+  type WorkspaceRef,
+} from '@harnesys/contracts';
 import type { ScriptResultFacts } from './trigger-script-policy.ts';
 import type { TriggerScriptContext } from './trigger-script-types.ts';
 
@@ -9,6 +14,7 @@ export interface PostContext {
   label?: string;
   threadId?: string;
   agentId?: string;
+  workspace?: WorkspaceRef;
   payload?: unknown;
   firedAt?: string;
 }
@@ -103,8 +109,9 @@ export function postContextOf(context: TriggerScriptContext): PostContext {
   return {
     triggerId: context.triggerId,
     ...(context.label === undefined ? {} : { label: context.label }),
-    threadId: context.threadId,
-    agentId: context.agentId,
+    ...(context.threadId === undefined ? {} : { threadId: context.threadId }),
+    ...(context.agentId === undefined ? {} : { agentId: context.agentId }),
+    ...(context.workspace === undefined ? {} : { workspace: context.workspace }),
     ...(context.payload === undefined ? {} : { payload: context.payload }),
     firedAt: context.firedAt,
   };

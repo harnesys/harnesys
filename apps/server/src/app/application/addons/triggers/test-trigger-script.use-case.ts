@@ -1,5 +1,10 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import type { TriggerScriptTestRequest, TriggerScriptTestResponse } from '@harnesys/contracts';
+import type {
+  TriggerScriptTestRequest,
+  TriggerScriptTestResponse,
+  WorkspaceRef,
+} from '@harnesys/contracts';
+import { WorkspaceRefSchema } from '@harnesys/contracts';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
@@ -35,16 +40,22 @@ export class TestTriggerScriptUseCase {
       throw new AddonException('not_found', 404, `Trigger instance not found: ${input.instanceId}`);
     }
     const threadId = threadIdOf(instance.targetJson);
-    if (threadId === null) {
+    const workspace = workspaceOf(instance.targetJson);
+    if (threadId === null && workspace === null) {
       throw new AddonException(
         'invalid_params',
         422,
         targetKindOf(instance.targetJson) === 'notify'
-          ? 'scripts need a thread target: this instance notifies the owner instead of running a thread'
-          : 'trigger target carries no threadId, so no run directory exists to test against',
+          ? 'scripts need a thread or script target: this instance notifies the owner instead of running a thread'
+          : 'trigger target carries no threadId or script workspace, so no run directory exists to test against',
       );
     }
-    const cwd = await this.scripts.resolveCwd({ orgId: input.orgId, threadId });
+    let cwd: string | null = null;
+    if (threadId !== null) {
+      cwd = await this.scripts.resolveCwd({ orgId: input.orgId, threadId });
+    } else if (workspace !== null) {
+      cwd = await this.scripts.resolveCwd({ orgId: input.orgId, workspace });
+    }
     if (cwd === null) {
       const status = workspacePolicyOf(instance.targetJson) === 'fail' ? 'failed' : 'skipped';
       this.logger.debug(
@@ -80,7 +91,7 @@ export class TestTriggerScriptUseCase {
         kind: 'trigger-script',
         stage: 'pre',
         triggerId: instance.triggerId,
-        threadId,
+        ...(threadId === null ? {} : { threadId }),
         workspace: cwd,
         firedAt,
         test: true,
@@ -123,6 +134,15 @@ function parsedTarget(targetJson: string): Record<string, unknown> | null {
 function threadIdOf(targetJson: string): string | null {
   const threadId = parsedTarget(targetJson)?.threadId;
   return typeof threadId === 'string' && threadId.length > 0 ? threadId : null;
+}
+
+function workspaceOf(targetJson: string): WorkspaceRef | null {
+  const target = parsedTarget(targetJson);
+  if (target?.kind !== 'script') {
+    return null;
+  }
+  const parsed = WorkspaceRefSchema.safeParse(target.workspace);
+  return parsed.success ? parsed.data : null;
 }
 
 function targetKindOf(targetJson: string): string | null {

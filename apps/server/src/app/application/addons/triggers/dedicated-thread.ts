@@ -37,7 +37,7 @@ export function dedicatedAgentTargetOf(target: unknown): DedicatedAgentTarget | 
     return undefined;
   }
   const record = target as Record<string, unknown>;
-  if (record.kind === 'notify' || record.threadId !== undefined) {
+  if ((record.kind !== undefined && record.kind !== 'thread') || record.threadId !== undefined) {
     return undefined;
   }
   return typeof record.agentId === 'string'

@@ -1,6 +1,7 @@
 import type {
   FieldValue,
   TriggerInstanceView,
+  TriggerPre,
   TriggerScripts,
   WorkspaceRef,
 } from '@harnesys/contracts';
@@ -50,6 +51,7 @@ export function targetOf(target: unknown): TriggerTargetDraft {
   const recipient = recipientOf(record);
   return {
     ...(record.kind === 'notify' ? { kind: 'notify' as const } : {}),
+    ...(record.kind === 'script' ? { kind: 'script' as const } : {}),
     ...(typeof record.threadId === 'string' ? { threadId: record.threadId } : {}),
     ...(typeof record.agentId === 'string' ? { agentId: record.agentId } : {}),
     ...(typeof record.modeId === 'string' ? { modeId: record.modeId } : {}),
@@ -72,6 +74,34 @@ export function notifyRecipientOf(recipient: Record<string, FieldValue>): Record
   return output;
 }
 
+function emptyPre(): TriggerPre {
+  return {
+    script: { command: '', shell: 'bash', timeoutS: 30 },
+    onError: 'skip-run',
+    injectStdout: false,
+    onWorkspaceMissing: 'skip-run',
+  };
+}
+
+function targetKindOfDraft(kind: AddonTriggerTargetKind | undefined): AddonTriggerTargetKind {
+  if (kind === 'notify') {
+    return 'notify';
+  }
+  if (kind === 'script') {
+    return 'script';
+  }
+  return 'thread';
+}
+
+export function scriptScriptsOf(scripts: TriggerScripts | undefined): TriggerScripts {
+  const { escalate: _escalate, ...rest } = scripts ?? { acknowledged: false, agent: 'never' };
+  return {
+    ...rest,
+    agent: 'never',
+    pre: rest.pre ?? emptyPre(),
+  };
+}
+
 export function initialDraft(input: {
   descriptor: AddonTriggerDescriptor;
   automation: ClientAutomation | null;
@@ -81,14 +111,20 @@ export function initialDraft(input: {
 }): AddonTriggerDraft {
   const firstAgent =
     input.agents.find((agent) => agent.id === input.target.agentId) ?? input.agents[0];
+  const targetKind = targetKindOfDraft(input.target.kind);
+  const scripts =
+    input.target.scripts ??
+    (targetKind === 'script'
+      ? { acknowledged: false, agent: 'never' as const }
+      : { acknowledged: false, agent: 'always' as const });
   return {
     label: input.automation?.label ?? resolveL10n(input.descriptor.title, 'en'),
     agentId: firstAgent?.id ?? '',
-    targetKind: input.target.kind === 'notify' ? 'notify' : 'thread',
+    targetKind,
     threadId: input.target.threadId ?? '',
     modeId: input.target.modeId ?? firstAgent?.defaultModeId ?? DEFAULT_MODE_ID,
     workspace: input.target.workspace ?? null,
-    scripts: input.target.scripts ?? { acknowledged: false, agent: 'always' },
+    scripts: targetKind === 'script' ? scriptScriptsOf(scripts) : scripts,
     instructions: input.instance?.instructions ?? '',
     channel: input.target.channel ?? 'inbox',
     recipient: input.target.recipient ?? {},
@@ -124,7 +160,36 @@ export function triggerCanSave(input: TriggerFormValidity): boolean {
   if (input.notify) {
     return input.notifyReady;
   }
+  if (input.draft.targetKind === 'script') {
+    const workspace = input.draft.workspace;
+    return (
+      workspace !== null &&
+      workspace.kind !== 'inherit' &&
+      workspace.kind !== 'thread' &&
+      input.scriptsError === null
+    );
+  }
   return input.draft.agentId.length > 0 && input.scriptsError === null;
+}
+
+export function scriptBodyOf(triggerId: string, draft: AddonTriggerDraft): AddonTriggerBody {
+  const workspace = draft.workspace;
+  if (workspace === null || workspace.kind === 'inherit' || workspace.kind === 'thread') {
+    throw new Error('Choose a source or folder for the script to run in.');
+  }
+  return {
+    triggerId,
+    label: draft.label.trim(),
+    config: draft.config,
+    instructions: '',
+    target: {
+      kind: 'script',
+      workspace,
+      scripts: scriptScriptsOf(draft.scripts),
+    },
+    enabled: draft.enabled,
+    once: draft.once,
+  };
 }
 
 export function threadBodyOf(

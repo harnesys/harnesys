@@ -20,7 +20,7 @@ const schedules: RouteHandler = async (_request, ctx: AddonContext) => {
         nextRunAt: row.nextRunAt,
         lastFiredAt: row.lastFiredAt,
         error: row.error,
-        threadId: row.target.threadId,
+        ...(row.target.threadId === undefined ? {} : { threadId: row.target.threadId }),
       })),
     },
   };

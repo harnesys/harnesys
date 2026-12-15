@@ -124,7 +124,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_update', {
       group: 'automations',
       description:
-        'Update a trigger instance: label, config, instructions, enabled, or target fields (threadId/agentId/modeId/workspace/scripts). Without targetKind the target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. With targetKind (current | new | existing | notify) the target is replaced wholesale: "new" creates a dedicated chat thread for agentId (defaults to you), exactly like automation_create; "notify" needs channel+recipient and removes the agent run. ' +
+        'Update a trigger instance: label, config, instructions, enabled, or target fields (threadId/agentId/modeId/workspace/scripts). Without targetKind the target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. With targetKind (current | new | existing | script | notify) the target is replaced wholesale: "new" creates a dedicated chat thread for agentId (defaults to you), exactly like automation_create; "script" runs scripts only with workspace and scripts; "notify" needs channel+recipient and removes the agent run. ' +
         TARGET_AGENT_RULE,
       input: {
         type: 'object',
@@ -143,12 +143,12 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
             type: 'string',
             enum: [...AUTOMATION_UPDATE_TARGET_KINDS],
             description:
-              'Replace the whole target instead of patching fields: current = this chat and you; new = a dedicated chat thread created for agentId (defaults to you); existing = the threadId you pass, agentId (defaults to you) must already be a member; notify = channel+recipient, no agent run',
+              'Replace the whole target instead of patching fields: current = this chat and you; new = a dedicated chat thread created for agentId (defaults to you); existing = the threadId you pass, agentId (defaults to you) must already be a member; script = scripts only with workspace and scripts, no agent or thread; notify = channel+recipient, no agent run',
           },
           threadId: {
             type: 'string',
             description:
-              'Target thread: required with targetKind "existing", rejected with current/new/notify; without targetKind it moves the stored target to this thread',
+              'Target thread: required with targetKind "existing", rejected with current/new/script/notify; without targetKind it moves the stored target to this thread',
           },
           agentId: {
             type: 'string',

@@ -66,13 +66,49 @@ const TriggerScriptsSchema = z.object({
     .optional(),
 });
 
-const TriggerTargetSchema = z.object({
+const ThreadTriggerTargetSchema = z.object({
+  kind: z.literal('thread').optional(),
   threadId: str,
   agentId: str,
   modeId: str.optional(),
   workspace: TriggerWorkspaceSchema.optional(),
   scripts: TriggerScriptsSchema.optional(),
 });
+
+const ScriptTriggerTargetSchema = z
+  .object({
+    kind: z.literal('script'),
+    workspace: TriggerWorkspaceSchema,
+    scripts: TriggerScriptsSchema,
+  })
+  .superRefine((target, ctx) => {
+    if (target.workspace.kind === 'inherit' || target.workspace.kind === 'thread') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['workspace'],
+        message: 'script targets need a source, worktree or folder workspace',
+      });
+    }
+    if (target.scripts.agent !== 'never') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scripts', 'agent'],
+        message: 'script targets run without an agent; set scripts.agent to never',
+      });
+    }
+    if (
+      (target.scripts.pre !== undefined || target.scripts.post !== undefined) &&
+      target.scripts.acknowledged !== true
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scripts', 'acknowledged'],
+        message: 'trigger scripts must be acknowledged before saving',
+      });
+    }
+  });
+
+const TriggerTargetSchema = z.union([ThreadTriggerTargetSchema, ScriptTriggerTargetSchema]);
 
 const AddonRunSummarySchema = z.object({
   runId: str,

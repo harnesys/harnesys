@@ -32,6 +32,8 @@ export interface WorkspaceRefSelectProps {
   label?: string;
   disabled?: boolean;
   testId?: string;
+  allowInherit?: boolean;
+  allowThread?: boolean;
 }
 
 type BrowseTarget =
@@ -46,6 +48,8 @@ export function WorkspaceRefSelect({
   label = 'Workspace',
   disabled = false,
   testId = 'workspace-ref-select',
+  allowInherit = true,
+  allowThread = true,
 }: WorkspaceRefSelectProps) {
   const [browse, setBrowse] = useState<BrowseTarget | null>(null);
   const [locating, setLocating] = useState(false);
@@ -72,6 +76,8 @@ export function WorkspaceRefSelect({
     sources: sources.map((source) => ({ id: source.id, name: source.name })),
     workspaceRef: value,
     inheritLabel,
+    allowInherit,
+    allowThread,
   });
   const sourceRef = value !== null && value.kind === 'source' ? value : null;
   const folderRef = value !== null && value.kind === 'folder' ? value : null;
@@ -135,7 +141,7 @@ export function WorkspaceRefSelect({
         <span className="text-[11px] text-muted-foreground">{label}</span>
         <Select
           items={items}
-          value={workspaceValueOf(value)}
+          value={value === null ? '' : workspaceValueOf(value)}
           disabled={locked}
           onValueChange={(next) => {
             if (next === WORKSPACE_BROWSE_VALUE) {

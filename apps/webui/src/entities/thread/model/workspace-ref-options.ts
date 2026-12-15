@@ -48,10 +48,16 @@ export function workspaceOptions(input: {
   sources: WorkspaceSourceOption[];
   workspaceRef: WorkspaceRef | null;
   inheritLabel: string;
+  allowInherit?: boolean;
+  allowThread?: boolean;
 }): SelectOption[] {
   const options: SelectOption[] = [
-    { value: WORKSPACE_INHERIT_VALUE, label: input.inheritLabel },
-    { value: THREAD_DIR_VALUE, label: 'Thread directory' },
+    ...(input.allowInherit === false
+      ? []
+      : [{ value: WORKSPACE_INHERIT_VALUE, label: input.inheritLabel }]),
+    ...(input.allowThread === false
+      ? []
+      : [{ value: THREAD_DIR_VALUE, label: 'Thread directory' }]),
     ...input.sources.map((source) => ({
       value: `${WORKSPACE_SOURCE_PREFIX}${source.id}`,
       label: sourceLabel(source, input.workspaceRef),

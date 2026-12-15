@@ -20,6 +20,36 @@ export const TriggerTargetSchema = z
     }
   });
 
+export const ScriptTriggerTargetSchema = z
+  .object({
+    kind: z.literal('script'),
+    workspace: WorkspaceRefSchema,
+    scripts: TriggerScriptsSchema,
+  })
+  .superRefine((target, ctx) => {
+    if (target.workspace.kind === 'inherit' || target.workspace.kind === 'thread') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['workspace'],
+        message: 'script targets need a source, worktree or folder workspace',
+      });
+    }
+    if (!target.scripts.acknowledged) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scripts', 'acknowledged'],
+        message: 'trigger scripts must be acknowledged before saving',
+      });
+    }
+    if (target.scripts.agent !== 'never') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scripts', 'agent'],
+        message: 'script targets run without an agent; set scripts.agent to never',
+      });
+    }
+  });
+
 export const NotifyTriggerTargetSchema = z
   .object({
     kind: z.literal('notify'),
@@ -45,10 +75,15 @@ function defaultThreadKind(value: unknown): unknown {
 
 export const TriggerTargetUnionSchema = z.preprocess(
   defaultThreadKind,
-  z.discriminatedUnion('kind', [TriggerTargetSchema, NotifyTriggerTargetSchema]),
+  z.discriminatedUnion('kind', [
+    TriggerTargetSchema,
+    ScriptTriggerTargetSchema,
+    NotifyTriggerTargetSchema,
+  ]),
 );
 
 export type TriggerTarget = z.infer<typeof TriggerTargetSchema>;
+export type ScriptTriggerTarget = z.infer<typeof ScriptTriggerTargetSchema>;
 export type NotifyTriggerTarget = z.infer<typeof NotifyTriggerTargetSchema>;
 export type TriggerTargetUnion = z.infer<typeof TriggerTargetUnionSchema>;
 

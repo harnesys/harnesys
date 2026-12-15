@@ -3,10 +3,16 @@ import type { AutomationCreateInput, AutomationUpdateInput } from '../../ports/a
 import type { AutomationToolsDeps } from './schemas.ts';
 import { resolveAutomationWorkspace } from './workspace.ts';
 
-export const AUTOMATION_TARGET_KINDS = ['current', 'new', 'existing', 'notify'] as const;
+export const AUTOMATION_TARGET_KINDS = ['current', 'new', 'existing', 'script', 'notify'] as const;
 export type AutomationTargetKind = (typeof AUTOMATION_TARGET_KINDS)[number];
 
-export const AUTOMATION_UPDATE_TARGET_KINDS = ['current', 'new', 'existing', 'notify'] as const;
+export const AUTOMATION_UPDATE_TARGET_KINDS = [
+  'current',
+  'new',
+  'existing',
+  'script',
+  'notify',
+] as const;
 export type AutomationUpdateTargetKind = (typeof AUTOMATION_UPDATE_TARGET_KINDS)[number];
 
 export interface TargetFields {
@@ -125,6 +131,43 @@ function notifyTargetOf(input: NotifyFields): Record<string, unknown> {
   return { kind: 'notify', channel: input.channel, recipient: input.recipient };
 }
 
+function scriptTargetOf(
+  input: TargetFields,
+  workspace: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (input.threadId !== undefined || input.agentId !== undefined || input.modeId !== undefined) {
+    throw new Error('targetKind "script" runs without an agent: omit threadId, agentId and modeId');
+  }
+  if (workspace === undefined) {
+    throw new Error('targetKind "script" needs workspace (a source, worktree or folder)');
+  }
+  if (workspace.kind === 'inherit' || workspace.kind === 'thread') {
+    throw new Error('targetKind "script" workspace must be a source, worktree or folder');
+  }
+  if (input.scripts === undefined || input.scripts.pre === undefined) {
+    throw new Error('targetKind "script" needs scripts with a pre job script');
+  }
+  return {
+    kind: 'script',
+    workspace,
+    scripts: { ...input.scripts, agent: 'never', acknowledged: true },
+  };
+}
+
+function createTargetOf(
+  input: AutomationCreateToolInput,
+  targetInput: AutomationCreateToolInput,
+  scope: CapabilityScope,
+): Record<string, unknown> {
+  if (input.targetKind === 'notify') {
+    return notifyTargetOf(input);
+  }
+  if (input.targetKind === 'script') {
+    return scriptTargetOf(input, targetInput.workspace);
+  }
+  return threadTargetFor(input.targetKind, targetInput, scope);
+}
+
 export async function createPayloadOf(
   deps: AutomationToolsDeps,
   input: AutomationCreateToolInput,
@@ -149,10 +192,7 @@ export async function createPayloadOf(
     instructions: input.instructions,
     enabled: input.enabled,
     once: input.once,
-    target:
-      input.targetKind === 'notify'
-        ? notifyTargetOf(input)
-        : threadTargetFor(input.targetKind, targetInput, scope),
+    target: createTargetOf(input, targetInput, scope),
     ...(input.targetKind === 'new' ? { originThreadId: scope.threadId } : {}),
     ...(input.clientKey === undefined ? {} : { clientKey: input.clientKey }),
   };
@@ -178,6 +218,12 @@ export function updateTargetPayloadOf(
     throw new Error(
       'channel and recipient belong to targetKind "notify": remove them or set notify',
     );
+  }
+  if (input.targetKind === 'script') {
+    return {
+      target: scriptTargetOf(input, input.workspace),
+      replaceTarget: true,
+    };
   }
   return {
     target: threadTargetFor(input.targetKind, input, scope),

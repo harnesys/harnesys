@@ -2,7 +2,7 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type { AutomationInstance } from '../../ports/automation-admin.ts';
 
 export interface AutomationDelivery {
-  kind: 'thread' | 'notify';
+  kind: 'thread' | 'notify' | 'script';
   threadId?: string;
   agentId?: string;
   channel?: string;
@@ -28,6 +28,12 @@ export function deliveryOf(
       kind: 'notify',
       ...(instance.channel === null ? {} : { channel: instance.channel }),
       note: 'A notification target runs no agent; automation_fires journals each delivery with its outcome.',
+    };
+  }
+  if (instance.targetKind === 'script') {
+    return {
+      kind: 'script',
+      note: 'A script target runs without an agent; automation_fires journals each run and automation_script_runs shows its output.',
     };
   }
   const threadId = idOf(instance.target, 'threadId');

@@ -5,6 +5,7 @@ import type { ClientAutomation } from '@/entities/automation';
 import { deskAutomationsQueryKey } from '@/features/desk';
 import type {
   AddonTriggerNotifyTargetBody,
+  AddonTriggerScriptTargetBody,
   AddonTriggerThreadTargetBody,
 } from '@/shared/api/addon-trigger-targets';
 import { archiveOrgAddonTrigger, restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
@@ -26,7 +27,7 @@ export interface AddonTriggerDialogData {
 
 export type AddonTriggerDialogResult = { deleted: true } | { deleted: false };
 
-export type AddonTriggerTargetKind = 'thread' | 'notify';
+export type AddonTriggerTargetKind = 'thread' | 'script' | 'notify';
 
 export interface AddonTriggerDraft {
   label: string;
@@ -49,7 +50,10 @@ export interface AddonTriggerBody {
   label: string;
   config: Record<string, FieldValue>;
   instructions: string;
-  target: AddonTriggerThreadTargetBody | AddonTriggerNotifyTargetBody;
+  target:
+    | AddonTriggerThreadTargetBody
+    | AddonTriggerScriptTargetBody
+    | AddonTriggerNotifyTargetBody;
   enabled: boolean;
   once: boolean;
 }

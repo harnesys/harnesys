@@ -6,7 +6,6 @@ import {
   type TriggerPostWhen,
   type TriggerPreOnError,
   type TriggerScripts,
-  TriggerScriptsSchema,
 } from '@harnesys/contracts';
 import type { ReactNode } from 'react';
 import { Checkbox } from '@/shared/ui/checkbox';
@@ -48,48 +47,6 @@ const MODE_HELP: Record<TriggerAgentMode, string> = {
   never: 'The before-run script is the whole job. No agent run starts.',
 };
 
-export function validateTriggerScripts(scripts: TriggerScripts): string | null {
-  if (!hasTriggerScripts(scripts) && scripts.agent === 'always') {
-    return null;
-  }
-  if (!scripts.acknowledged) {
-    return 'Confirm that the scripts run on this host.';
-  }
-  if (scripts.pre !== undefined && scripts.pre.script.command.trim().length === 0) {
-    return 'The pre-run command is required.';
-  }
-  if (scripts.post !== undefined && scripts.post.script.command.trim().length === 0) {
-    return 'The post-run command is required.';
-  }
-  if (scripts.pre?.gate?.on === 'stdout' && scripts.pre.gate.value.trim().length === 0) {
-    return 'The pre-run condition needs a value.';
-  }
-  if (scripts.pre?.gate?.on === 'json' && scripts.pre.gate.path.trim().length === 0) {
-    return 'The pre-run condition needs a JSON path.';
-  }
-  if (scripts.agent !== 'always' && scripts.pre === undefined) {
-    return 'A script is required when the agent does not run on every fire.';
-  }
-  if (scripts.agent === 'conditional' && !hasEscalation(scripts)) {
-    return 'Choose when the agent should start.';
-  }
-  if (scripts.escalate?.gate?.on === 'stdout' && scripts.escalate.gate.value.trim().length === 0) {
-    return 'The escalation condition needs a value.';
-  }
-  if (scripts.escalate?.gate?.on === 'json' && scripts.escalate.gate.path.trim().length === 0) {
-    return 'The escalation condition needs a JSON path.';
-  }
-  const parsed = TriggerScriptsSchema.safeParse(scripts);
-  return parsed.success ? null : (parsed.error.issues[0]?.message ?? 'The scripts are invalid.');
-}
-
-function hasEscalation(scripts: TriggerScripts): boolean {
-  return (
-    scripts.escalate !== undefined &&
-    (scripts.escalate.onFailure || scripts.escalate.gate !== undefined)
-  );
-}
-
 export function TriggerScriptsField({
   orgId,
   addonId,
@@ -97,6 +54,7 @@ export function TriggerScriptsField({
   scripts,
   title,
   description,
+  scriptOnly = false,
   onChange,
 }: {
   orgId: string;
@@ -105,11 +63,12 @@ export function TriggerScriptsField({
   scripts: TriggerScripts;
   title?: string;
   description?: string;
+  scriptOnly?: boolean;
   onChange: (scripts: TriggerScripts) => void;
 }) {
   const pre = scripts.pre;
   const post = scripts.post;
-  const mode = scripts.agent;
+  const mode: TriggerAgentMode = scriptOnly ? 'never' : scripts.agent;
   const setMode = (next: TriggerAgentMode) => {
     const draft: TriggerScripts = {
       ...scripts,
@@ -144,42 +103,43 @@ export function TriggerScriptsField({
         </p>
         <p className="text-muted-foreground text-xs">
           {description ??
-            'Shell commands around the run. They execute on this host (not inside the run container) with the folder selected above as their working directory.'}
+            (scriptOnly
+              ? 'Commands run on this host in the selected folder. The main script is the job itself; no agent starts.'
+              : 'Shell commands around the run. They execute on this host (not inside the run container) with the folder selected above as their working directory.')}
         </p>
       </div>
-      <Field>
-        <FieldLabel htmlFor="trigger-script-agent-mode">Run the agent</FieldLabel>
-        <Select
-          value={mode}
-          onValueChange={(next) => {
-            if (typeof next === 'string') {
-              setMode(next as TriggerAgentMode);
-            }
-          }}
-        >
-          <SelectTrigger id="trigger-script-agent-mode" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {AGENT_MODES.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        <FieldDescription>{MODE_HELP[mode]}</FieldDescription>
-      </Field>
+      {scriptOnly ? null : (
+        <Field>
+          <FieldLabel htmlFor="trigger-script-agent-mode">Run the agent</FieldLabel>
+          <Select
+            value={mode}
+            onValueChange={(next) => {
+              if (typeof next === 'string') {
+                setMode(next as TriggerAgentMode);
+              }
+            }}
+          >
+            <SelectTrigger id="trigger-script-agent-mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {AGENT_MODES.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <FieldDescription>{MODE_HELP[mode]}</FieldDescription>
+        </Field>
+      )}
       <StageShell
-        title={mode === 'always' ? 'Before the run' : 'The job script'}
-        description={
-          mode === 'always'
-            ? 'Prepare the workspace, or decide whether the run should start at all.'
-            : 'Runs on every fire. Its exit code and output decide what happens next.'
-        }
+        title={stageTitleOf(scriptOnly, mode)}
+        description={stageDescriptionOf(scriptOnly, mode)}
         checked={pre !== undefined}
+        locked={scriptOnly}
         onToggle={(next) =>
           onChange({
             ...scripts,
@@ -270,7 +230,7 @@ export function TriggerScriptsField({
           </>
         )}
       </StageShell>
-      {mode !== 'conditional' ? null : (
+      {scriptOnly || mode !== 'conditional' ? null : (
         <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
           <div className="flex flex-col gap-0.5">
             <p className="font-medium text-sm">Start the agent when</p>
@@ -317,8 +277,12 @@ export function TriggerScriptsField({
         </div>
       )}
       <StageShell
-        title="After the run"
-        description="React to the result: notify, clean up, write a report."
+        title={scriptOnly ? 'Follow-up script' : 'After the run'}
+        description={
+          scriptOnly
+            ? 'Runs after the main script settles: notify, clean up, write a report.'
+            : 'React to the result: notify, clean up, write a report.'
+        }
         checked={post !== undefined}
         onToggle={(next) =>
           onChange({
@@ -362,8 +326,9 @@ export function TriggerScriptsField({
                 </SelectContent>
               </Select>
               <FieldDescription>
-                The post script never changes the run result; its own failure is recorded
-                separately.
+                {scriptOnly
+                  ? 'The follow-up script never changes the job result; its own failure is recorded separately.'
+                  : 'The post script never changes the run result; its own failure is recorded separately.'}
               </FieldDescription>
             </Field>
           </>
@@ -391,12 +356,14 @@ function StageShell({
   title,
   description,
   checked,
+  locked = false,
   onToggle,
   children,
 }: {
   title: string;
   description: string;
   checked: boolean;
+  locked?: boolean;
   onToggle: (checked: boolean) => void;
   children: ReactNode;
 }) {
@@ -407,16 +374,34 @@ function StageShell({
           <p className="font-medium text-sm">{title}</p>
           <p className="text-muted-foreground text-xs leading-4">{description}</p>
         </div>
-        <Switch
-          size="sm"
-          checked={checked}
-          aria-label={title}
-          onCheckedChange={(next) => onToggle(Boolean(next))}
-        />
+        {locked ? null : (
+          <Switch
+            size="sm"
+            checked={checked}
+            aria-label={title}
+            onCheckedChange={(next) => onToggle(Boolean(next))}
+          />
+        )}
       </div>
       {checked ? children : null}
     </div>
   );
+}
+
+function stageTitleOf(scriptOnly: boolean, mode: TriggerAgentMode): string {
+  if (scriptOnly) {
+    return 'Main script';
+  }
+  return mode === 'always' ? 'Before the run' : 'The job script';
+}
+
+function stageDescriptionOf(scriptOnly: boolean, mode: TriggerAgentMode): string {
+  if (scriptOnly) {
+    return 'Runs on every fire. Its exit code and output decide the result; no agent starts.';
+  }
+  return mode === 'always'
+    ? 'Prepare the workspace, or decide whether the run should start at all.'
+    : 'Runs on every fire. Its exit code and output decide what happens next.';
 }
 
 function defaultScript() {

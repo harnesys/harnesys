@@ -1,3 +1,4 @@
+import { automationTargetKindOf } from '@harnesys/contracts';
 import type { L10n, TriggerDescriptor } from '@harnesys/sdk';
 import { resolveL10n } from '@harnesys/sdk';
 import type {
@@ -51,7 +52,7 @@ export function toInstance(row: TriggerInstanceRow): AutomationInstance {
     instructions: row.instructions,
     config: parseObject(row.configJson) ?? {},
     target,
-    targetKind: target?.kind === 'notify' ? 'notify' : 'thread',
+    targetKind: automationTargetKindOf(target?.kind),
     channel: typeof target?.channel === 'string' ? target.channel : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

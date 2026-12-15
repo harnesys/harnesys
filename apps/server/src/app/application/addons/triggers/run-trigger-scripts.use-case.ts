@@ -2,7 +2,11 @@ import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { type HookRunStatus, type TriggerGateVerdict, type TriggerPost } from '@harnesys/contracts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerScriptRunRepositoryPort } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
-import { RunCwdResolverPort } from '../../../domain/thread/run-cwd.port.ts';
+import {
+  type RunCwdQuery,
+  RunCwdResolverPort,
+  runCwdInputOf,
+} from '../../../domain/thread/run-cwd.port.ts';
 import { deliverDeferred } from './trigger-deferred-post.ts';
 import {
   harnessEnv,
@@ -62,12 +66,13 @@ export class RunTriggerScriptsUseCase {
     this.logger = logger.child('addon-trigger-scripts');
   }
 
-  resolveCwd(input: { orgId: string; threadId: string }): Promise<string | null> {
-    return this.cwdResolver.resolve(input);
+  async resolveCwd(input: RunCwdQuery): Promise<string | null> {
+    const query = runCwdInputOf(input);
+    return query === null ? Promise.resolve(null) : await this.cwdResolver.resolve(query);
   }
 
   async runPre(input: RunPreScriptInput): Promise<PreScriptRunOutcome> {
-    const cwd = await this.cwdResolver.resolve({ orgId: input.orgId, threadId: input.threadId });
+    const cwd = await this.resolveCwd(input);
     if (cwd === null) {
       const decision = workspaceMissingOutcome(input.pre);
       await this.recordUnavailable(

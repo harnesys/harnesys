@@ -164,12 +164,20 @@ async function openMissInbox(
   row: PlannedRow,
   reason: 'miss_stale' | 'miss_offline',
 ): Promise<void> {
+  const agentId = row.target.agentId;
+  const threadId = row.target.threadId;
+  if (agentId === undefined || threadId === undefined) {
+    await ctx.log.info('missed script schedule has no agent target; skipping inbox item', {
+      instanceId: row.instanceId,
+    });
+    return;
+  }
   const interruptId = `schedule-miss:${row.instanceId}:${row.nextRunAt ?? 'none'}`;
   try {
     await ctx.approvals.request({
       interruptId,
-      agentId: row.target.agentId,
-      threadId: row.target.threadId,
+      agentId,
+      threadId,
       kind: 'question',
       question: `Schedule "${row.name}" missed (${reason === 'miss_stale' ? 'stale' : 'offline'})`,
       options: ['approve', 'deny'],

@@ -47,14 +47,14 @@ export function normalizeTargetScripts(target: Record<string, unknown>): Record<
   return rest;
 }
 
-export function assertScriptsAllowed(
-  descriptor: TriggerDescriptor,
-  target: Record<string, unknown>,
-): void {
+export function assertScriptsAllowed(descriptor: TriggerDescriptor, target: unknown): void {
   if (descriptor.standard?.scripts?.disabled !== true) {
     return;
   }
-  const scripts = target.scripts;
+  if (target === null || typeof target !== 'object' || Array.isArray(target)) {
+    return;
+  }
+  const scripts = (target as Record<string, unknown>).scripts;
   if (scripts === undefined || scripts === null || typeof scripts !== 'object') {
     return;
   }

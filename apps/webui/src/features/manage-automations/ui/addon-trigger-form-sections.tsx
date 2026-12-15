@@ -1,4 +1,11 @@
-import type { FieldSpec, FieldValue, OrgAddonDetail, TriggerScripts } from '@harnesys/contracts';
+import {
+  type FieldSpec,
+  type FieldValue,
+  type OrgAddonDetail,
+  TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S,
+  type TriggerScripts,
+  type WorkspaceRef,
+} from '@harnesys/contracts';
 import type { Agent } from '@/entities/agent';
 import type { ClientAutomation } from '@/entities/automation';
 import type {
@@ -12,7 +19,8 @@ import { resolveL10n } from '@/shared/lib/l10n';
 import { Badge } from '@/shared/ui/badge';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { Switch } from '@/shared/ui/switch';
-import type { AddonTriggerDraft } from '../model/addon-trigger';
+import type { AddonTriggerDraft, AddonTriggerTargetKind } from '../model/addon-trigger';
+import { scriptScriptsOf } from './addon-trigger-draft';
 import {
   SubscriptionNotifyTargetFields,
   SubscriptionTargetKindSelect,
@@ -21,7 +29,7 @@ import { TriggerFiresList } from './trigger-fires';
 import { TriggerScriptRunsList } from './trigger-script-runs';
 import { TriggerScriptsField } from './trigger-scripts-field';
 import { ConnectionMissingBanner, NameAgentBlock } from './trigger-standard-blocks';
-import { TriggerTargetField } from './trigger-target-field';
+import { ScriptTargetField, TriggerTargetField } from './trigger-target-field';
 
 export function TriggerHeader({
   orgId,
@@ -34,7 +42,7 @@ export function TriggerHeader({
   onOpenAddon,
   draft,
   agents,
-  notify,
+  hideAgent,
   onLabel,
   onAgent,
 }: {
@@ -48,7 +56,7 @@ export function TriggerHeader({
   onOpenAddon: () => void;
   draft: AddonTriggerDraft;
   agents: Agent[];
-  notify: boolean;
+  hideAgent: boolean;
   onLabel: (value: string) => void;
   onAgent: (value: string) => void;
 }) {
@@ -66,7 +74,7 @@ export function TriggerHeader({
         <NameAgentBlock
           orgId={orgId}
           standard={
-            notify ? { ...standard, agent: { ...standard.agent, disabled: true } } : standard
+            hideAgent ? { ...standard, agent: { ...standard.agent, disabled: true } } : standard
           }
           label={draft.label}
           agents={agents}
@@ -79,10 +87,32 @@ export function TriggerHeader({
   );
 }
 
+function workspaceForScript(current: WorkspaceRef | null): WorkspaceRef | null {
+  return current !== null && current.kind !== 'inherit' && current.kind !== 'thread'
+    ? current
+    : null;
+}
+
+function scriptsForThread(scripts: TriggerScripts): TriggerScripts {
+  const { escalate: _escalate, ...rest } = scripts;
+  if (rest.pre === undefined || rest.pre.script.timeoutS <= TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S) {
+    return { ...rest, agent: 'always' };
+  }
+  return {
+    ...rest,
+    agent: 'always',
+    pre: {
+      ...rest.pre,
+      script: { ...rest.pre.script, timeoutS: TRIGGER_GATE_SCRIPT_TIMEOUT_MAX_S },
+    },
+  };
+}
+
 export function TriggerTargetSection({
   orgId,
   draft,
   supportsNotify,
+  supportsScript,
   channels,
   currentThreadId,
   setDraft,
@@ -90,45 +120,85 @@ export function TriggerTargetSection({
   orgId: string;
   draft: AddonTriggerDraft;
   supportsNotify: boolean;
+  supportsScript: boolean;
   channels: readonly NotificationChannelView[];
   currentThreadId: string | undefined;
   setDraft: (update: (current: AddonTriggerDraft) => AddonTriggerDraft) => void;
 }) {
   const notify = supportsNotify && draft.targetKind === 'notify';
+  const script = draft.targetKind === 'script';
+  const changeTargetKind = (targetKind: AddonTriggerTargetKind): void => {
+    setDraft((current) => {
+      if (current.targetKind === targetKind) {
+        return current;
+      }
+      if (targetKind === 'script') {
+        return {
+          ...current,
+          targetKind,
+          workspace: workspaceForScript(current.workspace),
+          scripts: scriptScriptsOf(current.scripts),
+        };
+      }
+      if (targetKind === 'notify') {
+        return { ...current, targetKind };
+      }
+      return {
+        ...current,
+        targetKind,
+        scripts:
+          current.targetKind === 'script' ? scriptsForThread(current.scripts) : current.scripts,
+      };
+    });
+  };
+  let targetFields = (
+    <TriggerTargetField
+      orgId={orgId}
+      agentId={draft.agentId}
+      value={draft.threadId}
+      onChange={(threadId) => setDraft((current) => ({ ...current, threadId }))}
+      currentThreadId={currentThreadId}
+      workspace={draft.workspace}
+      onWorkspace={(ref) => setDraft((current) => ({ ...current, workspace: ref }))}
+    />
+  );
+  if (notify) {
+    targetFields = (
+      <SubscriptionNotifyTargetFields
+        orgId={orgId}
+        channels={channels}
+        channel={draft.channel}
+        recipient={draft.recipient}
+        onChannel={(channel) => setDraft((current) => ({ ...current, channel, recipient: {} }))}
+        onRecipient={(key, value) =>
+          setDraft((current) => ({
+            ...current,
+            recipient: { ...current.recipient, [key]: value },
+          }))
+        }
+        onRecipientReplace={(recipient) => setDraft((current) => ({ ...current, recipient }))}
+      />
+    );
+  } else if (script) {
+    targetFields = (
+      <ScriptTargetField
+        orgId={orgId}
+        workspace={draft.workspace}
+        onWorkspace={(ref) => setDraft((current) => ({ ...current, workspace: ref }))}
+      />
+    );
+  }
   return (
     <>
-      {supportsNotify ? (
+      {supportsNotify || supportsScript ? (
         <SubscriptionTargetKindSelect
           value={draft.targetKind}
-          onChange={(targetKind) => setDraft((current) => ({ ...current, targetKind }))}
+          supportsNotify={supportsNotify}
+          supportsScript={supportsScript}
+          onChange={changeTargetKind}
         />
       ) : null}
-      {notify ? (
-        <SubscriptionNotifyTargetFields
-          orgId={orgId}
-          channels={channels}
-          channel={draft.channel}
-          recipient={draft.recipient}
-          onChannel={(channel) => setDraft((current) => ({ ...current, channel, recipient: {} }))}
-          onRecipient={(key, value) =>
-            setDraft((current) => ({
-              ...current,
-              recipient: { ...current.recipient, [key]: value },
-            }))
-          }
-          onRecipientReplace={(recipient) => setDraft((current) => ({ ...current, recipient }))}
-        />
-      ) : (
-        <TriggerTargetField
-          orgId={orgId}
-          agentId={draft.agentId}
-          value={draft.threadId}
-          onChange={(threadId) => setDraft((current) => ({ ...current, threadId }))}
-          currentThreadId={currentThreadId}
-          workspace={draft.workspace}
-          onWorkspace={(ref) => setDraft((current) => ({ ...current, workspace: ref }))}
-        />
-      )}
+      {targetFields}
     </>
   );
 }
@@ -182,6 +252,7 @@ export function TriggerScriptsSection({
   instanceId,
   standard,
   notify,
+  scriptOnly,
   scripts,
   onChange,
 }: {
@@ -190,6 +261,7 @@ export function TriggerScriptsSection({
   instanceId: string | undefined;
   standard: TriggerStandardOverrides;
   notify: boolean;
+  scriptOnly: boolean;
   scripts: TriggerScripts;
   onChange: (scripts: TriggerScripts) => void;
 }) {
@@ -209,6 +281,7 @@ export function TriggerScriptsSection({
       addonId={addonId}
       instanceId={instanceId}
       scripts={scripts}
+      scriptOnly={scriptOnly}
       {...(standard.scripts?.label === undefined ? {} : { title: standard.scripts.label })}
       {...(standard.scripts?.help === undefined ? {} : { description: standard.scripts.help })}
       onChange={onChange}

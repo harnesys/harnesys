@@ -3,7 +3,7 @@
   "version": "1.6.0",
   "platform": 1,
   "title": "Scheduler",
-  "description": "Cron schedules for agent threads. Every scheduler.cron trigger instance is bound to a thread and fires it when its cron expression is due, evaluated in the organization timezone. Missed runs follow the selected policy: catch up within an hour, skip, or skip and open an approval inbox item.",
+  "description": "Cron schedules for agent threads and script-only automations. Every scheduler.cron trigger instance fires when its cron expression is due, evaluated in the organization timezone; a thread target wakes its agent, while a script target runs its main script without an agent. Missed runs follow the selected policy: catch up within an hour, skip, or skip and open an approval inbox item.",
   "runtime": {
     "entry": "dist/index.js",
     "profile": "trusted"
@@ -47,7 +47,7 @@
       "descriptor": {
         "kind": "scheduler.cron",
         "title": "Cron schedule",
-        "description": "Run an agent on a cron schedule",
+        "description": "Run an agent or a script on a cron schedule",
         "configFields": [
           {
             "key": "cron",

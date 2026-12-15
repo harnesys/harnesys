@@ -17,6 +17,7 @@ import { AddonEventSchema, LogLineViewSchema } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import type {
   AddonTriggerNotifyTargetBody,
+  AddonTriggerScriptTargetBody,
   AddonTriggerThreadTargetBody,
 } from './addon-trigger-targets.ts';
 import { apiJson } from './client';
@@ -128,7 +129,10 @@ export function putOrgAddonBindings(
 }
 
 export type AddonTriggerUpsertBody = Omit<TriggerInstanceUpsertBody, 'target'> & {
-  target: AddonTriggerThreadTargetBody | AddonTriggerNotifyTargetBody;
+  target:
+    | AddonTriggerThreadTargetBody
+    | AddonTriggerScriptTargetBody
+    | AddonTriggerNotifyTargetBody;
 };
 
 export function createOrgAddonTrigger(

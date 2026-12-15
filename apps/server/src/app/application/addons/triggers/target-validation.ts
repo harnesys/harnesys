@@ -5,6 +5,7 @@ import { AddonException } from '../../../domain/addons/errors.ts';
 import { NotificationChannelCatalogPort } from '../../../domain/addons/ports/notification-channel-catalog.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { validateConfigFields } from '../../../domain/addons/trigger-config.ts';
+
 import { NotificationTargetUnresolved } from '../../../domain/notifications/notification.error.ts';
 import { INBOX_CHANNEL } from '../../../domain/notifications/notification.ts';
 import { isMultiAgentThreadKind } from '../../../domain/thread/thread.ts';
@@ -20,6 +21,7 @@ import { loadThreadRoster } from '../../threads/thread-roster.helpers.ts';
 import { triggerInstanceThreadId } from '../../threads/trigger-thread-binding.ts';
 import type {
   NotifyTriggerTarget,
+  ScriptTriggerTarget,
   TriggerTarget,
   TriggerTargetUnion,
 } from './trigger-target.schema.ts';
@@ -32,6 +34,7 @@ export interface TargetValidationDeps {
   triggers: TriggerInstanceRepositoryPort;
   channels: NotificationChannelCatalogPort;
   notificationTargets: NotificationTargetResolver;
+  workspace: TriggerWorkspacePort;
 }
 
 export async function assertStoredTarget(
@@ -47,14 +50,31 @@ export async function assertStoredTarget(
       'invalid_params',
       422,
       scriptsIssues.length === 0
-        ? 'target must be an object with threadId, agentId, optional modeId, workspace and scripts, or kind "notify" with channel and recipient'
+        ? 'target must be an object with threadId, agentId, optional modeId, workspace and scripts, kind "script" with workspace and scripts, or kind "notify" with channel and recipient'
         : scriptsIssues.join('; '),
     );
   }
   if (parsed.data.kind === 'notify') {
     return await assertNotifyTarget(deps, orgId, parsed.data);
   }
+  if (parsed.data.kind === 'script') {
+    return await assertScriptTarget(deps, orgId, parsed.data);
+  }
   return assertThreadTarget(deps, orgId, parsed.data, exceptInstanceId);
+}
+
+async function assertScriptTarget(
+  deps: TargetValidationDeps,
+  orgId: string,
+  target: ScriptTriggerTarget,
+): Promise<ScriptTriggerTarget> {
+  try {
+    await deps.workspace.assert({ orgId, workspace: target.workspace });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new AddonException('invalid_params', 422, `target.workspace rejected: ${message}`);
+  }
+  return target;
 }
 
 async function assertNotifyTarget(

@@ -1,4 +1,12 @@
-import type { AddonTriggerScripts } from './addon-trigger-scripts.ts';
+import type { AddonTriggerTarget } from './addon-trigger-scripts.ts';
+
+export type {
+  AddonTriggerScriptTarget,
+  AddonTriggerTarget,
+  AddonTriggerThreadTarget,
+  AddonTriggerWorkspace,
+} from './addon-trigger-scripts.ts';
+
 import type { CallMeta } from './protocol/meta.ts';
 import type { AddonRunSummary } from './protocol/org-service-methods.ts';
 import type { AppCredentials, BridgeInboundOutcome, FireOutcome } from './protocol/shared.ts';
@@ -197,21 +205,6 @@ export interface AddonSkills {
   list(params: {
     threadId?: string;
   }): Promise<Array<{ id: string; name: string; description: string | null; source: string }>>;
-}
-
-export type AddonTriggerWorkspace =
-  | { kind: 'inherit' }
-  | { kind: 'thread' }
-  | { kind: 'folder'; path: string; hostId?: string }
-  | { kind: 'source'; sourceId: string; subpath?: string }
-  | { kind: 'worktree'; sourceId: string; worktreeId: string; subpath?: string };
-
-export interface AddonTriggerTarget {
-  threadId: string;
-  agentId: string;
-  modeId?: string;
-  workspace?: AddonTriggerWorkspace;
-  scripts?: AddonTriggerScripts;
 }
 
 export interface AddonTriggerInstanceView {

@@ -1,6 +1,23 @@
-export interface ResolveRunCwdInput {
+import type { WorkspaceRef } from '@harnesys/contracts';
+
+export type ResolveRunCwdInput =
+  | { orgId: string; threadId: string }
+  | { orgId: string; workspace: WorkspaceRef };
+
+export interface RunCwdQuery {
   orgId: string;
-  threadId: string;
+  threadId?: string;
+  workspace?: WorkspaceRef;
+}
+
+export function runCwdInputOf(query: RunCwdQuery): ResolveRunCwdInput | null {
+  if (query.threadId !== undefined) {
+    return { orgId: query.orgId, threadId: query.threadId };
+  }
+  if (query.workspace !== undefined) {
+    return { orgId: query.orgId, workspace: query.workspace };
+  }
+  return null;
 }
 
 export abstract class RunCwdResolverPort {

@@ -14,7 +14,7 @@ export const PLATFORM_SUBSCRIPTION_DESCRIPTOR: TriggerDescriptor = {
   kind: 'subscription',
   title: 'Event subscription',
   description:
-    'Wakes a thread or sends a notification when a catalog event matches one of the glob patterns',
+    'Wakes a thread, runs scripts without an agent, or sends a notification when a catalog event matches one of the glob patterns',
   icon: 'zap',
   configFields: [
     {

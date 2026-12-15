@@ -1,11 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import type { WorkspaceRef } from '@harnesys/contracts';
-import type {
-  AddonTriggerScripts,
-  AddonTriggerTarget,
-  HostServiceResult,
-  JsonObject,
-} from '@harnesys/sdk';
+import type { AddonTriggerTarget, HostServiceResult, JsonObject } from '@harnesys/sdk';
 import { AddonError } from '@harnesys/sdk';
 import { ManageTriggerInstanceUseCase } from '../../../../application/addons/triggers/manage-instance.use-case.ts';
 import { TriggerTargetUnionSchema } from '../../../../application/addons/triggers/trigger-target.schema.ts';
@@ -19,13 +13,7 @@ import { TriggerInstanceRepositoryPort } from '../../../../domain/addons/ports/t
 import { serviceMethod } from '../method.ts';
 import { type TriggerFireOutcome, TriggerFireSink } from '../sinks.ts';
 
-interface TriggerTargetParams {
-  threadId: string;
-  agentId: string;
-  modeId?: string;
-  workspace?: WorkspaceRef;
-  scripts?: AddonTriggerScripts;
-}
+type TriggerTargetParams = AddonTriggerTarget;
 
 @Injectable()
 export class TriggersHostService implements HostServiceModule {
@@ -148,12 +136,23 @@ export class TriggersHostService implements HostServiceModule {
     if (!parsed.success || parsed.data.kind === 'notify') {
       return null;
     }
+    if (parsed.data.kind === 'script') {
+      return {
+        kind: 'script',
+        workspace: parsed.data.workspace,
+        scripts: parsed.data.scripts,
+      };
+    }
     const { kind: _kind, ...thread } = parsed.data;
     return thread;
   }
 
-  private targetOf(target: TriggerTargetParams): TriggerTargetParams {
+  private targetOf(target: TriggerTargetParams): Record<string, unknown> {
+    if (target.kind === 'script') {
+      return { kind: 'script', workspace: target.workspace, scripts: target.scripts };
+    }
     return {
+      ...(target.kind === undefined ? {} : { kind: target.kind }),
       threadId: target.threadId,
       agentId: target.agentId,
       ...(target.modeId === undefined ? {} : { modeId: target.modeId }),
@@ -166,6 +165,9 @@ export class TriggersHostService implements HostServiceModule {
     row: TriggerInstanceRow,
     target: TriggerTargetParams,
   ): Record<string, unknown> {
+    if (target.kind === 'script') {
+      return this.targetOf(target);
+    }
     const merged: Record<string, unknown> = { ...this.targetOf(target) };
     if (merged.scripts === undefined) {
       const stored = storedScriptsOf(row.targetJson);

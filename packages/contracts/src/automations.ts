@@ -16,6 +16,16 @@ export type AutomationConnection = z.infer<typeof AutomationConnectionSchema>;
 export const AutomationSourceSchema = z.enum(['core', 'integration', 'addon']);
 export type AutomationSource = z.infer<typeof AutomationSourceSchema>;
 
+export function automationTargetKindOf(kind: unknown): 'thread' | 'script' | 'notify' {
+  if (kind === 'notify') {
+    return 'notify';
+  }
+  if (kind === 'script') {
+    return 'script';
+  }
+  return 'thread';
+}
+
 /**
  * Stable AutomationKind id: bare descriptor kind for the platform owner,
  * `<addonId>.<kind>` for add-on contributions.
@@ -36,7 +46,7 @@ export const AutomationItemSchema = z.object({
   running: z.boolean().default(false),
   threadId: z.string().uuid().nullable().default(null),
   targetAgentId: z.string().uuid().nullable().default(null),
-  targetKind: z.enum(['thread', 'notify']).optional(),
+  targetKind: z.enum(['thread', 'script', 'notify']).optional(),
   channel: z.string().nullable().optional(),
   connection: AutomationConnectionSchema,
   meta: z.record(z.string(), z.string()).default({}),

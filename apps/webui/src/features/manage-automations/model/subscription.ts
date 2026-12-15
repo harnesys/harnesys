@@ -1,4 +1,5 @@
 import {
+  automationTargetKindOf,
   type FieldValue,
   NotificationTargetSchema,
   PLATFORM_TRIGGER_OWNER,
@@ -269,7 +270,7 @@ export function subscriptionAutomationOf(
     running: false,
     threadId: target.threadId ?? null,
     targetAgentId: target.agentId ?? null,
-    targetKind: target.kind === 'notify' ? 'notify' : 'thread',
+    targetKind: automationTargetKindOf(target.kind),
     channel: target.channel ?? null,
     connection: { required: false, connected: true },
     meta: {},

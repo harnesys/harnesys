@@ -54,6 +54,11 @@ export function AutomationRow({
               Notify: {automation.channel ?? 'unknown'}
             </Badge>
           ) : null}
+          {automation.targetKind === 'script' ? (
+            <Badge variant="outline" className="shrink-0 text-[9px] leading-4">
+              Script
+            </Badge>
+          ) : null}
         </span>
       }
       metaRight={

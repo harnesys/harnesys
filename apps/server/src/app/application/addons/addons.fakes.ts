@@ -317,7 +317,11 @@ export class InMemoryBindings extends BindingRepositoryPort {
 }
 
 export class FakeTriggerWorkspace extends TriggerWorkspacePort {
+  asserted: Array<{ orgId: string; workspace: WorkspaceRef }> = [];
   applied: Array<{ orgId: string; threadId: string; workspace: WorkspaceRef }> = [];
+  async assert(input: { orgId: string; workspace: WorkspaceRef }): Promise<void> {
+    this.asserted.push(input);
+  }
   async apply(input: {
     orgId: string;
     threadId: string;

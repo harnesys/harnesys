@@ -10,6 +10,13 @@ export interface AddonTriggerThreadTargetBody {
   scripts?: TriggerScripts;
 }
 
+/** Script-only target: runs the main script as a job without an agent or thread. */
+export interface AddonTriggerScriptTargetBody {
+  kind: 'script';
+  workspace: WorkspaceRef;
+  scripts: TriggerScripts;
+}
+
 /** Notification delivery target; accepted by kinds the host routes to notification channels. */
 export interface AddonTriggerNotifyTargetBody {
   kind: 'notify';

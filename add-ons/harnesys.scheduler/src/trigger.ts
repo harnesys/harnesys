@@ -104,8 +104,8 @@ async function statusOf(instanceId: string, ctx: AddonContext): Promise<Record<s
     nextRunAt: row.nextRunAt,
     lastFiredAt: row.lastFiredAt,
     error: row.error,
-    threadId: row.target.threadId,
-    agentId: row.target.agentId,
+    ...(row.target.threadId === undefined ? {} : { threadId: row.target.threadId }),
+    ...(row.target.agentId === undefined ? {} : { agentId: row.target.agentId }),
   };
 }
 

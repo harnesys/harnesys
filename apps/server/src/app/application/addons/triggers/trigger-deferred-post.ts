@@ -1,5 +1,10 @@
 import type { Logger } from '@harnesys/brix';
-import { type TriggerPost, TriggerPostSchema } from '@harnesys/contracts';
+import {
+  type TriggerPost,
+  TriggerPostSchema,
+  type WorkspaceRef,
+  WorkspaceRefSchema,
+} from '@harnesys/contracts';
 import type { TriggerScriptRunRepositoryPort } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import type { RegisterPostScriptInput, TriggerScriptContext } from './trigger-script-types.ts';
 
@@ -72,17 +77,31 @@ function contextOf(value: unknown): TriggerScriptContext | null {
   if (record === null) {
     return null;
   }
-  const { orgId, addonId, instanceId, triggerId, label, threadId, agentId, firedAt, payload } =
-    record;
+  const {
+    orgId,
+    addonId,
+    instanceId,
+    triggerId,
+    label,
+    threadId,
+    agentId,
+    workspace,
+    firedAt,
+    payload,
+  } = record;
   if (
     !isString(orgId) ||
     !isString(addonId) ||
     !isString(instanceId) ||
     !isString(triggerId) ||
-    !isString(threadId) ||
-    !isString(agentId) ||
+    (threadId !== undefined && !isString(threadId)) ||
+    (agentId !== undefined && !isString(agentId)) ||
     !isString(firedAt)
   ) {
+    return null;
+  }
+  const parsedWorkspace = workspace === undefined ? null : WorkspaceRefSchema.safeParse(workspace);
+  if (workspace !== undefined && !parsedWorkspace?.success) {
     return null;
   }
   return {
@@ -91,8 +110,9 @@ function contextOf(value: unknown): TriggerScriptContext | null {
     instanceId,
     triggerId,
     ...(isString(label) ? { label } : {}),
-    threadId,
-    agentId,
+    ...(isString(threadId) ? { threadId } : {}),
+    ...(isString(agentId) ? { agentId } : {}),
+    ...(parsedWorkspace?.success ? { workspace: parsedWorkspace.data as WorkspaceRef } : {}),
     firedAt,
     ...(payload === undefined ? {} : { payload }),
   };

@@ -2,7 +2,6 @@ import { Inject, Injectable, Logger, type ModuleDestroyHook } from '@harnesys/br
 import type { TriggerAgentMode } from '@harnesys/contracts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
-import { RunCwdResolverPort } from '../../../domain/thread/run-cwd.port.ts';
 import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-script-context.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
 import { TriggerScriptJobExecutor } from './trigger-script-job-executor.ts';
@@ -10,6 +9,7 @@ import {
   type AgentlessDecision,
   decideAgentless,
   type ScriptResultFacts,
+  workspaceMissingOutcome,
 } from './trigger-script-policy.ts';
 
 export interface TriggerScriptJobHooks {
@@ -53,7 +53,6 @@ export class TriggerScriptJobService implements ModuleDestroyHook {
 
   constructor(
     private readonly executor: TriggerScriptJobExecutor,
-    private readonly cwdResolver: RunCwdResolverPort,
     private readonly triggers: TriggerInstanceRepositoryPort,
     private readonly scripts: RunTriggerScriptsUseCase,
     @Inject(Logger) logger: Logger,
@@ -134,8 +133,21 @@ export class TriggerScriptJobService implements ModuleDestroyHook {
     if (pre === undefined) {
       throw new Error('trigger script job started without a pre script');
     }
-    const cwd = await this.cwdResolver.resolve({ orgId: input.orgId, threadId: context.threadId });
+    const cwd = await this.scripts.resolveCwd({
+      orgId: input.orgId,
+      ...(context.threadId === undefined ? {} : { threadId: context.threadId }),
+      ...(context.workspace === undefined ? {} : { workspace: context.workspace }),
+    });
     if (cwd === null) {
+      const missing = workspaceMissingOutcome(pre);
+      if (mode === 'never' && missing.kind === 'skip' && missing.status === 'skipped') {
+        await this.executor.recordUnavailable(
+          context,
+          'job script skipped: workspace unavailable',
+          'skipped',
+        );
+        return { kind: 'unavailable', decision: { kind: 'quiet', runStatus: 'cancelled' } };
+      }
       const decision = decideAgentless({
         mode,
         ...(scripts?.escalate === undefined ? {} : { escalate: scripts.escalate }),

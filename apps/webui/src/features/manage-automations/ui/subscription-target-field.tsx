@@ -32,37 +32,46 @@ import {
 import { ConnectionMissingBanner } from './trigger-standard-blocks';
 
 const TARGET_ITEMS: Array<{ value: AddonTriggerTargetKind; label: string }> = [
-  { value: 'thread', label: 'Wake a thread' },
+  { value: 'thread', label: 'Run an agent' },
+  { value: 'script', label: 'Run scripts only' },
   { value: 'notify', label: 'Send a notification' },
 ];
 
-/** Target-kind picker for triggers whose delivery may be a notification instead of a thread. */
+/** Target-kind picker: agent thread, script-only job, or notification where supported. */
 export function SubscriptionTargetKindSelect({
   value,
+  supportsNotify,
+  supportsScript,
   onChange,
 }: {
   value: AddonTriggerTargetKind;
+  supportsNotify: boolean;
+  supportsScript: boolean;
   onChange: (kind: AddonTriggerTargetKind) => void;
 }) {
+  const items = TARGET_ITEMS.filter(
+    (item) =>
+      (item.value !== 'notify' || supportsNotify) && (item.value !== 'script' || supportsScript),
+  );
   return (
     <Field>
-      <FieldLabel>Target</FieldLabel>
+      <FieldLabel>What runs</FieldLabel>
       <Select
-        items={TARGET_ITEMS}
+        items={items}
         value={value}
         onValueChange={(next) => {
-          if (next === 'thread' || next === 'notify') {
+          if (next === 'thread' || next === 'script' || next === 'notify') {
             onChange(next);
           }
         }}
-        aria-label="Subscription target kind"
+        aria-label="Trigger target kind"
       >
         <SelectTrigger className="w-full" data-testid="subscription-target-kind">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="start" className="w-full">
           <SelectGroup>
-            {TARGET_ITEMS.map((item) => (
+            {items.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
               </SelectItem>

@@ -44,8 +44,10 @@ export class FakeScriptProcess extends TriggerScriptProcessPort {
 
 export class FakeRunCwd extends RunCwdResolverPort {
   cwd: string | null = '/workspace';
+  inputs: ResolveRunCwdInput[] = [];
 
-  override async resolve(_input: ResolveRunCwdInput): Promise<string | null> {
+  override async resolve(input: ResolveRunCwdInput): Promise<string | null> {
+    this.inputs.push(input);
     return this.cwd;
   }
 }
@@ -158,7 +160,7 @@ export function buildTriggerScripts(
   const executor = new TriggerScriptJobExecutor(process, runs, new NullLogger());
   return {
     useCase,
-    jobs: new TriggerScriptJobService(executor, cwd, triggers, useCase, new NullLogger()),
+    jobs: new TriggerScriptJobService(executor, triggers, useCase, new NullLogger()),
     process,
     cwd,
     runs,

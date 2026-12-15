@@ -34,6 +34,9 @@ function targetSummary(instance: TriggerInstanceView, threadTitles: Map<string, 
   if (target.kind === 'notify') {
     return `Notify: ${typeof target.channel === 'string' ? target.channel : 'unknown'}`;
   }
+  if (target.kind === 'script') {
+    return 'Run scripts only';
+  }
   if (typeof target.threadId === 'string') {
     return threadTitles.get(target.threadId) ?? 'Wake thread';
   }

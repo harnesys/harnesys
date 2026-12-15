@@ -24,8 +24,9 @@ import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.p
 import { NotificationTargetResolver } from '../../notifications/notification-target.resolver.ts';
 import { RunDispatchPort } from '../run-dispatch.port.ts';
 import { deliverNotify } from './fire-notify.ts';
+import { prepareFire } from './fire-prepare.ts';
 import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-script-context.ts';
-import { fireScriptsOf, fireTargetOf, notifyTargetOf } from './fire-target.ts';
+import { notifyTargetOf } from './fire-target.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
 import { FireWindowTracker, type TriggerLimits } from './trigger-limits.ts';
 import { TriggerOnceService } from './trigger-once.service.ts';
@@ -116,33 +117,27 @@ export class FireTriggerUseCase {
       });
       return await this.finish(resolved, outcome);
     }
-    const target = fireTargetOf(instance);
-    if (!target.threadId) {
-      return await this.suppressed(resolved, 'no_target');
-    }
-    if (target.workspace !== undefined) {
-      await this.applyWorkspace(resolved.orgId, target.threadId, target.workspace);
-    }
-    const scripts = fireScriptsOf(target.scripts, (reason) =>
-      this.logger.warn(
-        { orgId: resolved.orgId, instanceId: resolved.instanceId, reason },
-        'stored trigger scripts rejected; firing without them',
-      ),
-    );
-    const context: FireScriptContext = {
-      input: resolved,
+    const prepared = await prepareFire({
+      resolved,
       instance,
-      target,
-      threadId: target.threadId,
-      scripts,
-      firedAt: new Date(now).toISOString(),
       now,
-    };
-    const mode = scripts?.agent ?? 'always';
-    if (mode === 'always') {
-      return await this.fireWithAgent(context);
+      deps: {
+        applyWorkspace: (orgId, threadId, workspace) =>
+          this.applyWorkspace(orgId, threadId, workspace),
+        warnScripts: (reason) =>
+          this.logger.warn(
+            { orgId: resolved.orgId, instanceId: resolved.instanceId, reason },
+            'stored trigger scripts rejected; firing without them',
+          ),
+      },
+    });
+    if (prepared.kind === 'suppressed') {
+      return await this.suppressed(resolved, prepared.reason);
     }
-    return await this.fireScriptRun(context, mode);
+    if (prepared.mode === 'always') {
+      return await this.fireWithAgent(prepared.context);
+    }
+    return await this.fireScriptRun(prepared.context, prepared.mode);
   }
 
   private async fireWithAgent(context: FireScriptContext): Promise<FireTriggerResult> {
@@ -181,9 +176,17 @@ export class FireTriggerUseCase {
     cwd: string | null,
   ): Promise<{ outcome: TriggerFireOutcomeCode; runId: string | null }> {
     const { input, instance, target } = context;
+    const threadId = context.threadId;
+    if (threadId === undefined) {
+      this.logger.warn(
+        { orgId: input.orgId, instanceId: input.instanceId, runKey: input.runKey },
+        'agent dispatch skipped: trigger target has no thread',
+      );
+      return { outcome: 'failed', runId: null };
+    }
     const dispatched = await this.dispatch.dispatch({
       orgId: input.orgId,
-      threadId: context.threadId,
+      threadId,
       agentId: target.agentId ?? '',
       text,
       origin: TRIGGER_HUMAN_ORIGIN,
@@ -204,7 +207,7 @@ export class FireTriggerUseCase {
       return { outcome: 'failed', runId: null };
     }
     const enqueued = await this.executor.enqueueThreadMessage(input.orgId, {
-      threadId: context.threadId,
+      threadId,
       text,
       targetAgentIds: [target.agentId],
       origin: TRIGGER_HUMAN_ORIGIN,
@@ -215,7 +218,7 @@ export class FireTriggerUseCase {
     const itemId = enqueued.itemIds[0];
     if (context.scripts?.post !== undefined && itemId !== undefined) {
       const postCwd =
-        cwd ?? (await this.scripts.resolveCwd({ orgId: input.orgId, threadId: context.threadId }));
+        cwd ?? (await this.scripts.resolveCwd({ orgId: input.orgId, threadId: threadId }));
       await this.scripts.registerDeferredPost({
         itemId,
         context: scriptContextOf(context),

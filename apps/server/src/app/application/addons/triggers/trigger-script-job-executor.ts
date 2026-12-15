@@ -48,14 +48,18 @@ export class TriggerScriptJobExecutor {
     return jobId;
   }
 
-  async recordUnavailable(context: FireScriptContext, summary: string): Promise<void> {
+  async recordUnavailable(
+    context: FireScriptContext,
+    summary: string,
+    status: 'failed' | 'skipped' = 'failed',
+  ): Promise<void> {
     await this.runs.record({
       orgId: context.input.orgId,
       instanceId: context.input.instanceId,
       addonId: context.input.addonId,
       stage: 'pre',
       runId: null,
-      status: 'failed',
+      status,
       exitCode: null,
       durationMs: 0,
       cwd: '',

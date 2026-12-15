@@ -12,7 +12,7 @@ import type {
   TriggerInstanceRow,
 } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
-import { mergeTriggerConfig } from '../../../domain/addons/trigger-config.ts';
+import { assertScriptsAllowed, mergeTriggerConfig } from '../../../domain/addons/trigger-config.ts';
 import { AutomationEventsPort } from '../../../domain/automations/automation-events.port.ts';
 import { EventCatalogPort } from '../../../domain/events/event-catalog.port.ts';
 import { assertSubscriptionConfig } from '../../../domain/events/subscription-patterns.ts';
@@ -64,6 +64,7 @@ export class ManageTriggerInstanceUseCase {
 
   async create(input: CreateTriggerInstanceInput): Promise<TriggerInstanceCreateResult> {
     const descriptor = await this.descriptor(input.orgId, input.addonId, input.triggerId, true);
+    assertScriptsAllowed(descriptor, input.target);
     const target = await this.resolveTarget({
       orgId: input.orgId,
       target: input.target,
@@ -193,6 +194,10 @@ export class ManageTriggerInstanceUseCase {
       patch.configJson === undefined
         ? patch
         : { ...patch, configJson: await this.mergedConfigJson(orgId, current, patch.configJson) };
+    if (effective.targetJson !== undefined) {
+      const descriptor = await this.descriptor(orgId, current.addonId, current.triggerId, false);
+      assertScriptsAllowed(descriptor, parseTarget(effective.targetJson));
+    }
     const patchedTarget =
       effective.targetJson === undefined
         ? undefined
@@ -335,6 +340,7 @@ export class ManageTriggerInstanceUseCase {
         triggers: this.triggers,
         channels: this.channelCatalog,
         notificationTargets: this.notificationTargets,
+        workspace: this.triggerWorkspace,
       },
       orgId,
       target,

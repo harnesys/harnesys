@@ -137,7 +137,7 @@ function AutomationCard({
 function openAutomationCreatePicker(kinds: AutomationKind[], orgId: string) {
   return dialog.open(AutomationCreatePickerDialog, {
     title: 'New automation',
-    description: 'Choose how the agent should be triggered.',
+    description: 'Choose what should trigger this automation.',
     className: 'sm:max-w-3xl',
     testId: 'automation-create-picker',
     data: { orgId, kinds },

@@ -12,7 +12,7 @@ export interface AutomationToolsDeps {
 }
 
 export const TARGET_AGENT_RULE =
-  'targetKind picks the destination: "current" wakes THIS chat and YOU; "new" creates a dedicated chat thread titled with the label and wakes agentId there (agentId defaults to you); "existing" wakes the threadId you pass, where agentId (defaults to you) must already be a thread member — personal threads hold exactly one agent, and a group thread must include the agent (threads_member_add adds it when you are a member); "notify" sends channel+recipient with no agent run. The tool result\'s delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation_fires/threads_tail calls, and warning appears whenever a fire does not run you in this chat — read them before concluding a fire was lost. A foreign target is for work that really belongs there (delegation, a shared group thread); say why in the label or instructions instead of targeting another thread by accident. delivery.warning also marks a deleted wake thread: such an instance fires nothing until you retarget it to an existing thread or switch it to notify.';
+  'targetKind picks the destination: "current" wakes THIS chat and YOU; "new" creates a dedicated chat thread titled with the label and wakes agentId there (agentId defaults to you); "existing" wakes the threadId you pass, where agentId (defaults to you) must already be a thread member — personal threads hold exactly one agent, and a group thread must include the agent (threads_member_add adds it when you are a member); "script" runs scripts only with no agent or thread and requires workspace plus scripts with a pre job script; "notify" sends channel+recipient with no agent run. The tool result\'s delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation_fires/threads_tail calls, and warning appears whenever a fire does not run you in this chat — read them before concluding a fire was lost. A foreign target is for work that really belongs there (delegation, a shared group thread); say why in the label or instructions instead of targeting another thread by accident. delivery.warning also marks a deleted wake thread: such an instance fires nothing until you retarget it to an existing thread or switch it to notify.';
 
 export const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',
@@ -44,7 +44,7 @@ export const SCRIPTS_SCHEMA: JsonSchema = {
 export const WORKSPACE_SCHEMA: JsonSchema = {
   type: 'object',
   description:
-    'Workspace binding for the target thread: { kind: inherit } | { kind: thread } | { kind: source|worktree|folder, path, subpath? }. path is an absolute path on the host that runs this agent (the caller host): an exact source root resolves to that source, a path inside a source resolves to the source plus the relative subpath, a path inside a worktree resolves to the worktree plus the subpath, and a path outside every source is a folder outside protected roots. A "new" target stores the resolved source/worktree/folder reference and validates it on the target host when the automation fires; list/get return path only when the target thread host is this host, otherwise pathUnavailable explains why.',
+    'Workspace binding for the target thread or script target: { kind: inherit } | { kind: thread } | { kind: source|worktree|folder, path, subpath? }. path is an absolute path on the host that runs this agent (the caller host): an exact source root resolves to that source, a path inside a source resolves to the source plus the relative subpath, a path inside a worktree resolves to the worktree plus the subpath, and a path outside every source is a folder outside protected roots. A script target requires source/worktree/folder. A "new" target stores the resolved source/worktree/folder reference and validates it on the target host when the automation fires; list/get return path only when the target thread host is this host, otherwise pathUnavailable explains why.',
   oneOf: [
     {
       type: 'object',
@@ -75,7 +75,7 @@ const TARGET_KIND_SCHEMA: JsonSchema = {
   type: 'string',
   enum: [...AUTOMATION_TARGET_KINDS],
   description:
-    'current = this chat and you; new = dedicated chat thread created for agentId (defaults to you), titled with the label; existing = the threadId you pass, agentId (defaults to you) must already be a member; notify = channel+recipient, no agent run',
+    'current = this chat and you; new = dedicated chat thread created for agentId (defaults to you), titled with the label; existing = the threadId you pass, agentId (defaults to you) must already be a member; script = scripts only, no agent or thread, requires workspace and scripts with a pre job script; notify = channel+recipient, no agent run',
 };
 
 const CHANNEL_FIELD_SCHEMA: JsonSchema = {
@@ -121,12 +121,12 @@ export const CREATE_INPUT_SCHEMA: JsonSchema = {
     threadId: {
       type: 'string',
       description:
-        'Wakes this thread; required for targetKind "existing" (threads_list shows ids) and rejected by current/new/notify',
+        'Wakes this thread; required for targetKind "existing" (threads_list shows ids) and rejected by current/new/script/notify',
     },
     agentId: {
       type: 'string',
       description:
-        'Agent that runs fires; defaults to you. This is the agent id from agents_list, not the actorId that issue/board tools take. With "new" the host creates its dedicated thread; with "existing" it must already be a member of threadId; rejected by current/notify',
+        'Agent that runs fires; defaults to you. This is the agent id from agents_list, not the actorId that issue/board tools take. With "new" the host creates its dedicated thread; with "existing" it must already be a member of threadId; rejected by current/script/notify',
     },
     modeId: {
       type: 'string',

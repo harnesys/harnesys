@@ -1,4 +1,5 @@
 import type { OrgAddonDetail, TriggerInstanceView } from '@harnesys/contracts';
+import { automationTargetKindOf } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -286,7 +287,7 @@ function automationFromInstance(
     running: false,
     threadId: typeof target.threadId === 'string' ? target.threadId : null,
     targetAgentId: typeof target.agentId === 'string' ? target.agentId : null,
-    targetKind: target.kind === 'notify' ? 'notify' : 'thread',
+    targetKind: automationTargetKindOf(target.kind),
     channel: typeof target.channel === 'string' ? target.channel : null,
     connection: { required: false, connected: true },
     meta: {},

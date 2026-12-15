@@ -6,6 +6,12 @@ export interface TriggerWorkspaceInput {
   workspace: WorkspaceRef;
 }
 
+export interface TriggerWorkspaceAssertInput {
+  orgId: string;
+  workspace: WorkspaceRef;
+}
+
 export abstract class TriggerWorkspacePort {
+  abstract assert(input: TriggerWorkspaceAssertInput): Promise<void>;
   abstract apply(input: TriggerWorkspaceInput): Promise<boolean>;
 }

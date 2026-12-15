@@ -33,3 +33,27 @@ export interface AddonTriggerScripts {
   agent?: 'always' | 'conditional' | 'never';
   escalate?: { onFailure?: boolean; gate?: AddonTriggerGate };
 }
+
+export type AddonTriggerWorkspace =
+  | { kind: 'inherit' }
+  | { kind: 'thread' }
+  | { kind: 'folder'; path: string; hostId?: string }
+  | { kind: 'source'; sourceId: string; subpath?: string }
+  | { kind: 'worktree'; sourceId: string; worktreeId: string; subpath?: string };
+
+export interface AddonTriggerThreadTarget {
+  kind?: 'thread';
+  threadId: string;
+  agentId: string;
+  modeId?: string;
+  workspace?: AddonTriggerWorkspace;
+  scripts?: AddonTriggerScripts;
+}
+
+export interface AddonTriggerScriptTarget {
+  kind: 'script';
+  workspace: AddonTriggerWorkspace;
+  scripts: AddonTriggerScripts;
+}
+
+export type AddonTriggerTarget = AddonTriggerThreadTarget | AddonTriggerScriptTarget;

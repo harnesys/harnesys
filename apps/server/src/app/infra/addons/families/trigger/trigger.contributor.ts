@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { AutomationItem, AutomationKind } from '@harnesys/contracts';
-import { globalTriggerKind } from '@harnesys/contracts';
+import { automationTargetKindOf, globalTriggerKind } from '@harnesys/contracts';
 import { TriggerDescriptorSchema } from '@harnesys/sdk';
 import type { z } from 'zod';
 import type { OwnerKey } from '../../../../domain/addons/owner.ts';
@@ -154,7 +154,7 @@ export class AddonTriggerCatalogContributor extends AutomationCatalogContributor
       running: this.activity.isRunning(orgId, row.id),
       threadId: typeof target.threadId === 'string' ? target.threadId : null,
       targetAgentId: typeof target.agentId === 'string' ? target.agentId : null,
-      targetKind: target.kind === 'notify' ? 'notify' : 'thread',
+      targetKind: automationTargetKindOf(target.kind),
       channel: typeof target.channel === 'string' ? target.channel : null,
       connection: {
         required: entry.descriptor.connection !== undefined,

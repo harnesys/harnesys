@@ -3,6 +3,7 @@ import { ActorPicker, actorPickerGroups } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import type { TriggerStandardOverrides } from '@/features/manage-addons/lib/view-sections';
 import { orgActorsQuery } from '@/shared/api';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -68,10 +69,16 @@ export function NameAgentBlock({
   const actorItems = actorsQuery.data?.items ?? [];
   const agentIds = new Set(agents.map((agent) => agent.id));
   const selectedActor = actorItems.find((actor) => actor.agentId === agentId) ?? null;
+  const showAgent = standard.agent?.disabled !== true;
   return (
     <Field data-invalid={label.trim().length === 0 || undefined}>
       <FieldLabel htmlFor="addon-trigger-label">{standard.name?.label ?? 'Name'}</FieldLabel>
-      <div className="grid items-start gap-1.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div
+        className={cn(
+          'grid items-start gap-1.5',
+          showAgent && 'sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]',
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[11px] text-muted-foreground">
             {standard.name?.label ?? 'Name'}

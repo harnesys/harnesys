@@ -57,6 +57,38 @@ interface TriggerThreadOption {
   bindingLocked?: boolean;
 }
 
+export function ScriptTargetField({
+  orgId,
+  workspace,
+  onWorkspace,
+}: {
+  orgId: string;
+  workspace: WorkspaceRef | null;
+  onWorkspace: (ref: WorkspaceRef | null) => void;
+}) {
+  return (
+    <Field>
+      <FieldLabel>Working folder</FieldLabel>
+      <div className="grid items-start gap-1.5">
+        <WorkspaceRefSelect
+          orgId={orgId}
+          value={workspace}
+          onChange={onWorkspace}
+          inheritLabel="Choose a folder"
+          label="Folder or source"
+          testId="trigger-script-workspace"
+          allowInherit={false}
+          allowThread={false}
+        />
+      </div>
+      <FieldDescription>
+        Scripts run on this host with your user permissions in this folder. No agent or thread is
+        created.
+      </FieldDescription>
+    </Field>
+  );
+}
+
 export function TriggerTargetField({
   orgId,
   agentId,

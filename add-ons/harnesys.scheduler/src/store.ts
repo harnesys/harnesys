@@ -1,7 +1,14 @@
-import type { AddonContext, AddonTriggerTarget } from '@harnesys/sdk';
+import type { AddonContext } from '@harnesys/sdk';
 import type { MissPolicy } from './planner.ts';
 
-export type ScheduleTarget = AddonTriggerTarget;
+export interface ScheduleTarget {
+  kind?: 'thread' | 'script';
+  threadId?: string;
+  agentId?: string;
+  modeId?: string;
+  workspace?: unknown;
+  scripts?: unknown;
+}
 
 export interface ScheduleRow {
   instanceId: string;
@@ -34,9 +41,16 @@ function parseJson(raw: unknown): Record<string, unknown> {
 function parseTarget(raw: unknown): ScheduleTarget {
   const parsed = parseJson(raw);
   return {
-    threadId: typeof parsed.threadId === 'string' ? parsed.threadId : '',
-    agentId: typeof parsed.agentId === 'string' ? parsed.agentId : '',
+    ...(parsed.kind === 'script' ? { kind: 'script' as const } : {}),
+    ...(typeof parsed.threadId === 'string' && parsed.threadId.length > 0
+      ? { threadId: parsed.threadId }
+      : {}),
+    ...(typeof parsed.agentId === 'string' && parsed.agentId.length > 0
+      ? { agentId: parsed.agentId }
+      : {}),
     ...(typeof parsed.modeId === 'string' ? { modeId: parsed.modeId } : {}),
+    ...(parsed.workspace === undefined ? {} : { workspace: parsed.workspace }),
+    ...(parsed.scripts === undefined ? {} : { scripts: parsed.scripts }),
   };
 }
 

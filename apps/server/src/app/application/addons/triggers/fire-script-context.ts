@@ -1,4 +1,4 @@
-import type { TriggerScripts } from '@harnesys/contracts';
+import type { TriggerScripts, WorkspaceRef } from '@harnesys/contracts';
 import { type ThreadEventNote, threadEventText } from '@harnesys/studio-shared';
 import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { FireTarget } from './fire-target.ts';
@@ -9,7 +9,8 @@ export interface FireScriptContext {
   input: FireTriggerInput;
   instance: TriggerInstanceRow;
   target: FireTarget;
-  threadId: string;
+  threadId?: string;
+  workspace?: WorkspaceRef;
   scripts: TriggerScripts | undefined;
   firedAt: string;
   now: number;
@@ -23,8 +24,9 @@ export function scriptContextOf(context: FireScriptContext): TriggerScriptContex
     instanceId: input.instanceId,
     triggerId: instance.triggerId,
     label: instance.label,
-    threadId: context.threadId,
-    agentId: target.agentId ?? '',
+    ...(context.threadId === undefined ? {} : { threadId: context.threadId }),
+    ...(target.agentId === undefined ? {} : { agentId: target.agentId }),
+    ...(context.workspace === undefined ? {} : { workspace: context.workspace }),
     ...(input.payload === undefined ? {} : { payload: input.payload }),
     firedAt,
   };

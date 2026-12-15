@@ -167,7 +167,7 @@ Query: none
 | `items[].running` | boolean |
 | `items[].threadId` | string \| null |
 | `items[].targetAgentId` | string \| null |
-| `items[].targetKind` | "thread" \| "notify" |
+| `items[].targetKind` | "thread" \| "script" \| "notify" |
 | `items[].channel` | string \| null |
 | `items[].connection` | object |
 | `items[].connection.required` | boolean |

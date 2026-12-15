@@ -9,6 +9,7 @@ export {
   AutomationSourceSchema,
   type AutomationStatus,
   AutomationStatusSchema,
+  automationTargetKindOf,
   globalTriggerKind,
   type ListAutomationKindsResponse,
   ListAutomationKindsResponseSchema,

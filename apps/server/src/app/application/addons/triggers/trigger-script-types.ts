@@ -1,4 +1,4 @@
-import type { TriggerPost, TriggerPre } from '@harnesys/contracts';
+import type { TriggerPost, TriggerPre, WorkspaceRef } from '@harnesys/contracts';
 import type { ThreadEventNote } from '@harnesys/studio-shared';
 import type { TriggerScriptPendingPost } from '../../../domain/addons/ports/trigger-script-run-repository.port.ts';
 import type { TriggerRunStatus } from './trigger-script-harness.ts';
@@ -11,8 +11,9 @@ export interface TriggerScriptContext {
   instanceId: string;
   triggerId: string;
   label?: string;
-  threadId: string;
-  agentId: string;
+  threadId?: string;
+  agentId?: string;
+  workspace?: WorkspaceRef;
   payload?: unknown;
   firedAt: string;
 }
