@@ -129,24 +129,6 @@ export function IdeGroupTabs({
           ))}
         </div>
       </ScrollArea>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-testid="open-preview"
-        title="Open preview"
-        aria-label="Open preview"
-        disabled={!previewProjectId}
-        className="shrink-0"
-        onClick={() => {
-          if (!previewProjectId) {
-            return;
-          }
-          useIdeStore.getState().openPreview(previewProjectId);
-          openDesk();
-        }}
-      >
-        <GlobeIcon />
-      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger
           data-testid="ide-group-menu"
@@ -166,6 +148,24 @@ export function IdeGroupTabs({
           />
         </DropdownMenuContent>
       </DropdownMenu>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-testid="open-preview"
+        title="Open preview"
+        aria-label="Open preview"
+        disabled={!previewProjectId}
+        className="shrink-0 text-muted-foreground"
+        onClick={() => {
+          if (!previewProjectId) {
+            return;
+          }
+          useIdeStore.getState().openPreview(previewProjectId);
+          openDesk();
+        }}
+      >
+        <GlobeIcon />
+      </Button>
       {trailing ? (
         <Button
           variant="ghost"

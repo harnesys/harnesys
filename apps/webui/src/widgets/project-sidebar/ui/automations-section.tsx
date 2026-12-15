@@ -195,10 +195,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
                     !collapsed && 'rotate-90',
                   )}
                 />
-                <span
-                  className="flex size-4 shrink-0 items-center justify-center"
-                  style={group.color ? { color: group.color } : undefined}
-                >
+                <span className="flex size-4 shrink-0 items-center justify-center">
                   <IconRef
                     icon={group.icon}
                     className={cn('size-3.5', !group.color && 'text-muted-foreground')}
