@@ -178,11 +178,29 @@
           var theme = null
           var scale = null
           var accent = null
+          var background = null
           if (appearanceRaw) {
             var appearance = JSON.parse(appearanceRaw)
             theme = appearance && appearance.theme
             scale = appearance && appearance.scale
             accent = appearance && appearance.accent
+            background = appearance && appearance.background
+          }
+          if (
+            background === "dots" ||
+            background === "plain" ||
+            background === "aurora" ||
+            background === "mesh" ||
+            background === "grid" ||
+            background === "crosshair" ||
+            background === "contour" ||
+            background === "waves" ||
+            background === "stars" ||
+            background === "spotlight" ||
+            background === "horizon" ||
+            background === "grain"
+          ) {
+            root.dataset.background = background
           }
           if (theme !== "light" && theme !== "dark" && theme !== "system") {
             theme = localStorage.getItem("theme")

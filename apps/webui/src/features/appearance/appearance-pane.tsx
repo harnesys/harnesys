@@ -12,6 +12,7 @@ import { SettingsField, SettingsOptionGrid, SettingsSection } from '@/shared/ui/
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
+import { BackgroundPicker } from './background-picker';
 import { SidebarLayoutPicker } from './sidebar-layout-picker';
 
 const THEME_CHOICES: {
@@ -31,7 +32,7 @@ export function AppearancePane() {
     <div className="flex w-full flex-col gap-6" data-testid="appearance-pane">
       <SettingsPageHead
         title="Appearance"
-        description="Theme, sidebar layout, accent, and text size for the whole app on this machine."
+        description="Theme, background, sidebar layout, accent, and text size for the whole app on this machine."
       />
       <div className="grid min-w-0 gap-6 md:grid-cols-2">
         <SettingsSection
@@ -79,6 +80,14 @@ export function AppearancePane() {
           <SidebarLayoutPicker />
         </SettingsSection>
       </div>
+
+      <SettingsSection
+        label="Background"
+        description="Backdrop behind empty screens, onboarding, and home surfaces."
+        testId="background-section"
+      >
+        <BackgroundPicker />
+      </SettingsSection>
 
       <SettingsSection
         label="Interface"

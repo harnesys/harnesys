@@ -14,6 +14,7 @@ import {
   loadAppearance,
   saveAppearance,
   type UiAccent,
+  type UiBackground,
   type UiScale,
   type UiSidebarLayout,
   type UiTheme,
@@ -32,6 +33,8 @@ interface ThemeProviderState {
   setAccent: (accent: UiAccent) => void;
   sidebarLayout: UiSidebarLayout;
   setSidebarLayout: (layout: UiSidebarLayout) => void;
+  background: UiBackground;
+  setBackground: (background: UiBackground) => void;
 }
 
 const COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)';
@@ -119,6 +122,7 @@ export function ThemeProvider({
     (sidebarLayout: UiSidebarLayout) => patch({ sidebarLayout }),
     [patch],
   );
+  const setBackground = useCallback((background: UiBackground) => patch({ background }), [patch]);
 
   const applyTheme = useCallback(
     (nextTheme: UiTheme) => {
@@ -141,8 +145,9 @@ export function ThemeProvider({
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.scale = settings.scale;
+    root.dataset.background = settings.background;
     applyAccent(root, settings.accent);
-  }, [settings.scale, settings.accent]);
+  }, [settings.scale, settings.accent, settings.background]);
 
   useEffect(() => {
     applyTheme(settings.theme);
@@ -200,16 +205,20 @@ export function ThemeProvider({
       setAccent,
       sidebarLayout: settings.sidebarLayout,
       setSidebarLayout,
+      background: settings.background,
+      setBackground,
     }),
     [
       settings.theme,
       settings.scale,
       settings.accent,
       settings.sidebarLayout,
+      settings.background,
       setTheme,
       setScale,
       setAccent,
       setSidebarLayout,
+      setBackground,
     ],
   );
 

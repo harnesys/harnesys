@@ -31,11 +31,57 @@ const LEGACY_SIDEBAR_LAYOUTS: Record<string, UiSidebarLayout> = {
   classic: 'compact',
 };
 
+export const UI_BACKGROUNDS = [
+  'dots',
+  'plain',
+  'aurora',
+  'mesh',
+  'grid',
+  'crosshair',
+  'contour',
+  'waves',
+  'stars',
+  'spotlight',
+  'horizon',
+  'grain',
+] as const;
+export type UiBackground = (typeof UI_BACKGROUNDS)[number];
+export const DEFAULT_UI_BACKGROUND: UiBackground = 'dots';
+export const UI_BACKGROUND_LABELS: Record<UiBackground, string> = {
+  dots: 'Dots',
+  plain: 'Plain',
+  aurora: 'Aurora',
+  mesh: 'Mesh',
+  grid: 'Grid',
+  crosshair: 'Crosshair',
+  contour: 'Contour',
+  waves: 'Waves',
+  stars: 'Starfield',
+  spotlight: 'Spotlight',
+  horizon: 'Horizon',
+  grain: 'Grain',
+};
+export const UI_BACKGROUND_DESCRIPTIONS: Record<UiBackground, string> = {
+  dots: 'Dot grid with a soft accent glow.',
+  plain: 'Clean, uninterrupted surface.',
+  aurora: 'Flowing bands of accent color.',
+  mesh: 'Soft color blooms in the corners.',
+  grid: 'Architectural hairlines fading outward.',
+  crosshair: 'Precise plus marks on a quiet field.',
+  contour: 'Topographic rings radiating from one point.',
+  waves: 'Flowing line waves across the canvas.',
+  stars: 'Sparse starfield in deep space.',
+  spotlight: 'Overhead beam with a soft vignette.',
+  horizon: 'Glowing line and glow along the floor.',
+  grain: 'Fine film texture with a gentle vignette.',
+};
+
 export interface AppearanceSettings {
   theme: UiTheme;
   scale: UiScale;
   accent: UiAccent;
   sidebarLayout: UiSidebarLayout;
+  background: UiBackground;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
@@ -43,6 +89,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   scale: DEFAULT_UI_SCALE,
   accent: DEFAULT_UI_ACCENT,
   sidebarLayout: DEFAULT_UI_SIDEBAR_LAYOUT,
+  background: DEFAULT_UI_BACKGROUND,
 };
 
 export function isUiScale(value: string | null | undefined): value is UiScale {
@@ -62,6 +109,12 @@ export function isUiSidebarLayout(value: string | null | undefined): value is Ui
     value !== null &&
     value !== undefined &&
     (UI_SIDEBAR_LAYOUTS as readonly string[]).includes(value)
+  );
+}
+
+export function isUiBackground(value: string | null | undefined): value is UiBackground {
+  return (
+    value !== null && value !== undefined && (UI_BACKGROUNDS as readonly string[]).includes(value)
   );
 }
 
@@ -89,11 +142,13 @@ export function loadAppearance(): AppearanceSettings {
     const scale = typeof record.scale === 'string' ? record.scale : null;
     const accent = typeof record.accent === 'string' ? record.accent : null;
     const sidebarLayout = typeof record.sidebarLayout === 'string' ? record.sidebarLayout : null;
+    const background = typeof record.background === 'string' ? record.background : null;
     return {
       theme: isUiTheme(theme) ? theme : DEFAULT_UI_THEME,
       scale: isUiScale(scale) ? scale : DEFAULT_UI_SCALE,
       accent: isUiAccent(accent) ? accent : DEFAULT_UI_ACCENT,
       sidebarLayout: resolveSidebarLayout(sidebarLayout),
+      background: isUiBackground(background) ? background : DEFAULT_UI_BACKGROUND,
     };
   } catch {
     return { ...DEFAULT_APPEARANCE };

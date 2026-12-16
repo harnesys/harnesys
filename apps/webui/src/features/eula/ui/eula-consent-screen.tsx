@@ -4,11 +4,13 @@ import { type ReactNode, useState } from 'react';
 import { AgreementText } from '@/features/eula/ui/agreement-text';
 import { acceptEula } from '@/shared/api/eula';
 import { env } from '@/shared/config/env';
+import { AppBackground } from '@/shared/ui/app-background';
 import { AppLogo } from '@/shared/ui/app-logo';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Label } from '@/shared/ui/label';
+import { useTheme } from '@/shared/ui/theme-provider';
 
 interface EulaConsentScreenProps {
   agreementId: string;
@@ -17,6 +19,7 @@ interface EulaConsentScreenProps {
 }
 
 export function EulaConsentScreen({ agreementId, version, onAccepted }: EulaConsentScreenProps) {
+  const { background } = useTheme();
   const [agreed, setAgreed] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [acceptError, setAcceptError] = useState(false);
@@ -48,14 +51,7 @@ export function EulaConsentScreen({ agreementId, version, onAccepted }: EulaCons
 
   return (
     <div className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,color-mix(in_srgb,#d4763c_14%,transparent),transparent_55%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:radial-gradient(circle_at_1px_1px,currentColor_1px,transparent_0)] [background-size:18px_18px]"
-      />
+      <AppBackground variant={background} />
       <header className="relative z-10 flex shrink-0 items-center gap-2.5 px-6 pt-6 sm:px-10">
         <AppLogo className="size-8" />
         <span className="font-semibold text-[1.05rem]">Harnesys</span>
@@ -125,16 +121,10 @@ function DeclinedScreen({ onReview }: { onReview: () => void }) {
 }
 
 function CenteredShell({ children }: { children: ReactNode }) {
+  const { background } = useTheme();
   return (
     <div className="relative flex min-h-svh flex-col items-center justify-center overflow-hidden bg-background px-6 text-foreground">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,color-mix(in_srgb,#d4763c_14%,transparent),transparent_55%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:radial-gradient(circle_at_1px_1px,currentColor_1px,transparent_0)] [background-size:18px_18px]"
-      />
+      <AppBackground variant={background} />
       <div className="relative z-10 flex flex-col items-center">{children}</div>
     </div>
   );

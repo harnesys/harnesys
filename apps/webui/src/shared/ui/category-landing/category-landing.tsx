@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
+import { AppBackground } from '@/shared/ui/app-background';
+import { useTheme } from '@/shared/ui/theme-provider';
 
 interface CategoryLandingProps {
   children: ReactNode;
@@ -11,19 +13,13 @@ export function CategoryLanding({
   className,
   'data-testid': testId,
 }: CategoryLandingProps) {
+  const { background } = useTheme();
   return (
     <div
       className={cn('relative h-full min-h-0 w-full overflow-y-auto overflow-x-hidden', className)}
       data-testid={testId}
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_50%,color-mix(in_oklab,var(--live)_11%,transparent),transparent_58%)]"
-      />
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:radial-gradient(circle_at_1px_1px,var(--foreground)_1px,transparent_0)] [background-size:16px_16px]"
-        aria-hidden
-      />
+      <AppBackground variant={background} />
       <div className="relative flex min-h-full w-full max-w-full items-center justify-center px-4 py-5 sm:px-6 sm:py-10">
         <div className="relative w-full min-w-0 max-w-160">{children}</div>
       </div>

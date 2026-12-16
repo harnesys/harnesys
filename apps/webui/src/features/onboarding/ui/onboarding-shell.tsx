@@ -1,6 +1,8 @@
 import { CheckIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { AppBackground } from '@/shared/ui/app-background';
 import { AppLogo } from '@/shared/ui/app-logo.tsx';
+import { useTheme } from '@/shared/ui/theme-provider';
 
 const STEP_RING_DONE = 'border-border bg-foreground/10 text-muted-foreground';
 const STEP_RING_CURRENT = 'border-[#d4763c] bg-[#d4763c] text-background';
@@ -28,19 +30,13 @@ export function OnboardingShell({
   hint?: string;
   width?: keyof typeof WIDTH_CLASS;
 }) {
+  const { background } = useTheme();
   return (
     <div
       className="relative flex min-h-svh flex-col overflow-hidden bg-background text-foreground"
       data-testid={testId}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,color-mix(in_srgb,#d4763c_14%,transparent),transparent_55%)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:radial-gradient(circle_at_1px_1px,currentColor_1px,transparent_0)] [background-size:18px_18px]"
-      />
+      <AppBackground variant={background} />
       <header className="relative z-10 flex items-center gap-2.5 px-6 pt-6 sm:px-10">
         <AppLogo className="size-8" />
         <span className="font-semibold text-[1.05rem]">Harnesys</span>
