@@ -163,7 +163,8 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
       {
         id: 'lsp',
         label: 'LSP',
-        description: 'Organization language server defaults (lsp.json).',
+        description:
+          'Language servers, linters, and runtime limits for editor and agent diagnostics.',
         icon: BracesIcon,
       },
       {

@@ -6,6 +6,7 @@ import {
   lspDiagnostics,
   lspHover,
   lspReferences,
+  type OrgLspDiagnostic,
   type OrgLspDiagnosticsFrame,
   openOrgLspEvents,
 } from '@/shared/api/org-lsp';
@@ -33,23 +34,31 @@ export interface LspBridgeArgs {
 }
 const CHANGE_DEBOUNCE_MS = 250;
 const REQUEST_TIMEOUT_MS = 10000;
-let builtinSuspendCount = 0;
-let restoreBuiltinDiagnostics: (() => void) | null = null;
-function suspendBuiltinOnce(monaco: typeof monacoNs, languageId: string): void {
-  if (builtinSuspendCount === 0) {
-    restoreBuiltinDiagnostics = suspendBuiltinDiagnostics(monaco, languageId);
-  }
-  builtinSuspendCount += 1;
+interface BuiltinSuspension {
+  count: number;
+  restore: () => void;
 }
-function resumeBuiltinOnce(): void {
-  if (builtinSuspendCount === 0) {
+const builtinSuspensions = new Map<string, BuiltinSuspension>();
+function suspendBuiltinOnce(monaco: typeof monacoNs, languageId: string): void {
+  const existing = builtinSuspensions.get(languageId);
+  if (existing !== undefined) {
+    existing.count += 1;
     return;
   }
-  builtinSuspendCount -= 1;
-  if (builtinSuspendCount === 0) {
-    restoreBuiltinDiagnostics?.();
-    restoreBuiltinDiagnostics = null;
+  const restore = suspendBuiltinDiagnostics(monaco, languageId);
+  builtinSuspensions.set(languageId, { count: 1, restore });
+}
+function resumeBuiltinOnce(languageId: string): void {
+  const existing = builtinSuspensions.get(languageId);
+  if (existing === undefined) {
+    return;
   }
+  existing.count -= 1;
+  if (existing.count > 0) {
+    return;
+  }
+  builtinSuspensions.delete(languageId);
+  existing.restore();
 }
 
 async function checkServerForFile(orgId: string, path: string): Promise<LspGap> {
@@ -78,18 +87,58 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
   setStatus('starting');
   const query = { sourceId, path };
   let serverForFile = false;
+  let serverForIntelligence = false;
+  let builtinSuspended = false;
+  let diagnosticsRequestSeq = 0;
+  let diagnosticsByServer = new Map<string, OrgLspDiagnostic[]>();
+  const sseVersionByServer = new Map<string, number>();
+  const applyMergedDiagnostics = (): void => {
+    applyMarkers(monaco, model, mergedDiagnostics(diagnosticsByServer, path));
+  };
+  const mergeRestDiagnostics = (
+    fresh: Map<string, OrgLspDiagnostic[]>,
+    versionSnapshot: Map<string, number>,
+  ): Map<string, OrgLspDiagnostic[]> => {
+    const sseUpdated = (serverId: string): boolean =>
+      (sseVersionByServer.get(serverId) ?? 0) !== (versionSnapshot.get(serverId) ?? 0);
+    const next = new Map<string, OrgLspDiagnostic[]>();
+    for (const [serverId, items] of diagnosticsByServer) {
+      if (sseUpdated(serverId)) {
+        next.set(serverId, items);
+      }
+    }
+    for (const [serverId, items] of fresh) {
+      if (!sseUpdated(serverId)) {
+        next.set(serverId, items);
+      }
+    }
+    return next;
+  };
   const refreshDiagnostics = (): void => {
     if (!serverForFile) {
       return;
     }
+    const requestSeq = ++diagnosticsRequestSeq;
+    const versionSnapshot = new Map(sseVersionByServer);
     void lspDiagnostics(orgId, query)
       .then((diagnostics) => {
-        applyMarkers(monaco, model, diagnostics);
+        if (disposed || requestSeq !== diagnosticsRequestSeq) {
+          return;
+        }
+        diagnosticsByServer = mergeRestDiagnostics(
+          groupDiagnosticsByServer(diagnostics, path),
+          versionSnapshot,
+        );
+        applyMergedDiagnostics();
         setStatus('live');
         onActivity?.();
       })
       .catch((error: unknown) => {
-        applyMarkers(monaco, model, []);
+        if (disposed || requestSeq !== diagnosticsRequestSeq) {
+          return;
+        }
+        diagnosticsByServer = mergeRestDiagnostics(new Map(), versionSnapshot);
+        applyMergedDiagnostics();
         setStatus('off');
         onStatus('off', error instanceof Error ? error.message : 'diagnostics request failed');
       });
@@ -101,7 +150,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       column: number;
     },
   ): Promise<unknown> => {
-    if (!serverForFile) {
+    if (!serverForIntelligence) {
       return Promise.resolve(null);
     }
     const id = `q${pending.size}-${Date.now()}`;
@@ -123,7 +172,15 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     });
   };
   const closeSse = openOrgLspEvents(orgId, sourceId, (frame) => {
-    applyFrame(monaco, model, path, frame);
+    if (disposed) {
+      return;
+    }
+    if (frame.path !== undefined && frame.path !== path) {
+      return;
+    }
+    sseVersionByServer.set(frame.serverId, (sseVersionByServer.get(frame.serverId) ?? 0) + 1);
+    diagnosticsByServer.set(frame.serverId, frameDiagnostics(frame, path));
+    applyMergedDiagnostics();
     setStatus('live');
     onActivity?.();
   });
@@ -139,7 +196,11 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
         return;
       }
       serverForFile = true;
-      suspendBuiltinOnce(monaco, languageId);
+      serverForIntelligence = gap.intelligence;
+      if (gap.intelligence) {
+        suspendBuiltinOnce(monaco, languageId);
+        builtinSuspended = true;
+      }
       refreshDiagnostics();
     })
     .catch(() => {
@@ -147,7 +208,9 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
         return;
       }
       serverForFile = true;
+      serverForIntelligence = true;
       suspendBuiltinOnce(monaco, languageId);
+      builtinSuspended = true;
       refreshDiagnostics();
     });
   const changeSubscription = model.onDidChangeContent(() => {
@@ -189,20 +252,52 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       definitionProvider.dispose();
       referenceProvider.dispose();
       closeSse();
-      resumeBuiltinOnce();
+      if (builtinSuspended) {
+        builtinSuspended = false;
+        resumeBuiltinOnce(languageId);
+      }
       setStatus('off');
     },
   };
 }
 
-function applyFrame(
-  monaco: typeof monacoNs,
-  model: monacoNs.editor.ITextModel,
+function groupDiagnosticsByServer(
+  diagnostics: OrgLspDiagnostic[],
   path: string,
-  frame: OrgLspDiagnosticsFrame,
-): void {
-  const relevant = frame.diagnostics.filter((item) => item.path === path);
-  applyMarkers(monaco, model, relevant);
+): Map<string, OrgLspDiagnostic[]> {
+  const grouped = new Map<string, OrgLspDiagnostic[]>();
+  for (const item of diagnostics) {
+    if (item.path !== path) {
+      continue;
+    }
+    const serverId = item.serverId ?? 'lsp';
+    const bucket = grouped.get(serverId);
+    if (bucket === undefined) {
+      grouped.set(serverId, [item]);
+    } else {
+      bucket.push(item);
+    }
+  }
+  return grouped;
+}
+
+function frameDiagnostics(frame: OrgLspDiagnosticsFrame, path: string): OrgLspDiagnostic[] {
+  return frame.diagnostics.filter((item) => item.path === path);
+}
+
+function mergedDiagnostics(
+  byServer: Map<string, OrgLspDiagnostic[]>,
+  path: string,
+): OrgLspDiagnostic[] {
+  const merged: OrgLspDiagnostic[] = [];
+  for (const items of byServer.values()) {
+    for (const item of items) {
+      if (item.path === path) {
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
 }
 
 export function orgIdForLsp(): string | null {

@@ -107,6 +107,7 @@ export interface LspServerSpec {
   serverId: string;
   command: string;
   args?: string[];
+  role?: 'intelligence' | 'lint';
   transport?: 'stdio' | 'socket';
   env?: Record<string, string>;
   initializationOptions?: unknown;

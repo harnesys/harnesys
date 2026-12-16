@@ -63,6 +63,16 @@ export class InstallOrgLspBinaryUseCase {
         {},
       );
     }
+    if (spec.plan.kind === 'manual') {
+      throw new HttpException(
+        422,
+        'LSP_MANUAL_INSTALL',
+        `manual install required: ${spec.plan.hint}`,
+        {
+          command,
+        },
+      );
+    }
     if (spec.plan.kind === 'shell') {
       this.assertShellPrerequisite(request.orgId, spec.plan.requires);
     }
@@ -126,11 +136,14 @@ export class InstallOrgLspBinaryUseCase {
         withServerUpsert(raw, spec.serverId, {
           command: spec.command,
           ...(spec.args !== undefined ? { args: spec.args } : {}),
+          role: spec.role,
           extensionToLanguage: spec.extensionToLanguage,
         }),
       );
-    } catch {
-      undefined;
+    } catch (error) {
+      throw new ValidationException(
+        error instanceof Error ? error.message : 'invalid org LSP config',
+      );
     }
   }
 }

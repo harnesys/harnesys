@@ -1,10 +1,17 @@
-import type { LspCatalogEntry, OrgLspEntry, OrgLspListResponse } from '@harnesys/contracts';
+import type {
+  LspCatalogEntry,
+  LspServerRole,
+  OrgLspEntry,
+  OrgLspListResponse,
+} from '@harnesys/contracts';
 import { extensionOfPath, findServersForPath, matchesPathExtensions } from './lsp-path';
 
 export interface LspInstallCandidate {
   serverId: string;
   label: string;
+  role: LspServerRole;
   install: string;
+  installable: boolean;
   command: string;
   args?: string[];
   extensionToLanguage: Record<string, string>;
@@ -14,6 +21,7 @@ export interface LspInstallCandidate {
 
 export interface LspGap {
   usable: boolean;
+  intelligence: boolean;
   message: string;
   candidate?: LspInstallCandidate;
 }
@@ -21,32 +29,78 @@ export interface LspGap {
 export function resolveLspGap(list: OrgLspListResponse, path: string): LspGap {
   const catalog = list.catalog ?? [];
   const matches = findServersForPath(list.servers, path);
-  const active = matches.find((server) => !server.disabled) ?? matches[0];
+  const usableServers = matches.filter(
+    (server) => !server.disabled && server.granted && server.binaryOk,
+  );
+  if (usableServers.length > 0) {
+    return {
+      usable: true,
+      intelligence: usableServers.some(
+        (server) => (server.role ?? 'intelligence') === 'intelligence',
+      ),
+      message: '',
+    };
+  }
+  const active = mostActionable(matches);
   if (active !== undefined) {
     return gapForServer(active, catalog);
   }
   const candidate = catalogCandidate(catalog, path);
   if (candidate === undefined) {
-    return { usable: false, message: noServerMessage(path) };
+    return { usable: false, intelligence: false, message: noServerMessage(path) };
   }
-  return { usable: false, message: candidateMessage(candidate), candidate };
+  return {
+    usable: false,
+    intelligence: false,
+    message: candidateMessage(candidate),
+    candidate,
+  };
+}
+
+function mostActionable(matches: OrgLspEntry[]): OrgLspEntry | undefined {
+  let best: OrgLspEntry | undefined;
+  let bestRank = -1;
+  for (const server of matches) {
+    const rank = actionability(server);
+    if (rank > bestRank) {
+      best = server;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
+function actionability(server: OrgLspEntry): number {
+  if (!server.disabled && !server.granted) {
+    return 3;
+  }
+  if (!server.disabled) {
+    return 2;
+  }
+  return server.granted ? 0 : 1;
 }
 
 function gapForServer(server: OrgLspEntry, catalog: LspCatalogEntry[]): LspGap {
   if (server.disabled) {
     return {
       usable: false,
+      intelligence: false,
       message: `LSP server "${server.serverId}" is disabled — re-enable it in Settings → LSP`,
     };
   }
   if (!server.granted) {
     return {
       usable: false,
+      intelligence: false,
       message: `LSP server "${server.serverId}" is not granted — approve the plugin, then press Restart`,
     };
   }
   if (server.binaryOk) {
-    return { usable: true, message: '' };
+    return {
+      usable: true,
+      intelligence: (server.role ?? 'intelligence') === 'intelligence',
+      message: '',
+    };
   }
   if (server.origin === 'file') {
     const entry =
@@ -55,13 +109,17 @@ function gapForServer(server: OrgLspEntry, catalog: LspCatalogEntry[]): LspGap {
     if (entry !== undefined) {
       return {
         usable: false,
-        message: `LSP server "${server.serverId}" is not installed — install it to get diagnostics`,
+        intelligence: false,
+        message: entry.installable
+          ? `LSP server "${server.serverId}" is not installed — install it to get diagnostics`
+          : `LSP server "${server.serverId}" is not installed — install it manually: ${entry.install}`,
         candidate: candidateOf(entry, server.serverId, true, false),
       };
     }
   }
   return {
     usable: false,
+    intelligence: false,
     message: `LSP server "${server.serverId}" command "${server.command}" not found on this host`,
   };
 }
@@ -73,7 +131,11 @@ function catalogCandidate(
   const matches = catalog.filter(
     (entry) => !entry.installed && matchesPathExtensions(entry.extensionToLanguage, path),
   );
-  const entry = matches.find((item) => item.binaryOk) ?? matches[0];
+  const entry =
+    matches.find((item) => item.role === 'intelligence' && item.binaryOk) ??
+    matches.find((item) => item.role === 'intelligence') ??
+    matches.find((item) => item.binaryOk) ??
+    matches[0];
   return entry === undefined ? undefined : candidateOf(entry, entry.serverId, false);
 }
 
@@ -86,7 +148,9 @@ function candidateOf(
   return {
     serverId,
     label: entry.label,
+    role: entry.role,
     install: entry.install,
+    installable: entry.installable,
     command: entry.command,
     ...(entry.args !== undefined ? { args: entry.args } : {}),
     extensionToLanguage: entry.extensionToLanguage,
@@ -96,9 +160,13 @@ function candidateOf(
 }
 
 function candidateMessage(candidate: LspInstallCandidate): string {
-  return candidate.binaryOk
-    ? `"${candidate.label}" is available on this host but not enabled for this project`
-    : `"${candidate.label}" language server is not installed`;
+  if (candidate.binaryOk) {
+    return `"${candidate.label}" is available on this host but not enabled for this project`;
+  }
+  if (candidate.installable) {
+    return `"${candidate.label}" is not installed`;
+  }
+  return `"${candidate.label}" is not configured — add it manually: ${candidate.install}`;
 }
 
 function noServerMessage(path: string): string {

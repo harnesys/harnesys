@@ -1,4 +1,5 @@
 import { EntityNotFoundException, Injectable, ValidationException } from '@harnesys/brix';
+import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import {
   fileHasServer,
   readOrgLspFile,
@@ -14,7 +15,10 @@ export interface DeleteOrgLspServerRequest {
 
 @Injectable()
 export class DeleteOrgLspServerUseCase {
-  constructor(private readonly layout: HostFsLayoutPort) {}
+  constructor(
+    private readonly layout: HostFsLayoutPort,
+    private readonly lsp: LspPort,
+  ) {}
 
   async execute(request: DeleteOrgLspServerRequest): Promise<void> {
     if (request.serverId.startsWith('plugin:')) {
@@ -27,5 +31,6 @@ export class DeleteOrgLspServerUseCase {
       throw new EntityNotFoundException('lsp server not found', { serverId: request.serverId });
     }
     writeOrgLspFile(path, withoutServer(file.raw, request.serverId));
+    this.lsp.invalidateServer(request.orgId, request.serverId);
   }
 }

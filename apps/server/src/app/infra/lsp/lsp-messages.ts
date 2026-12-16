@@ -32,10 +32,14 @@ export function toDiagnostic(
   if (typeof raw.message !== 'string') {
     return undefined;
   }
+  const absPath = fileUriToPath(uri);
+  if (absPath === undefined) {
+    return undefined;
+  }
   const severity =
     typeof raw.severity === 'number' ? (SEVERITY[raw.severity] ?? 'information') : 'information';
   const diagnostic: LspDiagnostic = {
-    path: toRel(fileUrlToPath(uri), projectRoot),
+    path: toRel(absPath, projectRoot),
     line: start.line,
     character: start.character,
     endLine: end.line,
@@ -46,10 +50,20 @@ export function toDiagnostic(
   if (typeof raw.source === 'string') {
     diagnostic.source = raw.source;
   }
-  if (typeof raw.code === 'string' || typeof raw.code === 'number') {
-    diagnostic.code = String(raw.code);
+  const code = toDiagnosticCode(raw.code);
+  if (code !== undefined) {
+    diagnostic.code = code;
   }
   return diagnostic;
+}
+function toDiagnosticCode(raw: unknown): string | undefined {
+  if (typeof raw === 'string' || typeof raw === 'number') {
+    return String(raw);
+  }
+  if (isRecord(raw) && (typeof raw.value === 'string' || typeof raw.value === 'number')) {
+    return String(raw.value);
+  }
+  return undefined;
 }
 export function normalizeLocations(raw: unknown, projectRoot: string): LspLocation[] {
   if (raw == null) {
@@ -80,8 +94,12 @@ function toLocation(raw: unknown, projectRoot: string): LspLocation | undefined 
   if (typeof range.end.line !== 'number' || typeof range.end.character !== 'number') {
     return undefined;
   }
+  const absPath = fileUriToPath(uri);
+  if (absPath === undefined) {
+    return undefined;
+  }
   return {
-    path: toRel(fileUrlToPath(uri), projectRoot),
+    path: toRel(absPath, projectRoot),
     line: range.start.line,
     character: range.start.character,
     endLine: range.end.line,
@@ -149,15 +167,23 @@ function formatHoverContents(raw: unknown): string | undefined {
   }
   return undefined;
 }
-function fileUrlToPath(uri: string): string {
-  if (uri.startsWith('file:')) {
-    return fileURLToPath(uri);
+function fileUriToPath(uri: string): string | undefined {
+  if (!uri.startsWith('file:')) {
+    return undefined;
   }
-  return uri;
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return undefined;
+  }
 }
 function toRel(absPath: string, projectRoot: string): string {
   const rel = relative(projectRoot, absPath);
   return rel.startsWith('..') ? absPath : rel.split(sep).join('/');
+}
+export function relativePathFromUri(uri: string, projectRoot: string): string {
+  const absPath = fileUriToPath(uri);
+  return absPath === undefined ? uri : toRel(absPath, projectRoot);
 }
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

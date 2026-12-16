@@ -1,5 +1,6 @@
 export type LspDiagnosticSeverity = 'error' | 'warning' | 'information' | 'hint';
 export interface LspDiagnostic {
+  serverId?: string;
   path: string;
   line: number;
   character: number;

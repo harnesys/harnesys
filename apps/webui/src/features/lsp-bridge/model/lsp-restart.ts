@@ -4,11 +4,11 @@ import { findServersForPath } from './lsp-path';
 
 export async function restartLspForPath(orgId: string, path: string): Promise<void> {
   const list = await getOrgLsp(orgId);
-  const serverId = findServersForPath(list.servers, path)[0]?.serverId;
-  if (!serverId) {
-    throw new Error(`no LSP server for file: ${path}`);
+  const servers = findServersForPath(list.servers, path).filter((server) => !server.disabled);
+  if (servers.length === 0) {
+    throw new Error(`no enabled LSP server for file: ${path}`);
   }
-  await restartOrgLspServer(orgId, serverId);
+  await Promise.all(servers.map((server) => restartOrgLspServer(orgId, server.serverId)));
 }
 
 export async function restartLspForActiveOrg(path: string): Promise<void> {

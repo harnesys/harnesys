@@ -1,80 +1,19 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ToolchainDiscovery, ToolchainRuntimeVersion } from '@harnesys/contracts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
-import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
-import type {
-  ToolchainResolution,
-  ToolchainRuntimeUpdate,
-} from '../../domain/toolchain/toolchain.port.ts';
-import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { DeleteOrgLspServerUseCase } from './delete-org-lsp-server.use-case.ts';
 import { GetOrgLspUseCase } from './get-org-lsp.use-case.ts';
+import {
+  createLayout,
+  emptyPluginRegistry,
+  emptyPluginRuntime,
+  MissingToolchain,
+  RecordingLsp,
+} from './lsp.fakes.ts';
 import { PutOrgLspUseCase } from './put-org-lsp.use-case.ts';
+import { PutOrgLspRuntimeUseCase } from './put-org-lsp-runtime.use-case.ts';
 import { UpsertOrgLspServerUseCase } from './upsert-org-lsp-server.use-case.ts';
-
-const emptyPluginRuntime = Object.assign(Object.create(PluginRuntimePort.prototype), {
-  bundle: async () => ({
-    entries: [],
-    skills: {},
-    mcpJson: {},
-    agents: [],
-    lspServers: [],
-  }),
-}) as PluginRuntimePort;
-
-const emptyPluginRegistry = Object.assign(Object.create(PluginRegistryPort.prototype), {
-  approvals: () => [],
-  listDisabledServers: () => [],
-  setServerDisabled: () => undefined,
-}) as PluginRegistryPort;
-
-class MissingToolchain extends ToolchainPort {
-  override resolve(_orgId: string): ToolchainResolution {
-    return { pathEnv: '', dirs: [] };
-  }
-
-  override hasBinary(_orgId: string, _command: string): boolean {
-    return false;
-  }
-
-  override overrides(_orgId: string): Record<string, string> {
-    return {};
-  }
-
-  override invalidate(_orgId: string): void {}
-
-  override installRuntime(): Promise<ToolchainRuntimeVersion> {
-    return Promise.reject(new Error('not used in this spec'));
-  }
-
-  override reinstallRuntime(): Promise<ToolchainRuntimeVersion> {
-    return Promise.reject(new Error('not used in this spec'));
-  }
-
-  override updateRuntime(): Promise<ToolchainRuntimeUpdate> {
-    return Promise.reject(new Error('not used in this spec'));
-  }
-
-  override removeRuntime(): Promise<void> {
-    return Promise.reject(new Error('not used in this spec'));
-  }
-
-  override discover(_orgId: string, _commands: readonly string[]): Promise<ToolchainDiscovery> {
-    return Promise.resolve({
-      shells: [],
-      runtimes: [],
-      activeRuntimes: { node: null, python: null, rust: null, go: null },
-      installers: { node: 'bundled', python: null, rust: null, go: 'bundled' },
-      effectiveDirs: [],
-      commands: [],
-      mode: 'auto',
-    });
-  }
-}
 
 describe('org LSP file roundtrip', () => {
   const dirs: string[] = [];
@@ -89,7 +28,14 @@ describe('org LSP file roundtrip', () => {
     const home = mkdtempSync(join(tmpdir(), 'harnesys-lsp-'));
     dirs.push(home);
     const layout = createLayout(home);
-    const put = new PutOrgLspUseCase(layout, new MissingToolchain());
+    const lsp = new RecordingLsp();
+    const put = new PutOrgLspUseCase(
+      layout,
+      emptyPluginRuntime,
+      emptyPluginRegistry,
+      lsp,
+      new MissingToolchain(),
+    );
     const get = new GetOrgLspUseCase(
       layout,
       emptyPluginRuntime,
@@ -97,7 +43,7 @@ describe('org LSP file roundtrip', () => {
       new MissingToolchain(),
     );
 
-    put.execute({
+    const putResult = await put.execute({
       orgId: 'org-1',
       body: {
         servers: {
@@ -110,6 +56,10 @@ describe('org LSP file roundtrip', () => {
       },
     });
 
+    expect(putResult.catalog?.length).toBeGreaterThan(0);
+    expect(putResult.servers.some((server) => server.serverId === 'typescript')).toBe(true);
+    expect(lsp.invalidatedOrgs).toEqual(['org-1']);
+
     const listed = await get.execute({ orgId: 'org-1' });
     expect(listed.servers).toHaveLength(1);
     expect(listed.servers[0]?.serverId).toBe('typescript');
@@ -120,11 +70,19 @@ describe('org LSP file roundtrip', () => {
     const home = mkdtempSync(join(tmpdir(), 'harnesys-lsp-'));
     dirs.push(home);
     const layout = createLayout(home);
-    const put = new PutOrgLspUseCase(layout, new MissingToolchain());
+    const lsp = new RecordingLsp();
+    const put = new PutOrgLspUseCase(
+      layout,
+      emptyPluginRuntime,
+      emptyPluginRegistry,
+      lsp,
+      new MissingToolchain(),
+    );
     const upsert = new UpsertOrgLspServerUseCase(
       layout,
       emptyPluginRuntime,
       emptyPluginRegistry,
+      lsp,
       new MissingToolchain(),
     );
     const get = new GetOrgLspUseCase(
@@ -134,7 +92,7 @@ describe('org LSP file roundtrip', () => {
       new MissingToolchain(),
     );
 
-    put.execute({
+    await put.execute({
       orgId: 'org-1',
       body: {
         servers: {
@@ -157,6 +115,8 @@ describe('org LSP file roundtrip', () => {
       },
     });
 
+    expect(lsp.invalidatedServers).toEqual([['org-1', 'python']]);
+
     const listed = await get.execute({ orgId: 'org-1' });
     const byId = new Map(listed.servers.map((server) => [server.serverId, server]));
     expect(byId.get('yaml')?.command).toBe('yaml-language-server');
@@ -168,13 +128,15 @@ describe('org LSP file roundtrip', () => {
     const home = mkdtempSync(join(tmpdir(), 'harnesys-lsp-'));
     dirs.push(home);
     const layout = createLayout(home);
+    const lsp = new RecordingLsp();
     const upsert = new UpsertOrgLspServerUseCase(
       layout,
       emptyPluginRuntime,
       emptyPluginRegistry,
+      lsp,
       new MissingToolchain(),
     );
-    const remove = new DeleteOrgLspServerUseCase(layout);
+    const remove = new DeleteOrgLspServerUseCase(layout, lsp);
     const get = new GetOrgLspUseCase(
       layout,
       emptyPluginRuntime,
@@ -188,6 +150,10 @@ describe('org LSP file roundtrip', () => {
       body: { command: 'gopls', extensionToLanguage: { '.go': 'go' } },
     });
     await remove.execute({ orgId: 'org-1', serverId: 'go' });
+    expect(lsp.invalidatedServers).toEqual([
+      ['org-1', 'go'],
+      ['org-1', 'go'],
+    ]);
 
     const listed = await get.execute({ orgId: 'org-1' });
     expect(listed.servers).toHaveLength(0);
@@ -197,13 +163,15 @@ describe('org LSP file roundtrip', () => {
     const home = mkdtempSync(join(tmpdir(), 'harnesys-lsp-'));
     dirs.push(home);
     const layout = createLayout(home);
+    const lsp = new RecordingLsp();
     const upsert = new UpsertOrgLspServerUseCase(
       layout,
       emptyPluginRuntime,
       emptyPluginRegistry,
+      lsp,
       new MissingToolchain(),
     );
-    const remove = new DeleteOrgLspServerUseCase(layout);
+    const remove = new DeleteOrgLspServerUseCase(layout, lsp);
 
     expect(
       upsert.execute({
@@ -217,6 +185,91 @@ describe('org LSP file roundtrip', () => {
     ).rejects.toThrow('belongs to a plugin');
   });
 
+  test('role defaults from catalog and runtime settings roundtrip', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'harnesys-lsp-'));
+    dirs.push(home);
+    const layout = createLayout(home);
+    const put = new PutOrgLspUseCase(
+      layout,
+      emptyPluginRuntime,
+      emptyPluginRegistry,
+      new RecordingLsp(),
+      new MissingToolchain(),
+    );
+    const get = new GetOrgLspUseCase(
+      layout,
+      emptyPluginRuntime,
+      emptyPluginRegistry,
+      new MissingToolchain(),
+    );
+    const putRuntime = new PutOrgLspRuntimeUseCase(
+      layout,
+      emptyPluginRuntime,
+      emptyPluginRegistry,
+      new MissingToolchain(),
+    );
+
+    await put.execute({
+      orgId: 'org-1',
+      body: {
+        servers: {
+          stylelint: {
+            command: 'stylelint-language-server',
+            args: ['--stdio'],
+            extensionToLanguage: { '.css': 'css' },
+          },
+          typescript: {
+            command: 'typescript-language-server',
+            args: ['--stdio'],
+            extensionToLanguage: { '.ts': 'typescript' },
+          },
+        },
+        runtime: { idleTimeoutMinutes: 5, maxSessions: 4 },
+      },
+    });
+
+    const listed = await get.execute({ orgId: 'org-1' });
+    const byId = new Map(listed.servers.map((server) => [server.serverId, server]));
+    expect(byId.get('stylelint')?.role).toBe('lint');
+    expect(byId.get('typescript')?.role).toBe('intelligence');
+    expect(listed.runtime).toEqual({ idleTimeoutMinutes: 5, maxSessions: 4 });
+
+    const updated = await putRuntime.execute({
+      orgId: 'org-1',
+      body: { idleTimeoutMinutes: 0, maxSessions: 32 },
+    });
+    expect(updated.runtime).toEqual({ idleTimeoutMinutes: 0, maxSessions: 32 });
+    expect(updated.servers).toHaveLength(2);
+    expect(updated.raw).toMatchObject({
+      runtime: { idleTimeoutMinutes: 0, maxSessions: 32 },
+      servers: { stylelint: { command: 'stylelint-language-server' } },
+    });
+  });
+
+  test('invalid runtime settings report diagnostic and fall back to defaults', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'harnesys-lsp-'));
+    dirs.push(home);
+    const layout = createLayout(home);
+    const get = new GetOrgLspUseCase(
+      layout,
+      emptyPluginRuntime,
+      emptyPluginRegistry,
+      new MissingToolchain(),
+    );
+
+    layout.ensureOrgDir('org-1');
+    writeFileSync(
+      layout.lspConfigPath('org-1'),
+      JSON.stringify({ servers: {}, runtime: { idleTimeoutMinutes: -1, maxSessions: 99 } }),
+    );
+
+    const listed = await get.execute({ orgId: 'org-1' });
+    expect(listed.runtime).toEqual({ idleTimeoutMinutes: 10, maxSessions: 8 });
+    expect(
+      listed.diagnostics.some((diagnostic) => diagnostic.code === 'server_config_invalid'),
+    ).toBe(true);
+  });
+
   test('upsert keeps the raw config shape on write', async () => {
     const home = mkdtempSync(join(tmpdir(), 'harnesys-lsp-'));
     dirs.push(home);
@@ -225,6 +278,7 @@ describe('org LSP file roundtrip', () => {
       layout,
       emptyPluginRuntime,
       emptyPluginRegistry,
+      new RecordingLsp(),
       new MissingToolchain(),
     );
     const result = await upsert.execute({
@@ -238,14 +292,3 @@ describe('org LSP file roundtrip', () => {
     });
   });
 });
-
-function createLayout(home: string): HostFsLayoutPort {
-  const layout: Pick<HostFsLayoutPort, 'ensureOrgDir' | 'lspConfigPath' | 'identityDbPath'> = {
-    ensureOrgDir: (orgId) => {
-      mkdirSync(join(home, 'orgs', orgId), { recursive: true });
-    },
-    lspConfigPath: (orgId) => join(home, 'orgs', orgId, 'lsp.json'),
-    identityDbPath: () => join(home, 'identity.db'),
-  };
-  return layout as HostFsLayoutPort;
-}

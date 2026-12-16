@@ -1,6 +1,7 @@
+import type { LspCatalogEntry, OrgLspEntry } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRightIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   deleteOrgLspServer,
   enableOrgLspServer,
@@ -19,10 +20,29 @@ import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import { OrgLspCatalog } from './org-lsp-catalog';
+import { OrgLspRuntimeSettings } from './org-lsp-runtime-settings';
 import { type LspServerAction, OrgLspServerRow } from './org-lsp-server-row';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
+}
+
+function catalogEntryFor(
+  catalog: LspCatalogEntry[],
+  server: OrgLspEntry,
+): LspCatalogEntry | undefined {
+  const byId = catalog.find((entry) => entry.serverId === server.serverId);
+  if (byId !== undefined) {
+    return byId;
+  }
+  if (server.origin !== 'file') {
+    return undefined;
+  }
+  return catalog.find((entry) => entry.command === server.command);
+}
+
+function formatRaw(raw: unknown): string {
+  return JSON.stringify(raw ?? {}, null, 2);
 }
 
 function invokeServerAction(orgId: string, serverId: string, action: LspServerAction) {
@@ -41,24 +61,19 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
   const servers = lspQuery.data?.servers ?? [];
   const catalog = lspQuery.data?.catalog ?? [];
   const diagnostics = lspQuery.data?.diagnostics ?? [];
-  const liveCount = servers.filter(
+  const readyCount = servers.filter(
     (server) => !server.disabled && server.binaryOk && server.status === 'live',
   ).length;
   const fileServers = servers.filter((server) => server.origin === 'file');
   const pluginServers = servers.filter((server) => server.origin !== 'file');
-  const installCommands = new Map(
-    catalog.map((entry): [string, string] => [entry.command, entry.install]),
-  );
+  const runtime = lspQuery.data?.runtime;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [rawOpen, setRawOpen] = useState(false);
-  const [raw, setRaw] = useState('{}');
+  const [rawOverride, setRawOverride] = useState<string | null>(null);
   const [busy, setBusy] = useState<'action' | 'install' | 'remove' | 'approve' | null>(null);
-
-  useEffect(() => {
-    if (lspQuery.data) {
-      setRaw(JSON.stringify(lspQuery.data.raw ?? {}, null, 2));
-    }
-  }, [lspQuery.data]);
+  const serverRaw = formatRaw(lspQuery.data?.raw);
+  const raw = rawOverride ?? serverRaw;
+  const rawDirty = rawOverride !== null && rawOverride !== serverRaw;
 
   const save = useMutation({
     mutationFn: () => {
@@ -67,7 +82,7 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
     },
     onSuccess: (result) => {
       queryClient.setQueryData(orgLspQueryKey(orgId), result);
-      setRaw(JSON.stringify(result.raw ?? {}, null, 2));
+      setRawOverride(null);
       toast.add({ title: 'LSP config saved' });
     },
     onError: (error) => {
@@ -120,8 +135,8 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
   }
 
   const approve = useMutation({
-    mutationFn: (input: { pluginName: string; serverId: string }) =>
-      approvePluginServer(orgId, input.pluginName, { serverId: input.serverId }),
+    mutationFn: (input: { pluginName: string; serverId: string; rawServerId: string }) =>
+      approvePluginServer(orgId, input.pluginName, { serverId: input.rawServerId }),
     onSuccess: async (_result, input) => {
       await queryClient.invalidateQueries({ queryKey: pluginsQueryKeyFor(orgId) });
       await runServerAction(input.serverId, 'restart');
@@ -135,12 +150,12 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
   return (
     <div className="flex w-full flex-col gap-6" data-testid="org-lsp-pane">
       <SettingsPageHead
-        title="LSP"
+        title="Language servers & linters"
         count={lspQuery.isPending ? undefined : servers.length}
         description={
-          liveCount > 0
-            ? `${liveCount} of ${servers.length} language servers are live. Editor diagnostics and agent lsp_* tools run through them.`
-            : 'Editor diagnostics and agent lsp_* tools run through the language servers configured here.'
+          readyCount > 0
+            ? `${readyCount} of ${servers.length} language servers and linters are ready. Editor diagnostics and navigation, and agent lsp_* tools, run through them.`
+            : 'Editor diagnostics and navigation, and agent lsp_* tools, run through the language servers and linters configured here.'
         }
       />
 
@@ -166,9 +181,13 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
 
       {!lspQuery.isPending && servers.length === 0 && (
         <SettingsEmpty
-          title="No language servers"
+          title="No language servers or linters"
           description="Add one from the catalog below, or edit the raw config."
         />
+      )}
+
+      {!lspQuery.isPending && runtime !== undefined && (
+        <OrgLspRuntimeSettings orgId={orgId} runtime={runtime} />
       )}
 
       {!lspQuery.isPending && fileServers.length > 0 && (
@@ -184,7 +203,7 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
                 key={server.serverId}
                 orgId={orgId}
                 server={server}
-                installCommand={installCommands.get(server.command)}
+                catalog={catalogEntryFor(catalog, server)}
                 expanded={expandedId === server.serverId}
                 onToggle={(id) => setExpandedId((current) => (current === id ? null : id))}
                 busy={busy}
@@ -211,7 +230,7 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
                 key={server.serverId}
                 orgId={orgId}
                 server={server}
-                installCommand={installCommands.get(server.command)}
+                catalog={catalogEntryFor(catalog, server)}
                 expanded={expandedId === server.serverId}
                 onToggle={(id) => setExpandedId((current) => (current === id ? null : id))}
                 busy={busy}
@@ -226,10 +245,18 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
       )}
 
       {!lspQuery.isPending && catalog.length > 0 && (
-        <OrgLspCatalog orgId={orgId} catalog={catalog.filter((entry) => !entry.installed)} />
+        <OrgLspCatalog orgId={orgId} catalog={catalog} />
       )}
 
-      <Collapsible open={rawOpen} onOpenChange={setRawOpen}>
+      <Collapsible
+        open={rawOpen}
+        onOpenChange={(open) => {
+          setRawOpen(open);
+          if (open) {
+            setRawOverride(null);
+          }
+        }}
+      >
         <CollapsibleTrigger className="group flex w-full items-center gap-1.5 rounded-md px-1 py-1.5 text-sm hover:bg-muted/50">
           <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-90" />
           Raw config
@@ -237,23 +264,24 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
         </CollapsibleTrigger>
         <CollapsibleContent>
           <div className="flex flex-col gap-2 pt-1">
+            <p className="text-muted-foreground text-xs">
+              Edit .harnesys/lsp.json directly. Per-server role (intelligence or lint) and runtime
+              limits are supported here.
+            </p>
             <Textarea
               aria-label="Raw LSP config JSON"
               className="min-h-40 font-mono text-xs"
               value={raw}
-              onChange={(event) => setRaw(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value;
+                setRawOverride(value === serverRaw ? null : value);
+              }}
             />
             <SettingsSave
-              dirty={
-                raw !== (lspQuery.data ? JSON.stringify(lspQuery.data.raw ?? {}, null, 2) : '')
-              }
+              dirty={rawDirty}
               pending={save.isPending}
               onSave={() => save.mutate()}
-              onDiscard={() => {
-                if (lspQuery.data) {
-                  setRaw(JSON.stringify(lspQuery.data.raw ?? {}, null, 2));
-                }
-              }}
+              onDiscard={() => setRawOverride(null)}
               testId="lsp-raw-save"
             />
           </div>

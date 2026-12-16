@@ -105,6 +105,8 @@ class RecordingLsp extends LspPort {
     this.invalidatedOrgs.push(orgId);
   }
 
+  override invalidateServer(_orgId: string, _serverId: string): void {}
+
   override diagnostics(): Promise<never> {
     return Promise.reject(new Error('not implemented'));
   }

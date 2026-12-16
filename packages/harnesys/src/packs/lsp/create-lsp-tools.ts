@@ -16,7 +16,7 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
   return [
     tool('lsp_diagnostics', {
       group: 'lsp',
-      description: `Language-server diagnostics for a file (errors/warnings). Requires an enabled plugin with lspServers (e.g. typescript-lsp). Line/character are 0-based in other lsp_* tools. ${LSP_RUN_ROOT_NOTE}`,
+      description: `Language-server diagnostics for a file (errors/warnings) from configured language servers and linters (org LSP config or enabled plugins). Line/character are 0-based in other lsp_* tools. ${LSP_RUN_ROOT_NOTE}`,
       operations: ['fs.read'],
       sideEffect: 'read',
       input: {

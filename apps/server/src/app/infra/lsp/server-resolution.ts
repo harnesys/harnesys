@@ -34,17 +34,33 @@ export function resolveLspServers(
   ];
   const owner = new Map<string, ResolvedLspServer>();
   for (const candidate of candidates) {
+    if (roleOf(candidate) !== 'intelligence') {
+      continue;
+    }
     for (const ext of Object.keys(candidate.spec.extensionToLanguage)) {
       if (!owner.has(ext)) {
         owner.set(ext, candidate);
       }
     }
   }
-  const active = candidates.filter((candidate) => ownsAnyExtension(candidate, owner));
-  for (const candidate of active) {
+  const active: ResolvedLspServer[] = [];
+  for (const candidate of candidates) {
+    if (roleOf(candidate) === 'lint') {
+      candidate.shadowed = false;
+      active.push(candidate);
+      continue;
+    }
+    if (!ownsAnyExtension(candidate, owner)) {
+      continue;
+    }
     candidate.shadowed = losesAnyExtension(candidate, owner);
+    active.push(candidate);
   }
   return active;
+}
+
+function roleOf(candidate: ResolvedLspServer): 'intelligence' | 'lint' {
+  return candidate.spec.role ?? 'intelligence';
 }
 
 function ownsAnyExtension(
@@ -76,13 +92,47 @@ export function extensionOwnerMap(
 ): Map<string, ResolvedLspServer> {
   const map = new Map<string, ResolvedLspServer>();
   for (const candidate of resolved) {
-    if (candidate.shadowed) {
+    if (roleOf(candidate) !== 'intelligence') {
       continue;
     }
     for (const ext of Object.keys(candidate.spec.extensionToLanguage)) {
       if (!map.has(ext)) {
         map.set(ext, candidate);
       }
+    }
+  }
+  return map;
+}
+
+export function extensionServersMap(
+  resolved: readonly ResolvedLspServer[],
+): Map<string, ResolvedLspServer[]> {
+  const owners = extensionOwnerMap(resolved);
+  const extensions = new Set<string>();
+  for (const candidate of resolved) {
+    for (const ext of Object.keys(candidate.spec.extensionToLanguage)) {
+      extensions.add(ext);
+    }
+  }
+  const map = new Map<string, ResolvedLspServer[]>();
+  for (const ext of extensions) {
+    const servers: ResolvedLspServer[] = [];
+    const seen = new Set<string>();
+    const push = (candidate: ResolvedLspServer | undefined): void => {
+      if (candidate === undefined || seen.has(candidate.serverId)) {
+        return;
+      }
+      seen.add(candidate.serverId);
+      servers.push(candidate);
+    };
+    push(owners.get(ext));
+    for (const candidate of resolved) {
+      if (roleOf(candidate) === 'lint' && Object.hasOwn(candidate.spec.extensionToLanguage, ext)) {
+        push(candidate);
+      }
+    }
+    if (servers.length > 0) {
+      map.set(ext, servers);
     }
   }
   return map;

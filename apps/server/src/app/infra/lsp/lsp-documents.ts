@@ -19,13 +19,21 @@ export class LspDocuments {
     const ext = extname(filePath);
     return ext in this.config.extensionToLanguage;
   }
-  async diagnostics(absPath: string): Promise<LspDiagnostic[]> {
+  async diagnostics(absPath: string, isAlive?: () => boolean): Promise<LspDiagnostic[]> {
     await this.ensureOpen(absPath);
     await this.syncIfChangedOnDisk(absPath);
     const uri = pathToFileURL(absPath).href;
     const deadline = Date.now() + 20000;
     while (!this.diagnosticsByUri.has(uri) && Date.now() < deadline) {
+      if (isAlive !== undefined && !isAlive()) {
+        throw new Error(
+          `LSP server "${this.config.serverId}" exited while waiting for diagnostics`,
+        );
+      }
       await sleep(100);
+    }
+    if (!this.diagnosticsByUri.has(uri) && isAlive !== undefined && !isAlive()) {
+      throw new Error(`LSP server "${this.config.serverId}" exited while waiting for diagnostics`);
     }
     return this.diagnosticsByUri.get(uri) ?? [];
   }

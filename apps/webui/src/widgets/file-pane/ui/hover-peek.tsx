@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { languageBadge, moduleLabelForPath } from '../model/hover-info';
 import {
   type HoverPeekAnchor,
+  type HoverPeekDiagnostic,
+  type HoverPeekDiagnosticSeverity,
   type HoverPeekRequest,
   type HoverPeekResult,
   queryHoverPeek,
@@ -116,6 +118,7 @@ export function HoverPeek({
             kind="module"
             moduleSpecifier={result.moduleSpecifier}
           />
+          <HoverDiagnostics diagnostics={result.diagnostics} separated />
           {result.target && request.projectId ? (
             <HoverFileInfo
               projectId={request.projectId}
@@ -127,12 +130,86 @@ export function HoverPeek({
       ) : (
         <div className="flex flex-col">
           <HoverMarkdown markdown={result.markdown} kind="symbol" />
+          <HoverDiagnostics
+            diagnostics={result.diagnostics}
+            separated={result.markdown.trim().length > 0}
+          />
           <HoverSourceFooter path={result.target?.path ?? request.sourcePath} />
         </div>
       )}
     </div>
   );
   return createPortal(popup, document.body);
+}
+
+const DIAGNOSTIC_TONE: Record<HoverPeekDiagnosticSeverity, string> = {
+  error: 'text-destructive',
+  warning: 'text-status-warn',
+  information: 'text-status-info',
+  hint: 'text-muted-foreground',
+};
+
+const DIAGNOSTIC_DOT: Record<HoverPeekDiagnosticSeverity, string> = {
+  error: 'bg-destructive',
+  warning: 'bg-status-warn',
+  information: 'bg-status-info',
+  hint: 'bg-muted-foreground',
+};
+
+const DIAGNOSTIC_LABEL: Record<HoverPeekDiagnosticSeverity, string> = {
+  error: 'Error',
+  warning: 'Warning',
+  information: 'Info',
+  hint: 'Hint',
+};
+
+interface HoverDiagnosticsProps {
+  diagnostics: HoverPeekDiagnostic[];
+  separated: boolean;
+}
+
+function HoverDiagnostics({ diagnostics, separated }: HoverDiagnosticsProps) {
+  if (diagnostics.length === 0) {
+    return null;
+  }
+  return (
+    <div
+      data-testid="hover-peek-diagnostics"
+      className={
+        separated
+          ? 'mt-3 flex flex-col gap-2 border-border/60 border-t pt-2'
+          : 'flex flex-col gap-2'
+      }
+    >
+      {diagnostics.map((diagnostic) => {
+        const tone = DIAGNOSTIC_TONE[diagnostic.severity];
+        return (
+          <div
+            key={`${diagnostic.severity}|${diagnostic.source ?? ''}|${diagnostic.message}`}
+            className="flex items-start gap-1.5 text-xs"
+          >
+            <span
+              className={`mt-1 size-1.5 shrink-0 rounded-full ${DIAGNOSTIC_DOT[diagnostic.severity]}`}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className={`font-medium ${tone}`}>
+                  {DIAGNOSTIC_LABEL[diagnostic.severity]}
+                </span>
+                {diagnostic.source ? (
+                  <span className="text-[10px] text-muted-foreground">{diagnostic.source}</span>
+                ) : null}
+              </div>
+              <p className={`whitespace-pre-wrap break-words leading-snug ${tone}`}>
+                {diagnostic.message}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function HoverSourceFooter({ path }: { path: string }) {

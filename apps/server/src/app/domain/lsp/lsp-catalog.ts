@@ -1,11 +1,15 @@
+import type { LspServerRole } from '@harnesys/contracts';
+
 export type LspInstallPlan =
   | { kind: 'npm'; packages: string[] }
-  | { kind: 'shell'; command: string; requires: string };
+  | { kind: 'shell'; command: string; requires: string }
+  | { kind: 'manual'; hint: string };
 
 export interface LspCatalogSpec {
   serverId: string;
   label: string;
   description: string;
+  role: LspServerRole;
   command: string;
   args?: string[];
   extensionToLanguage: Record<string, string>;
@@ -17,6 +21,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'typescript',
     label: 'TypeScript / JavaScript (typescript-language-server)',
     description: 'Diagnostics, hover, references for TS and JS projects.',
+    role: 'intelligence',
     command: 'typescript-language-server',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -31,6 +36,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'typescript-vtsls',
     label: 'TypeScript / JavaScript (Vtsls)',
     description: 'VSCode TypeScript server wrapper with richer hover, navigation and refactorings.',
+    role: 'intelligence',
     command: 'vtsls',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -45,6 +51,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'typescript-tsgo',
     label: 'TypeScript / JavaScript (tsgo preview)',
     description: 'Native Go TypeScript 7 language server preview with fast startup and hover.',
+    role: 'intelligence',
     command: 'tsgo',
     args: ['--lsp', '--stdio'],
     extensionToLanguage: {
@@ -59,6 +66,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'typescript-deno',
     label: 'TypeScript / JavaScript (Deno)',
     description: 'Deno language server for Deno-style TS and JS resolution, hover and diagnostics.',
+    role: 'intelligence',
     command: 'deno',
     args: ['lsp'],
     extensionToLanguage: {
@@ -73,6 +81,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'python',
     label: 'Python (Pyright)',
     description: 'Diagnostics and symbols for Python via Pyright.',
+    role: 'intelligence',
     command: 'pyright-langserver',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -85,6 +94,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'go',
     label: 'Go (gopls)',
     description: 'Diagnostics, hover and navigation for Go.',
+    role: 'intelligence',
     command: 'gopls',
     extensionToLanguage: {
       '.go': 'go',
@@ -99,6 +109,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'rust',
     label: 'Rust (rust-analyzer)',
     description: 'Diagnostics, hover and navigation for Rust.',
+    role: 'intelligence',
     command: 'rust-analyzer',
     extensionToLanguage: {
       '.rs': 'rust',
@@ -113,6 +124,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'css',
     label: 'CSS',
     description: 'Diagnostics and completions for CSS (vscode-langservers-extracted).',
+    role: 'intelligence',
     command: 'vscode-css-language-server',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -124,6 +136,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'html',
     label: 'HTML',
     description: 'Diagnostics and completions for HTML (vscode-langservers-extracted).',
+    role: 'intelligence',
     command: 'vscode-html-language-server',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -136,6 +149,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     label: 'CSS (Stylelint)',
     description:
       'Full stylelint diagnostics for CSS/LESS/SCSS, including property values. Requires a stylelint config in the project (.stylelintrc).',
+    role: 'lint',
     command: 'stylelint-language-server',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -150,6 +164,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     label: 'HTML (Markuplint)',
     description:
       'Real markuplint diagnostics for HTML, including unclosed and misnested tags. Requires a markuplint config for custom rules; default rules apply otherwise.',
+    role: 'lint',
     command: 'markuplint-language-server',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -161,6 +176,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'json',
     label: 'JSON',
     description: 'Diagnostics and completions for JSON (vscode-langservers-extracted).',
+    role: 'intelligence',
     command: 'vscode-json-language-server',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -172,6 +188,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'bash',
     label: 'Bash',
     description: 'Diagnostics and symbols for shell scripts.',
+    role: 'intelligence',
     command: 'bash-language-server',
     args: ['start'],
     extensionToLanguage: {
@@ -184,6 +201,7 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
     serverId: 'yaml',
     label: 'YAML',
     description: 'Diagnostics and schema validation for YAML.',
+    role: 'intelligence',
     command: 'yaml-language-server',
     args: ['--stdio'],
     extensionToLanguage: {
@@ -191,6 +209,111 @@ export const LSP_CATALOG: LspCatalogSpec[] = [
       '.yml': 'yaml',
     },
     plan: { kind: 'npm', packages: ['yaml-language-server'] },
+  },
+  {
+    serverId: 'basedpyright',
+    label: 'Python (BasedPyright)',
+    description:
+      'Open-source Pyright fork: strict type checking, hover, navigation and references for Python.',
+    role: 'intelligence',
+    command: 'basedpyright-langserver',
+    args: ['--stdio'],
+    extensionToLanguage: {
+      '.py': 'python',
+      '.pyi': 'python',
+    },
+    plan: {
+      kind: 'manual',
+      hint: 'Install BasedPyright (pip/uv: basedpyright) so basedpyright-langserver is on PATH',
+    },
+  },
+  {
+    serverId: 'java',
+    label: 'Java (Eclipse JDT LS)',
+    description: 'Diagnostics, hover, navigation and references for Java via Eclipse JDT LS.',
+    role: 'intelligence',
+    command: 'jdtls',
+    extensionToLanguage: {
+      '.java': 'java',
+    },
+    plan: {
+      kind: 'manual',
+      hint: 'Install a JDK 21+ and Eclipse JDT LS so jdtls is on PATH',
+    },
+  },
+  {
+    serverId: 'clangd',
+    label: 'C / C++ (clangd)',
+    description: 'Diagnostics, hover, navigation and references for C and C++ via clangd.',
+    role: 'intelligence',
+    command: 'clangd',
+    extensionToLanguage: {
+      '.c': 'c',
+      '.h': 'c',
+      '.cc': 'cpp',
+      '.cpp': 'cpp',
+      '.cxx': 'cpp',
+      '.hpp': 'cpp',
+      '.hh': 'cpp',
+      '.hxx': 'cpp',
+    },
+    plan: {
+      kind: 'manual',
+      hint: 'Install LLVM clangd so clangd is on PATH',
+    },
+  },
+  {
+    serverId: 'ruff',
+    label: 'Python (Ruff)',
+    description:
+      'Fast Python linter and formatter language server for diagnostics and quick fixes.',
+    role: 'lint',
+    command: 'ruff',
+    args: ['server'],
+    extensionToLanguage: {
+      '.py': 'python',
+      '.pyi': 'python',
+    },
+    plan: {
+      kind: 'manual',
+      hint: 'Install Ruff (uv tool install ruff or pipx install ruff) so ruff is on PATH',
+    },
+  },
+  {
+    serverId: 'biome',
+    label: 'JS / TS (Biome)',
+    description: 'Fast linter and formatter language server for JS, TS, JSON and CSS.',
+    role: 'lint',
+    command: 'biome',
+    args: ['lsp-proxy'],
+    extensionToLanguage: {
+      '.ts': 'typescript',
+      '.tsx': 'typescript',
+      '.js': 'javascript',
+      '.jsx': 'javascript',
+      '.json': 'json',
+      '.jsonc': 'json',
+      '.css': 'css',
+    },
+    plan: { kind: 'npm', packages: ['@biomejs/biome'] },
+  },
+  {
+    serverId: 'eslint',
+    label: 'JS / TS (ESLint)',
+    description:
+      'ESLint diagnostics for JS/TS using the ESLint library installed in the project (flat config or eslintrc).',
+    role: 'lint',
+    command: 'vscode-eslint-language-server',
+    args: ['--stdio'],
+    extensionToLanguage: {
+      '.ts': 'typescript',
+      '.tsx': 'typescriptreact',
+      '.js': 'javascript',
+      '.jsx': 'javascriptreact',
+      '.mjs': 'javascript',
+      '.cjs': 'javascript',
+    },
+    plan: { kind: 'npm', packages: ['vscode-langservers-extracted'] },
   },
 ];
 
@@ -205,6 +328,9 @@ export function planForCommand(command: string): LspInstallPlan | undefined {
 export function installDisplay(plan: LspInstallPlan): string {
   if (plan.kind === 'shell') {
     return plan.command;
+  }
+  if (plan.kind === 'manual') {
+    return plan.hint;
   }
   return `npm i -g ${plan.packages.join(' ')}`;
 }

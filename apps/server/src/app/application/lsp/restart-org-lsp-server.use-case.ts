@@ -1,7 +1,7 @@
 import { EntityNotFoundException, Injectable } from '@harnesys/brix';
 import type { OrgLspListResponse } from '@harnesys/contracts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
-import { readOrgLspFile } from '../../domain/lsp/org-lsp-file.ts';
+import { disabledFileEntries, readOrgLspFile } from '../../domain/lsp/org-lsp-file.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
@@ -27,14 +27,14 @@ export class RestartOrgLspServerUseCase {
     this.layout.ensureOrgDir(request.orgId);
     const file = readOrgLspFile(this.layout.lspConfigPath(request.orgId));
     const bundle = await this.runtime.bundle(request.orgId);
-    const isFileServer = file.servers.some((server) => server.serverId === request.serverId);
-    const pluginEntry = bundle.lspServers.find((entry) => entry.spec.serverId === request.serverId);
+    const isFileServer =
+      file.servers.some((server) => server.serverId === request.serverId) ||
+      disabledFileEntries(file.raw).some((server) => server.serverId === request.serverId);
+    const pluginEntry = bundle.lspServers.find((entry) => entry.serverId === request.serverId);
     if (!isFileServer && pluginEntry === undefined) {
       throw new EntityNotFoundException('lsp server not found', { serverId: request.serverId });
     }
-    if (pluginEntry !== undefined) {
-      this.lsp.invalidateOrg(request.orgId);
-    }
+    this.lsp.invalidateServer(request.orgId, request.serverId);
     return buildLspView({
       orgId: request.orgId,
       file,

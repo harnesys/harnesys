@@ -1,4 +1,4 @@
-import type { OrgLspEntry } from '@harnesys/contracts';
+import type { LspCatalogEntry, LspServerRole, OrgLspEntry } from '@harnesys/contracts';
 import {
   CheckIcon,
   DownloadIcon,
@@ -20,20 +20,24 @@ export type LspServerAction = 'restart' | 'stop' | 'enable';
 interface OrgLspServerRowProps {
   orgId: string;
   server: OrgLspEntry;
-  installCommand?: string;
+  catalog?: LspCatalogEntry;
   expanded: boolean;
   onToggle: (serverId: string) => void;
   busy: 'action' | 'install' | 'remove' | 'approve' | null;
   onAction: (serverId: string, action: LspServerAction) => void;
-  onApprove: (input: { pluginName: string; serverId: string }) => void;
+  onApprove: (input: { pluginName: string; serverId: string; rawServerId: string }) => void;
   onInstall: (serverId: string) => void;
   onRemove: (serverId: string) => void;
+}
+
+function roleLabel(role: LspServerRole): string {
+  return role === 'lint' ? 'Linter' : 'Language server';
 }
 
 export function OrgLspServerRow({
   orgId,
   server,
-  installCommand,
+  catalog,
   expanded,
   onToggle,
   busy,
@@ -43,20 +47,26 @@ export function OrgLspServerRow({
   onRemove,
 }: OrgLspServerRowProps) {
   const status = statusOf(server);
-  const problem = problemOf(server, installCommand);
+  const problem = problemOf(server, catalog);
   const needsApproval = !server.granted && server.origin !== 'file';
   const pluginName = server.origin.replace(/^plugin:/, '');
+  const rawServerId = rawPluginServerId(pluginName, server.serverId);
   const isFile = server.origin === 'file';
+  const needsInstall =
+    isFile && !server.disabled && !server.binaryOk && catalog?.installable === true;
   return (
     <Row
       testId={`lsp-server-${server.serverId}`}
-      title={server.serverId}
+      title={catalog?.label ?? server.serverId}
       muted={server.disabled}
       icon={isFile ? <FileCode2Icon /> : <PuzzleIcon />}
-      summary={extensionList(server)}
+      summary={catalog?.description ?? extensionList(server)}
       status={status}
       chips={
         <>
+          <RowChip tone={server.role === 'lint' ? 'info' : 'accent'}>
+            {roleLabel(server.role)}
+          </RowChip>
           <RowChip tone={isFile ? 'accent' : 'neutral'}>
             {isFile ? (
               <>
@@ -80,13 +90,13 @@ export function OrgLspServerRow({
               variant="outline"
               size="xs"
               disabled={busy === 'approve'}
-              onClick={() => onApprove({ pluginName, serverId: server.serverId })}
+              onClick={() => onApprove({ pluginName, serverId: server.serverId, rawServerId })}
             >
               <CheckIcon />
               Approve
             </Button>
           )}
-          {needsInstall(server, installCommand) && (
+          {needsInstall && (
             <Button
               type="button"
               variant="outline"
@@ -132,6 +142,8 @@ export function OrgLspServerRow({
       }
     >
       <RowSection label="Details">
+        <RowField label="Server" value={server.serverId} />
+        <RowField label="Role" value={roleLabel(server.role)} />
         <RowField
           label="Command"
           value={[server.command, ...(server.args ?? [])].filter(Boolean).join(' ')}
@@ -163,12 +175,6 @@ export function OrgLspServerRow({
   );
 }
 
-function needsInstall(server: OrgLspEntry, installCommand: string | undefined): boolean {
-  return (
-    server.origin === 'file' && !server.disabled && !server.binaryOk && installCommand !== undefined
-  );
-}
-
 function statusOf(server: OrgLspEntry): { tone: StatusDotTone; label: string } {
   if (server.disabled) {
     return { tone: 'off', label: 'Disabled' };
@@ -180,12 +186,17 @@ function statusOf(server: OrgLspEntry): { tone: StatusDotTone; label: string } {
     return { tone: 'wait', label: 'Needs approval' };
   }
   if (server.status === 'live') {
-    return { tone: 'live', label: 'Live' };
+    return { tone: 'live', label: 'Ready' };
   }
   if (server.status === 'error') {
     return { tone: 'danger', label: 'Error' };
   }
   return { tone: 'off', label: 'Off' };
+}
+
+function rawPluginServerId(pluginName: string, serverId: string): string {
+  const prefix = `plugin:${pluginName}:`;
+  return serverId.startsWith(prefix) ? serverId.slice(prefix.length) : serverId;
 }
 
 function extensionList(server: OrgLspEntry): string {
@@ -195,7 +206,7 @@ function extensionList(server: OrgLspEntry): string {
 
 function problemOf(
   server: OrgLspEntry,
-  installCommand: string | undefined,
+  catalog: LspCatalogEntry | undefined,
 ): { title: string; hint?: string } | undefined {
   if (server.disabled) {
     return { title: 'Server is off', hint: 'Press the play button to enable it.' };
@@ -207,12 +218,14 @@ function problemOf(
     };
   }
   if (!server.binaryOk) {
-    return {
-      title: `Command not found: ${server.command}`,
-      hint: installCommand
-        ? `Install with: ${installCommand}`
-        : 'Make sure the command is on PATH, then press restart.',
-    };
+    let hint =
+      'Install it via toolchain settings or make sure the command is on PATH, then press restart.';
+    if (catalog?.installable === false) {
+      hint = catalog.install;
+    } else if (catalog?.install !== undefined) {
+      hint = `Install with: ${catalog.install}`;
+    }
+    return { title: `Command not found: ${server.command}`, hint };
   }
   if (server.lastError !== undefined) {
     return { title: server.lastError };

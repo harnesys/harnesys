@@ -1,10 +1,15 @@
-import type { OrgLspListResponse, UpsertOrgLspServerBody } from '@harnesys/contracts';
+import type {
+  LspRuntimeSettings,
+  LspServerRole,
+  OrgLspListResponse,
+  UpsertOrgLspServerBody,
+} from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiJson, apiUrl } from './client';
 import { authenticatedFetch } from './session';
 import { readSse } from './sse-read';
 
-export type { OrgLspListResponse, UpsertOrgLspServerBody };
+export type { LspRuntimeSettings, LspServerRole, OrgLspListResponse, UpsertOrgLspServerBody };
 
 function orgLspBase(orgId: string) {
   return `/api/orgs/${encodeURIComponent(orgId)}/lsp`;
@@ -45,6 +50,16 @@ export function putOrgLsp(orgId: string, body: unknown) {
   });
 }
 
+export function putOrgLspRuntime(
+  orgId: string,
+  body: LspRuntimeSettings,
+): Promise<OrgLspListResponse> {
+  return apiJson<OrgLspListResponse>(`${orgLspBase(orgId)}/runtime`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
 export function upsertOrgLspServer(
   orgId: string,
   serverId: string,
@@ -73,6 +88,8 @@ export interface EnsureOrgLspServerInput {
   extensionToLanguage: Record<string, string>;
   configured: boolean;
   binaryOk: boolean;
+  role?: LspServerRole;
+  installable?: boolean;
 }
 
 export async function ensureOrgLspServer(
@@ -85,9 +102,10 @@ export async function ensureOrgLspServer(
       command: input.command,
       args: input.args,
       extensionToLanguage: input.extensionToLanguage,
+      ...(input.role !== undefined ? { role: input.role } : {}),
     });
   }
-  if (!input.binaryOk) {
+  if (!input.binaryOk && input.installable !== false) {
     view = await installOrgLspBinary(orgId, input.serverId);
     const server = view.servers.find((entry) => entry.serverId === input.serverId);
     if (server !== undefined && !server.binaryOk) {
@@ -155,11 +173,13 @@ export interface OrgLspDiagnostic {
   message: string;
   source?: string;
   code?: string;
+  serverId?: string;
 }
 
 export interface OrgLspDiagnosticsFrame {
   orgId: string;
   cwd: string;
+  path?: string;
   serverId: string;
   diagnostics: OrgLspDiagnostic[];
 }

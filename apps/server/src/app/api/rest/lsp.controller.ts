@@ -1,6 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@harnesys/brix';
-import type { OrgLspListResponse, UpsertOrgLspServerBody } from '@harnesys/contracts';
-import { UpsertOrgLspServerBodySchema } from '@harnesys/contracts';
+import type {
+  OrgLspListResponse,
+  PutOrgLspRuntimeBody,
+  UpsertOrgLspServerBody,
+} from '@harnesys/contracts';
+import { PutOrgLspRuntimeBodySchema, UpsertOrgLspServerBodySchema } from '@harnesys/contracts';
 import { SSE_KEEP_ALIVE_MS } from '@harnesys/studio-shared';
 import { DeleteOrgLspServerUseCase } from '../../application/lsp/delete-org-lsp-server.use-case.ts';
 import { GetOrgLspUseCase } from '../../application/lsp/get-org-lsp.use-case.ts';
@@ -17,6 +21,7 @@ import {
   LspReferencesUseCase,
 } from '../../application/lsp/lsp-query.use-cases.ts';
 import { PutOrgLspUseCase } from '../../application/lsp/put-org-lsp.use-case.ts';
+import { PutOrgLspRuntimeUseCase } from '../../application/lsp/put-org-lsp-runtime.use-case.ts';
 import { PutSourceLspUseCase } from '../../application/lsp/put-source-lsp.use-case.ts';
 import { RestartOrgLspServerUseCase } from '../../application/lsp/restart-org-lsp-server.use-case.ts';
 import { SetOrgLspServerStateUseCase } from '../../application/lsp/set-org-lsp-server-state.use-case.ts';
@@ -28,6 +33,7 @@ export class LspController {
   constructor(
     private readonly getOrgLsp: GetOrgLspUseCase,
     private readonly putOrgLsp: PutOrgLspUseCase,
+    private readonly putOrgLspRuntime: PutOrgLspRuntimeUseCase,
     private readonly upsertServer: UpsertOrgLspServerUseCase,
     private readonly deleteServer: DeleteOrgLspServerUseCase,
     private readonly installBinary: InstallOrgLspBinaryUseCase,
@@ -49,8 +55,16 @@ export class LspController {
   }
 
   @Put('orgs/:orgId/lsp')
-  orgPut(@Param('orgId') orgId: string, @Body() body: unknown): OrgLspListResponse {
-    return this.putOrgLsp.execute({ orgId, body });
+  async orgPut(@Param('orgId') orgId: string, @Body() body: unknown): Promise<OrgLspListResponse> {
+    return await this.putOrgLsp.execute({ orgId, body });
+  }
+
+  @Put('orgs/:orgId/lsp/runtime')
+  orgRuntimePut(
+    @Param('orgId') orgId: string,
+    @Body(PutOrgLspRuntimeBodySchema) body: PutOrgLspRuntimeBody,
+  ): Promise<OrgLspListResponse> {
+    return this.putOrgLspRuntime.execute({ orgId, body });
   }
 
   @Put('orgs/:orgId/lsp/servers/:serverId')

@@ -5,25 +5,30 @@ import type { LspDiagnostic, LspHover, LspLocation, LspServerSpec } from 'harnes
 import { LSP_RUN_ROOT_GUIDANCE } from 'harnesys/lsp';
 import { LspDocuments } from './lsp-documents.ts';
 import { isRecord, normalizeHover, normalizeLocations, toDiagnostic } from './lsp-messages.ts';
+import { LspPendingRequests } from './lsp-pending-requests.ts';
+import {
+  enrichInitializationOptions,
+  resolveWorkspaceConfiguration,
+  sessionSettings,
+} from './lsp-session-config.ts';
 import { LspStdioTransport } from './lsp-stdio-transport.ts';
-import { resolveTsserverJs } from './resolve-tsserver.ts';
 import { type LspSpawnOptions, lspServerRoot, spawnServer } from './spawn-lsp-server.ts';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 20000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5000;
-interface Pending {
-  resolve: (value: unknown) => void;
-  reject: (error: Error) => void;
-}
 type MessageListener = (message: Record<string, unknown>) => void;
 export class StdioLspSession {
   private readonly proc: ReturnType<typeof Bun.spawn>;
-  private readonly pending = new Map<number, Pending>();
+  private readonly requests = new LspPendingRequests();
   private readonly listeners = new Set<MessageListener>();
   private readonly documents: LspDocuments;
   private readonly transport: LspStdioTransport;
-  private nextId = 1;
   private initialized = false;
+  private supportsPullDiagnostics = false;
+  private dead = false;
+  private deadReason = '';
+  private disposing = false;
+  private disposePromise: Promise<void> | undefined;
   private constructor(
     proc: ReturnType<typeof Bun.spawn>,
     readonly config: LspServerSpec,
@@ -33,19 +38,25 @@ export class StdioLspSession {
     this.proc = proc;
     this.documents = new LspDocuments(config, (message) => this.notifyMessage(message));
     this.exited = proc.exited.then((code) => {
-      this.dead = true;
+      this.markDead('has exited');
       return code;
     });
-    this.transport = new LspStdioTransport(proc, (message) => this.handleMessage(message));
+    this.transport = new LspStdioTransport(
+      proc,
+      (message) => this.handleMessage(message),
+      (reason) => this.markDead(`connection lost (${reason})`),
+    );
   }
   readonly exited: Promise<number | null>;
-  private dead = false;
   get alive(): boolean {
-    return !this.dead;
+    return !this.dead && !this.disposing;
   }
   private requireAlive(): void {
     if (this.dead) {
-      throw new Error(`LSP server "${this.config.serverId}" has exited`);
+      throw new Error(`LSP server "${this.config.serverId}" ${this.deadReason || 'has exited'}`);
+    }
+    if (this.disposing) {
+      throw new Error(`LSP server "${this.config.serverId}" is shutting down`);
     }
   }
   static async start(
@@ -53,16 +64,21 @@ export class StdioLspSession {
     projectRoot: string,
     allowedRoots: string[] = [],
     spawn: LspSpawnOptions = { pathEnv: process.env.PATH ?? '' },
+    onMessage?: MessageListener,
   ): Promise<StdioLspSession> {
     const root = realpathSync(lspServerRoot(config, projectRoot));
     const proc = spawnServer(config, root, spawn);
     const session = new StdioLspSession(proc, config, root, allowedRoots.map(realpathOrSelf));
+    if (onMessage !== undefined) {
+      session.onMessage(onMessage);
+    }
     try {
       await session.initialize();
     } catch (error) {
       try {
         proc.kill();
       } catch {}
+      session.markDead('failed to initialize');
       const detail = error instanceof Error ? error.message : String(error);
       const stderr = session.transport.stderrText.trim();
       throw new Error(stderr.length > 0 ? `${detail} (${stderr.slice(0, 400)})` : detail);
@@ -74,18 +90,32 @@ export class StdioLspSession {
   }
   onMessage(listener: MessageListener): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => this.listeners.delete(listener);
   }
   sendRaw(message: Record<string, unknown>): void {
     this.requireAlive();
     this.documents.normalizeOutgoingDidChange(message);
     this.transport.write(message);
   }
-  diagnostics(filePath: string): Promise<LspDiagnostic[]> {
+  async diagnostics(filePath: string): Promise<LspDiagnostic[]> {
     this.requireAlive();
-    return this.documents.diagnostics(this.resolvePath(filePath));
+    const absPath = this.resolvePath(filePath);
+    if (!this.supportsPullDiagnostics) {
+      return this.documents.diagnostics(absPath, () => this.alive);
+    }
+    await this.documents.syncIfChangedOnDisk(await this.ensureOpen(absPath));
+    const uri = pathToFileURL(absPath).href;
+    let result: unknown;
+    try {
+      result = await this.request('textDocument/diagnostic', { textDocument: { uri } });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`pull diagnostics failed for ${uri}: ${detail}`);
+    }
+    const items = isRecord(result) && Array.isArray(result.items) ? result.items : [];
+    return items
+      .map((raw) => toDiagnostic(raw, uri, this.projectRoot))
+      .filter((item): item is LspDiagnostic => item !== undefined);
   }
   async syncPath(absPath: string): Promise<void> {
     try {
@@ -111,10 +141,7 @@ export class StdioLspSession {
     return this.positional(
       this.resolvePath(filePath),
       'textDocument/references',
-      {
-        position: { line, character },
-        context: { includeDeclaration: true },
-      },
+      { position: { line, character }, context: { includeDeclaration: true } },
       (result) => normalizeLocations(result, this.projectRoot),
     );
   }
@@ -123,10 +150,16 @@ export class StdioLspSession {
       this.resolvePath(filePath),
       'textDocument/hover',
       { position: { line, character } },
-      (result) => normalizeHover(result),
+      normalizeHover,
     );
   }
-  async dispose(): Promise<void> {
+  dispose(): Promise<void> {
+    this.disposePromise ??= this.shutdown();
+    return this.disposePromise;
+  }
+  private async shutdown(): Promise<void> {
+    this.disposing = true;
+    this.requests.rejectAll(new Error(`LSP server "${this.config.serverId}" is shutting down`));
     const shutdownTimeoutMs = this.config.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
     try {
       await this.request('shutdown', null, shutdownTimeoutMs);
@@ -135,6 +168,7 @@ export class StdioLspSession {
     try {
       this.proc.kill();
     } catch {}
+    this.markDead('has been disposed');
   }
   private async ensureOpen(absPath: string): Promise<string> {
     this.requireAlive();
@@ -160,7 +194,7 @@ export class StdioLspSession {
   }
   private async initialize(): Promise<void> {
     const rootUri = pathToFileURL(this.projectRoot).href;
-    await this.request(
+    const initializeResult = await this.request(
       'initialize',
       {
         processId: process.pid,
@@ -172,7 +206,9 @@ export class StdioLspSession {
             definition: { linkSupport: true },
             references: {},
             publishDiagnostics: {},
+            diagnostic: {},
           },
+          workspace: { configuration: true, workspaceFolders: true },
           project: { projectFolders: true },
         },
         projectFolders: [{ uri: rootUri, name: 'project' }],
@@ -180,14 +216,15 @@ export class StdioLspSession {
       },
       this.config.startupTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
     );
+    const capabilities = isRecord(initializeResult) ? initializeResult.capabilities : undefined;
+    this.supportsPullDiagnostics =
+      isRecord(capabilities) && Boolean(capabilities.diagnosticProvider);
     this.notifyMessage({ jsonrpc: '2.0', method: 'initialized', params: {} });
-    if (this.config.settings !== undefined) {
-      this.notifyMessage({
-        jsonrpc: '2.0',
-        method: 'project/didChangeConfiguration',
-        params: { settings: this.config.settings },
-      });
-    }
+    this.notifyMessage({
+      jsonrpc: '2.0',
+      method: 'workspace/didChangeConfiguration',
+      params: { settings: sessionSettings(this.config, this.projectRoot) },
+    });
     this.initialized = true;
   }
   private resolvePath(filePath: string): string {
@@ -208,34 +245,25 @@ export class StdioLspSession {
     );
   }
   private request(method: string, params: unknown, timeoutMs?: number): Promise<unknown> {
-    const id = this.nextId;
-    this.nextId += 1;
-    return new Promise((resolvePromise, reject) => {
-      this.pending.set(id, { resolve: resolvePromise, reject });
+    if (this.dead) {
+      return Promise.reject(
+        new Error(`LSP server "${this.config.serverId}" ${this.deadReason || 'has exited'}`),
+      );
+    }
+    return this.requests.create(method, timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS, (id) => {
       this.transport.write({ jsonrpc: '2.0', id, method, params });
-      setTimeout(() => {
-        if (this.pending.has(id)) {
-          this.pending.delete(id);
-          reject(new Error(`LSP timeout: ${method}`));
-        }
-      }, timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
     });
   }
   private notifyMessage(message: object): void {
     this.transport.write(message);
   }
   private handleMessage(message: Record<string, unknown>): void {
-    if (typeof message.id === 'number') {
-      const pending = this.pending.get(message.id);
-      if (pending) {
-        this.pending.delete(message.id);
-        if (message.error) {
-          pending.reject(new Error(JSON.stringify(message.error)));
-          return;
-        }
-        pending.resolve(message.result);
-        return;
-      }
+    if (typeof message.method === 'string' && message.id !== undefined) {
+      this.respondToServerRequest(message.id, message.method, message.params);
+      return;
+    }
+    if (this.handleResponse(message)) {
+      return;
     }
     if (
       message.method === 'textDocument/publishDiagnostics' &&
@@ -250,12 +278,67 @@ export class StdioLspSession {
     }
     this.emit(message);
   }
+  private handleResponse(message: Record<string, unknown>): boolean {
+    if (message.method !== undefined || message.id === undefined) {
+      return false;
+    }
+    if (typeof message.id === 'number') {
+      if (message.error !== undefined && message.error !== null) {
+        const detail =
+          typeof message.error === 'string' ? message.error : JSON.stringify(message.error);
+        this.requests.reject(message.id, new Error(`LSP error: ${detail}`));
+        return true;
+      }
+      this.requests.resolve(message.id, message.result);
+    }
+    return true;
+  }
+  private respondToServerRequest(id: unknown, method: string, params: unknown): void {
+    if (method === 'workspace/configuration') {
+      const settings = sessionSettings(this.config, this.projectRoot);
+      this.transport.write({
+        jsonrpc: '2.0',
+        id,
+        result: resolveWorkspaceConfiguration(settings, params),
+      });
+      return;
+    }
+    if (method === 'workspace/workspaceFolders') {
+      this.transport.write({
+        jsonrpc: '2.0',
+        id,
+        result: [{ uri: pathToFileURL(this.projectRoot).href, name: 'project' }],
+      });
+      return;
+    }
+    if (
+      method === 'window/workDoneProgress/create' ||
+      method === 'client/registerCapability' ||
+      method === 'client/unregisterCapability'
+    ) {
+      this.transport.write({ jsonrpc: '2.0', id, result: null });
+      return;
+    }
+    this.transport.write({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32601, message: `method not supported: ${method}` },
+    });
+  }
   private emit(message: Record<string, unknown>): void {
     for (const listener of this.listeners) {
       try {
         listener(message);
       } catch {}
     }
+  }
+  private markDead(reason: string): void {
+    if (this.dead) {
+      return;
+    }
+    this.dead = true;
+    this.deadReason = reason;
+    this.requests.rejectAll(new Error(`LSP server "${this.config.serverId}" ${reason}`));
   }
 }
 function realpathOrSelf(target: string): string {
@@ -264,21 +347,4 @@ function realpathOrSelf(target: string): string {
   } catch {
     return target;
   }
-}
-function enrichInitializationOptions(config: LspServerSpec): unknown {
-  const base = isRecord(config.initializationOptions) ? { ...config.initializationOptions } : {};
-  if (config.command !== 'typescript-language-server') {
-    return base;
-  }
-  const tsserver = isRecord(base.tsserver) ? { ...base.tsserver } : {};
-  if (typeof tsserver.path === 'string' || typeof tsserver.fallbackPath === 'string') {
-    base.tsserver = tsserver;
-    return base;
-  }
-  const fallbackPath = resolveTsserverJs();
-  if (fallbackPath !== undefined) {
-    tsserver.fallbackPath = fallbackPath;
-  }
-  base.tsserver = tsserver;
-  return base;
 }

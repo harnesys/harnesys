@@ -42,6 +42,7 @@ export function toLspListResponse(
   const response: OrgLspListResponse = {
     servers,
     diagnostics: file.diagnostics as PluginDiagnostic[],
+    runtime: file.runtime,
   };
   if (includeRaw) {
     response.raw = file.raw;
@@ -65,6 +66,7 @@ function toEntry(
   return {
     serverId: server.serverId,
     origin: server.origin,
+    role: server.role ?? 'intelligence',
     command: server.command,
     ...(server.args !== undefined ? { args: server.args } : {}),
     extensionToLanguage: server.extensionToLanguage,
@@ -90,24 +92,45 @@ export function appendPluginServers(
   const owner = new Map<string, string>();
   claimExtensions(
     owner,
-    fileServers.map((server) => ({
-      extensions: Object.keys(server.extensionToLanguage),
-      key: `file:${server.serverId}`,
-    })),
+    fileServers
+      .filter((server) => (server.role ?? 'intelligence') === 'intelligence')
+      .map((server) => ({
+        extensions: Object.keys(server.extensionToLanguage),
+        key: `file:${server.serverId}`,
+      })),
   );
   for (const entry of pluginServers) {
     const origin = `plugin:${entry.plugin}`;
-    const extensions = Object.keys(entry.spec.extensionToLanguage).filter(
-      (extension) => owner.get(extension) === undefined,
-    );
+    const role = entry.spec.role ?? 'intelligence';
+    const allExtensions = Object.keys(entry.spec.extensionToLanguage);
+    const qualifiedId = entry.serverId;
+    if (role === 'lint') {
+      if (allExtensions.length === 0) {
+        continue;
+      }
+      response.servers.push(
+        toEntry(
+          { ...entry.spec, serverId: qualifiedId, origin },
+          { disabled: entry.disabled, granted: entry.granted },
+          hasBinary,
+        ),
+      );
+      continue;
+    }
+    const extensions = entry.disabled
+      ? allExtensions
+      : allExtensions.filter((extension) => owner.get(extension) === undefined);
     if (extensions.length === 0) {
       continue;
     }
-    claimExtensions(owner, [{ extensions, key: `${origin}:${entry.serverId}` }]);
+    if (!entry.disabled) {
+      claimExtensions(owner, [{ extensions, key: `${origin}:${qualifiedId}` }]);
+    }
     response.servers.push(
       toEntry(
         {
           ...entry.spec,
+          serverId: qualifiedId,
           extensionToLanguage: pickExtensions(entry.spec.extensionToLanguage, extensions),
           origin,
         },
@@ -159,10 +182,12 @@ export function buildCatalog(
     serverId: spec.serverId,
     label: spec.label,
     description: spec.description,
+    role: spec.role,
     command: spec.command,
     ...(spec.args !== undefined ? { args: spec.args } : {}),
     extensionToLanguage: spec.extensionToLanguage,
     install: installDisplay(spec.plan),
+    installable: spec.plan.kind !== 'manual',
     installed: known.has(spec.serverId),
     binaryOk: hasBinary(spec.command),
   }));

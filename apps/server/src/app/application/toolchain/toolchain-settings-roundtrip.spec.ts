@@ -41,6 +41,7 @@ const emptyPluginRegistry = Object.assign(Object.create(PluginRegistryPort.proto
 
 class DumbLsp extends LspPort {
   override invalidateOrg(_orgId: string): void {}
+  override invalidateServer(_orgId: string, _serverId: string): void {}
   override diagnostics(): Promise<never> {
     return Promise.reject(new Error('not implemented'));
   }
@@ -165,7 +166,13 @@ describe('toolchain settings roundtrip', () => {
     const settings = new MemoryOrgSettings();
     const toolchain = new StubbedToolchain(settings, join(home, 'managed-bin'));
     const setSettings = new SetOrgSettingsUseCase(settings, toolchain, new DumbLsp());
-    const putOrgLsp = new PutOrgLspUseCase(layout, toolchain);
+    const putOrgLsp = new PutOrgLspUseCase(
+      layout,
+      emptyPluginRuntime,
+      emptyPluginRegistry,
+      new DumbLsp(),
+      toolchain,
+    );
     const getOrgLsp = new GetOrgLspUseCase(
       layout,
       emptyPluginRuntime,
@@ -173,7 +180,7 @@ describe('toolchain settings roundtrip', () => {
       toolchain,
     );
 
-    putOrgLsp.execute({
+    await putOrgLsp.execute({
       orgId: 'org-1',
       body: {
         servers: {

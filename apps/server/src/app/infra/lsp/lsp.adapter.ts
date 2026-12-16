@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import { Injectable, ValidationException } from '@harnesys/brix';
-import type { LspServerSpec } from 'harnesys';
 import {
   type LspDiagnostic,
   type LspDiagnosticsRequest,
@@ -14,38 +13,36 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
-import { toDiagnostic } from './lsp-messages.ts';
+import { relativePathFromUri, toDiagnostic } from './lsp-messages.ts';
+import { LspSessionPool } from './lsp-session-pool.ts';
 import {
   extensionOwnerMap,
+  extensionServersMap,
   type ResolvedLspServer,
+  type ResolvedLspSpec,
   resolveLspServers,
 } from './server-resolution.ts';
 import type { LspSpawnOptions } from './spawn-lsp-server.ts';
-import { StdioLspSession } from './stdio-lsp-session.ts';
+import type { StdioLspSession } from './stdio-lsp-session.ts';
 
 export interface OrgDiagnosticsFrame {
   orgId: string;
   cwd: string;
   serverId: string;
+  path: string;
   diagnostics: LspDiagnostic[];
 }
 
-const DEFAULT_MAX_RESTARTS = 3;
 const NO_SERVER_PREFIX = 'no lsp server';
 
 export function noLspServerError(ext: string): ValidationException {
   return new ValidationException(`${NO_SERVER_PREFIX} for ${ext}`);
 }
 
-interface SessionSlot {
-  session: StdioLspSession;
-  restarts: number;
-}
-
 @Injectable()
 export class LspAdapter extends LspPort {
-  private readonly orgs = new Map<string, Map<string, SessionSlot>>();
   private readonly listeners = new Set<(frame: OrgDiagnosticsFrame) => void>();
+  private readonly pool: LspSessionPool;
 
   constructor(
     private readonly runtime: PluginRuntimePort,
@@ -54,40 +51,85 @@ export class LspAdapter extends LspPort {
     private readonly toolchain: ToolchainPort,
   ) {
     super();
+    this.pool = new LspSessionPool({
+      runtimeFor: (orgId) => readOrgLspFile(this.layout.lspConfigPath(orgId)).runtime,
+      spawnOptions: (orgId, command) => this.spawnOptions(orgId, command),
+      onMessage: (orgId, cwd, serverId, message) => this.fanOut(orgId, cwd, serverId, message),
+    });
   }
 
   override async diagnostics(
     orgId: string,
     request: LspDiagnosticsRequest,
   ): Promise<LspDiagnostic[]> {
-    const { session } = await this.slot(orgId, request.cwd, request.roots ?? [], request.path);
-    return session.diagnostics(request.path);
+    const ext = pathExtension(request.path);
+    const resolved = await this.resolveConfig(orgId);
+    const servers = (extensionServersMap(resolved).get(ext) ?? []).filter(
+      (server) => !diagnosticsDisabled(server.spec),
+    );
+    if (servers.length === 0) {
+      throw noLspServerError(ext);
+    }
+    const roots = request.roots ?? [];
+    const results = await Promise.all(
+      servers.map(async (server) => {
+        try {
+          const diagnostics = await this.pool.withSession(
+            orgId,
+            server,
+            request.cwd,
+            roots,
+            async (session) => {
+              const found = await session.diagnostics(request.path);
+              return found.map((diagnostic) => ({ ...diagnostic, serverId: server.serverId }));
+            },
+          );
+          return { diagnostics, error: undefined };
+        } catch (error) {
+          return {
+            diagnostics: [] as LspDiagnostic[],
+            error: `${server.serverId}: ${errorMessage(error)}`,
+          };
+        }
+      }),
+    );
+    const failures = results.flatMap((result) =>
+      result.error === undefined ? [] : [result.error],
+    );
+    if (failures.length === servers.length) {
+      throw new Error(`LSP diagnostics failed for ${ext} (${failures.join('; ')})`);
+    }
+    return results.flatMap((result) => result.diagnostics);
   }
 
   override async definition(orgId: string, request: LspPositionRequest): Promise<LspLocation[]> {
-    const { session } = await this.slot(orgId, request.cwd, request.roots ?? [], request.path);
-    return session.definition(request.path, request.line, request.character);
+    return this.withIntelligenceSession(orgId, request, (session) =>
+      session.definition(request.path, request.line, request.character),
+    );
   }
 
   override async references(orgId: string, request: LspPositionRequest): Promise<LspLocation[]> {
-    const { session } = await this.slot(orgId, request.cwd, request.roots ?? [], request.path);
-    return session.references(request.path, request.line, request.character);
+    return this.withIntelligenceSession(orgId, request, (session) =>
+      session.references(request.path, request.line, request.character),
+    );
   }
 
   override async hover(orgId: string, request: LspPositionRequest): Promise<LspHover | null> {
-    const { session } = await this.slot(orgId, request.cwd, request.roots ?? [], request.path);
-    return session.hover(request.path, request.line, request.character);
+    return this.withIntelligenceSession(orgId, request, (session) =>
+      session.hover(request.path, request.line, request.character),
+    );
   }
 
   override invalidateOrg(orgId: string): void {
-    const slots = this.orgs.get(orgId);
-    if (slots === undefined) {
-      return;
-    }
-    this.orgs.delete(orgId);
-    for (const slot of slots.values()) {
-      void slot.session.dispose().catch(() => undefined);
-    }
+    this.pool.invalidateOrg(orgId);
+  }
+
+  override invalidateServer(orgId: string, serverId: string): void {
+    this.pool.invalidateServer(orgId, serverId);
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.pool.dispose();
   }
 
   onDiagnostics(orgId: string, listener: (frame: OrgDiagnosticsFrame) => void): () => void {
@@ -100,6 +142,22 @@ export class LspAdapter extends LspPort {
     return () => {
       this.listeners.delete(wrapped);
     };
+  }
+
+  private async withIntelligenceSession<T>(
+    orgId: string,
+    request: LspPositionRequest,
+    fn: (session: StdioLspSession) => Promise<T>,
+  ): Promise<T> {
+    const resolved = await this.resolveConfig(orgId);
+    const ext = pathExtension(request.path);
+    const owner = extensionOwnerMap(resolved).get(ext);
+    if (owner === undefined) {
+      throw noLspServerError(ext);
+    }
+    return this.pool.withSession(orgId, owner, request.cwd, request.roots ?? [], (session) =>
+      fn(session),
+    );
   }
 
   private fanOut(
@@ -122,57 +180,16 @@ export class LspAdapter extends LspPort {
     const diagnostics = record.diagnostics
       .map((raw) => toDiagnostic(raw, record.uri as string, cwd))
       .filter((item) => item !== undefined);
-    if (diagnostics.length === 0) {
-      return;
-    }
-    const frame: OrgDiagnosticsFrame = { orgId, cwd, serverId, diagnostics };
+    const frame: OrgDiagnosticsFrame = {
+      orgId,
+      cwd,
+      serverId,
+      path: relativePathFromUri(record.uri, cwd),
+      diagnostics: diagnostics.map((diagnostic) => ({ ...diagnostic, serverId })),
+    };
     for (const listener of this.listeners) {
       listener(frame);
     }
-  }
-
-  private async slot(
-    orgId: string,
-    cwd: string,
-    roots: string[],
-    path: string,
-  ): Promise<SessionSlot> {
-    const ext = pathExtension(path);
-    const server = await this.serverFor(orgId, ext);
-    const key = `${cwd}::${server.serverId}::${[...roots].sort().join('|')}`;
-    const slots = this.orgs.get(orgId) ?? new Map<string, SessionSlot>();
-    this.orgs.set(orgId, slots);
-    const existing = slots.get(key);
-    if (existing?.session.alive) {
-      return existing;
-    }
-    if (existing !== undefined) {
-      slots.delete(key);
-    }
-    const spec = serverSpec(server);
-    const restarts = existing?.restarts ?? 0;
-    const maxRestarts =
-      spec.restartOnCrash === true ? (spec.maxRestarts ?? DEFAULT_MAX_RESTARTS) : 0;
-    if (existing !== undefined && restarts >= maxRestarts) {
-      throw new Error(`lsp server "${server.serverId}" exited and restart limit reached`);
-    }
-    const session = await StdioLspSession.start(
-      spec,
-      cwd,
-      roots,
-      this.spawnOptions(orgId, spec.command),
-    );
-    const slot: SessionSlot = { session, restarts: existing !== undefined ? restarts + 1 : 0 };
-    slots.set(key, slot);
-    session.onMessage((message) => this.fanOut(orgId, cwd, server.serverId, message));
-    void session.exited
-      .then(() => {
-        if (slots.get(key) === slot) {
-          slots.delete(key);
-        }
-      })
-      .catch(() => undefined);
-    return slot;
   }
 
   private spawnOptions(orgId: string, command: string): LspSpawnOptions {
@@ -183,15 +200,7 @@ export class LspAdapter extends LspPort {
     };
   }
 
-  private async serverFor(orgId: string, ext: string): Promise<ResolvedLspServer> {
-    const owner = extensionOwnerMap(await this.resolveServers(orgId)).get(ext);
-    if (owner === undefined) {
-      throw noLspServerError(ext);
-    }
-    return owner;
-  }
-
-  private async resolveServers(orgId: string): Promise<ResolvedLspServer[]> {
+  private async resolveConfig(orgId: string): Promise<ResolvedLspServer[]> {
     const file = readOrgLspFile(this.layout.lspConfigPath(orgId));
     const disabled = new Set(
       (await this.plugins.listDisabledServers(orgId)).map(
@@ -217,21 +226,12 @@ export class LspAdapter extends LspPort {
   }
 }
 
-function serverSpec(server: ResolvedLspServer): LspServerSpec {
-  const spec = server.spec;
-  if (!('transport' in spec) && !('env' in spec) && !('projectFolder' in spec)) {
-    return {
-      serverId: spec.serverId,
-      command: spec.command,
-      ...(spec.args !== undefined ? { args: spec.args } : {}),
-      extensionToLanguage: spec.extensionToLanguage,
-    };
-  }
-  const full = spec as LspServerSpec;
-  if (full.transport === 'socket') {
-    throw new Error(`lsp transport "socket" is not supported (server ${server.serverId})`);
-  }
-  return full;
+function diagnosticsDisabled(spec: ResolvedLspSpec): boolean {
+  return 'diagnostics' in spec && spec.diagnostics === false;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function pathExtension(path: string): string {

@@ -133,6 +133,10 @@ export {
 export {
   type LspCatalogEntry,
   LspCatalogEntrySchema,
+  type LspRuntimeSettings,
+  LspRuntimeSettingsSchema,
+  type LspServerRole,
+  LspServerRoleSchema,
   type LspServerStatus,
   LspServerStatusSchema,
   type OrgLspEntry,
@@ -141,6 +145,8 @@ export {
   OrgLspListResponseSchema,
   type PutOrgLspBody,
   PutOrgLspBodySchema,
+  type PutOrgLspRuntimeBody,
+  PutOrgLspRuntimeBodySchema,
   type UpsertOrgLspServerBody,
   UpsertOrgLspServerBodySchema,
 } from './lsp.ts';

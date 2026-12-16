@@ -36,10 +36,19 @@ export interface HoverPeekTarget {
 
 export type HoverPeekKind = 'symbol' | 'module';
 
+export type HoverPeekDiagnosticSeverity = 'error' | 'warning' | 'information' | 'hint';
+
+export interface HoverPeekDiagnostic {
+  severity: HoverPeekDiagnosticSeverity;
+  message: string;
+  source?: string;
+}
+
 export interface HoverPeekResult {
   kind: HoverPeekKind;
   markdown: string;
   word: string;
+  diagnostics: HoverPeekDiagnostic[];
   moduleSpecifier?: string;
   target?: HoverPeekTarget;
 }
@@ -53,6 +62,7 @@ export interface QueryHoverPeekArgs {
 }
 
 export async function queryHoverPeek(args: QueryHoverPeekArgs): Promise<HoverPeekResult | null> {
+  const diagnostics = collectDiagnostics(args.monaco, args.model, args.position);
   const [{ StandaloneServices }, { ILanguageFeaturesService }] = await Promise.all([
     import('monaco-editor/editor/standalone/browser/standaloneServices.js'),
     import('monaco-editor/editor/common/services/languageFeatures.js'),
@@ -93,26 +103,111 @@ export async function queryHoverPeek(args: QueryHoverPeekArgs): Promise<HoverPee
   const word =
     moduleMatch?.raw ?? (args.word || args.model.getWordAtPosition(position)?.word || '');
   if (moduleMatch) {
-    if (markdown.length === 0 && !target) {
+    if (markdown.length === 0 && !target && diagnostics.length === 0) {
       return null;
     }
     return {
       kind: 'module',
       markdown,
       word,
+      diagnostics,
       moduleSpecifier: moduleMatch.raw,
       ...(target ? { target } : {}),
     };
   }
-  if (markdown.length === 0) {
+  if (markdown.length === 0 && diagnostics.length === 0) {
     return null;
   }
   return {
     kind: 'symbol',
     markdown,
     word,
+    diagnostics,
     ...(target ? { target } : {}),
   };
+}
+
+const DIAGNOSTIC_SEVERITY: Record<number, HoverPeekDiagnosticSeverity> = {
+  8: 'error',
+  4: 'warning',
+  2: 'information',
+};
+
+const DIAGNOSTIC_ORDER: Record<HoverPeekDiagnosticSeverity, number> = {
+  error: 0,
+  warning: 1,
+  information: 2,
+  hint: 3,
+};
+
+function collectDiagnostics(
+  monaco: Monaco,
+  model: monacoNs.editor.ITextModel,
+  position: monacoNs.IPosition,
+): HoverPeekDiagnostic[] {
+  const word = model.getWordAtPosition(position);
+  const markers = monaco.editor.getModelMarkers({ resource: model.uri });
+  const seen = new Set<string>();
+  const diagnostics: HoverPeekDiagnostic[] = [];
+  for (const marker of markers) {
+    if (!markerMatchesPosition(marker, position, word)) {
+      continue;
+    }
+    const severity = DIAGNOSTIC_SEVERITY[marker.severity] ?? 'hint';
+    const source = typeof marker.source === 'string' ? marker.source : undefined;
+    const key = `${severity}|${source ?? ''}|${marker.message}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    diagnostics.push({
+      severity,
+      message: marker.message,
+      ...(source ? { source } : {}),
+    });
+  }
+  return diagnostics.sort((a, b) => DIAGNOSTIC_ORDER[a.severity] - DIAGNOSTIC_ORDER[b.severity]);
+}
+
+interface HoverWordRange {
+  startColumn: number;
+  endColumn: number;
+}
+
+function markerMatchesPosition(
+  marker: monacoNs.editor.IMarker,
+  position: monacoNs.IPosition,
+  word: HoverWordRange | null,
+): boolean {
+  if (markerRangeContainsPosition(marker, position)) {
+    return true;
+  }
+  if (!word) {
+    return false;
+  }
+  const line = position.lineNumber;
+  if (line < marker.startLineNumber || line > marker.endLineNumber) {
+    return false;
+  }
+  const markerStart = line === marker.startLineNumber ? marker.startColumn : 1;
+  const markerEnd = line === marker.endLineNumber ? marker.endColumn : Number.POSITIVE_INFINITY;
+  return markerStart < word.endColumn && markerEnd > word.startColumn;
+}
+
+function markerRangeContainsPosition(
+  marker: monacoNs.editor.IMarker,
+  position: monacoNs.IPosition,
+): boolean {
+  if (position.lineNumber < marker.startLineNumber || position.lineNumber > marker.endLineNumber) {
+    return false;
+  }
+  if (position.lineNumber === marker.startLineNumber && position.column < marker.startColumn) {
+    return false;
+  }
+  if (position.lineNumber === marker.endLineNumber && position.column > marker.endColumn) {
+    return false;
+  }
+  return true;
 }
 
 function hoverToMarkdown(hover: monacoNs.languages.Hover | null | undefined): string {

@@ -1,24 +1,39 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { PluginDiagnostic } from '@harnesys/contracts';
+import type { LspRuntimeSettings, LspServerRole, PluginDiagnostic } from '@harnesys/contracts';
+import {
+  DEFAULT_LSP_RUNTIME_SETTINGS,
+  dedupDiagnostics,
+  isRecord,
+  type LspServerSpec,
+  parseLspServerEntry,
+  parseLspServers,
+  parseRuntimeSettings,
+} from './org-lsp-parse.ts';
 
-export interface LspServerSpec {
-  serverId: string;
-  command: string;
-  args?: string[];
-  extensionToLanguage: Record<string, string>;
-}
+export {
+  DEFAULT_LSP_RUNTIME_SETTINGS,
+  type LspServerSpec,
+  parseExtensionMap,
+  parseLspServers,
+} from './org-lsp-parse.ts';
 
 export interface OrgLspFile {
   raw: unknown;
   servers: LspServerSpec[];
+  runtime: LspRuntimeSettings;
   diagnostics: PluginDiagnostic[];
 }
 
 export function readLspJsonText(text: string, pathLabel: string): OrgLspFile {
   const trimmed = text.trim();
   if (trimmed.length === 0) {
-    return { raw: {}, servers: [], diagnostics: [] };
+    return {
+      raw: {},
+      servers: [],
+      runtime: { ...DEFAULT_LSP_RUNTIME_SETTINGS },
+      diagnostics: [],
+    };
   }
   let raw: unknown;
   try {
@@ -27,6 +42,7 @@ export function readLspJsonText(text: string, pathLabel: string): OrgLspFile {
     return {
       raw: {},
       servers: [],
+      runtime: { ...DEFAULT_LSP_RUNTIME_SETTINGS },
       diagnostics: [
         {
           level: 'error',
@@ -39,13 +55,24 @@ export function readLspJsonText(text: string, pathLabel: string): OrgLspFile {
   }
   const record = isRecord(raw) ? (raw.servers ?? raw) : raw;
   const parsed = parseLspServers(record, pathLabel);
+  const runtime = parseRuntimeSettings(raw, pathLabel);
   const servers = parsed.servers.filter((spec) => !isFileDisabled(record, spec.serverId));
-  return { raw, servers, diagnostics: parsed.diagnostics };
+  return {
+    raw,
+    servers,
+    runtime: runtime.runtime,
+    diagnostics: dedupDiagnostics([...parsed.diagnostics, ...runtime.diagnostics]),
+  };
 }
 
 export function readOrgLspFile(path: string): OrgLspFile {
   if (!existsSync(path)) {
-    return { raw: {}, servers: [], diagnostics: [] };
+    return {
+      raw: {},
+      servers: [],
+      runtime: { ...DEFAULT_LSP_RUNTIME_SETTINGS },
+      diagnostics: [],
+    };
   }
   return readLspJsonText(readFileSync(path, 'utf8'), path);
 }
@@ -53,41 +80,16 @@ export function readOrgLspFile(path: string): OrgLspFile {
 export function writeOrgLspFile(path: string, raw: unknown): void {
   const record = isRecord(raw) ? (raw.servers ?? raw) : raw;
   const parsed = parseLspServers(record, path);
-  if (parsed.diagnostics.length > 0) {
-    const details = parsed.diagnostics
+  const runtime = parseRuntimeSettings(raw, path);
+  const diagnostics = dedupDiagnostics([...parsed.diagnostics, ...runtime.diagnostics]);
+  if (diagnostics.length > 0) {
+    const details = diagnostics
       .map((diagnostic) => `${diagnostic.path ?? path}: ${diagnostic.message}`)
       .join('; ');
     throw new Error(`invalid LSP config: ${details}`);
   }
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
-}
-
-export function parseLspServers(
-  record: unknown,
-  pathLabel: string,
-): {
-  servers: LspServerSpec[];
-  diagnostics: PluginDiagnostic[];
-} {
-  const diagnostics: PluginDiagnostic[] = [];
-  const servers: LspServerSpec[] = [];
-  if (record === undefined || record === null) {
-    return { servers, diagnostics };
-  }
-  if (!isRecord(record)) {
-    diagnostics.push(invalidDiag(pathLabel, 'LSP servers must be an object'));
-    return { servers, diagnostics };
-  }
-  for (const [serverId, value] of Object.entries(record)) {
-    const parsed = parseServerEntry(serverId, value, pathLabel);
-    if ('diagnostic' in parsed) {
-      diagnostics.push(parsed.diagnostic);
-      continue;
-    }
-    servers.push(parsed.spec);
-  }
-  return { servers, diagnostics };
 }
 
 export function isFileDisabled(raw: unknown, serverId: string): boolean {
@@ -106,10 +108,13 @@ export function disabledFileEntries(raw: unknown): LspServerSpec[] {
   }
   const servers: LspServerSpec[] = [];
   for (const [serverId, value] of Object.entries(record)) {
+    if (serverId === 'runtime') {
+      continue;
+    }
     if (!isRecord(value) || value.disabled !== true) {
       continue;
     }
-    const parsed = parseServerEntry(serverId, value, '');
+    const parsed = parseLspServerEntry(serverId, value, '');
     if ('spec' in parsed) {
       servers.push(parsed.spec);
     }
@@ -123,6 +128,7 @@ export function withFileDisabled(
   fallback: {
     command: string;
     args?: string[];
+    role?: LspServerRole;
     extensionToLanguage: Record<string, string>;
   },
   disabled: boolean,
@@ -149,17 +155,59 @@ export function withFileDisabled(
 export function withServerUpsert(
   raw: unknown,
   serverId: string,
-  spec: { command: string; args?: string[]; extensionToLanguage: Record<string, string> },
+  spec: {
+    command: string;
+    args?: string[];
+    role?: LspServerRole;
+    extensionToLanguage?: Record<string, string>;
+  },
 ): unknown {
+  const existing = existingServerEntry(raw, serverId);
+  const entry: Record<string, unknown> = {
+    ...(existing ?? {}),
+    command: spec.command,
+  };
+  if (spec.args !== undefined) {
+    entry.args = spec.args;
+  }
+  if (spec.role !== undefined) {
+    entry.role = spec.role;
+  }
+  if (spec.extensionToLanguage !== undefined) {
+    entry.extensionToLanguage = spec.extensionToLanguage;
+  } else if (!isRecord(entry.extensionToLanguage)) {
+    entry.extensionToLanguage = {};
+  }
   if (isRecord(raw) && isRecord(raw.servers)) {
     const servers = { ...(raw.servers as Record<string, unknown>) };
-    servers[serverId] = spec;
+    servers[serverId] = entry;
     return { ...raw, servers };
   }
   if (isRecord(raw)) {
-    return { ...raw, [serverId]: spec };
+    return { ...raw, [serverId]: entry };
   }
-  return { [serverId]: spec };
+  return { [serverId]: entry };
+}
+
+function existingServerEntry(raw: unknown, serverId: string): Record<string, unknown> | undefined {
+  if (!isRecord(raw)) {
+    return undefined;
+  }
+  const container = isRecord(raw.servers) ? raw.servers : raw;
+  const entry = container[serverId];
+  return isRecord(entry) ? entry : undefined;
+}
+
+export function withRuntimeSettings(raw: unknown, settings: LspRuntimeSettings): unknown {
+  if (!isRecord(raw)) {
+    return { servers: {}, runtime: settings };
+  }
+  if (isRecord(raw.servers)) {
+    const { runtime: _previousRuntime, ...rest } = raw;
+    return { ...rest, servers: raw.servers, runtime: settings };
+  }
+  const { runtime: _previousRuntime, ...servers } = raw;
+  return { servers, runtime: settings };
 }
 
 export function withoutServer(raw: unknown, serverId: string): unknown {
@@ -177,6 +225,9 @@ export function withoutServer(raw: unknown, serverId: string): unknown {
 }
 
 export function fileHasServer(file: OrgLspFile, serverId: string): boolean {
+  if (serverId === 'runtime') {
+    return false;
+  }
   if (file.servers.some((server) => server.serverId === serverId)) {
     return true;
   }
@@ -188,49 +239,6 @@ export function fileHasServer(file: OrgLspFile, serverId: string): boolean {
   return isRecord(entry);
 }
 
-function parseServerEntry(
-  serverId: string,
-  value: unknown,
-  pathLabel: string,
-): { spec: LspServerSpec } | { diagnostic: PluginDiagnostic } {
-  if (!isRecord(value)) {
-    return { diagnostic: invalidDiag(pathLabel, `server "${serverId}" must be an object`) };
-  }
-  const command = typeof value.command === 'string' ? value.command.trim() : '';
-  if (command.length === 0) {
-    return { diagnostic: invalidDiag(pathLabel, `server "${serverId}" requires command`) };
-  }
-  const extensionToLanguage = parseExtensionMap(value.extensionToLanguage);
-  const spec: LspServerSpec = { serverId, command, extensionToLanguage };
-  if (Array.isArray(value.args)) {
-    spec.args = value.args.filter((item): item is string => typeof item === 'string');
-  }
-  return { spec };
-}
-
-export function parseExtensionMap(value: unknown): Record<string, string> {
-  const extensionToLanguage: Record<string, string> = {};
-  if (!isRecord(value)) {
-    return extensionToLanguage;
-  }
-  for (const [ext, languageId] of Object.entries(value)) {
-    if (typeof languageId === 'string' && languageId.trim().length > 0) {
-      const key = ext.startsWith('.') ? ext : `.${ext}`;
-      extensionToLanguage[key] = languageId.trim();
-    }
-  }
-  return extensionToLanguage;
-}
-
-function invalidDiag(pathLabel: string, message: string): PluginDiagnostic {
-  return {
-    level: 'error',
-    code: 'server_config_invalid',
-    message,
-    ...(pathLabel ? { path: pathLabel } : {}),
-  };
-}
-
 function containerOf(raw: unknown): Record<string, unknown> | undefined {
   if (!isRecord(raw)) {
     return undefined;
@@ -240,8 +248,4 @@ function containerOf(raw: unknown): Record<string, unknown> | undefined {
     return isRecord(inner) ? inner : undefined;
   }
   return raw;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

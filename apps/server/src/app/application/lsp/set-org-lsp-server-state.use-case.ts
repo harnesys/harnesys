@@ -10,7 +10,7 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
-import { buildLspView } from './lsp-view.ts';
+import { buildLspView, rawServerId } from './lsp-view.ts';
 
 export interface SetOrgLspServerStateRequest {
   orgId: string;
@@ -55,11 +55,13 @@ export class SetOrgLspServerStateUseCase {
           {
             command: entry.command,
             ...(entry.args !== undefined ? { args: entry.args } : {}),
+            role: entry.role,
             extensionToLanguage: entry.extensionToLanguage,
           },
           request.disabled,
         ),
       );
+      this.lsp.invalidateServer(request.orgId, request.serverId);
       return buildLspView({
         orgId: request.orgId,
         file: readOrgLspFile(path),
@@ -71,18 +73,19 @@ export class SetOrgLspServerStateUseCase {
     }
     const bundle = await this.runtime.bundle(request.orgId);
     const pluginEntry = bundle.lspServers.find(
-      (candidate) => candidate.spec.serverId === request.serverId,
+      (candidate) => candidate.serverId === request.serverId,
     );
     if (pluginEntry === undefined) {
       throw new EntityNotFoundException('lsp server not found', { serverId: request.serverId });
     }
     await this.plugins.setServerDisabled(
-      request.orgId,
       pluginEntry.plugin,
-      request.serverId,
+      rawServerId(pluginEntry.serverId),
+      request.orgId,
       request.disabled,
     );
-    this.lsp.invalidateOrg(request.orgId);
+    this.runtime.invalidate(request.orgId);
+    this.lsp.invalidateServer(request.orgId, request.serverId);
     return buildLspView({
       orgId: request.orgId,
       file: readOrgLspFile(path),

@@ -1,10 +1,13 @@
 import { Injectable, ValidationException } from '@harnesys/brix';
 import type { OrgLspListResponse } from '@harnesys/contracts';
+import { LspPort } from '../../domain/lsp/lsp.port.ts';
 import { parseLspServers, readLspJsonText } from '../../domain/lsp/org-lsp-file.ts';
+import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
+import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { SourceNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
-import { toLspListResponse } from './lsp-status.ts';
+import { buildLspView } from './lsp-view.ts';
 
 export interface PutSourceLspRequest {
   orgId: string;
@@ -16,6 +19,9 @@ export interface PutSourceLspRequest {
 export class PutSourceLspUseCase {
   constructor(
     private readonly sources: SourceRegistryPort,
+    private readonly runtime: PluginRuntimePort,
+    private readonly plugins: PluginRegistryPort,
+    private readonly lsp: LspPort,
     private readonly toolchain: ToolchainPort,
   ) {}
 
@@ -39,10 +45,14 @@ export class PutSourceLspUseCase {
     }
     const text = `${JSON.stringify(request.body, null, 2)}\n`;
     await this.sources.updateLspJson(request.orgId, request.sourceId, text);
-    return toLspListResponse(
-      readLspJsonText(text, `sources/${request.sourceId}/lsp_json`),
-      true,
-      (command) => this.toolchain.hasBinary(request.orgId, command),
-    );
+    this.lsp.invalidateOrg(request.orgId);
+    return buildLspView({
+      orgId: request.orgId,
+      file: readLspJsonText(text, `sources/${request.sourceId}/lsp_json`),
+      runtime: this.runtime,
+      plugins: this.plugins,
+      includeRaw: true,
+      hasBinary: (command) => this.toolchain.hasBinary(request.orgId, command),
+    });
   }
 }

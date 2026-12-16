@@ -34,11 +34,14 @@ export function applyBuiltinDiagnostics(
 }
 export function suspendBuiltinDiagnostics(monaco: MonacoApi, languageId: string): () => void {
   const saved = captureBuiltinDiagnostics(monaco, languageId);
+  if (saved === null) {
+    return () => {};
+  }
   applyBuiltinDiagnostics(monaco, { noSemanticValidation: true, noSyntaxValidation: false });
   return () => {
     applyBuiltinDiagnostics(
       monaco,
-      saved?.typescript ?? { noSemanticValidation: false, noSyntaxValidation: false },
+      saved.typescript ?? { noSemanticValidation: false, noSyntaxValidation: false },
     );
   };
 }

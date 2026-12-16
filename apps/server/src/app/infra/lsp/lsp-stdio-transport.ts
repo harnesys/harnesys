@@ -4,9 +4,11 @@ type Message = Record<string, unknown>;
 export class LspStdioTransport {
   private buffer = Buffer.alloc(0);
   private stderr = '';
+  private closed = false;
   constructor(
     private readonly proc: ReturnType<typeof Bun.spawn>,
     private readonly onMessage: (message: Message) => void,
+    private readonly onClose?: (reason: string) => void,
   ) {
     void this.readStdout();
     void this.readStderr();
@@ -18,14 +20,23 @@ export class LspStdioTransport {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
     const header = Buffer.from(`Content-Length: ${body.byteLength}\r\n\r\n`, 'utf8');
     const stdin = this.proc.stdin;
-    if (stdin && typeof stdin !== 'number') {
-      stdin.write(header);
-      stdin.write(body);
+    if (stdin == null || typeof stdin === 'number') {
+      throw new Error('LSP server stdin is not writable');
     }
+    stdin.write(header);
+    stdin.write(body);
+  }
+  private finish(reason: string): void {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.onClose?.(reason);
   }
   private async readStdout(): Promise<void> {
     const stdout = this.proc.stdout;
     if (stdout == null || typeof stdout === 'number') {
+      this.finish('stdout is not readable');
       return;
     }
     const reader = (stdout as ReadableStream<Uint8Array>).getReader();
@@ -40,7 +51,14 @@ export class LspStdioTransport {
           this.consumeBuffer();
         }
       }
-    } catch {}
+      this.finish('stdout closed');
+    } catch (error) {
+      this.finish(`stdout error: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {}
+    }
   }
   private async readStderr(): Promise<void> {
     const stderr = this.proc.stderr;
@@ -70,8 +88,22 @@ export class LspStdioTransport {
       }
       const body = this.buffer.subarray(bodyStart, bodyStart + length).toString('utf8');
       this.buffer = this.buffer.subarray(bodyStart + length);
-      this.onMessage(JSON.parse(body) as Message);
+      this.dispatch(body);
     }
+  }
+  private dispatch(body: string): void {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return;
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return;
+    }
+    try {
+      this.onMessage(parsed as Message);
+    } catch {}
   }
 }
 function indexOfHeaderEnd(buffer: Buffer): number {

@@ -13,6 +13,9 @@ export function installCommand(spec: LspInstallSpec, manager: LspPackageManager)
   if (spec.plan.kind === 'shell') {
     return spec.plan.command;
   }
+  if (spec.plan.kind === 'manual') {
+    return spec.plan.hint;
+  }
   return manager === 'bun'
     ? `bun add -g ${spec.plan.packages.join(' ')}`
     : `npm install -g ${spec.plan.packages.join(' ')}`;
@@ -22,6 +25,9 @@ export async function installLspBinary(
   spec: LspInstallSpec,
   context: { pathEnv: string; packageManager: LspPackageManager },
 ): Promise<InstallLspBinaryResult> {
+  if (spec.plan.kind === 'manual') {
+    throw new Error(`manual install required: ${spec.plan.hint}`);
+  }
   const command = installCommand(spec, context.packageManager);
   const proc = Bun.spawn(['/bin/sh', '-lc', command], {
     stdin: 'ignore',

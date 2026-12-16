@@ -14,12 +14,14 @@ export abstract class LspPort {
   abstract references(orgId: string, request: LspPositionRequest): Promise<LspLocation[]>;
   abstract hover(orgId: string, request: LspPositionRequest): Promise<LspHover | null>;
   abstract invalidateOrg(orgId: string): void;
+  abstract invalidateServer(orgId: string, serverId: string): void;
   abstract onDiagnostics(
     orgId: string,
     listener: (frame: {
       orgId: string;
       cwd: string;
       serverId: string;
+      path: string;
       diagnostics: LspDiagnostic[];
     }) => void,
   ): () => void;

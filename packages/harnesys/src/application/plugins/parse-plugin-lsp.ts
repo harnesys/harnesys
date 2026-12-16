@@ -37,6 +37,9 @@ export function parsePluginLspServers(raw: unknown, sourcePath?: string): ParseP
     if (Array.isArray(entry.args)) {
       spec.args = entry.args.filter((item): item is string => typeof item === 'string');
     }
+    if (entry.role === 'intelligence' || entry.role === 'lint') {
+      spec.role = entry.role;
+    }
     if (entry.transport === 'stdio' || entry.transport === 'socket') {
       spec.transport = entry.transport;
     }

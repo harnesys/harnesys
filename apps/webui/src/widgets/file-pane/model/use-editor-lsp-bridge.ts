@@ -13,6 +13,7 @@ import {
 } from '@/features/lsp-bridge';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { ensureMonaco, type Monaco } from '@/shared/lib/monaco';
+import { toast } from '@/shared/ui/toast';
 import { toModelPath } from './editor-setup';
 
 export function useEditorLspBridge(projectId: string, path: string | null, languageId: string) {
@@ -102,8 +103,24 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
     }
     void restartLspForActiveOrg(path)
       .then(() => setAttachEpoch((n) => n + 1))
-      .catch(() => {});
-  }, [path]);
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        setStatus('error');
+        useLspSessionsStore.getState().upsert(projectId, {
+          path,
+          languageId,
+          status: 'error',
+          message,
+        });
+        toast.add({
+          id: `lsp-restart:${path}`,
+          type: 'error',
+          title: 'LSP restart failed',
+          description: message,
+          timeout: 6000,
+        });
+      });
+  }, [path, projectId, languageId]);
 
   const installFileServer = useCallback(() => {
     if (!gap?.candidate || !orgId) {

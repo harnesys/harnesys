@@ -1,10 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
 import { DownloadIcon, Loader2Icon, PlusIcon, RotateCwIcon } from 'lucide-react';
-import type {
-  LspBridgeStatus,
-  LspGap,
-  LspInstallCandidate,
-  LspSessionEntry,
+import {
+  findServersForPath,
+  type LspBridgeStatus,
+  type LspGap,
+  type LspInstallCandidate,
+  type LspSessionEntry,
 } from '@/features/lsp-bridge';
+import { getActiveOrgId } from '@/shared/api/active-org';
+import { orgLspQuery } from '@/shared/api/org-lsp';
 import { cn } from '@/shared/lib/utils';
 import {
   DropdownMenu,
@@ -14,7 +18,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
-import { LSP_DOT, LSP_HINT, LSP_LABEL, STATUS_SEGMENT } from './lsp-status-display';
+import {
+  LSP_DOT,
+  LSP_HINT,
+  LSP_LABEL,
+  lspServerDisplay,
+  STATUS_SEGMENT,
+} from './lsp-status-display';
 
 interface LspStatusMenuProps {
   path: string;
@@ -41,10 +51,16 @@ export function LspStatusMenu({
   onRestart,
   onInstall,
 }: LspStatusMenuProps) {
+  const orgId = getActiveOrgId() ?? '';
+  const lspQuery = useQuery(orgLspQuery(orgId));
+  const list = lspQuery.isSuccess ? lspQuery.data : undefined;
+  const serversLoaded = list !== undefined;
+  const catalog = list?.catalog ?? [];
+  const fileServers = list ? findServersForPath(list.servers, path) : [];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        title="Language servers"
+        title="LSP / linters"
         data-testid="lsp-popup-trigger"
         className={STATUS_SEGMENT}
       >
@@ -83,7 +99,7 @@ export function LspStatusMenu({
             ) : null}
             <button
               type="button"
-              title="Restart language server"
+              title="Restart LSP / linters"
               data-testid="lsp-restart"
               onClick={onRestart}
               className="shrink-0 rounded-sm p-0.5 hover:text-foreground"
@@ -91,6 +107,29 @@ export function LspStatusMenu({
               <RotateCwIcon className="size-3" />
             </button>
           </div>
+          {fileServers.map((server) => {
+            const display = lspServerDisplay(server, status, catalog);
+            return (
+              <div
+                key={server.serverId}
+                data-testid={`lsp-file-server-${server.serverId}`}
+                title={display.title}
+                className="flex items-center gap-1.5 px-1.5 py-1 text-xs"
+              >
+                <span className={cn('size-1.5 shrink-0 rounded-full', display.dotClass)} />
+                <span className="min-w-0 flex-1 truncate">{display.label}</span>
+                <span className="shrink-0 text-[11px] text-muted-foreground">
+                  {display.roleLabel}
+                </span>
+                <span className="shrink-0 text-muted-foreground">{display.stateText}</span>
+              </div>
+            );
+          })}
+          {serversLoaded && fileServers.length === 0 ? (
+            <div className="px-1.5 py-1 text-muted-foreground text-xs">
+              No server configured for this extension
+            </div>
+          ) : null}
           {message ? (
             <div className="flex items-start gap-1.5 px-1.5 pb-1">
               <p
@@ -133,7 +172,11 @@ export function LspStatusMenu({
               >
                 <span className={cn('size-1.5 shrink-0 rounded-full', LSP_DOT[session.status])} />
                 <span className="min-w-0 flex-1 truncate">{session.path}</span>
-                <span className="shrink-0 text-muted-foreground">{session.languageId}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  {session.path === path && fileServers.length > 0
+                    ? `${session.languageId} · ${fileServers.length} ${fileServers.length === 1 ? 'server' : 'servers'}`
+                    : session.languageId}
+                </span>
               </div>
             ))
           )}
@@ -177,19 +220,38 @@ function InstallIcon({
   if (installing) {
     return <Loader2Icon className="size-3 animate-spin" />;
   }
-  return candidate.binaryOk ? <PlusIcon className="size-3" /> : <DownloadIcon className="size-3" />;
+  return candidate.binaryOk || !candidate.installable ? (
+    <PlusIcon className="size-3" />
+  ) : (
+    <DownloadIcon className="size-3" />
+  );
 }
 
 function installTitle(candidate: LspInstallCandidate, installing: boolean): string {
   if (installing) {
-    return candidate.binaryOk ? `Enabling ${candidate.label}…` : `Installing ${candidate.label}…`;
+    if (candidate.binaryOk) {
+      return `Enabling ${candidate.label}…`;
+    }
+    return candidate.installable ? `Installing ${candidate.label}…` : `Adding ${candidate.label}…`;
   }
-  return `${candidate.binaryOk ? 'Enable' : 'Install'} ${candidate.label} language server`;
+  if (candidate.binaryOk) {
+    return `Enable ${candidate.label} language server`;
+  }
+  if (candidate.installable) {
+    return `Install ${candidate.label} language server`;
+  }
+  return `Add ${candidate.label} — install manually: ${candidate.install}`;
 }
 
 function installLabel(candidate: LspInstallCandidate, installing: boolean): string {
   if (installing) {
-    return candidate.binaryOk ? 'Enabling…' : 'Installing…';
+    if (candidate.binaryOk) {
+      return 'Enabling…';
+    }
+    return candidate.installable ? 'Installing…' : 'Adding…';
   }
-  return candidate.binaryOk ? 'Enable' : 'Install';
+  if (candidate.binaryOk) {
+    return 'Enable';
+  }
+  return candidate.installable ? 'Install' : 'Add';
 }
