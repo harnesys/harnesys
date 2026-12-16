@@ -14,12 +14,7 @@ import {
   migrateRepositoryWorktreePathColumns,
 } from './org-sql-worktrees.ts';
 
-export {
-  CREATE_APPROVALS_SQL,
-  CREATE_NOTIFICATIONS_SQL,
-  migrateApprovalsResumeStateColumn,
-  migrateApprovalsTable,
-} from './org-sql-approvals-notifications.ts';
+export * from './org-sql-approvals-notifications.ts';
 export {
   CREATE_ISSUE_ASSIGNMENTS_SQL,
   CREATE_ISSUE_ATTACHMENTS_SQL,

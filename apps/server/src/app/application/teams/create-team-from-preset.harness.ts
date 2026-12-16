@@ -3,6 +3,7 @@ import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { ROLE_PRESETS } from '../../domain/identity/role-presets.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { type HostConfig, MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { NotificationDeliveryEnqueuerPort } from '../../domain/notifications/notification-delivery-enqueuer.port.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import {
@@ -55,6 +56,10 @@ class NullNotificationEvents extends NotificationEventsPort {
   }
 
   emit(): void {}
+}
+
+class NullNotificationDeliveryEnqueuer extends NotificationDeliveryEnqueuerPort {
+  override async enqueue(): Promise<void> {}
 }
 
 export const ORG_ID = crypto.randomUUID();
@@ -139,6 +144,7 @@ export function buildHarness(options?: {
     new NullNotificationEvents(),
     new NullActorLogger(),
     transactions,
+    new NullNotificationDeliveryEnqueuer(),
   );
   const membershipService = new DepartmentMembershipService(
     departments,

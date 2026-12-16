@@ -45,6 +45,16 @@ export function lockRow<Q>(query: Q, session: OrgSession): Q {
   return (query as Q & RowLockable<Q>).forUpdate();
 }
 
+export function lockRowSkipLocked<Q extends { forUpdate(): Q; skipLocked(): Q }>(
+  query: Q,
+  session: OrgSession,
+): Q {
+  if (!canLockRows(session)) {
+    return query;
+  }
+  return query.forUpdate().skipLocked();
+}
+
 export async function advisoryLock(
   executor: OrgExecutor,
   session: OrgSession,

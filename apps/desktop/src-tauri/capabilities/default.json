@@ -5,6 +5,8 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:window:allow-set-badge-count",
+    "notification:default",
     "opener:default",
     "process:allow-restart",
     "updater:default"

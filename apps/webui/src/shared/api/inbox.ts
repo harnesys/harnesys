@@ -4,7 +4,12 @@ import type {
   InboxReadAllResponse,
   InboxStatus,
 } from '@harnesys/contracts';
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  infiniteQueryOptions,
+  type QueryClient,
+  queryOptions,
+} from '@tanstack/react-query';
 import { apiJson } from './client';
 
 export const NOTIFICATION_ITEM_PREFIX = 'notification:';
@@ -82,6 +87,53 @@ export function inboxInfiniteQuery(orgId: string, params: InboxQueryParams = {})
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: Boolean(orgId),
   });
+}
+
+function isInboxPage(data: unknown): data is InboxListResponse {
+  return (
+    typeof data === 'object' && data !== null && Array.isArray((data as { items?: unknown }).items)
+  );
+}
+
+function isInboxInfinite(data: unknown): data is InfiniteData<InboxListResponse> {
+  return (
+    typeof data === 'object' && data !== null && Array.isArray((data as { pages?: unknown }).pages)
+  );
+}
+
+export function patchInboxNotificationUnread(
+  queryClient: QueryClient,
+  orgId: string,
+  update: (current: number) => number,
+): void {
+  const queries = queryClient.getQueryCache().findAll({ queryKey: inboxScopeKey(orgId) });
+  for (const query of queries) {
+    queryClient.setQueryData<unknown>(query.queryKey, (data: unknown) => {
+      if (isInboxInfinite(data)) {
+        const firstPage = data.pages[0];
+        if (firstPage === undefined) {
+          return data;
+        }
+        return {
+          ...data,
+          pages: [
+            {
+              ...firstPage,
+              notificationUnread: Math.max(0, update(firstPage.notificationUnread ?? 0)),
+            },
+            ...data.pages.slice(1),
+          ],
+        };
+      }
+      if (isInboxPage(data)) {
+        return {
+          ...data,
+          notificationUnread: Math.max(0, update(data.notificationUnread ?? 0)),
+        };
+      }
+      return data;
+    });
+  }
 }
 
 export function notificationIdOf(itemId: string): string {

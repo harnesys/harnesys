@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { rmSync } from 'node:fs';
 import type {
   NotificationAppendInput,
   NotificationAppendResult,
@@ -6,15 +7,23 @@ import type {
   NotificationRecord,
   NotificationUnreadSummary,
 } from '../../domain/notifications/notification.ts';
+import { NotificationDeliveryEnqueuerPort } from '../../domain/notifications/notification-delivery-enqueuer.port.ts';
 import type { NotificationEvent } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
+  bindOrgTransactions,
   createTransactionScope,
   runInTransactionScope,
+  unbindOrgTransactions,
 } from '../../domain/persistence/transaction-context.ts';
+import { FakeLayout } from '../../infra/addons/catalog/fake-layout.ts';
+import { NotificationStore } from '../../infra/org-sqlite/notification.store.ts';
+import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
+import { SqlitePersistenceProvider } from '../../infra/persistence/sqlite/sqlite-persistence-provider.ts';
 import { directTransactions } from '../../infra/persistence/transaction/org-transaction.fixture.ts';
+import { OrgTransactionStore } from '../../infra/persistence/transaction/org-transaction.store.ts';
 import { NullActorLogger } from '../actors/actor-directory.fixture.ts';
 import { NotificationService } from './notification.service.ts';
 
@@ -141,13 +150,79 @@ class DeferredTransactions extends OrgTransactionPort {
   }
 }
 
-function setup(transactions: OrgTransactionPort = directTransactions()) {
+class RecordingEnqueuer extends NotificationDeliveryEnqueuerPort {
+  readonly enqueued: Array<{ orgId: string; notification: NotificationRecord }> = [];
+  fail = false;
+  override async enqueue(orgId: string, notification: NotificationRecord): Promise<void> {
+    if (this.fail) {
+      throw new Error('enqueue down');
+    }
+    this.enqueued.push({ orgId, notification });
+  }
+}
+function setup(
+  transactions: OrgTransactionPort = directTransactions(),
+  enqueuer: RecordingEnqueuer = new RecordingEnqueuer(),
+) {
   const store = new MemoryNotificationStore();
   const events = new RecordingEvents();
-  const service = new NotificationService(store, events, new NullActorLogger(), transactions);
-  return { store, events, service };
+  const service = new NotificationService(
+    store,
+    events,
+    new NullActorLogger(),
+    transactions,
+    enqueuer,
+  );
+  return { store, events, service, enqueuer };
 }
-
+async function sqliteSetup(enqueuer = new RecordingEnqueuer()) {
+  const layout = new FakeLayout();
+  const provider = new SqlitePersistenceProvider(layout);
+  const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+  unbindOrgTransactions();
+  bindOrgTransactions(transactions);
+  const session = await provider.openOrg('org-1');
+  const now = '2026-12-03T00:00:00.000Z';
+  for (const actorId of ['actor-a', 'actor-b']) {
+    await session.kysely
+      .insertInto('actors')
+      .values({
+        id: actorId,
+        org_id: 'org-1',
+        kind: 'user',
+        ref_id: actorId,
+        display_name: actorId,
+        handle: actorId,
+        avatar: null,
+        color: null,
+        status: 'active',
+        listed: 1,
+        last_seen_at: null,
+        created_at: now,
+        updated_at: now,
+      })
+      .execute();
+  }
+  const store = new NotificationStore(provider);
+  const events = new RecordingEvents();
+  const service = new NotificationService(
+    store,
+    events,
+    new NullActorLogger(),
+    transactions,
+    enqueuer,
+  );
+  return {
+    service,
+    enqueuer,
+    transactions,
+    store,
+    cleanup: () => {
+      unbindOrgTransactions();
+      rmSync(layout.root, { recursive: true, force: true });
+    },
+  };
+}
 function fanOut(recipientActorIds: string[], sourceId = 'issue-1') {
   return {
     orgId: 'org-1',
@@ -159,10 +234,9 @@ function fanOut(recipientActorIds: string[], sourceId = 'issue-1') {
     recipientActorIds,
   };
 }
-
 describe('NotificationService', () => {
   test('fans out one personal notification per actor with the documented dedupe key', async () => {
-    const { store, events, service } = setup();
+    const { store, events, service, enqueuer } = setup();
     const result = await service.notify(fanOut(['actor-a', 'actor-b']));
     expect(result).toMatchObject({
       delivered: 2,
@@ -177,15 +251,17 @@ describe('NotificationService', () => {
       'assignment:issue-1:actor-b',
     ]);
     expect(events.emitted).toHaveLength(2);
+    expect(enqueuer.enqueued).toHaveLength(2);
   });
 
   test('a repeated fan-out dedupes rows and emits no second frame', async () => {
-    const { store, events, service } = setup();
+    const { store, events, service, enqueuer } = setup();
     await service.notify(fanOut(['actor-a', 'actor-b']));
     const second = await service.notify(fanOut(['actor-a', 'actor-b']));
     expect(second).toMatchObject({ delivered: 0, duplicates: 2, failed: 0 });
     expect(store.rows).toHaveLength(2);
     expect(events.emitted).toHaveLength(2);
+    expect(enqueuer.enqueued).toHaveLength(2);
   });
 
   test('caps one fan-out at 50 recipients and reports truncation', async () => {
@@ -202,11 +278,12 @@ describe('NotificationService', () => {
   });
 
   test('an empty recipient list writes an org notice without a dedupe key', async () => {
-    const { store, events, service } = setup();
+    const { store, events, service, enqueuer } = setup();
     const result = await service.notify(fanOut([]));
     expect(result).toMatchObject({ delivered: 1, orgNotice: true });
     expect(store.rows[0]).toMatchObject({ recipientActorId: null });
     expect(events.emitted).toHaveLength(1);
+    expect(enqueuer.enqueued).toHaveLength(0);
   });
 
   test('store failures are counted and never thrown into the primary flow', async () => {
@@ -239,5 +316,34 @@ describe('NotificationService', () => {
       }),
     ).rejects.toThrow('later failure');
     expect(events.emitted).toHaveLength(0);
+  });
+
+  test('an enqueue failure in an owned transaction rolls back the append and counts failed', async () => {
+    const enqueuer = new RecordingEnqueuer();
+    enqueuer.fail = true;
+    const harness = await sqliteSetup(enqueuer);
+    try {
+      const result = await harness.service.notify(fanOut(['actor-a']));
+      expect(result).toMatchObject({ delivered: 0, failed: 1, orgNotice: false });
+      expect(await harness.store.listForActor('org-1', 'actor-a')).toHaveLength(0);
+    } finally {
+      harness.cleanup();
+    }
+  });
+
+  test('an enqueue failure in a joined transaction propagates and rolls back', async () => {
+    const enqueuer = new RecordingEnqueuer();
+    const harness = await sqliteSetup(enqueuer);
+    try {
+      enqueuer.fail = true;
+      await expect(
+        harness.transactions.runInTransaction('org-1', () =>
+          harness.service.notify(fanOut(['actor-a'])),
+        ),
+      ).rejects.toThrow('enqueue down');
+      expect(await harness.store.listForActor('org-1', 'actor-a')).toHaveLength(0);
+    } finally {
+      harness.cleanup();
+    }
   });
 });

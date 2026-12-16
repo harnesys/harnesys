@@ -75,3 +75,90 @@ export const NotificationChannelListResponseSchema = z.object({
   items: z.array(NotificationChannelSchema).default([]),
 });
 export type NotificationChannelListResponse = z.infer<typeof NotificationChannelListResponseSchema>;
+
+export const NOTIFICATION_PUSH_CHANNEL = 'web-push';
+
+export const DEFAULT_PUSH_NOTIFICATION_KINDS = [
+  'assignment',
+  'mention',
+  'escalation',
+  'agent',
+] as const satisfies readonly NotificationKind[];
+
+export const UserNotificationChannelSchema = z.object({
+  kind: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string().optional(),
+  icon: z.string().optional(),
+  color: z.string().optional(),
+  source: z.enum(['core', 'addon']),
+  addonId: z.string().nullable(),
+  configFields: z.array(FieldSpecSchema),
+  connection: NotificationChannelConnectionSchema,
+  enabledKinds: z.array(NotificationKindSchema),
+  config: z.record(z.string(), z.string()),
+  hasPreference: z.boolean().default(false),
+});
+export type UserNotificationChannel = z.infer<typeof UserNotificationChannelSchema>;
+
+export const PushDeviceSchema = z.object({
+  id: z.string().min(1),
+  endpoint: z.string().min(1),
+  deviceLabel: z.string().nullable(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+export type PushDevice = z.infer<typeof PushDeviceSchema>;
+
+export const NotificationSettingsResponseSchema = z.object({
+  channels: z.array(UserNotificationChannelSchema),
+  push: z.object({
+    vapidPublicKey: z.string().min(1),
+    devices: z.array(PushDeviceSchema),
+  }),
+});
+export type NotificationSettingsResponse = z.infer<typeof NotificationSettingsResponseSchema>;
+
+export const RegisterPushSubscriptionBodySchema = z.object({
+  subscription: z.object({
+    endpoint: z.string().min(1),
+    expirationTime: z.number().nullable(),
+    keys: z.object({
+      p256dh: z.string().min(1),
+      auth: z.string().min(1),
+    }),
+  }),
+  deviceLabel: z.string().optional(),
+});
+export type RegisterPushSubscriptionBody = z.infer<typeof RegisterPushSubscriptionBodySchema>;
+
+export const RegisterPushSubscriptionResponseSchema = z.object({
+  device: PushDeviceSchema,
+});
+export type RegisterPushSubscriptionResponse = z.infer<
+  typeof RegisterPushSubscriptionResponseSchema
+>;
+
+export const UnregisterPushSubscriptionBodySchema = z.object({
+  endpoint: z.string().min(1),
+});
+export type UnregisterPushSubscriptionBody = z.infer<typeof UnregisterPushSubscriptionBodySchema>;
+
+export const UpdateUserNotificationChannelBodySchema = z.object({
+  enabledKinds: z.array(NotificationKindSchema),
+  config: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+});
+export type UpdateUserNotificationChannelBody = z.infer<
+  typeof UpdateUserNotificationChannelBodySchema
+>;
+
+export const PushTestBodySchema = z.object({
+  endpoint: z.string().min(1).optional(),
+});
+export type PushTestBody = z.infer<typeof PushTestBodySchema>;
+
+export const PushTestResponseSchema = z.object({
+  sent: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+});
+export type PushTestResponse = z.infer<typeof PushTestResponseSchema>;

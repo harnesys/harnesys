@@ -55,7 +55,8 @@ export function SettingsField({
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col gap-1.5 border-border/40 border-b py-2 last:border-b-0 sm:flex-row sm:items-start sm:gap-6',
+        'flex min-w-0 flex-col gap-1.5 border-border/40 border-b py-2 last:border-b-0',
+        wide === true ? null : 'sm:flex-row sm:items-start sm:gap-6',
         className,
       )}
       data-invalid={error ? true : undefined}

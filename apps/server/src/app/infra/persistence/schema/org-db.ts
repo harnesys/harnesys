@@ -130,10 +130,13 @@ import type {
 import type {
   BudgetMarksTable,
   NotificationsTable,
+  NotificationTables,
   PriceOverridesTable,
   SecretsTable,
   UsageTable,
 } from './org-db.usage.ts';
+
+export type * from './org-db.usage.ts';
 
 export type {
   ActorsTable,
@@ -161,7 +164,6 @@ export type {
   BoardStatusesTable,
   BrowserCredentialsTable,
   BrowserLoginAttemptsTable,
-  BudgetMarksTable,
   CompactionRequestsTable,
   DashboardsTable,
   DashboardWidgetStateTable,
@@ -206,7 +208,6 @@ export type {
   NodeCommandsTable,
   NodeSnapshotAcksTable,
   NodesTable,
-  NotificationsTable,
   OrgAddonsTable,
   OrgAuditTable,
   OrgConfigRevisionsTable,
@@ -222,13 +223,11 @@ export type {
   PluginApprovalsTable,
   PluginServerStateTable,
   PluginsTable,
-  PriceOverridesTable,
   RepositoryWorktreesTable,
   RunAdmissionLeasesTable,
   RunEventsTable,
   RunSnapshotsTable,
   RunsTable,
-  SecretsTable,
   SignalsTable,
   SourceBackupSelectionTable,
   SourceMaterializationProjectionsTable,
@@ -245,11 +244,10 @@ export type {
   ThreadPlansTable,
   ThreadReadStatesTable,
   ThreadsTable,
-  UsageTable,
   WorkerOrgOperationReceiptsTable,
 };
 
-export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables {
+export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, NotificationTables {
   actors: ActorsTable;
   runs: RunsTable;
   run_events: RunEventsTable;

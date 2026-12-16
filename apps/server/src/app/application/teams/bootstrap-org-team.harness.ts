@@ -1,4 +1,5 @@
 import type { ActorRecord } from '../../domain/actor/actor.ts';
+import { NotificationDeliveryEnqueuerPort } from '../../domain/notifications/notification-delivery-enqueuer.port.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
 import {
   createMemoryActorDirectory,
@@ -55,6 +56,10 @@ class NullNotificationEvents extends NotificationEventsPort {
   emit(): void {}
 }
 
+class NullNotificationDeliveryEnqueuer extends NotificationDeliveryEnqueuerPort {
+  override async enqueue(): Promise<void> {}
+}
+
 export interface BootstrapHarness {
   useCase: BootstrapOrgTeamUseCase;
   agents: FakeAgents;
@@ -87,6 +92,7 @@ export function buildBootstrapHarness(): BootstrapHarness {
     new NullNotificationEvents(),
     new NullActorLogger(),
     transactions,
+    new NullNotificationDeliveryEnqueuer(),
   );
   const membershipService = new DepartmentMembershipService(
     departments,

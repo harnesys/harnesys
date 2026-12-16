@@ -1,5 +1,59 @@
 import type { ColumnInfo } from './org-sql-usage.ts';
 
+export const CREATE_NOTIFICATION_PREFERENCES_SQL = `
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  org_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  enabled_kinds_json TEXT NOT NULL DEFAULT '[]',
+  config_json TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, actor_id, channel)
+);
+`;
+
+export const CREATE_PUSH_SUBSCRIPTIONS_SQL = `
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  org_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  expiration_time INTEGER,
+  device_label TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_org_endpoint_unique
+  ON push_subscriptions(org_id, endpoint);
+CREATE INDEX IF NOT EXISTS push_subscriptions_actor_idx
+  ON push_subscriptions(org_id, actor_id);
+`;
+
+export const CREATE_NOTIFICATION_DELIVERY_QUEUE_SQL = `
+CREATE TABLE IF NOT EXISTS notification_delivery_queue (
+  org_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+  actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  snapshot_json TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT NOT NULL,
+  locked_until TEXT,
+  claim_token TEXT,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS notification_delivery_queue_dedupe
+  ON notification_delivery_queue(org_id, notification_id, channel);
+CREATE INDEX IF NOT EXISTS notification_delivery_queue_due_idx
+  ON notification_delivery_queue(org_id, next_attempt_at);
+`;
+
 export const CREATE_APPROVALS_SQL = `
 CREATE TABLE IF NOT EXISTS approvals (
   id TEXT PRIMARY KEY,

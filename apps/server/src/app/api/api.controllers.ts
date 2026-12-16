@@ -65,6 +65,7 @@ import { ModelImageController } from './rest/model-image.controller.ts';
 import { ModelSpeechController } from './rest/model-speech.controller.ts';
 import { ModelTranscriptionController } from './rest/model-transcription.controller.ts';
 import { ModelVoicesController } from './rest/model-voices.controller.ts';
+import { NotificationSettingsController } from './rest/notification-settings.controller.ts';
 import {
   NotificationChannelsController,
   NotificationsController,
@@ -221,5 +222,6 @@ export const API_CONTROLLERS = [
   DashboardsController,
   NotificationsController,
   NotificationChannelsController,
+  NotificationSettingsController,
   InboxController,
 ];

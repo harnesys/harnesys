@@ -321,6 +321,7 @@ describe('0045_assignments migration', () => {
         { version: '0077_run_started_at' },
         { version: '0078_issue_execution_unique' },
         { version: '0080_provider_rate_limits' },
+        { version: '0081_notification_delivery' },
       ]);
 
       const backupsAfterFirst = backups();

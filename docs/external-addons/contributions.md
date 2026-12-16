@@ -279,10 +279,34 @@ export const addon = defineAddon({ notificationChannels: { webhook } });
   server warning. There is no silent fallback to the inbox.
 - `connection` gates delivery on a bound account (e.g. telegram on `telegram-bot`, email on
   `google`): while unconnected every fire fails with a fix note in the log.
+- **Per-user delivery (`userDelivery`).** Add an optional `userDelivery: { configFields: FieldSpec[] }`
+  to a `notification` descriptor to expose the channel in each user's Settings → Notifications.
+  The descriptor's top-level `configFields` are trigger-target fields (`{ kind: 'notify', channel,
+  recipient }`); `userDelivery.configFields` are the per-user destination fields for the same
+  channel and the same `notification.deliver` handler. Allowed field types are `text`, `url`,
+  `select`, `number`, and `boolean`; `secret`, `file`, `group`, and `optionsFrom` are rejected.
+  `select` uses static `options`. Keep credentials in `connection`, never in user fields.
+- **Reserved kinds.** `inbox` and `web-push` are owned by core and rejected in add-on descriptors;
+  pick your own `channelKind` (e.g. `telegram`, `email`). Duplicate kinds across add-ons are also
+  rejected.
+- **User-channel delivery payload.** For a user channel, core normalizes the user's stored config
+  against `userDelivery.configFields` (defaults applied, unknown keys rejected, every value a
+  string) and calls the same `notification.deliver` handler with:
+  - `channelKind` — descriptor `kind`
+  - `recipient` — normalized `Record<string, string>` map (for example `{ chatId: "42" }` or
+    `{ to: "user@example.com" }`)
+  - `instanceId` — `notification.instanceId ?? notification.id` (always non-empty)
+  - `title` — non-empty title with fallback, `text`, and `fields`
+  - `event` — `{ name: 'notification.created:<kind>', occurredAt: notification.createdAt }`, where
+    `<kind>` is the notification category (`assignment`, `mention`, `escalation`, `structure`,
+    `agent`, `system`)
+  The handler protocol schema is unchanged; trigger-target calls keep their own recipient shape.
+  `connection` still gates delivery, and user preferences gate which categories are delivered.
 - Reference: `harnesys.notify-webhook` is an **unsigned v1** — it POSTs
   `{ title, text, fields, event, instanceId }` to the recipient URL and the unique unguessable
   URL is the documented protection (HMAC signing is a planned follow-up, not shipped). It stores
-  nothing (no tables, no migrations).
+  nothing (no tables, no migrations). It is trigger-target-only (no `userDelivery`) and does not
+  appear as a per-user channel.
 
 ## job
 

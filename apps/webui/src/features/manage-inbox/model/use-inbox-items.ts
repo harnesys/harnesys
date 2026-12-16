@@ -1,6 +1,11 @@
 import type { InboxItemKind, InboxStatus } from '@harnesys/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  applyAllNotificationsRead,
+  applyNotificationDeleted,
+  applyNotificationRead,
+} from '@/features/desk/model/patch-inbox';
+import {
   deleteInboxNotification,
   inboxInfiniteQuery,
   inboxQuery,
@@ -25,6 +30,9 @@ export function useMarkInboxRead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (itemId: string) => markInboxNotificationRead(orgId, itemId),
+    onSuccess: (_response, itemId) => {
+      applyNotificationRead(queryClient, orgId, itemId);
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
     },
@@ -36,6 +44,9 @@ export function useDeleteInboxNotification() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (itemId: string) => deleteInboxNotification(orgId, itemId),
+    onSuccess: (_response, itemId) => {
+      applyNotificationDeleted(queryClient, orgId, itemId);
+    },
     onError: (error) => {
       toast.add({
         title: 'Could not delete notification',
@@ -55,6 +66,7 @@ export function useMarkAllInboxRead() {
   return useMutation({
     mutationFn: () => markAllInboxRead(orgId),
     onSuccess: (response) => {
+      applyAllNotificationsRead(queryClient, orgId);
       toast.add({
         title: response.updated === 0 ? 'Nothing to mark' : 'Inbox updated',
         description:

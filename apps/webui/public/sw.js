@@ -51,6 +51,185 @@ self.addEventListener('message', (event) => {
   }
 });
 
+self.addEventListener('push', (event) => {
+  event.waitUntil(handlePush(event));
+});
+
+async function handlePush(event) {
+  const payload = parsePushPayload(event);
+  const data = isPlainObject(payload.data) ? payload.data : {};
+  const title = nonEmptyString(payload.title) ?? 'Harnesys';
+  const body = typeof payload.body === 'string' ? payload.body : '';
+  const tag = nonEmptyString(payload.tag) ?? 'harnesys-notification';
+  await self.registration.showNotification(title, {
+    body,
+    icon: '/web-app-manifest-192x192.png',
+    badge: '/favicon-96x96.png',
+    tag,
+    data,
+  });
+  await updateAppBadge(data.unread);
+}
+
+function parsePushPayload(event) {
+  if (!event.data) {
+    return {};
+  }
+  try {
+    const parsed = event.data.json();
+    return isPlainObject(parsed) ? parsed : {};
+  } catch {
+    try {
+      return { body: event.data.text() };
+    } catch {
+      return {};
+    }
+  }
+}
+
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function nonEmptyString(value) {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+async function updateAppBadge(unread) {
+  if (!self.navigator || typeof unread !== 'number' || !Number.isFinite(unread)) {
+    return;
+  }
+  try {
+    if (unread > 0 && typeof self.navigator.setAppBadge === 'function') {
+      await self.navigator.setAppBadge(Math.floor(unread));
+    } else if (unread <= 0 && typeof self.navigator.clearAppBadge === 'function') {
+      await self.navigator.clearAppBadge();
+    }
+  } catch {
+    return;
+  }
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(handleNotificationClick(event));
+});
+
+async function handleNotificationClick(event) {
+  const data = isPlainObject(event.notification.data) ? event.notification.data : {};
+  const orgId = nonEmptyString(data.orgId);
+  const targetUrl =
+    nonEmptyString(data.url) ?? (orgId ? `/o/${encodeURIComponent(orgId)}/` : '/');
+  const origin = self.location.origin;
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windows) {
+    if (!matchesOrgWindow(client, origin, orgId)) {
+      continue;
+    }
+    try {
+      const focused = await client.focus();
+      if (focused) {
+        return;
+      }
+    } catch {
+      continue;
+    }
+  }
+  if (typeof self.clients.openWindow === 'function') {
+    await self.clients.openWindow(targetUrl);
+  }
+}
+
+function matchesOrgWindow(client, origin, orgId) {
+  let url;
+  try {
+    url = new URL(client.url);
+  } catch {
+    return false;
+  }
+  if (url.origin !== origin) {
+    return false;
+  }
+  if (!orgId) {
+    return true;
+  }
+  const encoded = encodeURIComponent(orgId);
+  const prefix = `/o/${encoded}/`;
+  return url.pathname === `/o/${encoded}` || url.pathname.startsWith(prefix);
+}
+
+const PUSH_DB_NAME = 'harnesys-push';
+const PUSH_DB_STORE = 'pending';
+const PUSH_PENDING_KEY = 'pending';
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(handlePushSubscriptionChange(event));
+});
+
+async function handlePushSubscriptionChange(event) {
+  const manager = self.registration.pushManager;
+  const oldOptions = event.oldSubscription ? event.oldSubscription.options : null;
+  let subscription = null;
+  if (oldOptions) {
+    try {
+      subscription = await manager.subscribe(oldOptions);
+    } catch {
+      subscription = null;
+    }
+  }
+  if (!subscription) {
+    try {
+      subscription = await manager.getSubscription();
+    } catch {
+      subscription = null;
+    }
+  }
+  if (!subscription) {
+    return;
+  }
+  try {
+    await storePendingSubscription(subscription);
+  } catch {
+    // IndexedDB unavailable: still notify open clients to reconcile.
+  }
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windows) {
+    client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED' });
+  }
+}
+
+function openPushDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(PUSH_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(PUSH_DB_STORE)) {
+        db.createObjectStore(PUSH_DB_STORE);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function storePendingSubscription(subscription) {
+  const db = await openPushDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(PUSH_DB_STORE, 'readwrite');
+      tx.objectStore(PUSH_DB_STORE).put(
+        { subscription: subscription.toJSON(), storedAt: Date.now() },
+        PUSH_PENDING_KEY,
+      );
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') {

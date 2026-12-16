@@ -26,6 +26,7 @@ export const WAVE1_VERSIONS = [
   '0077_run_started_at',
   '0078_issue_execution_unique',
   '0080_provider_rate_limits',
+  '0081_notification_delivery',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
@@ -122,6 +123,40 @@ export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'provider_key',
     'model_key',
     'expires_at',
+  ],
+  notification_preferences: [
+    'org_id',
+    'actor_id',
+    'channel',
+    'enabled_kinds_json',
+    'config_json',
+    'updated_at',
+  ],
+  push_subscriptions: [
+    'org_id',
+    'id',
+    'actor_id',
+    'endpoint',
+    'p256dh',
+    'auth',
+    'expiration_time',
+    'device_label',
+    'created_at',
+    'updated_at',
+  ],
+  notification_delivery_queue: [
+    'org_id',
+    'id',
+    'notification_id',
+    'actor_id',
+    'channel',
+    'snapshot_json',
+    'attempts',
+    'next_attempt_at',
+    'locked_until',
+    'claim_token',
+    'last_error',
+    'created_at',
   ],
 };
 

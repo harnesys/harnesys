@@ -17,6 +17,7 @@ import {
 } from '../../domain/notifications/notification.error.ts';
 import type {
   NotificationCursor,
+  NotificationKind,
   NotificationRecord,
 } from '../../domain/notifications/notification.ts';
 import { NOTIFICATION_INBOX_MAX_LIMIT } from '../../domain/notifications/notification.ts';
@@ -93,13 +94,19 @@ export class InboxService {
             snapshot: approvalSnapshot,
             filter: { status: 'pending' },
           });
-    const unread = includeNotifications
-      ? (await this.notifications.unreadCountForActor(input.orgId, actor.id, notificationKind)) +
-        approvalUnread
-      : approvalUnread;
+    const notificationUnread = await this.notifications.unreadCountForActor(input.orgId, actor.id);
+    const filteredNotificationUnread = await this.filteredNotificationUnread(
+      input.orgId,
+      actor.id,
+      includeNotifications,
+      notificationKind,
+      notificationUnread,
+    );
+    const unread = filteredNotificationUnread + approvalUnread;
     return {
       items: page,
       unread,
+      notificationUnread,
       nextCursor:
         merged.length > limit && last !== undefined
           ? encodeCreatedAtCursor({
@@ -129,6 +136,22 @@ export class InboxService {
     if (!deleted) {
       throw new NotificationNotFound(id);
     }
+  }
+
+  private async filteredNotificationUnread(
+    orgId: string,
+    actorId: string,
+    includeNotifications: boolean,
+    notificationKind: NotificationKind | null | undefined,
+    totalNotificationUnread: number,
+  ): Promise<number> {
+    if (!includeNotifications || notificationKind === null) {
+      return 0;
+    }
+    if (notificationKind === undefined) {
+      return totalNotificationUnread;
+    }
+    return await this.notifications.unreadCountForActor(orgId, actorId, notificationKind);
   }
 
   private async visibleApprovals(input: VisibleApprovalInput): Promise<ApprovalRecord[]> {

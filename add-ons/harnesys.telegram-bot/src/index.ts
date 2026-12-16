@@ -5,7 +5,7 @@ import { chats, pair, unbind } from './routes.ts';
 import { telegramTransport } from './transport.ts';
 
 const ADDON_ID = 'harnesys.telegram-bot';
-const ADDON_VERSION = '1.4.0';
+const ADDON_VERSION = '1.5.0';
 
 export const addon = defineAddon({
   transport: telegramTransport,

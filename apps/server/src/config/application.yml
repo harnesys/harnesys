@@ -12,6 +12,10 @@ harnesys:
   masterKey: "${HARNESYS_MASTER_KEY:-}"
   publicUrl: "${PUBLIC_URL:-}"
   previewSubdomainPrefix: "${PREVIEW_SUBDOMAIN_PREFIX:-preview}"
+  push:
+    subject: "${HARNESYS_VAPID_SUBJECT:-}"
+    publicKey: "${HARNESYS_VAPID_PUBLIC_KEY:-}"
+    privateKey: "${HARNESYS_VAPID_PRIVATE_KEY:-}"
 
 # STORAGE=sqlite wins; STORAGE=postgres requires DATABASE_URL; DATABASE_URL
 # alone selects Postgres; both empty selects SQLite (bare host default).

@@ -8,6 +8,8 @@ import { permissionRulesQueryKey } from '@/entities/permission-rule/api/permissi
 import { useProjects } from '@/entities/project';
 import { isThreadOpen, useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
+import { useAppBadge } from '@/features/manage-notification-settings/model/use-app-badge';
+import { usePushSubscriptionReconcile } from '@/features/manage-notification-settings/model/use-push-reconcile';
 import {
   dispatchThreadEvents,
   resyncThreadEvents,
@@ -68,6 +70,8 @@ export function DeskSync() {
   const visibleReady = useDeskReady(deskReadyScope, THREAD_DESK_SLICES);
   useDeskStoreSync(projectScopeId, { orgId: activeOrgId ?? undefined });
   useDeskOrgExtrasSync(activeOrgId ?? null);
+  useAppBadge(activeOrgId ?? null);
+  usePushSubscriptionReconcile(activeOrgId ?? null);
   useNotificationsSync(activeOrgId ?? null);
   useThreadViewerSync(activeOrgId ?? null);
   const { data: meta } = useQuery(appMetaQuery(orgId));

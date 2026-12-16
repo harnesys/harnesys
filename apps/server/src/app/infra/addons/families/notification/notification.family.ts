@@ -1,5 +1,9 @@
 import { Injectable } from '@harnesys/brix';
-import { type NotificationDescriptor, NotificationDescriptorSchema } from '@harnesys/sdk';
+import {
+  type NotificationDescriptor,
+  NotificationDescriptorSchema,
+  RESERVED_NOTIFICATION_CHANNEL_KINDS,
+} from '@harnesys/sdk';
 import type { z } from 'zod';
 import { AddonException } from '../../../../domain/addons/errors.ts';
 import type { FamilyModule, HandlerSpec } from '../../../../domain/addons/family-module.ts';
@@ -22,6 +26,13 @@ export class AddonNotificationChannelRegistry {
   private readonly entries = new Map<string, NotificationChannelEntry>();
 
   register(owner: OwnerKey, descriptor: NotificationSchema): void {
+    if ((RESERVED_NOTIFICATION_CHANNEL_KINDS as readonly string[]).includes(descriptor.kind)) {
+      throw new AddonException(
+        'invalid_params',
+        422,
+        `channel kind ${descriptor.kind} is reserved for core notifications`,
+      );
+    }
     const key = `${owner.orgId}/${descriptor.kind}`;
     const existing = this.entries.get(key);
     if (existing !== undefined && existing.owner.addonId !== owner.addonId) {

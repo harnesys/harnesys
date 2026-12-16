@@ -76,3 +76,46 @@ export interface NotificationsTable {
   dedupe_key: string | null;
   delivered_at: string | null;
 }
+
+export interface NotificationPreferencesTable {
+  org_id: string;
+  actor_id: string;
+  channel: string;
+  enabled_kinds_json: Generated<string>;
+  config_json: Generated<string>;
+  updated_at: string;
+}
+
+export interface PushSubscriptionsTable {
+  org_id: string;
+  id: string;
+  actor_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  expiration_time: number | null;
+  device_label: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotificationDeliveryQueueTable {
+  org_id: string;
+  id: string;
+  notification_id: string;
+  actor_id: string;
+  channel: string;
+  snapshot_json: string;
+  attempts: Generated<number>;
+  next_attempt_at: string;
+  locked_until: string | null;
+  claim_token: string | null;
+  last_error: string | null;
+  created_at: string;
+}
+
+export interface NotificationTables {
+  notification_preferences: NotificationPreferencesTable;
+  push_subscriptions: PushSubscriptionsTable;
+  notification_delivery_queue: NotificationDeliveryQueueTable;
+}

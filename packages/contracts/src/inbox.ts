@@ -34,6 +34,7 @@ export type InboxListQuery = z.infer<typeof InboxListQuerySchema>;
 export const InboxListResponseSchema = z.object({
   items: z.array(InboxItemSchema).default([]),
   unread: z.number().int().nonnegative().default(0),
+  notificationUnread: z.number().int().nonnegative().default(0),
   nextCursor: z.string().nullable(),
 });
 export type InboxListResponse = z.infer<typeof InboxListResponseSchema>;

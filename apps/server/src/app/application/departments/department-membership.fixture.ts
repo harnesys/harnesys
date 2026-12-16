@@ -17,6 +17,7 @@ import type {
   NotificationRecord,
   NotificationUnreadSummary,
 } from '../../domain/notifications/notification.ts';
+import { NotificationDeliveryEnqueuerPort } from '../../domain/notifications/notification-delivery-enqueuer.port.ts';
 import type { NotificationEvent } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
@@ -222,6 +223,10 @@ class NullNotificationEvents extends NotificationEventsPort {
   override emit(_orgId: string, _event: NotificationEvent): void {}
 }
 
+class NullNotificationDeliveryEnqueuer extends NotificationDeliveryEnqueuerPort {
+  override async enqueue(): Promise<void> {}
+}
+
 export interface MembershipHarness {
   departments: FakeDepartments;
   memberships: FakeMemberships;
@@ -242,6 +247,7 @@ export function membershipHarness(): MembershipHarness {
     new NullNotificationEvents(),
     new NullActorLogger(),
     transactions,
+    new NullNotificationDeliveryEnqueuer(),
   );
   const leadRepair = new DepartmentLeadRepair(
     departments,

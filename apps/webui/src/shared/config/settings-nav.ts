@@ -254,7 +254,7 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
       {
         id: 'notifications',
         label: 'Notifications',
-        description: 'Sound alerts for approval requests.',
+        description: 'Push notifications, channels, and sounds.',
         icon: BellIcon,
       },
       {

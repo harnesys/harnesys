@@ -7,6 +7,7 @@ import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts'
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import type {
   NotificationAppendResult,
+  NotificationKind,
   NotificationListFilter,
   NotificationRecord,
   NotificationUnreadSummary,
@@ -112,9 +113,17 @@ export class InboxStore extends NotificationStorePort {
     return this.rows.filter((row) => row.recipientActorId === null && row.readAt === null).length;
   }
 
-  async unreadCountForActor(_orgId: string, actorId: string): Promise<number> {
-    return this.rows.filter((row) => row.recipientActorId === actorId && row.readAt === null)
-      .length;
+  async unreadCountForActor(
+    _orgId: string,
+    actorId: string,
+    kind?: NotificationKind,
+  ): Promise<number> {
+    return this.rows.filter(
+      (row) =>
+        row.recipientActorId === actorId &&
+        row.readAt === null &&
+        (kind === undefined || row.kind === kind),
+    ).length;
   }
 
   async unreadSummaryForActor(): Promise<NotificationUnreadSummary> {

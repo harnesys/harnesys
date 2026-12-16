@@ -8,9 +8,8 @@ import { NotificationDispatchPort } from '../../domain/addons/ports/notification
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { INBOX_CHANNEL } from '../../domain/notifications/notification.ts';
 import { AddonNotificationChannelRegistry } from '../addons/families/notification/notification.family.ts';
-import { channelConnectionFix, channelConnectionState } from './channel-connection.ts';
-
-const DELIVER_TIMEOUT_MS = 10_000;
+import { deliverAddonChannel } from './addon-channel-delivery.ts';
+import { channelConnectionFix } from './channel-connection.ts';
 
 @Injectable()
 export class NotificationDispatchAdapter extends NotificationDispatchPort {
@@ -41,25 +40,57 @@ export class NotificationDispatchAdapter extends NotificationDispatchPort {
       );
       return 'failed';
     }
-    const state = await channelConnectionState(
-      input.orgId,
-      entry.owner.addonId,
-      entry.descriptor.connection,
-      this.orgAddons,
-      this.bindings,
+    const addonId = entry.owner.addonId;
+    const outcome = await deliverAddonChannel(
+      {
+        orgAddons: this.orgAddons,
+        bindings: this.bindings,
+        supervisor: this.supervisor,
+        calls: this.calls,
+      },
+      {
+        orgId: input.orgId,
+        addonId,
+        connection: entry.descriptor.connection,
+        channelKind: input.channel,
+        recipient: input.recipient,
+        title: input.title,
+        text: input.text,
+        fields: input.fields,
+        event: input.event,
+        instanceId: input.instanceId,
+      },
     );
-    if (state !== 'connected') {
+    if (outcome.outcome === 'not_connected') {
       this.logger.warn(
-        { orgId: input.orgId, instanceId: input.instanceId, channel: input.channel, state },
+        {
+          orgId: input.orgId,
+          instanceId: input.instanceId,
+          channel: input.channel,
+          state: outcome.state,
+        },
         `notification channel ${input.channel} is not ready: ${channelConnectionFix(
-          entry.owner.addonId,
+          addonId,
           entry.descriptor.connection,
-          state,
+          outcome.state,
         )}; the fire stays failed until the channel is connected`,
       );
       return 'failed';
     }
-    return await this.deliverViaAddon(input, entry.owner.addonId);
+    if (outcome.outcome === 'failed') {
+      this.logger.warn(
+        {
+          orgId: input.orgId,
+          instanceId: input.instanceId,
+          channel: input.channel,
+          addonId,
+          error: outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
+        },
+        `notification channel ${input.channel} deliver failed via add-on ${addonId}; check the add-on runtime and retry the fire`,
+      );
+      return 'failed';
+    }
+    return 'notified';
   }
 
   private async deliverInbox(input: NotificationDispatchInput): Promise<'notified' | 'failed'> {
@@ -75,42 +106,6 @@ export class NotificationDispatchAdapter extends NotificationDispatchPort {
       recipientActorIds: input.recipientActorIds ?? [],
     });
     return result.delivered + result.duplicates > 0 ? 'notified' : 'failed';
-  }
-
-  private async deliverViaAddon(
-    input: NotificationDispatchInput,
-    addonId: string,
-  ): Promise<'notified' | 'failed'> {
-    try {
-      await this.supervisor.ensureRunning(input.orgId, addonId, `notification:${input.channel}`);
-      await this.calls.notificationDeliver(
-        input.orgId,
-        addonId,
-        {
-          channelKind: input.channel,
-          recipient: input.recipient,
-          title: input.title,
-          text: input.text,
-          fields: input.fields,
-          event: input.event,
-          instanceId: input.instanceId,
-        },
-        { timeoutMs: DELIVER_TIMEOUT_MS },
-      );
-      return 'notified';
-    } catch (error) {
-      this.logger.warn(
-        {
-          orgId: input.orgId,
-          instanceId: input.instanceId,
-          channel: input.channel,
-          addonId,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        `notification channel ${input.channel} deliver failed via add-on ${addonId}; check the add-on runtime and retry the fire`,
-      );
-      return 'failed';
-    }
   }
 
   private validChannels(orgId: string): string {

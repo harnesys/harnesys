@@ -12,6 +12,7 @@
   "dependencies": {
     "@ai-sdk/openai": "3.0.90",
     "@ai-sdk/openai-compatible": "3.0.30",
+    "@block65/webcrypto-web-push": "2.0.0",
     "@harnesys/brix": "workspace:*",
     "@harnesys/contracts": "workspace:*",
     "@harnesys/sdk": "workspace:*",

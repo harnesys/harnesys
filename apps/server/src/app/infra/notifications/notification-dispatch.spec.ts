@@ -1,164 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { NotificationService } from '../../application/notifications/notification.service.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
-import type { NotificationDispatchInput } from '../../domain/addons/ports/notification-dispatch.port.ts';
-import type {
-  NotificationAppendInput,
-  NotificationAppendResult,
-  NotificationRecord,
-  NotificationUnreadSummary,
-} from '../../domain/notifications/notification.ts';
-import type { NotificationEvent } from '../../domain/notifications/notification-events.port.ts';
-import { NotificationEventsPort } from '../../domain/notifications/notification-events.port.ts';
-import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
-import { AddonNotificationChannelRegistry } from '../addons/families/notification/notification.family.ts';
-import { FakeAddonCallPort, FakeLogger, OWNER } from '../addons/families/testing/fakes.ts';
+import type { NotificationDeliverySnapshot } from '../../domain/notifications/notification-delivery.ts';
 import {
-  FakeBindingRepository,
-  FakeInstanceSupervisor,
-  FakeOrgAddonRepository,
-} from '../addons/families/testing/repo-fakes.ts';
-import { directTransactions } from '../persistence/transaction/org-transaction.fixture.ts';
-import { NotificationChannelCatalogAdapter } from './notification-channel-catalog.adapter.ts';
-import { NotificationDispatchAdapter } from './notification-dispatch.adapter.ts';
-
-class RecordingStore extends NotificationStorePort {
-  readonly appended: Array<{ orgId: string; input: NotificationAppendInput }> = [];
-
-  override async append(
-    orgId: string,
-    input: NotificationAppendInput,
-  ): Promise<NotificationAppendResult> {
-    this.appended.push({ orgId, input });
-    return {
-      record: {
-        id: crypto.randomUUID(),
-        orgId,
-        channel: input.channel,
-        title: input.title,
-        text: input.text,
-        fields: input.fields,
-        readAt: null,
-        createdAt: new Date().toISOString(),
-        instanceId: input.instanceId,
-        recipientActorId: input.recipientActorId ?? null,
-        kind: input.kind ?? 'system',
-        sourceKind: input.sourceKind ?? null,
-        sourceId: input.sourceId ?? null,
-        deliveredAt: null,
-      },
-      created: true,
-    };
-  }
-  override async list(): Promise<NotificationRecord[]> {
-    return [];
-  }
-  override async listForActor(): Promise<NotificationRecord[]> {
-    return [];
-  }
-  override async markRead(): Promise<NotificationRecord | null> {
-    return null;
-  }
-  override async markReadForActor(): Promise<NotificationRecord | null> {
-    return null;
-  }
-  override async markDeliveredForActor(): Promise<number> {
-    return 0;
-  }
-  override async markAllReadForActor(): Promise<number> {
-    return 0;
-  }
-  override async deleteForActor(): Promise<boolean> {
-    return false;
-  }
-  override async unreadCount(): Promise<number> {
-    return 0;
-  }
-  override async unreadCountForActor(): Promise<number> {
-    return 0;
-  }
-  override async unreadSummaryForActor(): Promise<NotificationUnreadSummary> {
-    return { unread: 0, assignments: 0, mentions: 0 };
-  }
-}
-
-class RecordingEvents extends NotificationEventsPort {
-  readonly emitted: NotificationEvent[] = [];
-
-  override subscribe(): () => void {
-    return () => {};
-  }
-  override emit(_orgId: string, event: NotificationEvent): void {
-    this.emitted.push(event);
-  }
-}
-
-const TELEGRAM_DESCRIPTOR = {
-  kind: 'telegram',
-  title: 'Telegram',
-  connection: 'telegram-bot',
-  configFields: [{ key: 'chatId', label: 'Chat id', type: 'text' as const, required: true }],
-};
-
-const WEBHOOK_DESCRIPTOR = {
-  kind: 'webhook',
-  title: 'Webhook',
-  configFields: [{ key: 'url', label: 'URL', type: 'url' as const, required: true }],
-};
-
-function build() {
-  const registry = new AddonNotificationChannelRegistry();
-  const store = new RecordingStore();
-  const events = new RecordingEvents();
-  const orgAddons = new FakeOrgAddonRepository();
-  const bindings = new FakeBindingRepository();
-  const supervisor = new FakeInstanceSupervisor();
-  const calls = new FakeAddonCallPort();
-  const notifications = new NotificationService(
-    store,
-    events,
-    new FakeLogger(),
-    directTransactions(),
-  );
-  const adapter = new NotificationDispatchAdapter(
-    notifications,
-    registry,
-    orgAddons,
-    bindings,
-    supervisor,
-    calls,
-    new FakeLogger(),
-  );
-  const catalog = new NotificationChannelCatalogAdapter(registry, orgAddons, bindings);
-  void orgAddons.upsert({
-    orgId: OWNER.orgId,
-    addonId: OWNER.addonId,
-    version: OWNER.version,
-    enabled: true,
-    grantsJson: '[]',
-    grantsDigest: 'd',
-    configJson: '{}',
-    health: 'running',
-    lastError: null,
-    createdAt: 't0',
-    updatedAt: 't0',
-  });
-  return { adapter, catalog, registry, store, events, orgAddons, bindings, supervisor, calls };
-}
-
-function dispatchInput(overrides?: Partial<NotificationDispatchInput>): NotificationDispatchInput {
-  return {
-    orgId: OWNER.orgId,
-    instanceId: 'inst-1',
-    channel: 'inbox',
-    recipient: {},
-    title: 'Build failed',
-    text: 'run 42 broke',
-    fields: [{ label: 'CI', value: 'fail' }],
-    event: { name: 'platform:runs:failed', occurredAt: 'now' },
-    ...(overrides ?? {}),
-  };
-}
+  buildDispatchHarness as build,
+  dispatchInput,
+  OWNER,
+  TELEGRAM_DESCRIPTOR,
+  USER_DELIVERY_DESCRIPTOR,
+  WEBHOOK_DESCRIPTOR,
+} from './notification-dispatch.fixture.ts';
 
 describe('NotificationDispatchAdapter', () => {
   test('inbox delivers through NotificationService as an org notice and emits', async () => {
@@ -253,6 +103,21 @@ describe('NotificationDispatchAdapter', () => {
     expect(outcome).toBe('failed');
   });
 
+  test('reserved core channel kinds are rejected at registration', () => {
+    const { registry } = build();
+    for (const kind of ['inbox', 'web-push']) {
+      expect(() => registry.register(OWNER, { ...WEBHOOK_DESCRIPTOR, kind })).toThrow(
+        AddonException,
+      );
+      try {
+        registry.register(OWNER, { ...WEBHOOK_DESCRIPTOR, kind });
+        expect.unreachable();
+      } catch (error) {
+        expect((error as AddonException).message).toContain('reserved for core notifications');
+      }
+    }
+  });
+
   test('duplicate channel kinds from different add-ons are rejected at registration', () => {
     const { registry } = build();
     registry.register(OWNER, { ...WEBHOOK_DESCRIPTOR });
@@ -297,5 +162,187 @@ describe('NotificationChannelCatalogAdapter', () => {
     const webhook = channels[2];
     expect(webhook?.connection.required).toBe(false);
     expect(webhook?.connection.connected).toBe(true);
+  });
+});
+
+function snapshotOf(
+  overrides?: Partial<NotificationDeliverySnapshot>,
+): NotificationDeliverySnapshot {
+  return {
+    orgId: OWNER.orgId,
+    notificationId: 'notif-1',
+    actorId: 'actor-1',
+    title: '  ',
+    text: 'Build failed',
+    fields: [{ label: 'CI', value: 'fail' }],
+    kind: 'assignment',
+    sourceKind: 'issue',
+    sourceId: 'issue-1',
+    instanceId: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    ...(overrides ?? {}),
+  };
+}
+
+describe('UserNotificationChannelCatalogAdapter', () => {
+  test('lists web-push plus add-on descriptors declaring userDelivery with normalized fields', async () => {
+    const { userCatalog, registry, bindings } = build();
+    registry.register(OWNER, TELEGRAM_DESCRIPTOR);
+    registry.register(OWNER, USER_DELIVERY_DESCRIPTOR);
+    await bindings.add({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      connectionId: 'telegram-bot',
+      accountId: 'acc-1',
+      createdAt: 'now',
+    });
+    const channels = await userCatalog.list(OWNER.orgId);
+    expect(channels.map((channel) => channel.kind)).toEqual(['web-push', 'telegram-user']);
+    const push = channels[0];
+    expect(push).toMatchObject({
+      kind: 'web-push',
+      title: 'Push notifications',
+      source: 'core',
+      addonId: null,
+      configFields: [],
+      connection: { required: false, connected: true },
+    });
+    const telegram = channels[1];
+    expect(telegram).toMatchObject({
+      kind: 'telegram-user',
+      title: 'Telegram',
+      description: 'Send Telegram messages',
+      source: 'addon',
+      addonId: OWNER.addonId,
+      connection: { required: true, connected: true, label: 'telegram-bot' },
+    });
+    expect(telegram?.configFields.map((field) => field.key)).toEqual(['chatId']);
+  });
+});
+
+describe('UserNotificationChannelDeliveryAdapter', () => {
+  test('delivers the normalized protocol payload through notification.deliver', async () => {
+    const { userDelivery, registry, supervisor, calls, bindings } = build();
+    registry.register(OWNER, USER_DELIVERY_DESCRIPTOR);
+    await bindings.add({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      connectionId: 'telegram-bot',
+      accountId: 'acc-1',
+      createdAt: 'now',
+    });
+    const result = await userDelivery.deliver({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      channelKind: 'telegram-user',
+      recipient: { chatId: '42' },
+      snapshot: snapshotOf(),
+    });
+    expect(result).toEqual({ outcome: 'delivered', retryable: false });
+    expect(supervisor.ensureCalls).toContain('notification:telegram-user');
+    expect(calls.calls).toHaveLength(1);
+    expect(calls.calls[0]).toMatchObject({
+      method: 'notification.deliver',
+      params: {
+        channelKind: 'telegram-user',
+        recipient: { chatId: '42' },
+        title: 'Harnesys notification',
+        text: 'Build failed',
+        fields: [{ label: 'CI', value: 'fail' }],
+        event: {
+          name: 'notification.created:assignment',
+          occurredAt: '2026-01-01T00:00:00.000Z',
+        },
+        instanceId: 'notif-1',
+      },
+      opts: { timeoutMs: 10_000 },
+    });
+  });
+
+  test('classifies permanent addon errors as non-retryable and timeout/unavailable as retryable', async () => {
+    const { userDelivery, registry, calls, bindings } = build();
+    registry.register(OWNER, USER_DELIVERY_DESCRIPTOR);
+    await bindings.add({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      connectionId: 'telegram-bot',
+      accountId: 'acc-1',
+      createdAt: 'now',
+    });
+    calls.failOnce(new AddonException('invalid_params', 400, 'bad chat id'));
+    const permanent = await userDelivery.deliver({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      channelKind: 'telegram-user',
+      recipient: { chatId: '42' },
+      snapshot: snapshotOf(),
+    });
+    expect(permanent).toEqual({ outcome: 'failed', retryable: false, reason: 'bad chat id' });
+    for (const reason of ['timeout', 'unavailable'] as const) {
+      calls.failOnce(new AddonException(reason, 503, `${reason} failure`));
+      const retryable = await userDelivery.deliver({
+        orgId: OWNER.orgId,
+        addonId: OWNER.addonId,
+        channelKind: 'telegram-user',
+        recipient: { chatId: '42' },
+        snapshot: snapshotOf(),
+      });
+      expect(retryable).toEqual({
+        outcome: 'failed',
+        retryable: true,
+        reason: `${reason} failure`,
+      });
+    }
+  });
+
+  test('falls back to notificationId when instanceId is blank', async () => {
+    const { userDelivery, registry, calls, bindings } = build();
+    registry.register(OWNER, USER_DELIVERY_DESCRIPTOR);
+    await bindings.add({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      connectionId: 'telegram-bot',
+      accountId: 'acc-1',
+      createdAt: 'now',
+    });
+    await userDelivery.deliver({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      channelKind: 'telegram-user',
+      recipient: { chatId: '42' },
+      snapshot: snapshotOf({ instanceId: '   ' }),
+    });
+    expect(calls.calls.at(-1)?.params).toMatchObject({ instanceId: 'notif-1' });
+  });
+
+  test('maps unbound connections to non-retryable failures and RPC errors to retryable ones', async () => {
+    const { userDelivery, registry, calls, bindings } = build();
+    registry.register(OWNER, USER_DELIVERY_DESCRIPTOR);
+    const unbound = await userDelivery.deliver({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      channelKind: 'telegram-user',
+      recipient: { chatId: '42' },
+      snapshot: snapshotOf(),
+    });
+    expect(unbound).toEqual({ outcome: 'failed', retryable: false, reason: 'channel_unbound' });
+    expect(calls.calls).toHaveLength(0);
+    await bindings.add({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      connectionId: 'telegram-bot',
+      accountId: 'acc-1',
+      createdAt: 'now',
+    });
+    calls.failOnce(new Error('addon crashed'));
+    const failed = await userDelivery.deliver({
+      orgId: OWNER.orgId,
+      addonId: OWNER.addonId,
+      channelKind: 'telegram-user',
+      recipient: { chatId: '42' },
+      snapshot: snapshotOf({ instanceId: 'org-1/inst-1' }),
+    });
+    expect(failed).toMatchObject({ outcome: 'failed', retryable: true, reason: 'addon crashed' });
+    expect(calls.calls[0]?.params).toMatchObject({ instanceId: 'org-1/inst-1' });
   });
 });

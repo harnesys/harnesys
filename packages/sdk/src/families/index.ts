@@ -71,10 +71,16 @@ export {
   mcpFamily,
 } from './mcp.ts';
 export {
+  isUserDeliveryFieldType,
   NOTIFICATION_SCHEMA_VERSION,
   type NotificationDescriptor,
   NotificationDescriptorSchema,
+  type NotificationUserDeliveryDescriptor,
+  NotificationUserDeliveryDescriptorSchema,
   notificationFamily,
+  RESERVED_NOTIFICATION_CHANNEL_KINDS,
+  USER_DELIVERY_FIELD_TYPES,
+  type UserDeliveryFieldType,
 } from './notification.ts';
 export {
   FAMILY_NAMES,

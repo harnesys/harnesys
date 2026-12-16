@@ -9,6 +9,13 @@ import { StorageConfigSchema } from './config/storage-config.ts';
 
 const EmptyableString = z.preprocess((value) => value ?? '', z.string());
 
+export const PushConfigSchema = z.object({
+  subject: EmptyableString.default(''),
+  publicKey: EmptyableString.default(''),
+  privateKey: EmptyableString.default(''),
+});
+export type PushConfig = z.infer<typeof PushConfigSchema>;
+
 export const HarnesysPathsConfigSchema = z.object({
   home: EmptyableString.default(''),
   masterKey: EmptyableString.default(''),
@@ -17,6 +24,7 @@ export const HarnesysPathsConfigSchema = z.object({
     .string()
     .default(DEFAULT_PREVIEW_SUBDOMAIN_PREFIX)
     .transform(normalizePreviewSubdomainPrefix),
+  push: PushConfigSchema.optional(),
 });
 export type HarnesysPathsConfig = z.infer<typeof HarnesysPathsConfigSchema>;
 

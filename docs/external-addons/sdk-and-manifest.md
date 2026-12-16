@@ -5,6 +5,11 @@ contributes, what it asks for, how to run it. The host validates it with the SDK
 schemas both at install and at enable. Anything not in the manifest, your add-on cannot
 do — contributions are registered as data, without running your code.
 
+The JSON Schema produced by `manifestJsonSchema()` / `contributionDescriptorJsonSchema()`
+is informational and partial: refinements that JSON Schema cannot express, such as reserved
+core notification channel kinds and `userDelivery` field restrictions, are enforced by the
+runtime validation in the SDK and host.
+
 ## `addon.json`
 
 | Field | Type | Required | Notes |
@@ -150,6 +155,19 @@ handshake with `incompatible_handlers`.
 `if (import.meta.main)` around `startAddonProcess` is mandatory: in in-process mode the
 host imports your bundle and runs the runtime itself; the guard prevents a second stdio
 loop.
+
+### Notification channels
+
+A `notification` contribution always declares trigger-target `configFields`
+(`{ kind: 'notify', channel, recipient }`). Add the optional `userDelivery: { configFields }`
+descriptor to also offer it as a per-user channel in Settings → Notifications; the same
+`notification.deliver` handler receives both. `userDelivery` fields allow only `text`, `url`,
+`select`, `number`, and `boolean` (no `secret`, `file`, `group`, or `optionsFrom`); keep
+credentials on the descriptor's `connection`. The kinds `inbox` and `web-push` are reserved
+for core and rejected in add-on descriptors. User-channel calls pass a normalized string
+`recipient` map and `event.name = notification.created:<kind>`; see
+[Contributions](contributions.md#notification) for the full payload mapping.
+`harnesys.notify-webhook` stays trigger-target-only and declares no `userDelivery`.
 
 ### Call identity
 

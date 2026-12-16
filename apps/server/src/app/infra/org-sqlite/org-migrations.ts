@@ -61,6 +61,10 @@ import {
   MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
 } from './org-migrations.model-concurrency-owner.ts';
 import {
+  applyNotificationDeliveryMigration,
+  NOTIFICATION_DELIVERY_MIGRATION_VERSION,
+} from './org-migrations.notification-delivery.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -296,6 +300,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
     run: (sqlite) => {
       applyProviderRateLimitsMigration(sqlite);
+    },
+  },
+  {
+    version: NOTIFICATION_DELIVERY_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyNotificationDeliveryMigration(sqlite);
     },
   },
 ];

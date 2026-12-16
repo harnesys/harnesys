@@ -48,6 +48,7 @@ describe('InboxService', () => {
     const notice = page.items.find((item) => item.id === 'notification:org-notice');
     expect(notice?.readOnly).toBe(true);
     expect(page.unread).toBe(2);
+    expect(page.notificationUnread).toBe(1);
   });
   test('org.update sees every approval; history lists decided approvals', async () => {
     const { approvals, service, alice, bob } = await setup();
@@ -73,6 +74,59 @@ describe('InboxService', () => {
     });
     expect(unread.items.map((item) => item.id)).toEqual(['approval:approval-alice']);
     expect(unread.unread).toBe(1);
+    expect(unread.notificationUnread).toBe(0);
+  });
+  test('notificationUnread is the full notifications-only unread total regardless of kind/status filters', async () => {
+    const { store, approvals, service, alice } = await setup();
+    store.seed({
+      id: 'alice-assignment',
+      title: 'Assigned',
+      recipientActorId: alice,
+      kind: 'assignment',
+      createdAt: '2026-12-03T00:00:01.000Z',
+    });
+    store.seed({
+      id: 'alice-mention',
+      title: 'Mentioned',
+      recipientActorId: alice,
+      kind: 'mention',
+      createdAt: '2026-12-03T00:00:02.000Z',
+    });
+    store.seed({
+      id: 'alice-read',
+      title: 'Already read',
+      recipientActorId: alice,
+      kind: 'assignment',
+      readAt: '2026-12-03T00:30:00.000Z',
+      createdAt: '2026-12-03T00:00:03.000Z',
+    });
+    approvals.seed({
+      id: 'approval-alice',
+      question: 'Alice approval',
+      targetActorId: alice,
+      createdAt: '2026-12-03T00:00:04.000Z',
+    });
+    const principalAlice = principal('alice', ['desk.read', 'desk.write']);
+    const approvalsOnly = await service.list({
+      principal: principalAlice,
+      orgId: ORG,
+      query: { status: 'unread', limit: 50, kind: 'approval' },
+    });
+    expect(approvalsOnly.notificationUnread).toBe(2);
+    expect(approvalsOnly.unread).toBe(1);
+    const filtered = await service.list({
+      principal: principalAlice,
+      orgId: ORG,
+      query: { status: 'unread', limit: 50, kind: 'assignment' },
+    });
+    expect(filtered.notificationUnread).toBe(2);
+    expect(filtered.unread).toBe(1);
+    const history = await service.list({
+      principal: principalAlice,
+      orgId: ORG,
+      query: { status: 'history', limit: 50 },
+    });
+    expect(history.notificationUnread).toBe(2);
   });
   test('an eligible approval behind a full page of ineligible rows is visible first', async () => {
     const { approvals, service, alice, bob } = await setup();

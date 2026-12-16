@@ -67,4 +67,29 @@ describe('AppConfigSchema storage', () => {
       }),
     ).toThrow('Unknown STORAGE value');
   });
+
+  test('keeps harnesys.push optional with empty string defaults', () => {
+    const absent = AppConfigSchema.parse(minimalConfig());
+    expect(absent.harnesys.push).toBeUndefined();
+    const empty = AppConfigSchema.parse({
+      ...minimalConfig(),
+      harnesys: { push: { subject: null, publicKey: null, privateKey: null } },
+    });
+    expect(empty.harnesys.push).toEqual({ subject: '', publicKey: '', privateKey: '' });
+    const configured = AppConfigSchema.parse({
+      ...minimalConfig(),
+      harnesys: {
+        push: {
+          subject: 'mailto:ops@example.com',
+          publicKey: 'pub',
+          privateKey: 'priv',
+        },
+      },
+    });
+    expect(configured.harnesys.push).toEqual({
+      subject: 'mailto:ops@example.com',
+      publicKey: 'pub',
+      privateKey: 'priv',
+    });
+  });
 });

@@ -228,6 +228,7 @@ export {
   type NodeCommandRow,
   nodeCommandsTable,
 } from './node-commands.ts';
+export * from './notification-delivery.ts';
 export {
   type NotificationInsert,
   type NotificationRow,
