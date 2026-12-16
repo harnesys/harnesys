@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRightIcon, FilterIcon, InboxIcon } from 'lucide-react';
+import { FilterIcon, InboxIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
@@ -14,9 +14,9 @@ import {
 } from '@/features/manage-inbox';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
-import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
 import {
   buildInboxEntries,
@@ -30,17 +30,20 @@ import { useSectionSearchStore } from '../model/section-search.store';
 import { useOpenThread } from '../model/thread-actions';
 import { inboxSectionIcon } from './inbox-event-meta';
 import { InboxEventRow } from './inbox-event-row';
-import { InboxFilterMenu } from './inbox-filter-menu';
+import { InboxFilterOptions } from './inbox-filter-menu';
 import { InboxThreadRow } from './inbox-thread-row';
+import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
+import { SidebarGroupHeader } from './sidebar-group-header';
 
 export function InboxSectionActions() {
   return (
-    <>
+    <SectionMenu label="Inbox actions" contentClassName="w-56" testId="inbox-section-menu">
       <SectionSearchToggle section="inbox" />
-      <InboxFilterMenu />
-    </>
+      <DropdownMenuSeparator />
+      <InboxFilterOptions />
+    </SectionMenu>
   );
 }
 
@@ -150,28 +153,19 @@ export function InboxSection({
       const collapsed = collapsedKinds.includes(group.section);
       const Icon = inboxSectionIcon(group.section);
       return (
-        <div key={group.section} data-testid={`inbox-group-${group.section}`}>
-          <button
-            type="button"
-            className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
-            aria-expanded={!collapsed}
-            data-testid={`inbox-group-toggle-${group.section}`}
-            onClick={() => toggleCollapsedKind(group.section)}
-          >
-            <ChevronRightIcon
-              className={cn(
-                'size-3.5 shrink-0 text-muted-foreground transition-transform',
-                !collapsed && 'rotate-90',
-              )}
-            />
-            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 truncate font-semibold text-[11px]">
-              {INBOX_EVENT_SECTION_LABELS[group.section]}
-            </span>
-            <span className="font-mono text-[10px] text-muted-foreground/70">
-              {group.entries.length}
-            </span>
-          </button>
+        <div
+          key={group.section}
+          className="flex min-w-0 flex-col gap-0.5"
+          data-testid={`inbox-group-${group.section}`}
+        >
+          <SidebarGroupHeader
+            expanded={!collapsed}
+            onToggle={() => toggleCollapsedKind(group.section)}
+            icon={<Icon />}
+            label={INBOX_EVENT_SECTION_LABELS[group.section]}
+            count={group.entries.length}
+            toggleTestId={`inbox-group-toggle-${group.section}`}
+          />
           {collapsed ? null : group.entries.map((entry) => renderEntry(entry))}
         </div>
       );

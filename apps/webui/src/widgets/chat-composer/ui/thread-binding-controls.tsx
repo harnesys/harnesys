@@ -7,6 +7,7 @@ import {
   MonitorIcon,
 } from 'lucide-react';
 import type { Source } from '@/shared/api/sources';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
@@ -41,12 +42,12 @@ export function ProfileControl({
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={profileLocked || !threadReady}
-        className={CHIP_TRIGGER_CLASS}
+        className={cn(CHIP_TRIGGER_CLASS, 'max-w-36 shrink-0')}
         aria-label="Execution profile"
         data-testid="thread-binding-profile"
       >
         <MonitorIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="truncate">{active?.name ?? 'Inherit'}</span>
+        <span className="min-w-0 truncate">{active?.name ?? 'Inherit'}</span>
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-52">
@@ -90,14 +91,14 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
       <Button
         type="button"
         variant="ghost"
-        className={CHIP_TRIGGER_CLASS}
+        className={cn(CHIP_TRIGGER_CLASS, 'min-w-0 flex-1 shrink')}
         aria-label="Issue workspace"
         data-testid="thread-binding-directory"
         disabled={!input.threadReady || input.issueId === null}
         onClick={input.onOpenIssue}
       >
         <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="truncate">{input.chipLabel}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{input.chipLabel}</span>
         <span className="shrink-0 text-muted-foreground text-xs">issue</span>
       </Button>
     );
@@ -106,7 +107,7 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
     <Popover open={input.directoryOpen} onOpenChange={input.onDirectoryOpenChange}>
       <PopoverTrigger
         disabled={input.workspaceLocked || !input.threadReady}
-        className={CHIP_TRIGGER_CLASS}
+        className={cn(CHIP_TRIGGER_CLASS, 'min-w-0 flex-1')}
         aria-label="Workspace"
         data-testid="thread-binding-directory"
       >
@@ -115,7 +116,7 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
         ) : (
           <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
-        <span className="truncate">{input.chipLabel}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{input.chipLabel}</span>
         {input.provenanceLabel ? (
           <span className="shrink-0 text-muted-foreground text-xs">{input.provenanceLabel}</span>
         ) : null}
@@ -154,7 +155,7 @@ export function BranchControl({
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={profileLocked}
-        className={CHIP_TRIGGER_CLASS}
+        className={cn(CHIP_TRIGGER_CLASS, 'max-w-32 shrink-0')}
         aria-label="Source git actions"
         data-testid="thread-binding-branch"
       >

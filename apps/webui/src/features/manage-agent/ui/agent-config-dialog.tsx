@@ -8,8 +8,6 @@ import { useAgentStore } from '@/entities/agent';
 import { saveAgentAsPreset } from '@/features/preset-marketplace/model/save-agent-as-preset';
 
 import { type DialogComponentProps, dialog, patchOverlayOptions } from '@/shared/services/overlay';
-import { Button } from '@/shared/ui/button';
-import { DialogFooter } from '@/shared/ui/dialog';
 import { toast } from '@/shared/ui/toast';
 import type { AgentCapabilitiesDraft, AgentConfigResult } from '../model/agent-config';
 import {
@@ -32,6 +30,7 @@ import {
   resolveFocusAgent,
   resolveReturnParent,
 } from './agent-config-dialog-helpers';
+import { AgentConfigFooter } from './agent-config-footer';
 import {
   type AgentConfigCategory,
   AgentConfigCategoryNav,
@@ -45,9 +44,9 @@ export type { AgentConfigCategory } from './agent-config-nav';
 export { AGENT_CONFIG_CATEGORIES } from './agent-config-nav';
 
 const GRAPH_DIALOG_CLASS =
-  'flex min-h-0 h-[min(90vh,768px)] w-[min(90vw,1024px)] max-w-[min(90vw,1024px)] sm:max-w-[min(90vw,1024px)] overflow-hidden';
+  'flex min-h-0 h-[min(92dvh,768px)] max-h-[92dvh] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] sm:h-[min(90vh,768px)] sm:max-h-[90vh] sm:w-[min(90vw,1024px)] sm:max-w-[min(90vw,1024px)] overflow-hidden';
 const DEFAULT_DIALOG_CLASS =
-  'flex min-h-0 h-[min(78vh,48rem)] w-full max-w-3xl sm:max-w-3xl overflow-hidden';
+  'flex min-h-0 h-[min(92dvh,48rem)] max-h-[92dvh] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] sm:h-[min(78vh,48rem)] sm:max-h-[90vh] sm:w-full sm:max-w-3xl overflow-hidden';
 
 export function openAgentConfigDialog(agent: Agent | null, orgId: string) {
   return dialog.open(AgentConfigDialog, {
@@ -238,6 +237,7 @@ export function AgentConfigDialog({
   const canDelete = Boolean(
     rootAgent && rootAgent.id !== '' && activeAgent && activeAgent.id !== '',
   );
+  const canSaveAsPreset = activeAgent !== null && activeAgent.id !== '';
   const [pendingDelete, setPendingDelete] = useState(false);
   const deleteResolver = useRef<((confirmed: boolean) => void) | null>(null);
   function confirmDelete(): Promise<boolean> {
@@ -274,7 +274,7 @@ export function AgentConfigDialog({
   };
   return (
     <form
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 sm:gap-4"
       onSubmit={form.handleSubmit((values) => {
         if (!returnParentId) {
           onResolve?.(buildResult(values));
@@ -292,10 +292,10 @@ export function AgentConfigDialog({
         });
       })}
     >
-      <div className="flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
         {category !== 'graph' || navOpen ? <AgentConfigCategoryNav {...categoryNavProps} /> : null}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col px-3">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col px-0 pt-2 md:px-3 md:pt-0">
           {category === 'graph' ? (
             <GraphContentNavToggle open={navOpen} onToggle={() => setNavOpen((open) => !open)} />
           ) : null}
@@ -322,43 +322,23 @@ export function AgentConfigDialog({
           />
         </div>
       </div>
-      <DialogFooter>
-        {canDelete ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="mr-auto text-destructive hover:text-destructive"
-            data-testid="agent-delete"
-            onClick={() => {
-              void deleteFocused();
-            }}
-          >
-            Delete
-          </Button>
-        ) : null}
-        {activeAgent && activeAgent.id !== '' ? (
-          <Button
-            type="button"
-            variant="outline"
-            data-testid="agent-save-as-preset"
-            onClick={() => {
-              void saveAgentAsPreset(activeAgent, orgId);
-            }}
-          >
-            Save as preset
-          </Button>
-        ) : null}
-        <Button type="button" variant="outline" onClick={() => onResolve?.()}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={nameValue.trim().length === 0}
-          title={nameValue.trim().length === 0 ? 'Name is required' : undefined}
-        >
-          Save
-        </Button>
-      </DialogFooter>
+      <AgentConfigFooter
+        canDelete={canDelete}
+        canSaveAsPreset={canSaveAsPreset}
+        canSave={nameValue.trim().length > 0}
+        saveTitle={nameValue.trim().length === 0 ? 'Name is required' : undefined}
+        onCancel={() => onResolve?.()}
+        onSaveAsPreset={
+          canSaveAsPreset && activeAgent
+            ? () => {
+                void saveAgentAsPreset(activeAgent, orgId);
+              }
+            : undefined
+        }
+        onDelete={() => {
+          void deleteFocused();
+        }}
+      />
       <AgentDeleteConfirmDialog
         open={pendingDelete}
         agentName={activeAgent?.name}

@@ -65,7 +65,10 @@ function PermissionRow({
   const { op, icon } = spec;
   const { label, description } = operationLabel(op);
   return (
-    <div className="flex items-center gap-2 py-2" data-testid={`perm-row-${op}`}>
+    <div
+      className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center"
+      data-testid={`perm-row-${op}`}
+    >
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2">
           {icon ? (
@@ -79,6 +82,7 @@ function PermissionRow({
       </div>
       <ToggleGroup
         variant="segment"
+        className="max-sm:w-full"
         value={[gate]}
         onValueChange={(next) => {
           const value = next[0];
@@ -87,9 +91,15 @@ function PermissionRow({
           }
         }}
       >
-        <ToggleGroupItem value="allow">Allow</ToggleGroupItem>
-        <ToggleGroupItem value="ask">Ask</ToggleGroupItem>
-        <ToggleGroupItem value="deny">Deny</ToggleGroupItem>
+        <ToggleGroupItem value="allow" className="max-sm:flex-1">
+          Allow
+        </ToggleGroupItem>
+        <ToggleGroupItem value="ask" className="max-sm:flex-1">
+          Ask
+        </ToggleGroupItem>
+        <ToggleGroupItem value="deny" className="max-sm:flex-1">
+          Deny
+        </ToggleGroupItem>
       </ToggleGroup>
     </div>
   );

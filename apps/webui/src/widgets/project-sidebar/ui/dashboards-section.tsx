@@ -14,8 +14,10 @@ import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
@@ -109,7 +111,7 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
     );
   }
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-0.5 pb-1">
       <SectionSearch
         section="dashboards"
         value={query}
@@ -126,13 +128,14 @@ export function DashboardsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   return (
-    <>
+    <SectionMenu
+      label="Dashboards actions"
+      contentClassName="w-48"
+      testId="dashboards-section-menu"
+    >
       <SectionSearchToggle section="dashboards" />
-      <Button
-        variant="ghost"
-        size="icon-xs"
+      <DropdownMenuItem
         data-testid="dashboards-create"
-        title="New dashboard"
         onClick={() =>
           void openDashboardCreateDialog().then((result) => {
             if (result?.action === 'created') {
@@ -141,10 +144,10 @@ export function DashboardsSectionActions() {
           })
         }
       >
-        <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">New dashboard</span>
-      </Button>
-    </>
+        <PlusIcon className="size-3" />
+        New dashboard
+      </DropdownMenuItem>
+    </SectionMenu>
   );
 }
 

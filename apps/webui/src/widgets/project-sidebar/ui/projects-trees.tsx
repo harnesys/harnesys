@@ -285,7 +285,7 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
     );
   }
   return (
-    <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:items-center">
+    <div className="flex flex-col gap-0.5 pb-1 group-data-[collapsible=icon]:items-center">
       <SectionSearch
         section="projects"
         value={query}

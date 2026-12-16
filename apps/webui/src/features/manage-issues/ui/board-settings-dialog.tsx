@@ -15,9 +15,7 @@ import { exportIssueBoardDocument, orgActorsQuery, orgDepartmentsQuery } from '@
 import { downloadJson } from '@/shared/lib/download-json';
 import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { alert, type DialogComponentProps, dialog } from '@/shared/services/overlay';
-import { Button } from '@/shared/ui/button';
 import { ColorPicker } from '@/shared/ui/color-picker';
-import { DialogFooter } from '@/shared/ui/dialog';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
@@ -28,6 +26,7 @@ import { deleteIssueBoardCascade, updateIssueBoardRecord } from '../model/boards
 import { errorMessage } from '../model/issue-errors';
 import { BoardDangerZone } from './board-danger-zone';
 import { BoardRulesEditor } from './board-rules-editor';
+import { BoardSettingsFooter } from './board-settings-footer';
 import { BoardStatusesEditor } from './board-statuses-editor';
 import { LabelsManager } from './label-editor/labels-manager';
 
@@ -44,7 +43,7 @@ export function openBoardSettingsDialog(orgId: string, boardId: string) {
     title: 'Board settings',
     data: { orgId, boardId, mode: 'edit' },
     layoutKey: 'board-settings',
-    className: 'sm:max-w-xl',
+    className: 'w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] sm:w-full sm:max-w-xl',
   });
 }
 
@@ -54,7 +53,7 @@ export function openBoardCreateSettingsDialog(orgId: string, boardId: string) {
     description: 'Name the board and set up its columns, color and automation.',
     data: { orgId, boardId, mode: 'create' },
     layoutKey: 'board-create',
-    className: 'sm:max-w-lg',
+    className: 'w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] sm:w-full sm:max-w-lg',
   });
 }
 
@@ -142,6 +141,44 @@ export function BoardSettingsDialog({
     }
   };
 
+  const deleteBoard = (): void => {
+    void alert
+      .confirm({
+        title: `Delete board "${board.name}"?`,
+        description: 'The board and all of its issues will be permanently deleted.',
+        confirmText: 'Delete board',
+        variant: 'destructive',
+      })
+      .then(async (confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        try {
+          await deleteIssueBoardCascade(orgId, board.id);
+          onResolve?.('removed');
+        } catch (error) {
+          toast.add({
+            title: 'Delete failed',
+            description: errorMessage(error),
+            type: 'error',
+          });
+        }
+      });
+  };
+
+  const saveTeamPreset = (): void => {
+    void openComposeTeamPresetDialog(
+      orgId,
+      composePrefillFromBoard({
+        name: board.name,
+        description: board.description,
+        statuses: board.statuses,
+        rules: board.rules,
+        actors: actorsQuery.data?.items ?? [],
+      }),
+    );
+  };
+
   const saveBoardPreset = async (): Promise<void> => {
     setTransferring('preset');
     try {
@@ -166,13 +203,15 @@ export function BoardSettingsDialog({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-0 sm:pr-1">
         <FieldGroup>
           <div className="space-y-2">
-            <div className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,12rem)] gap-2">
-              <span aria-hidden="true" />
-              <FieldLabel htmlFor="board-name">Name</FieldLabel>
-              <FieldLabel>Owning unit</FieldLabel>
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,12rem)] sm:gap-2">
+              <span aria-hidden="true" className="hidden sm:block" />
+              <FieldLabel htmlFor="board-name" className="hidden sm:block">
+                Name
+              </FieldLabel>
+              <FieldLabel className="hidden sm:block">Owning unit</FieldLabel>
               <IconPicker
                 variant="compact"
                 value={icon}
@@ -181,33 +220,41 @@ export function BoardSettingsDialog({
                 color={color}
                 testIdPrefix="board-settings-icon"
               />
-              <Input
-                id="board-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                aria-required="true"
-                placeholder={creating ? 'e.g. Product roadmap' : undefined}
-                data-testid="board-settings-name"
-                autoFocus
-              />
-              <ActorPicker
-                groups={unitGroups}
-                unitValue={selectedDepartment}
-                placeholder="No unit"
-                searchPlaceholder="Search units"
-                emptyText="No units yet — create one in Settings → Structure"
-                testId="board-settings-unit"
-                clear={{
-                  label: 'No unit',
-                  checked: departmentId === '',
-                  onClear: () => setDepartmentId(''),
-                }}
-                onSelect={(entry: ActorPickerEntry) => {
-                  if (entry.kind === 'unit') {
-                    setDepartmentId(entry.id);
-                  }
-                }}
-              />
+              <div className="min-w-0 space-y-1.5 sm:contents">
+                <FieldLabel htmlFor="board-name" className="sm:hidden">
+                  Name
+                </FieldLabel>
+                <Input
+                  id="board-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  aria-required="true"
+                  placeholder={creating ? 'e.g. Product roadmap' : undefined}
+                  data-testid="board-settings-name"
+                  autoFocus
+                />
+              </div>
+              <div className="col-span-2 min-w-0 space-y-1.5 sm:contents">
+                <FieldLabel className="sm:hidden">Owning unit</FieldLabel>
+                <ActorPicker
+                  groups={unitGroups}
+                  unitValue={selectedDepartment}
+                  placeholder="No unit"
+                  searchPlaceholder="Search units"
+                  emptyText="No units yet — create one in Settings → Structure"
+                  testId="board-settings-unit"
+                  clear={{
+                    label: 'No unit',
+                    checked: departmentId === '',
+                    onClear: () => setDepartmentId(''),
+                  }}
+                  onSelect={(entry: ActorPickerEntry) => {
+                    if (entry.kind === 'unit') {
+                      setDepartmentId(entry.id);
+                    }
+                  }}
+                />
+              </div>
             </div>
             <p className="text-muted-foreground text-xs">
               Escalations for this board&apos;s issues start at this unit&apos;s lead, then move up
@@ -297,85 +344,26 @@ export function BoardSettingsDialog({
           <BoardDangerZone orgId={orgId} board={board} onArchived={() => onResolve?.('archived')} />
         )}
       </div>
-      <DialogFooter className="flex-wrap">
-        {creating ? null : (
-          <Button
-            variant="ghost"
-            className="mr-auto text-destructive hover:text-destructive"
-            data-testid="board-delete"
-            onClick={() => {
-              void alert
-                .confirm({
-                  title: `Delete board "${board.name}"?`,
-                  description: 'The board and all of its issues will be permanently deleted.',
-                  confirmText: 'Delete board',
-                  variant: 'destructive',
-                })
-                .then(async (confirmed) => {
-                  if (!confirmed) {
-                    return;
-                  }
-                  try {
-                    await deleteIssueBoardCascade(orgId, board.id);
-                    onResolve?.('removed');
-                  } catch (error) {
-                    toast.add({
-                      title: 'Delete failed',
-                      description: errorMessage(error),
-                      type: 'error',
-                    });
-                  }
-                });
-            }}
-          >
-            Delete
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          data-testid="board-save-as-preset"
-          onClick={() => {
-            void openComposeTeamPresetDialog(
-              orgId,
-              composePrefillFromBoard({
-                name: board.name,
-                description: board.description,
-                statuses: board.statuses,
-                rules: board.rules,
-                actors: actorsQuery.data?.items ?? [],
-              }),
-            );
-          }}
-        >
-          Team preset
-        </Button>
-        <Button
-          variant="outline"
-          disabled={transferring !== null}
-          data-testid="board-save-board-preset"
-          onClick={() => {
-            void saveBoardPreset();
-          }}
-        >
-          {transferring === 'preset' ? 'Saving…' : 'Board preset'}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={transferring !== null}
-          data-testid="board-export"
-          onClick={() => {
-            void exportBoard();
-          }}
-        >
-          {transferring === 'export' ? 'Exporting…' : 'Export'}
-        </Button>
-        <Button variant="outline" onClick={() => onResolve?.()}>
-          Cancel
-        </Button>
-        <Button disabled={!canSave} onClick={() => void save()} data-testid="board-settings-save">
-          {saving ? busyLabel : submitLabel}
-        </Button>
-      </DialogFooter>
+      <BoardSettingsFooter
+        creating={creating}
+        transferring={transferring}
+        canSave={canSave}
+        saving={saving}
+        submitLabel={submitLabel}
+        busyLabel={busyLabel}
+        onDelete={deleteBoard}
+        onTeamPreset={saveTeamPreset}
+        onBoardPreset={() => {
+          void saveBoardPreset();
+        }}
+        onExport={() => {
+          void exportBoard();
+        }}
+        onCancel={() => onResolve?.()}
+        onSave={() => {
+          void save();
+        }}
+      />
     </div>
   );
 }

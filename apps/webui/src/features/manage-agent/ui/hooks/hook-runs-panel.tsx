@@ -26,15 +26,24 @@ export function HookRunsPanel({ orgId, agentId }: { orgId: string; agentId: stri
     <RowSection label="Last runs">
       <div className="flex flex-col gap-0.5">
         {items.map((run) => (
-          <div key={run.id} className="flex min-w-0 items-center gap-2 px-1 py-0.5">
+          <div
+            key={run.id}
+            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-1 py-1 sm:flex-nowrap sm:py-0.5"
+          >
             <RowChip tone={STATUS_TONES[run.status]}>{run.status}</RowChip>
-            <span className="truncate font-mono text-[12px]">{run.event}</span>
-            <span className="truncate text-[11px] text-muted-foreground">{run.handlerType}</span>
-            <span className="text-[11px] text-muted-foreground tabular-nums">
+            <span className="min-w-0 truncate font-mono text-[12px] max-sm:flex-1">
+              {run.event}
+            </span>
+            <span className="max-w-full truncate text-[11px] text-muted-foreground max-sm:order-3 max-sm:basis-full">
+              {run.handlerType}
+            </span>
+            <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground tabular-nums">
               {run.durationMs} ms
             </span>
             {run.summary ? (
-              <span className="truncate text-[11px] text-muted-foreground">{run.summary}</span>
+              <span className="max-sm:wrap-anywhere min-w-0 truncate text-[11px] text-muted-foreground max-sm:order-4 max-sm:basis-full max-sm:whitespace-normal">
+                {run.summary}
+              </span>
             ) : null}
           </div>
         ))}

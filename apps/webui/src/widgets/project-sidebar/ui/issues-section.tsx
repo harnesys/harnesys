@@ -1,5 +1,5 @@
 import type { BoardStatus } from '@harnesys/studio-shared';
-import { ChevronRightIcon, PlusIcon, SquareKanbanIcon } from 'lucide-react';
+import { PlusIcon, SquareKanbanIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
@@ -19,15 +19,17 @@ import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
+import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { IssueThreadsSection } from './issue-threads-section';
+import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
+import { SidebarGroupHeader } from './sidebar-group-header';
 
 export function IssuesSection({
   activeBoardId,
@@ -54,7 +56,7 @@ export function IssuesSection({
   const boardsExpanded = useIssueBoardsFold((state) => state.expanded);
   const toggleBoardsExpanded = useIssueBoardsFold((state) => state.toggleExpanded);
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-0.5 pb-1">
       <SectionSearch
         section="issues"
         value={query}
@@ -62,30 +64,15 @@ export function IssuesSection({
         label="Search issues"
         testId="issues-search"
       />
-      <div data-testid="issues-boards-section">
-        <div className="flex items-center">
-          <button
-            type="button"
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
-            aria-expanded={boardsExpanded}
-            data-testid="issues-boards-toggle"
-            onClick={toggleBoardsExpanded}
-          >
-            <ChevronRightIcon
-              className={cn(
-                'size-3.5 shrink-0 text-muted-foreground transition-transform',
-                boardsExpanded && 'rotate-90',
-              )}
-            />
-            <SquareKanbanIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 truncate font-semibold text-[11px]">Boards</span>
-            {sorted.length > 0 ? (
-              <span className="font-mono text-[10px] text-muted-foreground/70">
-                {sorted.length}
-              </span>
-            ) : null}
-          </button>
-        </div>
+      <div className="flex min-w-0 flex-col gap-0.5" data-testid="issues-boards-section">
+        <SidebarGroupHeader
+          expanded={boardsExpanded}
+          onToggle={toggleBoardsExpanded}
+          icon={<SquareKanbanIcon />}
+          label="Boards"
+          count={sorted.length > 0 ? sorted.length : undefined}
+          toggleTestId="issues-boards-toggle"
+        />
         {boardsExpanded ? (
           <div className="flex flex-col gap-0.5">
             {visibleBoards.map((board) => (
@@ -247,19 +234,13 @@ function BoardsEmptyState({ loading, onCreate }: { loading: boolean; onCreate: (
 export function IssuesSectionActions() {
   const startCreation = useStartBoardCreation();
   return (
-    <>
+    <SectionMenu label="Issues actions" contentClassName="w-48" testId="issues-section-menu">
       <SectionSearchToggle section="issues" />
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        data-testid="issue-board-create"
-        title="New board"
-        onClick={startCreation}
-      >
-        <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">New board</span>
-      </Button>
-    </>
+      <DropdownMenuItem data-testid="issue-board-create" onClick={startCreation}>
+        <PlusIcon className="size-3" />
+        New board
+      </DropdownMenuItem>
+    </SectionMenu>
   );
 }
 

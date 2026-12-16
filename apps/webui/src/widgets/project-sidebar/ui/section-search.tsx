@@ -1,5 +1,5 @@
 import { SearchIcon, SearchXIcon } from 'lucide-react';
-import { Button } from '@/shared/ui/button';
+import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Input } from '@/shared/ui/input';
 import {
   isSectionSearchOpen,
@@ -55,40 +55,32 @@ export function SectionSearch({
   );
 }
 
-export function SectionSearchButton({
+export function SectionSearchMenuItem({
   open,
   hasQuery,
   onToggle,
-  label,
-  testId,
+  section,
 }: {
   open: boolean;
   hasQuery: boolean;
   onToggle: () => void;
-  label: string;
-  testId: string;
+  section: string;
 }) {
-  const title = open ? `Hide ${label.toLowerCase()}` : `Search ${label.toLowerCase()}`;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      title={title}
-      aria-label={title}
+    <DropdownMenuItem
+      data-testid={`${section}-search-toggle`}
       aria-expanded={open}
-      data-testid={testId}
-      className="relative"
       onClick={onToggle}
     >
       <SearchIcon
         className={
           open || hasQuery
-            ? 'size-3.5 text-sidebar-foreground/70 group-hover/button:text-sidebar-foreground'
-            : 'size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground'
+            ? 'size-3.5 text-sidebar-foreground/70'
+            : 'size-3.5 text-sidebar-foreground/50'
         }
       />
-    </Button>
+      {open ? 'Hide search' : 'Search'}
+    </DropdownMenuItem>
   );
 }
 
@@ -97,24 +89,14 @@ export function SectionSearchToggle({ section }: { section: SidebarSearchSection
   const query = useSectionSearchStore((state) => state.queries[section]);
   const toggleOpen = useSectionSearchStore((state) => state.toggleOpen);
   return (
-    <SectionSearchButton
+    <SectionSearchMenuItem
       open={open}
       hasQuery={query.length > 0}
       onToggle={() => toggleOpen(section)}
-      label={SEARCH_LABELS[section]}
-      testId={`${section}-search-toggle`}
+      section={section}
     />
   );
 }
-
-const SEARCH_LABELS: Record<SidebarSearchSection, string> = {
-  inbox: 'Inbox',
-  issues: 'Issues',
-  projects: 'Sources',
-  dashboards: 'Dashboards',
-  git: 'Git changes',
-  terminal: 'Terminals',
-};
 
 export function SectionSearchEmpty({ onClear, testId }: { onClear: () => void; testId: string }) {
   return (

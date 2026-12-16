@@ -89,7 +89,12 @@ export function AgentConfigCategoryNav({
   className,
 }: AgentConfigCategoryNavProps) {
   return (
-    <div className={cn('flex w-44 shrink-0 flex-col', className)}>
+    <div
+      className={cn(
+        'flex w-full min-w-0 shrink-0 flex-col border-b md:w-44 md:border-b-0',
+        className,
+      )}
+    >
       {backLabel != null && onBack ? (
         <button
           type="button"
@@ -101,13 +106,14 @@ export function AgentConfigCategoryNav({
           {backLabel}
         </button>
       ) : null}
-      <div className="min-h-0 overflow-y-auto">
+      <div className="min-h-0 min-w-0 overflow-hidden md:overflow-y-auto">
         <SettingsNav
           groups={[{ id: 'agent', items: categories }]}
           active={category}
           onSelect={(id) => onSelect(id as AgentConfigCategory)}
           testIdPrefix="agent-config-nav"
-          className="md:gap-0.5"
+          mobileLayout="tabs"
+          className="px-1 py-1 pb-2 md:gap-0.5 md:px-2 md:py-2"
         />
       </div>
     </div>
@@ -121,7 +127,7 @@ export function GraphContentNavToggle({ open, onToggle }: { open: boolean; onTog
       title={open ? 'Hide sections' : 'Show sections'}
       data-testid="agent-config-graph-nav-toggle"
       className={cn(
-        'absolute top-1/2 left-0 z-20 flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full',
+        'absolute top-1/2 left-0 z-20 hidden size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full md:flex',
         'border border-border/40 bg-popover/95 text-muted-foreground/50 shadow-md backdrop-blur-sm',
         'opacity-50 transition-[opacity,color,border-color] duration-150',
         'hover:border-border hover:text-foreground hover:opacity-100',

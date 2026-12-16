@@ -95,7 +95,7 @@ export function ThreadBindingBar({
       });
   };
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="thread-binding-bar">
+    <div className="flex min-w-0 flex-nowrap items-center gap-1" data-testid="thread-binding-bar">
       <ProfileControl
         runProfileId={runProfileId}
         profileLocked={profileLocked}

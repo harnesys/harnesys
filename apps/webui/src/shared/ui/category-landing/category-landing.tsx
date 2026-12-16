@@ -24,7 +24,7 @@ export function CategoryLanding({
         className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:radial-gradient(circle_at_1px_1px,var(--foreground)_1px,transparent_0)] [background-size:16px_16px]"
         aria-hidden
       />
-      <div className="relative flex min-h-full w-full items-center justify-center px-4 py-6 sm:px-6 sm:py-10">
+      <div className="relative flex min-h-full w-full max-w-full items-center justify-center px-4 py-5 sm:px-6 sm:py-10">
         <div className="relative w-full min-w-0 max-w-160">{children}</div>
       </div>
     </div>

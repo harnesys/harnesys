@@ -229,10 +229,12 @@ function SubagentRow({
         >
           <AgentRecordAvatar agent={agent} />
           <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-medium text-sm leading-5">{agent.name}</span>
+            <span className="flex min-w-0 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+              <span className="max-w-full truncate font-medium text-sm leading-5">
+                {agent.name}
+              </span>
               {agent.role ? (
-                <span className="shrink-0 font-mono text-[10px] text-muted-foreground uppercase tracking-wide">
+                <span className="max-w-full truncate font-mono text-[10px] text-muted-foreground uppercase tracking-wide sm:shrink-0">
                   {agent.role}
                 </span>
               ) : null}

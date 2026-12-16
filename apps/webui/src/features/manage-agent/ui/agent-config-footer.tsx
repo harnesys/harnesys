@@ -1,0 +1,97 @@
+import { EllipsisIcon } from 'lucide-react';
+import { Button } from '@/shared/ui/button';
+import { DialogFooter } from '@/shared/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/shared/ui/dropdown-menu';
+
+export function AgentConfigFooter({
+  canDelete,
+  canSaveAsPreset,
+  canSave,
+  saveTitle,
+  onCancel,
+  onSaveAsPreset,
+  onDelete,
+}: {
+  canDelete: boolean;
+  canSaveAsPreset: boolean;
+  canSave: boolean;
+  saveTitle?: string;
+  onCancel: () => void;
+  onSaveAsPreset?: () => void;
+  onDelete: () => void;
+}) {
+  const showMenu = canDelete || (canSaveAsPreset && onSaveAsPreset !== undefined);
+  return (
+    <DialogFooter className="max-sm:flex-row max-sm:items-center max-sm:justify-end">
+      {showMenu ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="max-sm:mr-auto sm:hidden"
+                aria-label="More actions"
+                data-testid="agent-more-actions"
+              />
+            }
+          >
+            <EllipsisIcon className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="min-w-44">
+            {canSaveAsPreset && onSaveAsPreset ? (
+              <DropdownMenuItem data-testid="agent-save-as-preset-menu" onClick={onSaveAsPreset}>
+                Save as preset
+              </DropdownMenuItem>
+            ) : null}
+            {canSaveAsPreset && onSaveAsPreset && canDelete ? <DropdownMenuSeparator /> : null}
+            {canDelete ? (
+              <DropdownMenuItem
+                variant="destructive"
+                data-testid="agent-delete-menu"
+                onClick={onDelete}
+              >
+                Delete
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+      {canDelete ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="mr-auto text-destructive hover:text-destructive max-sm:hidden"
+          data-testid="agent-delete"
+          onClick={onDelete}
+        >
+          Delete
+        </Button>
+      ) : null}
+      {canSaveAsPreset && onSaveAsPreset ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="max-sm:hidden"
+          data-testid="agent-save-as-preset"
+          onClick={onSaveAsPreset}
+        >
+          Save as preset
+        </Button>
+      ) : null}
+      <Button type="button" variant="outline" onClick={onCancel}>
+        Cancel
+      </Button>
+      <Button type="submit" disabled={!canSave} title={saveTitle}>
+        Save
+      </Button>
+    </DialogFooter>
+  );
+}

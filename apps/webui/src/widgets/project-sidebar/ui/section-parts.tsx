@@ -1,9 +1,6 @@
 import type { Agent } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
-import { AllFlatSortMenu } from './all-flat-sort-menu';
-import { AllSection, AllSectionActions } from './all-section';
-import { ThreadsSearchToggle } from './all-section-toolbar';
-import { AllConfigureMenu } from './all-sections-menu';
+import { AllSection } from './all-section';
 import { AutomationsSection, AutomationsSectionActions } from './automations-section';
 import { DashboardsSection, DashboardsSectionActions } from './dashboards-section';
 import { GitSectionActions, GitTitle } from './git-menu';
@@ -14,7 +11,7 @@ import { ProjectsActions, ProjectsTitle, ProjectsTrees } from './projects-sectio
 import type { SectionParts } from './section-rail';
 import { SECTION_META, type SidebarSectionId } from './sections-meta';
 import { TerminalSection, TerminalSectionActions } from './terminal-section';
-import { ThreadsActionsMenu } from './threads-actions-menu';
+import { ThreadsSectionActions } from './threads-section-actions';
 
 export interface SectionPartsContext {
   agents: Agent[];
@@ -51,15 +48,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
       return {
         icon: <Icon />,
         title: 'Threads',
-        actions: (
-          <>
-            <ThreadsSearchToggle />
-            <AllSectionActions />
-            <AllFlatSortMenu />
-            <AllConfigureMenu />
-            <ThreadsActionsMenu />
-          </>
-        ),
+        actions: <ThreadsSectionActions />,
         content: (
           <AllSection
             activeThreadId={ctx.activeThreadId}

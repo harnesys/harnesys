@@ -24,7 +24,7 @@ interface RulePathsSectionProps {
 }
 
 const TABLE_GRID =
-  'grid grid-cols-[minmax(140px,200px)_minmax(160px,1fr)_56px_56px_44px] items-center gap-3';
+  'grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-2 gap-y-1 sm:grid-cols-[minmax(140px,200px)_minmax(160px,1fr)_56px_56px_44px] sm:gap-3';
 
 export function RulePathsSection({ rules, nodeNames, onAdd, onRevoke }: RulePathsSectionProps) {
   const groups = fileRuleGroupsOf(rules, nodeNames);
@@ -139,7 +139,10 @@ function RuleTableRow({
   return (
     <div className="-mx-2 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/40">
       <div className={TABLE_GRID}>
-        <span className="flex shrink-0 items-center gap-1.5" title={group.hostLabel}>
+        <span
+          className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5"
+          title={group.hostLabel}
+        >
           {group.hostId === null ? (
             <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />
           ) : (
@@ -147,10 +150,10 @@ function RuleTableRow({
           )}
           <span className="truncate text-muted-foreground text-xs">{group.hostLabel}</span>
         </span>
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="col-span-4 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:flex-nowrap">
           <span
             dir="rtl"
-            className="min-w-0 truncate text-left"
+            className="max-sm:wrap-anywhere min-w-0 truncate text-left max-sm:overflow-visible max-sm:whitespace-normal max-sm:[direction:ltr]"
             title={`${group.pattern}${group.agentId === null ? ' · organization-wide' : ''}`}
           >
             <bdi className="block font-mono text-[12px] leading-5">{group.pattern}</bdi>
@@ -166,13 +169,19 @@ function RuleTableRow({
             </span>
           ) : null}
         </div>
-        <div className="flex justify-center" title={stateTitle('read', stateOf('read'))}>
+        <div
+          className="col-start-2 row-start-1 flex justify-center sm:col-start-3"
+          title={stateTitle('read', stateOf('read'))}
+        >
           <AccessCell state={stateOf('read')} />
         </div>
-        <div className="flex justify-center" title={stateTitle('edit', stateOf('edit'))}>
+        <div
+          className="col-start-3 row-start-1 flex justify-center sm:col-start-4"
+          title={stateTitle('edit', stateOf('edit'))}
+        >
           <AccessCell state={stateOf('edit')} />
         </div>
-        <div className="flex justify-center">
+        <div className="col-start-4 row-start-1 flex justify-center sm:col-start-5">
           <Button
             variant="ghost"
             size="icon-xs"

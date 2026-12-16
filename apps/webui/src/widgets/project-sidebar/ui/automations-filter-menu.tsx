@@ -1,22 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { ListFilterIcon } from 'lucide-react';
 import { type ClientAutomation, toClientAutomation } from '@/entities/automation';
 import { useAutomationsInProjects } from '@/features/desk';
 import { automationKindLabel } from '@/integrations/registry';
 import { archivedAutomationsQuery, automationKindsQuery } from '@/shared/api/automations';
 import { useOrgId } from '@/shared/config/location';
-import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSwitchItem,
-  DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
 
@@ -28,46 +22,7 @@ interface KindOption {
   color: string | null;
 }
 
-export function AutomationsFilterMenu() {
-  const hiddenKinds = useAutomationsFilter((state) => state.hiddenKinds);
-  const onlyActive = useAutomationsFilter((state) => state.onlyActive);
-  const showArchived = useAutomationsFilter((state) => state.showArchived);
-  const filtersActive = hiddenKinds.length > 0 || onlyActive || showArchived;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title="Filter automations"
-            aria-label="Filter automations"
-            data-testid="automations-filter"
-            className="relative"
-          />
-        }
-      >
-        <ListFilterIcon
-          className={cn(
-            'size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground',
-            filtersActive && 'text-sidebar-foreground',
-          )}
-        />
-        {filtersActive ? (
-          <span className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-foreground/60">
-            <span className="sr-only">Filter active</span>
-          </span>
-        ) : null}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <AutomationsFilterOptions />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function AutomationsFilterOptions() {
+export function AutomationsFilterOptions() {
   const orgId = useOrgId() ?? '';
   const live = useAutomationsInProjects(orgId ? [orgId] : []);
   const hiddenKinds = useAutomationsFilter((state) => state.hiddenKinds);

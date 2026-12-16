@@ -1,4 +1,4 @@
-import { FilterIcon, MessageSquareIcon, PlusIcon } from 'lucide-react';
+import { FilterIcon, MessageSquareIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
@@ -9,7 +9,6 @@ import { type Thread, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
 import { useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
-import { Button } from '@/shared/ui/button';
 import { useAllSection } from '../model/all-section.store';
 import {
   ALL_SCOPE_MINE,
@@ -200,32 +199,14 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     content = view.kindGroups.map(renderKind);
   }
   return (
-    <div className="flex flex-col gap-1.5 pb-1" data-testid="all-section">
+    <div className="flex flex-col gap-0.5 pb-1" data-testid="all-section">
       <AllSectionToolbar />
       {content}
     </div>
   );
 }
 
-export function AllSectionActions() {
-  const startChat = useStartChat();
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      title="New chat"
-      aria-label="New chat"
-      data-testid="all-create-chat"
-      onClick={startChat}
-    >
-      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-      <span className="sr-only">New chat</span>
-    </Button>
-  );
-}
-
-function useStartChat(): () => void {
+export function useStartChat(): () => void {
   const openThread = useOpenThread();
   return () => {
     void openCreateChatDialog().then((threadId) => {

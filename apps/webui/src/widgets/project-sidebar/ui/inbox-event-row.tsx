@@ -6,8 +6,15 @@ import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import { StatusDot } from '@/shared/ui/status-dot';
 import { SidebarCardRow } from './sidebar-card-row';
+
+const APPROVAL_STATUS_TONES: Record<ReturnType<typeof statusTone>, string> = {
+  wait: 'bg-live/20 text-live',
+  ok: 'bg-status-ok/20 text-status-ok',
+  danger: 'bg-destructive/20 text-destructive',
+  warn: 'bg-status-warn/20 text-status-warn',
+  off: 'bg-muted text-muted-foreground',
+};
 
 export function InboxEventRow({
   item,
@@ -30,6 +37,10 @@ export function InboxEventRow({
 }) {
   const Icon = INBOX_KIND_ICONS[item.kind];
   const tone = INBOX_KIND_TONES[item.kind];
+  const leadingTone = approvalStatus
+    ? APPROVAL_STATUS_TONES[statusTone(approvalStatus)]
+    : tone.icon;
+  const approvalLabel = approvalStatus ? statusLabel(approvalStatus) : null;
   const unread = item.kind !== 'approval' && !item.readOnly && item.readAt === null;
   const fieldsSummary = item.fields.map((field) => `${field.label}: ${field.value}`).join(' · ');
   const meta =
@@ -44,24 +55,21 @@ export function InboxEventRow({
       unread={unread}
       leading={
         <span
+          title={approvalLabel ?? undefined}
           className={cn(
             'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
-            tone.icon,
+            leadingTone,
           )}
         >
           <Icon className="size-3.5" aria-hidden />
+          {approvalLabel ? <span className="sr-only">{approvalLabel}</span> : null}
         </span>
       }
       title={item.title}
       meta={meta}
       metaRight={
-        <span className="inline-flex shrink-0 items-center gap-1.5">
-          <span className="text-[10px] text-muted-foreground tabular-nums">
-            {relativeTimeText(item.createdAt)}
-          </span>
-          {approvalStatus ? (
-            <StatusDot tone={statusTone(approvalStatus)} label={statusLabel(approvalStatus)} />
-          ) : null}
+        <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
+          {relativeTimeText(item.createdAt)}
         </span>
       }
       tags={

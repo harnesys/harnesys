@@ -57,9 +57,9 @@ export function ThreadEmpty({
       <CategoryLandingEyebrow>READY</CategoryLandingEyebrow>
       <CategoryLandingTitle>{agent.name} is on the floor</CategoryLandingTitle>
       <CategoryLandingDescription>{agent.instructions}</CategoryLandingDescription>
-      <div className="mt-8 grid items-start gap-x-8 gap-y-7 md:grid-cols-2">
+      <div className="mt-6 grid min-w-0 grid-cols-1 items-start gap-x-8 gap-y-5 sm:mt-8 sm:gap-y-7 md:grid-cols-2">
         <AgentBulletList key={agent.id} agent={agent} threadId={threadId} />
-        <section>
+        <section className="min-w-0">
           <div className="mb-2.5 flex h-6 items-center">
             <CategoryLandingSectionLabel icon={<MessagesSquareIcon />} className="mb-0">
               Recent threads

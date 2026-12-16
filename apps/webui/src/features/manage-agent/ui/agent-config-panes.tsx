@@ -48,7 +48,7 @@ export function AgentIdentityPane({
     leadName: department.lead?.displayName ?? null,
   }));
   return (
-    <FieldGroup className="min-h-0 flex-1 gap-3">
+    <FieldGroup className="min-h-0 flex-1 gap-3 max-sm:flex-none">
       <div className="shrink-0 rounded-xl border border-border/70 bg-gradient-to-br from-muted/50 via-muted/15 to-transparent p-4">
         <div className="flex flex-col gap-4 sm:flex-row">
           <Controller
@@ -206,15 +206,15 @@ export function AgentIdentityPane({
         control={form.control}
         name="instructions"
         render={({ field }) => (
-          <Field className="min-h-0 flex-1">
+          <Field className="min-h-0 flex-1 max-sm:flex-none">
             <FieldLabel htmlFor="agent-instructions" className="shrink-0">
               Instructions
             </FieldLabel>
-            <div className="min-h-0 flex-1">
+            <div className="min-h-0 flex-1 max-sm:flex-none">
               <Textarea
                 id="agent-instructions"
                 placeholder="System prompt for this agent"
-                className="field-sizing-fixed h-full min-h-0 resize-none overflow-y-auto text-xs leading-relaxed"
+                className="field-sizing-fixed h-full min-h-48 resize-none overflow-y-auto text-xs leading-relaxed sm:min-h-0"
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}

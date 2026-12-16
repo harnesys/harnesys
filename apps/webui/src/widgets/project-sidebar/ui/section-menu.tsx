@@ -8,17 +8,27 @@ interface SectionMenuProps {
   children: ReactNode;
   align?: 'start' | 'center' | 'end';
   contentClassName?: string;
+  testId?: string;
 }
 export function SectionMenu({
   label,
   children,
   align = 'end',
   contentClassName,
+  testId,
 }: SectionMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-xs" title={label} aria-label={label} />}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title={label}
+            aria-label={label}
+            data-testid={testId}
+          />
+        }
       >
         <MoreHorizontalIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
         <span className="sr-only">{label}</span>

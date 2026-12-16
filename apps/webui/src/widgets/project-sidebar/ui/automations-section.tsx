@@ -1,6 +1,6 @@
 import type { AutomationKind } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRightIcon, PlusIcon, ZapIcon } from 'lucide-react';
+import { PlusIcon, ZapIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { type ClientAutomation, toClientAutomation } from '@/entities/automation';
@@ -17,37 +17,15 @@ import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 import { IconRef } from '@/shared/ui/icon';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
 import { AutomationRow } from './automation-row';
-import { AutomationsFilterMenu } from './automations-filter-menu';
-import { SectionSearchButton, SectionSearchInput } from './section-search';
+import { AutomationsFilterOptions } from './automations-filter-menu';
+import { SectionMenu } from './section-menu';
+import { SectionSearchInput, SectionSearchMenuItem } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
-
-function AutomationsSectionCreateButton({
-  agents,
-  onDone,
-}: {
-  agents: Agent[];
-  onDone?: () => void;
-}) {
-  const createAutomation = useCreateAutomation(agents, onDone);
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      title="New automation"
-      aria-label="New automation"
-      data-testid="automations-create"
-      onClick={createAutomation}
-    >
-      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-      <span className="sr-only">New automation</span>
-    </Button>
-  );
-}
+import { SidebarGroupHeader } from './sidebar-group-header';
 
 export function AutomationsSectionActions({
   agents,
@@ -56,26 +34,39 @@ export function AutomationsSectionActions({
   agents: Agent[];
   onDone?: () => void;
 }) {
+  const createAutomation = useCreateAutomation(agents, onDone);
   return (
-    <>
+    <SectionMenu
+      label="Automations actions"
+      contentClassName="w-56"
+      testId="automations-section-menu"
+    >
       <AutomationsSearchToggle />
-      <AutomationsFilterMenu />
-      <AutomationsSectionCreateButton agents={agents} onDone={onDone} />
-    </>
+      <DropdownMenuItem
+        data-testid="automations-create"
+        onClick={() => {
+          createAutomation();
+        }}
+      >
+        <PlusIcon className="size-3" />
+        New automation
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <AutomationsFilterOptions />
+    </SectionMenu>
   );
 }
 
-export function AutomationsSearchToggle() {
+function AutomationsSearchToggle() {
   const query = useAutomationsFilter((state) => state.query);
   const searchOpen = useAutomationsFilter((state) => state.searchOpen);
   const toggleSearchOpen = useAutomationsFilter((state) => state.toggleSearchOpen);
   return (
-    <SectionSearchButton
+    <SectionSearchMenuItem
       open={searchOpen || isSearchableQuery(query)}
       hasQuery={query.length > 0}
       onToggle={toggleSearchOpen}
-      label="Automations"
-      testId="automations-search-toggle"
+      section="automations"
     />
   );
 }
@@ -176,7 +167,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   };
 
   return (
-    <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:items-center">
+    <div className="flex flex-col gap-0.5 pb-1 group-data-[collapsible=icon]:items-center">
       {searchOpen || isSearchableQuery(query) ? (
         <SectionSearchInput
           value={query}
@@ -200,33 +191,24 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
       {groups.map((group) => {
         const collapsed = collapsedKinds.includes(group.key);
         return (
-          <div key={group.key} data-testid={`automations-group-${group.key}`}>
-            <div className="flex items-center">
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
-                aria-expanded={!collapsed}
-                data-testid={`automations-group-toggle-${group.key}`}
-                onClick={() => toggleCollapsedKind(group.key)}
-              >
-                <ChevronRightIcon
-                  className={cn(
-                    'size-3.5 shrink-0 text-muted-foreground transition-transform',
-                    !collapsed && 'rotate-90',
-                  )}
+          <div
+            key={group.key}
+            className="flex min-w-0 flex-col gap-0.5"
+            data-testid={`automations-group-${group.key}`}
+          >
+            <SidebarGroupHeader
+              expanded={!collapsed}
+              onToggle={() => toggleCollapsedKind(group.key)}
+              icon={
+                <IconRef
+                  icon={group.icon}
+                  className={cn(!group.color && 'text-muted-foreground')}
                 />
-                <span className="flex size-4 shrink-0 items-center justify-center">
-                  <IconRef
-                    icon={group.icon}
-                    className={cn('size-3.5', !group.color && 'text-muted-foreground')}
-                  />
-                </span>
-                <span className="min-w-0 truncate font-semibold text-[11px]">{group.label}</span>
-                <span className="font-mono text-[10px] text-muted-foreground/70">
-                  {group.rows.length}
-                </span>
-              </button>
-            </div>
+              }
+              label={group.label}
+              count={group.rows.length}
+              toggleTestId={`automations-group-toggle-${group.key}`}
+            />
             {collapsed ? null : group.rows.map((item) => renderAutomation(item))}
           </div>
         );

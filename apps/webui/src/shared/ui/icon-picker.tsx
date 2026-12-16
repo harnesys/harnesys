@@ -106,7 +106,7 @@ export function IconPicker({
           className="mb-2 h-7"
           data-testid={`${testIdPrefix}-search`}
         />
-        <div className="grid grid-cols-10 gap-1">
+        <div className="grid grid-cols-8 gap-1 sm:grid-cols-10">
           {allowNone ? (
             <IconOption
               label="No icon"

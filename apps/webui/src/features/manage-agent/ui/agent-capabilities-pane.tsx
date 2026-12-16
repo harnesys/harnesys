@@ -78,9 +78,13 @@ export function AgentCapabilitiesPane({
       testId="agent-capabilities-pane"
     >
       <Tabs value={tab} onValueChange={(value) => setTab(value as CapabilitiesTab)}>
-        <TabsList className="w-full">
+        <TabsList className="grid w-full grid-cols-4 max-sm:h-auto max-sm:items-stretch">
           {TAB_ITEMS.map((item) => (
-            <TabsTrigger key={item.value} value={item.value} className="flex-1 gap-1.5">
+            <TabsTrigger
+              key={item.value}
+              value={item.value}
+              className="min-w-0 flex-1 gap-1.5 max-sm:h-auto max-sm:flex-col max-sm:gap-0 max-sm:px-1 max-sm:py-1 max-sm:text-xs"
+            >
               {item.label}
               <CountBadge count={counts[item.value]} />
             </TabsTrigger>

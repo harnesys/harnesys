@@ -170,7 +170,7 @@ export function BoardStatusesEditor({
       {ordered.map((status) => (
         <div
           key={status.key}
-          className="flex items-center gap-1.5 rounded-md border px-2 py-1.5"
+          className="flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-1.5 sm:flex-nowrap"
           data-testid={`board-status-row-${status.key}`}
         >
           <ColorPicker
@@ -194,7 +194,7 @@ export function BoardStatusesEditor({
                 patch(status, { label });
               }
             }}
-            className="h-7 min-w-0 flex-1 text-xs"
+            className="h-7 min-w-24 flex-1 text-xs sm:min-w-0"
             data-testid={`board-status-label-${status.key}`}
           />
           <Select
@@ -202,7 +202,7 @@ export function BoardStatusesEditor({
             value={status.category}
             onValueChange={(value) => patch(status, { category: String(value) as StatusCategory })}
           >
-            <SelectTrigger size="sm" className="w-28 shrink-0 text-xs">
+            <SelectTrigger size="sm" className="w-24 shrink-0 text-xs sm:w-28">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -249,7 +249,7 @@ export function BoardStatusesEditor({
               onCheckedChange={(isEntry) => patch(status, { isEntry })}
             />
           </span>
-          <div className="flex shrink-0 items-center">
+          <div className="ml-auto flex shrink-0 items-center">
             <Button
               type="button"
               variant="ghost"

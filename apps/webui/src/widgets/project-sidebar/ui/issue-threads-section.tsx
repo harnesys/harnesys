@@ -1,5 +1,5 @@
 import type { IssueBoardRecord } from '@harnesys/studio-shared';
-import { ChevronRightIcon, FilterIcon, MessageSquareIcon } from 'lucide-react';
+import { FilterIcon, MessageSquareIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
@@ -10,7 +10,6 @@ import { type Thread, useThreadStore } from '@/entities/thread';
 import { useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
-import { cn } from '@/shared/lib/utils';
 import { useAllSection } from '../model/all-section.store';
 import { groupThreadsByAgent, groupThreadsByIssue } from '../model/all-threads-view';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
@@ -30,7 +29,7 @@ import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { KindDisplayMenu } from './kind-display-menu';
 import { SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
-import { UnreadDot } from './unread-dot';
+import { SidebarGroupHeader } from './sidebar-group-header';
 
 interface IssueThreadsSectionProps {
   boards: readonly IssueBoardRecord[];
@@ -218,31 +217,22 @@ export function IssueThreadsSection({
     });
   }
   return (
-    <div className="mt-1.5 flex flex-col gap-0.5" data-testid="issue-threads-section">
-      <div className="flex items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left"
-          aria-expanded={expanded}
-          data-testid="issue-threads-toggle"
-          onClick={toggleExpanded}
-        >
-          <ChevronRightIcon
-            className={cn(
-              'size-3.5 shrink-0 text-muted-foreground transition-transform',
-              expanded && 'rotate-90',
-            )}
-          />
-          <MessageSquareIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate font-semibold text-[11px]">Issue threads</span>
-          {hasUnread && !expanded ? <UnreadDot /> : null}
-          {visible.length > 0 ? (
-            <span className="font-mono text-[10px] text-muted-foreground/70">{visible.length}</span>
-          ) : null}
-        </button>
-        <IssueThreadsFilterMenu allowCurrentBoard testId="issue-threads-filter" />
-        <KindDisplayMenu kind="issues" testId="issue-threads-display" />
-      </div>
+    <div className="flex min-w-0 flex-col gap-0.5" data-testid="issue-threads-section">
+      <SidebarGroupHeader
+        expanded={expanded}
+        onToggle={toggleExpanded}
+        icon={<MessageSquareIcon />}
+        label="Issue threads"
+        count={visible.length > 0 ? visible.length : undefined}
+        unread={hasUnread && !expanded}
+        toggleTestId="issue-threads-toggle"
+        actions={
+          <>
+            <IssueThreadsFilterMenu allowCurrentBoard testId="issue-threads-filter" />
+            <KindDisplayMenu kind="issues" testId="issue-threads-display" />
+          </>
+        }
+      />
       {expanded ? (
         <div className="flex flex-col gap-0.5" data-testid="issue-threads-list">
           {listContent}

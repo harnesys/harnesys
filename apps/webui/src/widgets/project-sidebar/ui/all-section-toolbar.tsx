@@ -1,6 +1,6 @@
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { useAllSection } from '../model/all-section.store';
-import { SectionSearchButton, SectionSearchInput } from './section-search';
+import { SectionSearchInput, SectionSearchMenuItem } from './section-search';
 
 export function AllSectionToolbar() {
   const query = useAllSection((state) => state.query);
@@ -20,17 +20,16 @@ export function AllSectionToolbar() {
   );
 }
 
-export function ThreadsSearchToggle() {
+export function ThreadsSearchMenuItem() {
   const query = useAllSection((state) => state.query);
   const searchOpen = useAllSection((state) => state.searchOpen);
   const toggleSearchOpen = useAllSection((state) => state.toggleSearchOpen);
   return (
-    <SectionSearchButton
+    <SectionSearchMenuItem
       open={searchOpen || isSearchableQuery(query)}
       hasQuery={query.length > 0}
       onToggle={toggleSearchOpen}
-      label="Threads"
-      testId="threads-search-toggle"
+      section="threads"
     />
   );
 }

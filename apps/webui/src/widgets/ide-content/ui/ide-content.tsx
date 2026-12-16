@@ -112,8 +112,10 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
   if (thread.kind === 'chat' || thread.kind === 'group' || thread.kind === 'direct') {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
-        <div className="min-h-0 flex-1 overflow-hidden">
-          <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <div className="absolute inset-0">
+            <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+          </div>
         </div>
         <HitlPrompt />
         <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />

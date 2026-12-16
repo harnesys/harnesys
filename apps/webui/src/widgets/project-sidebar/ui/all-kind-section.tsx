@@ -1,10 +1,8 @@
 import type { IssueBoardRecord, IssueRecord } from '@harnesys/studio-shared';
-import { ChevronRightIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import type { Thread } from '@/entities/thread';
-import { cn } from '@/shared/lib/utils';
 import {
   ALL_KIND_LABELS,
   type AllKindGroup,
@@ -18,7 +16,7 @@ import type { ConversationRowOptions } from './conversations-row';
 import { IssueFoldCard } from './issue-fold-card';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { KindDisplayMenu } from './kind-display-menu';
-import { UnreadDot } from './unread-dot';
+import { SidebarGroupHeader } from './sidebar-group-header';
 
 export function AllKindSection({
   group,
@@ -107,35 +105,24 @@ export function AllKindSection({
     });
   }
   return (
-    <div data-testid={`all-kind-${group.kind}`}>
-      <div className="flex items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left"
-          aria-expanded={!collapsed}
-          data-testid={`all-kind-toggle-${group.kind}`}
-          onClick={onToggle}
-        >
-          <ChevronRightIcon
-            className={cn(
-              'size-3.5 shrink-0 text-muted-foreground transition-transform',
-              !collapsed && 'rotate-90',
-            )}
-          />
-          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 truncate font-semibold text-[11px]">
-            {ALL_KIND_LABELS[group.kind]}
-          </span>
-          {hasUnread && collapsed ? <UnreadDot /> : null}
-          <span className="font-mono text-[10px] text-muted-foreground/70">
-            {group.threads.length}
-          </span>
-        </button>
-        {group.kind === 'issues' ? (
-          <IssueThreadsFilterMenu allowCurrentBoard={false} testId="issues-kind-filter" />
-        ) : null}
-        {isFoldableThreadKind(group.kind) ? <KindDisplayMenu kind={group.kind} /> : null}
-      </div>
+    <div className="flex min-w-0 flex-col gap-0.5" data-testid={`all-kind-${group.kind}`}>
+      <SidebarGroupHeader
+        expanded={!collapsed}
+        onToggle={onToggle}
+        icon={<Icon />}
+        label={ALL_KIND_LABELS[group.kind]}
+        count={group.threads.length}
+        unread={hasUnread && collapsed}
+        toggleTestId={`all-kind-toggle-${group.kind}`}
+        actions={
+          <>
+            {group.kind === 'issues' ? (
+              <IssueThreadsFilterMenu allowCurrentBoard={false} testId="issues-kind-filter" />
+            ) : null}
+            {isFoldableThreadKind(group.kind) ? <KindDisplayMenu kind={group.kind} /> : null}
+          </>
+        }
+      />
       {content}
     </div>
   );
