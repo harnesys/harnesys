@@ -12,7 +12,7 @@ export interface FindInFilesOptions {
 
 export function openFindInFilesDialog(options: FindInFilesOptions = {}) {
   return dialog.open(FindInFilesDialog, {
-    className: 'h-[85vh] sm:max-w-5xl',
+    className: 'h-[55vh] sm:max-w-2xl',
     testId: 'find-in-files',
     data: options,
   });
