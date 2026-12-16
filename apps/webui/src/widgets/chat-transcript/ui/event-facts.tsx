@@ -64,14 +64,14 @@ export function EventIdentity({ view, threadId }: { view: ThreadEventView; threa
     return <BackgroundIdentity view={view} threadId={threadId} />;
   }
   const name = view.badge || view.source;
-  return name ? <span className="truncate font-medium text-foreground/80">{name}</span> : null;
+  return name ? <span className="truncate font-medium text-foreground/90">{name}</span> : null;
 }
 
 const STATUS_TONE: Record<'failed' | 'stopped' | 'finished' | 'neutral', string> = {
-  failed: 'text-destructive border-destructive/40 bg-destructive/10',
-  stopped: 'text-muted-foreground border-border/60 bg-muted/40',
-  finished: 'text-emerald-600 dark:text-emerald-400 border-emerald-500/40 bg-emerald-500/10',
-  neutral: 'text-muted-foreground border-border/60 bg-muted/30',
+  failed: 'text-destructive bg-destructive/10',
+  stopped: 'text-muted-foreground bg-muted/60',
+  finished: 'text-status-ok bg-status-ok/10',
+  neutral: 'text-muted-foreground bg-muted/50',
 };
 
 export function EventStatus({ status }: { status: string }) {
@@ -84,7 +84,7 @@ export function EventStatus({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        'shrink-0 rounded border px-1.5 py-px font-mono text-[10px] uppercase',
+        'shrink-0 rounded-full px-1.5 py-px font-mono text-[10px] uppercase tracking-wide',
         STATUS_TONE[tone],
       )}
     >
@@ -357,7 +357,7 @@ function BackgroundIdentity({ view, threadId }: { view: ThreadEventView; threadI
   return (
     <>
       {view.source ? (
-        <span className="truncate font-medium text-foreground/80">{view.source}</span>
+        <span className="truncate font-medium text-foreground/90">{view.source}</span>
       ) : null}
       <SpawnCode code={view.code} open={open} />
     </>

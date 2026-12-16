@@ -82,6 +82,7 @@ export function EventWakeCard({
         meta={<EventHeader view={view} threadId={threadId} />}
         footer={<EventFooter view={view} />}
         className="w-full max-w-[min(100%,40rem)]"
+        collapsible
       >
         <EventContent view={view} threadId={threadId} />
       </FeedNotice>
