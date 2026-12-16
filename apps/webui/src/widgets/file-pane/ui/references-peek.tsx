@@ -156,6 +156,7 @@ export function ReferencesPeek({
       role="dialog"
       aria-label={`Usages of ${request.word}`}
       data-testid="references-peek"
+      data-modal="true"
       className="fixed z-[100] flex flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl ring-1 ring-black/5"
       style={{
         left: floating.rect.left,

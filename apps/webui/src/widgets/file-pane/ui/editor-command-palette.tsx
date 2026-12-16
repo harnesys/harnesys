@@ -127,6 +127,7 @@ export function EditorCommandPalette({ request, onClose }: EditorCommandPaletteP
       role="dialog"
       aria-label="Command Palette"
       data-testid="editor-command-palette"
+      data-modal="true"
       className="fixed top-[12vh] left-1/2 z-[110] flex max-h-[min(520px,70vh)] w-[min(680px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl ring-1 ring-black/5"
     >
       <div className="shrink-0 border-border/70 border-b p-2">

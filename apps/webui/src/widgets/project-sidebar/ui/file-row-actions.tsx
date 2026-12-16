@@ -22,6 +22,7 @@ import type { useOpenNewTerminal } from '@/features/ide';
 import { openGuardFileCheckDialog } from '@/features/manage-content-guard';
 import { useGitActions, useGitDiscard, useOpenGitDiff } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { shortcutLabel } from '@/shared/config/shortcuts';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -138,7 +139,7 @@ export function FileRowMenuItems({
                 >
                   <SearchIcon className="size-3.5" />
                   Find in Folder
-                  <DropdownMenuShortcut>⇧⌘F</DropdownMenuShortcut>
+                  <DropdownMenuShortcut>{shortcutLabel('files.find')}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   data-testid="folder-replace-in-files"
@@ -148,7 +149,7 @@ export function FileRowMenuItems({
                 >
                   <ReplaceIcon className="size-3.5" />
                   Replace in Folder
-                  <DropdownMenuShortcut>⇧⌘R</DropdownMenuShortcut>
+                  <DropdownMenuShortcut>{shortcutLabel('files.replace')}</DropdownMenuShortcut>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

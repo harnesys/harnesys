@@ -43,6 +43,10 @@ server/      # production server (index, app, config, static)
 
 Dark by default, `system|light|dark` plus UI scale and accent color, stored in `localStorage` (`harnesys.appearance`), hotkey `d` toggles the theme. Fonts: IBM Plex Sans Variable + IBM Plex Mono. No i18n.
 
+## Keyboard shortcuts
+
+One catalog (`src/shared/config/shortcuts.ts`) + matcher (`src/shared/lib/keyboard/shortcut.ts`) + registry (`src/shared/services/shortcuts/`). Components register actions for their mounted context with `useShortcut`; `Mod` is Cmd on macOS and Ctrl elsewhere, matched by physical key code. `Mod+/` or `?` opens the cheat sheet of actions available in the current view; the sidebar footer keyboard button opens it too. Editing fields and open dialogs (marked `data-modal="true"`) block non-opted-in shortcuts.
+
 ## Installable web app
 
 The SPA is a PWA: `public/site.webmanifest`, `public/sw.js` (app shell and asset caching, offline fallback, `/api/*` never intercepted), and `src/features/pwa` (runtime registration, install toast, Settings → Install app). The build stamps `sw.js` with a per-build id, so a redeploy triggers the "New version is ready" reload.

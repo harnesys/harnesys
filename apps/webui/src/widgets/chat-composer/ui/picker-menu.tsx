@@ -128,6 +128,7 @@ export function SkillPicker({
     <div
       className="z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
       data-testid="skill-picker"
+      data-modal="true"
       role="dialog"
       aria-label="Attach a skill"
       style={{ position: 'fixed', left: anchor.left, bottom: anchor.bottom }}

@@ -35,3 +35,4 @@ export {
   PREVIEW_PORT_MIN,
 } from './model/preview-port';
 export { remappedPathAfterMove, rememberProjectMoves } from './model/recent-path-moves';
+export { useIdeTabNavigation } from './model/use-ide-tab-navigation';

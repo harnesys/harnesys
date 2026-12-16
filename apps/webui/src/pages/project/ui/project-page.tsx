@@ -10,13 +10,20 @@ import {
 } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { DESK_QUERY_KEY, useDeskStore } from '@/features/desk';
-import { type IdeTab, useIdeSync, useIdeTabs } from '@/features/ide';
+import {
+  type IdeTab,
+  useIdeStore,
+  useIdeSync,
+  useIdeTabNavigation,
+  useIdeTabs,
+} from '@/features/ide';
 import { ensureStarterBoard } from '@/features/onboarding/model/starter-board';
 import { useStudioLocation } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
 import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
+import { useShortcut } from '@/shared/services/shortcuts';
 import { Button } from '@/shared/ui/button';
 import { Resizer } from '@/shared/ui/resizer';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/shared/ui/sidebar';
@@ -26,7 +33,7 @@ import { FileInspector } from '@/widgets/file-inspector';
 import { IdeHome } from '@/widgets/ide-home';
 import { PreviewInspector } from '@/widgets/preview-pane';
 import { ProjectRail } from '@/widgets/project-rail';
-import { ProjectSidebar } from '@/widgets/project-sidebar';
+import { ProjectSidebar, useFindInFilesHotkey } from '@/widgets/project-sidebar';
 import { useInspectorWidth } from '../model/inspector-width';
 import { useSidebarWidth } from '../model/sidebar-width';
 import { IdeLayoutView } from './ide-layout-view';
@@ -96,6 +103,22 @@ function ProjectShell({
   const params = useParams();
   const { orgId, focus } = useStudioLocation();
   const workspace = useIdeTabs();
+  const hasTabs = workspace.tabs.length > 0;
+  useFindInFilesHotkey();
+  const { closeTab, cycleTab } = useIdeTabNavigation();
+  useShortcut(
+    'tab.close',
+    () => {
+      const activeId = useIdeStore.getState().workspace.activeId;
+      if (!activeId) {
+        return false;
+      }
+      closeTab(activeId);
+    },
+    { enabled: hasTabs },
+  );
+  useShortcut('tab.next', () => cycleTab(1), { enabled: workspace.tabs.length > 1 });
+  useShortcut('tab.previous', () => cycleTab(-1), { enabled: workspace.tabs.length > 1 });
   const activeTab = workspace.activeId
     ? (workspace.tabs.find((tab) => tab.id === workspace.activeId) ?? null)
     : null;
@@ -135,7 +158,6 @@ function ProjectShell({
       activeTab.kind === 'file' ||
       activeTab.kind === 'dashboard' ||
       activeTab.kind === 'preview');
-  const hasTabs = workspace.tabs.length > 0;
   if (bareProject) {
     return <Navigate to={orgId ? studioPath.desk(orgId) : '/'} replace />;
   }

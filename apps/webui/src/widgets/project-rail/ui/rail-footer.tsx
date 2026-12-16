@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { UserRoundIcon } from 'lucide-react';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { ShortcutsButton } from '@/shared/services/shortcuts';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { SidebarSectionsConfig, SidebarSectionsVisibility } from '@/widgets/project-sidebar';
 
@@ -12,6 +13,7 @@ export function RailFooter() {
     <div className="flex shrink-0 flex-col items-center gap-1.5 p-2" data-testid="rail-footer">
       <SidebarSectionsVisibility className={FOOTER_ICON_CLASS} />
       <SidebarSectionsConfig className={FOOTER_ICON_CLASS} />
+      <ShortcutsButton />
       <AccountAvatarButton />
     </div>
   );

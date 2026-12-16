@@ -120,7 +120,3 @@ export function formatIssueDateTime(value: string, timeZone: string): string {
   }
   return `${formatShortDate(value, timeZone)}, ${formatClock(value, timeZone)}`;
 }
-
-export function isMacPlatform(): boolean {
-  return typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-}

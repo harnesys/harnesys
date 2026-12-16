@@ -19,6 +19,7 @@ import { OrgHeader } from '@/features/switch-org';
 import { appMetaQuery } from '@/shared/api';
 import { useStudioLocation } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
+import { ShortcutsButton } from '@/shared/services/shortcuts';
 import { AppLogo } from '@/shared/ui/app-logo';
 import { Badge } from '@/shared/ui/badge.tsx';
 import { Resizer } from '@/shared/ui/resizer';
@@ -35,7 +36,6 @@ import {
 import { AssistantChatToggle } from '@/widgets/assistant-chat';
 import { normalizeShares, useAccordionStore } from '../model/accordion.store';
 import { useSectionSignals } from '../model/section-signals';
-import { useFindInFilesHotkey } from '../model/use-find-in-files-hotkey';
 import { useSectionDnd } from '../model/use-section-dnd';
 import { AccordionSection } from './accordion-section';
 import { sectionParts } from './section-parts';
@@ -99,7 +99,6 @@ export function ProjectSidebar({
   onResizeStart?: (event: ReactMouseEvent) => void;
 }) {
   const { orgId, focus } = useStudioLocation();
-  useFindInFilesHotkey();
   const { data: meta } = useQuery(appMetaQuery(orgId));
   const releases = useQuery(releasesQuery);
   const updateStatus = useAppUpdateStore((state) => state.status);
@@ -276,6 +275,7 @@ export function ProjectSidebar({
                 ) : null}
               </span>
             </div>
+            <ShortcutsButton />
             <SidebarSectionsVisibility />
             <SidebarSectionsConfig />
           </SidebarMenuItem>

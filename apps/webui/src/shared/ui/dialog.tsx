@@ -49,6 +49,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         ref={layout.ref}
         data-slot="dialog-content"
+        data-modal="true"
         data-dragging={layout.dragging}
         style={layout.style}
         initialFocus={focusPopup ? () => layout.ref.current ?? false : undefined}

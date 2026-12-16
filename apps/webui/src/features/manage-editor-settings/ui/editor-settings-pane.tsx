@@ -1,3 +1,4 @@
+import { shortcutLabel } from '@/shared/config/shortcuts';
 import {
   AUTO_SAVE_DELAYS,
   AUTO_SAVE_MODE_LABELS,
@@ -220,7 +221,7 @@ export function EditorSettingsPane() {
       <SettingsSection label="Saving" description="When the editor writes files to the server.">
         <SettingsField
           label="Auto save"
-          description="Off keeps edits local until you press Cmd+S."
+          description={`Off keeps edits local until you press ${shortcutLabel('save')}.`}
           htmlFor="editor-auto-save-mode"
         >
           <Select

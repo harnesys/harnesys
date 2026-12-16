@@ -1,19 +1,11 @@
-import { useEffect } from 'react';
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
 import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
+import { useShortcut } from '@/shared/services/shortcuts';
 import { useFileSelectionStore } from './file-selection.store';
 
 interface FindTarget {
   sourceId: string;
   dir?: string;
-}
-
-function isEditableFocus(): boolean {
-  const active = document.activeElement as HTMLElement | null;
-  if (!active) {
-    return false;
-  }
-  return active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable;
 }
 
 function resolveTarget(focusProjectId: string | null): FindTarget | null {
@@ -30,29 +22,18 @@ function resolveTarget(focusProjectId: string | null): FindTarget | null {
 export function useFindInFilesHotkey() {
   const { focus } = useStudioLocation();
   const focusProjectId = studioFocusProjectId(focus);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) {
-        return;
-      }
-      if (event.code !== 'KeyF' && event.code !== 'KeyR') {
-        return;
-      }
-      if (isEditableFocus()) {
-        return;
-      }
-      const target = resolveTarget(focusProjectId);
-      if (!target) {
-        return;
-      }
-      event.preventDefault();
-      if (event.code === 'KeyF') {
-        void openFindInFilesDialog(target);
-        return;
-      }
-      void openReplaceInFilesDialog(target);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [focusProjectId]);
+  useShortcut('files.find', () => {
+    const target = resolveTarget(focusProjectId);
+    if (!target) {
+      return false;
+    }
+    void openFindInFilesDialog(target);
+  });
+  useShortcut('files.replace', () => {
+    const target = resolveTarget(focusProjectId);
+    if (!target) {
+      return false;
+    }
+    void openReplaceInFilesDialog(target);
+  });
 }

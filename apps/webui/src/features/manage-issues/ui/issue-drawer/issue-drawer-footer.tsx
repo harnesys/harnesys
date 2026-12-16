@@ -1,9 +1,9 @@
 import { XIcon } from 'lucide-react';
+import { shortcutLabel } from '@/shared/config/shortcuts';
 import { Button } from '@/shared/ui/button';
 import { Kbd } from '@/shared/ui/kbd';
 import { SheetFooter } from '@/shared/ui/sheet';
 import { Spinner } from '@/shared/ui/spinner';
-import { isMacPlatform } from '../../model/issue-meta';
 
 export function DrawerFooter({
   saving,
@@ -34,7 +34,7 @@ export function DrawerFooter({
       <div className="flex items-center gap-2">
         <span className="hidden select-none items-center gap-1 text-[10px] text-muted-foreground sm:inline-flex">
           Press
-          <Kbd className="h-4 px-1.5 text-[9px]">{isMacPlatform() ? '⌘' : 'Ctrl'}+S</Kbd>
+          <Kbd className="h-4 px-1.5 text-[9px]">{shortcutLabel('save')}</Kbd>
           to save
         </span>
         <Button

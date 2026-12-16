@@ -4,6 +4,7 @@ import { TransformComponent, TransformWrapper, useControls } from 'react-zoom-pa
 import { useIdeStore } from '@/features/ide';
 import { writeProjectFileBytes } from '@/shared/api/files';
 import { cn } from '@/shared/lib/utils';
+import { useShortcut } from '@/shared/services/shortcuts';
 import type { ImageEdits, ImageSize } from '../model/image-edit';
 import {
   editedBoxOf,
@@ -208,21 +209,13 @@ export function ImageViewer({
     }
   }
 
-  useEffect(() => {
-    if (!canSave) {
-      return;
-    }
-    function onKey(event: KeyboardEvent): void {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        void handleSave();
-      }
-    }
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  });
+  useShortcut(
+    'save',
+    () => {
+      void handleSave();
+    },
+    { enabled: canSave },
+  );
 
   const rect = areaRef.current?.getBoundingClientRect() ?? null;
   const initialScale =

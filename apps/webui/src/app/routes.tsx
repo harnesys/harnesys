@@ -10,6 +10,7 @@ import { ProjectPage } from '@/pages/project';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { OverlayProvider } from '@/shared/services/overlay';
+import { OrgShortcuts } from '@/shared/services/shortcuts';
 import { Spinner } from '@/shared/ui/spinner';
 import { AssistantChat } from '@/widgets/assistant-chat';
 
@@ -123,6 +124,7 @@ function OrgLayout() {
         <OrgDeskSync />
         <PresenceSync />
         <DeskSync />
+        <OrgShortcuts />
         <Outlet />
         <AssistantChat />
       </OrgBootstrap>

@@ -2,6 +2,7 @@ import type { IssueRecord } from '@harnesys/studio-shared';
 import { useEffect, useRef, useState } from 'react';
 import { useIssueStore } from '@/entities/issue';
 import { cn } from '@/shared/lib/utils';
+import { useShortcut } from '@/shared/services/shortcuts';
 import { Resizer } from '@/shared/ui/resizer';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
 import { Spinner } from '@/shared/ui/spinner';
@@ -89,19 +90,13 @@ export function IssueDrawer({ orgId }: { orgId: string }) {
     }
   };
 
-  useEffect(() => {
-    if (!target) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        void save();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  useShortcut(
+    'save',
+    () => {
+      void save();
+    },
+    { enabled: target !== null, allowInModal: true },
+  );
 
   return (
     <Sheet open={Boolean(target)} onOpenChange={(open) => !open && void flush()}>

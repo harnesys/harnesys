@@ -11,21 +11,13 @@ import {
 } from '@/shared/api/files';
 import { gitFileStatusQueryKey } from '@/shared/api/git';
 import { env } from '@/shared/config/env';
+import { isEditableTarget } from '@/shared/lib/keyboard/shortcut';
 import { joinProjectPath, projectDirname } from '@/shared/lib/project-path.ts';
+import { useShortcut } from '@/shared/services/shortcuts';
 import { toast } from '@/shared/ui/toast';
 import { useExplorerHiddenStore } from './explorer-hidden.store';
 import { useFileSelectionStore } from './file-selection.store';
 import { filesClipboard, setFilesClipboard } from './files-clipboard.store';
-
-const EDITABLE_TAGS = new Set(['INPUT', 'TEXTAREA']);
-
-function isEditableFocus(): boolean {
-  const active = document.activeElement as HTMLElement | null;
-  if (!active) {
-    return false;
-  }
-  return EDITABLE_TAGS.has(active.tagName) || active.isContentEditable;
-}
 
 function pasteTargetDir(qc: QueryClient, projectId: string): string {
   const store = useFileSelectionStore.getState();
@@ -164,40 +156,50 @@ function collectPastedItems(event: ClipboardEvent): { files: File[]; dirs: strin
 }
 
 export function useFilesCopyPaste(projectId: string, qc: QueryClient): void {
-  useEffect(() => {
-    if (!projectId) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || isEditableFocus()) {
-        return;
+  const selectionActive = useFileSelectionStore(
+    (state) =>
+      projectId !== '' &&
+      state.filesActive &&
+      state.projectId === projectId &&
+      !state.scopeWorktreeId,
+  );
+  useShortcut(
+    'files.copy',
+    () => {
+      const selected = useFileSelectionStore.getState().selectedPaths;
+      if (selected.length === 0) {
+        return false;
       }
-      if (!selectionAllowsClipboard(projectId)) {
-        return;
-      }
-      if (event.code === 'KeyC') {
-        const selected = useFileSelectionStore.getState().selectedPaths;
-        if (selected.length > 0) {
-          setFilesClipboard({ projectId, paths: [...selected] });
-        }
-        return;
-      }
-      if (event.code !== 'KeyV') {
-        return;
-      }
+      setFilesClipboard({ projectId, paths: [...selected] });
+    },
+    { enabled: selectionActive },
+  );
+  useShortcut(
+    'files.paste',
+    () => {
       const clip = filesClipboard();
       if (clip && clip.projectId === projectId) {
-        event.preventDefault();
         pasteInternalClipboard(qc, projectId, clip.paths);
         return;
       }
       if (env.isTauri) {
-        event.preventDefault();
         pasteFromPasteboard(qc, projectId);
+        return;
       }
-    };
+      return false;
+    },
+    { enabled: selectionActive },
+  );
+  useEffect(() => {
+    if (!projectId) {
+      return;
+    }
     const onPaste = (event: ClipboardEvent) => {
-      if (env.isTauri || isEditableFocus() || !selectionAllowsClipboard(projectId)) {
+      if (
+        env.isTauri ||
+        isEditableTarget(document.activeElement) ||
+        !selectionAllowsClipboard(projectId)
+      ) {
         return;
       }
       const { files, dirs } = collectPastedItems(event);
@@ -216,10 +218,8 @@ export function useFilesCopyPaste(projectId: string, qc: QueryClient): void {
         void uploadPastedFiles(qc, projectId, files, dir).catch(toastPasteError);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
     window.addEventListener('paste', onPaste);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('paste', onPaste);
     };
   }, [projectId, qc]);

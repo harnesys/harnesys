@@ -7,12 +7,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useNavigate, useParams } from 'react-router';
-import { useActiveOrgStore } from '@/entities/org-machine';
-import { setActiveThreadId, useThreadStore } from '@/entities/thread';
-import { useAgentsDisplayStore, useDeskStore } from '@/features/desk';
-import { type IdeTab, pathForIdeTab, useIdeGroup, useIdeStore, useIdeTabs } from '@/features/ide';
-import { useOrgId } from '@/shared/config/location';
+import { useParams } from 'react-router';
+import { useDeskStore } from '@/features/desk';
+import {
+  type IdeTab,
+  useIdeGroup,
+  useIdeStore,
+  useIdeTabNavigation,
+  useIdeTabs,
+} from '@/features/ide';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -36,11 +39,8 @@ export function IdeGroupTabs({
 }) {
   const group = useIdeGroup(groupId);
   const ws = useIdeTabs();
-  const navigate = useNavigate();
   const { projectId: routeProjectId } = useParams();
-  const urlOrgId = useOrgId();
-  const storeOrgId = useActiveOrgStore((state) => state.orgId);
-  const orgId = urlOrgId ?? storeOrgId ?? '';
+  const { orgId, selectTab, closeTab } = useIdeTabNavigation();
   const { openDesk } = useStudioNavigation();
   const inspectorOpen = useDeskStore((state) => state.inspectorOpen);
   const activeRef = useRef<HTMLDivElement | null>(null);
@@ -114,13 +114,13 @@ export function IdeGroupTabs({
               scrollRef={activeRef}
               isHover={hoverId === tab.id}
               onDragOverTab={handleDragOverTab}
-              onSelect={() => handleSelect(tab)}
-              onClose={() => handleCloseTab(tab.id)}
+              onSelect={() => selectTab(tab)}
+              onClose={() => closeTab(tab.id)}
               menu={
                 <GroupMenuItems
                   groupId={groupId}
                   targetTabId={tab.id}
-                  onCloseTab={handleCloseTab}
+                  onCloseTab={closeTab}
                   onCloseGroup={handleCloseGroup}
                   onCloseAll={handleCloseAll}
                 />
@@ -142,7 +142,7 @@ export function IdeGroupTabs({
           <GroupMenuItems
             groupId={groupId}
             targetTabId={activeId}
-            onCloseTab={handleCloseTab}
+            onCloseTab={closeTab}
             onCloseGroup={handleCloseGroup}
             onCloseAll={handleCloseAll}
           />
@@ -183,44 +183,6 @@ export function IdeGroupTabs({
       ) : null}
     </div>
   );
-  function handleSelect(tab: (typeof tabs)[number]) {
-    useIdeStore.getState().setActive(tab.id);
-    if (tab.threadId) {
-      const thread = useThreadStore.getState().byId(tab.threadId);
-      const currentAgentId = thread?.agentId ?? tab.agentId;
-      if (useDeskStore.getState().focusedThreadId !== tab.threadId) {
-        useDeskStore.getState().setFocusedThreadId(tab.threadId);
-      }
-      if (currentAgentId) {
-        setActiveThreadId(currentAgentId, tab.threadId);
-      }
-    }
-    const path = pathForIdeTab(orgId, tab.projectId, tab);
-    if (path) {
-      void navigate(path);
-    }
-  }
-  function handleCloseTab(tabId: string) {
-    const before = useIdeStore.getState().workspace;
-    const closing = before.tabs.find((tab) => tab.id === tabId) ?? null;
-    const closingActive = before.activeId === tabId;
-    useIdeStore.getState().closeTab(tabId);
-    if (!closingActive) {
-      return;
-    }
-    const after = useIdeStore.getState().workspace;
-    if (after.tabs.length === 0) {
-      if (closing?.kind === 'thread' && closing.agentId) {
-        useAgentsDisplayStore.getState().expand(closing.agentId);
-      }
-      openDesk();
-      return;
-    }
-    const next = after.tabs.find((t) => t.id === after.activeId);
-    if (next) {
-      handleSelect(next);
-    }
-  }
   function handleCloseAll() {
     useIdeStore.getState().closeAll();
     openDesk();

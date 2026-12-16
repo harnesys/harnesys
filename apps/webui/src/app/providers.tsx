@@ -7,6 +7,7 @@ import { AppUpdateCheck } from '@/features/app-update/app-update-check';
 import { PwaToaster } from '@/features/pwa';
 import { OrgProvider } from '@/features/switch-org/org-context';
 import { enableSystemNotifications } from '@/shared/lib/system-notification';
+import { ShortcutsProvider } from '@/shared/services/shortcuts';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
 import { Toaster } from '@/shared/ui/toast';
 
@@ -22,20 +23,22 @@ export function Providers({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('contextmenu', suppressNativeContextMenu);
   }, []);
   return (
-    <ThemeProvider defaultTheme="dark">
-      <QueryProvider>
-        <EulaGate>
-          <SessionGate>
-            <OrgProvider>
-              <Toaster>
-                {children}
-                <AppUpdateCheck />
-                <PwaToaster />
-              </Toaster>
-            </OrgProvider>
-          </SessionGate>
-        </EulaGate>
-      </QueryProvider>
-    </ThemeProvider>
+    <ShortcutsProvider>
+      <ThemeProvider defaultTheme="dark">
+        <QueryProvider>
+          <EulaGate>
+            <SessionGate>
+              <OrgProvider>
+                <Toaster>
+                  {children}
+                  <AppUpdateCheck />
+                  <PwaToaster />
+                </Toaster>
+              </OrgProvider>
+            </SessionGate>
+          </EulaGate>
+        </QueryProvider>
+      </ThemeProvider>
+    </ShortcutsProvider>
   );
 }

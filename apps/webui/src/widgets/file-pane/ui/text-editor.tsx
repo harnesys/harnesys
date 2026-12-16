@@ -12,6 +12,7 @@ import {
 } from '@/features/open-file';
 import { useEditorPreferences } from '@/shared/lib/editor-preferences';
 import { detectLanguage } from '@/shared/lib/tool-code';
+import { useShortcut } from '@/shared/services/shortcuts';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { takePendingReveal } from '../model/definition-reveal';
 import {
@@ -169,16 +170,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     },
     [scopeSource, langOverrides],
   );
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        save();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [save]);
+  useShortcut('save', save);
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const detectedLanguage = activePath ? (detectLanguage(path) ?? 'plaintext') : 'plaintext';
   const languageOverride = activePath

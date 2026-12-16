@@ -19,6 +19,7 @@ import {
   type UiTheme,
 } from '@/shared/lib/appearance';
 import { isEntityColorName } from '@/shared/lib/entity-colors';
+import { useShortcut } from '@/shared/services/shortcuts';
 
 type ResolvedTheme = 'dark' | 'light';
 
@@ -59,16 +60,6 @@ function disableTransitionsTemporarily() {
       });
     });
   };
-}
-
-function isEditableTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  if (target.isContentEditable) {
-    return true;
-  }
-  return Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
 }
 
 function persist(next: AppearanceSettings) {
@@ -168,38 +159,23 @@ export function ThemeProvider({
     };
   }, [settings.theme, applyTheme]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
-        return;
+  useShortcut('theme.toggle', () => {
+    setSettings((current) => {
+      let nextTheme: 'light' | 'dark';
+      if (current.theme === 'dark') {
+        nextTheme = 'light';
+      } else if (current.theme === 'light') {
+        nextTheme = 'dark';
+      } else if (getSystemTheme() === 'dark') {
+        nextTheme = 'light';
+      } else {
+        nextTheme = 'dark';
       }
-      if (isEditableTarget(event.target)) {
-        return;
-      }
-      if (event.key.toLowerCase() !== 'd') {
-        return;
-      }
-      setSettings((current) => {
-        let nextTheme: 'light' | 'dark';
-        if (current.theme === 'dark') {
-          nextTheme = 'light';
-        } else if (current.theme === 'light') {
-          nextTheme = 'dark';
-        } else if (getSystemTheme() === 'dark') {
-          nextTheme = 'light';
-        } else {
-          nextTheme = 'dark';
-        }
-        const next = { ...current, theme: nextTheme };
-        persist(next);
-        return next;
-      });
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
+      const next = { ...current, theme: nextTheme };
+      persist(next);
+      return next;
+    });
+  });
 
   useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {

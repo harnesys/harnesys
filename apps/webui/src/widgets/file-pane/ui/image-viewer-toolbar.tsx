@@ -12,6 +12,7 @@ import {
   Undo2Icon,
 } from 'lucide-react';
 import { useControls, useTransformComponent } from 'react-zoom-pan-pinch';
+import { shortcutLabel } from '@/shared/config/shortcuts';
 import { cn } from '@/shared/lib/utils';
 import type { ImageEdits } from '../model/image-edit';
 import { editsChanged, flipEdits, rotateEdits } from '../model/image-edit';
@@ -143,7 +144,7 @@ export function ViewerToolbar({
       {saveSupported ? (
         <button
           type="button"
-          title={saveError ?? 'Save image (Cmd+S)'}
+          title={saveError ?? `Save image (${shortcutLabel('save')})`}
           disabled={saving}
           onClick={onSave}
           className={cn(

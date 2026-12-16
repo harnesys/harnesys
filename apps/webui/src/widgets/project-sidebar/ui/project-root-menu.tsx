@@ -25,6 +25,7 @@ import { revealProjectEntry, sourceFilesTreeQueryKey } from '@/shared/api/files'
 import { selfNodeCached } from '@/shared/api/fleet';
 import { type BridgedProject, projectQueryKey } from '@/shared/api/projects';
 import { getSourceHostStatus, refreshGitSource } from '@/shared/api/sources';
+import { shortcutLabel } from '@/shared/config/shortcuts';
 import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
@@ -194,7 +195,7 @@ export function ProjectRootMenuItems({
         >
           <SearchIcon className="size-3.5" />
           Find in Files
-          <DropdownMenuShortcut>⇧⌘F</DropdownMenuShortcut>
+          <DropdownMenuShortcut>{shortcutLabel('files.find')}</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="project-replace-in-files"
@@ -207,7 +208,7 @@ export function ProjectRootMenuItems({
         >
           <ReplaceIcon className="size-3.5" />
           Replace in Files
-          <DropdownMenuShortcut>⇧⌘R</DropdownMenuShortcut>
+          <DropdownMenuShortcut>{shortcutLabel('files.replace')}</DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
