@@ -15,6 +15,12 @@ export class SdkTextAdapter extends TextGenerationPort {
 
   async generate(binding: ModelBinding, input: TextGenerationInput): Promise<TextGenerationResult> {
     const gate = input.orgId === undefined ? undefined : this.modelGateFactory?.forOrg(input.orgId);
+    const settings = {
+      ...(input.effort === undefined ? {} : { effort: input.effort }),
+      ...(input.maxOutputTokens === undefined
+        ? {}
+        : { generation: { maxTokens: input.maxOutputTokens } }),
+    };
     const stream = callModel({
       binding,
       prompt: input.system ?? '',
@@ -22,9 +28,7 @@ export class SdkTextAdapter extends TextGenerationPort {
       toolNames: [],
       signalOrRegistry: undefined,
       ...(gate ? { gate } : {}),
-      ...(input.maxOutputTokens !== undefined
-        ? { settings: { generation: { maxTokens: input.maxOutputTokens } } }
-        : {}),
+      ...(Object.keys(settings).length > 0 ? { settings } : {}),
     });
     let text = '';
     for await (const chunk of stream) {

@@ -69,6 +69,9 @@ export class GenerateCommitMessageUseCase {
     const { vcs } = await this.settings.load(input.orgId);
     const binding = await this.resolveBinding(input.orgId, vcs.commitModelId);
     const { system, prompt } = buildCommitPrompt(files, vcs.commitInstructions);
+    const canDisableReasoning =
+      binding.model.reasoningMandatory !== true && binding.model.effort?.includes('none') === true;
+    const effort = canDisableReasoning ? 'none' : undefined;
     try {
       const result = await measuredCall(
         (entry) => this.ledger.record(input.orgId, entry),
@@ -82,7 +85,7 @@ export class GenerateCommitMessageUseCase {
           this.text.generate(binding, {
             system,
             prompt,
-            maxOutputTokens: 1200,
+            ...(effort === undefined ? {} : { effort }),
             orgId: input.orgId,
           }),
       );
