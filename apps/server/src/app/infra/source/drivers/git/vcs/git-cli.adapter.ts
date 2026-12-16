@@ -23,6 +23,7 @@ import {
   validateBranchName,
 } from './git-branches.ts';
 import { commitChanges, discardPaths, stagePaths, unstagePaths } from './git-changes.ts';
+import { getCommitDiff } from './git-commit-diff.ts';
 import { getDiff } from './git-diff.ts';
 import { execGit, execGitTrim } from './git-exec.ts';
 import { getLog, getShow, revertCommit } from './git-log.ts';
@@ -211,6 +212,11 @@ export class GitCliAdapter extends GitVcsPort {
   async getDiff(cwd: string, filePath: string): Promise<GitDiffResponse> {
     const safeCwd = await this.resolveCwd(cwd);
     return getDiff(safeCwd, filePath);
+  }
+
+  async getCommitDiff(cwd: string, paths: string[]): Promise<string> {
+    const safeCwd = await this.resolveCwd(cwd);
+    return getCommitDiff(safeCwd, paths);
   }
 
   async validateBranchName(cwd: string, name: string): Promise<boolean> {

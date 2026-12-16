@@ -148,7 +148,12 @@ export type {
   GitStatusCounts,
   GitStatusResponse,
 } from './src/git.ts';
-export { countGitFileStatuses } from './src/git.ts';
+export {
+  COMMIT_MESSAGE_DELTA_EVENT,
+  COMMIT_MESSAGE_DONE_EVENT,
+  type CommitMessageDelta,
+  countGitFileStatuses,
+} from './src/git.ts';
 export type {
   AgentContextSettings,
   AgentGenerationSettings,

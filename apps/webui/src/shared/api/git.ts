@@ -17,7 +17,7 @@ import { projectQueryKey } from './project-base';
 import { repositoryWorktreesQueryKey } from './repository-worktrees';
 import { getSourceHostStatus, refreshGitSource } from './sources';
 
-function orgSourceGitPath(sourceId: string, suffix: string): string {
+export function orgSourceGitPath(sourceId: string, suffix: string): string {
   const orgId = getActiveOrgId();
   if (!orgId) {
     throw new ApiError(400, 'No active org');
@@ -25,7 +25,7 @@ function orgSourceGitPath(sourceId: string, suffix: string): string {
   return `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/git/${suffix}`;
 }
 
-async function resolveGitLocation(
+export async function resolveGitLocation(
   sourceId: string,
 ): Promise<{ hostId: string; worktreeId: string }> {
   const hostId = selfNodeCached();
@@ -140,17 +140,6 @@ export async function commitGit(
   return apiJson(orgSourceGitPath(projectId, 'commit'), {
     method: 'POST',
     body: JSON.stringify({ message, paths, ...location, ...(amend ? { amend: true } : {}) }),
-  });
-}
-
-export async function generateCommitMessage(
-  projectId: string,
-  paths: string[],
-): Promise<{ message: string }> {
-  const location = await resolveGitLocation(projectId);
-  return apiJson(orgSourceGitPath(projectId, 'generate-message'), {
-    method: 'POST',
-    body: JSON.stringify({ paths, ...location }),
   });
 }
 

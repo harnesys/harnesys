@@ -110,6 +110,11 @@ export interface GitCreateBranchRequest {
   checkout?: boolean;
   from?: string;
 }
+export const COMMIT_MESSAGE_DELTA_EVENT = 'commit-message.delta';
+export const COMMIT_MESSAGE_DONE_EVENT = 'commit-message.done';
+export interface CommitMessageDelta {
+  text: string;
+}
 export interface GitDiffResponse {
   path: string;
   status: GitFileStatus;

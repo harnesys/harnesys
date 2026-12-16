@@ -1,4 +1,9 @@
 import { Body, Controller, Get, Param, Post, Query } from '@harnesys/brix';
+import {
+  COMMIT_MESSAGE_DELTA_EVENT,
+  COMMIT_MESSAGE_DONE_EVENT,
+  type CommitMessageDelta,
+} from '@harnesys/studio-shared';
 import { CommitGitUseCase } from '../../application/source/commit-git.use-case.ts';
 import {
   type CreateGitBranchResult,
@@ -6,10 +11,7 @@ import {
 } from '../../application/source/create-git-branch.use-case.ts';
 import { DiscardGitUseCase } from '../../application/source/discard-git.use-case.ts';
 import { FetchGitUseCase } from '../../application/source/fetch-git.use-case.ts';
-import {
-  type GenerateCommitMessageResult,
-  GenerateCommitMessageUseCase,
-} from '../../application/source/generate-commit-message.use-case.ts';
+import { GenerateCommitMessageUseCase } from '../../application/source/generate-commit-message.use-case.ts';
 import { GetGitDiffUseCase } from '../../application/source/get-git-diff.use-case.ts';
 import { GetGitFileStatusUseCase } from '../../application/source/get-git-file-status.use-case.ts';
 import {
@@ -32,6 +34,7 @@ import type {
   GitStatusResponse,
 } from '../../domain/source/git-vcs.types.ts';
 import * as gitSchema from './source-git.schema.ts';
+import { streamJobSse } from './sse-job.ts';
 
 @Controller('orgs/:orgId/sources/:sourceId/git')
 export class SourceGitController {
@@ -211,14 +214,20 @@ export class SourceGitController {
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(gitSchema.GenerateCommitMessageBodySchema) body: gitSchema.GenerateCommitMessageBody,
-  ): Promise<GenerateCommitMessageResult> {
-    return this.generateCommitMessage.execute({
-      orgId,
-      sourceId,
-      hostId: body.hostId,
-      worktreeId: body.worktreeId,
-      paths: body.paths,
-    });
+  ): Response {
+    return streamJobSse(COMMIT_MESSAGE_DONE_EVENT, 'Commit message generation failed', (emit) =>
+      this.generateCommitMessage.execute(
+        {
+          orgId,
+          sourceId,
+          hostId: body.hostId,
+          worktreeId: body.worktreeId,
+          paths: body.paths,
+        },
+        (text) =>
+          emit(COMMIT_MESSAGE_DELTA_EVENT, JSON.stringify({ text } satisfies CommitMessageDelta)),
+      ),
+    );
   }
 
   @Post('push')

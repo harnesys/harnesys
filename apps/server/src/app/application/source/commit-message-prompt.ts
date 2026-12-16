@@ -3,8 +3,13 @@ import type { GitFileStatus } from '../../domain/source/git-vcs.types.ts';
 export interface CommitPromptFile {
   path: string;
   status: GitFileStatus;
-  isBinary: boolean;
-  diff: string | null;
+}
+
+export interface CommitPromptInput {
+  files: CommitPromptFile[];
+  diff: string;
+  instructions: string;
+  recentMessages: string[];
 }
 
 export interface CommitPrompt {
@@ -12,9 +17,10 @@ export interface CommitPrompt {
   prompt: string;
 }
 
-export const COMMIT_DIFF_BUDGET_CHARS = 2000;
-export const COMMIT_FILE_DIFF_BUDGET_CHARS = 800;
+export const COMMIT_DIFF_BUDGET_CHARS = 20_000;
 export const COMMIT_MAX_FILES = 200;
+export const COMMIT_RECENT_MESSAGES = 3;
+const MAX_DIFF_LINE_CHARS = 256;
 
 const LOCKFILES = new Set([
   'bun.lock',
@@ -101,77 +107,66 @@ export function isNoisyCommitPath(path: string): boolean {
   return BINARY_EXTENSIONS.has(extension);
 }
 
-export function buildCommitPrompt(files: CommitPromptFile[], instructions: string): CommitPrompt {
-  const listed = files.slice(0, COMMIT_MAX_FILES);
+export function buildCommitPrompt(input: CommitPromptInput): CommitPrompt {
   const sections: string[] = [];
-  const trimmedInstructions = instructions.trim();
+  const trimmedInstructions = input.instructions.trim();
   if (trimmedInstructions) {
-    sections.push(`User instructions for the message format:\n${trimmedInstructions}`);
+    sections.push(
+      `The user has provided the following instructions for writing commit messages:\n<commit_message_instructions>\n${trimmedInstructions}\n</commit_message_instructions>`,
+    );
   }
-  sections.push(fileListSection(listed, files.length));
-  const diff = diffSection(listed);
-  if (diff) {
-    sections.push(`Diff:\n${diff}`);
+  const recent = input.recentMessages
+    .map((message) => message.trim())
+    .filter((message) => message.length > 0);
+  if (recent.length > 0) {
+    const examples = recent
+      .map((message, index) => `Commit ${index + 1}:\n${message}`)
+      .join('\n\n---\n\n');
+    sections.push(
+      `Use the following recent commit messages only as style examples. Keep the generated message consistent with them:\n<recent_commit_messages>\n${examples}\n</recent_commit_messages>`,
+    );
+  }
+  sections.push(fileListSection(input.files));
+  const diff = compressCommitDiff(input.diff, COMMIT_DIFF_BUDGET_CHARS);
+  if (diff.length > 0) {
+    sections.push(`Here are the changes in this commit:\n${diff}`);
   }
   return { system: COMMIT_SYSTEM_PROMPT, prompt: sections.join('\n\n') };
 }
 
-function fileListSection(listed: CommitPromptFile[], total: number): string {
+function fileListSection(files: CommitPromptFile[]): string {
+  const listed = files.slice(0, COMMIT_MAX_FILES);
   const lines: string[] = [`Changed files (${listed.length}):`];
-  const omitted: string[] = [];
   for (const file of listed) {
-    const counts = diffCounts(file.diff);
-    const stats = counts ? ` (+${counts.added} −${counts.removed})` : '';
-    lines.push(`  ${STATUS_LETTERS[file.status]} ${file.path}${stats}`);
-    const reason = omissionReason(file);
-    if (reason) {
-      omitted.push(`${file.path} (${reason})`);
-    }
+    lines.push(`  ${STATUS_LETTERS[file.status]} ${file.path}`);
   }
-  if (total > listed.length) {
-    lines.push(`  … ${total - listed.length} more files not listed`);
-  }
-  if (omitted.length > 0) {
-    lines.push('', `Diffs omitted: ${omitted.join(', ')}`);
+  if (files.length > listed.length) {
+    lines.push(`  … ${files.length - listed.length} more files not listed`);
   }
   return lines.join('\n');
 }
 
-function omissionReason(file: CommitPromptFile): string | null {
-  if (file.isBinary) {
-    return 'binary';
+export function compressCommitDiff(diff: string, budget: number): string {
+  if (diff.length <= budget) {
+    return diff;
   }
-  if (isNoisyCommitPath(file.path)) {
-    return 'generated or lock file';
+  const clamped = diff
+    .split('\n')
+    .map((line) =>
+      line.length > MAX_DIFF_LINE_CHARS
+        ? `${line.slice(0, MAX_DIFF_LINE_CHARS)}...[truncated]`
+        : line,
+    )
+    .join('\n');
+  if (clamped.length <= budget) {
+    return clamped;
   }
-  return null;
-}
-
-function diffSection(listed: CommitPromptFile[]): string {
-  let budget = COMMIT_DIFF_BUDGET_CHARS;
-  const blocks: string[] = [];
-  let skipped = 0;
-  for (const file of listed) {
-    if (omissionReason(file) !== null) {
-      continue;
-    }
-    const diff = file.diff?.trim();
-    if (!diff) {
-      continue;
-    }
-    if (budget <= 0) {
-      skipped += 1;
-      continue;
-    }
-    const limit = Math.min(COMMIT_FILE_DIFF_BUDGET_CHARS, budget);
-    const slice = diff.length > limit ? `${diff.slice(0, limit)}\n… truncated` : diff;
-    budget -= Math.min(diff.length, limit);
-    blocks.push(`--- ${file.path}\n${slice}`);
-  }
-  if (skipped > 0) {
-    blocks.push(`… diffs for ${skipped} more files skipped to fit the budget`);
-  }
-  return blocks.join('\n\n');
+  const marker = '\n… diff truncated';
+  const room = Math.max(0, budget - marker.length);
+  const cut = clamped.slice(0, room);
+  const lastNewline = cut.lastIndexOf('\n');
+  const body = lastNewline > 0 ? cut.slice(0, lastNewline) : cut;
+  return `${body}${marker}`;
 }
 
 export function cleanCommitMessage(raw: string): string {
@@ -192,23 +187,4 @@ export function cleanCommitMessage(raw: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .slice(0, 2000)
     .trim();
-}
-
-function diffCounts(diff: string | null): { added: number; removed: number } | null {
-  if (!diff) {
-    return null;
-  }
-  let added = 0;
-  let removed = 0;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++') || line.startsWith('---')) {
-      continue;
-    }
-    if (line.startsWith('+')) {
-      added += 1;
-    } else if (line.startsWith('-')) {
-      removed += 1;
-    }
-  }
-  return { added, removed };
 }

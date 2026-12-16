@@ -18,4 +18,9 @@ export abstract class TextGenerationPort {
     binding: ModelBinding,
     input: TextGenerationInput,
   ): Promise<TextGenerationResult>;
+  abstract generateStream(
+    binding: ModelBinding,
+    input: TextGenerationInput,
+    onDelta: (text: string) => void,
+  ): Promise<TextGenerationResult>;
 }

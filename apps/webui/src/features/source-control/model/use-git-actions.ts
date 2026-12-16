@@ -5,7 +5,6 @@ import { selfNodeCached } from '@/shared/api/fleet';
 import {
   commitGit,
   fetchGit,
-  generateCommitMessage,
   initGit,
   invalidateGitQueries,
   mergeGitBranch,
@@ -15,6 +14,7 @@ import {
   stageGit,
   unstageGit,
 } from '@/shared/api/git';
+import { generateCommitMessage } from '@/shared/api/git-commit-message';
 import { deleteGitBranch } from '@/shared/api/sources';
 import { toast } from '@/shared/ui/toast';
 
@@ -55,7 +55,8 @@ export function useGitActions(projectId: string) {
     },
   });
   const generateMutation = useMutation({
-    mutationFn: (paths: string[]) => generateCommitMessage(projectId, paths),
+    mutationFn: (input: { paths: string[]; onDelta: (text: string) => void }) =>
+      generateCommitMessage(projectId, input.paths, input.onDelta),
     onError: (err: unknown) => {
       toast.add({ title: 'Commit message failed', description: errorMessage(err) });
     },

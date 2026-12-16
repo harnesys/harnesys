@@ -168,11 +168,20 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       <SourceControlComposer
         message={message}
         onMessageChange={(value) => setMessage(projectId, value)}
-        onGenerate={() =>
-          generateMutation.mutate([...checkedPaths], {
-            onSuccess: (result) => setMessage(projectId, result.message),
-          })
-        }
+        onGenerate={() => {
+          let accumulated = '';
+          setMessage(projectId, '');
+          generateMutation.mutate(
+            {
+              paths: [...checkedPaths],
+              onDelta: (text) => {
+                accumulated += text;
+                setMessage(projectId, accumulated);
+              },
+            },
+            { onSuccess: (result) => setMessage(projectId, result.message) },
+          );
+        }}
         generatePending={generateMutation.isPending}
         amend={amend}
         onAmendChange={setAmend}

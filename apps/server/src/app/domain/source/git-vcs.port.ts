@@ -35,6 +35,7 @@ export abstract class GitVcsPort {
   ): Promise<GitFileStatusResponse | null>;
   abstract getSummaryMeta(cwd: string): Promise<GitSummaryMeta | null>;
   abstract getDiff(cwd: string, filePath: string): Promise<GitDiffResponse>;
+  abstract getCommitDiff(cwd: string, paths: string[]): Promise<string>;
   abstract listBranches(cwd: string): Promise<{
     local: GitBranch[];
     recent: GitBranch[];

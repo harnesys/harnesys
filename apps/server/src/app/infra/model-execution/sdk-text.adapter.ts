@@ -14,6 +14,22 @@ export class SdkTextAdapter extends TextGenerationPort {
   }
 
   async generate(binding: ModelBinding, input: TextGenerationInput): Promise<TextGenerationResult> {
+    return this.collect(binding, input);
+  }
+
+  async generateStream(
+    binding: ModelBinding,
+    input: TextGenerationInput,
+    onDelta: (text: string) => void,
+  ): Promise<TextGenerationResult> {
+    return this.collect(binding, input, onDelta);
+  }
+
+  private async collect(
+    binding: ModelBinding,
+    input: TextGenerationInput,
+    onDelta?: (text: string) => void,
+  ): Promise<TextGenerationResult> {
     const gate = input.orgId === undefined ? undefined : this.modelGateFactory?.forOrg(input.orgId);
     const settings = {
       ...(input.effort === undefined ? {} : { effort: input.effort }),
@@ -33,6 +49,9 @@ export class SdkTextAdapter extends TextGenerationPort {
     let text = '';
     let usage: unknown;
     for await (const chunk of stream) {
+      if (chunk.type === 'delta') {
+        onDelta?.(chunk.text);
+      }
       if (chunk.type === 'completed') {
         text = chunk.text ?? '';
         usage = chunk.usage;

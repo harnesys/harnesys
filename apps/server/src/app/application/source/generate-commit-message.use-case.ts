@@ -16,6 +16,7 @@ import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.t
 import {
   buildCommitPrompt,
   COMMIT_MAX_FILES,
+  COMMIT_RECENT_MESSAGES,
   type CommitPromptFile,
   cleanCommitMessage,
   isNoisyCommitPath,
@@ -35,6 +36,8 @@ export interface GenerateCommitMessageResult {
   message: string;
 }
 
+const COMMIT_REASONING_EFFORT = 'none';
+
 @Injectable()
 export class GenerateCommitMessageUseCase {
   constructor(
@@ -48,7 +51,10 @@ export class GenerateCommitMessageUseCase {
     private readonly ledger: ModelCallLedgerPort,
   ) {}
 
-  async execute(input: GenerateCommitMessageInput): Promise<GenerateCommitMessageResult> {
+  async execute(
+    input: GenerateCommitMessageInput,
+    onDelta: (text: string) => void,
+  ): Promise<GenerateCommitMessageResult> {
     const paths = [...new Set(input.paths.map((path) => path.trim()).filter(Boolean))];
     if (paths.length === 0) {
       throw new SourcePathInvalidException('select at least one file');
@@ -65,13 +71,20 @@ export class GenerateCommitMessageUseCase {
     if (selected.length === 0) {
       throw new SourcePathInvalidException('selected files have no changes');
     }
-    const files = await this.collectFiles(cwd, selected.slice(0, COMMIT_MAX_FILES), statuses.map);
-    const { vcs } = await this.settings.load(input.orgId);
+    const files = this.collectFiles(selected.slice(0, COMMIT_MAX_FILES), statuses.map);
+    const diffPaths = files.map((file) => file.path).filter((path) => !isNoisyCommitPath(path));
+    const [{ vcs }, diff, recent] = await Promise.all([
+      this.settings.load(input.orgId),
+      this.git.getCommitDiff(cwd, diffPaths),
+      this.git.log(cwd, COMMIT_RECENT_MESSAGES),
+    ]);
     const binding = await this.resolveBinding(input.orgId, vcs.commitModelId);
-    const { system, prompt } = buildCommitPrompt(files, vcs.commitInstructions);
-    const canDisableReasoning =
-      binding.model.reasoningMandatory !== true && binding.model.effort?.includes('none') === true;
-    const effort = canDisableReasoning ? 'none' : undefined;
+    const { system, prompt } = buildCommitPrompt({
+      files,
+      diff,
+      instructions: vcs.commitInstructions,
+      recentMessages: recent.map((commit) => commit.subject),
+    });
     try {
       const result = await measuredCall(
         (entry) => this.ledger.record(input.orgId, entry),
@@ -82,12 +95,16 @@ export class GenerateCommitMessageUseCase {
           modelId: binding.model.id ?? null,
         },
         () =>
-          this.text.generate(binding, {
-            system,
-            prompt,
-            ...(effort === undefined ? {} : { effort }),
-            orgId: input.orgId,
-          }),
+          this.text.generateStream(
+            binding,
+            {
+              system,
+              prompt,
+              effort: COMMIT_REASONING_EFFORT,
+              orgId: input.orgId,
+            },
+            onDelta,
+          ),
         (generated) => generated.usage,
       );
       const message = cleanCommitMessage(result.text);
@@ -102,23 +119,13 @@ export class GenerateCommitMessageUseCase {
     }
   }
 
-  private async collectFiles(
-    cwd: string,
-    paths: string[],
-    statusMap: GitFileStatusMap,
-  ): Promise<CommitPromptFile[]> {
+  private collectFiles(paths: string[], statusMap: GitFileStatusMap): CommitPromptFile[] {
     const files: CommitPromptFile[] = [];
     for (const path of paths) {
       const status = statusMap[path];
-      if (status === undefined) {
-        continue;
+      if (status !== undefined) {
+        files.push({ path, status });
       }
-      if (isNoisyCommitPath(path)) {
-        files.push({ path, status, isBinary: false, diff: null });
-        continue;
-      }
-      const diff = await this.git.getDiff(cwd, path);
-      files.push({ path, status, isBinary: diff.isBinary, diff: diff.isBinary ? null : diff.diff });
     }
     return files;
   }
