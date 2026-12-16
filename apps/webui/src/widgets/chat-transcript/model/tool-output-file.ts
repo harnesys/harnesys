@@ -1,4 +1,5 @@
-import { type CodeLine, detectLanguage, textToLines } from '@/shared/lib/tool-code';
+import { detectLanguage } from '@/shared/lib/editor-languages';
+import { type CodeLine, textToLines } from '@/shared/lib/tool-code';
 import type {
   EntriesDetail,
   FileDetail,

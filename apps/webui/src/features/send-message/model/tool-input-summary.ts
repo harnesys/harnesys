@@ -1,4 +1,5 @@
-import { detectLanguage, diffFromEdit } from '@/shared/lib/tool-code';
+import { detectLanguage } from '@/shared/lib/editor-languages';
+import { diffFromEdit } from '@/shared/lib/tool-code';
 import {
   asRecord,
   linePairs,

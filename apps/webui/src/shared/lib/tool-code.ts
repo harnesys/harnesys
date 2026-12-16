@@ -24,40 +24,6 @@ export interface CodeLine {
 export function textToLines(text: string): CodeLine[] {
   return text.split('\n').map((line, idx) => ({ number: idx + 1, text: line }));
 }
-export function detectLanguage(filepath: string): string | undefined {
-  const ext = filepath.split('.').at(-1)?.toLowerCase();
-  if (!ext) {
-    return undefined;
-  }
-  const map: Record<string, string> = {
-    ts: 'typescript',
-    tsx: 'typescript',
-    js: 'javascript',
-    jsx: 'javascript',
-    mjs: 'javascript',
-    cjs: 'javascript',
-    json: 'json',
-    jsonc: 'json',
-    md: 'markdown',
-    mdx: 'markdown',
-    markdown: 'markdown',
-    css: 'css',
-    scss: 'scss',
-    html: 'html',
-    svg: 'xml',
-    sh: 'bash',
-    bash: 'bash',
-    zsh: 'bash',
-    py: 'python',
-    rs: 'rust',
-    go: 'go',
-    sql: 'sql',
-    yaml: 'yaml',
-    yml: 'yaml',
-    toml: 'toml',
-  };
-  return map[ext];
-}
 export function diffFromEdit(path: string, oldText: string, newText: string): DiffDetail {
   const oldLines = oldText.split('\n');
   const newLines = newText.split('\n');

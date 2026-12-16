@@ -6,6 +6,7 @@ import {
   type LspSessionEntry,
   useLspSessions,
 } from '@/features/lsp-bridge';
+import { editorLanguageOptions } from '@/shared/lib/editor-languages';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,29 +23,7 @@ export interface EditorCursor {
   column: number;
 }
 const AUTO_LANGUAGE = '__auto';
-const LANGUAGE_OPTIONS: {
-  id: string;
-  label: string;
-}[] = [
-  { id: 'plaintext', label: 'Plain Text' },
-  { id: 'typescript', label: 'TypeScript' },
-  { id: 'javascript', label: 'JavaScript' },
-  { id: 'json', label: 'JSON' },
-  { id: 'markdown', label: 'Markdown' },
-  { id: 'css', label: 'CSS' },
-  { id: 'scss', label: 'SCSS' },
-  { id: 'html', label: 'HTML' },
-  { id: 'xml', label: 'XML' },
-  { id: 'yaml', label: 'YAML' },
-  { id: 'toml', label: 'TOML' },
-  { id: 'python', label: 'Python' },
-  { id: 'rust', label: 'Rust' },
-  { id: 'go', label: 'Go' },
-  { id: 'sql', label: 'SQL' },
-  { id: 'shell', label: 'Shell' },
-  { id: 'dockerfile', label: 'Dockerfile' },
-  { id: 'ini', label: 'INI' },
-];
+const LANGUAGE_OPTIONS = editorLanguageOptions();
 export function EditorStatusBar({
   projectId,
   path,

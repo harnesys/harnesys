@@ -14,8 +14,9 @@ import {
   type EditorContextMenuTrigger,
 } from './monaco-editor-menu';
 import { bindMonacoHoverPeek } from './monaco-hover-peek';
-import { bindMonacoImportLinkOpener, ensureMonacoImportLinkProviders } from './monaco-import-links';
-import { ensureJsxTagSemanticTokens } from './monaco-jsx-tags';
+import { ensureMonacoLanguageFeatures } from './monaco-language-features';
+import { bindMonacoLanguageLinks } from './monaco-language-links';
+import { bindMonacoNavigationLink } from './monaco-navigation-link';
 import { bindMonacoReferencePeek } from './monaco-reference-peek';
 import { defineAppThemes } from './monaco-themes';
 
@@ -49,8 +50,7 @@ export function useMonacoEditorBinding(args: UseMonacoEditorBindingArgs) {
   }, []);
   const handleBeforeMount = (monaco: Parameters<OnMount>[1]) => {
     defineAppThemes(monaco);
-    void ensureJsxTagSemanticTokens(monaco);
-    ensureMonacoImportLinkProviders(monaco);
+    void ensureMonacoLanguageFeatures(monaco);
   };
   const handleMount: OnMount = (editorInstance, monaco) => {
     const input = inputRef.current;
@@ -76,13 +76,14 @@ export function useMonacoEditorBinding(args: UseMonacoEditorBindingArgs) {
       cursorSub.dispose();
     };
     importLinksDisposeRef.current?.();
-    const importLinksDispose = bindMonacoImportLinkOpener(editorInstance, monaco);
+    const languageLinksDispose = bindMonacoLanguageLinks(editorInstance);
     const definitionNavDispose = bindMonacoDefinitionOpener(monaco);
     const referencePeekDispose = bindMonacoReferencePeek(
       editorInstance,
       monaco,
       input.onReferenceTrigger,
     );
+    const navigationLinkDispose = bindMonacoNavigationLink(editorInstance, monaco);
     const hoverPeekDispose = bindMonacoHoverPeek(editorInstance, monaco, {
       onDwell: input.onHoverDwell,
       onLeave: input.onHoverLeave,
@@ -92,15 +93,16 @@ export function useMonacoEditorBinding(args: UseMonacoEditorBindingArgs) {
       onCommandPalette: input.onCommandPalette,
     });
     importLinksDisposeRef.current = () => {
-      importLinksDispose();
+      languageLinksDispose();
       definitionNavDispose();
       referencePeekDispose();
+      navigationLinkDispose();
       hoverPeekDispose();
       editorMenuDispose();
     };
     editorInstance.updateOptions({});
     defineAppThemes(monaco);
-    void ensureJsxTagSemanticTokens(monaco);
+    void ensureMonacoLanguageFeatures(monaco);
     monaco.editor.setTheme(editorThemeName(input.theme));
   };
   return { handleBeforeMount, handleMount };

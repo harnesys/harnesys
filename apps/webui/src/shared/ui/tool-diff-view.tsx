@@ -1,7 +1,8 @@
 import hljs from 'highlight.js/lib/common';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useState } from 'react';
-import { type DiffDetail, type DiffHunk, detectLanguage } from '@/shared/lib/tool-code';
+import { detectLanguage } from '@/shared/lib/editor-languages';
+import type { DiffDetail, DiffHunk } from '@/shared/lib/tool-code';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { ExpandableScroll } from '@/shared/ui/expandable-scroll';

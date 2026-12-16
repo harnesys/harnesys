@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FileIcon } from 'lucide-react';
 import { useProjects } from '@/entities/project';
 import { getGitFileStatus, gitFileStatusQueryKey } from '@/shared/api/git';
-import { detectLanguage } from '@/shared/lib/tool-code';
+import { detectLanguage } from '@/shared/lib/editor-languages';
 import { FileTypeIcon } from '@/shared/ui/icons';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 

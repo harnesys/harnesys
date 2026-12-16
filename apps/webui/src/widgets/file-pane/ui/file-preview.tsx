@@ -1,9 +1,8 @@
 import { Editor } from '@monaco-editor/react';
 import { DownloadIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { monacoLanguageId } from '@/shared/lib/monaco';
+import { detectLanguage, monacoLanguageId } from '@/shared/lib/editor-languages';
 import { decodeTextBytes } from '@/shared/lib/text-encoding';
-import { detectLanguage } from '@/shared/lib/tool-code';
 import { FileViewerStatusBar } from '@/shared/ui/file-viewer-status-bar';
 import { FileTypeIcon } from '@/shared/ui/icons';
 import { MonacoBoundary } from '@/shared/ui/monaco-boundary';

@@ -1,6 +1,6 @@
 import { fileExtension } from '@/features/open-file';
+import { detectLanguage, editorLanguageDefinition } from '@/shared/lib/editor-languages';
 import { formatBytes } from '@/shared/lib/file-meta';
-import { detectLanguage } from '@/shared/lib/tool-code';
 
 export function isExternalProjectPath(path: string): boolean {
   const normalized = path.replaceAll('\\', '/').replace(/^\/+/, '');
@@ -13,49 +13,21 @@ export function scopeLabelForPath(path: string): string {
 
 export function fileTypeLabel(path: string): string {
   const language = detectLanguage(path);
-  if (language === 'typescript') {
-    return 'TypeScript';
-  }
-  if (language === 'javascript') {
-    return 'JavaScript';
-  }
-  if (language === 'json') {
-    return 'JSON';
-  }
-  if (language === 'markdown') {
-    return 'Markdown';
-  }
-  if (language === 'css' || language === 'scss') {
-    return 'CSS';
-  }
-  if (language === 'html') {
-    return 'HTML';
-  }
-  if (language === 'python') {
-    return 'Python';
-  }
-  if (language === 'rust') {
-    return 'Rust';
-  }
-  if (language === 'go') {
-    return 'Go';
-  }
-  if (language === 'yaml') {
-    return 'YAML';
+  const definition = language ? editorLanguageDefinition(language) : undefined;
+  if (definition) {
+    return definition.label;
   }
   const ext = fileExtension(path);
   return ext.length > 0 ? ext.toUpperCase() : 'File';
 }
 
 export function languageBadge(path: string): string {
-  const type = fileTypeLabel(path);
-  if (type === 'TypeScript') {
-    return 'TS';
+  const language = detectLanguage(path);
+  const definition = language ? editorLanguageDefinition(language) : undefined;
+  if (definition?.badge) {
+    return definition.badge;
   }
-  if (type === 'JavaScript') {
-    return 'JS';
-  }
-  return type.slice(0, 4).toUpperCase();
+  return fileTypeLabel(path).slice(0, 4).toUpperCase();
 }
 
 export function moduleLabelForPath(path: string): string {

@@ -4,7 +4,7 @@ import type { editor } from 'monaco-editor';
 import { useState } from 'react';
 import type { LspBridgeStatus, LspGap } from '@/features/lsp-bridge';
 import type { FileRef } from '@/features/open-file';
-import { monacoLanguageId } from '@/shared/lib/monaco';
+import { monacoLanguageId } from '@/shared/lib/editor-languages';
 import { FileViewerStatusBar } from '@/shared/ui/file-viewer-status-bar';
 import {
   FileViewerToolbar,

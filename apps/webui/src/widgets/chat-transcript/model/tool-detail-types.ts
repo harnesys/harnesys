@@ -1,7 +1,7 @@
 import type { CodeLine, DiffDetail } from '@/shared/lib/tool-code';
 
+export { detectLanguage } from '@/shared/lib/editor-languages';
 export type { CodeLine, DiffDetail, DiffHunk, DiffHunkLine } from '@/shared/lib/tool-code';
-export { detectLanguage } from '@/shared/lib/tool-code';
 export interface FileDetail {
   type: 'file';
   path: string;

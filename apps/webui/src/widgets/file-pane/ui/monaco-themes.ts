@@ -133,6 +133,7 @@ export function defineAppThemes(monaco: Monaco) {
       'editorSuggestWidget.selectedBackground': '#2E436E',
       'editorHoverWidget.background': '#2B2D30',
       'editorHoverWidget.border': '#43454A',
+      'editorLink.activeForeground': cssVar('--live', '#c4622d'),
       'editor.findMatchBackground': '#214283',
       'editor.findMatchHighlightBackground': '#EA5C0055',
       'scrollbarSlider.background': '#8a909859',
@@ -143,7 +144,7 @@ export function defineAppThemes(monaco: Monaco) {
   monaco.editor.defineTheme('harnesys-light', {
     base: 'vs',
     inherit: true,
-    rules: [],
+    rules: [{ token: 'function', foreground: '2563EB' }],
     colors: {
       'editor.background': cssVar('--background', '#f4f5f6'),
       'editor.foreground': cssVar('--foreground', '#16181d'),
@@ -154,6 +155,7 @@ export function defineAppThemes(monaco: Monaco) {
       'editorCursor.foreground': cssVar('--live', '#c4622d'),
       'editorWidget.background': cssVar('--card', '#fbfbfc'),
       'editorWidget.border': cssVar('--border', '#e2e4e7'),
+      'editorLink.activeForeground': cssVar('--live', '#c4622d'),
       'editorGutter.background': cssVar('--background', '#f4f5f6'),
       'scrollbarSlider.background': '#66707859',
       'scrollbarSlider.hoverBackground': '#6670788c',

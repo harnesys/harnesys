@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getGitDiff, gitDiffQueryKey } from '@/shared/api/git';
-import { ensureMonaco, monacoLanguageId } from '@/shared/lib/monaco';
-import { detectLanguage } from '@/shared/lib/tool-code';
+import { detectLanguage, monacoLanguageId } from '@/shared/lib/editor-languages';
+import { ensureMonaco } from '@/shared/lib/monaco';
 import { useTheme } from '@/shared/ui/theme-provider';
 import {
   type DiffEditorInstance,

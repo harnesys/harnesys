@@ -1,4 +1,5 @@
-import { detectLanguage, textToLines } from '@/shared/lib/tool-code';
+import { detectLanguage } from '@/shared/lib/editor-languages';
+import { textToLines } from '@/shared/lib/tool-code';
 import type { FileDetail, GenericDetail, HttpDetail, TerminalDetail } from './tool-detail-types';
 import { has, type JsonObject, str } from './tool-json';
 export function isShellOutput(obj: JsonObject | undefined): boolean {

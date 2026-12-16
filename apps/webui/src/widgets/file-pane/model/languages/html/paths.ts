@@ -1,17 +1,13 @@
 import { listSourceFiles } from '@/shared/api/files';
-import { basenamePath, dirnamePath, resolveRelativePath } from './resolve-import-path';
+import { basenamePath, dirnamePath, resolveRelativePath } from '../path-utils';
+import type { LanguageLinkMatch, LanguageLinkSupport } from '../types';
 
-export interface HtmlPathMatch {
-  raw: string;
-  startColumn: number;
-  endColumn: number;
-}
 const ATTRIBUTE_RE = /(?:^|\s)(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const EXTERNAL_RE = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/\/)/;
 const resolveCache = new Map<string, string>();
 
-export function findHtmlPathMatches(line: string): HtmlPathMatch[] {
-  const matches: HtmlPathMatch[] = [];
+export function findHtmlPathMatches(line: string): LanguageLinkMatch[] {
+  const matches: LanguageLinkMatch[] = [];
   for (const match of line.matchAll(ATTRIBUTE_RE)) {
     const raw = match[1] ?? match[2] ?? '';
     if (raw === '' || match.index === undefined) {
@@ -59,7 +55,7 @@ async function isProjectFile(projectId: string, path: string): Promise<boolean> 
   }
 }
 
-export async function resolveHtmlPathToProjectPath(
+async function resolveHtmlPathToProjectPath(
   projectId: string,
   fromFile: string,
   raw: string,
@@ -77,3 +73,9 @@ export async function resolveHtmlPathToProjectPath(
   }
   return null;
 }
+
+export const htmlPathLinks: LanguageLinkSupport = {
+  findMatches: findHtmlPathMatches,
+  resolveTarget: (context, match) =>
+    resolveHtmlPathToProjectPath(context.projectId, context.filePath, match.raw),
+};

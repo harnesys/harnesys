@@ -26,6 +26,14 @@
   display: none;
 }
 
+/* Monaco: Cmd/Ctrl-hover affordance for symbols and relative imports that can be navigated. */
+.monaco-editor .view-lines .monaco-navigation-link {
+  text-decoration: underline;
+  text-underline-position: under;
+  cursor: pointer;
+  color: var(--live);
+}
+
 /* Find in Files preview: the matched substrings inside the read-only Monaco view. */
 .find-preview-match {
   border-radius: 2px;

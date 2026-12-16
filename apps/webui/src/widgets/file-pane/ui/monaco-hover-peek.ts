@@ -1,5 +1,6 @@
 import type * as monacoNs from 'monaco-editor';
-import { findModuleSpecifierAtPosition, type HoverPeekTrigger } from '../model/hover-peek';
+import type { HoverPeekTrigger } from '../model/hover-peek';
+import { findLanguageLinkAt } from '../model/languages/registry';
 
 type Monaco = typeof monacoNs;
 type MonacoEditor = monacoNs.editor.IStandaloneCodeEditor;
@@ -128,10 +129,9 @@ export function bindMonacoHoverPeek(
 }
 
 function hoverKey(model: monacoNs.editor.ITextModel, position: monacoNs.IPosition): string | null {
-  const line = model.getLineContent(position.lineNumber);
-  const moduleMatch = findModuleSpecifierAtPosition(line, position.column);
-  if (moduleMatch) {
-    return `m:${model.uri.toString()}:${position.lineNumber}:${moduleMatch.startColumn}-${moduleMatch.endColumn}`;
+  const linkHit = findLanguageLinkAt(model, position);
+  if (linkHit) {
+    return `m:${model.uri.toString()}:${position.lineNumber}:${linkHit.match.startColumn}-${linkHit.match.endColumn}`;
   }
   const word = model.getWordAtPosition(position);
   if (!word) {

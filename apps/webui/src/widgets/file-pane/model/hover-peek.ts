@@ -1,6 +1,7 @@
 import type * as monacoNs from 'monaco-editor';
 import type { Monaco } from '@/shared/lib/monaco';
 import { projectPathFromMonacoResource } from '@/shared/lib/monaco-project-path';
+import { findLanguageLinkAt } from './languages/registry';
 
 export interface HoverPeekAnchor {
   x: number;
@@ -51,36 +52,6 @@ export interface QueryHoverPeekArgs {
   token: monacoNs.CancellationToken;
 }
 
-export interface ModuleSpecifierMatch {
-  spec: string;
-  startColumn: number;
-  endColumn: number;
-}
-
-const IMPORT_CONTEXT_RE = /\b(?:import|export|from|require)\b/;
-const MODULE_SPEC_RE = /(['"])([^'"\n]+)\1/g;
-
-export function findModuleSpecifierAtPosition(
-  line: string,
-  column: number,
-): ModuleSpecifierMatch | null {
-  if (!IMPORT_CONTEXT_RE.test(line)) {
-    return null;
-  }
-  for (const match of line.matchAll(MODULE_SPEC_RE)) {
-    const spec = match[2];
-    if (!spec || match.index === undefined) {
-      continue;
-    }
-    const startColumn = match.index + 1;
-    const endColumn = match.index + match[0].length + 1;
-    if (column >= startColumn && column < endColumn) {
-      return { spec, startColumn, endColumn };
-    }
-  }
-  return null;
-}
-
 export async function queryHoverPeek(args: QueryHoverPeekArgs): Promise<HoverPeekResult | null> {
   const [{ StandaloneServices }, { ILanguageFeaturesService }] = await Promise.all([
     import('monaco-editor/editor/standalone/browser/standaloneServices.js'),
@@ -118,10 +89,9 @@ export async function queryHoverPeek(args: QueryHoverPeekArgs): Promise<HoverPee
     }
   }
   const target = firstDefinitionTarget(definitionResults, args.monaco);
-  const line = args.model.getLineContent(args.position.lineNumber);
-  const moduleMatch = findModuleSpecifierAtPosition(line, args.position.column);
+  const moduleMatch = findLanguageLinkAt(args.model, args.position)?.match;
   const word =
-    moduleMatch?.spec ?? (args.word || args.model.getWordAtPosition(position)?.word || '');
+    moduleMatch?.raw ?? (args.word || args.model.getWordAtPosition(position)?.word || '');
   if (moduleMatch) {
     if (markdown.length === 0 && !target) {
       return null;
@@ -130,7 +100,7 @@ export async function queryHoverPeek(args: QueryHoverPeekArgs): Promise<HoverPee
       kind: 'module',
       markdown,
       word,
-      moduleSpecifier: moduleMatch.spec,
+      moduleSpecifier: moduleMatch.raw,
       ...(target ? { target } : {}),
     };
   }

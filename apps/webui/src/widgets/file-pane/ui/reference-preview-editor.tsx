@@ -1,9 +1,8 @@
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import { useEffect, useRef } from 'react';
+import { detectLanguage, monacoLanguageId } from '@/shared/lib/editor-languages';
 import { useEditorPreferences } from '@/shared/lib/editor-preferences';
-import { monacoLanguageId } from '@/shared/lib/monaco';
-import { detectLanguage } from '@/shared/lib/tool-code';
 import { MonacoBoundary } from '@/shared/ui/monaco-boundary';
 import { createEditorOptions } from '../model/editor-setup';
 import type { ReferenceRange } from '../model/reference-peek';

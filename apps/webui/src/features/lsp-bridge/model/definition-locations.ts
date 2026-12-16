@@ -1,35 +1,11 @@
 import type * as monacoNs from 'monaco-editor';
 import { readProjectFileText } from '@/shared/api/files';
+import { detectLanguage, monacoLanguageId } from '@/shared/lib/editor-languages';
 import { projectPathFromMonacoResource } from '@/shared/lib/monaco-project-path';
 import { type MonacoApi, toMonacoLocations } from './lsp-converters';
 
-const EXT_LANGUAGE: Record<string, string> = {
-  ts: 'typescript',
-  mts: 'typescript',
-  cts: 'typescript',
-  tsx: 'typescript',
-  js: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  jsx: 'javascript',
-  json: 'json',
-  css: 'css',
-  scss: 'scss',
-  less: 'less',
-  html: 'html',
-  md: 'markdown',
-  py: 'python',
-  go: 'go',
-  rs: 'rust',
-  sh: 'shell',
-  yml: 'yaml',
-  yaml: 'yaml',
-};
-
 function languageForPath(path: string): string {
-  const name = path.includes('/') ? (path.split('/').pop() ?? '') : path;
-  const ext = name.includes('.') ? (name.split('.').pop()?.toLowerCase() ?? '') : '';
-  return EXT_LANGUAGE[ext] ?? 'plaintext';
+  return monacoLanguageId(detectLanguage(path) ?? 'plaintext');
 }
 
 function findExistingModel(monaco: MonacoApi, path: string): monacoNs.editor.ITextModel | null {

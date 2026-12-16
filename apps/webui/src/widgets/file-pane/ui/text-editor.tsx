@@ -10,8 +10,8 @@ import {
   textContentBackend,
   writableTextContentBackend,
 } from '@/features/open-file';
+import { detectLanguage } from '@/shared/lib/editor-languages';
 import { useEditorPreferences } from '@/shared/lib/editor-preferences';
-import { detectLanguage } from '@/shared/lib/tool-code';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { takePendingReveal } from '../model/definition-reveal';
@@ -26,8 +26,7 @@ import { useDocumentViewerMode } from '../model/use-document-viewer-mode';
 import { useEditorLspBridge } from '../model/use-editor-lsp-bridge';
 import { useFileDisplayPath } from '../model/use-file-display-path';
 import { useFlushOnWindowChange, useTextPersistence } from '../model/use-text-persistence';
-import { setMonacoDefinitionNavContext } from './monaco-definition-nav';
-import { setMonacoImportLinkContext } from './monaco-import-links';
+import { setMonacoProjectContext } from './monaco-project-context';
 import { TextEditorView } from './text-editor-view';
 import { useEditorMenus } from './use-editor-menus';
 import { useHoverPeek } from './use-hover-peek';
@@ -220,15 +219,10 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
   });
   useLayoutEffect(() => {
     if (!project) {
-      setMonacoImportLinkContext(null);
-      setMonacoDefinitionNavContext(null);
+      setMonacoProjectContext(null);
       return;
     }
-    setMonacoImportLinkContext({
-      projectId: project.projectId,
-      filePath: viewPath ?? path,
-    });
-    setMonacoDefinitionNavContext({
+    setMonacoProjectContext({
       projectId: project.projectId,
       filePath: viewPath ?? path,
     });

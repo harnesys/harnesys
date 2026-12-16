@@ -1,6 +1,8 @@
 import { listSourceFiles } from '@/shared/api/files';
+import { basenamePath, dirnamePath, resolveRelativePath } from '../path-utils';
+import type { LanguageLinkMatch, LanguageLinkSupport } from '../types';
 
-const CODE_EXTS = [
+const IMPORT_EXTENSIONS = [
   '.ts',
   '.tsx',
   '.js',
@@ -12,41 +14,16 @@ const CODE_EXTS = [
   '.scss',
   '.md',
 ] as const;
+const RELATIVE_SPEC_RE = /(['"])(\.\.?\/[^'"]*)\1/g;
 const resolveCache = new Map<string, string | null>();
-export function dirnamePath(filePath: string): string {
-  const i = filePath.lastIndexOf('/');
-  if (i <= 0) {
-    return '';
-  }
-  return filePath.slice(0, i);
-}
-export function basenamePath(filePath: string): string {
-  const i = filePath.lastIndexOf('/');
-  return i === -1 ? filePath : filePath.slice(i + 1);
-}
-export function resolveRelativePath(fromFile: string, spec: string): string {
-  const base = dirnamePath(fromFile);
-  const joined = base ? `${base}/${spec}` : spec;
-  const parts = joined.split('/');
-  const out: string[] = [];
-  for (const part of parts) {
-    if (part === '' || part === '.') {
-      continue;
-    }
-    if (part === '..') {
-      out.pop();
-      continue;
-    }
-    out.push(part);
-  }
-  return out.join('/');
-}
+
 function hasFileExtension(path: string): boolean {
   const name = basenamePath(path);
   const dot = name.lastIndexOf('.');
   return dot > 0;
 }
-function preferredExt(fromFile: string): string | null {
+
+function preferredExtension(fromFile: string): string | null {
   const name = basenamePath(fromFile);
   const dot = name.lastIndexOf('.');
   if (dot <= 0) {
@@ -54,23 +31,25 @@ function preferredExt(fromFile: string): string | null {
   }
   return name.slice(dot);
 }
+
 export function expandImportCandidates(resolved: string, fromFile: string): string[] {
   if (hasFileExtension(resolved)) {
     return [resolved];
   }
-  const preferred = preferredExt(fromFile);
-  const exts = preferred
-    ? [preferred, ...CODE_EXTS.filter((ext) => ext !== preferred)]
-    : [...CODE_EXTS];
+  const preferred = preferredExtension(fromFile);
+  const extensions = preferred
+    ? [preferred, ...IMPORT_EXTENSIONS.filter((extension) => extension !== preferred)]
+    : [...IMPORT_EXTENSIONS];
   const candidates: string[] = [];
-  for (const ext of exts) {
-    candidates.push(`${resolved}${ext}`);
+  for (const extension of extensions) {
+    candidates.push(`${resolved}${extension}`);
   }
-  for (const ext of exts) {
-    candidates.push(`${resolved}/index${ext}`);
+  for (const extension of extensions) {
+    candidates.push(`${resolved}/index${extension}`);
   }
   return candidates;
 }
+
 async function firstExistingFile(projectId: string, candidates: string[]): Promise<string | null> {
   const dirs = new Map<string, string[]>();
   for (const candidate of candidates) {
@@ -102,7 +81,8 @@ async function firstExistingFile(projectId: string, candidates: string[]): Promi
   }
   return null;
 }
-export async function resolveImportToProjectPath(
+
+async function resolveImportToProjectPath(
   projectId: string,
   fromFile: string,
   spec: string,
@@ -122,24 +102,25 @@ export async function resolveImportToProjectPath(
   }
   return found;
 }
-export interface ImportLinkMatch {
-  spec: string;
-  startColumn: number;
-  endColumn: number;
-}
-export function findRelativeImportSpecs(line: string): ImportLinkMatch[] {
-  const matches: ImportLinkMatch[] = [];
-  const re = /(['"])(\.\.?\/[^'"]*)\1/g;
-  for (const match of line.matchAll(re)) {
-    const spec = match[2];
-    if (!spec || match.index === undefined) {
+
+export function findTsImportSpecs(line: string): LanguageLinkMatch[] {
+  const matches: LanguageLinkMatch[] = [];
+  for (const match of line.matchAll(RELATIVE_SPEC_RE)) {
+    const raw = match[2];
+    if (!raw || match.index === undefined) {
       continue;
     }
     matches.push({
-      spec,
+      raw,
       startColumn: match.index + 1,
       endColumn: match.index + match[0].length + 1,
     });
   }
   return matches;
 }
+
+export const tsImportLinks: LanguageLinkSupport = {
+  findMatches: findTsImportSpecs,
+  resolveTarget: (context, match) =>
+    resolveImportToProjectPath(context.projectId, context.filePath, match.raw),
+};

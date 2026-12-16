@@ -1,12 +1,10 @@
 import type * as monacoNs from 'monaco-editor';
+import { findLanguageLinkAt } from '../model/languages/registry';
 import type { ReferencePeekTrigger } from '../model/reference-peek';
-import { findHtmlPathMatches } from './resolve-html-path';
-import { findRelativeImportSpecs } from './resolve-import-path';
 
 type Monaco = typeof monacoNs;
 type MonacoEditor = monacoNs.editor.IStandaloneCodeEditor;
 
-const HTML_LANGUAGE = 'html';
 const CONTRIBUTION_ID = 'editor.contrib.gotodefinitionatposition';
 
 interface DefinitionLinkMouseEvent {
@@ -31,25 +29,6 @@ function isModifierClick(event: MouseEvent): boolean {
   return event.button === 0 && (event.metaKey || event.ctrlKey);
 }
 
-function isPreservedLinkPosition(
-  model: monacoNs.editor.ITextModel,
-  position: monacoNs.IPosition,
-): boolean {
-  const line = model.getLineContent(position.lineNumber);
-  const importMatch = findRelativeImportSpecs(line).some(
-    (item) => position.column >= item.startColumn && position.column < item.endColumn,
-  );
-  if (importMatch) {
-    return true;
-  }
-  if (model.getLanguageId() !== HTML_LANGUAGE) {
-    return false;
-  }
-  return findHtmlPathMatches(line).some(
-    (item) => position.column >= item.startColumn && position.column < item.endColumn,
-  );
-}
-
 export function bindMonacoReferencePeek(
   editor: MonacoEditor,
   monaco: Monaco,
@@ -58,14 +37,7 @@ export function bindMonacoReferencePeek(
   const contribution = editor.getContribution<DefinitionLinkContribution>(CONTRIBUTION_ID);
   const originalIsEnabled = contribution?.isEnabled;
   if (contribution && originalIsEnabled) {
-    contribution.isEnabled = (mouseEvent, withKey) => {
-      const model = editor.getModel();
-      const position = mouseEvent?.target?.position;
-      if (!model || !position || !isPreservedLinkPosition(model, position)) {
-        return false;
-      }
-      return originalIsEnabled.call(contribution, mouseEvent, withKey);
-    };
+    contribution.isEnabled = () => false;
   }
   const domNode = editor.getDomNode();
   let pending: PendingClick | null = null;
@@ -82,7 +54,7 @@ export function bindMonacoReferencePeek(
       return;
     }
     const model = editor.getModel();
-    if (!model || isPreservedLinkPosition(model, position)) {
+    if (!model || findLanguageLinkAt(model, position)) {
       return;
     }
     const word = model.getWordAtPosition(position);
