@@ -112,7 +112,7 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
   if (thread.kind === 'chat' || thread.kind === 'group' || thread.kind === 'direct') {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 overflow-hidden">
           <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
         </div>
         <HitlPrompt />

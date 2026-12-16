@@ -16,7 +16,7 @@ import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
-import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 
@@ -111,6 +111,7 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
   return (
     <div className="flex flex-col gap-0.5">
       <SectionSearch
+        section="dashboards"
         value={query}
         onValueChange={(value) => setQuery('dashboards', value)}
         label="Search dashboards"
@@ -125,22 +126,25 @@ export function DashboardsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      data-testid="dashboards-create"
-      title="New dashboard"
-      onClick={() =>
-        void openDashboardCreateDialog().then((result) => {
-          if (result?.action === 'created') {
-            void navigate(studioPath.dashboard(orgId, result.dashboardId));
-          }
-        })
-      }
-    >
-      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-      <span className="sr-only">New dashboard</span>
-    </Button>
+    <>
+      <SectionSearchToggle section="dashboards" />
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        data-testid="dashboards-create"
+        title="New dashboard"
+        onClick={() =>
+          void openDashboardCreateDialog().then((result) => {
+            if (result?.action === 'created') {
+              void navigate(studioPath.dashboard(orgId, result.dashboardId));
+            }
+          })
+        }
+      >
+        <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <span className="sr-only">New dashboard</span>
+      </Button>
+    </>
   );
 }
 

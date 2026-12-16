@@ -8,7 +8,8 @@ const SIDEBAR_COOKIE_NAME = 'sidebar_state';
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 const SIDEBAR_WIDTH = '16rem';
 const SIDEBAR_WIDTH_ICON = '3rem';
-export const SIDEBAR_WIDTH_MOBILE = '18rem';
+export const MOBILE_DRAWER_WIDTH = 'min(18rem, 85vw)';
+export const SIDEBAR_WIDTH_MOBILE = MOBILE_DRAWER_WIDTH;
 interface SidebarContextProps {
   state: 'expanded' | 'collapsed';
   open: boolean;

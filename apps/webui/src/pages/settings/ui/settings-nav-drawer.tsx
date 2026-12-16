@@ -4,6 +4,7 @@ import { studioPath } from '@/shared/config/routes';
 import { WINDOW_SETTINGS_GROUPS } from '@/shared/config/settings-nav';
 import { Button } from '@/shared/ui/button';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
+import { MOBILE_DRAWER_WIDTH } from '@/shared/ui/sidebar-context';
 import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
 
 export function SettingsNavDrawer({
@@ -25,7 +26,7 @@ export function SettingsNavDrawer({
         side="left"
         showCloseButton={false}
         className="gap-0 bg-sidebar p-0"
-        style={{ width: 'min(18rem, 85vw)', maxWidth: '85vw' }}
+        style={{ width: MOBILE_DRAWER_WIDTH, maxWidth: '85vw' }}
         data-testid="settings-nav-drawer"
       >
         <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2">

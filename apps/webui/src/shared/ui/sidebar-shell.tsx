@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Separator } from '@/shared/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
-import { SIDEBAR_WIDTH_MOBILE, useSidebar } from '@/shared/ui/sidebar-context';
+import { MOBILE_DRAWER_WIDTH, SIDEBAR_WIDTH_MOBILE, useSidebar } from '@/shared/ui/sidebar-context';
 
 function Sidebar({
   side = 'left',
@@ -48,6 +48,8 @@ function Sidebar({
           style={
             {
               '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
+              width: MOBILE_DRAWER_WIDTH,
+              maxWidth: '85vw',
             } as React.CSSProperties
           }
           side={side}

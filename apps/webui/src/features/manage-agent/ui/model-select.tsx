@@ -100,7 +100,7 @@ export function ModelSelect({
           <SelectValue placeholder={triggerPlaceholder} />
         )}
       </SelectTrigger>
-      <SelectContent className="w-full" align="start">
+      <SelectContent align="start">
         {hasEmptyOption ? (
           <>
             <SelectItem value="">{emptyLabel}</SelectItem>
@@ -117,7 +117,7 @@ export function ModelSelect({
                 disabled={!item.usable}
                 className="font-mono"
               >
-                {optionLabel(item)}
+                <div className="min-w-0 truncate">{optionLabel(item)}</div>
               </SelectItem>
             ))}
           </SelectGroup>

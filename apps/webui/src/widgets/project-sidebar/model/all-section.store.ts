@@ -18,6 +18,8 @@ interface AllSectionState {
   unitScopes: string[];
   views: AllView[];
   query: string;
+  searchOpen: boolean;
+  toggleSearchOpen: () => void;
   kindOrder: AllThreadKind[];
   hiddenKinds: AllThreadKind[];
   collapsedKinds: AllThreadKind[];
@@ -82,6 +84,13 @@ export const useAllSection = create<AllSectionState>()(
     (set) => ({
       ...FILTER_DEFAULTS,
       ...SECTION_DEFAULTS,
+      searchOpen: false,
+      toggleSearchOpen: () =>
+        set((state) =>
+          state.searchOpen || state.query.length > 0
+            ? { searchOpen: false, query: '' }
+            : { searchOpen: true },
+        ),
       toggleUnitScope: (scope) =>
         set((state) => {
           if (scope === ALL_SCOPE_ORG) {

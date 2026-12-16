@@ -56,7 +56,7 @@ export function AllConfigureMenu() {
           />
         }
       >
-        <Settings2Icon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <Settings2Icon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
         {customized ? (
           <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-sidebar-foreground/60">
             <span className="sr-only">Custom view</span>

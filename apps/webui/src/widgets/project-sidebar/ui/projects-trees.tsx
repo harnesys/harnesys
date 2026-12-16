@@ -287,6 +287,7 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
   return (
     <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:items-center">
       <SectionSearch
+        section="projects"
         value={query}
         onValueChange={(value) => setQuery('projects', value)}
         label="Search sources"

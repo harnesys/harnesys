@@ -13,10 +13,7 @@ export function CategoryLanding({
 }: CategoryLandingProps) {
   return (
     <div
-      className={cn(
-        'relative flex h-full min-h-0 w-full items-center justify-center overflow-y-auto px-6 py-10',
-        className,
-      )}
+      className={cn('relative h-full min-h-0 w-full overflow-y-auto overflow-x-hidden', className)}
       data-testid={testId}
     >
       <div
@@ -27,7 +24,9 @@ export function CategoryLanding({
         className="pointer-events-none absolute inset-0 opacity-[0.035] [background-image:radial-gradient(circle_at_1px_1px,var(--foreground)_1px,transparent_0)] [background-size:16px_16px]"
         aria-hidden
       />
-      <div className="relative w-full max-w-160">{children}</div>
+      <div className="relative flex min-h-full w-full items-center justify-center px-4 py-6 sm:px-6 sm:py-10">
+        <div className="relative w-full min-w-0 max-w-160">{children}</div>
+      </div>
     </div>
   );
 }

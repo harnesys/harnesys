@@ -2,7 +2,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 export function ChatSkeleton() {
   return (
     <div
-      className="fade-in mx-auto flex w-full max-w-3xl animate-in flex-col gap-6 px-4 py-6 duration-200"
+      className="fade-in mx-auto flex h-full w-full max-w-3xl animate-in flex-col gap-6 overflow-hidden px-4 py-6 duration-200"
       data-testid="chat-skeleton"
     >
       <div className="flex flex-col items-end gap-2">

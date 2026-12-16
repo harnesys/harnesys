@@ -63,6 +63,7 @@ export function GitSection() {
     <div className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
       <div className="shrink-0">
         <SectionSearch
+          section="git"
           value={query}
           onValueChange={(value) => setQuery('git', value)}
           label="Search git changes"

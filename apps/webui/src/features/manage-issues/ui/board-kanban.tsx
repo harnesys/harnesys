@@ -5,6 +5,7 @@ import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { useIsMobile } from '@/shared/lib/use-mobile';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
+import { MOBILE_DRAWER_WIDTH } from '@/shared/ui/sidebar-context';
 import { sortedStatuses } from '../model/board-columns';
 import type { EpicOption } from '../model/issue-hierarchy';
 import {
@@ -107,7 +108,7 @@ export function BoardKanban({
             side="left"
             showCloseButton={false}
             className="gap-0 p-0"
-            style={{ width: 'min(18rem, 85vw)', maxWidth: '85vw' }}
+            style={{ width: MOBILE_DRAWER_WIDTH, maxWidth: '85vw' }}
           >
             {epicRail.open ? rail : null}
           </SheetContent>

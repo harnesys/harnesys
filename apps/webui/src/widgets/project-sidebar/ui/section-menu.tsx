@@ -20,7 +20,7 @@ export function SectionMenu({
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="icon-xs" title={label} aria-label={label} />}
       >
-        <MoreHorizontalIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <MoreHorizontalIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
         <span className="sr-only">{label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className={contentClassName}>

@@ -25,7 +25,7 @@ import { StatusDot } from '@/shared/ui/status-dot';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { IssueThreadsSection } from './issue-threads-section';
-import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 
@@ -56,6 +56,7 @@ export function IssuesSection({
   return (
     <div className="flex flex-col gap-0.5">
       <SectionSearch
+        section="issues"
         value={query}
         onValueChange={(value) => setQuery('issues', value)}
         label="Search issues"
@@ -246,16 +247,19 @@ function BoardsEmptyState({ loading, onCreate }: { loading: boolean; onCreate: (
 export function IssuesSectionActions() {
   const startCreation = useStartBoardCreation();
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      data-testid="issue-board-create"
-      title="New board"
-      onClick={startCreation}
-    >
-      <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-      <span className="sr-only">New board</span>
-    </Button>
+    <>
+      <SectionSearchToggle section="issues" />
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        data-testid="issue-board-create"
+        title="New board"
+        onClick={startCreation}
+      >
+        <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <span className="sr-only">New board</span>
+      </Button>
+    </>
   );
 }
 

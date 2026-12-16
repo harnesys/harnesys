@@ -15,13 +15,14 @@ import {
 } from '@/shared/api/automations';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
 import { AutomationRow } from './automation-row';
 import { AutomationsFilterMenu } from './automations-filter-menu';
-import { SectionSearch } from './section-search';
+import { SectionSearchButton, SectionSearchInput } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 
 function AutomationsSectionCreateButton({
@@ -57,9 +58,25 @@ export function AutomationsSectionActions({
 }) {
   return (
     <>
+      <AutomationsSearchToggle />
       <AutomationsFilterMenu />
       <AutomationsSectionCreateButton agents={agents} onDone={onDone} />
     </>
+  );
+}
+
+export function AutomationsSearchToggle() {
+  const query = useAutomationsFilter((state) => state.query);
+  const searchOpen = useAutomationsFilter((state) => state.searchOpen);
+  const toggleSearchOpen = useAutomationsFilter((state) => state.toggleSearchOpen);
+  return (
+    <SectionSearchButton
+      open={searchOpen || isSearchableQuery(query)}
+      hasQuery={query.length > 0}
+      onToggle={toggleSearchOpen}
+      label="Automations"
+      testId="automations-search-toggle"
+    />
   );
 }
 
@@ -76,6 +93,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   const onlyActive = useAutomationsFilter((state) => state.onlyActive);
   const showArchived = useAutomationsFilter((state) => state.showArchived);
   const query = useAutomationsFilter((state) => state.query);
+  const searchOpen = useAutomationsFilter((state) => state.searchOpen);
   const setQuery = useAutomationsFilter((state) => state.setQuery);
   const toggleCollapsedKind = useAutomationsFilter((state) => state.toggleCollapsedKind);
   const reset = useAutomationsFilter((state) => state.reset);
@@ -159,12 +177,14 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
 
   return (
     <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:items-center">
-      <SectionSearch
-        value={query}
-        onValueChange={setQuery}
-        label="Search automations"
-        testId="automations-search"
-      />
+      {searchOpen || isSearchableQuery(query) ? (
+        <SectionSearchInput
+          value={query}
+          onValueChange={setQuery}
+          label="Search automations"
+          testId="automations-search"
+        />
+      ) : null}
       {error ? (
         <p className="px-2 pb-1 text-[11px] text-destructive" data-testid="automations-error">
           {error}

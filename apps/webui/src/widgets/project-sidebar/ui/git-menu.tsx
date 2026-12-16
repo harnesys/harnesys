@@ -11,6 +11,7 @@ import { invalidateGitQueries } from '@/shared/api/git';
 import { DropdownMenuGroup, DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { GitActiveRepoMenuItems } from './git-active-menu';
 import { SectionMenu } from './section-menu';
+import { SectionSearchToggle } from './section-search';
 
 export function GitTitle() {
   const summaries = useOrgGitSummaries() ?? [];
@@ -41,14 +42,13 @@ export function GitTitle() {
 }
 export function GitSectionActions() {
   const changes = useGitChanges();
-  if (changes.length !== 1) {
-    return null;
-  }
-  const entry = changes[0];
-  if (!entry) {
-    return null;
-  }
-  return <GitSectionMenu projectId={entry.project.id} />;
+  const entry = changes.length === 1 ? changes[0] : undefined;
+  return (
+    <>
+      <SectionSearchToggle section="git" />
+      {entry ? <GitSectionMenu projectId={entry.project.id} /> : null}
+    </>
+  );
 }
 export function GitRepoMenuItems({
   projectId,

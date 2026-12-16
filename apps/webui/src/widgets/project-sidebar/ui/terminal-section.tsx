@@ -33,7 +33,7 @@ import {
 import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
-import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 import { TerminalRow } from './terminal-row';
 
@@ -131,22 +131,25 @@ function TerminalCreateMenu({
 }
 export function TerminalSectionActions({ onCreated }: { onCreated?: () => void }) {
   return (
-    <TerminalCreateMenu
-      onCreated={onCreated}
-      trigger={
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          title="New terminal"
-          aria-label="New terminal"
-          data-testid="terminals-create"
-        >
-          <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-          <span className="sr-only">New terminal</span>
-        </Button>
-      }
-    />
+    <>
+      <SectionSearchToggle section="terminal" />
+      <TerminalCreateMenu
+        onCreated={onCreated}
+        trigger={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title="New terminal"
+            aria-label="New terminal"
+            data-testid="terminals-create"
+          >
+            <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+            <span className="sr-only">New terminal</span>
+          </Button>
+        }
+      />
+    </>
   );
 }
 export function TerminalSection({
@@ -240,6 +243,7 @@ export function TerminalSection({
   return (
     <div className="flex flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
       <SectionSearch
+        section="terminal"
         value={query}
         onValueChange={(value) => setQuery('terminal', value)}
         label="Search terminals"

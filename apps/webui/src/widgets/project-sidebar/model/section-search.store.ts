@@ -19,15 +19,38 @@ const DEFAULT_QUERIES: SearchQueries = {
 
 interface SectionSearchState {
   queries: SearchQueries;
+  open: Record<SidebarSearchSection, boolean>;
   setQuery: (section: SidebarSearchSection, query: string) => void;
+  toggleOpen: (section: SidebarSearchSection) => void;
 }
+
+const DEFAULT_OPEN: Record<SidebarSearchSection, boolean> = {
+  inbox: false,
+  issues: false,
+  projects: false,
+  dashboards: false,
+  git: false,
+  terminal: false,
+};
 
 export const useSectionSearchStore = create<SectionSearchState>()(
   persist(
     (set) => ({
       queries: DEFAULT_QUERIES,
+      open: DEFAULT_OPEN,
       setQuery: (section, query) =>
         set((state) => ({ queries: { ...state.queries, [section]: query } })),
+      toggleOpen: (section) =>
+        set((state) => {
+          const visible = state.open[section] || isSearchableQuery(state.queries[section]);
+          if (visible) {
+            return {
+              open: { ...state.open, [section]: false },
+              queries: { ...state.queries, [section]: '' },
+            };
+          }
+          return { open: { ...state.open, [section]: true } };
+        }),
     }),
     {
       name: SIDEBAR_SECTION_SEARCH_STORAGE_KEY,
@@ -35,6 +58,13 @@ export const useSectionSearchStore = create<SectionSearchState>()(
     },
   ),
 );
+
+export function isSectionSearchOpen(
+  state: Pick<SectionSearchState, 'open' | 'queries'>,
+  section: SidebarSearchSection,
+): boolean {
+  return state.open[section] || isSearchableQuery(state.queries[section]);
+}
 
 export function matchesSectionSearch(
   query: string,

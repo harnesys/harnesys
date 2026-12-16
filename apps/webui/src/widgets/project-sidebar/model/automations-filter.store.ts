@@ -15,6 +15,8 @@ interface AutomationsFilterState {
   onlyActive: boolean;
   showArchived: boolean;
   query: string;
+  searchOpen: boolean;
+  toggleSearchOpen: () => void;
   toggleKind: (key: string) => void;
   toggleCollapsedKind: (key: string) => void;
   toggleOnlyActive: () => void;
@@ -33,12 +35,19 @@ const DEFAULTS = {
   ...FILTER_DEFAULTS,
   collapsedKinds: [] as string[],
   query: '',
+  searchOpen: false,
 } as const;
 
 export const useAutomationsFilter = create<AutomationsFilterState>()(
   persist(
     (set) => ({
       ...DEFAULTS,
+      toggleSearchOpen: () =>
+        set((state) =>
+          state.searchOpen || state.query.length > 0
+            ? { searchOpen: false, query: '' }
+            : { searchOpen: true },
+        ),
       toggleKind: (key) =>
         set((state) => ({
           hiddenKinds: state.hiddenKinds.includes(key)

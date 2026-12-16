@@ -42,7 +42,7 @@ export function KindDisplayMenu({
           />
         }
       >
-        <ListTreeIcon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <ListTreeIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-40">
         <DropdownMenuGroup>

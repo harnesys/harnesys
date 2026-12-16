@@ -31,6 +31,7 @@ import {
 import { useExplorerHiddenStore } from '../model/explorer-hidden.store';
 import { useHiddenSourceIds, useSourceVisibilityStore } from '../model/source-visibility.store';
 import { SectionMenu } from './section-menu';
+import { SectionSearchToggle } from './section-search';
 import { SourceRootIcon } from './source-root-icon';
 
 export function ProjectsTitle() {
@@ -81,18 +82,7 @@ export function ProjectsActions() {
   const showAll = useSourceVisibilityStore((state) => state.showAll);
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        title="Find in files"
-        aria-label="Find in files"
-        data-testid="projects-find-in-files"
-        onClick={() => {
-          void openFindInFilesDialog();
-        }}
-      >
-        <SearchIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-      </Button>
+      <SectionSearchToggle section="projects" />
       <Button
         variant="ghost"
         size="icon-xs"
@@ -103,7 +93,7 @@ export function ProjectsActions() {
           void openSemanticSearchDialog();
         }}
       >
-        <SparklesIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        <SparklesIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
       </Button>
       <SectionMenu label="Sources actions" contentClassName="min-w-44">
         <DropdownMenuGroup>
@@ -115,6 +105,15 @@ export function ProjectsActions() {
           >
             <PlusIcon className="size-3" />
             Add source
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="projects-find-in-files"
+            onClick={() => {
+              void openFindInFilesDialog();
+            }}
+          >
+            <SearchIcon className="size-3" />
+            Find in files
           </DropdownMenuItem>
         </DropdownMenuGroup>
         {sources.length > 0 ? (

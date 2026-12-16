@@ -24,14 +24,18 @@ export function ModeSelect({
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={disabled}
-        className="inline-flex h-7 min-w-0 max-w-40 items-center gap-1.5 overflow-hidden rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:opacity-50 sm:max-w-52"
+        className="flex h-7 min-w-0 max-w-40 flex-1 items-center gap-1.5 overflow-hidden rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:opacity-50 sm:max-w-52"
         data-testid="mode-select"
       >
         <ShieldIcon className="size-3.5 shrink-0" />
         <span className="min-w-0 truncate">{current.label}</span>
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="min-w-64 p-1">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        className="w-64 max-w-[calc(100vw-1rem)] p-1 sm:w-auto sm:min-w-64"
+      >
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {modes.map((item) => {
             const selected = item.value === value;
@@ -43,8 +47,8 @@ export function ModeSelect({
               >
                 <ShieldIcon className="mt-0.5 size-4" />
                 <span className="flex min-w-0 flex-col">
-                  <span className="text-sm">{item.label}</span>
-                  <span className="text-muted-foreground text-xs">{item.detail}</span>
+                  <span className="break-words text-sm">{item.label}</span>
+                  <span className="break-words text-muted-foreground text-xs">{item.detail}</span>
                 </span>
               </DropdownMenuRadioItem>
             );

@@ -56,7 +56,7 @@ export function InboxFilterMenu() {
       >
         <ListFilterIcon
           className={cn(
-            'size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground',
+            'size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground',
             filtersActive && 'text-sidebar-foreground/70',
           )}
         />

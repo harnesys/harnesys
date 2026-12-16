@@ -32,11 +32,16 @@ import { inboxSectionIcon } from './inbox-event-meta';
 import { InboxEventRow } from './inbox-event-row';
 import { InboxFilterMenu } from './inbox-filter-menu';
 import { InboxThreadRow } from './inbox-thread-row';
-import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 
 export function InboxSectionActions() {
-  return <InboxFilterMenu />;
+  return (
+    <>
+      <SectionSearchToggle section="inbox" />
+      <InboxFilterMenu />
+    </>
+  );
 }
 
 export function InboxSection({
@@ -214,6 +219,7 @@ export function InboxSection({
   return (
     <div className="flex flex-col gap-0.5 pb-1" data-testid="inbox-section">
       <SectionSearch
+        section="inbox"
         value={query}
         onValueChange={(value) => setQuery('inbox', value)}
         label="Search inbox"

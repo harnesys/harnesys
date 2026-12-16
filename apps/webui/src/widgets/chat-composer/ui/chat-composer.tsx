@@ -156,7 +156,10 @@ export function ChatComposer({
     [thread.id],
   );
   return (
-    <div className="relative mx-auto w-full max-w-3xl px-4 pb-3" data-testid="chat-composer">
+    <div
+      className="relative z-10 mx-auto w-full max-w-3xl shrink-0 bg-background px-4 pb-3"
+      data-testid="chat-composer"
+    >
       <VoiceStatusBar />
       {streamLabel && !retrying ? <ComposerStreamHint label={streamLabel} /> : null}
       {retrying && thread ? <RetryBanner threadId={thread.id} /> : null}
@@ -201,11 +204,8 @@ export function ChatComposer({
             onSlashCommand={runSlashCommand}
             shouldConsumePaste={(data) => composerPasteIsHandled(data, pendingNames)}
           />
-          <InputGroupAddon
-            align="block-end"
-            className="flex-wrap justify-between gap-x-2 gap-y-1 px-2 pb-2"
-          >
-            <div className="flex min-w-0 items-center gap-0.5">
+          <InputGroupAddon align="block-end" className="justify-between gap-2 px-2 pb-2">
+            <div className="flex min-w-0 flex-1 items-center gap-0.5">
               <ComposerStartControls
                 allowed={allowed}
                 disabled={disabled}
