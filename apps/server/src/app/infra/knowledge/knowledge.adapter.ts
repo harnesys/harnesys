@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@harnesys/brix';
+import { Injectable, Logger, type ModuleInitHook } from '@harnesys/brix';
 import type {
   KnowledgeFileRecord,
   KnowledgeFileStatus,
@@ -25,10 +25,10 @@ import {
 } from '../../domain/knowledge/knowledge-store.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import { trace } from '../../libs/trace.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import { knowledgeQueryVectorOf } from '../persistence/knowledge/knowledge-search.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
@@ -37,7 +37,7 @@ import { modelRefFromSettings } from './knowledge-embeddings.ts';
 import { buildEmbeddingsDeps } from './knowledge-embeddings-deps.ts';
 import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import { KnowledgeIndexer } from './knowledge-indexer.ts';
-import { KnowledgeSourceWatch } from './knowledge-source-watch.ts';
+import { KnowledgeWatchManager } from './knowledge-watch-manager.ts';
 
 interface OrgRuntime {
   indexRepo: KnowledgeIndexRepo;
@@ -49,15 +49,16 @@ interface OrgRuntime {
 @Injectable()
 export class KnowledgeAdapter
   extends KnowledgeStorePort
-  implements KnowledgeIndexerPort, KnowledgeSearchPort
+  implements KnowledgeIndexerPort, KnowledgeSearchPort, ModuleInitHook
 {
   private readonly runtimes = new Map<string, OrgRuntime>();
   private readonly opening = new Map<string, Promise<OrgRuntime>>();
-  private readonly sourceWatch: KnowledgeSourceWatch;
+  private readonly watches: KnowledgeWatchManager;
 
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly machine: MachineConfigPort,
+    private readonly orgs: OrgMachineStore,
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
     private readonly secrets: SecretStorePort,
@@ -68,7 +69,15 @@ export class KnowledgeAdapter
     private readonly logger: Logger,
   ) {
     super();
-    this.sourceWatch = new KnowledgeSourceWatch(filesWatcher);
+    this.watches = new KnowledgeWatchManager({
+      machine: this.machine,
+      materializations: this.materializations,
+      filesWatcher,
+      orgs: this.orgs,
+      repoOf: (orgId) => this.repoOf(orgId),
+      onFileEvent: (orgId, sourceId, uri, removed) =>
+        this.onFileEvent(orgId, sourceId, uri, removed),
+    });
     registerOrgTeardownHook(this.layout, {
       drain: (orgId) => this.stopOrgWork(orgId),
       evict: (orgId) => {
@@ -77,8 +86,12 @@ export class KnowledgeAdapter
     });
   }
 
+  async onModuleInit(): Promise<void> {
+    await this.watches.restore();
+  }
+
   private async stopOrgWork(orgId: string): Promise<void> {
-    this.sourceWatch.stopOrg(orgId);
+    this.watches.stopOrg(orgId);
     const runtime = this.runtimes.get(orgId);
     if (runtime === undefined) {
       return;
@@ -139,7 +152,7 @@ export class KnowledgeAdapter
   ): Promise<KnowledgeSettings> {
     const repo = await this.repoOf(orgId);
     const settings = await repo.putSettings(sourceId, patch);
-    await this.syncSourceWatch(orgId, sourceId, settings.watchEnabled);
+    await this.watches.sync(orgId, sourceId, settings.watchEnabled);
     return settings;
   }
 
@@ -175,7 +188,7 @@ export class KnowledgeAdapter
   }
 
   async deleteForSource(orgId: string, sourceId: string): Promise<void> {
-    this.sourceWatch.stopSource(orgId, sourceId);
+    this.watches.stopSource(orgId, sourceId);
     const repo = await this.repoOf(orgId);
     await repo.deleteForSource(sourceId);
   }
@@ -229,45 +242,6 @@ export class KnowledgeAdapter
     } finally {
       this.release(orgId);
     }
-  }
-
-  private async syncSourceWatch(
-    orgId: string,
-    sourceId: string,
-    watchEnabled: boolean,
-  ): Promise<void> {
-    let contentRoot: string | undefined;
-    try {
-      contentRoot = await resolveKnowledgeContentRoot(
-        this.machine,
-        this.materializations,
-        orgId,
-        sourceId,
-      );
-    } catch (err) {
-      trace('knowledge', 'watch skipped: source path unavailable', {
-        orgId,
-        sourceId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-    this.sourceWatch.sync({
-      orgId,
-      sourceId,
-      contentRoot,
-      watchEnabled,
-      onEvent: (eventOrgId, eventSourceId, uri, removed) => {
-        void this.onFileEvent(eventOrgId, eventSourceId, uri, removed).catch((error: unknown) => {
-          trace('knowledge', 'file event failed', {
-            orgId: eventOrgId,
-            sourceId: eventSourceId,
-            uri,
-            removed,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        });
-      },
-    });
   }
 
   async search(request: KnowledgeSearchRequest): Promise<KnowledgeHit[]> {

@@ -64,6 +64,7 @@ describe('KnowledgeAdapter teardown', () => {
       null as never,
       null as never,
       null as never,
+      null as never,
       new KnowledgeIndexEventsAdapter(),
       filesWatcher,
       provider,

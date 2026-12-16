@@ -8,8 +8,13 @@ export type KnowledgeFileEventHandler = (
   removed: boolean,
 ) => void;
 
+interface SourceWatchEntry {
+  root: string;
+  stop: () => void;
+}
+
 export class KnowledgeSourceWatch {
-  private readonly stops = new Map<string, () => void>();
+  private readonly stops = new Map<string, SourceWatchEntry>();
 
   constructor(private readonly filesWatcher: FilesWatcherPort) {}
 
@@ -25,14 +30,18 @@ export class KnowledgeSourceWatch {
       this.stop(key);
       return;
     }
-    if (this.stops.has(key)) {
+    const existing = this.stops.get(key);
+    if (existing?.root === input.contentRoot) {
       return;
+    }
+    if (existing) {
+      this.stop(key);
     }
     const stop = this.filesWatcher.watch(input.sourceId, input.contentRoot, (event) => {
       const uri = relPath(event);
       input.onEvent(input.orgId, input.sourceId, uri, event.kind === 'delete');
     });
-    this.stops.set(key, stop);
+    this.stops.set(key, { root: input.contentRoot, stop });
   }
 
   stopSource(orgId: string, sourceId: string): void {
@@ -49,11 +58,11 @@ export class KnowledgeSourceWatch {
   }
 
   private stop(key: string): void {
-    const stop = this.stops.get(key);
-    if (!stop) {
+    const entry = this.stops.get(key);
+    if (!entry) {
       return;
     }
-    stop();
+    entry.stop();
     this.stops.delete(key);
   }
 }
