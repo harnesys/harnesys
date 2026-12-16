@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftIcon } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { MenuIcon } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { orgAddonDetailQuery } from '@/shared/api/addons';
 import { catalogQuery } from '@/shared/api/apps';
@@ -9,11 +9,7 @@ import {
   studioPath,
   type WindowSettingsCategory,
 } from '@/shared/config/routes';
-import {
-  findSettingsGroupLabel,
-  findSettingsItem,
-  WINDOW_SETTINGS_GROUPS,
-} from '@/shared/config/settings-nav';
+import { findSettingsGroupLabel, findSettingsItem } from '@/shared/config/settings-nav';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -22,8 +18,10 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/shared/ui/breadcrumb';
+import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
-import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
+import { SettingsNavDrawer } from './ui/settings-nav-drawer';
+import { SettingsNavSidebar } from './ui/settings-nav-sidebar';
 
 const AppearancePane = lazy(() =>
   import('@/features/appearance/appearance-pane').then((module) => ({
@@ -181,6 +179,7 @@ export function SettingsPage() {
   const detailId = providerId ?? addonId;
   const meta = findSettingsItem(active);
   const groupLabel = findSettingsGroupLabel(active);
+  const [navOpen, setNavOpen] = useState(false);
 
   if (!orgId) {
     return null;
@@ -191,30 +190,36 @@ export function SettingsPage() {
       className="flex h-svh min-h-0 w-full flex-col bg-background md:flex-row"
       data-testid="settings-page"
     >
-      <aside className="flex w-full shrink-0 flex-col border-b bg-sidebar md:h-full md:w-56 md:border-r md:border-b-0">
-        <div className="flex h-12 items-center px-2">
-          <Link
-            to={studioPath.desk(orgId)}
-            data-testid="settings-back"
-            className="flex h-7 w-full items-center gap-2 rounded-md px-2.5 text-muted-foreground text-sm transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
-          >
-            <ArrowLeftIcon className="size-3.5 shrink-0" />
-            Back to desk
-          </Link>
-        </div>
-        <div className="min-h-0 flex-1">
-          <SettingsNav
-            groups={WINDOW_SETTINGS_GROUPS}
-            active={active}
-            onSelect={(next) => {
-              void navigate(studioPath.settings(orgId, parseWindowSettingsCategory(next)));
-            }}
-          />
-        </div>
-      </aside>
+      <SettingsNavSidebar
+        orgId={orgId}
+        active={active}
+        onSelect={(next) => {
+          void navigate(studioPath.settings(orgId, parseWindowSettingsCategory(next)));
+        }}
+      />
+      <SettingsNavDrawer
+        orgId={orgId}
+        active={active}
+        open={navOpen}
+        onOpenChange={setNavOpen}
+        onSelect={(next) => {
+          void navigate(studioPath.settings(orgId, parseWindowSettingsCategory(next)));
+        }}
+      />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-6 md:px-8">
-          <Breadcrumb>
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3 md:px-8">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-ml-1 shrink-0 md:hidden"
+            title="Settings navigation"
+            aria-label="Open settings navigation"
+            data-testid="settings-nav-open"
+            onClick={() => setNavOpen(true)}
+          >
+            <MenuIcon />
+          </Button>
+          <Breadcrumb className="min-w-0 flex-1">
             <BreadcrumbList className="gap-2 text-xs">
               {groupLabel ? (
                 <>
@@ -250,7 +255,7 @@ export function SettingsPage() {
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div
-            className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-8 px-6 py-8"
+            className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-8 px-4 py-6 md:px-6 md:py-8"
             data-testid={`settings-pane-${active}`}
           >
             <Suspense fallback={<Spinner className="mx-auto my-12 size-5" />}>

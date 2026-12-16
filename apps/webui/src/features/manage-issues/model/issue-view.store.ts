@@ -1,6 +1,7 @@
 import type { AssigneeKind, IssueType } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { MOBILE_BREAKPOINT } from '@/shared/config/constants';
 import {
   clampPxPerDay,
   clampRoadmapListWidth,
@@ -72,6 +73,10 @@ export const EMPTY_ISSUE_FILTERS: IssueFilters = {
   archived: false,
 };
 
+function epicRailDefaultOpen(): boolean {
+  return typeof window === 'undefined' || window.innerWidth >= MOBILE_BREAKPOINT;
+}
+
 function defaultSettings(): BoardViewSettings {
   return {
     mode: 'kanban',
@@ -79,7 +84,7 @@ function defaultSettings(): BoardViewSettings {
     filters: { ...EMPTY_ISSUE_FILTERS },
     sort: { field: 'priority', order: 'asc' },
     roadmap: { ...DEFAULT_ROADMAP_SETTINGS },
-    epicRail: { width: EPIC_RAIL_DEFAULT_WIDTH, open: true },
+    epicRail: { width: EPIC_RAIL_DEFAULT_WIDTH, open: epicRailDefaultOpen() },
   };
 }
 
@@ -161,7 +166,7 @@ function readEpicRailWidth(entry: PersistedEpicRailSettings | undefined): number
 function readEpicRail(entry: PersistedEpicRailSettings | undefined): EpicRailSettings {
   return {
     width: readEpicRailWidth(entry),
-    open: entry?.open !== false,
+    open: epicRailDefaultOpen() && entry?.open !== false,
   };
 }
 

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { PanelRightIcon } from 'lucide-react';
+import { PanelRightIcon, XIcon } from 'lucide-react';
 import {
   type CSSProperties,
   lazy,
@@ -26,6 +26,7 @@ import { cn } from '@/shared/lib/utils';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { Button } from '@/shared/ui/button';
 import { Resizer } from '@/shared/ui/resizer';
+import { Sheet, SheetContent } from '@/shared/ui/sheet';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/shared/ui/sidebar';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { AgentInspector } from '@/widgets/agent-inspector';
@@ -72,7 +73,7 @@ function InspectorFallback({
 }: {
   activeTab: IdeTab;
   orgId: string | null;
-  width: number;
+  width?: number;
 }): React.ReactNode {
   if (activeTab.kind === 'dashboard' && orgId) {
     return (
@@ -85,6 +86,119 @@ function InspectorFallback({
     return <PreviewInspector tabId={activeTab.id} width={width} />;
   }
   return <AgentInspector width={width} />;
+}
+
+function InspectorView({
+  activeTab,
+  orgId,
+  width,
+}: {
+  activeTab: IdeTab;
+  orgId: string | null;
+  width?: number;
+}): React.ReactNode {
+  if (activeTab.kind === 'file' && activeTab.path && activeTab.target?.source === 'project') {
+    return (
+      <FileInspector
+        width={width}
+        file={{
+          path: activeTab.path,
+          dirty: Boolean(activeTab.dirty),
+          projectId: activeTab.projectId,
+        }}
+      />
+    );
+  }
+  return <InspectorFallback activeTab={activeTab} orgId={orgId} width={width} />;
+}
+
+function activeTabSupportsInspector(activeTab: IdeTab | null): boolean {
+  if (!activeTab) {
+    return false;
+  }
+  return (
+    activeTab.kind === 'thread' ||
+    activeTab.kind === 'spawn' ||
+    activeTab.kind === 'file' ||
+    activeTab.kind === 'dashboard' ||
+    activeTab.kind === 'preview'
+  );
+}
+
+function EmptyDesk({
+  showToolbar,
+  inspectorOpen,
+}: {
+  showToolbar: boolean;
+  inspectorOpen: boolean;
+}): React.ReactNode {
+  return (
+    <>
+      {showToolbar ? (
+        <div className="flex h-11 shrink-0 items-center gap-2 px-3">
+          <SidebarTrigger />
+          <div className="ml-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              data-testid="toggle-inspector"
+              title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
+              aria-pressed={inspectorOpen}
+              disabled
+              className={cn(inspectorOpen && 'bg-muted text-foreground')}
+              onClick={() => useDeskStore.getState().toggleInspector()}
+            >
+              <PanelRightIcon />
+              <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="empty-desk">
+        <IdeHome />
+      </div>
+    </>
+  );
+}
+
+function MobileInspectorDrawer({
+  open,
+  onOpenChange,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="gap-0 p-0"
+        style={{ width: '100vw', maxWidth: '100vw' }}
+        data-testid="inspector-drawer"
+      >
+        <div className="flex h-full min-h-0 flex-col">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
+            <span className="font-medium text-sm">Inspector</span>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="Close inspector"
+              aria-label="Close inspector"
+              onClick={() => onOpenChange(false)}
+            >
+              <XIcon />
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden [&>aside]:h-full! [&>aside]:w-full!">
+            {children}
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
 }
 
 function ProjectShell({
@@ -122,9 +236,16 @@ function ProjectShell({
   const activeTab = workspace.activeId
     ? (workspace.tabs.find((tab) => tab.id === workspace.activeId) ?? null)
     : null;
-  const isFileTab = activeTab?.kind === 'file' && activeTab.target?.source === 'project';
+  const isMobile = useIsMobile();
   const inspectorOpen = useDeskStore((state) => state.inspectorOpen);
   const { width: inspectorWidth, dragging, shellRef, onResizeStart } = useInspectorWidth();
+  const threadTabId =
+    activeTab?.kind === 'thread' || activeTab?.kind === 'spawn' ? activeTab.id : null;
+  useEffect(() => {
+    if (threadTabId) {
+      useDeskStore.getState().setInspectorOpen(false);
+    }
+  }, [threadTabId]);
   useIdeSync();
   const queryClient = useQueryClient();
   const { openBoard } = useStudioNavigation();
@@ -149,18 +270,18 @@ function ProjectShell({
       .catch(() => undefined);
   }, [orgId, openBoard, queryClient]);
   const bareProject = Boolean(params.projectId && focus.kind === 'none');
-  const showInspector =
-    !bareProject &&
-    activeTab !== null &&
-    inspectorOpen &&
-    (activeTab.kind === 'thread' ||
-      activeTab.kind === 'spawn' ||
-      activeTab.kind === 'file' ||
-      activeTab.kind === 'dashboard' ||
-      activeTab.kind === 'preview');
+  const showInspector = !bareProject && inspectorOpen && activeTabSupportsInspector(activeTab);
   if (bareProject) {
     return <Navigate to={orgId ? studioPath.desk(orgId) : '/'} replace />;
   }
+  const inspector =
+    showInspector && activeTab ? (
+      <InspectorView
+        activeTab={activeTab}
+        orgId={orgId}
+        width={isMobile ? undefined : inspectorWidth}
+      />
+    ) : null;
   return (
     <div ref={shellRef} className="flex min-h-svh w-full" data-testid="project-shell">
       {railMode ? (
@@ -179,36 +300,10 @@ function ProjectShell({
             <IdeLayoutView />
           </div>
         ) : (
-          <>
-            {railMode ? null : (
-              <div className="flex h-11 shrink-0 items-center gap-2 px-3">
-                <SidebarTrigger />
-                <div className="ml-auto flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    data-testid="toggle-inspector"
-                    title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-                    aria-pressed={inspectorOpen}
-                    disabled
-                    className={cn(inspectorOpen && 'bg-muted text-foreground')}
-                    onClick={() => useDeskStore.getState().toggleInspector()}
-                  >
-                    <PanelRightIcon />
-                    <span className="sr-only">
-                      {inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-                    </span>
-                  </Button>
-                </div>
-              </div>
-            )}
-            <div className="flex min-h-0 flex-1 flex-col" data-testid="empty-desk">
-              <IdeHome />
-            </div>
-          </>
+          <EmptyDesk showToolbar={!railMode} inspectorOpen={inspectorOpen} />
         )}
       </SidebarInset>
-      {showInspector && activeTab ? (
+      {inspector && !isMobile ? (
         <>
           <Resizer
             label="Resize inspector"
@@ -216,19 +311,16 @@ function ProjectShell({
             dragging={dragging}
             onResizeStart={onResizeStart}
           />
-          {isFileTab && activeTab.path ? (
-            <FileInspector
-              width={inspectorWidth}
-              file={{
-                path: activeTab.path,
-                dirty: Boolean(activeTab.dirty),
-                projectId: activeTab.projectId,
-              }}
-            />
-          ) : (
-            <InspectorFallback activeTab={activeTab} orgId={orgId} width={inspectorWidth} />
-          )}
+          {inspector}
         </>
+      ) : null}
+      {inspector && isMobile ? (
+        <MobileInspectorDrawer
+          open={showInspector}
+          onOpenChange={(open) => useDeskStore.getState().setInspectorOpen(open)}
+        >
+          {inspector}
+        </MobileInspectorDrawer>
       ) : null}
     </div>
   );

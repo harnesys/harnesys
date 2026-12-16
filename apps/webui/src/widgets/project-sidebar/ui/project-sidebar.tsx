@@ -275,7 +275,7 @@ export function ProjectSidebar({
                 ) : null}
               </span>
             </div>
-            <ShortcutsButton />
+            <ShortcutsButton className="hidden md:flex" />
             <SidebarSectionsVisibility />
             <SidebarSectionsConfig />
           </SidebarMenuItem>

@@ -93,7 +93,7 @@ export function IssueMetadataPanel({
   const timeZone = useOrgTimeZone();
   const fireTrail: IssueFireTrailEntry[] = publicIssue?.fireTrail ?? issue.fireTrail;
   return (
-    <div className="w-full shrink-0 space-y-5 overflow-y-auto border-t p-6 text-xs md:w-64 md:border-t-0">
+    <div className="w-full min-w-0 shrink-0 space-y-5 border-t p-4 text-xs md:min-h-0 md:w-64 md:overflow-y-auto md:border-t-0 md:p-6">
       <MetaField title="Status">
         <Select
           items={sortedStatuses(statuses).map((item) => ({

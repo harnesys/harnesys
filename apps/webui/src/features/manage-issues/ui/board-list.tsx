@@ -1,26 +1,15 @@
 import type { BoardStatus, IssueLabelRecord, IssueRecord } from '@harnesys/studio-shared';
-import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, MoreHorizontalIcon } from 'lucide-react';
 import { ActorAvatar } from '@/entities/actor';
+import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
 import { issueCode, statusOf } from '../model/board-columns';
-import { confirmDeleteIssue } from '../model/issue-dialogs';
 import { useIssueDrawerStore } from '../model/issue-drawer.store';
-import { ISSUE_PRIORITY_OPTIONS, issueTypeIcon, priorityMeta } from '../model/issue-meta';
+import { issueTypeIcon, priorityMeta } from '../model/issue-meta';
 import type { IssueSortField } from '../model/issue-view.store';
-import { archiveIssue, deleteIssue, setIssuePriority } from '../model/issues';
 import { useSourceFileDrop } from '../model/use-source-file-drop';
+import { IssueListCard } from './issue-list-card';
+import { IssueRowMenu } from './issue-row-menu';
 
 const SORTABLE: { field: IssueSortField; label: string; className?: string }[] = [
   { field: 'createdAt', label: 'CODE', className: 'w-28' },
@@ -47,6 +36,30 @@ export function BoardList({
   onToggleSort: (field: IssueSortField) => void;
 }) {
   const openDrawer = useIssueDrawerStore((state) => state.openIssue);
+  const isMobile = useIsMobile();
+  if (isMobile) {
+    return (
+      <div className="rounded-xl border bg-sidebar/30 p-2" data-testid="issue-list-cards">
+        <div className="flex flex-col gap-2">
+          {issues.map((issue) => (
+            <IssueListCard
+              key={issue.id}
+              issue={issue}
+              statuses={statuses}
+              labels={labels}
+              orgId={orgId}
+              onOpen={() => openDrawer(issue.id)}
+            />
+          ))}
+          {issues.length === 0 ? (
+            <div className="flex h-24 items-center justify-center text-muted-foreground text-sm italic">
+              No issues found
+            </div>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="rounded-xl border bg-sidebar/30 p-3">
       <table className="w-full text-left text-sm">
@@ -199,79 +212,8 @@ function IssueRow({
         )}
       </td>
       <td className="px-2 py-2 text-right">
-        <RowMenu issue={issue} orgId={orgId} />
+        <IssueRowMenu issue={issue} orgId={orgId} />
       </td>
     </tr>
-  );
-}
-
-function RowMenu({ issue, orgId }: { issue: IssueRecord; orgId: string }) {
-  const archived = issue.archivedAt !== null;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="text-muted-foreground hover:text-foreground"
-          />
-        }
-        onClick={(event) => event.stopPropagation()}
-      >
-        <MoreHorizontalIcon className="size-4" />
-        <span className="sr-only">Issue actions</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="text-xs">Priority</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            {ISSUE_PRIORITY_OPTIONS.map((value) => {
-              const meta = priorityMeta(value);
-              return (
-                <DropdownMenuItem
-                  key={value}
-                  className="flex items-center gap-2 text-xs"
-                  onClick={() => {
-                    void setIssuePriority(orgId, issue.id, value);
-                  }}
-                >
-                  {meta.icon}
-                  <span className="flex-1">{meta.label}</span>
-                  {issue.priority === value ? <CheckIcon className="size-3 text-primary" /> : null}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="flex items-center gap-2 text-xs"
-          onClick={() => {
-            void archiveIssue(orgId, issue.id, !archived);
-          }}
-        >
-          {archived ? (
-            <ArchiveRestoreIcon className="size-3.5" />
-          ) : (
-            <ArchiveIcon className="size-3.5" />
-          )}
-          {archived ? 'Restore' : 'Archive'}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          className="text-xs"
-          onClick={() => {
-            void confirmDeleteIssue(issue).then((confirmed) => {
-              if (confirmed) {
-                void deleteIssue(orgId, issue.id);
-              }
-            });
-          }}
-        >
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

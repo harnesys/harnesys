@@ -35,6 +35,8 @@ export interface BoardFlowPanelProps {
   onWarning: (warning: BoardFlowWarning) => void;
   onRuleFocus: (rule: BoardRule) => void;
   onPreviewRules: (ruleIds: string[]) => void;
+  embedded?: boolean;
+  onClose?: () => void;
 }
 
 function panelTitle(nodeKey: string | null, editingRule: boolean): string {
@@ -103,6 +105,99 @@ export function BoardFlowPanel(props: BoardFlowPanelProps) {
   } else {
     body = <Overview flow={flow} context={context} />;
   }
+  const content = (
+    <>
+      <div className="flex items-center gap-2">
+        {selection === null ? null : (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="size-6 p-0"
+            title="Back to overview"
+            onClick={() => onSelect(null)}
+          >
+            <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
+          </Button>
+        )}
+        <h2 className="font-medium text-foreground text-xs uppercase tracking-wider">
+          {panelTitle(node?.statusKey ?? null, rule !== undefined)}
+        </h2>
+        {selection !== null || props.onClose ? (
+          <div className="ml-auto flex items-center gap-0.5">
+            {selection === null ? null : (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="size-6 p-0"
+                title="Clear selection"
+                onClick={() => onSelect(null)}
+              >
+                <XIcon aria-hidden="true" className="size-3.5" />
+              </Button>
+            )}
+            {props.onClose ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="size-6 p-0"
+                title="Close flow details"
+                aria-label="Close flow details"
+                onClick={props.onClose}
+              >
+                <XIcon aria-hidden="true" className="size-3.5" />
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+        <span
+          className={cn(
+            'rounded px-1.5 py-0 font-medium uppercase',
+            flow.mode === 'flow' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
+          )}
+        >
+          {flow.mode}
+        </span>
+        <span>
+          {flow.nodes.length} columns · {flow.edges.length} edges
+        </span>
+        {flow.warnings.length > 0 ? (
+          <span className="rounded bg-amber-500/10 px-1.5 py-0 text-amber-700 dark:text-amber-400">
+            {flow.warnings.length} warning{flow.warnings.length === 1 ? '' : 's'}
+          </span>
+        ) : (
+          <span className="rounded bg-emerald-500/10 px-1.5 py-0 text-emerald-600 dark:text-emerald-400">
+            no warnings
+          </span>
+        )}
+      </div>
+      <BoardFlowDryRun
+        orgId={orgId}
+        boardId={boardId}
+        flow={flow}
+        rules={rules}
+        issues={props.issues}
+        statuses={props.statuses}
+        labels={props.labels}
+        selection={selection}
+        onPreviewRules={props.onPreviewRules}
+      />
+      {body}
+    </>
+  );
+  const aside = (
+    <aside
+      aria-label="Automation flow details"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+      data-testid="board-flow-panel"
+    >
+      {content}
+    </aside>
+  );
+  if (props.embedded) {
+    return aside;
+  }
   return (
     <div
       className={cn('flex min-h-0 shrink-0', panel.isResizing && 'select-none')}
@@ -136,75 +231,7 @@ export function BoardFlowPanel(props: BoardFlowPanelProps) {
           )}
         />
       </div>
-      <aside
-        aria-label="Automation flow details"
-        className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
-        data-testid="board-flow-panel"
-      >
-        <div className="flex items-center gap-2">
-          {selection === null ? null : (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="size-6 p-0"
-              title="Back to overview"
-              onClick={() => onSelect(null)}
-            >
-              <ArrowLeftIcon aria-hidden="true" className="size-3.5" />
-            </Button>
-          )}
-          <h2 className="font-medium text-foreground text-xs uppercase tracking-wider">
-            {panelTitle(node?.statusKey ?? null, rule !== undefined)}
-          </h2>
-          {selection === null ? null : (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="ml-auto size-6 p-0"
-              title="Clear selection"
-              onClick={() => onSelect(null)}
-            >
-              <XIcon aria-hidden="true" className="size-3.5" />
-            </Button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
-          <span
-            className={cn(
-              'rounded px-1.5 py-0 font-medium uppercase',
-              flow.mode === 'flow'
-                ? 'bg-primary/10 text-primary'
-                : 'bg-muted text-muted-foreground',
-            )}
-          >
-            {flow.mode}
-          </span>
-          <span>
-            {flow.nodes.length} columns · {flow.edges.length} edges
-          </span>
-          {flow.warnings.length > 0 ? (
-            <span className="rounded bg-amber-500/10 px-1.5 py-0 text-amber-700 dark:text-amber-400">
-              {flow.warnings.length} warning{flow.warnings.length === 1 ? '' : 's'}
-            </span>
-          ) : (
-            <span className="rounded bg-emerald-500/10 px-1.5 py-0 text-emerald-600 dark:text-emerald-400">
-              no warnings
-            </span>
-          )}
-        </div>
-        <BoardFlowDryRun
-          orgId={orgId}
-          boardId={boardId}
-          flow={flow}
-          rules={rules}
-          issues={props.issues}
-          statuses={props.statuses}
-          labels={props.labels}
-          selection={selection}
-          onPreviewRules={props.onPreviewRules}
-        />
-        {body}
-      </aside>
+      {aside}
     </div>
   );
 }

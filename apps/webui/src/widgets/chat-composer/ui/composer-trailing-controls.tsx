@@ -49,7 +49,7 @@ export function ComposerTrailingControls({
   modelsButton,
 }: ComposerTrailingControlsProps) {
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
+    <div className="ml-auto flex shrink-0 items-center gap-0.5">
       <ContextRing
         last={usage.last}
         run={usage.run}

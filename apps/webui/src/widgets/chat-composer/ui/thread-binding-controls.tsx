@@ -21,7 +21,7 @@ import { type DirSource, LockedBadge } from './thread-binding-parts';
 import { WorkspacePopoverBody } from './thread-workspace-popover';
 
 export const CHIP_TRIGGER_CLASS =
-  'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:pointer-events-none disabled:opacity-50';
 
 export function ProfileControl({
   runProfileId,
@@ -121,7 +121,10 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
         ) : null}
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-96 p-2">
+      <PopoverContent
+        align="start"
+        className="w-[min(24rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-2"
+      >
         <WorkspacePopoverBody
           orgId={input.orgId}
           workspaceRef={input.workspaceRef}

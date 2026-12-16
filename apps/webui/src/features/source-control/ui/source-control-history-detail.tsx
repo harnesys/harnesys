@@ -104,8 +104,8 @@ export function SourceControlHistoryDetail({
           <pre className="whitespace-pre-wrap font-sans text-muted-foreground">{body}</pre>
         </div>
       ) : null}
-      <div className="flex min-h-0 min-w-0 flex-1">
-        <div className="w-[260px] shrink-0 overflow-y-auto border-r">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+        <div className="max-h-40 w-full shrink-0 overflow-y-auto border-b md:max-h-none md:w-[260px] md:border-r md:border-b-0">
           <ul className="flex flex-col p-1">
             {files.map((file) => (
               <li key={file.path}>

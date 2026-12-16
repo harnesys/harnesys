@@ -4,6 +4,7 @@ import {
   FolderIcon,
   type LucideIcon,
   ScanSearchIcon,
+  Settings2Icon,
 } from 'lucide-react';
 import { useSessionStore } from '@/entities/session';
 import {
@@ -14,6 +15,7 @@ import {
   useThreadEvents,
   useThreadWaiting,
 } from '@/features/desk';
+import { ThreadSettingsPanel } from '@/features/manage-thread-members';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
@@ -29,8 +31,13 @@ const TABS: ReadonlyArray<{ value: InspectorTab; label: string; icon: LucideIcon
   { value: 'memory', label: 'Memory', icon: BrainIcon },
   { value: 'requests', label: 'Requests', icon: ArrowLeftRightIcon },
 ];
+const THREAD_SETTINGS_TAB: { value: InspectorTab; label: string; icon: LucideIcon } = {
+  value: 'settings',
+  label: 'Thread settings',
+  icon: Settings2Icon,
+};
 
-export function AgentInspector({ width }: { width: number }) {
+export function AgentInspector({ width }: { width?: number }) {
   const agent = useSelectedAgent();
   const inspectorTab = useDeskStore((state) => state.inspectorTab);
   const thread = useSelectedThread();
@@ -39,38 +46,57 @@ export function AgentInspector({ width }: { width: number }) {
     (state) => thread !== null && Boolean(state.activeRuns[thread.id]),
   );
   const waiting = useThreadWaiting(thread?.id ?? null);
-  if (!agent) {
+  let tabs: ReadonlyArray<{ value: InspectorTab; label: string; icon: LucideIcon }> = TABS;
+  if (thread) {
+    tabs = agent ? [...TABS, THREAD_SETTINGS_TAB] : [THREAD_SETTINGS_TAB];
+  }
+  const activeTab = tabs.find((tab) => tab.value === inspectorTab) ?? tabs[0];
+  if (!agent && !thread) {
+    return null;
+  }
+  if (!activeTab) {
     return null;
   }
   return (
     <aside
-      className="flex h-svh shrink-0 flex-col bg-background"
-      style={{ width }}
+      className="flex h-svh w-full shrink-0 flex-col bg-background"
+      style={width === undefined ? undefined : { width }}
       data-testid="agent-inspector"
     >
       <header className="shrink-0">
-        <div className="px-2.5 pt-3 pb-4">
-          <InspectorSummary
-            agent={agent}
-            thread={thread}
-            entries={entries}
-            streaming={streaming}
-            waiting={waiting}
-          />
-        </div>
+        {agent ? (
+          <div className="px-2.5 pt-3 pb-4">
+            <InspectorSummary
+              agent={agent}
+              thread={thread}
+              entries={entries}
+              streaming={streaming}
+              waiting={waiting}
+            />
+          </div>
+        ) : (
+          <div className="px-2.5 pt-3 pb-4">
+            <p className="truncate px-1.5 font-medium text-[13px] leading-tight">
+              {thread?.title || 'Untitled thread'}
+            </p>
+            <p className="truncate px-1.5 pt-0.5 text-[11px] text-muted-foreground capitalize leading-tight">
+              {thread?.kind}
+            </p>
+          </div>
+        )}
         <div className="flex items-center px-2.5">
           <Tabs
-            value={inspectorTab}
+            value={activeTab.value}
             className="w-full gap-0"
             onValueChange={(value) => {
-              const next = TABS.find((tab) => tab.value === value);
+              const next = tabs.find((tab) => tab.value === value);
               if (next) {
                 useDeskStore.getState().setInspectorTab(next.value);
               }
             }}
           >
             <TabsList aria-label="Inspector tabs" className="h-7 w-full">
-              {TABS.map((tab) => (
+              {tabs.map((tab) => (
                 <Tooltip key={tab.value}>
                   <TooltipTrigger
                     render={
@@ -93,10 +119,13 @@ export function AgentInspector({ width }: { width: number }) {
       </header>
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col px-2.5 pt-3 pb-10">
-          {inspectorTab === 'memory' && <MemoryPane agent={agent} />}
-          {inspectorTab === 'requests' && <RawRequestsPane />}
-          {inspectorTab === 'inspector' && <InspectorPane agent={agent} />}
-          {inspectorTab === 'files' && <FilesPane />}
+          {activeTab.value === 'settings' && thread ? (
+            <ThreadSettingsPanel thread={thread} />
+          ) : null}
+          {activeTab.value === 'memory' && agent ? <MemoryPane agent={agent} /> : null}
+          {activeTab.value === 'requests' ? <RawRequestsPane /> : null}
+          {activeTab.value === 'inspector' && agent ? <InspectorPane agent={agent} /> : null}
+          {activeTab.value === 'files' ? <FilesPane /> : null}
         </div>
       </ScrollArea>
     </aside>

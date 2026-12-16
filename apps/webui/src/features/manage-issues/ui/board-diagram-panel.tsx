@@ -1,6 +1,7 @@
 import type { ActorPublic, EscalationPolicyPublic } from '@harnesys/contracts';
 import type { BoardStatus, IssueLabelRecord } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
+import { XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
@@ -9,6 +10,7 @@ import {
   escalationStepActionLabel,
   formatEscalationOffset,
 } from '@/entities/escalation';
+import { Button } from '@/shared/ui/button';
 import type { BoardEventRule } from '../model/board-event-rules';
 import { describeCondition } from '../model/rule-summary';
 import { type RuleContext, RuleSummaryLine, ruleName } from './board-diagram-rule-info';
@@ -22,6 +24,7 @@ export function BoardDiagramEventPanel({
   departments,
   statuses,
   labels,
+  onClose,
 }: {
   orgId: string;
   boardId: string;
@@ -31,6 +34,7 @@ export function BoardDiagramEventPanel({
   departments: readonly Department[];
   statuses: BoardStatus[];
   labels: IssueLabelRecord[];
+  onClose?: () => void;
 }) {
   const context: RuleContext = { agents, actors, departments, statuses, labels };
   const policies = useQuery(escalationPoliciesQuery(orgId));
@@ -56,7 +60,7 @@ export function BoardDiagramEventPanel({
   return (
     <aside
       aria-label="Event rules"
-      className="flex w-72 shrink-0 flex-col gap-2 overflow-y-auto border-l p-3"
+      className="flex h-full min-h-0 w-full shrink-0 flex-col gap-2 overflow-y-auto border-l p-3 md:w-72"
       data-testid="board-diagram-event-panel"
     >
       <div className="flex items-center gap-2">
@@ -66,6 +70,18 @@ export function BoardDiagramEventPanel({
         <span className="rounded bg-muted px-1.5 py-0 font-mono text-[10px] text-muted-foreground">
           {eventRules.length}
         </span>
+        {onClose ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto size-6 p-0"
+            title="Close event rules"
+            aria-label="Close event rules"
+            onClick={onClose}
+          >
+            <XIcon aria-hidden="true" className="size-3.5" />
+          </Button>
+        ) : null}
       </div>
       <p className="text-[10px] text-muted-foreground/70 leading-snug">
         These rules fire on events, not on status entry — they are not edges on the card graph.

@@ -14,7 +14,7 @@ export function DashboardInspector({
   orgId,
   dashboardId,
 }: {
-  width: number;
+  width?: number;
   orgId: string;
   dashboardId: string;
 }) {
@@ -39,8 +39,8 @@ export function DashboardInspector({
   }
   return (
     <aside
-      className="flex h-svh shrink-0 flex-col self-stretch bg-background"
-      style={{ width }}
+      className="flex h-svh w-full shrink-0 flex-col self-stretch bg-background"
+      style={width === undefined ? undefined : { width }}
       data-testid="dashboard-inspector"
     >
       {content}

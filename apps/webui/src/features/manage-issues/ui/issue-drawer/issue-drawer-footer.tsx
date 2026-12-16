@@ -21,7 +21,7 @@ export function DrawerFooter({
   onDelete: () => void;
 }) {
   return (
-    <SheetFooter className="mt-auto shrink-0 flex-row items-center justify-between gap-2 border-t px-5 py-3">
+    <SheetFooter className="mt-auto shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3 md:px-5">
       <Button
         variant="ghost"
         size="sm"

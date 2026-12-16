@@ -40,7 +40,7 @@ export function DrawerHeader({
   }, [autoFocusTitle, draft.title, issue.id]);
 
   return (
-    <div className="shrink-0 space-y-1 border-b px-6 py-4 text-left">
+    <div className="shrink-0 space-y-1 border-b px-4 py-4 text-left md:px-6">
       {parent ? (
         <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
           <span>Subtask of</span>

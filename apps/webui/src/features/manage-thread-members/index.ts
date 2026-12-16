@@ -3,4 +3,4 @@ export {
   mutateThread,
   setThreadHistoryAnchor,
 } from './model/thread-members-mutation';
-export { ThreadSettings } from './ui/thread-settings';
+export { ThreadSettingsPanel } from './ui/thread-settings';

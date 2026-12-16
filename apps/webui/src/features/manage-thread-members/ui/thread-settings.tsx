@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CheckIcon, LogOutIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
+import { CheckIcon, LogOutIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
@@ -20,13 +20,12 @@ import {
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { ColorPicker, HEX_COLOR_PALETTE } from '@/shared/ui/color-picker';
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from '@/shared/ui/field';
 import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
-import { InputGroupButton } from '@/shared/ui/input-group';
-import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import { THREAD_ICON_SUGGESTIONS } from '../model/thread-icons';
@@ -42,60 +41,40 @@ import {
   ResponderModeField,
 } from './thread-settings-fields';
 
-export function ThreadSettings({ thread, className }: { thread: Thread; className?: string }) {
+export function ThreadSettingsPanel({ thread, className }: { thread: Thread; className?: string }) {
   const isGroup = thread.kind === 'group';
   const isDirect = thread.kind === 'direct';
   const isConversation = isGroup || thread.kind === 'chat' || isDirect;
   const hasAgentMember = thread.members.some((member) => member.actor.kind === 'agent');
   const canDelete = thread.kind === 'chat' || isGroup || thread.kind === 'issue';
   return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <InputGroupButton
-            size="icon-xs"
-            variant="ghost"
-            aria-label="Thread settings"
-            title="Thread settings"
-            className={className}
-          />
-        }
-      >
-        <Settings2Icon />
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        side="top"
-        className="max-h-[90vh] w-96 space-y-4 overflow-y-auto p-3"
-      >
-        <p className="font-medium text-sm">Thread settings</p>
-        <TitleField thread={thread} />
-        {isConversation ? (
-          <section className="space-y-2">
-            <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-              Members
-            </p>
-            <ThreadMemberList thread={thread} />
-          </section>
-        ) : null}
-        {isGroup ? <AppearanceField thread={thread} /> : null}
-        {isConversation ? <VisibilityField thread={thread} /> : null}
-        {hasAgentMember ? (
-          <>
-            <ThreadContextFiles thread={thread} />
-            <HistoryModeField thread={thread} />
-            <HistoryAnchorField thread={thread} />
-            <ResponderModeField thread={thread} />
-          </>
-        ) : null}
-        {isGroup && hasAgentMember ? <AutoReplyAgentField thread={thread} /> : null}
-        {isGroup && hasAgentMember ? <MentionGatingField thread={thread} /> : null}
-        {isConversation ? <MuteField thread={thread} /> : null}
-        <DownloadThreadDiagnostics thread={thread} />
-        {isConversation && !isDirect ? <LeaveThreadButton thread={thread} /> : null}
-        {canDelete ? <DeleteThreadButton thread={thread} isGroup={isGroup} /> : null}
-      </PopoverContent>
-    </Popover>
+    <div className={cn('space-y-4', className)}>
+      <TitleField thread={thread} />
+      {isConversation ? (
+        <section className="space-y-2">
+          <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
+            Members
+          </p>
+          <ThreadMemberList thread={thread} />
+        </section>
+      ) : null}
+      {isGroup ? <AppearanceField thread={thread} /> : null}
+      {isConversation ? <VisibilityField thread={thread} /> : null}
+      {hasAgentMember ? (
+        <>
+          <ThreadContextFiles thread={thread} />
+          <HistoryModeField thread={thread} />
+          <HistoryAnchorField thread={thread} />
+          <ResponderModeField thread={thread} />
+        </>
+      ) : null}
+      {isGroup && hasAgentMember ? <AutoReplyAgentField thread={thread} /> : null}
+      {isGroup && hasAgentMember ? <MentionGatingField thread={thread} /> : null}
+      {isConversation ? <MuteField thread={thread} /> : null}
+      <DownloadThreadDiagnostics thread={thread} />
+      {isConversation && !isDirect ? <LeaveThreadButton thread={thread} /> : null}
+      {canDelete ? <DeleteThreadButton thread={thread} isGroup={isGroup} /> : null}
+    </div>
   );
 }
 

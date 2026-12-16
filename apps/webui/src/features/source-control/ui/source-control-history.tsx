@@ -66,8 +66,8 @@ export function SourceControlHistoryPage({ projectId }: { projectId: string }) {
     }
   };
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1">
-      <div className="flex min-h-0 w-[380px] shrink-0 flex-col border-r">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
+      <div className="flex max-h-[45vh] min-h-0 w-full shrink-0 flex-col border-b md:max-h-none md:w-[380px] md:border-r md:border-b-0">
         <div className="shrink-0 border-b p-2">
           <Input
             value={filter}

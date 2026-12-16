@@ -122,8 +122,8 @@ export function DrawerBody({
           This board is archived — the issue is read-only.
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto border-b p-6 md:border-r md:border-b-0">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+        <div className="flex min-w-0 flex-col gap-6 border-b p-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:border-r md:border-b-0 md:p-6">
           <IssueDescriptionEditor
             value={draft.description}
             readOnly={archived}

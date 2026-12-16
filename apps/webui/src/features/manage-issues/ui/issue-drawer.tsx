@@ -1,6 +1,7 @@
 import type { IssueRecord } from '@harnesys/studio-shared';
 import { useEffect, useRef, useState } from 'react';
 import { useIssueStore } from '@/entities/issue';
+import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { Resizer } from '@/shared/ui/resizer';
@@ -34,6 +35,7 @@ export function IssueDrawer({ orgId }: { orgId: string }) {
   const detailState = useIssueDetail(orgId, issueId);
   const { draft, setDraft, seed } = useIssueDraft(target);
   const { width, isResizing, onResizeStart } = useResizablePanel();
+  const isMobile = useIsMobile();
   const [saving, setSaving] = useState(false);
 
   const waitingDetail = Boolean(issueId) && detailState.loading && !detailState.detail;
@@ -104,11 +106,11 @@ export function IssueDrawer({ orgId }: { orgId: string }) {
         side="right"
         showCloseButton={false}
         className="gap-0 overflow-hidden p-0"
-        style={{ width, maxWidth: '95vw' }}
+        style={isMobile ? { width: '100vw', maxWidth: '100vw' } : { width, maxWidth: '95vw' }}
         data-testid="issue-drawer"
       >
         <div className={cn('relative flex h-full flex-col', isResizing && 'select-none')}>
-          <div className="absolute inset-y-0 left-0 z-50 w-1.5 [&>button]:h-full">
+          <div className="absolute inset-y-0 left-0 z-50 hidden w-1.5 md:block [&>button]:h-full">
             <Resizer
               label="Resize issue drawer"
               testId="issue-drawer-resizer"

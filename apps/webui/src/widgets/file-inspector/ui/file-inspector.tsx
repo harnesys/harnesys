@@ -11,7 +11,7 @@ interface FileTab {
   dirty?: boolean;
   projectId: string;
 }
-export function FileInspector({ width, file }: { width: number; file: FileTab }) {
+export function FileInspector({ width, file }: { width?: number; file: FileTab }) {
   const projects = useProjects().data ?? [];
   const project = projects.find((row) => row.id === file.projectId);
   const mayHaveGit = project ? project.driver === 'host-bound' || project.hasGit : false;
@@ -28,8 +28,8 @@ export function FileInspector({ width, file }: { width: number; file: FileTab })
   const lang = detectLanguage(file.path);
   return (
     <aside
-      className="flex h-svh shrink-0 flex-col self-stretch bg-background"
-      style={{ width }}
+      className="flex h-svh w-full shrink-0 flex-col self-stretch bg-background"
+      style={width === undefined ? undefined : { width }}
       data-testid="file-inspector"
     >
       <ScrollArea className="min-h-0 flex-1">

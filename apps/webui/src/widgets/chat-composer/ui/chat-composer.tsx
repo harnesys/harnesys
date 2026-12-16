@@ -201,10 +201,12 @@ export function ChatComposer({
             onSlashCommand={runSlashCommand}
             shouldConsumePaste={(data) => composerPasteIsHandled(data, pendingNames)}
           />
-          <InputGroupAddon align="block-end" className="justify-between gap-2 px-2 pb-2">
+          <InputGroupAddon
+            align="block-end"
+            className="flex-wrap justify-between gap-x-2 gap-y-1 px-2 pb-2"
+          >
             <div className="flex min-w-0 items-center gap-0.5">
               <ComposerStartControls
-                thread={thread}
                 allowed={allowed}
                 disabled={disabled}
                 modeItems={composerModeItems(agentModes)}
@@ -245,9 +247,11 @@ export function ChatComposer({
           />
         ) : null}
       </div>
-      <div className="flex items-center justify-between gap-2 px-1 pt-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 px-1 pt-1.5 sm:flex-row sm:items-center sm:justify-between">
         <ThreadBindingBar orgId={orgId} thread={thread} agent={agent} />
-        <ComposerShortcutsHint newline={!assistant} />
+        <div className="hidden min-w-0 sm:flex">
+          <ComposerShortcutsHint newline={!assistant} />
+        </div>
       </div>
     </div>
   );

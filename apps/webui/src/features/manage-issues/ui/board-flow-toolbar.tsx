@@ -1,4 +1,4 @@
-import { Maximize2Icon, RefreshCwIcon, RotateCcwIcon } from 'lucide-react';
+import { Maximize2Icon, RefreshCwIcon, RotateCcwIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 
 export function BoardFlowToolbar({
@@ -6,11 +6,13 @@ export function BoardFlowToolbar({
   onReload,
   onResetLayout,
   onFitView,
+  onTogglePanel,
 }: {
   refreshing: boolean;
   onReload: () => void;
   onResetLayout: () => void;
   onFitView: () => void;
+  onTogglePanel?: () => void;
 }) {
   return (
     <div
@@ -50,6 +52,19 @@ export function BoardFlowToolbar({
           className={refreshing ? 'size-3.5 animate-spin' : 'size-3.5'}
         />
       </Button>
+      {onTogglePanel ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="size-7 rounded-full p-0"
+          title="Flow details"
+          aria-label="Open flow details"
+          data-testid="board-flow-panel-open"
+          onClick={onTogglePanel}
+        >
+          <SlidersHorizontalIcon aria-hidden="true" className="size-3.5" />
+        </Button>
+      ) : null}
     </div>
   );
 }

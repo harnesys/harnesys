@@ -22,14 +22,17 @@ export function EpicRail({
   onSelect: (id: string | null) => void;
   onCreateChild: (epic: EpicOption) => void;
   archived: boolean;
-  width: number;
+  width?: number;
   onCollapse: () => void;
 }) {
   return (
     <aside
       aria-label="Epics"
-      className="flex shrink-0 flex-col overflow-hidden border-r bg-sidebar/25"
-      style={{ width }}
+      className={cn(
+        'flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r bg-sidebar/25',
+        width === undefined && 'w-full',
+      )}
+      style={width === undefined ? undefined : { width }}
       data-testid="epic-rail"
     >
       <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3">

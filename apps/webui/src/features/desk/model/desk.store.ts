@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type InspectorTab = 'files' | 'inspector' | 'memory' | 'requests';
+export type InspectorTab = 'files' | 'inspector' | 'memory' | 'requests' | 'settings';
 
 interface DeskState {
   inspectorTab: InspectorTab;
@@ -15,7 +15,7 @@ type DeskStore = DeskState & {
 };
 const initialDesk: DeskState = {
   inspectorTab: 'inspector',
-  inspectorOpen: true,
+  inspectorOpen: false,
   focusedThreadId: null,
 };
 export const useDeskStore = create<DeskStore>((set) => ({

@@ -85,7 +85,7 @@ export function IdeGroupTabs({
   return (
     <div
       role="tablist"
-      className="flex h-10 shrink-0 items-center gap-1 pr-2 pl-3"
+      className="flex h-10 shrink-0 items-center gap-1 pr-1 pl-2 sm:pr-2 sm:pl-3"
       data-testid={`ide-group-tabs-${groupId}`}
       onDragOver={(e) => {
         if (!ideDrag()) {
@@ -275,7 +275,7 @@ function IdeTabView({
               takeIdeDrag();
             }}
             className={cn(
-              'group/tab relative flex max-w-52 shrink-0 animate-tab-enter items-center rounded-md p-0.5 pl-2 text-[0.74rem] transition-colors duration-150',
+              'group/tab relative flex max-w-44 shrink-0 animate-tab-enter items-center rounded-md p-0.5 pl-2 text-[0.74rem] transition-colors duration-150 sm:max-w-52',
               selected
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -292,7 +292,7 @@ function IdeTabView({
               {tab.kind === 'file' && tab.dirty ? (
                 <span className="size-1.5 shrink-0 rounded-full bg-live" title="Unsaved" />
               ) : null}
-              <span className="truncate leading-3">{label}</span>
+              <span className="min-w-0 flex-1 truncate leading-3">{label}</span>
             </button>
             <button
               type="button"

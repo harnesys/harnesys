@@ -65,8 +65,14 @@ export function RowHeader({
   children?: ReactNode;
 }) {
   return (
-    <div className={cn('flex gap-2', description ? 'py-1.5' : 'h-8', className)}>
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+    <div
+      className={cn(
+        'flex flex-wrap gap-x-2 gap-y-1.5',
+        description ? 'py-1.5' : 'min-h-8 items-center',
+        className,
+      )}
+    >
+      <div className="flex min-w-0 flex-1 basis-64 flex-col justify-center gap-0.5">
         <p className="flex min-w-0 items-baseline gap-2 font-medium text-sm">
           {label}
           {typeof count === 'number' ? (
@@ -79,7 +85,11 @@ export function RowHeader({
           <p className="text-muted-foreground text-xs leading-4">{description}</p>
         ) : null}
       </div>
-      {children ? <div className="flex shrink-0 gap-1">{children}</div> : null}
+      {children ? (
+        <div className="scrollbar-none flex max-w-full shrink-0 items-center gap-1 overflow-x-auto">
+          {children}
+        </div>
+      ) : null}
     </div>
   );
 }

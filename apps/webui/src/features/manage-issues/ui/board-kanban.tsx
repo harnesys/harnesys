@@ -3,6 +3,8 @@ import type { BoardRuleRecord, BoardStatus, IssueRecord } from '@harnesys/studio
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
+import { useIsMobile } from '@/shared/lib/use-mobile';
+import { Sheet, SheetContent } from '@/shared/ui/sheet';
 import { sortedStatuses } from '../model/board-columns';
 import type { EpicOption } from '../model/issue-hierarchy';
 import {
@@ -54,6 +56,7 @@ export function BoardKanban({
   onEpicRailChange: (patch: Partial<EpicRailSettings>) => void;
 }) {
   const [draftRailWidth, setDraftRailWidth] = useState<number | null>(null);
+  const isMobile = useIsMobile();
   const railWidth = clampEpicRailWidth(draftRailWidth ?? epicRail.width);
   const columns = sortedStatuses(statuses).filter((status) => !hiddenStatuses.includes(status.key));
   const columnList = (
@@ -79,19 +82,44 @@ export function BoardKanban({
   if (epics.length === 0) {
     return columnList;
   }
+  const rail = (
+    <EpicRail
+      epics={epics}
+      selectedId={selectedEpicId}
+      onSelect={(id) => {
+        onSelect(id);
+        if (isMobile) {
+          onEpicRailChange({ open: false });
+        }
+      }}
+      onCreateChild={onCreateChild}
+      archived={archived}
+      width={isMobile ? undefined : railWidth}
+      onCollapse={() => onEpicRailChange({ open: false })}
+    />
+  );
+  if (isMobile) {
+    return (
+      <div className="flex min-h-0 flex-1">
+        {columnList}
+        <Sheet open={epicRail.open} onOpenChange={(open) => onEpicRailChange({ open })}>
+          <SheetContent
+            side="left"
+            showCloseButton={false}
+            className="gap-0 p-0"
+            style={{ width: 'min(18rem, 85vw)', maxWidth: '85vw' }}
+          >
+            {epicRail.open ? rail : null}
+          </SheetContent>
+        </Sheet>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1">
       {epicRail.open ? (
         <>
-          <EpicRail
-            epics={epics}
-            selectedId={selectedEpicId}
-            onSelect={onSelect}
-            onCreateChild={onCreateChild}
-            archived={archived}
-            width={railWidth}
-            onCollapse={() => onEpicRailChange({ open: false })}
-          />
+          {rail}
           <PanelResizer
             width={railWidth}
             min={EPIC_RAIL_MIN_WIDTH}

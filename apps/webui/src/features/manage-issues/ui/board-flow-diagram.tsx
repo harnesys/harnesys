@@ -14,6 +14,8 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
+import { useIsMobile } from '@/shared/lib/use-mobile';
+import { Sheet, SheetContent } from '@/shared/ui/sheet';
 import {
   type BoardFlowIssue,
   type BoardFlowSelection,
@@ -53,6 +55,8 @@ export interface FlowCanvasProps {
 
 export function BoardFlowCanvas(props: FlowCanvasProps) {
   const { boardId, orgId, flow, rules, statuses, issues, actors, departments } = props;
+  const isMobile = useIsMobile();
+  const [panelOpen, setPanelOpen] = useState(false);
   const [selection, setSelection] = useState<BoardFlowSelection | null>(null);
   const [focusedRuleIds, setFocusedRuleIds] = useState<string[]>([]);
   const [focusedStatusKeys, setFocusedStatusKeys] = useState<string[]>([]);
@@ -183,6 +187,9 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
   };
   const handleSelect = (next: BoardFlowSelection | null) => {
     setSelection(next);
+    if (next !== null && isMobile) {
+      setPanelOpen(true);
+    }
     setFocusedRuleIds([]);
     setFocusedStatusKeys([]);
     clearHighlights();
@@ -190,6 +197,9 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
   const focusWarning = (warning: BoardFlowWarning) => {
     const focus = resolveWarningFocus(flow, rules, warning);
     setSelection(focus.selection);
+    if (isMobile) {
+      setPanelOpen(true);
+    }
     setFocusedRuleIds(focus.ruleIds);
     setFocusedStatusKeys(focus.statusKeys);
     clearHighlights();
@@ -275,29 +285,62 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
                 onReload={props.onReload}
                 onResetLayout={resetLayout}
                 onFitView={() => void instance?.fitView({ padding: 0.2, duration: 350 })}
+                onTogglePanel={isMobile ? () => setPanelOpen(true) : undefined}
               />
             </Panel>
           </ReactFlow>
         </div>
       </div>
-      <BoardFlowPanel
-        orgId={orgId}
-        boardId={boardId}
-        flow={flow}
-        selection={selection}
-        rules={props.rules}
-        issues={issues}
-        statuses={statuses}
-        agents={props.agents}
-        actors={actors}
-        departments={departments}
-        labels={props.labels}
-        cardCounts={cardCounts}
-        onSelect={handleSelect}
-        onWarning={focusWarning}
-        onRuleFocus={focusRule}
-        onPreviewRules={highlightRules}
-      />
+      {isMobile ? (
+        <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            className="gap-0 p-0"
+            style={{ width: '100vw', maxWidth: '100vw' }}
+          >
+            <BoardFlowPanel
+              orgId={orgId}
+              boardId={boardId}
+              flow={flow}
+              selection={selection}
+              rules={props.rules}
+              issues={issues}
+              statuses={statuses}
+              agents={props.agents}
+              actors={actors}
+              departments={departments}
+              labels={props.labels}
+              cardCounts={cardCounts}
+              onSelect={handleSelect}
+              onWarning={focusWarning}
+              onRuleFocus={focusRule}
+              onPreviewRules={highlightRules}
+              embedded
+              onClose={() => setPanelOpen(false)}
+            />
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <BoardFlowPanel
+          orgId={orgId}
+          boardId={boardId}
+          flow={flow}
+          selection={selection}
+          rules={props.rules}
+          issues={issues}
+          statuses={statuses}
+          agents={props.agents}
+          actors={actors}
+          departments={departments}
+          labels={props.labels}
+          cardCounts={cardCounts}
+          onSelect={handleSelect}
+          onWarning={focusWarning}
+          onRuleFocus={focusRule}
+          onPreviewRules={highlightRules}
+        />
+      )}
     </div>
   );
 }

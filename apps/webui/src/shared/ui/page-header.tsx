@@ -14,7 +14,7 @@ export function PageHeader({ icon, title, badge, subtitle, actions, className }:
   return (
     <header
       className={cn(
-        'flex shrink-0 items-center gap-2.5 border-border/40 border-b px-3 py-2',
+        'flex shrink-0 flex-wrap items-center gap-2.5 border-border/40 border-b px-3 py-2 md:flex-nowrap',
         className,
       )}
     >
@@ -28,7 +28,11 @@ export function PageHeader({ icon, title, badge, subtitle, actions, className }:
           <div className="truncate text-[11px] text-muted-foreground leading-4">{subtitle}</div>
         ) : null}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+      {actions ? (
+        <div className="scrollbar-none flex w-full min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto md:w-auto md:overflow-visible [&>*]:shrink-0">
+          {actions}
+        </div>
+      ) : null}
     </header>
   );
 }

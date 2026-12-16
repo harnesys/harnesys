@@ -1,0 +1,65 @@
+import { ArrowLeftIcon, XIcon } from 'lucide-react';
+import { Link } from 'react-router';
+import { studioPath } from '@/shared/config/routes';
+import { WINDOW_SETTINGS_GROUPS } from '@/shared/config/settings-nav';
+import { Button } from '@/shared/ui/button';
+import { Sheet, SheetContent } from '@/shared/ui/sheet';
+import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
+
+export function SettingsNavDrawer({
+  orgId,
+  active,
+  open,
+  onOpenChange,
+  onSelect,
+}: {
+  orgId: string;
+  active: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="left"
+        showCloseButton={false}
+        className="gap-0 bg-sidebar p-0"
+        style={{ width: 'min(18rem, 85vw)', maxWidth: '85vw' }}
+        data-testid="settings-nav-drawer"
+      >
+        <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2">
+          <Link
+            to={studioPath.desk(orgId)}
+            onClick={() => onOpenChange(false)}
+            className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-muted-foreground text-sm transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
+          >
+            <ArrowLeftIcon className="size-3.5 shrink-0" />
+            Back to desk
+          </Link>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Close settings navigation"
+            aria-label="Close settings navigation"
+            onClick={() => onOpenChange(false)}
+          >
+            <XIcon />
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <SettingsNav
+            groups={WINDOW_SETTINGS_GROUPS}
+            active={active}
+            vertical
+            testIdPrefix="settings-nav-mobile"
+            onSelect={(next) => {
+              onOpenChange(false);
+              onSelect(next);
+            }}
+          />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

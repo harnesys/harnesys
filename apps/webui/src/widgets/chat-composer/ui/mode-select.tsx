@@ -24,11 +24,11 @@ export function ModeSelect({
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={disabled}
-        className="inline-flex h-7 max-w-52 items-center gap-1.5 rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:opacity-50"
+        className="inline-flex h-7 min-w-0 max-w-40 items-center gap-1.5 overflow-hidden rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:opacity-50 sm:max-w-52"
         data-testid="mode-select"
       >
         <ShieldIcon className="size-3.5 shrink-0" />
-        <span className="truncate">{current.label}</span>
+        <span className="min-w-0 truncate">{current.label}</span>
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="min-w-64 p-1">

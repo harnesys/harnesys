@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
+import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { StatusDot } from '@/shared/ui/status-dot';
@@ -40,6 +41,7 @@ export function AccordionSection({
 }: AccordionSectionProps) {
   const collapsed = useAccordionStore((state) => state.collapsed[id] ?? false);
   const toggle = useAccordionStore((state) => state.toggle);
+  const isMobile = useIsMobile();
   const shown = !collapsed;
   const signalBadge = signal ? <SectionSignalBadge signal={signal} /> : null;
   const indicator = badge ?? signalBadge;
@@ -76,7 +78,8 @@ export function AccordionSection({
           <span
             className={cn(
               'relative ml-auto flex h-7 shrink-0 items-center justify-end gap-1',
-              actions &&
+              !isMobile &&
+                actions &&
                 hasIndicator &&
                 'group-hover/head:[&>[data-section-indicator]]:opacity-0 has-data-open:[&>[data-section-indicator]]:opacity-0',
             )}
@@ -86,10 +89,15 @@ export function AccordionSection({
             {actions ? (
               <span
                 className={cn(
-                  'pointer-events-none flex items-center opacity-0 transition-opacity',
-                  'group-hover/head:pointer-events-auto group-hover/head:opacity-100',
-                  'has-data-open:pointer-events-auto has-data-open:opacity-100',
-                  hasIndicator && 'absolute inset-y-0 right-0',
+                  'flex items-center transition-opacity',
+                  isMobile
+                    ? 'pointer-events-auto opacity-100'
+                    : cn(
+                        'pointer-events-none opacity-0',
+                        'group-hover/head:pointer-events-auto group-hover/head:opacity-100',
+                        'has-data-open:pointer-events-auto has-data-open:opacity-100',
+                        hasIndicator && 'absolute inset-y-0 right-0',
+                      ),
                 )}
               >
                 {actions}
