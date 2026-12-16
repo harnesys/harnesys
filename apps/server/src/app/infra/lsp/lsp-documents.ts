@@ -19,9 +19,17 @@ export class LspDocuments {
     const ext = extname(filePath);
     return ext in this.config.extensionToLanguage;
   }
-  async diagnostics(absPath: string, isAlive?: () => boolean): Promise<LspDiagnostic[]> {
-    await this.ensureOpen(absPath);
-    await this.syncIfChangedOnDisk(absPath);
+  async diagnostics(
+    absPath: string,
+    isAlive?: () => boolean,
+    text?: string,
+  ): Promise<LspDiagnostic[]> {
+    await this.ensureOpen(absPath, text);
+    if (text !== undefined) {
+      this.syncText(absPath, text);
+    } else {
+      await this.syncIfChangedOnDisk(absPath);
+    }
     const uri = pathToFileURL(absPath).href;
     const deadline = Date.now() + 20000;
     while (!this.diagnosticsByUri.has(uri) && Date.now() < deadline) {
@@ -37,7 +45,7 @@ export class LspDocuments {
     }
     return this.diagnosticsByUri.get(uri) ?? [];
   }
-  async ensureOpen(absPath: string): Promise<void> {
+  async ensureOpen(absPath: string, initialText?: string): Promise<void> {
     const uri = pathToFileURL(absPath).href;
     if (this.opened.has(uri)) {
       return;
@@ -49,7 +57,7 @@ export class LspDocuments {
     if (!(await file.exists())) {
       throw new EntityNotFoundException(`file not found: ${absPath}`, { path: absPath });
     }
-    const text = await file.text();
+    const text = initialText ?? (await file.text());
     const languageId = this.config.extensionToLanguage[extname(absPath)] ?? 'plaintext';
     this.send({
       jsonrpc: '2.0',
@@ -61,6 +69,16 @@ export class LspDocuments {
     this.opened.add(uri);
     this.lastSentText.set(uri, text);
     this.mtimeByUri.delete(uri);
+  }
+  syncText(absPath: string, text: string): void {
+    const uri = pathToFileURL(absPath).href;
+    if (!this.opened.has(uri)) {
+      return;
+    }
+    if (this.lastSentText.get(uri) === text) {
+      return;
+    }
+    this.sendDidChange(uri, text);
   }
   async syncIfChangedOnDisk(absPath: string): Promise<void> {
     const uri = pathToFileURL(absPath).href;

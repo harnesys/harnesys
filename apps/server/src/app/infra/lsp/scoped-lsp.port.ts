@@ -1,5 +1,7 @@
 import type { LspPortContract as LspContract } from 'harnesys';
 import type {
+  LspCompletionRequest,
+  LspCompletionResolveRequest,
   LspDiagnosticsRequest,
   LspPort,
   LspPositionRequest,
@@ -12,6 +14,9 @@ export function scopedLspPort(lsp: LspPort): LspContract {
     definition: (request: LspPositionRequest) => lsp.definition(scopeOrgId(), request),
     references: (request: LspPositionRequest) => lsp.references(scopeOrgId(), request),
     hover: (request: LspPositionRequest) => lsp.hover(scopeOrgId(), request),
+    completion: (request: LspCompletionRequest) => lsp.completion(scopeOrgId(), request),
+    resolveCompletion: (request: LspCompletionResolveRequest) =>
+      lsp.resolveCompletion(scopeOrgId(), request),
   };
 }
 

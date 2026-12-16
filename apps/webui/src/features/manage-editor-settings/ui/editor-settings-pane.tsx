@@ -1,5 +1,7 @@
 import { shortcutLabel } from '@/shared/config/shortcuts';
 import {
+  ACCEPT_ON_ENTER_LABELS,
+  ACCEPT_ON_ENTER_MODES,
   AUTO_SAVE_DELAYS,
   AUTO_SAVE_MODE_LABELS,
   AUTO_SAVE_MODES,
@@ -9,7 +11,13 @@ import {
   isDefaultEditorPreferences,
   RENDER_WHITESPACE_LABELS,
   RENDER_WHITESPACE_MODES,
+  SNIPPET_SUGGESTIONS_LABELS,
+  SNIPPET_SUGGESTIONS_MODES,
+  TAB_COMPLETION_LABELS,
+  TAB_COMPLETION_MODES,
   useEditorPreferences,
+  WORD_BASED_SUGGESTIONS_LABELS,
+  WORD_BASED_SUGGESTIONS_MODES,
 } from '@/shared/lib/editor-preferences';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -158,6 +166,160 @@ export function EditorSettingsPane() {
           onCheckedChange={(checked) => setPreference('detectIndentation', checked)}
           testId="editor-detect-indentation"
         />
+      </SettingsSection>
+
+      <SettingsSection
+        label="Completion"
+        description="Autocomplete suggestions, snippets, and how keys accept them."
+      >
+        <SettingsToggle
+          id="editor-quick-suggestions"
+          label="Show suggestions while typing"
+          description="Open the suggestion list automatically as you type."
+          checked={prefs.quickSuggestions}
+          onCheckedChange={(checked) => setPreference('quickSuggestions', checked)}
+          testId="editor-quick-suggestions"
+        />
+        <SettingsToggle
+          id="editor-suggest-on-trigger"
+          label="Suggest on trigger characters"
+          description="Show suggestions after characters such as ., quotes, and brackets."
+          checked={prefs.suggestOnTriggerCharacters}
+          onCheckedChange={(checked) => setPreference('suggestOnTriggerCharacters', checked)}
+          testId="editor-suggest-on-trigger"
+        />
+        <SettingsField
+          label="Accept suggestion on Enter"
+          description="Insert the highlighted suggestion when you press Enter. Smart accepts only when the suggestion was explicitly selected."
+          htmlFor="editor-accept-on-enter"
+        >
+          <Select
+            value={prefs.acceptSuggestionOnEnter}
+            onValueChange={(next) => {
+              const mode = ACCEPT_ON_ENTER_MODES.find((item) => item === next);
+              if (mode) {
+                setPreference('acceptSuggestionOnEnter', mode);
+              }
+            }}
+          >
+            <SelectTrigger
+              id="editor-accept-on-enter"
+              className="w-full"
+              size="sm"
+              data-testid="editor-accept-on-enter"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {ACCEPT_ON_ENTER_MODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {ACCEPT_ON_ENTER_LABELS[mode]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </SettingsField>
+        <SettingsField
+          label="Accept suggestion with Tab"
+          description="Insert the highlighted suggestion with Tab. Snippets only limits this to snippet items."
+          htmlFor="editor-tab-completion"
+        >
+          <Select
+            value={prefs.tabCompletion}
+            onValueChange={(next) => {
+              const mode = TAB_COMPLETION_MODES.find((item) => item === next);
+              if (mode) {
+                setPreference('tabCompletion', mode);
+              }
+            }}
+          >
+            <SelectTrigger
+              id="editor-tab-completion"
+              className="w-full"
+              size="sm"
+              data-testid="editor-tab-completion"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {TAB_COMPLETION_MODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {TAB_COMPLETION_LABELS[mode]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </SettingsField>
+        <SettingsField
+          label="Snippet suggestions"
+          description="Where snippet items appear relative to other suggestions."
+          htmlFor="editor-snippet-suggestions"
+        >
+          <Select
+            value={prefs.snippetSuggestions}
+            onValueChange={(next) => {
+              const mode = SNIPPET_SUGGESTIONS_MODES.find((item) => item === next);
+              if (mode) {
+                setPreference('snippetSuggestions', mode);
+              }
+            }}
+          >
+            <SelectTrigger
+              id="editor-snippet-suggestions"
+              className="w-full"
+              size="sm"
+              data-testid="editor-snippet-suggestions"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {SNIPPET_SUGGESTIONS_MODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {SNIPPET_SUGGESTIONS_LABELS[mode]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </SettingsField>
+        <SettingsField
+          label="Word-based suggestions"
+          description="Fallback suggestions built from words already present in open files."
+          htmlFor="editor-word-based-suggestions"
+        >
+          <Select
+            value={prefs.wordBasedSuggestions}
+            onValueChange={(next) => {
+              const mode = WORD_BASED_SUGGESTIONS_MODES.find((item) => item === next);
+              if (mode) {
+                setPreference('wordBasedSuggestions', mode);
+              }
+            }}
+          >
+            <SelectTrigger
+              id="editor-word-based-suggestions"
+              className="w-full"
+              size="sm"
+              data-testid="editor-word-based-suggestions"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {WORD_BASED_SUGGESTIONS_MODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {WORD_BASED_SUGGESTIONS_LABELS[mode]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </SettingsField>
       </SettingsSection>
 
       <SettingsSection label="Display" description="What the editor renders around the code.">

@@ -11,9 +11,10 @@ import {
   openOrgLspEvents,
 } from '@/shared/api/org-lsp';
 import { toOpenableLocations } from './definition-locations';
+import { registerLspCompletionProvider } from './lsp-completion-provider';
 import {
   applyMarkers,
-  suspendBuiltinDiagnostics,
+  suspendBuiltinLanguageServices,
   toLspPosition,
   toMonacoHover,
 } from './lsp-converters';
@@ -45,7 +46,7 @@ function suspendBuiltinOnce(monaco: typeof monacoNs, languageId: string): void {
     existing.count += 1;
     return;
   }
-  const restore = suspendBuiltinDiagnostics(monaco, languageId);
+  const restore = suspendBuiltinLanguageServices(monaco, languageId);
   builtinSuspensions.set(languageId, { count: 1, restore });
 }
 function resumeBuiltinOnce(languageId: string): void {
@@ -120,7 +121,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     }
     const requestSeq = ++diagnosticsRequestSeq;
     const versionSnapshot = new Map(sseVersionByServer);
-    void lspDiagnostics(orgId, query)
+    void lspDiagnostics(orgId, { ...query, text: model.getValue() })
       .then((diagnostics) => {
         if (disposed || requestSeq !== diagnosticsRequestSeq) {
           return;
@@ -157,7 +158,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     const entry = { timer: setTimeout(() => pending.delete(id), REQUEST_TIMEOUT_MS) };
     pending.set(id, entry);
     const pos = toLspPosition(position);
-    const input = { ...query, ...pos };
+    const input = { ...query, ...pos, text: model.getValue() };
     let request: Promise<unknown>;
     if (method === 'hover') {
       request = lspHover(orgId, input);
@@ -171,6 +172,21 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       pending.delete(id);
     });
   };
+  function trackPending<T>(
+    request: (signal: AbortSignal) => Promise<T>,
+    token: monacoNs.CancellationToken,
+  ): Promise<T> {
+    const id = `q${pending.size}-${Date.now()}`;
+    const entry = { timer: setTimeout(() => pending.delete(id), REQUEST_TIMEOUT_MS) };
+    pending.set(id, entry);
+    const controller = new AbortController();
+    const cancellation = token.onCancellationRequested(() => controller.abort());
+    return request(controller.signal).finally(() => {
+      clearTimeout(entry.timer);
+      pending.delete(id);
+      cancellation.dispose();
+    });
+  }
   const closeSse = openOrgLspEvents(orgId, sourceId, (frame) => {
     if (disposed) {
       return;
@@ -234,6 +250,16 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     provideReferences: async (_target, position) =>
       toOpenableLocations(await queryPosition('references', position), monaco, sourceId),
   });
+  const completionProvider = registerLspCompletionProvider({
+    monaco,
+    languageId,
+    orgId,
+    sourceId,
+    path,
+    isReady: () => serverForIntelligence,
+    isDisposed: () => disposed,
+    track: trackPending,
+  });
   return {
     dispose() {
       if (disposed) {
@@ -251,6 +277,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       hoverProvider.dispose();
       definitionProvider.dispose();
       referenceProvider.dispose();
+      completionProvider.dispose();
       closeSse();
       if (builtinSuspended) {
         builtinSuspended = false;

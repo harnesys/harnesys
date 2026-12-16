@@ -1,6 +1,10 @@
 import { join } from 'node:path';
 import { Injectable, ValidationException } from '@harnesys/brix';
 import {
+  type LspCompletionItem,
+  type LspCompletionList,
+  type LspCompletionRequest,
+  type LspCompletionResolveRequest,
   type LspDiagnostic,
   type LspDiagnosticsRequest,
   type LspHover,
@@ -80,7 +84,7 @@ export class LspAdapter extends LspPort {
             request.cwd,
             roots,
             async (session) => {
-              const found = await session.diagnostics(request.path);
+              const found = await session.diagnostics(request.path, request.text);
               return found.map((diagnostic) => ({ ...diagnostic, serverId: server.serverId }));
             },
           );
@@ -104,19 +108,48 @@ export class LspAdapter extends LspPort {
 
   override async definition(orgId: string, request: LspPositionRequest): Promise<LspLocation[]> {
     return this.withIntelligenceSession(orgId, request, (session) =>
-      session.definition(request.path, request.line, request.character),
+      session.definition(request.path, request.line, request.character, request.text),
     );
   }
 
   override async references(orgId: string, request: LspPositionRequest): Promise<LspLocation[]> {
     return this.withIntelligenceSession(orgId, request, (session) =>
-      session.references(request.path, request.line, request.character),
+      session.references(request.path, request.line, request.character, request.text),
     );
   }
 
   override async hover(orgId: string, request: LspPositionRequest): Promise<LspHover | null> {
     return this.withIntelligenceSession(orgId, request, (session) =>
-      session.hover(request.path, request.line, request.character),
+      session.hover(request.path, request.line, request.character, request.text),
+    );
+  }
+
+  override async completion(
+    orgId: string,
+    request: LspCompletionRequest,
+  ): Promise<LspCompletionList> {
+    return this.withIntelligenceSession(orgId, request, (session) =>
+      session.completion(
+        request.path,
+        request.line,
+        request.character,
+        {
+          ...(request.triggerKind !== undefined ? { triggerKind: request.triggerKind } : {}),
+          ...(request.triggerCharacter !== undefined
+            ? { triggerCharacter: request.triggerCharacter }
+            : {}),
+        },
+        request.text,
+      ),
+    );
+  }
+
+  override async resolveCompletion(
+    orgId: string,
+    request: LspCompletionResolveRequest,
+  ): Promise<LspCompletionItem> {
+    return this.withIntelligenceSession(orgId, request, (session) =>
+      session.resolveCompletion(request.path, request.item),
     );
   }
 
@@ -146,7 +179,7 @@ export class LspAdapter extends LspPort {
 
   private async withIntelligenceSession<T>(
     orgId: string,
-    request: LspPositionRequest,
+    request: { cwd: string; path: string; roots?: string[] },
     fn: (session: StdioLspSession) => Promise<T>,
   ): Promise<T> {
     const resolved = await this.resolveConfig(orgId);

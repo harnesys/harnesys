@@ -56,6 +56,14 @@ export class RecordingLsp extends LspPort {
     return Promise.reject(new Error('not used in this spec'));
   }
 
+  override completion(): Promise<never> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
+  override resolveCompletion(): Promise<never> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
   override onDiagnostics(): () => void {
     return () => undefined;
   }

@@ -12,6 +12,12 @@ import { GetSourceLspUseCase } from '../../application/lsp/get-source-lsp.use-ca
 import { InstallOrgLspBinaryUseCase } from '../../application/lsp/install-org-lsp-binary.use-case.ts';
 import { LspQueryUseCase } from '../../application/lsp/lsp-query.use-case.ts';
 import {
+  type LspCompletionQueryBody,
+  LspCompletionQuerySchema,
+  type LspCompletionResolveQueryBody,
+  LspCompletionResolveQuerySchema,
+  LspCompletionResolveUseCase,
+  LspCompletionUseCase,
   LspDefinitionUseCase,
   LspDiagnosticsUseCase,
   LspEventsQuerySchema,
@@ -45,6 +51,8 @@ export class LspController {
     private readonly lspHover: LspHoverUseCase,
     private readonly lspDefinition: LspDefinitionUseCase,
     private readonly lspReferences: LspReferencesUseCase,
+    private readonly lspCompletion: LspCompletionUseCase,
+    private readonly lspCompletionResolve: LspCompletionResolveUseCase,
     private readonly lspQuery: LspQueryUseCase,
     private readonly lsp: LspPort,
   ) {}
@@ -161,6 +169,22 @@ export class LspController {
     @Body(LspQuerySchema) body: LspQueryBody,
   ): Promise<unknown> {
     return this.lspReferences.execute({ ...body, orgId });
+  }
+
+  @Post('orgs/:orgId/lsp/completion')
+  completion(
+    @Param('orgId') orgId: string,
+    @Body(LspCompletionQuerySchema) body: LspCompletionQueryBody,
+  ): Promise<unknown> {
+    return this.lspCompletion.execute({ ...body, orgId });
+  }
+
+  @Post('orgs/:orgId/lsp/completion-resolve')
+  completionResolve(
+    @Param('orgId') orgId: string,
+    @Body(LspCompletionResolveQuerySchema) body: LspCompletionResolveQueryBody,
+  ): Promise<unknown> {
+    return this.lspCompletionResolve.execute({ ...body, orgId });
   }
 
   @Get('orgs/:orgId/lsp/events')

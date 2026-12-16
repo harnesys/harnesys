@@ -1,7 +1,7 @@
 import { isAbsolute, resolve, sep } from 'node:path';
 import { Injectable, ValidationException } from '@harnesys/brix';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
-import { LspPort } from '../../domain/lsp/lsp.port.ts';
+import { type LspCompletionItem, LspPort } from '../../domain/lsp/lsp.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import {
   SourceCapabilityUnavailableException,
@@ -20,6 +20,21 @@ export interface LspSourceQuery {
   path: string;
   line?: number;
   character?: number;
+  text?: string;
+}
+
+export interface LspCompletionQuery extends LspSourceQuery {
+  line: number;
+  character: number;
+  triggerKind?: 1 | 2 | 3;
+  triggerCharacter?: string;
+}
+
+export interface LspCompletionResolveQuery {
+  orgId: string;
+  sourceId: string;
+  path: string;
+  item: LspCompletionItem;
 }
 
 @Injectable()
@@ -34,7 +49,11 @@ export class LspQueryUseCase {
 
   async diagnostics(query: LspSourceQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);
-    return this.lsp.diagnostics(query.orgId, { cwd, path: absPath });
+    return this.lsp.diagnostics(query.orgId, {
+      cwd,
+      path: absPath,
+      ...(query.text !== undefined ? { text: query.text } : {}),
+    });
   }
 
   async hover(query: LspSourceQuery): Promise<unknown> {
@@ -44,6 +63,7 @@ export class LspQueryUseCase {
       path: absPath,
       line: query.line ?? 0,
       character: query.character ?? 0,
+      ...(query.text !== undefined ? { text: query.text } : {}),
     });
   }
 
@@ -54,6 +74,7 @@ export class LspQueryUseCase {
       path: absPath,
       line: query.line ?? 0,
       character: query.character ?? 0,
+      ...(query.text !== undefined ? { text: query.text } : {}),
     });
   }
 
@@ -64,6 +85,29 @@ export class LspQueryUseCase {
       path: absPath,
       line: query.line ?? 0,
       character: query.character ?? 0,
+      ...(query.text !== undefined ? { text: query.text } : {}),
+    });
+  }
+
+  async completion(query: LspCompletionQuery): Promise<unknown> {
+    const { cwd, absPath } = await this.sourcePaths(query);
+    return this.lsp.completion(query.orgId, {
+      cwd,
+      path: absPath,
+      line: query.line,
+      character: query.character,
+      ...(query.triggerKind !== undefined ? { triggerKind: query.triggerKind } : {}),
+      ...(query.triggerCharacter !== undefined ? { triggerCharacter: query.triggerCharacter } : {}),
+      ...(query.text !== undefined ? { text: query.text } : {}),
+    });
+  }
+
+  async resolveCompletion(query: LspCompletionResolveQuery): Promise<unknown> {
+    const { cwd, absPath } = await this.sourcePaths(query);
+    return this.lsp.resolveCompletion(query.orgId, {
+      cwd,
+      path: absPath,
+      item: query.item,
     });
   }
 

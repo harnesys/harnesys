@@ -161,6 +161,7 @@ export interface LspQueryInput {
   path: string;
   line?: number;
   character?: number;
+  text?: string;
 }
 
 export interface OrgLspDiagnostic {
@@ -188,10 +189,16 @@ function lspQueryBase(orgId: string) {
   return `/api/orgs/${encodeURIComponent(orgId)}/lsp`;
 }
 
-function lspQuery<T>(orgId: string, method: string, input: LspQueryInput): Promise<T> {
+export function lspQuery<T>(
+  orgId: string,
+  method: string,
+  input: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   return apiJson<T>(`${lspQueryBase(orgId)}/${method}`, {
     method: 'POST',
     body: JSON.stringify(input),
+    ...(signal !== undefined ? { signal } : {}),
   });
 }
 

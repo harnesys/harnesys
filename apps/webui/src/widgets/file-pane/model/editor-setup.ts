@@ -21,6 +21,15 @@ export function createEditorOptions(
     smoothScrolling: true,
     fastScrollSensitivity: 5,
     links: false,
+    quickSuggestions: prefs.quickSuggestions,
+    suggestOnTriggerCharacters: prefs.suggestOnTriggerCharacters,
+    acceptSuggestionOnEnter: prefs.acceptSuggestionOnEnter,
+    tabCompletion: prefs.tabCompletion,
+    snippetSuggestions: prefs.snippetSuggestions,
+    wordBasedSuggestions: prefs.wordBasedSuggestions,
+    suggest: {
+      snippetsPreventQuickSuggestions: false,
+    },
     unicodeHighlight: {
       ambiguousCharacters: false,
     },

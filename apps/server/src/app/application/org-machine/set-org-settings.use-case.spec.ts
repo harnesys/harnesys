@@ -123,6 +123,14 @@ class RecordingLsp extends LspPort {
     return Promise.reject(new Error('not implemented'));
   }
 
+  override completion(): Promise<never> {
+    return Promise.reject(new Error('not implemented'));
+  }
+
+  override resolveCompletion(): Promise<never> {
+    return Promise.reject(new Error('not implemented'));
+  }
+
   override onDiagnostics(): () => void {
     return () => undefined;
   }

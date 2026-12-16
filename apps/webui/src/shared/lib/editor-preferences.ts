@@ -38,6 +38,51 @@ export const AUTO_SAVE_MODE_LABELS: Record<AutoSaveMode, string> = {
 };
 export const AUTO_SAVE_DELAYS: readonly number[] = [500, 1000, 2000, 5000];
 
+export type AcceptOnEnterMode = 'on' | 'smart' | 'off';
+export const ACCEPT_ON_ENTER_MODES: readonly AcceptOnEnterMode[] = ['on', 'smart', 'off'];
+export const ACCEPT_ON_ENTER_LABELS: Record<AcceptOnEnterMode, string> = {
+  on: 'On',
+  smart: 'Smart',
+  off: 'Off',
+};
+export type TabCompletionMode = 'on' | 'off' | 'onlySnippets';
+export const TAB_COMPLETION_MODES: readonly TabCompletionMode[] = ['on', 'off', 'onlySnippets'];
+export const TAB_COMPLETION_LABELS: Record<TabCompletionMode, string> = {
+  on: 'On',
+  off: 'Off',
+  onlySnippets: 'Snippets only',
+};
+export type SnippetSuggestionsMode = 'top' | 'inline' | 'bottom' | 'none';
+export const SNIPPET_SUGGESTIONS_MODES: readonly SnippetSuggestionsMode[] = [
+  'top',
+  'inline',
+  'bottom',
+  'none',
+];
+export const SNIPPET_SUGGESTIONS_LABELS: Record<SnippetSuggestionsMode, string> = {
+  top: 'Top',
+  inline: 'Inline',
+  bottom: 'Bottom',
+  none: 'Off',
+};
+export type WordBasedSuggestionsMode =
+  | 'off'
+  | 'currentDocument'
+  | 'matchingDocuments'
+  | 'allDocuments';
+export const WORD_BASED_SUGGESTIONS_MODES: readonly WordBasedSuggestionsMode[] = [
+  'off',
+  'currentDocument',
+  'matchingDocuments',
+  'allDocuments',
+];
+export const WORD_BASED_SUGGESTIONS_LABELS: Record<WordBasedSuggestionsMode, string> = {
+  off: 'Off',
+  currentDocument: 'Current document',
+  matchingDocuments: 'Matching documents',
+  allDocuments: 'All documents',
+};
+
 export interface EditorPreferences {
   fontSize: number;
   fontFamily: string;
@@ -52,6 +97,12 @@ export interface EditorPreferences {
   renderWhitespace: RenderWhitespace;
   autoSaveMode: AutoSaveMode;
   autoSaveDelayMs: number;
+  quickSuggestions: boolean;
+  suggestOnTriggerCharacters: boolean;
+  acceptSuggestionOnEnter: AcceptOnEnterMode;
+  tabCompletion: TabCompletionMode;
+  snippetSuggestions: SnippetSuggestionsMode;
+  wordBasedSuggestions: WordBasedSuggestionsMode;
 }
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
@@ -68,6 +119,12 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   renderWhitespace: 'selection',
   autoSaveMode: 'onFocusChange',
   autoSaveDelayMs: 1000,
+  quickSuggestions: true,
+  suggestOnTriggerCharacters: true,
+  acceptSuggestionOnEnter: 'on',
+  tabCompletion: 'on',
+  snippetSuggestions: 'inline',
+  wordBasedSuggestions: 'currentDocument',
 };
 
 export interface EditorPreferencesStore extends EditorPreferences {
@@ -84,7 +141,7 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
     }),
     {
       name: EDITOR_PREFERENCES_STORAGE_KEY,
-      version: 2,
+      version: 3,
       migrate: (persisted) => {
         const prev = persisted as Record<string, unknown>;
         const legacyAfterDelay = prev.autoSave === true;
@@ -92,6 +149,18 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
         const storedDelay = AUTO_SAVE_DELAYS.find((delay) => delay === prev.autoSaveDelayMs);
         const storedWhitespace = RENDER_WHITESPACE_MODES.find(
           (mode) => mode === prev.renderWhitespace,
+        );
+        const storedAcceptOnEnter = ACCEPT_ON_ENTER_MODES.find(
+          (mode) => mode === prev.acceptSuggestionOnEnter,
+        );
+        const storedTabCompletion = TAB_COMPLETION_MODES.find(
+          (mode) => mode === prev.tabCompletion,
+        );
+        const storedSnippetSuggestions = SNIPPET_SUGGESTIONS_MODES.find(
+          (mode) => mode === prev.snippetSuggestions,
+        );
+        const storedWordBasedSuggestions = WORD_BASED_SUGGESTIONS_MODES.find(
+          (mode) => mode === prev.wordBasedSuggestions,
         );
         const state = {
           fontSize:
@@ -133,6 +202,21 @@ export const useEditorPreferences = create<EditorPreferencesStore>()(
             storedMode ??
             (legacyAfterDelay ? 'afterDelay' : DEFAULT_EDITOR_PREFERENCES.autoSaveMode),
           autoSaveDelayMs: storedDelay ?? DEFAULT_EDITOR_PREFERENCES.autoSaveDelayMs,
+          quickSuggestions:
+            typeof prev.quickSuggestions === 'boolean'
+              ? prev.quickSuggestions
+              : DEFAULT_EDITOR_PREFERENCES.quickSuggestions,
+          suggestOnTriggerCharacters:
+            typeof prev.suggestOnTriggerCharacters === 'boolean'
+              ? prev.suggestOnTriggerCharacters
+              : DEFAULT_EDITOR_PREFERENCES.suggestOnTriggerCharacters,
+          acceptSuggestionOnEnter:
+            storedAcceptOnEnter ?? DEFAULT_EDITOR_PREFERENCES.acceptSuggestionOnEnter,
+          tabCompletion: storedTabCompletion ?? DEFAULT_EDITOR_PREFERENCES.tabCompletion,
+          snippetSuggestions:
+            storedSnippetSuggestions ?? DEFAULT_EDITOR_PREFERENCES.snippetSuggestions,
+          wordBasedSuggestions:
+            storedWordBasedSuggestions ?? DEFAULT_EDITOR_PREFERENCES.wordBasedSuggestions,
         };
         return state as EditorPreferences;
       },

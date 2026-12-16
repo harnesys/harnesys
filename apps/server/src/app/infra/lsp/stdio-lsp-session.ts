@@ -1,16 +1,27 @@
 import { realpathSync } from 'node:fs';
-import { isAbsolute, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { LspDiagnostic, LspHover, LspLocation, LspServerSpec } from 'harnesys';
-import { LSP_RUN_ROOT_GUIDANCE } from 'harnesys/lsp';
+import type {
+  LspCompletionItem,
+  LspCompletionList,
+  LspCompletionTriggerKind,
+  LspDiagnostic,
+  LspHover,
+  LspLocation,
+  LspServerSpec,
+} from 'harnesys';
+import {
+  mergeCompletionItems,
+  normalizeCompletionItem,
+  normalizeCompletionList,
+} from './lsp-completion-messages.ts';
+import { toWireCompletionItem } from './lsp-completion-wire.ts';
 import { LspDocuments } from './lsp-documents.ts';
 import { isRecord, normalizeHover, normalizeLocations, toDiagnostic } from './lsp-messages.ts';
 import { LspPendingRequests } from './lsp-pending-requests.ts';
-import {
-  enrichInitializationOptions,
-  resolveWorkspaceConfiguration,
-  sessionSettings,
-} from './lsp-session-config.ts';
+import { respondToLspServerRequest } from './lsp-server-request-handler.ts';
+import { initializeLspSession } from './lsp-session-initialize.ts';
+import { emitLspMessage, handleLspResponse } from './lsp-session-messages.ts';
+import { realpathOrSelf, resolveSessionPath } from './lsp-session-path.ts';
 import { LspStdioTransport } from './lsp-stdio-transport.ts';
 import { type LspSpawnOptions, lspServerRoot, spawnServer } from './spawn-lsp-server.ts';
 
@@ -25,6 +36,7 @@ export class StdioLspSession {
   private readonly transport: LspStdioTransport;
   private initialized = false;
   private supportsPullDiagnostics = false;
+  private supportsCompletion = false;
   private dead = false;
   private deadReason = '';
   private disposing = false;
@@ -97,13 +109,18 @@ export class StdioLspSession {
     this.documents.normalizeOutgoingDidChange(message);
     this.transport.write(message);
   }
-  async diagnostics(filePath: string): Promise<LspDiagnostic[]> {
+  async diagnostics(filePath: string, text?: string): Promise<LspDiagnostic[]> {
     this.requireAlive();
     const absPath = this.resolvePath(filePath);
     if (!this.supportsPullDiagnostics) {
-      return this.documents.diagnostics(absPath, () => this.alive);
+      return this.documents.diagnostics(absPath, () => this.alive, text);
     }
-    await this.documents.syncIfChangedOnDisk(await this.ensureOpen(absPath));
+    await this.ensureOpen(absPath, text);
+    if (text !== undefined) {
+      this.documents.syncText(absPath, text);
+    } else {
+      await this.documents.syncIfChangedOnDisk(absPath);
+    }
     const uri = pathToFileURL(absPath).href;
     let result: unknown;
     try {
@@ -129,29 +146,86 @@ export class StdioLspSession {
       this.documents.closeIfOpened(this.resolvePath(absPath));
     } catch {}
   }
-  definition(filePath: string, line: number, character: number): Promise<LspLocation[]> {
+  definition(
+    filePath: string,
+    line: number,
+    character: number,
+    text?: string,
+  ): Promise<LspLocation[]> {
     return this.positional(
       this.resolvePath(filePath),
       'textDocument/definition',
       { position: { line, character } },
       (result) => normalizeLocations(result, this.projectRoot),
+      text,
     );
   }
-  references(filePath: string, line: number, character: number): Promise<LspLocation[]> {
+  references(
+    filePath: string,
+    line: number,
+    character: number,
+    text?: string,
+  ): Promise<LspLocation[]> {
     return this.positional(
       this.resolvePath(filePath),
       'textDocument/references',
       { position: { line, character }, context: { includeDeclaration: true } },
       (result) => normalizeLocations(result, this.projectRoot),
+      text,
     );
   }
-  hover(filePath: string, line: number, character: number): Promise<LspHover | null> {
+  hover(
+    filePath: string,
+    line: number,
+    character: number,
+    text?: string,
+  ): Promise<LspHover | null> {
     return this.positional(
       this.resolvePath(filePath),
       'textDocument/hover',
       { position: { line, character } },
       normalizeHover,
+      text,
     );
+  }
+  completion(
+    filePath: string,
+    line: number,
+    character: number,
+    context?: { triggerKind?: LspCompletionTriggerKind; triggerCharacter?: string },
+    text?: string,
+  ): Promise<LspCompletionList> {
+    this.requireAlive();
+    if (!this.supportsCompletion) {
+      return Promise.resolve({ isIncomplete: false, items: [] });
+    }
+    const params: Record<string, unknown> = { position: { line, character } };
+    if (context?.triggerKind !== undefined) {
+      params.context = {
+        triggerKind: context.triggerKind,
+        ...(context.triggerCharacter !== undefined
+          ? { triggerCharacter: context.triggerCharacter }
+          : {}),
+      };
+    }
+    return this.positional(
+      this.resolvePath(filePath),
+      'textDocument/completion',
+      params,
+      normalizeCompletionList,
+      text,
+    );
+  }
+  async resolveCompletion(filePath: string, item: LspCompletionItem): Promise<LspCompletionItem> {
+    this.requireAlive();
+    if (!this.supportsCompletion) {
+      return item;
+    }
+    const absPath = this.resolvePath(filePath);
+    await this.ensureOpen(absPath);
+    const result = await this.request('completionItem/resolve', toWireCompletionItem(item));
+    const normalized = normalizeCompletionItem(result);
+    return normalized === undefined ? item : mergeCompletionItems(item, normalized);
   }
   dispose(): Promise<void> {
     this.disposePromise ??= this.shutdown();
@@ -170,22 +244,32 @@ export class StdioLspSession {
     } catch {}
     this.markDead('has been disposed');
   }
-  private async ensureOpen(absPath: string): Promise<string> {
+  private async ensureOpen(absPath: string, text?: string): Promise<string> {
     this.requireAlive();
     if (!this.initialized) {
       throw new Error('LSP session not initialized');
     }
-    await this.documents.ensureOpen(absPath);
+    await this.documents.ensureOpen(absPath, text);
     return absPath;
   }
   private async positional<T>(
     absPath: string,
-    method: 'textDocument/definition' | 'textDocument/references' | 'textDocument/hover',
+    method:
+      | 'textDocument/definition'
+      | 'textDocument/references'
+      | 'textDocument/hover'
+      | 'textDocument/completion',
     params: Record<string, unknown>,
     normalize: (result: unknown) => T,
+    text?: string,
   ): Promise<T> {
     this.requireAlive();
-    await this.documents.syncIfChangedOnDisk(await this.ensureOpen(absPath));
+    await this.ensureOpen(absPath, text);
+    if (text !== undefined) {
+      this.documents.syncText(absPath, text);
+    } else {
+      await this.documents.syncIfChangedOnDisk(absPath);
+    }
     const result = await this.request(method, {
       textDocument: { uri: pathToFileURL(absPath).href },
       ...params,
@@ -193,56 +277,21 @@ export class StdioLspSession {
     return normalize(result);
   }
   private async initialize(): Promise<void> {
-    const rootUri = pathToFileURL(this.projectRoot).href;
-    const initializeResult = await this.request(
-      'initialize',
-      {
-        processId: process.pid,
-        rootUri,
-        capabilities: {
-          textDocument: {
-            synchronization: { didSave: true },
-            hover: { contentFormat: ['markdown', 'plaintext'] },
-            definition: { linkSupport: true },
-            references: {},
-            publishDiagnostics: {},
-            diagnostic: {},
-          },
-          workspace: { configuration: true, workspaceFolders: true },
-          project: { projectFolders: true },
-        },
-        projectFolders: [{ uri: rootUri, name: 'project' }],
-        initializationOptions: enrichInitializationOptions(this.config),
+    await initializeLspSession({
+      config: this.config,
+      projectRoot: this.projectRoot,
+      defaultRequestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
+      request: (method, params, timeoutMs) => this.request(method, params, timeoutMs),
+      notify: (message) => this.notifyMessage(message),
+      onCapabilities: ({ pullDiagnostics, completion }) => {
+        this.supportsPullDiagnostics = pullDiagnostics;
+        this.supportsCompletion = completion;
       },
-      this.config.startupTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-    );
-    const capabilities = isRecord(initializeResult) ? initializeResult.capabilities : undefined;
-    this.supportsPullDiagnostics =
-      isRecord(capabilities) && Boolean(capabilities.diagnosticProvider);
-    this.notifyMessage({ jsonrpc: '2.0', method: 'initialized', params: {} });
-    this.notifyMessage({
-      jsonrpc: '2.0',
-      method: 'workspace/didChangeConfiguration',
-      params: { settings: sessionSettings(this.config, this.projectRoot) },
     });
     this.initialized = true;
   }
   private resolvePath(filePath: string): string {
-    const abs = isAbsolute(filePath) ? resolve(filePath) : resolve(this.projectRoot, filePath);
-    const candidates = new Set([abs]);
-    try {
-      candidates.add(realpathSync(abs));
-    } catch {}
-    for (const root of [this.projectRoot, ...this.allowedRoots]) {
-      for (const candidate of candidates) {
-        if (candidate === root || candidate.startsWith(`${root}${sep}`)) {
-          return abs;
-        }
-      }
-    }
-    throw new Error(
-      `path outside project: ${filePath} (this language server is rooted at ${this.projectRoot}; ${LSP_RUN_ROOT_GUIDANCE})`,
-    );
+    return resolveSessionPath(filePath, this.projectRoot, this.allowedRoots);
   }
   private request(method: string, params: unknown, timeoutMs?: number): Promise<unknown> {
     if (this.dead) {
@@ -259,10 +308,17 @@ export class StdioLspSession {
   }
   private handleMessage(message: Record<string, unknown>): void {
     if (typeof message.method === 'string' && message.id !== undefined) {
-      this.respondToServerRequest(message.id, message.method, message.params);
+      respondToLspServerRequest({
+        transport: this.transport,
+        config: this.config,
+        projectRoot: this.projectRoot,
+        id: message.id,
+        method: message.method,
+        params: message.params,
+      });
       return;
     }
-    if (this.handleResponse(message)) {
+    if (handleLspResponse(this.requests, message)) {
       return;
     }
     if (
@@ -276,61 +332,7 @@ export class StdioLspSession {
         toDiagnostic(raw, docUri, this.projectRoot),
       );
     }
-    this.emit(message);
-  }
-  private handleResponse(message: Record<string, unknown>): boolean {
-    if (message.method !== undefined || message.id === undefined) {
-      return false;
-    }
-    if (typeof message.id === 'number') {
-      if (message.error !== undefined && message.error !== null) {
-        const detail =
-          typeof message.error === 'string' ? message.error : JSON.stringify(message.error);
-        this.requests.reject(message.id, new Error(`LSP error: ${detail}`));
-        return true;
-      }
-      this.requests.resolve(message.id, message.result);
-    }
-    return true;
-  }
-  private respondToServerRequest(id: unknown, method: string, params: unknown): void {
-    if (method === 'workspace/configuration') {
-      const settings = sessionSettings(this.config, this.projectRoot);
-      this.transport.write({
-        jsonrpc: '2.0',
-        id,
-        result: resolveWorkspaceConfiguration(settings, params),
-      });
-      return;
-    }
-    if (method === 'workspace/workspaceFolders') {
-      this.transport.write({
-        jsonrpc: '2.0',
-        id,
-        result: [{ uri: pathToFileURL(this.projectRoot).href, name: 'project' }],
-      });
-      return;
-    }
-    if (
-      method === 'window/workDoneProgress/create' ||
-      method === 'client/registerCapability' ||
-      method === 'client/unregisterCapability'
-    ) {
-      this.transport.write({ jsonrpc: '2.0', id, result: null });
-      return;
-    }
-    this.transport.write({
-      jsonrpc: '2.0',
-      id,
-      error: { code: -32601, message: `method not supported: ${method}` },
-    });
-  }
-  private emit(message: Record<string, unknown>): void {
-    for (const listener of this.listeners) {
-      try {
-        listener(message);
-      } catch {}
-    }
+    emitLspMessage(this.listeners, message);
   }
   private markDead(reason: string): void {
     if (this.dead) {
@@ -339,12 +341,5 @@ export class StdioLspSession {
     this.dead = true;
     this.deadReason = reason;
     this.requests.rejectAll(new Error(`LSP server "${this.config.serverId}" ${reason}`));
-  }
-}
-function realpathOrSelf(target: string): string {
-  try {
-    return realpathSync(target);
-  } catch {
-    return target;
   }
 }

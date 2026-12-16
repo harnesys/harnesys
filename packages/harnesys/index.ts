@@ -947,6 +947,14 @@ export type {
 } from './src/ports/issue-tracker.ts';
 export { CONSOLE_LOGGER, type Logger, NOOP_LOGGER } from './src/ports/logger.ts';
 export type {
+  LspCompletionItem,
+  LspCompletionItemKind,
+  LspCompletionList,
+  LspCompletionRange,
+  LspCompletionRequest,
+  LspCompletionResolveRequest,
+  LspCompletionTextEdit,
+  LspCompletionTriggerKind,
   LspDiagnostic,
   LspDiagnosticSeverity,
   LspDiagnosticsRequest,

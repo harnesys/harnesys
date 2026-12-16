@@ -2,47 +2,63 @@ import type * as monacoNs from 'monaco-editor';
 export type MonacoApi = typeof monacoNs;
 export const LSP_MARKER_OWNER = 'lsp';
 const TS_LIKE_LANGUAGES = new Set(['typescript', 'javascript']);
+interface BuiltinLanguageServiceSnapshot {
+  typescriptDiagnostics: monacoNs.typescript.DiagnosticsOptions;
+  javascriptDiagnostics: monacoNs.typescript.DiagnosticsOptions;
+  typescriptMode: monacoNs.typescript.ModeConfiguration;
+  javascriptMode: monacoNs.typescript.ModeConfiguration;
+}
 export function supportsBuiltinToggle(languageId: string): boolean {
   return TS_LIKE_LANGUAGES.has(languageId);
 }
-export function captureBuiltinDiagnostics(
+export function captureBuiltinLanguageServices(
   monaco: MonacoApi,
   languageId: string,
-): {
-  typescript?: monacoNs.typescript.DiagnosticsOptions;
-  javascript?: monacoNs.typescript.DiagnosticsOptions;
-} | null {
+): BuiltinLanguageServiceSnapshot | null {
   const ts = monaco.typescript;
   if (!ts || !supportsBuiltinToggle(languageId)) {
     return null;
   }
   return {
-    typescript: { ...ts.typescriptDefaults.getDiagnosticsOptions() },
-    javascript: { ...ts.javascriptDefaults.getDiagnosticsOptions() },
+    typescriptDiagnostics: { ...ts.typescriptDefaults.getDiagnosticsOptions() },
+    javascriptDiagnostics: { ...ts.javascriptDefaults.getDiagnosticsOptions() },
+    typescriptMode: { ...ts.typescriptDefaults.modeConfiguration },
+    javascriptMode: { ...ts.javascriptDefaults.modeConfiguration },
   };
 }
-export function applyBuiltinDiagnostics(
-  monaco: MonacoApi,
-  options: monacoNs.typescript.DiagnosticsOptions,
-): void {
+export function suspendBuiltinLanguageServices(monaco: MonacoApi, languageId: string): () => void {
+  const saved = captureBuiltinLanguageServices(monaco, languageId);
   const ts = monaco.typescript;
-  if (!ts) {
-    return;
-  }
-  ts.typescriptDefaults.setDiagnosticsOptions(options);
-  ts.javascriptDefaults.setDiagnosticsOptions(options);
-}
-export function suspendBuiltinDiagnostics(monaco: MonacoApi, languageId: string): () => void {
-  const saved = captureBuiltinDiagnostics(monaco, languageId);
-  if (saved === null) {
+  if (saved === null || !ts) {
     return () => {};
   }
-  applyBuiltinDiagnostics(monaco, { noSemanticValidation: true, noSyntaxValidation: false });
+  ts.typescriptDefaults.setDiagnosticsOptions({
+    noSemanticValidation: true,
+    noSyntaxValidation: false,
+  });
+  ts.javascriptDefaults.setDiagnosticsOptions({
+    noSemanticValidation: true,
+    noSyntaxValidation: false,
+  });
+  ts.typescriptDefaults.setModeConfiguration({
+    ...saved.typescriptMode,
+    completionItems: false,
+    hovers: false,
+    definitions: false,
+    references: false,
+  });
+  ts.javascriptDefaults.setModeConfiguration({
+    ...saved.javascriptMode,
+    completionItems: false,
+    hovers: false,
+    definitions: false,
+    references: false,
+  });
   return () => {
-    applyBuiltinDiagnostics(
-      monaco,
-      saved.typescript ?? { noSemanticValidation: false, noSyntaxValidation: false },
-    );
+    ts.typescriptDefaults.setDiagnosticsOptions(saved.typescriptDiagnostics);
+    ts.javascriptDefaults.setDiagnosticsOptions(saved.javascriptDiagnostics);
+    ts.typescriptDefaults.setModeConfiguration(saved.typescriptMode);
+    ts.javascriptDefaults.setModeConfiguration(saved.javascriptMode);
   };
 }
 export function applyMarkers(

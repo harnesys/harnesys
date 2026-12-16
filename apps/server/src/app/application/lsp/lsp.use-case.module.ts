@@ -6,6 +6,8 @@ import { GetSourceLspUseCase } from './get-source-lsp.use-case.ts';
 import { InstallOrgLspBinaryUseCase } from './install-org-lsp-binary.use-case.ts';
 import { LspQueryUseCase } from './lsp-query.use-case.ts';
 import {
+  LspCompletionResolveUseCase,
+  LspCompletionUseCase,
   LspDefinitionUseCase,
   LspDiagnosticsUseCase,
   LspHoverUseCase,
@@ -34,6 +36,8 @@ const useCases = [
   LspHoverUseCase,
   LspDefinitionUseCase,
   LspReferencesUseCase,
+  LspCompletionUseCase,
+  LspCompletionResolveUseCase,
 ];
 
 @Module({
