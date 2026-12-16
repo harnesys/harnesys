@@ -41,7 +41,7 @@ export const UI_BACKGROUNDS = [
   'pads',
   'die',
   'horizon',
-  'static',
+  'gradient',
 ] as const;
 export type UiBackground = (typeof UI_BACKGROUNDS)[number];
 export const DEFAULT_UI_BACKGROUND: UiBackground = 'dots';
@@ -55,7 +55,7 @@ export const UI_BACKGROUND_LABELS: Record<UiBackground, string> = {
   pads: 'Pads',
   die: 'Die',
   horizon: 'Horizon',
-  static: 'Static',
+  gradient: 'Gradient',
 };
 export const UI_BACKGROUND_DESCRIPTIONS: Record<UiBackground, string> = {
   dots: 'Precision dot matrix with a single accent focus.',
@@ -67,7 +67,7 @@ export const UI_BACKGROUND_DESCRIPTIONS: Record<UiBackground, string> = {
   pads: 'Surface-mount pads and stubs along the edges.',
   die: 'A chip die fanning traces into the margins.',
   horizon: 'A stark horizon line with a cold glow beneath.',
-  static: 'Film grain, scanlines, and a deep vignette.',
+  gradient: 'A barely-there cold wash in quiet dark tones.',
 };
 
 export interface AppearanceSettings {
@@ -112,6 +112,13 @@ export function isUiBackground(value: string | null | undefined): value is UiBac
   );
 }
 
+function resolveBackground(value: string | null): UiBackground {
+  if (value === 'static') {
+    return 'gradient';
+  }
+  return isUiBackground(value) ? value : DEFAULT_UI_BACKGROUND;
+}
+
 function resolveSidebarLayout(value: string | null): UiSidebarLayout {
   if (isUiSidebarLayout(value)) {
     return value;
@@ -142,7 +149,7 @@ export function loadAppearance(): AppearanceSettings {
       scale: isUiScale(scale) ? scale : DEFAULT_UI_SCALE,
       accent: isUiAccent(accent) ? accent : DEFAULT_UI_ACCENT,
       sidebarLayout: resolveSidebarLayout(sidebarLayout),
-      background: isUiBackground(background) ? background : DEFAULT_UI_BACKGROUND,
+      background: resolveBackground(background),
     };
   } catch {
     return { ...DEFAULT_APPEARANCE };

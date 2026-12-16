@@ -6,7 +6,7 @@ import {
   PadsBackground,
   TracesBackground,
 } from './app-background-circuits';
-import { HorizonBackground, StaticBackground } from './app-background-patterns';
+import { GradientBackground, HorizonBackground } from './app-background-patterns';
 import { MASK_FADE } from './app-background-tokens';
 
 export function AppBackground({ variant }: { variant: UiBackground }) {
@@ -29,8 +29,8 @@ export function AppBackground({ variant }: { variant: UiBackground }) {
       return <PadsBackground />;
     case 'die':
       return <DieBackground />;
-    case 'static':
-      return <StaticBackground />;
+    case 'gradient':
+      return <GradientBackground />;
   }
 }
 
@@ -50,11 +50,11 @@ function DotsBackground() {
       <Layer
         style={{
           backgroundImage:
-            'radial-gradient(ellipse at 50% 50%, color-mix(in oklab, var(--live) 11%, transparent), transparent 58%)',
+            'radial-gradient(ellipse at 50% 50%, color-mix(in oklab, var(--live) 5%, transparent), transparent 58%)',
         }}
       />
       <Layer
-        className="pointer-events-none absolute inset-0 opacity-[0.045]"
+        className="pointer-events-none absolute inset-0 opacity-[0.022]"
         style={{
           backgroundImage:
             'radial-gradient(circle at 1px 1px, var(--foreground) 1px, transparent 0)',
@@ -92,29 +92,29 @@ function GridBackground() {
       <Layer
         style={{
           backgroundImage: [
-            'linear-gradient(to right, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px)',
-            'linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 4%, transparent) 1px, transparent 1px)',
+            'linear-gradient(to right, color-mix(in oklab, var(--foreground) 1.8%, transparent) 1px, transparent 1px)',
+            'linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 1.8%, transparent) 1px, transparent 1px)',
           ].join(','),
           backgroundSize: '24px 24px',
-          maskImage: MASK_FADE,
-          WebkitMaskImage: MASK_FADE,
+          maskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
+          WebkitMaskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
         }}
       />
       <Layer
         style={{
           backgroundImage: [
-            'linear-gradient(to right, color-mix(in oklab, var(--foreground) 9%, transparent) 1px, transparent 1px)',
-            'linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 9%, transparent) 1px, transparent 1px)',
+            'linear-gradient(to right, color-mix(in oklab, var(--foreground) 3.5%, transparent) 1px, transparent 1px)',
+            'linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 3.5%, transparent) 1px, transparent 1px)',
           ].join(','),
           backgroundSize: '96px 96px',
-          maskImage: MASK_FADE,
-          WebkitMaskImage: MASK_FADE,
+          maskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
+          WebkitMaskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
         }}
       />
       <Layer
         style={{
           backgroundImage:
-            'radial-gradient(ellipse at 50% 50%, color-mix(in oklab, var(--live) 9%, transparent), transparent 55%)',
+            'radial-gradient(ellipse at 50% 50%, color-mix(in oklab, var(--live) 4%, transparent), transparent 55%)',
         }}
       />
     </>
@@ -127,23 +127,23 @@ function LatticeBackground() {
       <Layer
         style={{
           backgroundImage:
-            'repeating-linear-gradient(60deg, transparent 0 41px, color-mix(in oklab, var(--foreground) 7%, transparent) 41px 42px)',
-          maskImage: MASK_FADE,
-          WebkitMaskImage: MASK_FADE,
+            'repeating-linear-gradient(60deg, transparent 0 41px, color-mix(in oklab, var(--foreground) 2.2%, transparent) 41px 42px)',
+          maskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
+          WebkitMaskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
         }}
       />
       <Layer
         style={{
           backgroundImage:
-            'repeating-linear-gradient(-60deg, transparent 0 41px, color-mix(in oklab, var(--foreground) 7%, transparent) 41px 42px)',
-          maskImage: MASK_FADE,
-          WebkitMaskImage: MASK_FADE,
+            'repeating-linear-gradient(-60deg, transparent 0 41px, color-mix(in oklab, var(--foreground) 2.2%, transparent) 41px 42px)',
+          maskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
+          WebkitMaskImage: 'radial-gradient(ellipse at center, black 10%, transparent 68%)',
         }}
       />
       <Layer
         style={{
           backgroundImage:
-            'radial-gradient(ellipse at 50% 50%, color-mix(in oklab, var(--live) 8%, transparent), transparent 58%)',
+            'radial-gradient(ellipse at 50% 50%, color-mix(in oklab, var(--live) 3.5%, transparent), transparent 58%)',
         }}
       />
     </>

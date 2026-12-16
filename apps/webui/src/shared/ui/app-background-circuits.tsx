@@ -1,18 +1,18 @@
 import type { CSSProperties } from 'react';
 
-const LINE_STRONG = 'color-mix(in oklab, var(--foreground) 12%, transparent)';
-const LINE_MEDIUM = 'color-mix(in oklab, var(--foreground) 8%, transparent)';
-const LINE_SOFT = 'color-mix(in oklab, var(--foreground) 6%, transparent)';
-const LIVE_LINE = 'color-mix(in oklab, var(--live) 45%, transparent)';
-const LIVE_NODE = 'color-mix(in oklab, var(--live) 65%, transparent)';
+const LINE_STRONG = 'color-mix(in oklab, var(--foreground) 7%, transparent)';
+const LINE_MEDIUM = 'color-mix(in oklab, var(--foreground) 4.5%, transparent)';
+const LINE_SOFT = 'color-mix(in oklab, var(--foreground) 3.5%, transparent)';
+const LIVE_LINE = 'color-mix(in oklab, var(--live) 22%, transparent)';
+const LIVE_NODE = 'color-mix(in oklab, var(--live) 40%, transparent)';
 
 const BUS_OFFSETS = [0, 14, 28, 42, 56];
 const PAD_ROWS = [0, 1, 2, 3, 4, 5];
 const DIE_FANOUT = [
-  'M1244 620 V520 L1164 440 H1120',
-  'M1270 620 V496 L1190 416 H1120',
-  'M1296 620 V472 L1216 392 H1140',
-  'M1322 620 V448 L1242 368 H1160',
+  'M1244 620 V440 L1224 420 V100',
+  'M1270 620 V416 L1250 396 V100',
+  'M1296 620 V392 L1276 372 V100',
+  'M1322 620 V368 L1302 348 V100',
 ];
 const DIE_PINS = [1244, 1270, 1296, 1322];
 
@@ -47,32 +47,32 @@ export function TracesBackground() {
         className="pointer-events-none absolute inset-0 size-full"
       >
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M0 150 H200 L260 210 H360" style={{ stroke: LINE_MEDIUM }} strokeWidth="1" />
-          <path d="M0 300 H120 L180 360 H300" style={{ stroke: LINE_MEDIUM }} strokeWidth="1" />
-          <path d="M96 0 V100 L156 160 H300" style={{ stroke: LINE_MEDIUM }} strokeWidth="1" />
+          <path d="M0 150 H150 L210 210 H260" style={{ stroke: LINE_MEDIUM }} strokeWidth="1" />
+          <path d="M0 300 H90 L140 350 H230" style={{ stroke: LINE_MEDIUM }} strokeWidth="1" />
+          <path d="M60 0 V70 L110 120 H230" style={{ stroke: LINE_MEDIUM }} strokeWidth="1" />
           <path
-            d="M1440 760 H1280 L1220 700 H1140"
+            d="M1440 760 H1320 L1260 700 V640"
             style={{ stroke: LINE_STRONG }}
             strokeWidth="1"
           />
-          <path d="M1440 620 H1340 L1280 560 H1180" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
+          <path d="M1440 620 H1360 L1300 560 H1240" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
           <path
-            d="M1280 900 V810 L1230 760 H1150"
+            d="M1300 900 V850 L1270 820 H1240"
             style={{ stroke: LINE_MEDIUM }}
             strokeWidth="1"
           />
-          <path d="M0 700 H120 L180 640 H320" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
-          <path d="M1100 0 V100 L1040 160 H920" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
-          <path d="M0 150 H200 L260 210 H360" style={{ stroke: LIVE_LINE }} strokeWidth="1.5" />
+          <path d="M0 700 H90 L150 640 H250" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
+          <path d="M1380 0 V160 L1340 200 H1240" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
+          <path d="M0 150 H150 L210 210 H260" style={{ stroke: LIVE_LINE }} strokeWidth="1.5" />
         </g>
-        <circle cx="360" cy="210" r="3.5" style={{ fill: LIVE_NODE }} />
-        <circle cx="1140" cy="700" r="3.5" style={{ fill: LIVE_NODE }} />
-        <circle cx="300" cy="160" r="2.5" style={{ fill: LINE_STRONG }} />
-        <circle cx="300" cy="360" r="2.5" style={{ fill: LINE_MEDIUM }} />
-        <circle cx="1180" cy="560" r="2.5" style={{ fill: LINE_MEDIUM }} />
-        <circle cx="1150" cy="760" r="2.5" style={{ fill: LINE_STRONG }} />
-        <circle cx="320" cy="640" r="2.5" style={{ fill: LINE_MEDIUM }} />
-        <circle cx="920" cy="160" r="2.5" style={{ fill: LINE_MEDIUM }} />
+        <circle cx="260" cy="210" r="3.5" style={{ fill: LIVE_NODE }} />
+        <circle cx="1260" cy="640" r="3.5" style={{ fill: LIVE_NODE }} />
+        <circle cx="230" cy="120" r="2.5" style={{ fill: LINE_STRONG }} />
+        <circle cx="230" cy="350" r="2.5" style={{ fill: LINE_MEDIUM }} />
+        <circle cx="1240" cy="560" r="2.5" style={{ fill: LINE_MEDIUM }} />
+        <circle cx="1240" cy="820" r="2.5" style={{ fill: LINE_STRONG }} />
+        <circle cx="250" cy="640" r="2.5" style={{ fill: LINE_MEDIUM }} />
+        <circle cx="1240" cy="200" r="2.5" style={{ fill: LINE_MEDIUM }} />
       </svg>
       <Vignette />
     </>
@@ -93,7 +93,7 @@ export function BusBackground() {
             <path
               key={`top-${offset}`}
               transform={`translate(0 ${offset})`}
-              d="M1440 52 H1200 L1100 152 H860"
+              d="M1440 52 H1340 L1260 132 V360"
               style={{ stroke: index === 2 ? LIVE_LINE : LINE_MEDIUM }}
               strokeWidth={index === 2 ? '1.5' : '1'}
             />
@@ -102,14 +102,14 @@ export function BusBackground() {
             <path
               key={`bottom-${offset}`}
               transform={`translate(0 ${offset})`}
-              d="M0 820 H260 L420 660 H560"
+              d="M0 820 H120 L260 680 H360"
               style={{ stroke: index === 2 ? LINE_STRONG : LINE_SOFT }}
               strokeWidth="1"
             />
           ))}
         </g>
-        <circle cx="860" cy="180" r="3.5" style={{ fill: LIVE_NODE }} />
-        <circle cx="560" cy="688" r="3" style={{ fill: LINE_STRONG }} />
+        <circle cx="1260" cy="388" r="3.5" style={{ fill: LIVE_NODE }} />
+        <circle cx="360" cy="708" r="3" style={{ fill: LINE_STRONG }} />
       </svg>
       <Vignette />
     </>
@@ -233,13 +233,9 @@ export function DieBackground() {
               strokeWidth={index === 1 ? '1.5' : '1'}
             />
           ))}
-          <path
-            d="M1210 660 H1160 L1130 690 V860"
-            style={{ stroke: LINE_MEDIUM }}
-            strokeWidth="1"
-          />
-          <path d="M1210 700 H1180 L1156 724 V900" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
-          <path d="M1210 740 H1200 L1178 762 V900" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
+          <path d="M1240 770 V900" style={{ stroke: LINE_MEDIUM }} strokeWidth="1" />
+          <path d="M1290 770 V900" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
+          <path d="M1340 770 V900" style={{ stroke: LINE_SOFT }} strokeWidth="1" />
           {DIE_PINS.map((x) => (
             <rect
               key={`pad-${x}`}
@@ -253,8 +249,7 @@ export function DieBackground() {
           ))}
         </g>
         <circle cx="1285" cy="695" r="4" style={{ fill: LIVE_NODE }} />
-        <circle cx="1120" cy="416" r="3" style={{ fill: LIVE_NODE }} />
-        <circle cx="1130" cy="860" r="2.5" style={{ fill: LINE_STRONG }} />
+        <circle cx="1250" cy="396" r="3" style={{ fill: LIVE_NODE }} />
       </svg>
       <Vignette />
     </>

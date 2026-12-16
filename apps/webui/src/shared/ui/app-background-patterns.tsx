@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import { GRAIN_TEXTURE, MASK_FADE } from './app-background-tokens';
 
 function Layer({ style, className }: { style?: CSSProperties; className?: string }) {
   return (
@@ -17,14 +16,14 @@ export function HorizonBackground() {
       <Layer
         style={{
           backgroundImage:
-            'radial-gradient(60% 42% at 50% 66%, color-mix(in oklab, var(--live) 18%, transparent), transparent 70%)',
+            'radial-gradient(60% 32% at 50% 82%, color-mix(in oklab, var(--live) 7%, transparent), transparent 70%)',
         }}
       />
       <Layer
         style={{
           backgroundImage:
-            'linear-gradient(90deg, transparent, color-mix(in oklab, var(--live) 55%, transparent) 50%, transparent)',
-          top: '66%',
+            'linear-gradient(90deg, transparent, color-mix(in oklab, var(--live) 18%, transparent) 50%, transparent)',
+          top: '82%',
           bottom: 'auto',
           height: '1px',
         }}
@@ -32,7 +31,7 @@ export function HorizonBackground() {
       <Layer
         style={{
           backgroundImage:
-            'linear-gradient(to bottom, transparent 66%, color-mix(in oklab, var(--background) 92%, transparent) 100%)',
+            'linear-gradient(to bottom, transparent 82%, color-mix(in oklab, var(--background) 92%, transparent) 100%)',
         }}
       />
       <Layer
@@ -45,28 +44,13 @@ export function HorizonBackground() {
   );
 }
 
-export function StaticBackground() {
+export function GradientBackground() {
   return (
-    <>
-      <Layer
-        className="pointer-events-none absolute inset-0 opacity-[0.07] mix-blend-overlay"
-        style={{ backgroundImage: GRAIN_TEXTURE, backgroundSize: '160px 160px' }}
-      />
-      <Layer
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in oklab, var(--foreground) 5%, transparent) 2px 3px)',
-          maskImage: MASK_FADE,
-          WebkitMaskImage: MASK_FADE,
-        }}
-      />
-      <Layer
-        style={{
-          backgroundImage:
-            'radial-gradient(ellipse at 50% 45%, transparent 40%, var(--background) 110%)',
-        }}
-      />
-    </>
+    <Layer
+      style={{
+        backgroundImage:
+          'linear-gradient(155deg, color-mix(in oklab, var(--foreground) 1%, var(--background)) 0%, var(--background) 55%, color-mix(in oklab, black 3%, var(--background)) 100%)',
+      }}
+    />
   );
 }
