@@ -47,6 +47,7 @@ export class SynthesizeSpeechUseCase {
         modelId: binding.model.id ?? null,
       },
       () => this.speech.synthesize(binding, { text: request.text, voice: request.voice }),
+      (result) => result.usage,
     );
   }
 }

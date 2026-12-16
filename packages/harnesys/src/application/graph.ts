@@ -1304,6 +1304,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         yield e;
         throw Object.assign(new Error('model_unresolved'), { code: 'model_unresolved' });
       }
+      const resolvedBinding = binding;
       if (
         effectiveModelWindow(binding) === undefined &&
         positiveWindow(nodeModelRef?.generation?.contextWindowTokens) === undefined
@@ -1367,6 +1368,18 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             });
             yield completed;
             stampCompactionAnchor(st.messages, sourceOfEvent(completed));
+            if (m.stats.usage && typeof m.stats.usage === 'object') {
+              yield await commit('running', 'model.usage', 'recorded', {
+                model: resolvedBinding.model.name,
+                ...(resolvedBinding.model.id === undefined
+                  ? {}
+                  : { modelId: resolvedBinding.model.id }),
+                agentId: agent.id,
+                kind: 'chat',
+                purpose: 'run.compact',
+                usage: m.stats.usage,
+              });
+            }
           } else if (ev.type === 'failed') {
             compactionNote = compactionFailNote(ev.error);
             const id = ev.id ?? startedId;

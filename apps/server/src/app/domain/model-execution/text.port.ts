@@ -10,6 +10,7 @@ export interface TextGenerationInput {
 
 export interface TextGenerationResult {
   text: string;
+  usage?: unknown;
 }
 
 export abstract class TextGenerationPort {

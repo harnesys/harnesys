@@ -8,6 +8,7 @@ export interface SpeechSynthesisInput {
 export interface SpeechSynthesisResult {
   audio: Uint8Array;
   mimeType: string;
+  usage?: unknown;
 }
 
 export abstract class SpeechPort {

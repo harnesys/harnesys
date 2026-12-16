@@ -27,10 +27,16 @@ export interface CatalogPricingFields {
   overrides?: ModelPricingOverride[];
 }
 
+export type UsagePricingShape = Pick<
+  NormalizedUsage,
+  'inputTokens' | 'outputTokens' | 'images' | 'requests'
+>;
+
 export interface ResolvePricingInput {
   catalogPricing?: CatalogPricingFields | null;
   override?: ManualPrice | null;
   promptTokens?: number | null;
+  usage?: UsagePricingShape;
 }
 
 export interface UsageCost {
@@ -59,7 +65,7 @@ export function resolvePricing(input: ResolvePricingInput): PriceResolution {
     }
   }
   const catalog = catalogPricesOf(input.catalogPricing, input.promptTokens ?? null);
-  if (catalog) {
+  if (catalog && catalogAppliesTo(catalog, input.usage)) {
     return { ...catalog, source: 'catalog' };
   }
   return {
@@ -116,6 +122,7 @@ export function priceUsage(input: {
     catalogPricing: input.catalogPricing,
     override: input.override,
     promptTokens: input.usage.inputTokens,
+    usage: input.usage,
   });
   return {
     costUsd: costUsd(resolution, input.usage),
@@ -146,7 +153,14 @@ function catalogPricesOf(
   const effective = effectivePrices(pricing, promptTokens);
   const inputPer1M = per1M(effective.prompt);
   const outputPer1M = per1M(effective.completion);
-  if (inputPer1M === null || outputPer1M === null) {
+  const perImageUsd = parsePrice(effective.image);
+  const perRequestUsd = parsePrice(effective.request);
+  if (
+    inputPer1M === null &&
+    outputPer1M === null &&
+    perImageUsd === null &&
+    perRequestUsd === null
+  ) {
     return null;
   }
   return {
@@ -154,9 +168,30 @@ function catalogPricesOf(
     outputPer1M,
     cacheReadPer1M: per1M(effective.input_cache_read),
     cacheWritePer1M: per1M(effective.input_cache_write),
-    perImageUsd: parsePrice(effective.image),
-    perRequestUsd: parsePrice(effective.request),
+    perImageUsd,
+    perRequestUsd,
   };
+}
+
+function catalogAppliesTo(
+  resolution: Omit<PriceResolution, 'source'>,
+  usage: UsagePricingShape | undefined,
+): boolean {
+  const hasTokenRates = resolution.inputPer1M !== null && resolution.outputPer1M !== null;
+  if (usage === undefined) {
+    return hasTokenRates;
+  }
+  const tokenUsage = usage.inputTokens > 0 || usage.outputTokens > 0;
+  if (tokenUsage && hasTokenRates) {
+    return true;
+  }
+  if ((usage.images ?? 0) > 0 && resolution.perImageUsd !== null) {
+    return true;
+  }
+  if (((usage.images ?? 0) > 0 || (usage.requests ?? 0) > 0) && resolution.perRequestUsd !== null) {
+    return true;
+  }
+  return false;
 }
 
 interface EffectivePrices {

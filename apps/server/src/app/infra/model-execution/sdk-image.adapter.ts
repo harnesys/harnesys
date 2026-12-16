@@ -47,7 +47,19 @@ export class SdkImageAdapter extends ImagePort {
       prompt: input.prompt,
       ...sizeOption(input.size),
     });
-    return { base64: result.image.base64, mimeType: result.image.mediaType };
+    return {
+      base64: result.image.base64,
+      mimeType: result.image.mediaType,
+      usage: {
+        ...(result.usage.inputTokens === undefined
+          ? {}
+          : { inputTokens: result.usage.inputTokens }),
+        ...(result.usage.outputTokens === undefined
+          ? {}
+          : { outputTokens: result.usage.outputTokens }),
+        images: Math.max(result.images.length, 1),
+      },
+    };
   }
 
   private resolveImageModel(binding: ModelBinding, mechanism: CapabilityMechanism) {

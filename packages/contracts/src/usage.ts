@@ -34,6 +34,7 @@ export const USAGE_PURPOSES = [
   'image.generate',
   'model.probe',
   'source.commit_message',
+  'hook.prompt',
 ] as const;
 export const UsagePurposeSchema = z.enum(USAGE_PURPOSES);
 export type UsagePurpose = z.infer<typeof UsagePurposeSchema>;

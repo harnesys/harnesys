@@ -97,7 +97,7 @@ export class StudioEmbeddings implements EmbeddingsPort {
       headers: found.provider.headers,
       ...(apiKey === null ? {} : { apiKey }),
       enabled: found.provider.enabled,
-      model: { name: found.model.name, kind: found.model.kind as ModelKind },
+      model: { id: found.model.id, name: found.model.name, kind: found.model.kind as ModelKind },
     };
     try {
       const result = await measuredCall(

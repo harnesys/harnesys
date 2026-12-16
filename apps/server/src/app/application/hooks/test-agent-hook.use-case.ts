@@ -20,6 +20,8 @@ import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import { measuredCall } from '../../domain/usage/measured-call.ts';
+import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
 import { requireAgent } from '../agents/agent.helpers.ts';
 import { agentGraphOfConfig } from '../agents/agent-graph.ts';
 import { validateAgentHooks } from '../agents/agent-hooks.validation.ts';
@@ -45,6 +47,7 @@ export class TestAgentHookUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly sources: SourceRegistryPort,
     private readonly sourceLocation: SourceLocationPort,
+    private readonly ledger: ModelCallLedgerPort,
     private readonly modelGateFactory?: ModelGateFactoryPort,
   ) {}
 
@@ -141,21 +144,37 @@ export class TestAgentHookUseCase {
       promptModel: async (prompt: string, model?: string): Promise<string> => {
         const coords = this.resolveCoords(agent, model);
         const binding = await models.get(coords.provider, coords.model);
-        const stream = callModel({
-          binding,
-          prompt: '',
-          messages: [{ role: 'user', content: prompt }],
-          toolNames: [],
-          signalOrRegistry: undefined,
-          ...(gate ? { gate } : {}),
-        });
-        let text = '';
-        for await (const chunk of stream) {
-          if (chunk.type === 'completed') {
-            text = chunk.text ?? '';
-          }
-        }
-        return text;
+        const result = await measuredCall(
+          (entry) => this.ledger.record(orgId, entry),
+          {
+            kind: 'chat',
+            purpose: 'hook.prompt',
+            model: binding.model.name,
+            modelId: binding.model.id ?? null,
+            agentId: agent.id,
+          },
+          async () => {
+            const stream = callModel({
+              binding,
+              prompt: '',
+              messages: [{ role: 'user', content: prompt }],
+              toolNames: [],
+              signalOrRegistry: undefined,
+              ...(gate ? { gate } : {}),
+            });
+            let text = '';
+            let usage: unknown;
+            for await (const chunk of stream) {
+              if (chunk.type === 'completed') {
+                text = chunk.text ?? '';
+                usage = chunk.usage;
+              }
+            }
+            return { text, usage };
+          },
+          (output) => output.usage,
+        );
+        return result.text;
       },
     };
   }

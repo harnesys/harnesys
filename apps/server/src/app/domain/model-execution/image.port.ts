@@ -10,6 +10,7 @@ export interface ImageGenerationInput {
 export interface ImageGenerationResult {
   base64: string;
   mimeType: string;
+  usage?: unknown;
 }
 
 export function assertImageInputSupported(

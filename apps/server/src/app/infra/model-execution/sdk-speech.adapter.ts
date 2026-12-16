@@ -101,7 +101,7 @@ export class SdkSpeechAdapter extends SpeechPort {
       mechanism === 'sdk'
         ? await synthesizeViaSdk(context)
         : await synthesizeViaFetch(context, baseURL as string, mechanism);
-    return finalizeAudio(result);
+    return { ...finalizeAudio(result), usage: { requests: 1 } };
   }
 }
 

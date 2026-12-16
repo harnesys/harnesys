@@ -1,3 +1,4 @@
+import type { Logger } from '@harnesys/brix';
 import type { UsagePurpose } from '@harnesys/contracts';
 import type { PendingSessionEvent } from 'harnesys';
 import { type Kysely, type Transaction } from 'kysely';
@@ -25,6 +26,7 @@ export async function prepareUsageEvents(
   runId: string,
   threadId: string,
   events: PendingSessionEvent[],
+  logger?: Logger,
 ): Promise<PendingSessionEvent[]> {
   if (!events.some((event) => event.type === 'model.usage')) {
     return events;
@@ -45,17 +47,21 @@ export async function prepareUsageEvents(
       modelId,
       usage,
     });
-    await recordUsage(executor, {
-      runId,
-      orgId: run.orgId,
-      run,
-      threadId,
-      event,
-      model,
-      modelId,
-      usage,
-      cost,
-    });
+    await recordUsage(
+      executor,
+      {
+        runId,
+        orgId: run.orgId,
+        run,
+        threadId,
+        event,
+        model,
+        modelId,
+        usage,
+        cost,
+      },
+      logger,
+    );
     prepared.push({ ...event, costUsd: cost.costUsd, pricingSource: cost.pricingSource });
   }
   return prepared;
@@ -81,6 +87,7 @@ async function recordUsage(
     usage: NormalizedUsage;
     cost: UsageCost;
   },
+  logger?: Logger,
 ): Promise<void> {
   try {
     const idempotencyKey = idempotencyKeyOf(input.runId, input.event);
@@ -107,8 +114,17 @@ async function recordUsage(
       cost: input.cost,
       idempotencyKey,
     });
-  } catch {
-    // usage recording is best-effort
+  } catch (error) {
+    logger?.warn(
+      {
+        orgId: input.orgId,
+        runId: input.runId,
+        model: input.model,
+        purpose: input.event.purpose,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'usage ledger write failed',
+    );
   }
 }
 

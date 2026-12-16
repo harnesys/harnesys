@@ -77,7 +77,7 @@ export class OrgImageGenerationPort extends ImageGenerationPort {
           ...(request.negativePrompt ? { negativePrompt: request.negativePrompt } : {}),
           ...(request.seed === undefined ? {} : { seed: request.seed }),
         }),
-      () => ({ images: 1 }),
+      (result) => result.usage ?? { images: 1 },
     );
     return this.deps.attachments.put(scope, {
       name: `image-${Date.now()}.${fileExtensionOf(result.mimeType)}`,

@@ -8,6 +8,7 @@ export interface TranscriptionInput {
 export interface TranscriptionResult {
   text: string;
   durationInSeconds?: number;
+  usage?: unknown;
 }
 
 export abstract class TranscriptionPort {

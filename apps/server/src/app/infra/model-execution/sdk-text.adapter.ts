@@ -31,11 +31,13 @@ export class SdkTextAdapter extends TextGenerationPort {
       ...(Object.keys(settings).length > 0 ? { settings } : {}),
     });
     let text = '';
+    let usage: unknown;
     for await (const chunk of stream) {
       if (chunk.type === 'completed') {
         text = chunk.text ?? '';
+        usage = chunk.usage;
       }
     }
-    return { text };
+    return { text, ...(usage === undefined ? {} : { usage }) };
   }
 }

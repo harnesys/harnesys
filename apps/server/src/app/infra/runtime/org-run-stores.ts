@@ -146,7 +146,14 @@ export function createOrgRunStores(
     transactions: deps.transactions,
     checkpoints,
     prepare: async (tx, orgId, runId, threadId, events) => {
-      const preparedUsage = await prepareUsageEvents(tx, orgId, runId, threadId, events);
+      const preparedUsage = await prepareUsageEvents(
+        tx,
+        orgId,
+        runId,
+        threadId,
+        events,
+        deps.logger,
+      );
       const preparedAuthors = await prepareRunEventAuthors(tx, orgId, runId, preparedUsage);
       return prepareCursors(tx, orgId, runId, threadId, preparedAuthors);
     },

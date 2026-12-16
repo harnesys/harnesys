@@ -68,6 +68,7 @@ export class ProbeProviderModelUseCase {
               modelId: binding.model.id ?? null,
             },
             () => this.probe.probe(binding, kind),
+            (outcome) => outcome.usage,
           )
         : await this.probe.probe(binding, kind);
       return {

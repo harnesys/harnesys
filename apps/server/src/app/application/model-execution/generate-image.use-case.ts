@@ -54,7 +54,7 @@ export class GenerateImageUseCase {
           negativePrompt: input.negativePrompt,
           seed: input.seed,
         }),
-      () => ({ images: 1 }),
+      (result) => result.usage ?? { images: 1 },
     );
   }
 }

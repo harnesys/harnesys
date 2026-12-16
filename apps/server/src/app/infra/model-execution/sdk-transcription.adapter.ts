@@ -27,6 +27,15 @@ export class SdkTranscriptionAdapter extends TranscriptionPort {
       model: openai.transcription(binding.model.name),
       audio: input.audioBase64,
     });
-    return { text: result.text, durationInSeconds: result.durationInSeconds };
+    return {
+      text: result.text,
+      durationInSeconds: result.durationInSeconds,
+      usage: {
+        requests: 1,
+        ...(result.durationInSeconds === undefined
+          ? {}
+          : { durationSeconds: result.durationInSeconds }),
+      },
+    };
   }
 }

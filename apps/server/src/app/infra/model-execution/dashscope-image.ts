@@ -81,5 +81,6 @@ export async function generateDashScopeImage(
   return {
     base64: Buffer.from(bytes).toString('base64'),
     mimeType: image.headers.get('content-type') ?? 'image/png',
+    usage: { images: 1 },
   };
 }

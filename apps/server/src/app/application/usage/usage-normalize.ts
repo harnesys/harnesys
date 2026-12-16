@@ -5,6 +5,7 @@ export interface NormalizedUsage {
   cacheWriteTokens: number | null;
   reasoningTokens: number | null;
   images: number | null;
+  requests: number | null;
   providerReportedCostUsd: number | null;
   recognized: boolean;
 }
@@ -45,6 +46,7 @@ const PROVIDER_COST_KEYS = [
   'cost',
 ] as const;
 const IMAGE_COUNT_KEYS = ['images', 'image_count'] as const;
+const REQUEST_COUNT_KEYS = ['requests', 'requestCount', 'request_count'] as const;
 
 export function normalizeUsage(raw: unknown): NormalizedUsage {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -55,23 +57,34 @@ export function normalizeUsage(raw: unknown): NormalizedUsage {
       cacheWriteTokens: null,
       reasoningTokens: null,
       images: null,
+      requests: null,
       providerReportedCostUsd: null,
       recognized: false,
     };
   }
   const record = raw as Record<string, unknown>;
+  const inputDetails = nestedObjectOf(record.inputTokenDetails);
+  const outputDetails = nestedObjectOf(record.outputTokenDetails);
   const inputTokens = firstFiniteOf(record, TOKEN_INPUT_KEYS);
   const outputTokens = firstFiniteOf(record, TOKEN_OUTPUT_KEYS);
-  const cacheReadTokens = firstFiniteOf(record, TOKEN_CACHE_READ_KEYS);
-  const cacheWriteTokens = firstFiniteOf(record, TOKEN_CACHE_WRITE_KEYS);
-  const reasoningTokens = firstFiniteOf(record, TOKEN_REASONING_KEYS);
+  const cacheReadTokens =
+    firstFiniteOf(record, TOKEN_CACHE_READ_KEYS) ??
+    (inputDetails === null ? null : firstFiniteOf(inputDetails, TOKEN_CACHE_READ_KEYS));
+  const cacheWriteTokens =
+    firstFiniteOf(record, TOKEN_CACHE_WRITE_KEYS) ??
+    (inputDetails === null ? null : firstFiniteOf(inputDetails, TOKEN_CACHE_WRITE_KEYS));
+  const reasoningTokens =
+    firstFiniteOf(record, TOKEN_REASONING_KEYS) ??
+    (outputDetails === null ? null : firstFiniteOf(outputDetails, TOKEN_REASONING_KEYS));
   const providerReportedCostUsd = firstFiniteOf(record, PROVIDER_COST_KEYS);
   const images = imageCountOf(record);
+  const requests = firstFiniteOf(record, REQUEST_COUNT_KEYS);
   const recognized =
     inputTokens !== null ||
     outputTokens !== null ||
     providerReportedCostUsd !== null ||
-    images !== null;
+    images !== null ||
+    requests !== null;
   return {
     inputTokens: inputTokens ?? 0,
     outputTokens: outputTokens ?? 0,
@@ -79,9 +92,17 @@ export function normalizeUsage(raw: unknown): NormalizedUsage {
     cacheWriteTokens,
     reasoningTokens,
     images,
+    requests,
     providerReportedCostUsd,
     recognized,
   };
+}
+
+function nestedObjectOf(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  return value as Record<string, unknown>;
 }
 
 function imageCountOf(record: Record<string, unknown>): number | null {

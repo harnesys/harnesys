@@ -21,6 +21,7 @@ interface RepriceRow {
   cache_write_tokens: number | null;
   reasoning_tokens: number | null;
   images: number | null;
+  kind: string;
   cost_usd: number;
 }
 
@@ -128,6 +129,7 @@ async function planReprice(
       'cache_write_tokens',
       'reasoning_tokens',
       'images',
+      'kind',
       'cost_usd',
     ])
     .where('pricing_source', '!=', 'provider')
@@ -190,6 +192,7 @@ async function costOfRow(
         cacheWriteTokens: row.cache_write_tokens ?? undefined,
         reasoningTokens: row.reasoning_tokens ?? undefined,
         images: row.images ?? undefined,
+        ...(row.kind === 'speech' || row.kind === 'transcription' ? { requests: 1 } : {}),
       }),
       catalogPricing: sources.catalogPricing,
       override: sources.override,

@@ -88,6 +88,7 @@ export class GenerateCommitMessageUseCase {
             ...(effort === undefined ? {} : { effort }),
             orgId: input.orgId,
           }),
+        (generated) => generated.usage,
       );
       const message = cleanCommitMessage(result.text);
       if (!message) {

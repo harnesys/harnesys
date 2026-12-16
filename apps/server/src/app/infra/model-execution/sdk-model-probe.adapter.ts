@@ -50,24 +50,25 @@ export class SdkModelProbeAdapter extends ModelProbePort {
   }
 
   private async probeChat(binding: ModelBinding): Promise<ModelProbeOutcome> {
-    const { text } = await this.text.generate(binding, {
+    const result = await this.text.generate(binding, {
       prompt: CHAT_PROMPT,
       maxOutputTokens: 64,
     });
-    const reply = text.trim().slice(0, 80);
-    if (!reply) {
-      return { summary: 'Chat completed with empty text' };
-    }
-    return { summary: `Chat replied: "${reply}"` };
+    const reply = result.text.trim().slice(0, 80);
+    const summary = reply ? `Chat replied: "${reply}"` : 'Chat completed with empty text';
+    return { summary, ...(result.usage === undefined ? {} : { usage: result.usage }) };
   }
 
   private async probeEmbed(binding: ModelBinding): Promise<ModelProbeOutcome> {
-    const { embeddings } = await embedMany({
+    const { embeddings, usage } = await embedMany({
       model: buildEmbeddingModel(binding) as never,
       values: [EMBED_PROBE_VALUE],
     });
     const dims = embeddings[0]?.length ?? 0;
-    return { summary: `Embeddings OK: ${embeddings.length} vector x ${dims} dims` };
+    return {
+      summary: `Embeddings OK: ${embeddings.length} vector x ${dims} dims`,
+      usage: { inputTokens: usage.tokens },
+    };
   }
 
   private async probeDecision(binding: ModelBinding): Promise<ModelProbeOutcome> {
@@ -81,21 +82,28 @@ export class SdkModelProbeAdapter extends ModelProbePort {
       },
     });
     const answer = result.answers.probe;
-    if (answer?.type !== 'boolean') {
-      return { summary: 'Decision completed without an answer' };
-    }
-    return { summary: `Decision OK: P(true) = ${answer.probability.toFixed(3)}` };
+    const summary =
+      answer?.type === 'boolean'
+        ? `Decision OK: P(true) = ${answer.probability.toFixed(3)}`
+        : 'Decision completed without an answer';
+    return { summary, usage: result.usage };
   }
 
   private async probeImage(binding: ModelBinding): Promise<ModelProbeOutcome> {
     const result = await this.image.generate(binding, { prompt: IMAGE_PROMPT });
     const kb = kilobytes((result.base64.length * 3) / 4);
-    return { summary: `Image OK: ${result.mimeType}, ${kb} KB` };
+    return {
+      summary: `Image OK: ${result.mimeType}, ${kb} KB`,
+      ...(result.usage === undefined ? {} : { usage: result.usage }),
+    };
   }
 
   private async probeSpeech(binding: ModelBinding): Promise<ModelProbeOutcome> {
     const result = await this.speech.synthesize(binding, { text: SPEECH_TEXT });
-    return { summary: `Speech OK: ${result.mimeType}, ${kilobytes(result.audio.byteLength)} KB` };
+    return {
+      summary: `Speech OK: ${result.mimeType}, ${kilobytes(result.audio.byteLength)} KB`,
+      ...(result.usage === undefined ? {} : { usage: result.usage }),
+    };
   }
 
   private async probeTranscription(binding: ModelBinding): Promise<ModelProbeOutcome> {
@@ -105,6 +113,7 @@ export class SdkModelProbeAdapter extends ModelProbePort {
     });
     return {
       summary: `Transcription OK: ${result.text.trim().length} chars from ${WAV_SECONDS} s of silence`,
+      ...(result.usage === undefined ? {} : { usage: result.usage }),
     };
   }
 }

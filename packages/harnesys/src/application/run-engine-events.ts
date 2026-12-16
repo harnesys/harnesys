@@ -48,7 +48,10 @@ function planOut(raw: unknown): RequestPlan | undefined {
     totalEstTokens: num(p.totalEstTokens) ?? 0,
   };
 }
-function normalizeModelUsage(raw: unknown, meta?: Record<string, unknown>): ModelUsage | null {
+export function normalizeModelUsage(
+  raw: unknown,
+  meta?: Record<string, unknown>,
+): ModelUsage | null {
   if (!raw || typeof raw !== 'object') {
     return null;
   }
@@ -111,6 +114,44 @@ function normalizeModelUsage(raw: unknown, meta?: Record<string, unknown>): Mode
     usage.providerCostUsd = providerCostUsd;
   }
   return usage;
+}
+function modelUsageSessionEvent(
+  m: Record<string, unknown> | undefined,
+  usage: ModelUsage,
+): SessionEvent {
+  const body: Record<string, unknown> = {};
+  if (typeof m?.agentId === 'string' && m.agentId) {
+    body.agentId = m.agentId;
+  }
+  const costUsd = num(m?.costUsd);
+  if (costUsd !== undefined) {
+    body.costUsd = costUsd;
+  }
+  if (typeof m?.text === 'string') {
+    body.text = m.text;
+  }
+  if (typeof m?.reasoning === 'string') {
+    body.reasoning = m.reasoning;
+  }
+  if (Array.isArray(m?.toolCalls)) {
+    body.toolCalls = m.toolCalls;
+  }
+  if (Array.isArray(m?.sources)) {
+    body.sources = m.sources;
+  }
+  if (Array.isArray(m?.files)) {
+    body.files = m.files;
+  }
+  if (typeof m?.finishReason === 'string') {
+    body.finishReason = m.finishReason;
+  }
+  if (isUsageKind(m?.kind)) {
+    body.kind = m.kind;
+  }
+  if (isUsagePurpose(m?.purpose)) {
+    body.purpose = m.purpose;
+  }
+  return { type: 'model.usage', usage, ...body } as SessionEvent;
 }
 function workspaceRefOf(raw: unknown): WorkspaceRef | undefined {
   const parsed = WorkspaceRefSchema.safeParse(raw);
@@ -196,7 +237,7 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
     const m = ev.metadata as Record<string, unknown> | undefined;
     return { type: 'file', file: m?.file ?? m };
   }
-  if (t === 'model.completed') {
+  if (t === 'model.completed' || t === 'model.usage') {
     const m = ev.metadata as Record<string, unknown> | undefined;
     const usage = normalizeModelUsage(m?.usage, m) ?? {
       model: typeof m?.model === 'string' ? m.model : '',
@@ -204,39 +245,7 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
       generatedTokens: 0,
       ...(num(m?.durationMs) !== undefined ? { durationMs: num(m?.durationMs) } : {}),
     };
-    const body: Record<string, unknown> = {};
-    if (typeof m?.agentId === 'string' && m.agentId) {
-      body.agentId = m.agentId;
-    }
-    const costUsd = num(m?.costUsd);
-    if (costUsd !== undefined) {
-      body.costUsd = costUsd;
-    }
-    if (typeof m?.text === 'string') {
-      body.text = m.text;
-    }
-    if (typeof m?.reasoning === 'string') {
-      body.reasoning = m.reasoning;
-    }
-    if (Array.isArray(m?.toolCalls)) {
-      body.toolCalls = m.toolCalls;
-    }
-    if (Array.isArray(m?.sources)) {
-      body.sources = m.sources;
-    }
-    if (Array.isArray(m?.files)) {
-      body.files = m.files;
-    }
-    if (typeof m?.finishReason === 'string') {
-      body.finishReason = m.finishReason;
-    }
-    if (isUsageKind(m?.kind)) {
-      body.kind = m.kind;
-    }
-    if (isUsagePurpose(m?.purpose)) {
-      body.purpose = m.purpose;
-    }
-    return { type: 'model.usage', usage, ...body };
+    return modelUsageSessionEvent(m, usage);
   }
   if (t === 'model.stats') {
     const m = ev.metadata as Record<string, unknown> | undefined;

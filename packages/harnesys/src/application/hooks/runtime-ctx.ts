@@ -4,6 +4,7 @@ import type { ModelBinding, ModelsPort, ProviderConfig } from '../../ports/model
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { type GraphOpts, startGraph } from '../graph.ts';
 import { findBind, isPort } from '../graph-helpers.ts';
+import { normalizeModelUsage } from '../run-engine-events.ts';
 import type { RunEngineDeps } from '../run-engine-types.ts';
 import type { HookRunReport, HookRuntimeCtx } from './bus.ts';
 import { delegateHookAgent } from './delegate-agent.ts';
@@ -37,6 +38,7 @@ export function createHookRuntimeCtx(input: HookRuntimeCtxInput): HookRuntimeCtx
         throw new Error('hook prompt: agent has no model');
       }
       const binding = await resolveHookBinding(deps.models, coords, agent);
+      const startedAt = Date.now();
       const stream = callModel({
         binding,
         prompt: '',
@@ -49,9 +51,36 @@ export function createHookRuntimeCtx(input: HookRuntimeCtxInput): HookRuntimeCtx
         gate: parent.modelGate,
       });
       let text = '';
+      let rawUsage: unknown;
       for await (const chunk of stream) {
         if (chunk.type === 'completed') {
           text = chunk.text ?? '';
+          rawUsage = chunk.usage;
+        }
+      }
+      const usage = normalizeModelUsage(rawUsage, {
+        model: binding.model.name,
+        modelId: binding.model.id,
+        durationMs: Date.now() - startedAt,
+      });
+      const runId = parent.runId;
+      const threadId = parent.state.sessionId;
+      if (usage !== null && runId !== undefined) {
+        try {
+          await deps.events.appendForThread(threadId, runId, [
+            {
+              type: 'model.usage',
+              usage,
+              agentId: agent.id,
+              kind: 'chat',
+              purpose: 'hook.prompt',
+            },
+          ]);
+        } catch (error) {
+          parent.logger?.warn('hook prompt usage record failed', {
+            error: error instanceof Error ? error.message : String(error),
+            runId,
+          });
         }
       }
       return text;

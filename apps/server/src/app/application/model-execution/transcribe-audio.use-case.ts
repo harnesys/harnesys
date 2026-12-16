@@ -51,6 +51,7 @@ export class TranscribeAudioUseCase {
           audioBase64: request.audioBase64,
           mimeType: request.mimeType,
         }),
+      (result) => result.usage,
     );
   }
 }
