@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { ProviderPublic } from '@harnesys/studio-shared';
+import type { ModelRateLimits } from 'harnesys';
 import {
   LlmModelPort,
   type LlmProviderPatch,
@@ -20,6 +21,7 @@ export interface UpdateProviderRequest {
   headers?: Record<string, string>;
   enabled?: boolean;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits | null;
 }
 
 @Injectable()
@@ -64,6 +66,9 @@ export class UpdateProviderUseCase {
     }
     if (request.maxConcurrent !== undefined) {
       patch.maxConcurrent = request.maxConcurrent;
+    }
+    if (request.rateLimits !== undefined) {
+      patch.rateLimits = request.rateLimits;
     }
     const updated = await this.providers.update(request.orgId, request.id, patch);
     const models = await this.models.listByProvider(request.orgId, updated.id);

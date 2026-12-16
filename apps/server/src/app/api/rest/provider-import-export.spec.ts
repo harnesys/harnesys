@@ -115,6 +115,7 @@ function providerOf(maxConcurrent: number | null): LlmProvider {
     headers: {},
     enabled: true,
     maxConcurrent,
+    rateLimits: null,
     createdAt: NOW,
     updatedAt: NOW,
   };

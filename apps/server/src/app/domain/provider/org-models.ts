@@ -8,7 +8,18 @@ import {
 } from 'harnesys';
 import { SecretStorePort } from '../secret/secret-store.port.ts';
 import { legacyProviderSecretKey, parseVaultRef, vaultStorageKey } from '../secret/vault-keys.ts';
-import { LlmModelPort, LlmProviderPort } from './llm-provider.port.ts';
+import { type LlmModel, LlmModelPort, LlmProviderPort } from './llm-provider.port.ts';
+
+function modelRecordOf(model: LlmModel): ModelRecord {
+  const metadata =
+    typeof model.metadata === 'object' && model.metadata !== null ? model.metadata : {};
+  return {
+    ...metadata,
+    id: model.id,
+    name: model.name,
+    kind: isModelKind(model.kind) ? model.kind : 'chat',
+  } as ModelRecord;
+}
 
 export function createOrgModelsPort(
   orgId: string,
@@ -39,14 +50,7 @@ export function createOrgModelsPort(
           new ModelLookupError(`model ${modelName} not found in provider ${providerName}`),
         );
       }
-      const metadata =
-        typeof model.metadata === 'object' && model.metadata !== null ? model.metadata : {};
-      const record = {
-        ...metadata,
-        id: model.id,
-        name: model.name,
-        kind: isModelKind(model.kind) ? model.kind : 'chat',
-      } as ModelRecord;
+      const record = modelRecordOf(model);
       const apiKey = await resolveProviderApiKey(secrets, orgId, provider.id, provider.apiKey);
       return {
         name: provider.name,
@@ -56,6 +60,7 @@ export function createOrgModelsPort(
         apiKey,
         enabled: provider.enabled,
         maxConcurrent: provider.maxConcurrent ?? undefined,
+        rateLimits: provider.rateLimits ?? undefined,
         model: { ...record, name: record.name },
       };
     },

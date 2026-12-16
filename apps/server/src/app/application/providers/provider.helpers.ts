@@ -98,6 +98,7 @@ export function toProviderPublic(
     headers: provider.headers,
     enabled: provider.enabled,
     maxConcurrent: provider.maxConcurrent,
+    rateLimits: provider.rateLimits,
     models: models.map((model) => toModelPublic(model, provider.driver)),
   };
 }

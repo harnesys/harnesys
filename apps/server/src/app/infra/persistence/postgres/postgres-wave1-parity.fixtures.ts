@@ -25,6 +25,7 @@ export const WAVE1_VERSIONS = [
   '0076_model_concurrency_leases_owner',
   '0077_run_started_at',
   '0078_issue_execution_unique',
+  '0080_provider_rate_limits',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
@@ -148,7 +149,7 @@ export const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {
   ],
   issue_boards: ['department_id', 'max_runs_per_status', 'max_concurrent_runs'],
   board_statuses: ['max_runs_per_status', 'max_concurrent_runs'],
-  llm_providers: ['max_concurrent'],
+  llm_providers: ['max_concurrent', 'rate_limits'],
   issue_executions: ['outcome', 'verdict', 'stop_reason', 'settled_at'],
   board_rules: ['created_by_actor_id'],
   threads: ['visibility', 'dm_key'],

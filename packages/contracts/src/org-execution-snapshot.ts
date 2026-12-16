@@ -41,6 +41,13 @@ export const SnapshotConnectionSchema = z.object({
 });
 export type SnapshotConnection = z.infer<typeof SnapshotConnectionSchema>;
 
+export const ModelRateLimitsSchema = z.object({
+  rpm: z.number().int().positive().optional(),
+  rpd: z.number().int().positive().optional(),
+  tpm: z.number().int().positive().optional(),
+  tpd: z.number().int().positive().optional(),
+});
+
 export const ProviderSnapshotSchema = z.object({
   id: z.string().uuid(),
   orgId: OrgIdSchema,
@@ -52,6 +59,7 @@ export const ProviderSnapshotSchema = z.object({
   headers: z.record(z.string(), z.string()),
   enabled: z.boolean(),
   maxConcurrent: z.number().int().positive().nullable().default(null),
+  rateLimits: ModelRateLimitsSchema.nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });

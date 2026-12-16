@@ -1,4 +1,4 @@
-import type { Driver, StudioModel, StudioModelView } from './catalog.ts';
+import type { Driver, ModelRateLimits, StudioModel, StudioModelView } from './catalog.ts';
 export interface ProviderRecord {
   id: string;
   name: string;
@@ -8,6 +8,7 @@ export interface ProviderRecord {
   headers?: Record<string, string>;
   enabled: boolean;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits | null;
   models: StudioModel[];
 }
 export type ProviderPublic = Omit<ProviderRecord, 'apiKey' | 'models'> & {
@@ -47,6 +48,7 @@ export interface ProviderExportEntry {
   headers?: Record<string, string>;
   enabled: boolean;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits | null;
   models: ProviderExportModel[];
 }
 export interface ProviderExportBundle {

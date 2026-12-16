@@ -45,6 +45,7 @@ export class ExportProvidersUseCase {
         headers: provider.headers,
         enabled: provider.enabled,
         maxConcurrent: provider.maxConcurrent,
+        rateLimits: provider.rateLimits,
         models,
       });
     }

@@ -55,6 +55,7 @@ describe('org migration ledger', () => {
         { version: '0076_model_concurrency_leases_owner' },
         { version: '0077_run_started_at' },
         { version: '0078_issue_execution_unique' },
+        { version: '0080_provider_rate_limits' },
       ]);
     } finally {
       sqlite.close();

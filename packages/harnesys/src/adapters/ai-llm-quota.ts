@@ -32,9 +32,14 @@ export function modelQuotaKey(binding: ModelBinding): string {
 }
 export function effectiveRateLimits(
   generation: AgentGenerationSettings | undefined,
+  providerLimits: ModelRateLimits | undefined,
   model: ResolvedModel,
 ): ModelRateLimits | undefined {
-  return generation?.modelLimits ?? model.rateLimits;
+  if (generation?.modelLimits !== undefined) {
+    return generation.modelLimits;
+  }
+  const merged = { ...providerLimits, ...model.rateLimits };
+  return Object.keys(merged).length > 0 ? merged : undefined;
 }
 function positiveLimit(value: number | undefined): number | null {
   return typeof value === 'number' && value > 0 ? value : null;
@@ -188,7 +193,7 @@ export async function* acquireLease(input: {
     return idleLease;
   }
   const counters = modelConcurrencyCounters(binding);
-  const limits = effectiveRateLimits(generation, binding.model);
+  const limits = effectiveRateLimits(generation, binding.rateLimits, binding.model);
   if (counters === undefined && limits === undefined) {
     return idleLease;
   }

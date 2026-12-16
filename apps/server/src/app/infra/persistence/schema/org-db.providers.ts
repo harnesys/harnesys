@@ -10,6 +10,7 @@ export interface LlmProvidersTable {
   headers: Generated<string>;
   enabled: boolean;
   max_concurrent: number | null;
+  rate_limits: Generated<string>;
   created_at: string;
   updated_at: string;
 }

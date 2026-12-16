@@ -8,7 +8,8 @@ export function RateLimitSettings({ control }: { control: Control<ModelFieldsInp
     <Field>
       <FieldLabel>Model rate limits</FieldLabel>
       <FieldDescription>
-        Applied by this Harnesys instance before each call; provider-side limits still apply.
+        Applied by this Harnesys instance before each call; provider-side limits still apply. These
+        values override the provider's rate limits field by field; blank fields inherit them.
       </FieldDescription>
       <div className="grid grid-cols-2 gap-4">
         <RateLimitField

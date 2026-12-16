@@ -28,7 +28,7 @@ import type {
 import type { ModelQuotaPort } from '../ports/model-quota.ts';
 import type { ModelBinding, ModelRateLimits } from '../ports/models.ts';
 import { type AnswerMetadata, answerOf, metadataOf, warningsOf } from './ai-decision-result.ts';
-import { modelConcurrencyCounters, modelQuotaKey } from './ai-llm-quota.ts';
+import { effectiveRateLimits, modelConcurrencyCounters, modelQuotaKey } from './ai-llm-quota.ts';
 import { abortableSleep } from './ai-llm-retry.ts';
 
 const OPENROUTER_DECISIONS_SEGMENT = 'alpha';
@@ -219,7 +219,7 @@ async function acquireDecisionLease(
     return undefined;
   }
   const counters = modelConcurrencyCounters(binding);
-  const limits = binding.model.rateLimits;
+  const limits = effectiveRateLimits(undefined, binding.rateLimits, binding.model);
   if (counters === undefined && limits === undefined) {
     return undefined;
   }

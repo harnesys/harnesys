@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { ProviderPublic } from '@harnesys/studio-shared';
+import type { ModelRateLimits } from 'harnesys';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { ProviderValidationException } from '../../domain/provider/provider.error.ts';
 import { toProviderPublic } from './provider.helpers.ts';
@@ -15,6 +16,7 @@ export interface CreateProviderRequest {
   headers?: Record<string, string>;
   enabled?: boolean;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits | null;
 }
 
 @Injectable()
@@ -50,6 +52,7 @@ export class CreateProviderUseCase {
       headers: request.headers ?? {},
       enabled: request.enabled ?? true,
       maxConcurrent: request.maxConcurrent ?? null,
+      rateLimits: request.rateLimits ?? null,
       createdAt: now,
       updatedAt: now,
     });

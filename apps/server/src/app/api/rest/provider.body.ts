@@ -28,6 +28,7 @@ export const createProviderBody = z.object({
   apiKeySecretName: optionalText,
   enabled: z.boolean().optional(),
   maxConcurrent: concurrency.nullish(),
+  rateLimits: modelRateLimits.nullish(),
 });
 export const updateProviderBody = z.object({
   name: z.string().trim().min(1).optional(),
@@ -37,6 +38,7 @@ export const updateProviderBody = z.object({
   apiKey: patchText.optional(),
   apiKeySecretName: patchText.optional(),
   maxConcurrent: concurrency.nullable().optional(),
+  rateLimits: modelRateLimits.nullable().optional(),
 });
 const exportModelBody = z.object({
   name: z.string().trim().min(1),
@@ -55,6 +57,7 @@ export const importProvidersBody = z.object({
       headers: z.record(z.string(), z.string()).optional(),
       enabled: z.boolean().default(true),
       maxConcurrent: concurrency.nullish(),
+      rateLimits: modelRateLimits.nullish(),
       models: z.array(exportModelBody).default([]),
     }),
   ),

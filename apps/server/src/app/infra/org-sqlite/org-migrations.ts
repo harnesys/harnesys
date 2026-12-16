@@ -65,6 +65,10 @@ import {
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
 import {
+  applyProviderRateLimitsMigration,
+  PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
+} from './org-migrations.provider-rate-limits.ts';
+import {
   applyRuleTargetsMigration,
   RULE_TARGETS_MIGRATION_VERSION,
 } from './org-migrations.rules.ts';
@@ -286,6 +290,12 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ISSUE_EXECUTION_UNIQUE_MIGRATION_VERSION,
     run: (sqlite) => {
       applyIssueExecutionUniqueMigration(sqlite);
+    },
+  },
+  {
+    version: PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
+    run: (sqlite) => {
+      applyProviderRateLimitsMigration(sqlite);
     },
   },
 ];

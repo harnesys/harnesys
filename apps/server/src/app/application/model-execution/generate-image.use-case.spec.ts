@@ -30,6 +30,7 @@ function providerWith(driver: string): LlmProvider {
     headers: {},
     enabled: true,
     maxConcurrent: null,
+    rateLimits: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };

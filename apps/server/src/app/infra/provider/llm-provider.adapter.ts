@@ -1,4 +1,5 @@
 import { Injectable } from '@harnesys/brix';
+import type { ModelRateLimits } from 'harnesys';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import {
@@ -79,6 +80,7 @@ export class LlmProviderAdapter extends LlmProviderPort {
               headers: JSON.stringify(rec.headers),
               enabled: rec.enabled,
               max_concurrent: rec.maxConcurrent,
+              rate_limits: JSON.stringify(rec.rateLimits ?? {}),
               created_at: rec.createdAt,
               updated_at: rec.updatedAt,
             })
@@ -105,6 +107,7 @@ export class LlmProviderAdapter extends LlmProviderPort {
       headers?: string;
       enabled?: boolean;
       max_concurrent?: number | null;
+      rate_limits?: string;
     } = {};
     if (patch.name !== undefined) {
       update.name = patch.name;
@@ -126,6 +129,9 @@ export class LlmProviderAdapter extends LlmProviderPort {
     }
     if (patch.maxConcurrent !== undefined) {
       update.max_concurrent = patch.maxConcurrent;
+    }
+    if (patch.rateLimits !== undefined) {
+      update.rate_limits = JSON.stringify(patch.rateLimits ?? {});
     }
     try {
       return await orgTransactions().runInTransaction(
@@ -178,9 +184,15 @@ function toProvider(row: Selectable<LlmProvidersTable>): LlmProvider {
     headers: JSON.parse(row.headers) as Record<string, string>,
     enabled: Boolean(row.enabled),
     maxConcurrent: row.max_concurrent,
+    rateLimits: parseRateLimits(row.rate_limits),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parseRateLimits(raw: string): ModelRateLimits | null {
+  const parsed = JSON.parse(raw) as ModelRateLimits;
+  return Object.keys(parsed).length > 0 ? parsed : null;
 }
 
 function mapProviderError(err: unknown, conflict: string): never {

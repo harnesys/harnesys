@@ -68,6 +68,7 @@ export class ProvidersController {
       apiKeySecretName: body.apiKeySecretName ?? undefined,
       enabled: body.enabled,
       maxConcurrent: body.maxConcurrent ?? null,
+      rateLimits: body.rateLimits ?? null,
     });
   }
 

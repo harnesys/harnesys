@@ -1,4 +1,9 @@
-import type { Driver, ProviderPublic, StudioCatalog } from '@harnesys/studio-shared';
+import type {
+  Driver,
+  ModelRateLimits,
+  ProviderPublic,
+  StudioCatalog,
+} from '@harnesys/studio-shared';
 import { isDriver } from '@harnesys/studio-shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -18,7 +23,21 @@ interface ProviderPatch {
   apiUrl?: string | null;
   apiKey?: string;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits | null;
 }
+
+type RateLimitKey = keyof ModelRateLimits;
+
+const RATE_LIMIT_FIELDS: readonly {
+  key: RateLimitKey;
+  label: string;
+  placeholder: string;
+}[] = [
+  { key: 'rpm', label: 'Requests/min', placeholder: '60' },
+  { key: 'rpd', label: 'Requests/day', placeholder: '1000' },
+  { key: 'tpm', label: 'Tokens/min', placeholder: '100000' },
+  { key: 'tpd', label: 'Tokens/day', placeholder: '1000000' },
+];
 
 function ProviderKeyHint({
   orgId,
@@ -66,6 +85,32 @@ export function ProviderSettingsFields({
   const [keySaved, setKeySaved] = useState(false);
   const [pending, setPending] = useState<{ providerId: string; apiUrl: string } | null>(null);
   const pendingUrl = pending?.providerId === selected.id ? pending.apiUrl : null;
+  function saveRateLimit(key: RateLimitKey, raw: string, input: HTMLInputElement) {
+    const next = parseOptionalLimit(raw);
+    if (next === undefined) {
+      input.value = limitText(selected.rateLimits?.[key]);
+      toast.add({
+        title: 'Invalid rate limit',
+        description: 'Enter a whole number of 1 or more, or leave the field blank.',
+        type: 'error',
+      });
+      return;
+    }
+    const current = selected.rateLimits ?? {};
+    if (next === (current[key] ?? null)) {
+      return;
+    }
+    const limits: ModelRateLimits = { ...current };
+    if (next === null) {
+      delete limits[key];
+    } else {
+      limits[key] = next;
+    }
+    onUpdate({
+      id: selected.id,
+      rateLimits: Object.keys(limits).length > 0 ? limits : null,
+    });
+  }
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field>
@@ -147,6 +192,29 @@ export function ProviderSettingsFields({
           Caps concurrent completion requests to this provider. Embedding and media calls are not
           limited. Blank means unlimited.
         </p>
+      </Field>
+      <Field className="sm:col-span-2">
+        <FieldLabel>Provider rate limits</FieldLabel>
+        <p className="text-muted-foreground text-xs">
+          Defaults for every model on this provider. A model's own rate limits override these field
+          by field. Blank fields inherit the provider limit.
+        </p>
+        <div className="grid grid-cols-2 gap-4">
+          {RATE_LIMIT_FIELDS.map((field) => (
+            <div key={field.key} className="grid gap-2">
+              <FieldLabel htmlFor={`provider-rate-${field.key}`}>{field.label}</FieldLabel>
+              <Input
+                id={`provider-rate-${field.key}`}
+                key={`${selected.id}-rate-${field.key}-${selected.rateLimits?.[field.key] ?? ''}`}
+                inputMode="numeric"
+                className="font-mono"
+                defaultValue={limitText(selected.rateLimits?.[field.key])}
+                placeholder={field.placeholder}
+                onBlur={(event) => saveRateLimit(field.key, event.target.value, event.target)}
+              />
+            </div>
+          ))}
+        </div>
       </Field>
       <Field className="sm:col-span-2">
         <div className="flex items-center justify-between">

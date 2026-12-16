@@ -137,6 +137,7 @@ export interface ProviderConfig {
   headers?: Record<string, string>;
   enabled?: boolean;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits;
   models: ModelRecord[];
 }
 export interface ModelBinding {
@@ -147,6 +148,7 @@ export interface ModelBinding {
   apiKey?: string;
   enabled: boolean;
   maxConcurrent?: number;
+  rateLimits?: ModelRateLimits;
   model: ResolvedModel;
 }
 export type DiscoveredModel = ModelFields & {

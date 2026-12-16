@@ -10,6 +10,7 @@ export const llmProvidersTable = sqliteTable(
     apiKey: text('api_key'),
     headers: text('headers').notNull().default('{}'),
     enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    rateLimits: text('rate_limits').notNull().default('{}'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

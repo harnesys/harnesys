@@ -2,6 +2,7 @@ import type {
   DiscoveredModelView,
   Driver,
   ImportProvidersSummary,
+  ModelRateLimits,
   ProviderExportBundle,
   ProviderModelProbeInput,
   ProviderModelProbeResult,
@@ -17,6 +18,7 @@ export interface CreateProviderInput {
   apiKey?: string;
   enabled?: boolean;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits | null;
 }
 export interface UpdateProviderInput {
   name?: string;
@@ -25,6 +27,7 @@ export interface UpdateProviderInput {
   apiKey?: string | null;
   enabled?: boolean;
   maxConcurrent?: number | null;
+  rateLimits?: ModelRateLimits | null;
 }
 export interface AttachProviderModelInput {
   name: string;

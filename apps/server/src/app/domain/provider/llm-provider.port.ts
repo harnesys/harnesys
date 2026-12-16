@@ -1,3 +1,5 @@
+import type { ModelRateLimits } from 'harnesys';
+
 export interface LlmProvider {
   id: string;
   orgId: string;
@@ -8,6 +10,7 @@ export interface LlmProvider {
   headers: Record<string, string>;
   enabled: boolean;
   maxConcurrent: number | null;
+  rateLimits: ModelRateLimits | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -22,6 +25,7 @@ export interface LlmProviderInsert {
   headers: Record<string, string>;
   enabled: boolean;
   maxConcurrent: number | null;
+  rateLimits: ModelRateLimits | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -34,6 +38,7 @@ export type LlmProviderPatch = Partial<{
   headers: Record<string, string>;
   enabled: boolean;
   maxConcurrent: number | null;
+  rateLimits: ModelRateLimits | null;
 }>;
 
 export abstract class LlmProviderPort {

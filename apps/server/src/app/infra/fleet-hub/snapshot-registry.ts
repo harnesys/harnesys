@@ -71,6 +71,7 @@ export function providerFromSnapshot(provider: ProviderSnapshot): LlmProvider {
     headers: provider.headers,
     enabled: provider.enabled,
     maxConcurrent: provider.maxConcurrent,
+    rateLimits: provider.rateLimits,
     createdAt: provider.createdAt,
     updatedAt: provider.updatedAt,
   };

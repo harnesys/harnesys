@@ -104,6 +104,7 @@ export class ImportProvidersUseCase {
       headers: entry.headers ?? {},
       enabled: entry.enabled,
       maxConcurrent: entry.maxConcurrent ?? null,
+      rateLimits: entry.rateLimits ?? null,
     });
   }
 
@@ -119,6 +120,7 @@ export class ImportProvidersUseCase {
       headers: entry.headers ?? {},
       enabled: entry.enabled,
       maxConcurrent: entry.maxConcurrent ?? null,
+      rateLimits: entry.rateLimits ?? null,
       createdAt: now,
       updatedAt: now,
     });
