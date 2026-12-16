@@ -16,9 +16,11 @@ import type { NotificationDeliveryQueueTable } from '../persistence/schema/org-d
 
 export const NOTIFICATION_DELIVERY_LEASE_MS = 120_000;
 export const NOTIFICATION_DELIVERY_CLAIM_MAX_LIMIT = 200;
+const ENQUEUE_CHUNK_SIZE = 25;
 const CLAIM_COLUMNS = [
   'id',
   'notification_id',
+  'delivery_key',
   'actor_id',
   'channel',
   'snapshot_json',
@@ -60,6 +62,7 @@ export class NotificationDeliveryQueueStore extends NotificationDeliveryQueuePor
           org_id: orgId,
           id: randomUUID(),
           notification_id: entry.notificationId,
+          delivery_key: entry.deliveryKey,
           actor_id: entry.actorId,
           channel: entry.channel,
           snapshot_json: JSON.stringify(entry.snapshot),
@@ -70,13 +73,16 @@ export class NotificationDeliveryQueueStore extends NotificationDeliveryQueuePor
           last_error: null,
           created_at: createdAt,
         }));
-        await writeExecutorFor(orgId)
-          .insertInto('notification_delivery_queue')
-          .values(values)
-          .onConflict((conflict) =>
-            conflict.columns(['org_id', 'notification_id', 'channel']).doNothing(),
-          )
-          .execute();
+        const executor = writeExecutorFor(orgId);
+        for (let index = 0; index < values.length; index += ENQUEUE_CHUNK_SIZE) {
+          await executor
+            .insertInto('notification_delivery_queue')
+            .values(values.slice(index, index + ENQUEUE_CHUNK_SIZE))
+            .onConflict((conflict) =>
+              conflict.columns(['org_id', 'delivery_key', 'actor_id', 'channel']).doNothing(),
+            )
+            .execute();
+        }
       },
       'notification delivery enqueue',
     );
@@ -250,6 +256,7 @@ function toJob(row: QueueRow, claimToken: string): NotificationDeliveryJob {
     orgId: row.org_id,
     id: row.id,
     notificationId: row.notification_id,
+    deliveryKey: row.delivery_key,
     actorId: row.actor_id,
     channel: row.channel,
     snapshot: JSON.parse(row.snapshot_json) as NotificationDeliverySnapshot,

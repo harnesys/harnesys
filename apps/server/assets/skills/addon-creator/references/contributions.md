@@ -99,7 +99,7 @@ const channels = {
 - Key in `defineAddon.notificationChannels` is the descriptor `kind`; the host then calls your `notification.deliver` handler with `{ channelKind, recipient, title, text, fields, event: { name, occurredAt }, instanceId }` (10 s). Return normally → the fire journals `notified`; throw → `failed` with a server warn. No fallback to the inbox.
 - The channel appears in the automation target picker; `recipient` is validated against your `configFields`, so declare one field per address part (`url`, `chatId`, `to`).
 - `connection` gates delivery on a bound account (e.g. telegram on `telegram-bot`, email on `google`): while unconnected every fire fails with a fix note in the log.
-- Reference: `harnesys.notify-webhook` — unsigned v1, the unique unguessable recipient URL is the documented protection (HMAC is a follow-up, not implemented); it stores nothing.
+- Reference: `harnesys.notify-webhook` (1.1.0) — unsigned v1, the unique unguessable recipient URL is the documented protection (HMAC is a follow-up, not implemented); it stores nothing and declares `userDelivery` (`url`), so it also appears as a per-user channel using the same handler and payload.
 
 ## job
 

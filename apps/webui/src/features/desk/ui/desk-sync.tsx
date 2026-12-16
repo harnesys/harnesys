@@ -9,6 +9,10 @@ import { useProjects } from '@/entities/project';
 import { isThreadOpen, useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { useAppBadge } from '@/features/manage-notification-settings/model/use-app-badge';
+import {
+  notifyApprovalDesktop,
+  useApprovalDesktopKinds,
+} from '@/features/manage-notification-settings/model/use-approval-desktop-notifications';
 import { usePushSubscriptionReconcile } from '@/features/manage-notification-settings/model/use-push-reconcile';
 import {
   dispatchThreadEvents,
@@ -73,6 +77,7 @@ export function DeskSync() {
   useAppBadge(activeOrgId ?? null);
   usePushSubscriptionReconcile(activeOrgId ?? null);
   useNotificationsSync(activeOrgId ?? null);
+  const approvalDesktopKinds = useApprovalDesktopKinds(activeOrgId ?? null);
   useThreadViewerSync(activeOrgId ?? null);
   const { data: meta } = useQuery(appMetaQuery(orgId));
   const remoteProjects = useMemo(() => {
@@ -254,6 +259,7 @@ export function DeskSync() {
       if (frame.type === 'requested') {
         notifyApprovalRequested(frame.approval.id);
         toastApprovalRequested(frame.approval, nav);
+        notifyApprovalDesktop(activeOrgId, approvalDesktopKinds, frame.approval.question);
       }
       if (frame.type === 'decided') {
         void queryClient.invalidateQueries({
@@ -266,7 +272,7 @@ export function DeskSync() {
         void refreshThread(frame.approval.threadId);
       }
     }, activeOrgId);
-  }, [activeOrgId, queryClient, navigate]);
+  }, [activeOrgId, queryClient, navigate, approvalDesktopKinds]);
   useEffect(() => {
     if (!activeOrgId) {
       return;

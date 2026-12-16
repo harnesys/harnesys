@@ -82,7 +82,6 @@ export async function countPostgresOrgRows(executor: OrgExecutor, orgId: string)
   const postgres = await loadPostgresOrgCatalog(executor, new Set(sqlite.keys()));
   return countPlanRows(executor, planOrgTransfer(postgres, sqlite), orgId);
 }
-
 export async function clearPostgresOrg(executor: OrgExecutor, orgId: string): Promise<void> {
   const postgres = await loadPostgresOrgCatalog(
     executor,
@@ -90,7 +89,6 @@ export async function clearPostgresOrg(executor: OrgExecutor, orgId: string): Pr
   );
   await deleteOrgRows(executor, planOrgCleanup(postgres), orgId);
 }
-
 async function importTables(
   executor: OrgExecutor,
   artifact: Database,
@@ -156,7 +154,7 @@ function transferColumns(table: OrgTransferTable): string[] {
     if (column.generated) {
       continue;
     }
-    if (sqlite.has(name) || name === 'org_id') {
+    if (sqlite.has(name) || name === 'org_id' || isDeliveryKey(table.name, name)) {
       columns.push(name);
       continue;
     }
@@ -237,15 +235,20 @@ function targetValue(
   column: string,
   orgId: string,
 ): unknown {
-  if (table.name === 'orgs' && column === 'id') {
+  if (column === 'org_id' || (table.name === 'orgs' && column === 'id')) {
     return orgId;
   }
-  if (column === 'org_id') {
-    return orgId;
+  if (isDeliveryKey(table.name, column) && row[column] == null) {
+    const notificationId = row.notification_id;
+    return typeof notificationId === 'string' && notificationId.length > 0
+      ? `notification:${notificationId}`
+      : row[column];
   }
   return row[column];
 }
-
+function isDeliveryKey(table: string, column: string): boolean {
+  return table === 'notification_delivery_queue' && column === 'delivery_key';
+}
 function primaryKeyOf(
   table: OrgTransferTable,
   row: Readonly<Record<string, unknown>>,
@@ -256,12 +259,7 @@ function primaryKeyOf(
   const primaryKey: Record<string, string | number | null> = {};
   for (const column of table.primaryKey) {
     const value = row[column];
-    if (
-      typeof value === 'string' ||
-      typeof value === 'number' ||
-      value === null ||
-      value === undefined
-    ) {
+    if (typeof value === 'string' || typeof value === 'number' || value == null) {
       primaryKey[column] = value ?? null;
       continue;
     }

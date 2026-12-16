@@ -12,10 +12,13 @@ import {
 } from '@/shared/api/notification-settings';
 import { toast } from '@/shared/ui/toast';
 import {
+  isDesktopAutostartEnabled,
+  isDesktopAutostartSupported,
   isDesktopNotificationPermissionGranted,
   isDesktopNotificationsEnabled,
   isDesktopNotificationsSupported,
   requestDesktopNotificationPermission,
+  setDesktopAutostartEnabled,
   setDesktopNotificationsEnabled,
   showDesktopNotification,
 } from './desktop-notifications';
@@ -30,6 +33,10 @@ export interface DesktopPushController {
   error: string | null;
   toggle: (enabled: boolean, settings: NotificationSettingsResponse | undefined) => void;
   sendTest: () => void;
+  autostartSupported: boolean;
+  autostartEnabled: boolean;
+  autostartPending: boolean;
+  toggleAutostart: (enabled: boolean) => void;
 }
 
 export function useDesktopPush(orgId: string): DesktopPushController {
@@ -39,7 +46,26 @@ export function useDesktopPush(orgId: string): DesktopPushController {
   const [pending, setPending] = useState(false);
   const [testPending, setTestPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [autostartEnabled, setAutostartEnabled] = useState(false);
+  const [autostartPending, setAutostartPending] = useState(false);
   const supported = isDesktopNotificationsSupported();
+  const autostartSupported = isDesktopAutostartSupported();
+
+  useEffect(() => {
+    if (!isDesktopAutostartSupported()) {
+      setAutostartEnabled(false);
+      return;
+    }
+    let cancelled = false;
+    void isDesktopAutostartEnabled().then((enabled) => {
+      if (!cancelled) {
+        setAutostartEnabled(enabled);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setEnabled(isDesktopNotificationsEnabled(orgId));
@@ -155,6 +181,34 @@ export function useDesktopPush(orgId: string): DesktopPushController {
     })();
   };
 
+  const toggleAutostart = (nextEnabled: boolean) => {
+    if (autostartPending) {
+      return;
+    }
+    setAutostartPending(true);
+    setError(null);
+    void (async () => {
+      try {
+        await setDesktopAutostartEnabled(nextEnabled);
+        setAutostartEnabled(nextEnabled);
+        toast.add({
+          title: nextEnabled ? 'Autostart enabled' : 'Autostart disabled',
+          type: 'success',
+        });
+      } catch (err) {
+        const message = errorMessage(err);
+        setError(message);
+        toast.add({
+          title: 'Autostart change failed',
+          description: message,
+          type: 'error',
+        });
+      } finally {
+        setAutostartPending(false);
+      }
+    })();
+  };
+
   return {
     supported,
     enabled,
@@ -164,5 +218,9 @@ export function useDesktopPush(orgId: string): DesktopPushController {
     error,
     toggle,
     sendTest,
+    autostartSupported,
+    autostartEnabled,
+    autostartPending,
+    toggleAutostart,
   };
 }

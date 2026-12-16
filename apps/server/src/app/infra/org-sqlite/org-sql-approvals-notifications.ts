@@ -24,10 +24,14 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   device_label TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  rotate_token_hash TEXT,
   PRIMARY KEY (org_id, id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_org_endpoint_unique
   ON push_subscriptions(org_id, endpoint);
+CREATE UNIQUE INDEX IF NOT EXISTS push_subscriptions_org_rotate_token_unique
+  ON push_subscriptions(org_id, rotate_token_hash)
+  WHERE rotate_token_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS push_subscriptions_actor_idx
   ON push_subscriptions(org_id, actor_id);
 `;
@@ -36,7 +40,8 @@ export const CREATE_NOTIFICATION_DELIVERY_QUEUE_SQL = `
 CREATE TABLE IF NOT EXISTS notification_delivery_queue (
   org_id TEXT NOT NULL,
   id TEXT NOT NULL,
-  notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+  notification_id TEXT REFERENCES notifications(id) ON DELETE CASCADE,
+  delivery_key TEXT NOT NULL,
   actor_id TEXT NOT NULL REFERENCES actors(id) ON DELETE CASCADE,
   channel TEXT NOT NULL,
   snapshot_json TEXT NOT NULL,
@@ -49,7 +54,7 @@ CREATE TABLE IF NOT EXISTS notification_delivery_queue (
   PRIMARY KEY (org_id, id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS notification_delivery_queue_dedupe
-  ON notification_delivery_queue(org_id, notification_id, channel);
+  ON notification_delivery_queue(org_id, delivery_key, actor_id, channel);
 CREATE INDEX IF NOT EXISTS notification_delivery_queue_due_idx
   ON notification_delivery_queue(org_id, next_attempt_at);
 `;
@@ -101,6 +106,19 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS notifications_org_idx ON notifications(org_id, created_at);
 `;
+
+export function ensureNotificationDeliverySchema(
+  exec: (sql: string) => void,
+  all?: (sql: string) => ColumnInfo[],
+): void {
+  exec(CREATE_NOTIFICATION_PREFERENCES_SQL);
+  if (!all || all('PRAGMA table_info(push_subscriptions)').length === 0) {
+    exec(CREATE_PUSH_SUBSCRIPTIONS_SQL);
+  }
+  if (!all || all('PRAGMA table_info(notification_delivery_queue)').length === 0) {
+    exec(CREATE_NOTIFICATION_DELIVERY_QUEUE_SQL);
+  }
+}
 
 export function migrateApprovalsTable(
   exec: (sql: string) => void,

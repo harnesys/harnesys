@@ -25,6 +25,7 @@ import { NotificationStorePort } from '../../domain/notifications/notification-s
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { EligibleApprovalsReader } from '../approvals/eligible-approvals.reader.ts';
 import { encodeCreatedAtCursor } from '../cursor.ts';
+import { countPendingEligibleApprovals } from './notification-unread.service.ts';
 
 const APPROVAL_ID_PREFIX = 'approval:';
 
@@ -88,12 +89,12 @@ export class InboxService {
     const approvalUnread =
       approvalSnapshot === null
         ? 0
-        : await this.approvals.count({
-            orgId: input.orgId,
+        : await countPendingEligibleApprovals(
+            this.approvals,
+            input.orgId,
             actor,
-            snapshot: approvalSnapshot,
-            filter: { status: 'pending' },
-          });
+            () => approvalSnapshot,
+          );
     const notificationUnread = await this.notifications.unreadCountForActor(input.orgId, actor.id);
     const filteredNotificationUnread = await this.filteredNotificationUnread(
       input.orgId,

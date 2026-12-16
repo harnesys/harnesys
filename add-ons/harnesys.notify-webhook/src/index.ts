@@ -2,7 +2,7 @@ import type { AddonContext, NotificationChannelHandler } from '@harnesys/sdk';
 import { AddonError, defineAddon, startAddonProcess } from '@harnesys/sdk';
 
 const ADDON_ID = 'harnesys.notify-webhook';
-const ADDON_VERSION = '1.0.0';
+const ADDON_VERSION = '1.1.0';
 
 const webhookChannel: NotificationChannelHandler = async (params, ctx: AddonContext) => {
   const url = params.recipient.url;

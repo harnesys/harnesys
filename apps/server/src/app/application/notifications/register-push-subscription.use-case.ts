@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type {
   RegisterPushSubscriptionBody,
@@ -16,6 +17,7 @@ import {
 import { PushSubscriptionStorePort } from '../../domain/notifications/push-subscription-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
+import { hashToken } from '../identity/hash-token.ts';
 import { resolveNotificationSettingsActor } from './notification-settings.actor.ts';
 import { toPushDevice } from './notification-settings.mapper.ts';
 
@@ -59,6 +61,8 @@ export class RegisterPushSubscriptionUseCase {
         field: 'subscription.keys.auth',
       });
     }
+    const rotateToken = randomBytes(32).toString('base64url');
+    const rotateTokenHash = await hashToken(rotateToken);
     const record = await this.transactions.runInTransaction(
       input.orgId,
       async () => {
@@ -68,6 +72,7 @@ export class RegisterPushSubscriptionUseCase {
           auth,
           expirationTime: subscription.expirationTime,
           deviceLabel: deviceLabel ?? null,
+          rotateTokenHash,
         });
         await this.preferences.insertIfAbsent(input.orgId, actor.id, {
           channel: NOTIFICATION_PUSH_CHANNEL,
@@ -78,6 +83,6 @@ export class RegisterPushSubscriptionUseCase {
       },
       'register push subscription',
     );
-    return { device: toPushDevice(record) };
+    return { device: toPushDevice(record), rotateToken };
   }
 }

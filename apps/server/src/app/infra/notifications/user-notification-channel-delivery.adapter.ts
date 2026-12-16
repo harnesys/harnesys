@@ -116,14 +116,24 @@ export class UserNotificationChannelDeliveryAdapter extends UserNotificationChan
 }
 
 function isRetryableAddonDeliveryError(error: unknown): boolean {
-  let reason: string | null = null;
+  if (isAddonError(error)) {
+    return error.retryable;
+  }
   if (error instanceof AddonException) {
-    reason = error.reason;
-  } else if (isAddonError(error)) {
-    reason = error.reason;
+    const retryable =
+      readBooleanProperty(error, 'retryable') ?? readBooleanProperty(error.details, 'retryable');
+    if (retryable !== null) {
+      return retryable;
+    }
+    return !PERMANENT_ADDON_DELIVERY_REASONS.has(error.reason);
   }
-  if (reason === null) {
-    return true;
+  return true;
+}
+
+function readBooleanProperty(value: unknown, key: string): boolean | null {
+  if (typeof value !== 'object' || value === null || !(key in value)) {
+    return null;
   }
-  return !PERMANENT_ADDON_DELIVERY_REASONS.has(reason);
+  const property = (value as Record<string, unknown>)[key];
+  return typeof property === 'boolean' ? property : null;
 }

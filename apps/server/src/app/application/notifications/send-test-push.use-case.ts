@@ -7,7 +7,6 @@ import {
   PushSubscriptionInvalid,
   PushSubscriptionNotFound,
 } from '../../domain/notifications/notification-settings.error.ts';
-import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 import { validatePushEndpoint } from '../../domain/notifications/push-endpoint.ts';
 import {
   isPrunablePushFailureReason,
@@ -22,6 +21,7 @@ import type { PushSubscriptionRecord } from '../../domain/notifications/push-sub
 import { PushSubscriptionStorePort } from '../../domain/notifications/push-subscription-store.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { resolveNotificationSettingsActor } from './notification-settings.actor.ts';
+import { NotificationUnreadService } from './notification-unread.service.ts';
 
 export interface SendTestPushInput {
   principal: Principal;
@@ -42,7 +42,7 @@ export class SendTestPushUseCase {
   constructor(
     private readonly actors: ActorDirectory,
     private readonly subscriptions: PushSubscriptionStorePort,
-    private readonly notifications: NotificationStorePort,
+    private readonly unread: NotificationUnreadService,
     private readonly pushSender: PushSenderPort,
     @Inject(Logger) logger: Logger,
   ) {
@@ -59,7 +59,7 @@ export class SendTestPushUseCase {
     if (targets.length === 0) {
       return { sent: 0, failed: 0 };
     }
-    const unread = await this.notifications.unreadCountForActor(input.orgId, actor.id);
+    const unread = await this.unread.forActor(input.orgId, actor.id);
     const payload = buildTestPayload(input.orgId, unread);
     const results = await Promise.allSettled(
       targets.map((subscription) => this.pushSender.send(subscription, payload)),

@@ -83,6 +83,7 @@ import { PluginsController } from './rest/plugins.controller.ts';
 import { PresetsController } from './rest/presets.controller.ts';
 import { PreviewController } from './rest/preview.controller.ts';
 import { ProvidersController } from './rest/providers.controller.ts';
+import { PushRotationController } from './rest/push-rotation.controller.ts';
 
 import { SessionController } from './rest/session.controller.ts';
 import { SkillsController } from './rest/skills.controller.ts';
@@ -223,5 +224,6 @@ export const API_CONTROLLERS = [
   NotificationsController,
   NotificationChannelsController,
   NotificationSettingsController,
+  PushRotationController,
   InboxController,
 ];

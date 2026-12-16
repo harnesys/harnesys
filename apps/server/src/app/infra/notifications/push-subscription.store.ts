@@ -3,12 +3,14 @@ import { Injectable } from '@harnesys/brix';
 import type { Selectable } from 'kysely';
 import type {
   PushSubscriptionRecord,
+  PushSubscriptionRotateInput,
   PushSubscriptionUpsertInput,
 } from '../../domain/notifications/push-subscription.ts';
 import { PushSubscriptionStorePort } from '../../domain/notifications/push-subscription-store.port.ts';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
+import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { PushSubscriptionsTable } from '../persistence/schema/org-db.usage.ts';
 
@@ -41,6 +43,7 @@ export class PushSubscriptionStore extends PushSubscriptionStorePort {
             auth: input.auth,
             expiration_time: input.expirationTime,
             device_label: input.deviceLabel,
+            rotate_token_hash: input.rotateTokenHash,
             created_at: now,
             updated_at: now,
           })
@@ -51,6 +54,7 @@ export class PushSubscriptionStore extends PushSubscriptionStorePort {
               auth: eb.ref('excluded.auth'),
               expiration_time: eb.ref('excluded.expiration_time'),
               device_label: eb.ref('excluded.device_label'),
+              rotate_token_hash: eb.ref('excluded.rotate_token_hash'),
               updated_at: eb.ref('excluded.updated_at'),
             })),
           )
@@ -119,6 +123,42 @@ export class PushSubscriptionStore extends PushSubscriptionStorePort {
       'push subscription delete by ids',
     );
   }
+
+  override async rotateByTokenHash(
+    orgId: string,
+    oldHash: string,
+    input: PushSubscriptionRotateInput,
+  ): Promise<PushSubscriptionRecord | null> {
+    try {
+      return await orgTransactions().runInTransaction(
+        orgId,
+        async () => {
+          await this.provider.openOrg(orgId);
+          const row = await writeExecutorFor(orgId)
+            .updateTable('push_subscriptions')
+            .set({
+              endpoint: input.endpoint,
+              p256dh: input.p256dh,
+              auth: input.auth,
+              expiration_time: input.expirationTime,
+              rotate_token_hash: input.rotateTokenHash,
+              updated_at: new Date().toISOString(),
+            })
+            .where('org_id', '=', orgId)
+            .where('rotate_token_hash', '=', oldHash)
+            .returningAll()
+            .executeTakeFirst();
+          return row === undefined ? null : toRecord(row);
+        },
+        'push subscription rotate',
+      );
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        return null;
+      }
+      throw error;
+    }
+  }
 }
 
 function toRecord(row: SubscriptionRow): PushSubscriptionRecord {
@@ -133,5 +173,6 @@ function toRecord(row: SubscriptionRow): PushSubscriptionRecord {
     deviceLabel: row.device_label,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    rotateTokenHash: row.rotate_token_hash,
   };
 }

@@ -97,12 +97,14 @@ export interface PushSubscriptionsTable {
   device_label: string | null;
   created_at: string;
   updated_at: string;
+  rotate_token_hash: string | null;
 }
 
 export interface NotificationDeliveryQueueTable {
   org_id: string;
   id: string;
-  notification_id: string;
+  notification_id: string | null;
+  delivery_key: string;
   actor_id: string;
   channel: string;
   snapshot_json: string;

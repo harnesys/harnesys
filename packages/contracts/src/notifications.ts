@@ -15,6 +15,7 @@ export const NotificationKindSchema = z.enum([
   'escalation',
   'structure',
   'agent',
+  'approval',
 ]);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
@@ -83,6 +84,7 @@ export const DEFAULT_PUSH_NOTIFICATION_KINDS = [
   'mention',
   'escalation',
   'agent',
+  'approval',
 ] as const satisfies readonly NotificationKind[];
 
 export const UserNotificationChannelSchema = z.object({
@@ -119,25 +121,40 @@ export const NotificationSettingsResponseSchema = z.object({
 });
 export type NotificationSettingsResponse = z.infer<typeof NotificationSettingsResponseSchema>;
 
-export const RegisterPushSubscriptionBodySchema = z.object({
-  subscription: z.object({
-    endpoint: z.string().min(1),
-    expirationTime: z.number().nullable(),
-    keys: z.object({
-      p256dh: z.string().min(1),
-      auth: z.string().min(1),
-    }),
+export const PushSubscriptionInputSchema = z.object({
+  endpoint: z.string().min(1),
+  expirationTime: z.number().nullable(),
+  keys: z.object({
+    p256dh: z.string().min(1),
+    auth: z.string().min(1),
   }),
+});
+export type PushSubscriptionInput = z.infer<typeof PushSubscriptionInputSchema>;
+
+export const RegisterPushSubscriptionBodySchema = z.object({
+  subscription: PushSubscriptionInputSchema,
   deviceLabel: z.string().optional(),
 });
 export type RegisterPushSubscriptionBody = z.infer<typeof RegisterPushSubscriptionBodySchema>;
 
 export const RegisterPushSubscriptionResponseSchema = z.object({
   device: PushDeviceSchema,
+  rotateToken: z.string().min(1),
 });
 export type RegisterPushSubscriptionResponse = z.infer<
   typeof RegisterPushSubscriptionResponseSchema
 >;
+
+export const RotatePushSubscriptionBodySchema = z.object({
+  token: z.string().min(1).max(256),
+  subscription: PushSubscriptionInputSchema,
+});
+export type RotatePushSubscriptionBody = z.infer<typeof RotatePushSubscriptionBodySchema>;
+
+export const RotatePushSubscriptionResponseSchema = z.object({
+  rotateToken: z.string().min(1),
+});
+export type RotatePushSubscriptionResponse = z.infer<typeof RotatePushSubscriptionResponseSchema>;
 
 export const UnregisterPushSubscriptionBodySchema = z.object({
   endpoint: z.string().min(1),

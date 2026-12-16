@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { InboxToolPort } from 'harnesys';
 import { ActorUseCaseModule } from '../../application/actors/actor.use-case.module.ts';
+import { ApprovalUseCaseModule } from '../../application/approvals/approval.use-case.module.ts';
 import { NotificationsUseCaseModule } from '../../application/notifications/notifications-use-case.module.ts';
 import { SourceUseCaseModule } from '../../application/source/source.use-case.module.ts';
 import { NotificationChannelCatalogPort } from '../../domain/addons/ports/notification-channel-catalog.port.ts';
@@ -16,6 +17,7 @@ import { UserNotificationChannelDeliveryPort } from '../../domain/notifications/
 import { AddonFamiliesModule } from '../addons/families/families.module.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { NotificationStore } from '../org-sqlite/notification.store.ts';
+import { ApprovalNotificationBridge } from './approval-notification.bridge.ts';
 import { InboxToolAdapter } from './inbox-tool.adapter.ts';
 import { NotificationChannelCatalogAdapter } from './notification-channel-catalog.adapter.ts';
 import { NotificationDeliveryQueueStore } from './notification-delivery-queue.store.ts';
@@ -35,6 +37,7 @@ import { UserNotificationChannelDeliveryAdapter } from './user-notification-chan
     AddonFamiliesModule,
     MachineHomeModule,
     ActorUseCaseModule,
+    ApprovalUseCaseModule,
     NotificationsUseCaseModule,
     SourceUseCaseModule,
   ],
@@ -58,6 +61,7 @@ import { UserNotificationChannelDeliveryAdapter } from './user-notification-chan
     PushVapidKeyManager,
     { provide: PushSenderPort, useClass: PushSenderAdapter },
     NotificationDeliveryWorkerAdapter,
+    ApprovalNotificationBridge,
   ],
   exports: [
     NotificationStorePort,

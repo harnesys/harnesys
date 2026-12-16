@@ -333,7 +333,7 @@ export class IssueRunNoticeUseCase {
         { orgId, issueId: issue.id, runId: event.runId, outcome: event.outcome },
         'issue run outcome has no active recipients; posting an org notice',
       );
-      await this.notifications.notify({ ...input, recipientActorIds: [] });
+      await this.notifications.notify({ ...input, kind: 'system', recipientActorIds: [] });
       return;
     }
     for (const actorId of recipientActorIds) {

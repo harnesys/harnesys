@@ -1,4 +1,5 @@
 import { Module } from '@harnesys/brix';
+import { ApprovalNotificationDeliveryPort } from '../../domain/notifications/approval-notification-delivery.port.ts';
 import { NotificationDeliveryEnqueuerPort } from '../../domain/notifications/notification-delivery-enqueuer.port.ts';
 import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
 import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts';
@@ -13,8 +14,10 @@ import { MarkNotificationReadUseCase } from './mark-notification-read.use-case.t
 import { NotificationService } from './notification.service.ts';
 import { NotificationDeliveryService } from './notification-delivery.service.ts';
 import { NotificationTargetResolver } from './notification-target.resolver.ts';
+import { NotificationUnreadService } from './notification-unread.service.ts';
 import { ProcessNotificationDeliveriesUseCase } from './process-notification-deliveries.use-case.ts';
 import { RegisterPushSubscriptionUseCase } from './register-push-subscription.use-case.ts';
+import { RotatePushSubscriptionUseCase } from './rotate-push-subscription.use-case.ts';
 import { SendTestPushUseCase } from './send-test-push.use-case.ts';
 import { UnregisterPushSubscriptionUseCase } from './unregister-push-subscription.use-case.ts';
 import { UpdateNotificationChannelUseCase } from './update-notification-channel.use-case.ts';
@@ -30,6 +33,7 @@ const useCases = [
   GetNotificationSettingsUseCase,
   UpdateNotificationChannelUseCase,
   RegisterPushSubscriptionUseCase,
+  RotatePushSubscriptionUseCase,
   UnregisterPushSubscriptionUseCase,
   SendTestPushUseCase,
 ];
@@ -38,6 +42,7 @@ const services = [
   NotificationTargetResolver,
   InboxService,
   NotificationDeliveryService,
+  NotificationUnreadService,
 ];
 
 @Module({
@@ -50,7 +55,17 @@ const services = [
       useFactory: (service: NotificationDeliveryService) => service,
       inject: [NotificationDeliveryService],
     },
+    {
+      provide: ApprovalNotificationDeliveryPort,
+      useFactory: (service: NotificationDeliveryService) => service,
+      inject: [NotificationDeliveryService],
+    },
   ],
-  exports: [...services, ...useCases, NotificationDeliveryEnqueuerPort],
+  exports: [
+    ...services,
+    ...useCases,
+    NotificationDeliveryEnqueuerPort,
+    ApprovalNotificationDeliveryPort,
+  ],
 })
 export class NotificationsUseCaseModule {}

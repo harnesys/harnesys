@@ -1,4 +1,8 @@
-import type { PushSubscriptionRecord, PushSubscriptionUpsertInput } from './push-subscription.ts';
+import type {
+  PushSubscriptionRecord,
+  PushSubscriptionRotateInput,
+  PushSubscriptionUpsertInput,
+} from './push-subscription.ts';
 
 export abstract class PushSubscriptionStorePort {
   abstract upsert(
@@ -12,4 +16,10 @@ export abstract class PushSubscriptionStorePort {
   abstract deleteByEndpoint(orgId: string, actorId: string, endpoint: string): Promise<boolean>;
 
   abstract deleteByIds(orgId: string, ids: readonly string[]): Promise<number>;
+
+  abstract rotateByTokenHash(
+    orgId: string,
+    oldHash: string,
+    input: PushSubscriptionRotateInput,
+  ): Promise<PushSubscriptionRecord | null>;
 }

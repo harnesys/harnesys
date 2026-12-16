@@ -165,9 +165,12 @@ descriptor to also offer it as a per-user channel in Settings → Notifications;
 `select`, `number`, and `boolean` (no `secret`, `file`, `group`, or `optionsFrom`); keep
 credentials on the descriptor's `connection`. The kinds `inbox` and `web-push` are reserved
 for core and rejected in add-on descriptors. User-channel calls pass a normalized string
-`recipient` map and `event.name = notification.created:<kind>`; see
-[Contributions](contributions.md#notification) for the full payload mapping.
-`harnesys.notify-webhook` stays trigger-target-only and declares no `userDelivery`.
+`recipient` map and `event.name = notification.created:<kind>` (kinds: `system`, `assignment`,
+`mention`, `escalation`, `structure`, `agent`, `approval`; core push preferences default to
+`assignment`, `mention`, `escalation`, `agent`, `approval` and leave `system`/`structure` opt-in);
+see [Contributions](contributions.md#notification) for the full payload mapping.
+`harnesys.notify-webhook` 1.1.0 declares `userDelivery.configFields` with a `url` field, so it
+appears as a per-user channel and uses the same handler and payload as its trigger target.
 
 ### Call identity
 

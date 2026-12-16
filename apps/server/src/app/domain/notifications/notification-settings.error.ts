@@ -29,6 +29,17 @@ export class PushSubscriptionInvalid extends DomainException {
   }
 }
 
+export class PushSubscriptionRotationInvalid extends DomainException {
+  constructor() {
+    super(
+      'PUSH_SUBSCRIPTION_ROTATION_INVALID',
+      'Push subscription rotation failed',
+      undefined,
+      404,
+    );
+  }
+}
+
 export class PushSubscriptionNotFound extends DomainException {
   constructor(endpoint: string) {
     super(

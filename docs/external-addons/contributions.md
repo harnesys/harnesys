@@ -299,14 +299,17 @@ export const addon = defineAddon({ notificationChannels: { webhook } });
   - `title` — non-empty title with fallback, `text`, and `fields`
   - `event` — `{ name: 'notification.created:<kind>', occurredAt: notification.createdAt }`, where
     `<kind>` is the notification category (`assignment`, `mention`, `escalation`, `structure`,
-    `agent`, `system`)
+    `agent`, `system`, `approval`)
   The handler protocol schema is unchanged; trigger-target calls keep their own recipient shape.
   `connection` still gates delivery, and user preferences gate which categories are delivered.
-- Reference: `harnesys.notify-webhook` is an **unsigned v1** — it POSTs
-  `{ title, text, fields, event, instanceId }` to the recipient URL and the unique unguessable
-  URL is the documented protection (HMAC signing is a planned follow-up, not shipped). It stores
-  nothing (no tables, no migrations). It is trigger-target-only (no `userDelivery`) and does not
-  appear as a per-user channel.
+  Core push preferences default to `assignment`, `mention`, `escalation`, `agent`, and `approval`;
+  `system` and `structure` (which include org-wide notices) are opt-in.
+- Reference: `harnesys.notify-webhook` (1.1.0) is an **unsigned v1** — both trigger-target calls
+  and per-user delivery declare a `url` field, and the same handler POSTs
+  `{ title, text, fields, event, instanceId }` to that URL. The unique unguessable URL is the
+  documented protection (HMAC signing is a planned follow-up, not shipped). It stores nothing (no
+  tables, no migrations). It declares `userDelivery` with a `url` field, so it appears as a
+  per-user channel in Settings → Notifications.
 
 ## job
 

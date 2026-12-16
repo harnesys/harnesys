@@ -33,6 +33,11 @@ export const NOTIFICATION_KIND_OPTIONS: readonly NotificationKindOption[] = [
     description: 'An agent pauses or a run needs your input.',
   },
   {
+    kind: 'approval',
+    label: 'Approvals',
+    description: 'An agent or tool needs your approval to continue.',
+  },
+  {
     kind: 'system',
     label: 'System notices',
     description: 'Organization-wide notices and maintenance.',

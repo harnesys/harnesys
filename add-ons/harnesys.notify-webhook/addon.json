@@ -1,9 +1,9 @@
 {
   "id": "harnesys.notify-webhook",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "platform": 1,
   "title": "Webhook notifications",
-  "description": "Delivers trigger notifications to an outbound HTTP endpoint: every fire targeted at the webhook channel sends a JSON POST (title, text, fields, event, instanceId) to the configured URL. A non-2xx response fails the delivery so the fire journal records it.",
+  "description": "Delivers notifications to an outbound HTTP endpoint: every fire targeted at the webhook channel and every per-user notification sends a JSON POST (title, text, fields, event, instanceId) to the configured URL. A non-2xx response fails the delivery: the fire journal records it, and a queued user delivery retries while the failure is retryable (5xx/network).",
   "runtime": {
     "entry": "dist/index.js",
     "profile": "trusted"
@@ -30,7 +30,17 @@
             "required": true,
             "label": "Target URL"
           }
-        ]
+        ],
+        "userDelivery": {
+          "configFields": [
+            {
+              "key": "url",
+              "type": "url",
+              "required": true,
+              "label": "Target URL"
+            }
+          ]
+        }
       }
     }
   ],

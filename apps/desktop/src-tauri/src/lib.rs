@@ -241,6 +241,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
@@ -260,25 +264,30 @@ pub fn run() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
+            let start_minimized = std::env::args().any(|arg| arg == "--minimized");
             app.manage(HostProcess(Mutex::new(None)));
             build_tray(&handle)?;
 
-            #[cfg(debug_assertions)]
-            if let Some(window) = app.get_webview_window("main") {
-                window.open_devtools();
-            }
+            if !start_minimized {
+                #[cfg(debug_assertions)]
+                if let Some(window) = app.get_webview_window("main") {
+                    window.open_devtools();
+                }
 
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.request_user_attention(Some(UserAttentionType::Critical));
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.request_user_attention(Some(UserAttentionType::Critical));
+                }
             }
             if let Err(e) = spawn_host(&handle) {
                 eprintln!("host sidecar: {e}");
             }
-            std::thread::spawn(move || {
-                wait_host(10_000);
-                let h = handle.clone();
-                let _ = handle.run_on_main_thread(move || show_main(&h));
-            });
+            if !start_minimized {
+                std::thread::spawn(move || {
+                    wait_host(10_000);
+                    let h = handle.clone();
+                    let _ = handle.run_on_main_thread(move || show_main(&h));
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -104,6 +104,10 @@ export function PushNotificationsSection({
               settingsReady
               error={desktopPush.error}
               onToggle={(enabled) => desktopPush.toggle(enabled, settings)}
+              autostartSupported={desktopPush.autostartSupported}
+              autostartEnabled={desktopPush.autostartEnabled}
+              autostartPending={desktopPush.autostartPending}
+              onToggleAutostart={desktopPush.toggleAutostart}
             />
           ) : (
             <PushBrowserPanel

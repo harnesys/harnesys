@@ -101,35 +101,50 @@ function isInboxInfinite(data: unknown): data is InfiniteData<InboxListResponse>
   );
 }
 
-export function patchInboxNotificationUnread(
+export interface InboxUnreadCounts {
+  unread: number;
+  notificationUnread: number;
+}
+
+export function patchInboxCounts(
   queryClient: QueryClient,
   orgId: string,
-  update: (current: number) => number,
+  update: (params: InboxQueryKeyParams, current: InboxUnreadCounts) => InboxUnreadCounts,
 ): void {
   const queries = queryClient.getQueryCache().findAll({ queryKey: inboxScopeKey(orgId) });
   for (const query of queries) {
+    const params = query.queryKey[2] as InboxQueryKeyParams;
     queryClient.setQueryData<unknown>(query.queryKey, (data: unknown) => {
       if (isInboxInfinite(data)) {
         const firstPage = data.pages[0];
         if (firstPage === undefined) {
           return data;
         }
+        const next = update(params, {
+          unread: firstPage.unread,
+          notificationUnread: firstPage.notificationUnread,
+        });
+        const unread = Math.max(0, next.unread);
+        const notificationUnread = Math.max(0, next.notificationUnread);
+        if (unread === firstPage.unread && notificationUnread === firstPage.notificationUnread) {
+          return data;
+        }
         return {
           ...data,
-          pages: [
-            {
-              ...firstPage,
-              notificationUnread: Math.max(0, update(firstPage.notificationUnread ?? 0)),
-            },
-            ...data.pages.slice(1),
-          ],
+          pages: [{ ...firstPage, unread, notificationUnread }, ...data.pages.slice(1)],
         };
       }
       if (isInboxPage(data)) {
-        return {
-          ...data,
-          notificationUnread: Math.max(0, update(data.notificationUnread ?? 0)),
-        };
+        const next = update(params, {
+          unread: data.unread,
+          notificationUnread: data.notificationUnread,
+        });
+        const unread = Math.max(0, next.unread);
+        const notificationUnread = Math.max(0, next.notificationUnread);
+        if (unread === data.unread && notificationUnread === data.notificationUnread) {
+          return data;
+        }
+        return { ...data, unread, notificationUnread };
       }
       return data;
     });

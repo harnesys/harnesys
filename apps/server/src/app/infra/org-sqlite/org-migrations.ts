@@ -65,6 +65,10 @@ import {
   NOTIFICATION_DELIVERY_MIGRATION_VERSION,
 } from './org-migrations.notification-delivery.ts';
 import {
+  applyNotificationDeliveryV2Migration,
+  NOTIFICATION_DELIVERY_V2_MIGRATION_VERSION,
+} from './org-migrations.notification-delivery-v2.ts';
+import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
@@ -302,11 +306,10 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
       applyProviderRateLimitsMigration(sqlite);
     },
   },
+  { version: NOTIFICATION_DELIVERY_MIGRATION_VERSION, run: applyNotificationDeliveryMigration },
   {
-    version: NOTIFICATION_DELIVERY_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyNotificationDeliveryMigration(sqlite);
-    },
+    version: NOTIFICATION_DELIVERY_V2_MIGRATION_VERSION,
+    run: applyNotificationDeliveryV2Migration,
   },
 ];
 

@@ -29,14 +29,11 @@ import {
   CREATE_MODEL_CONCURRENCY_LEASES_SQL,
   CREATE_MODEL_QUOTA_WINDOWS_SQL,
   CREATE_NODES_SQL,
-  CREATE_NOTIFICATION_DELIVERY_QUEUE_SQL,
-  CREATE_NOTIFICATION_PREFERENCES_SQL,
   CREATE_NOTIFICATIONS_SQL,
   CREATE_ORG_EXECUTION_SETTINGS_SQL,
   CREATE_ORG_MEMORY_SETTINGS_SQL,
   CREATE_ORGS_SQL,
   CREATE_PLUGINS_SQL,
-  CREATE_PUSH_SUBSCRIPTIONS_SQL,
   CREATE_RUN_EVENTS_SQL,
   CREATE_RUN_SNAPSHOTS_SQL,
   CREATE_RUNS_SQL,
@@ -63,6 +60,7 @@ import {
 } from './org-sql.ts';
 import { CREATE_ACTORS_SQL } from './org-sql-actors.ts';
 import { ensureAddonsPlatformSchema } from './org-sql-addons-platform.ts';
+import { ensureNotificationDeliverySchema } from './org-sql-approvals-notifications.ts';
 import { ensureAppsSchema } from './org-sql-apps.ts';
 import { ensureBrowserSchema } from './org-sql-browser.ts';
 import {
@@ -290,9 +288,7 @@ export function ensureOrgSchema(
   ensureBrowserSchema(exec, all, orgId);
   exec(CREATE_APPROVALS_SQL);
   exec(CREATE_NOTIFICATIONS_SQL);
-  exec(CREATE_NOTIFICATION_PREFERENCES_SQL);
-  exec(CREATE_PUSH_SUBSCRIPTIONS_SQL);
-  exec(CREATE_NOTIFICATION_DELIVERY_QUEUE_SQL);
+  ensureNotificationDeliverySchema(exec, all);
   if (all) {
     migrateApprovalsTable(exec, all);
     migrateApprovalsResumeStateColumn(exec, all);

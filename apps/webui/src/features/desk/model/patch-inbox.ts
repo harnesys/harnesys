@@ -2,9 +2,10 @@ import type { InboxItem, NotificationRecord } from '@harnesys/contracts';
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import {
   type InboxQueryKeyParams,
+  type InboxUnreadCounts,
   inboxScopeKey,
   NOTIFICATION_ITEM_PREFIX,
-  patchInboxNotificationUnread,
+  patchInboxCounts,
 } from '@/shared/api/inbox';
 
 interface InboxPage {
@@ -54,86 +55,41 @@ function isList(data: unknown): data is InboxPage {
   );
 }
 
-function patchInfiniteCreated(
-  data: InfiniteData<InboxPage>,
-  item: InboxItem,
-  includeItem: boolean,
-  incrementsUnread: boolean,
-): unknown {
+function insertInfinite(data: InfiniteData<InboxPage>, item: InboxItem): unknown {
   const firstPage = data.pages[0];
-  if (firstPage === undefined) {
+  if (firstPage === undefined || contains(firstPage.items, item.id)) {
     return data;
-  }
-  if (includeItem && contains(firstPage.items, item.id)) {
-    return data;
-  }
-  const notificationUnread = incrementsUnread
-    ? (firstPage.notificationUnread ?? 0) + 1
-    : firstPage.notificationUnread;
-  if (!includeItem) {
-    if (!incrementsUnread) {
-      return data;
-    }
-    return {
-      ...data,
-      pages: [{ ...firstPage, notificationUnread }, ...data.pages.slice(1)],
-    };
   }
   return {
     ...data,
-    pages: [
-      {
-        ...firstPage,
-        items: [item, ...firstPage.items],
-        unread: incrementsUnread ? firstPage.unread + 1 : firstPage.unread,
-        notificationUnread,
-      },
-      ...data.pages.slice(1),
-    ],
+    pages: [{ ...firstPage, items: [item, ...firstPage.items] }, ...data.pages.slice(1)],
   };
 }
 
-function patchListCreated(
-  data: InboxPage,
-  item: InboxItem,
-  includeItem: boolean,
-  incrementsUnread: boolean,
-): unknown {
-  if (includeItem && contains(data.items, item.id)) {
+function insertList(data: InboxPage, item: InboxItem): unknown {
+  if (contains(data.items, item.id)) {
     return data;
   }
-  if (!includeItem) {
-    if (!incrementsUnread) {
-      return data;
-    }
-    return {
-      ...data,
-      notificationUnread: (data.notificationUnread ?? 0) + 1,
-    };
-  }
-  return {
-    ...data,
-    items: [item, ...data.items],
-    unread: incrementsUnread ? data.unread + 1 : data.unread,
-    notificationUnread: incrementsUnread
-      ? (data.notificationUnread ?? 0) + 1
-      : (data.notificationUnread ?? 0),
-  };
+  return { ...data, items: [item, ...data.items] };
 }
 
-function patchCreatedData(
-  data: unknown,
-  item: InboxItem,
-  includeItem: boolean,
-  incrementsUnread: boolean,
-): unknown {
-  if (isInfinite(data)) {
-    return patchInfiniteCreated(data, item, includeItem, incrementsUnread);
+function insertCachedItem(queryClient: QueryClient, orgId: string, item: InboxItem): void {
+  const queries = queryClient.getQueryCache().findAll({ queryKey: inboxScopeKey(orgId) });
+  for (const query of queries) {
+    const params = query.queryKey[2] as InboxQueryKeyParams;
+    if (!matches(item, params)) {
+      continue;
+    }
+    queryClient.setQueryData<unknown>(query.queryKey, (data: unknown) => {
+      if (isInfinite(data)) {
+        return insertInfinite(data, item);
+      }
+      if (isList(data)) {
+        return insertList(data, item);
+      }
+      return data;
+    });
   }
-  if (isList(data)) {
-    return patchListCreated(data, item, includeItem, incrementsUnread);
-  }
-  return data;
 }
 
 function cachedItems(data: unknown): InboxItem[] {
@@ -163,7 +119,7 @@ function findCachedItem(
   return undefined;
 }
 
-function isUnreadNotification(item: InboxItem | undefined): boolean {
+function isUnreadNotification(item: InboxItem | undefined): item is InboxItem {
   return item !== undefined && item.kind !== 'approval' && !item.readOnly && item.readAt === null;
 }
 
@@ -171,7 +127,7 @@ function isPersonalUnreadNotification(record: NotificationRecord): boolean {
   return record.recipientActorId !== null && record.readAt === null;
 }
 
-export function applyNotificationRead(
+function patchUnreadNotificationRemoved(
   queryClient: QueryClient,
   orgId: string,
   itemId: string,
@@ -180,11 +136,35 @@ export function applyNotificationRead(
   if (!isUnreadNotification(item)) {
     return;
   }
-  patchInboxNotificationUnread(queryClient, orgId, (current) => current - 1);
+  patchInboxCounts(queryClient, orgId, (params, counts) => ({
+    unread: matches(item, params) ? counts.unread - 1 : counts.unread,
+    notificationUnread: counts.notificationUnread - 1,
+  }));
+}
+
+export function applyNotificationRead(
+  queryClient: QueryClient,
+  orgId: string,
+  itemId: string,
+): void {
+  patchUnreadNotificationRemoved(queryClient, orgId, itemId);
 }
 
 export function applyAllNotificationsRead(queryClient: QueryClient, orgId: string): void {
-  patchInboxNotificationUnread(queryClient, orgId, () => 0);
+  patchInboxCounts(queryClient, orgId, (params, counts) => ({
+    unread: unreadAfterReadAll(params, counts),
+    notificationUnread: 0,
+  }));
+}
+
+function unreadAfterReadAll(params: InboxQueryKeyParams, counts: InboxUnreadCounts): number {
+  if (params.kind === 'all') {
+    return counts.unread - counts.notificationUnread;
+  }
+  if (params.kind === 'approval') {
+    return counts.unread;
+  }
+  return 0;
 }
 
 export function applyNotificationDeleted(
@@ -192,11 +172,7 @@ export function applyNotificationDeleted(
   orgId: string,
   itemId: string,
 ): void {
-  const item = findCachedItem(queryClient, orgId, itemId);
-  if (!isUnreadNotification(item)) {
-    return;
-  }
-  patchInboxNotificationUnread(queryClient, orgId, (current) => current - 1);
+  patchUnreadNotificationRemoved(queryClient, orgId, itemId);
 }
 
 export function applyNotificationCreated(
@@ -205,16 +181,11 @@ export function applyNotificationCreated(
   notification: NotificationRecord,
 ): void {
   const item = toInboxItem(notification);
-  const incrementsUnread = isPersonalUnreadNotification(notification);
-  const queries = queryClient.getQueryCache().findAll({ queryKey: inboxScopeKey(orgId) });
-  for (const query of queries) {
-    const params = query.queryKey[2] as InboxQueryKeyParams;
-    const includeItem = matches(item, params);
-    if (!includeItem && !incrementsUnread) {
-      continue;
-    }
-    queryClient.setQueryData<unknown>(query.queryKey, (data: unknown) =>
-      patchCreatedData(data, item, includeItem, incrementsUnread),
-    );
+  if (isPersonalUnreadNotification(notification)) {
+    patchInboxCounts(queryClient, orgId, (params, counts) => ({
+      unread: matches(item, params) ? counts.unread + 1 : counts.unread,
+      notificationUnread: counts.notificationUnread + 1,
+    }));
   }
+  insertCachedItem(queryClient, orgId, item);
 }

@@ -36,15 +36,15 @@ export function useAppBadge(orgId: string | null): void {
     ...inboxQuery(orgId ?? '', { status: 'unread', limit: 1 }),
     enabled: Boolean(orgId),
   });
-  const notificationUnread = orgId ? (inbox.data?.notificationUnread ?? 0) : 0;
+  const totalUnread = orgId ? (inbox.data?.unread ?? 0) : 0;
 
   useEffect(() => {
     if (!orgId) {
       void applyAppBadge(0);
       return;
     }
-    void applyAppBadge(notificationUnread);
-  }, [orgId, notificationUnread]);
+    void applyAppBadge(totalUnread);
+  }, [orgId, totalUnread]);
 
   useEffect(() => {
     if (!orgId) {

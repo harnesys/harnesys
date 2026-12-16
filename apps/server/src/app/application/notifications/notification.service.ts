@@ -192,38 +192,88 @@ export class NotificationService {
       truncated,
       orgNotice: true,
     };
+    if (currentTransactionScope()?.orgId === input.orgId) {
+      await this.writeNoticeJoined(input, result);
+      return result;
+    }
     try {
-      const appended = await this.store.append(input.orgId, {
-        channel: input.channel ?? INBOX_CHANNEL,
-        title: input.title,
-        text: input.text,
-        fields: input.fields ?? [],
-        instanceId: input.instanceId ?? null,
-        recipientActorId: null,
-        kind: input.kind,
-        sourceKind: input.sourceKind,
-        sourceId: input.sourceId,
-        dedupeKey: null,
-      });
-      if (appended.created) {
-        result.delivered = 1;
-        this.emit(input.orgId, appended.record);
-      } else {
-        result.duplicates = 1;
-      }
+      const appended = await this.transactions.runInTransaction(
+        input.orgId,
+        async () => {
+          const stored = await this.appendNoticeRecord(input);
+          if (stored.created) {
+            await this.deliveryEnqueuer.enqueue(input.orgId, stored.record);
+          }
+          return stored;
+        },
+        'notification append',
+      );
+      this.recordNotice(input.orgId, appended, result);
     } catch (error) {
       result.failed = 1;
-      this.logger.warn(
-        {
-          orgId: input.orgId,
-          kind: input.kind,
-          sourceId: input.sourceId,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        'notification.write.failed',
-      );
+      this.logNoticeWriteFailure(input, error);
     }
     return result;
+  }
+
+  private async writeNoticeJoined(
+    input: NotificationWriteInput,
+    result: NotificationFanOutResult,
+  ): Promise<void> {
+    let appended: NotificationAppendResult;
+    try {
+      appended = await this.appendNoticeRecord(input);
+    } catch (error) {
+      result.failed = 1;
+      this.logNoticeWriteFailure(input, error);
+      return;
+    }
+    if (appended.created) {
+      await this.deliveryEnqueuer.enqueue(input.orgId, appended.record);
+    }
+    this.recordNotice(input.orgId, appended, result);
+  }
+
+  private async appendNoticeRecord(
+    input: NotificationWriteInput,
+  ): Promise<NotificationAppendResult> {
+    return await this.store.append(input.orgId, {
+      channel: input.channel ?? INBOX_CHANNEL,
+      title: input.title,
+      text: input.text,
+      fields: input.fields ?? [],
+      instanceId: input.instanceId ?? null,
+      recipientActorId: null,
+      kind: input.kind,
+      sourceKind: input.sourceKind,
+      sourceId: input.sourceId,
+      dedupeKey: null,
+    });
+  }
+
+  private recordNotice(
+    orgId: string,
+    appended: NotificationAppendResult,
+    result: NotificationFanOutResult,
+  ): void {
+    if (appended.created) {
+      result.delivered = 1;
+      this.emit(orgId, appended.record);
+    } else {
+      result.duplicates = 1;
+    }
+  }
+
+  private logNoticeWriteFailure(input: NotificationWriteInput, error: unknown): void {
+    this.logger.warn(
+      {
+        orgId: input.orgId,
+        kind: input.kind,
+        sourceId: input.sourceId,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'notification.write.failed',
+    );
   }
 
   private emit(orgId: string, notification: NotificationRecord): void {

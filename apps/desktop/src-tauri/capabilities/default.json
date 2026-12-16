@@ -6,6 +6,11 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-badge-count",
+    "core:window:allow-set-overlay-icon",
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
+    "autostart:default",
     "notification:default",
     "opener:default",
     "process:allow-restart",

@@ -16,7 +16,8 @@ export interface NotificationDeliverySnapshot {
 }
 
 export interface NotificationDeliveryQueueEntry {
-  notificationId: string;
+  notificationId: string | null;
+  deliveryKey: string;
   actorId: string;
   channel: string;
   snapshot: NotificationDeliverySnapshot;
@@ -26,7 +27,8 @@ export interface NotificationDeliveryQueueEntry {
 export interface NotificationDeliveryJob {
   orgId: string;
   id: string;
-  notificationId: string;
+  notificationId: string | null;
+  deliveryKey: string;
   actorId: string;
   channel: string;
   snapshot: NotificationDeliverySnapshot;

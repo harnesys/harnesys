@@ -283,7 +283,7 @@ describe('NotificationService', () => {
     expect(result).toMatchObject({ delivered: 1, orgNotice: true });
     expect(store.rows[0]).toMatchObject({ recipientActorId: null });
     expect(events.emitted).toHaveLength(1);
-    expect(enqueuer.enqueued).toHaveLength(0);
+    expect(enqueuer.enqueued).toHaveLength(1);
   });
 
   test('store failures are counted and never thrown into the primary flow', async () => {
@@ -325,6 +325,7 @@ describe('NotificationService', () => {
     try {
       const result = await harness.service.notify(fanOut(['actor-a']));
       expect(result).toMatchObject({ delivered: 0, failed: 1, orgNotice: false });
+      expect((await harness.service.notify(fanOut([]))).failed).toBe(1);
       expect(await harness.store.listForActor('org-1', 'actor-a')).toHaveLength(0);
     } finally {
       harness.cleanup();

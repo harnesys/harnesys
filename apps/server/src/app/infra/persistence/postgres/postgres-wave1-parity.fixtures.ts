@@ -27,6 +27,7 @@ export const WAVE1_VERSIONS = [
   '0078_issue_execution_unique',
   '0080_provider_rate_limits',
   '0081_notification_delivery',
+  '0082_notification_delivery_v2',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
@@ -143,11 +144,13 @@ export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'device_label',
     'created_at',
     'updated_at',
+    'rotate_token_hash',
   ],
   notification_delivery_queue: [
     'org_id',
     'id',
     'notification_id',
+    'delivery_key',
     'actor_id',
     'channel',
     'snapshot_json',

@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { NOTIFICATION_PUSH_CHANNEL } from '@harnesys/contracts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
+import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import type { NotificationDeliveryJob } from '../../domain/notifications/notification-delivery.ts';
 import { NotificationDeliveryQueuePort } from '../../domain/notifications/notification-delivery-queue.port.ts';
 import type { NotificationPreferenceRecord } from '../../domain/notifications/notification-preference.ts';
 import { NotificationPreferenceStorePort } from '../../domain/notifications/notification-preference-store.port.ts';
-import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 import {
   buildPushDeliveryPayload,
   isPrunablePushFailureReason,
@@ -19,6 +21,11 @@ import { PushSubscriptionStorePort } from '../../domain/notifications/push-subsc
 import { normalizeUserDeliveryConfig } from '../../domain/notifications/user-delivery-config.ts';
 import { UserNotificationChannelCatalogPort } from '../../domain/notifications/user-notification-channel-catalog.port.ts';
 import { UserNotificationChannelDeliveryPort } from '../../domain/notifications/user-notification-channel-delivery.port.ts';
+import { approvalDeliveryDropReason } from './approval-delivery.guard.ts';
+import {
+  NotificationUnreadService,
+  type NotificationUnreadSweepCache,
+} from './notification-unread.service.ts';
 
 export const NOTIFICATION_DELIVERY_BATCH_LIMIT = 50;
 export const NOTIFICATION_DELIVERY_RETRY_DELAYS_MS = [
@@ -51,7 +58,10 @@ export class ProcessNotificationDeliveriesUseCase {
     private readonly preferences: NotificationPreferenceStorePort,
     private readonly subscriptions: PushSubscriptionStorePort,
     private readonly queue: NotificationDeliveryQueuePort,
-    private readonly notifications: NotificationStorePort,
+    private readonly approvalStore: ApprovalStorePort,
+    private readonly approvalAuthority: ApprovalAuthorityPort,
+    private readonly actors: ActorDirectoryPort,
+    private readonly unread: NotificationUnreadService,
     private readonly pushSender: PushSenderPort,
     private readonly catalog: UserNotificationChannelCatalogPort,
     private readonly addonDelivery: UserNotificationChannelDeliveryPort,
@@ -72,6 +82,7 @@ export class ProcessNotificationDeliveriesUseCase {
       rescheduled: 0,
       dropped: 0,
     };
+    const cache = this.unread.createSweepCache();
     for (const job of jobs) {
       try {
         const renewed = await this.queue.renewLease(input.orgId, job.id, job.claimToken);
@@ -79,7 +90,7 @@ export class ProcessNotificationDeliveriesUseCase {
           this.log.warn(this.logContext(job), 'notification delivery lease is stale; skipping job');
           continue;
         }
-        summary[await this.processJob(job)] += 1;
+        summary[await this.processJob(job, cache)] += 1;
       } catch (error) {
         const reason = errorMessage(error);
         this.log.warn(
@@ -99,25 +110,42 @@ export class ProcessNotificationDeliveriesUseCase {
     return summary;
   }
 
-  private async processJob(job: NotificationDeliveryJob): Promise<DeliveryOutcome> {
+  private async processJob(
+    job: NotificationDeliveryJob,
+    cache: NotificationUnreadSweepCache,
+  ): Promise<DeliveryOutcome> {
+    const dropReason = await approvalDeliveryDropReason(
+      this.approvalStore,
+      this.approvalAuthority,
+      this.actors,
+      job,
+      cache,
+    );
+    if (dropReason !== null) {
+      await this.dropJob(job, dropReason);
+      return 'dropped';
+    }
     const preference = await this.preferences.get(job.orgId, job.actorId, job.channel);
     if (preference === null || !preference.enabledKinds.includes(job.snapshot.kind)) {
       await this.dropJob(job, 'preference_disabled');
       return 'dropped';
     }
     if (job.channel === NOTIFICATION_PUSH_CHANNEL) {
-      return await this.processWebPush(job);
+      return await this.processWebPush(job, cache);
     }
     return await this.processAddonChannel(job, preference);
   }
 
-  private async processWebPush(job: NotificationDeliveryJob): Promise<DeliveryOutcome> {
+  private async processWebPush(
+    job: NotificationDeliveryJob,
+    cache: NotificationUnreadSweepCache,
+  ): Promise<DeliveryOutcome> {
     const subscriptions = await this.subscriptions.listForActor(job.orgId, job.actorId);
     if (subscriptions.length === 0) {
       await this.dropJob(job, 'no_push_subscriptions');
       return 'dropped';
     }
-    const unread = await this.notifications.unreadCountForActor(job.orgId, job.actorId);
+    const unread = await this.unread.forActor(job.orgId, job.actorId, cache);
     const payload = buildPushDeliveryPayload({ snapshot: job.snapshot, unread });
     const results = await Promise.allSettled(
       subscriptions.map((subscription) => this.pushSender.send(subscription, payload)),
@@ -297,7 +325,8 @@ export class ProcessNotificationDeliveriesUseCase {
   private logContext(job: NotificationDeliveryJob): {
     orgId: string;
     jobId: string;
-    notificationId: string;
+    notificationId: string | null;
+    deliveryKey: string;
     channel: string;
     actorId: string;
   } {
@@ -305,6 +334,7 @@ export class ProcessNotificationDeliveriesUseCase {
       orgId: job.orgId,
       jobId: job.id,
       notificationId: job.notificationId,
+      deliveryKey: job.deliveryKey,
       channel: job.channel,
       actorId: job.actorId,
     };

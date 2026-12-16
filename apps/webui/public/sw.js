@@ -121,6 +121,7 @@ async function handleNotificationClick(event) {
   const targetUrl =
     nonEmptyString(data.url) ?? (orgId ? `/o/${encodeURIComponent(orgId)}/` : '/');
   const origin = self.location.origin;
+  const absoluteTargetUrl = new URL(targetUrl, origin).href;
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   for (const client of windows) {
     if (!matchesOrgWindow(client, origin, orgId)) {
@@ -129,6 +130,13 @@ async function handleNotificationClick(event) {
     try {
       const focused = await client.focus();
       if (focused) {
+        if ('navigate' in focused) {
+          try {
+            await focused.navigate(absoluteTargetUrl);
+          } catch {
+            // Keep the focused client on its current page if navigation is rejected.
+          }
+        }
         return;
       }
     } catch {
@@ -136,7 +144,7 @@ async function handleNotificationClick(event) {
     }
   }
   if (typeof self.clients.openWindow === 'function') {
-    await self.clients.openWindow(targetUrl);
+    await self.clients.openWindow(absoluteTargetUrl);
   }
 }
 
@@ -161,12 +169,86 @@ function matchesOrgWindow(client, origin, orgId) {
 const PUSH_DB_NAME = 'harnesys-push';
 const PUSH_DB_STORE = 'pending';
 const PUSH_PENDING_KEY = 'pending';
+const PUSH_ORG_KEY_PREFIX = 'org:';
 
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(handlePushSubscriptionChange(event));
 });
 
 async function handlePushSubscriptionChange(event) {
+  const subscription = await resubscribePush(event);
+  const oldEndpoint = event.oldSubscription
+    ? nonEmptyString(event.oldSubscription.endpoint)
+    : null;
+  if (!subscription) {
+    await markOrgRegistrationsForReconcile(oldEndpoint);
+    await notifyPushSubscriptionChanged();
+    return;
+  }
+  const newJson = typeof subscription.toJSON === 'function' ? subscription.toJSON() : null;
+  if (!isPlainObject(newJson) || !nonEmptyString(newJson.endpoint)) {
+    return;
+  }
+  const records = await readOrgRegistrations();
+  const targets = selectRegisteredTargets(records, oldEndpoint);
+  let needsFallback = targets.length === 0;
+  for (const record of targets) {
+    const rotated = await rotateOrgRegistration(record, newJson);
+    if (!rotated) {
+      needsFallback = true;
+    }
+  }
+  if (!needsFallback) {
+    return;
+  }
+  try {
+    await storePendingSubscription(subscription);
+  } catch {
+    // IndexedDB unavailable: still notify open clients to reconcile.
+  }
+  await notifyPushSubscriptionChanged();
+}
+
+function selectRegisteredTargets(records, oldEndpoint) {
+  return records.filter(
+    (record) =>
+      record.state === 'registered' && (oldEndpoint === null || record.endpoint === oldEndpoint),
+  );
+}
+
+async function markOrgRegistrationsForReconcile(oldEndpoint) {
+  const records = await readOrgRegistrations();
+  const targets = selectRegisteredTargets(records, oldEndpoint);
+  if (targets.length === 0) {
+    return;
+  }
+  try {
+    await writePushStore((store) => {
+      for (const record of targets) {
+        store.put(
+          {
+            orgId: record.orgId,
+            state: 'reconcile',
+            subscription: record.subscription,
+            storedAt: Date.now(),
+          },
+          `${PUSH_ORG_KEY_PREFIX}${record.orgId}`,
+        );
+      }
+    });
+  } catch {
+    // IndexedDB unavailable: still notify open clients to reconcile.
+  }
+}
+
+async function notifyPushSubscriptionChanged() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const client of windows) {
+    client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED' });
+  }
+}
+
+async function resubscribePush(event) {
   const manager = self.registration.pushManager;
   const oldOptions = event.oldSubscription ? event.oldSubscription.options : null;
   let subscription = null;
@@ -184,17 +266,130 @@ async function handlePushSubscriptionChange(event) {
       subscription = null;
     }
   }
-  if (!subscription) {
-    return;
+  return subscription;
+}
+
+async function rotateOrgRegistration(record, newJson) {
+  let response;
+  try {
+    response = await fetch(
+      `${self.location.origin}/api/orgs/${encodeURIComponent(record.orgId)}/notifications/push/rotate`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: record.rotateToken, subscription: newJson }),
+      },
+    );
+  } catch {
+    return false;
+  }
+  if (response.status === 404 || response.status === 401) {
+    try {
+      await putOrgRegistration({
+        orgId: record.orgId,
+        state: 'reconcile',
+        subscription: newJson,
+        storedAt: Date.now(),
+      });
+    } catch {
+      // Keep the pending fallback for the next app open.
+    }
+    return false;
+  }
+  if (!response.ok) {
+    return false;
   }
   try {
-    await storePendingSubscription(subscription);
+    const body = await response.json();
+    const rotateToken = isPlainObject(body) ? nonEmptyString(body.rotateToken) : null;
+    const endpoint = nonEmptyString(newJson.endpoint);
+    if (!rotateToken || !endpoint) {
+      return false;
+    }
+    await putOrgRegistration({
+      orgId: record.orgId,
+      state: 'registered',
+      endpoint,
+      rotateToken,
+      subscription: newJson,
+      storedAt: Date.now(),
+    });
+    return true;
   } catch {
-    // IndexedDB unavailable: still notify open clients to reconcile.
+    return false;
   }
-  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  for (const client of windows) {
-    client.postMessage({ type: 'PUSH_SUBSCRIPTION_CHANGED' });
+}
+
+function parseOrgRegistration(value) {
+  if (!isPlainObject(value)) {
+    return null;
+  }
+  const orgId = nonEmptyString(value.orgId);
+  if (!orgId) {
+    return null;
+  }
+  const storedAt = typeof value.storedAt === 'number' ? value.storedAt : 0;
+  const state = value.state === undefined ? 'registered' : value.state;
+  if (state === 'disabled') {
+    return { orgId, state: 'disabled', storedAt };
+  }
+  if (state === 'reconcile') {
+    if (!isPlainObject(value.subscription) || !nonEmptyString(value.subscription.endpoint)) {
+      return null;
+    }
+    return { orgId, state: 'reconcile', subscription: value.subscription, storedAt };
+  }
+  if (state !== 'registered') {
+    return null;
+  }
+  const endpoint = nonEmptyString(value.endpoint);
+  const rotateToken = nonEmptyString(value.rotateToken);
+  if (!endpoint || !rotateToken) {
+    return null;
+  }
+  return {
+    orgId,
+    state: 'registered',
+    endpoint,
+    rotateToken,
+    subscription: value.subscription,
+    storedAt,
+  };
+}
+
+async function readOrgRegistrations() {
+  try {
+    const db = await openPushDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(PUSH_DB_STORE, 'readonly');
+        const store = tx.objectStore(PUSH_DB_STORE);
+        const keysRequest = store.getAllKeys();
+        const valuesRequest = store.getAll();
+        tx.oncomplete = () => {
+          const keys = keysRequest.result || [];
+          const values = valuesRequest.result || [];
+          const records = [];
+          for (let index = 0; index < keys.length; index += 1) {
+            const key = keys[index];
+            if (typeof key !== 'string' || !key.startsWith(PUSH_ORG_KEY_PREFIX)) {
+              continue;
+            }
+            const record = parseOrgRegistration(values[index]);
+            if (record) {
+              records.push(record);
+            }
+          }
+          resolve(records);
+        };
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    return [];
   }
 }
 
@@ -212,15 +407,12 @@ function openPushDb() {
   });
 }
 
-async function storePendingSubscription(subscription) {
+async function writePushStore(operation) {
   const db = await openPushDb();
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(PUSH_DB_STORE, 'readwrite');
-      tx.objectStore(PUSH_DB_STORE).put(
-        { subscription: subscription.toJSON(), storedAt: Date.now() },
-        PUSH_PENDING_KEY,
-      );
+      operation(tx.objectStore(PUSH_DB_STORE));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -228,6 +420,18 @@ async function storePendingSubscription(subscription) {
   } finally {
     db.close();
   }
+}
+
+async function storePendingSubscription(subscription) {
+  await writePushStore((store) => {
+    store.put({ subscription: subscription.toJSON(), storedAt: Date.now() }, PUSH_PENDING_KEY);
+  });
+}
+
+async function putOrgRegistration(record) {
+  await writePushStore((store) => {
+    store.put(record, `${PUSH_ORG_KEY_PREFIX}${record.orgId}`);
+  });
 }
 
 self.addEventListener('fetch', (event) => {

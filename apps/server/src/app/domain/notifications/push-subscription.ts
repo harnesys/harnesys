@@ -9,6 +9,7 @@ export interface PushSubscriptionRecord {
   deviceLabel: string | null;
   createdAt: string;
   updatedAt: string;
+  rotateTokenHash: string | null;
 }
 
 export interface PushSubscriptionUpsertInput {
@@ -17,4 +18,13 @@ export interface PushSubscriptionUpsertInput {
   auth: string;
   expirationTime: number | null;
   deviceLabel: string | null;
+  rotateTokenHash: string | null;
+}
+
+export interface PushSubscriptionRotateInput {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  expirationTime: number | null;
+  rotateTokenHash: string;
 }

@@ -13,6 +13,20 @@ import {
   registerPushSubscription,
   unregisterPushSubscription,
 } from '@/shared/api/notification-settings';
+import {
+  clearPendingPushSubscription,
+  listOrgPushRecords,
+  type OrgPushRecord,
+  readOrgPushRecord,
+  readPendingPushSubscription,
+  saveOrgPushDisabled,
+  saveOrgPushRegistration,
+} from './push-registration-store';
+
+export {
+  clearPendingPushSubscription,
+  readPendingPushSubscription,
+} from './push-registration-store';
 
 export type BrowserPushAvailability =
   | 'available'
@@ -27,15 +41,6 @@ export interface BrowserPushState {
   availability: BrowserPushAvailability;
   permission: PushPermission;
   endpoint: string | null;
-}
-
-const PUSH_DB_NAME = 'harnesys-push';
-const PUSH_DB_STORE = 'pending';
-const PUSH_PENDING_KEY = 'pending';
-
-interface PendingPushRecord {
-  subscription: PushSubscriptionJSON;
-  storedAt?: number;
 }
 
 export function detectBrowserPushAvailability(): BrowserPushAvailability {
@@ -115,35 +120,58 @@ export async function enableBrowserPush(orgId: string, vapidPublicKey: string): 
       applicationServerKey,
     });
   }
-  await registerPushSubscription(orgId, pushSubscriptionBody(subscription.toJSON()));
+  const json = subscription.toJSON();
+  const response = await registerPushSubscription(orgId, pushSubscriptionBody(json));
+  await saveOrgPushRegistration(orgId, json, response.rotateToken);
 }
 
 export async function disableBrowserPush(orgId: string): Promise<void> {
   const subscription = await getLocalPushSubscription();
-  if (subscription) {
-    const endpoint = subscription.endpoint;
+  const pending = await readPendingPushSubscription();
+  const endpoint = subscription?.endpoint ?? pending?.subscription.endpoint ?? null;
+  if (endpoint) {
     await unregisterPushSubscription(orgId, { endpoint });
-    await subscription.unsubscribe();
+  }
+  await saveOrgPushDisabled(orgId);
+  if (pending && pending.subscription.endpoint === endpoint) {
     await clearPendingPushSubscription();
+  }
+  if (!subscription) {
     return;
   }
-  const pending = await readPendingPushSubscription();
-  if (pending?.subscription.endpoint) {
-    await unregisterPushSubscription(orgId, { endpoint: pending.subscription.endpoint });
+  const remaining = await listOrgPushRecords();
+  if (remaining.every((record) => record.state === 'disabled')) {
+    await subscription.unsubscribe();
   }
-  await clearPendingPushSubscription();
 }
 
 export async function removePushDevice(orgId: string, endpoint: string): Promise<void> {
   await unregisterPushSubscription(orgId, { endpoint });
   const subscription = await getLocalPushSubscription();
+  const record = await readOrgPushRecord(orgId);
+  if (subscription?.endpoint === endpoint || orgRecordEndpoint(record) === endpoint) {
+    await saveOrgPushDisabled(orgId);
+  }
   if (subscription && subscription.endpoint === endpoint) {
-    await subscription.unsubscribe();
+    const remaining = await listOrgPushRecords();
+    if (remaining.every((item) => item.state === 'disabled')) {
+      await subscription.unsubscribe();
+    }
   }
   const pending = await readPendingPushSubscription();
   if (pending?.subscription.endpoint === endpoint) {
     await clearPendingPushSubscription();
   }
+}
+
+function orgRecordEndpoint(record: OrgPushRecord | null): string | null {
+  if (record === null || record.state === 'disabled') {
+    return null;
+  }
+  if (record.state === 'registered') {
+    return record.endpoint;
+  }
+  return record.subscription.endpoint ?? null;
 }
 
 export async function reconcilePushSubscription(
@@ -157,25 +185,78 @@ export async function reconcilePushSubscription(
   if (!channel || channel.enabledKinds.length === 0) {
     return;
   }
-  const pending = await readPendingPushSubscription();
   const local = await getLocalPushSubscription();
-  if (local && pending && pending.subscription.endpoint !== local.endpoint) {
-    await clearPendingPushSubscription();
+  const pending = await readPendingPushSubscription();
+  if (!local && !pending) {
+    return;
   }
-  const json = local?.toJSON() ?? pending?.subscription ?? null;
+  const record = await readOrgPushRecord(orgId);
+  if (record?.state === 'disabled') {
+    return;
+  }
+  let pendingRecord = pending;
+  if (local && pendingRecord && pendingRecord.subscription.endpoint !== local.endpoint) {
+    await clearPendingPushSubscription();
+    pendingRecord = null;
+  }
+  const localJson = local ? local.toJSON() : null;
+  const json = localJson ?? pendingRecord?.subscription ?? null;
   if (!json?.endpoint) {
-    if (pending) {
+    if (pendingRecord) {
       await clearPendingPushSubscription();
     }
     return;
   }
-  const known = settings.push.devices.some((device) => device.endpoint === json.endpoint);
-  if (!known) {
-    await registerPushSubscription(orgId, pushSubscriptionBody(json));
+  if (record?.state === 'reconcile') {
+    await registerPushSubscriptionAndSave(orgId, json);
+    await clearPendingIfMatching(pendingRecord, json);
+    return;
   }
+  if (record?.state === 'registered') {
+    const stale =
+      record.endpoint !== json.endpoint ||
+      record.rotateToken.length === 0 ||
+      !sameSubscription(record.subscription, json);
+    if (stale) {
+      await registerPushSubscriptionAndSave(orgId, json);
+    }
+    await clearPendingIfMatching(pendingRecord, json);
+    return;
+  }
+  if (pendingRecord) {
+    await registerPushSubscriptionAndSave(orgId, pendingRecord.subscription);
+    await clearPendingIfMatching(pendingRecord, pendingRecord.subscription);
+    return;
+  }
+  if (localJson && settings.push.devices.some((device) => device.endpoint === localJson.endpoint)) {
+    await registerPushSubscriptionAndSave(orgId, localJson);
+  }
+}
+
+async function registerPushSubscriptionAndSave(
+  orgId: string,
+  json: PushSubscriptionJSON,
+): Promise<void> {
+  const response = await registerPushSubscription(orgId, pushSubscriptionBody(json));
+  await saveOrgPushRegistration(orgId, json, response.rotateToken);
+}
+
+async function clearPendingIfMatching(
+  pending: { subscription: PushSubscriptionJSON } | null,
+  json: PushSubscriptionJSON,
+): Promise<void> {
   if (pending && pending.subscription.endpoint === json.endpoint) {
     await clearPendingPushSubscription();
   }
+}
+
+function sameSubscription(left: PushSubscriptionJSON, right: PushSubscriptionJSON): boolean {
+  return (
+    left.endpoint === right.endpoint &&
+    (left.expirationTime ?? null) === (right.expirationTime ?? null) &&
+    left.keys?.p256dh === right.keys?.p256dh &&
+    left.keys?.auth === right.keys?.auth
+  );
 }
 
 export function isPushSubscriptionChangeMessage(data: unknown): boolean {
@@ -258,91 +339,4 @@ function availabilityMessage(): string {
     case 'available':
       return '';
   }
-}
-
-function openPushDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(PUSH_DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(PUSH_DB_STORE)) {
-        db.createObjectStore(PUSH_DB_STORE);
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-export async function readPendingPushSubscription(): Promise<PendingPushRecord | null> {
-  if (typeof indexedDB === 'undefined') {
-    return null;
-  }
-  try {
-    const db = await openPushDb();
-    try {
-      const value = await new Promise<unknown>((resolve, reject) => {
-        const tx = db.transaction(PUSH_DB_STORE, 'readonly');
-        const request = tx.objectStore(PUSH_DB_STORE).get(PUSH_PENDING_KEY);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      return parsePendingRecord(value);
-    } finally {
-      db.close();
-    }
-  } catch {
-    return null;
-  }
-}
-
-export async function clearPendingPushSubscription(): Promise<void> {
-  if (typeof indexedDB === 'undefined') {
-    return;
-  }
-  try {
-    const db = await openPushDb();
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(PUSH_DB_STORE, 'readwrite');
-        tx.objectStore(PUSH_DB_STORE).delete(PUSH_PENDING_KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-      });
-    } finally {
-      db.close();
-    }
-  } catch {
-    return;
-  }
-}
-
-function parsePendingRecord(value: unknown): PendingPushRecord | null {
-  if (typeof value !== 'object' || value === null) {
-    return null;
-  }
-  const subscription = (value as { subscription?: unknown }).subscription;
-  if (typeof subscription !== 'object' || subscription === null) {
-    return null;
-  }
-  const record = subscription as {
-    endpoint?: unknown;
-    expirationTime?: unknown;
-    keys?: { p256dh?: unknown; auth?: unknown };
-  };
-  if (
-    typeof record.endpoint !== 'string' ||
-    typeof record.keys?.p256dh !== 'string' ||
-    typeof record.keys?.auth !== 'string'
-  ) {
-    return null;
-  }
-  return {
-    subscription: {
-      endpoint: record.endpoint,
-      expirationTime: typeof record.expirationTime === 'number' ? record.expirationTime : null,
-      keys: { p256dh: record.keys.p256dh, auth: record.keys.auth },
-    },
-  };
 }
