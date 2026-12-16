@@ -1,8 +1,8 @@
-import type { ActorPublic, ActorRef, ThreadMemberRole } from '@harnesys/contracts';
+import type { ActorKind, ActorPublic, ActorRef, ThreadMemberRole } from '@harnesys/contracts';
 import type { ThreadParticipantRef } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { CrownIcon, Trash2Icon } from 'lucide-react';
-import { ActorAvatar, ActorKindBadge, ActorPicker, actorPickerGroups } from '@/entities/actor';
+import { CrownIcon, MoreHorizontalIcon, Trash2Icon } from 'lucide-react';
+import { ActorAvatar, ActorPicker, actorKindLabel, actorPickerGroups } from '@/entities/actor';
 import type { Thread } from '@/entities/thread';
 import {
   addThreadMember,
@@ -29,6 +29,31 @@ import {
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { mutateThread } from '../model/thread-members-mutation';
 
+function memberRoleLabel(role: ThreadMemberRole): string {
+  return role === 'owner' ? 'Owner' : 'Member';
+}
+
+function MemberMeta({
+  role,
+  kind,
+  provider,
+}: {
+  role?: ThreadMemberRole;
+  kind?: ActorKind;
+  provider?: string;
+}) {
+  const label = role ? memberRoleLabel(role) : provider;
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground leading-4">
+      {role === 'owner' ? <CrownIcon className="size-2.5 shrink-0 text-primary" /> : null}
+      <span className="truncate">
+        {label}
+        {kind ? ` · ${actorKindLabel(kind)}` : ''}
+      </span>
+    </span>
+  );
+}
+
 function ParticipantRow({
   participant,
   onRemove,
@@ -38,7 +63,7 @@ function ParticipantRow({
 }) {
   const color = useUserColor(participant.provider === 'app' ? participant.providerUserId : null);
   return (
-    <li className="flex min-w-0 items-center gap-2 px-1.5 py-1">
+    <li className="flex min-w-0 items-center gap-2.5 px-2.5 py-2">
       <UserAvatar
         name={participant.displayName}
         seed={participant.providerUserId}
@@ -46,13 +71,16 @@ function ParticipantRow({
         size="sm"
         title={`${participant.displayName} · ${participant.provider}`}
       />
-      <span className="min-w-0 flex-1 truncate text-xs">{participant.displayName}</span>
-      <RowChip tone="neutral">{participant.provider}</RowChip>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium text-xs leading-5">{participant.displayName}</span>
+        <MemberMeta provider={participant.provider} />
+      </div>
       {onRemove ? (
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
+          className="text-muted-foreground hover:text-destructive"
           aria-label={`Remove ${participant.displayName}`}
           title={`Remove ${participant.displayName}`}
           onClick={onRemove}
@@ -85,56 +113,62 @@ export function ThreadMemberList({ thread }: { thread: Thread }) {
   const changeRole = (actorId: string, role: ThreadMemberRole) =>
     void mutateThread(() => updateThreadMember(thread.id, actorId, role));
   return (
-    <div className="flex flex-col gap-1.5" data-testid="thread-member-list">
-      <ul className="flex max-h-48 flex-col overflow-y-auto rounded-md border border-border/50">
-        {members.map((member) => {
-          const isMine = member.actor.id === viewerActorId;
-          return (
-            <li
-              key={member.actor.id}
-              className="flex min-w-0 items-center gap-2 border-border/40 border-b px-1.5 py-1 last:border-b-0"
-              data-testid={`thread-member-${member.actor.id}`}
-            >
-              <ActorAvatar actor={member.actor} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-xs">
-                {member.actor.displayName}
-                {isMine ? ' (you)' : ''}
-              </span>
-              <ActorKindBadge kind={member.actor.kind} />
-              {member.role === 'owner' ? (
-                <RowChip tone="accent">
-                  <CrownIcon className="size-2.5" /> Owner
-                </RowChip>
-              ) : null}
-              {isMine && member.mutedAt ? <RowChip tone="neutral">Muted</RowChip> : null}
-              {canChangeMembers ? (
-                <MemberActions
-                  actor={member.actor}
-                  role={member.role}
-                  isMine={isMine}
-                  onChangeRole={(role) => changeRole(member.actor.id, role)}
-                  onRemove={() =>
-                    void mutateThread(() => removeThreadMember(thread.id, member.actor.id))
-                  }
-                />
-              ) : null}
-            </li>
-          );
-        })}
-        {participants.map((participant) => (
-          <ParticipantRow
-            key={participant.id}
-            participant={participant}
-            onRemove={
-              canChangeMembers
-                ? () => void mutateThread(() => removeThreadParticipant(thread.id, participant.id))
-                : undefined
-            }
-          />
-        ))}
-      </ul>
+    <div className="flex flex-col gap-2" data-testid="thread-member-list">
+      {members.length > 0 || participants.length > 0 ? (
+        <ul className="flex max-h-56 flex-col divide-y divide-border/40 overflow-y-auto rounded-lg border border-border/50 bg-card/40">
+          {members.map((member) => {
+            const isMine = member.actor.id === viewerActorId;
+            return (
+              <li
+                key={member.actor.id}
+                className="flex min-w-0 items-center gap-2.5 px-2.5 py-2"
+                data-testid={`thread-member-${member.actor.id}`}
+              >
+                <ActorAvatar actor={member.actor} size="sm" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium text-xs leading-5">
+                      {member.actor.displayName}
+                    </span>
+                    {isMine ? (
+                      <span className="shrink-0 text-[11px] text-muted-foreground leading-4">
+                        You
+                      </span>
+                    ) : null}
+                    {isMine && member.mutedAt ? <RowChip tone="neutral">Muted</RowChip> : null}
+                  </span>
+                  <MemberMeta role={member.role} kind={member.actor.kind} />
+                </div>
+                {canChangeMembers ? (
+                  <MemberActions
+                    actor={member.actor}
+                    role={member.role}
+                    isMine={isMine}
+                    onChangeRole={(role) => changeRole(member.actor.id, role)}
+                    onRemove={() =>
+                      void mutateThread(() => removeThreadMember(thread.id, member.actor.id))
+                    }
+                  />
+                ) : null}
+              </li>
+            );
+          })}
+          {participants.map((participant) => (
+            <ParticipantRow
+              key={participant.id}
+              participant={participant}
+              onRemove={
+                canChangeMembers
+                  ? () =>
+                      void mutateThread(() => removeThreadParticipant(thread.id, participant.id))
+                  : undefined
+              }
+            />
+          ))}
+        </ul>
+      ) : null}
       {thread.kind === 'direct' ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-[11px] text-muted-foreground leading-4">
           Direct messages keep their two people; membership cannot change.
         </p>
       ) : null}
@@ -169,12 +203,13 @@ function MemberActions({
             type="button"
             variant="ghost"
             size="icon-xs"
+            className="text-muted-foreground"
             aria-label={`Manage ${actor.displayName}`}
             title={`Manage ${actor.displayName}`}
           />
         }
       >
-        <span aria-hidden>•••</span>
+        <MoreHorizontalIcon className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
         <DropdownMenuGroup>
@@ -216,7 +251,7 @@ function AddMemberMenu({
       searchPlaceholder="Search people and agents"
       emptyText="No one matches the search"
       testId="thread-member-add"
-      triggerClassName="h-7 min-h-0 py-0 text-xs"
+      triggerClassName="h-8 min-h-0 border-dashed bg-transparent py-0 text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground"
       onSelect={(entry) => {
         if (entry.kind === 'actor') {
           onAdd(entry.actor.id);

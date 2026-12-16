@@ -125,7 +125,7 @@ export function SourceControlComposer({
         </span>
         <Button
           type="button"
-          variant="ghost"
+          variant="secondary"
           size="xs"
           className="h-5 shrink-0 px-1.5 text-[11px]"
           disabled={commitDisabled}
@@ -138,7 +138,7 @@ export function SourceControlComposer({
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="secondary"
           size="xs"
           className="h-5 shrink-0 px-1.5 text-[11px]"
           disabled={commitDisabled || !canPush}

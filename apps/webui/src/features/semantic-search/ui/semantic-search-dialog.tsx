@@ -1,5 +1,5 @@
 import type { KnowledgeSearchHit } from '@harnesys/studio-shared';
-import { SparklesIcon, XIcon } from 'lucide-react';
+import { BrainCircuitIcon, XIcon } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { useProjects } from '@/entities/project';
 import { useOrgId } from '@/shared/config/location';
@@ -72,7 +72,7 @@ export function SemanticSearchDialog({
         {search.isFetching ? <Spinner className="size-3" /> : null}
       </DialogTitle>
       <div className="relative flex items-center">
-        <SparklesIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+        <BrainCircuitIcon className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
         <Input
           autoFocus
           value={q}

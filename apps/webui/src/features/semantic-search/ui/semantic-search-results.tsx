@@ -1,10 +1,10 @@
 import type { KnowledgeSearchHit } from '@harnesys/studio-shared';
 import {
   AlertTriangleIcon,
+  BrainCircuitIcon,
   LoaderCircleIcon,
   SearchIcon,
   SearchXIcon,
-  SparklesIcon,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '@/shared/lib/utils';
@@ -33,7 +33,7 @@ export function SemanticSearchResults({
   if (query.length === 0) {
     return (
       <SemanticPlaceholder
-        icon={<SparklesIcon />}
+        icon={<BrainCircuitIcon />}
         text="Type to search indexed knowledge across your sources."
       />
     );

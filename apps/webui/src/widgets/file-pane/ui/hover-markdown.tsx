@@ -18,7 +18,7 @@ export function HoverMarkdown({ markdown, kind, moduleSpecifier }: HoverMarkdown
     return null;
   }
   return (
-    <div className="hover-peek-markdown flex flex-col gap-2.5">
+    <div className="hover-peek-markdown flex flex-col gap-2">
       {showSignature && parsed.signature ? (
         <div className="hover-peek-signature">
           <Markdown

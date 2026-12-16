@@ -99,14 +99,14 @@ export function HoverPeek({
       ref={popupRef}
       role="tooltip"
       data-testid="hover-peek"
-      className="fixed z-[100] overflow-y-auto rounded-xl border border-border bg-popover p-3.5 text-popover-foreground shadow-2xl ring-1 ring-black/5"
+      className="fixed z-[100] overflow-y-auto rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-lg"
       style={layout}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerMove={onPointerMove}
     >
       {result.kind === 'module' ? (
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           <div className="flex items-baseline gap-1 font-mono text-sm">
             <span className="text-live">module</span>
             <span className="break-all text-status-ok">
@@ -128,7 +128,7 @@ export function HoverPeek({
           ) : null}
         </div>
       ) : (
-        <div className="flex flex-col">
+        <div className="flex flex-col gap-1.5">
           <HoverMarkdown markdown={result.markdown} kind="symbol" />
           <HoverDiagnostics
             diagnostics={result.diagnostics}
@@ -177,8 +177,8 @@ function HoverDiagnostics({ diagnostics, separated }: HoverDiagnosticsProps) {
       data-testid="hover-peek-diagnostics"
       className={
         separated
-          ? 'mt-3 flex flex-col gap-2 border-border/60 border-t pt-2'
-          : 'flex flex-col gap-2'
+          ? 'mt-2 flex flex-col gap-1.5 border-border/60 border-t pt-1.5'
+          : 'flex flex-col gap-1.5'
       }
     >
       {diagnostics.map((diagnostic) => {
@@ -214,7 +214,7 @@ function HoverDiagnostics({ diagnostics, separated }: HoverDiagnosticsProps) {
 
 function HoverSourceFooter({ path }: { path: string }) {
   return (
-    <div className="mt-3 flex items-center gap-2 border-border/60 border-t pt-2 text-muted-foreground text-xs">
+    <div className="mt-2 flex items-center gap-2 border-border/60 border-t pt-1.5 text-muted-foreground text-xs">
       <span className="shrink-0 rounded bg-status-info/15 px-1.5 py-0.5 font-medium font-mono text-[10px] text-status-info">
         {languageBadge(path)}
       </span>
@@ -227,27 +227,27 @@ function HoverSourceFooter({ path }: { path: string }) {
 
 function hoverPopupLayout(anchor: HoverPeekAnchor): {
   left: number;
-  width: number;
+  maxWidth: number;
   maxHeight: number;
   top?: number;
   bottom?: number;
 } {
-  const width = Math.min(580, window.innerWidth - 16);
-  const left = Math.max(8, Math.min(anchor.x - 24, window.innerWidth - width - 8));
+  const maxWidth = Math.min(520, window.innerWidth - 16);
+  const left = Math.max(8, Math.min(anchor.x - 24, window.innerWidth - maxWidth - 8));
   const below = anchor.y + 16;
   const spaceBelow = window.innerHeight - below - 8;
   const spaceAbove = anchor.y - 20;
   if (spaceBelow >= 220 || spaceBelow >= spaceAbove) {
     return {
       left,
-      width,
+      maxWidth,
       top: below,
       maxHeight: Math.max(120, Math.min(480, spaceBelow)),
     };
   }
   return {
     left,
-    width,
+    maxWidth,
     bottom: Math.max(8, window.innerHeight - anchor.y + 12),
     maxHeight: Math.max(120, Math.min(480, spaceAbove)),
   };

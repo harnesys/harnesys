@@ -1,4 +1,5 @@
 export {
+  actorKindLabel,
   actorMessageDisabledReason,
   actorPrimaryUnit,
   actorStatusLabel,

@@ -1,3 +1,4 @@
+import type { OnMount } from '@monaco-editor/react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import type { editor } from 'monaco-editor';
@@ -14,7 +15,11 @@ import { detectLanguage } from '@/shared/lib/editor-languages';
 import { useEditorPreferences } from '@/shared/lib/editor-preferences';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { useTheme } from '@/shared/ui/theme-provider';
-import { takePendingReveal } from '../model/definition-reveal';
+import {
+  peekPendingReveal,
+  subscribePendingReveal,
+  takePendingReveal,
+} from '../model/definition-reveal';
 import {
   editorLanguageKey,
   loadEditorLanguages,
@@ -227,19 +232,32 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
       filePath: viewPath ?? path,
     });
   }, [project, viewPath, path]);
+  const [pendingReveal, setPendingRevealState] = useState(() => peekPendingReveal());
+  const [editorEpoch, setEditorEpoch] = useState(0);
+  useEffect(() => subscribePendingReveal(() => setPendingRevealState(peekPendingReveal())), []);
   useEffect(() => {
-    if (!activePath) {
+    if (!pendingReveal || editorEpoch === 0) {
       return;
     }
-    const reveal = takePendingReveal(activePath);
+    if (!activePath || activePath !== scopeKey) {
+      return;
+    }
     const editor = editorRef.current;
-    if (!reveal || !editor) {
+    if (!editor) {
+      return;
+    }
+    const reveal = takePendingReveal(path);
+    if (!reveal) {
       return;
     }
     const position = { lineNumber: reveal.lineNumber, column: reveal.column };
     editor.setPosition(position);
     editor.revealPositionInCenter(position);
-  }, [activePath]);
+  }, [pendingReveal, editorEpoch, activePath, scopeKey, path]);
+  const handleEditorMount: OnMount = (editorInstance, monaco) => {
+    handleMount(editorInstance, monaco);
+    setEditorEpoch((value) => value + 1);
+  };
   const baseOptions = {
     ...createEditorOptions(prefs),
     hover: { enabled: 'off' as const },
@@ -286,7 +304,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
         lspGap={lspGap}
         lspInstalling={lspInstalling}
         beforeMount={handleBeforeMount}
-        onMount={handleMount}
+        onMount={handleEditorMount}
         onChange={(text) => {
           draftsRef.current = { ...draftsRef.current, [activePath]: text };
           setDrafts((prev) => ({ ...prev, [activePath]: text }));

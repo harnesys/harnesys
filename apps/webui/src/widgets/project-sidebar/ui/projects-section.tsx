@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  BrainCircuitIcon,
   EyeIcon,
   EyeOffIcon,
   LoaderCircleIcon,
   PlusIcon,
   SearchIcon,
-  SparklesIcon,
 } from 'lucide-react';
 import { useEffect } from 'react';
 import { useProjects } from '@/entities/project';
@@ -89,7 +89,7 @@ export function ProjectsActions() {
             void openSemanticSearchDialog();
           }}
         >
-          <SparklesIcon className="size-3" />
+          <BrainCircuitIcon className="size-3" />
           Semantic search
         </DropdownMenuItem>
         <DropdownMenuItem

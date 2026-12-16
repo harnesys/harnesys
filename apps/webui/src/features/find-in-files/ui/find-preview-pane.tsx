@@ -19,7 +19,9 @@ export function FindPreviewPane({ orgId, file, match }: FindPreviewPaneProps) {
       data-testid="find-in-files-preview"
     >
       {renderPreview({
+        orgId,
         content,
+        etag: preview.data?.etag ?? null,
         file,
         match,
         loading: preview.isPending && file !== null,
@@ -30,7 +32,9 @@ export function FindPreviewPane({ orgId, file, match }: FindPreviewPaneProps) {
 }
 
 function renderPreview(input: {
+  orgId: string;
   content: string | null;
+  etag: string | null;
   file: ContentSearchFile | null;
   match: ContentSearchMatch | null;
   loading: boolean;
@@ -54,7 +58,14 @@ function renderPreview(input: {
   }
   return (
     <div className="min-h-0 flex-1">
-      <FindPreviewEditor file={input.file} match={input.match} content={input.content} />
+      <FindPreviewEditor
+        key={`${input.file.sourceId}:${input.file.path}`}
+        orgId={input.orgId}
+        file={input.file}
+        match={input.match}
+        content={input.content}
+        etag={input.etag}
+      />
     </div>
   );
 }

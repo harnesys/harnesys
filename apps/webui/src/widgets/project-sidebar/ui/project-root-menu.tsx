@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  BrainCircuitIcon,
   ClipboardIcon,
   CloudUploadIcon,
   EyeIcon,
@@ -12,7 +13,6 @@ import {
   ScanSearchIcon,
   SearchIcon,
   SettingsIcon,
-  SparklesIcon,
   SquareTerminalIcon,
 } from 'lucide-react';
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
@@ -181,7 +181,7 @@ export function ProjectRootMenuItems({
             });
           }}
         >
-          <SparklesIcon className="size-3.5" />
+          <BrainCircuitIcon className="size-3.5" />
           Semantic Search
         </DropdownMenuItem>
         <DropdownMenuSeparator />

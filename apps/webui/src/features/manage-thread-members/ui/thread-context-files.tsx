@@ -122,6 +122,7 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
           <div key={row.path} className="flex items-center gap-1">
             <Switch
               aria-label={`Inject ${row.path}`}
+              size="sm"
               checked={row.enabled}
               onCheckedChange={(checked) => replaceAt(index, { enabled: checked })}
             />

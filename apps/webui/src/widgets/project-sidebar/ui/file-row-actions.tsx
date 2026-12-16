@@ -2,6 +2,7 @@ import type { GitFileStatus, ProjectFileEntry } from '@harnesys/studio-shared';
 import {
   ArrowDownToLineIcon,
   ArrowUpFromLineIcon,
+  BrainCircuitIcon,
   ClipboardIcon,
   CopyIcon,
   DownloadIcon,
@@ -13,7 +14,6 @@ import {
   ScanSearchIcon,
   SearchIcon,
   ShieldCheckIcon,
-  SparklesIcon,
   SquareTerminalIcon,
   TrashIcon,
   Undo2Icon,
@@ -159,7 +159,7 @@ export function FileRowMenuItems({
                     void openSemanticSearchDialog({ sourceId: projectId, dir: fullPath });
                   }}
                 >
-                  <SparklesIcon className="size-3.5" />
+                  <BrainCircuitIcon className="size-3.5" />
                   Semantic Search in Folder
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
