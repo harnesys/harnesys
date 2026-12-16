@@ -5,9 +5,10 @@ import { parentDir } from './file-tree-index';
 export interface LazyChildrenState {
   fetched: Set<string>;
   roots: Set<string>;
+  inFlight: Set<string>;
 }
 export function createLazyChildrenState(): LazyChildrenState {
-  return { fetched: new Set(), roots: new Set() };
+  return { fetched: new Set(), roots: new Set(), inFlight: new Set() };
 }
 export function ensurePrunedChildren(args: {
   qc: QueryClient;
@@ -26,16 +27,19 @@ export function ensurePrunedChildren(args: {
   if (cached.some((item) => parentDir(item.path) === dirPath)) {
     return;
   }
-  if (state.fetched.has(dirPath)) {
-    return;
-  }
   const underLazyRoot = [...state.roots].some(
     (root) => dirPath === root || dirPath.startsWith(`${root}/`),
   );
-  if (entry.pruned !== true && !underLazyRoot) {
+  if (entry.pruned !== true) {
+    if (state.fetched.has(dirPath) || !underLazyRoot) {
+      return;
+    }
+  }
+  if (state.inFlight.has(dirPath)) {
     return;
   }
   state.fetched.add(dirPath);
+  state.inFlight.add(dirPath);
   const includeIgnored = entry.ignored === true;
   void listSourceFiles(projectId, dirPath, { includeIgnored, depth: 1, worktreeId })
     .then((fetched) => {
@@ -57,5 +61,8 @@ export function ensurePrunedChildren(args: {
     })
     .catch(() => {
       state.fetched.delete(dirPath);
+    })
+    .finally(() => {
+      state.inFlight.delete(dirPath);
     });
 }
