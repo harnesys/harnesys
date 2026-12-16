@@ -191,13 +191,9 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   if (target.isContentEditable) {
     return true;
   }
-  const tag = target.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-    return true;
-  }
   return (
     target.closest(
-      "input, textarea, select, [contenteditable='true'], [contenteditable=''], [contenteditable='plaintext-only']",
+      "input, textarea, select, [contenteditable], [role='textbox'], .monaco-editor",
     ) !== null
   );
 }

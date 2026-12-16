@@ -172,7 +172,7 @@ export function useFilesCopyPaste(projectId: string, qc: QueryClient): void {
       }
       setFilesClipboard({ projectId, paths: [...selected] });
     },
-    { enabled: selectionActive },
+    { enabled: selectionActive, preventDefault: false },
   );
   useShortcut(
     'files.paste',

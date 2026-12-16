@@ -73,7 +73,7 @@ function dispatchRegistered(event: KeyboardEvent): void {
     if (!entryApplies(entry, event, editable, modal)) {
       continue;
     }
-    if (entry.handler(event) !== false) {
+    if (entry.handler(event) !== false && entry.preventDefault) {
       handled = true;
     }
   }

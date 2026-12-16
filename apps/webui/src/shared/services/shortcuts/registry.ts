@@ -9,6 +9,7 @@ export interface ShortcutRegistration {
   allowInEditable: boolean;
   allowInModal: boolean;
   allowRepeat: boolean;
+  preventDefault: boolean;
 }
 
 interface ShortcutsState {

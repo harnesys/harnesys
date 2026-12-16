@@ -7,6 +7,7 @@ export interface UseShortcutOptions {
   allowInEditable?: boolean;
   allowInModal?: boolean;
   allowRepeat?: boolean;
+  preventDefault?: boolean;
 }
 
 export function useShortcut(
@@ -19,6 +20,7 @@ export function useShortcut(
   const allowInEditable = options.allowInEditable ?? definition.allowInEditable ?? false;
   const allowInModal = options.allowInModal ?? definition.allowInModal ?? false;
   const allowRepeat = options.allowRepeat ?? definition.allowRepeat ?? false;
+  const preventDefault = options.preventDefault ?? true;
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
   const addRegistration = useShortcutsStore((state) => state.addRegistration);
@@ -33,6 +35,7 @@ export function useShortcut(
       allowInEditable,
       allowInModal,
       allowRepeat,
+      preventDefault,
       handler: (event) => handlerRef.current(event),
     };
     addRegistration(registration);
@@ -45,6 +48,7 @@ export function useShortcut(
     allowInEditable,
     allowInModal,
     allowRepeat,
+    preventDefault,
     addRegistration,
     removeRegistration,
   ]);
