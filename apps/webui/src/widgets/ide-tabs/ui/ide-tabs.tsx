@@ -21,7 +21,6 @@ import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu';
-import { ScrollArea } from '@/shared/ui/scroll-area';
 import { SidebarTrigger } from '@/shared/ui/sidebar';
 import { ideDrag, setIdeDrag, takeIdeDrag } from '../model/ide-dnd';
 import { GroupMenuItems } from './group-menu-items';
@@ -44,6 +43,7 @@ export function IdeGroupTabs({
   const { openDesk } = useStudioNavigation();
   const inspectorOpen = useDeskStore((state) => state.inspectorOpen);
   const activeRef = useRef<HTMLDivElement | null>(null);
+  const tabsViewportRef = useRef<HTMLDivElement | null>(null);
   const tabsBoxRef = useRef<HTMLDivElement | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const captureFlip = useTabFlip(tabsBoxRef, group ? group.tabIds.join('|') : '');
@@ -54,11 +54,8 @@ export function IdeGroupTabs({
     : [];
   useLayoutEffect(() => {
     const el = activeRef.current;
-    if (!el) {
-      return;
-    }
-    const viewport = el.closest('[data-slot="scroll-area-viewport"]');
-    if (!(viewport instanceof HTMLElement)) {
+    const viewport = tabsViewportRef.current;
+    if (!el || !viewport) {
       return;
     }
     const box = el.getBoundingClientRect();
@@ -103,8 +100,11 @@ export function IdeGroupTabs({
       }}
     >
       {leading ? <SidebarTrigger className="mr-1 shrink-0" /> : null}
-      <ScrollArea className="min-w-0 flex-1">
-        <div ref={tabsBoxRef} className="flex items-center gap-1">
+      <div
+        ref={tabsViewportRef}
+        className="scrollbar-none flex min-w-0 flex-1 touch-pan-x items-center gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain"
+      >
+        <div ref={tabsBoxRef} className="flex w-max items-center gap-1">
           {tabs.map((tab) => (
             <IdeTabView
               key={tab.id}
@@ -128,7 +128,7 @@ export function IdeGroupTabs({
             />
           ))}
         </div>
-      </ScrollArea>
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger
           data-testid="ide-group-menu"
