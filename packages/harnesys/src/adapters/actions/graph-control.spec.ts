@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { LlmNoteProvider } from '../../application/llm-notes.ts';
 import { WaitInterrupt } from '../../domain/errors.ts';
 import { coreCapability } from '../../packs/core/index.ts';
 import type { ToolContext } from '../../ports/tools.ts';
@@ -43,14 +42,9 @@ describe('wait tool contract', () => {
     expect(meta?.description).toBe(WAIT_TOOL_DESCRIPTION);
   });
 
-  test('core note routes spawned children to steering, not wait', async () => {
+  test('core instructions route spawned children to steering, not wait', () => {
     const created = coreCapability.create({ ports: {} } as never);
-    let providers: LlmNoteProvider[] = [];
-    if (created.notes !== undefined) {
-      providers = Array.isArray(created.notes) ? created.notes : [created.notes];
-    }
-    const notes = (await Promise.all(providers.map((provider) => provider({} as never)))).flat();
-    const text = notes.find((note) => note.tag === 'core-tools')?.text ?? '';
+    const text = created.instructions ?? '';
     expect(text).toContain('never for an agents_spawn child');
     expect(text).toContain('steering while live');
   });

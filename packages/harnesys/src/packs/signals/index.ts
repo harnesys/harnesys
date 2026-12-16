@@ -73,14 +73,9 @@ export const signalsCapability = definePack<SignalsCapabilityPorts, Record<strin
         resolveScope: () => ctx.scope,
       }),
     ],
-    notes: () => [
-      {
-        tag: 'signals-usage',
-        text:
-          'DEPRECATED: do not coordinate through wait signals or signal_fire. To wake a thread when something happens, create an automation event subscription (automation_create without addonId/kind, config { events, filters? }, target this thread) and end the turn — the fire starts a new run with the full thread history. ' +
-          "Legacy behavior for runs already parked: the waiting agent parks with wait({ signal: key, timeoutMs? }), the finishing agent calls signal_fire({ key }), and the parked wait resumes as soon as signal_fire or an issue-settle wake routed to the same key arrives (parking on 'issue:<issueId>' resumes when that issue's dispatched execution is no longer active); timeoutMs is only the fallback. " +
-          'Fires are sticky per org: a later park on an already-fired key resumes on the next reconcile tick. Unknown keys simply wait for the timeout.',
-      },
-    ],
+    instructions:
+      'DEPRECATED: do not coordinate through wait signals or signal_fire. To wake a thread when something happens, create an automation event subscription (automation_create without addonId/kind, config { events, filters? }, target this thread) and end the turn — the fire starts a new run with the full thread history. ' +
+      "Legacy behavior for runs already parked: the waiting agent parks with wait({ signal: key, timeoutMs? }), the finishing agent calls signal_fire({ key }), and the parked wait resumes as soon as signal_fire or an issue-settle wake routed to the same key arrives (parking on 'issue:<issueId>' resumes when that issue's dispatched execution is no longer active); timeoutMs is only the fallback. " +
+      'Fires are sticky per org: a later park on an already-fired key resumes on the next reconcile tick. Unknown keys simply wait for the timeout.',
   }),
 });

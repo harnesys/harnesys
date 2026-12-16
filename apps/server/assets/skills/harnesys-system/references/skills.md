@@ -61,6 +61,7 @@ An org skill lives at `~/.harnesys/orgs/<orgId>/skills/<name>/SKILL.md` (plus `r
 - `name`: kebab-case matching `^[a-z0-9][a-z0-9-]*$`; for skills created through the API the directory name is the skill name.
 - `description`: what it does and when to use it, with concrete keywords — this line is all the catalog shows.
 - Body: imperative instructions, checklists, exact tool names. Keep references one level deep.
+- Guidance placement: a tool description states only that tool's contract (inputs, outputs, errors). Pack-wide workflow rules, decision tables and recipes belong in the owning skill (for example `issue-ops`, `automations`, `agent-creator`), referenced from the tool description and from a short static pack guidance line in the system prompt. Static pack guidance is injected into the system prompt (pack `instructions`); tail notes (`notes`) carry only dynamic per-step state. Keep tool descriptions within ~600 tokens and move the rest to the skill.
 - Create through the Skills page (name, description, when-to-use, instructions) or the `create_skill` tool.
 - Install from git through the `install_skill` tool or the page's install dialog (discover → install → update); the sidecar drives the "Update" action.
 - The Skills page reload button (`POST /orgs/:orgId/skills/reload`) re-scans roots without a server restart.

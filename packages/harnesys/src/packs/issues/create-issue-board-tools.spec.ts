@@ -169,11 +169,13 @@ describe('board_rule_save preview', () => {
     const tools = createIssueRuleTools({ issues: {} as never, resolveScope: () => scope });
     const description = toolOf(tools, 'board_rule_save').description;
     expect(description).toContain('preview=true with issueId');
-    expect(description).toContain('same engine as the real fire');
-    expect(description).toContain('without writing anything');
+    expect(description).toContain(
+      'evaluates the payload with the real fire engine and writes nothing',
+    );
     expect(description).toContain('finalStatusKey');
-    expect(description).toContain('every outcome × verdict');
-    expect(description).toContain('matchedRuleIds for the previewed rule is exact');
+    expect(description).toContain('matchedRuleIds');
+    expect(description).toContain('skippedRules');
+    expect(description).toContain('issue-ops skill');
   });
 });
 

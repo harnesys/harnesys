@@ -7,6 +7,14 @@
 .markdown :is(p, ul, ol, pre, blockquote, table, img, .katex-display, .markdown-mermaid) {
   margin-block: 0.4rem;
 }
+.markdown .markdown-code {
+  position: relative;
+  margin-block: 0.4rem;
+}
+.markdown .markdown-code pre {
+  margin-block: 0;
+  padding-inline-end: 2rem;
+}
 .markdown hr {
   margin-block: 0.75rem;
   border: 0;

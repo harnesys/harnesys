@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { LlmNote, LlmNoteContext, LlmNoteProvider } from '../../application/llm-notes.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { KnowledgePort, KnowledgeSourceRef } from '../../ports/memory.ts';
 import { knowledgeMemoryCapability } from './knowledge.ts';
@@ -21,25 +20,6 @@ function portWith(corpus: KnowledgeSourceRef[]): KnowledgePort {
   };
 }
 
-const noteCtx = {
-  agentId: 'agent-1',
-  runId: 'run-1',
-  sessionId: 'session-1',
-  nodeId: 'think',
-  steps: 1,
-  state: {},
-} satisfies LlmNoteContext;
-
-async function notesOf(notes: LlmNoteProvider | LlmNoteProvider[] | undefined): Promise<LlmNote[]> {
-  if (notes === undefined) {
-    return [];
-  }
-  if (Array.isArray(notes)) {
-    return (await Promise.all(notes.map((provider) => provider(noteCtx)))).flat();
-  }
-  return await notes(noteCtx);
-}
-
 const INDEXED: KnowledgeSourceRef = {
   name: 'Docs',
   path: '/srv/docs',
@@ -49,17 +29,17 @@ const INDEXED: KnowledgeSourceRef = {
 const NOT_INDEXED: KnowledgeSourceRef = { ...INDEXED, indexed: false };
 
 describe('knowledge-memory pack exposure', () => {
-  test('a run without shared sources exposes no knowledge tools and no note', async () => {
+  test('a run without shared sources exposes no knowledge tools and no instructions', () => {
     const built = knowledgeMemoryCapability.create({
       ports: { knowledge: portWith([]) },
       spec: {},
       scope: scopeWith([]),
     });
     expect(built.tools ?? []).toEqual([]);
-    expect(await notesOf(built.notes)).toEqual([]);
+    expect(built.instructions).toBeUndefined();
   });
 
-  test('shared sources without any index keep the tools but drop the note', async () => {
+  test('shared sources expose tools and the static usage instructions', () => {
     const built = knowledgeMemoryCapability.create({
       ports: { knowledge: portWith([NOT_INDEXED]) },
       spec: {},
@@ -69,10 +49,10 @@ describe('knowledge-memory pack exposure', () => {
       'knowledge_search',
       'knowledge_read',
     ]);
-    expect(await notesOf(built.notes)).toEqual([]);
+    expect(built.instructions).toContain('knowledge_search');
   });
 
-  test('an indexed shared source exposes tools and the usage note', async () => {
+  test('an indexed shared source exposes tools and the usage instructions', () => {
     const built = knowledgeMemoryCapability.create({
       ports: { knowledge: portWith([INDEXED]) },
       spec: {},
@@ -82,6 +62,6 @@ describe('knowledge-memory pack exposure', () => {
       'knowledge_search',
       'knowledge_read',
     ]);
-    expect(await notesOf(built.notes)).toHaveLength(1);
+    expect(built.instructions).toContain('knowledge_search');
   });
 });

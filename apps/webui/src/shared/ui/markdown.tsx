@@ -1,5 +1,6 @@
 import hljs from 'highlight.js/lib/common';
-import { memo } from 'react';
+import { CheckIcon, CopyIcon } from 'lucide-react';
+import { memo, useState } from 'react';
 import type { Components } from 'react-markdown';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
@@ -9,6 +10,7 @@ import type { PluggableList } from 'unified';
 import 'katex/dist/katex.min.css';
 import { lastBlockOffset } from '@/shared/lib/markdown-blocks';
 import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import { MarkdownMermaid } from '@/shared/ui/markdown-mermaid';
 
 interface MarkdownProps {
@@ -94,14 +96,7 @@ const components: Components = {
         <code className="rounded-sm bg-muted px-1 py-px text-[12px] text-foreground">{text}</code>
       );
     }
-    return (
-      <pre className="overflow-x-auto rounded-md border border-border bg-muted/50 px-2.5 py-2">
-        <code
-          className="hljs font-mono text-[12px] leading-[1.45]"
-          dangerouslySetInnerHTML={{ __html: highlightCode(text, lang) }}
-        />
-      </pre>
-    );
+    return <MarkdownCodeBlock text={text} html={highlightCode(text, lang)} />;
   },
   pre({ children }) {
     return <>{children}</>;
@@ -114,13 +109,36 @@ function streamCode({ className, children }: { className?: string; children?: Re
       <code className="rounded-sm bg-muted px-1 py-px text-[12px] text-foreground">{text}</code>
     );
   }
+  return <MarkdownCodeBlock text={text} html={escapeHtml(text)} />;
+}
+function MarkdownCodeBlock({ text, html }: { text: string; html: string }) {
+  const [copied, setCopied] = useState(false);
+  const onCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {}
+  };
   return (
-    <pre className="overflow-x-auto rounded-md border border-border bg-muted/50 px-2.5 py-2">
-      <code
-        className="font-mono text-[12px] leading-[1.45]"
-        dangerouslySetInnerHTML={{ __html: escapeHtml(text) }}
-      />
-    </pre>
+    <div className="markdown-code group">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="absolute top-1.5 right-1.5 z-10 h-6 w-6 text-muted-foreground transition-colors hover:text-foreground"
+        onClick={onCopy}
+        title={copied ? 'Copied' : 'Copy'}
+        aria-label="Copy code"
+      >
+        {copied ? <CheckIcon className="size-3 text-status-ok" /> : <CopyIcon className="size-3" />}
+      </Button>
+      <pre className="overflow-x-auto rounded-md border border-border bg-muted/50 px-2.5 py-2">
+        <code
+          className="hljs font-mono text-[12px] leading-[1.45]"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+      </pre>
+    </div>
   );
 }
 const STREAM_COMPONENTS: Components = { code: streamCode, pre: components.pre };

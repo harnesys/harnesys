@@ -180,14 +180,9 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
         ...createAgentsRunControlTools(),
       ];
     })(),
-    notes: () => [
-      {
-        tag: 'agent-tools',
-        text:
-          'Check the existing roster before creating an agent and reuse a suitable agent when possible. Spawned delegates are one-shot and cannot ask the user questions; include their complete bounded task and needed context in the spawn request. ' +
-          'A delegate can be pre-approved with permissions on the spawn call or its definition, but never past a gate its parent holds as deny. Verify the returned result before relying on it. Use agents_handoff only to transfer a top-level thread to another top-level agent.',
-      },
-    ],
+    instructions:
+      'Check the existing roster before creating an agent and reuse a suitable agent when possible. Spawned delegates are one-shot and cannot ask the user questions; include their complete bounded task and needed context in the spawn request. ' +
+      'A delegate can be pre-approved with permissions on the spawn call or its definition, but never past a gate its parent holds as deny. Verify the returned result before relying on it. Use agents_handoff only to transfer a top-level thread to another top-level agent.',
   }),
 });
 

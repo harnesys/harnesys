@@ -38,6 +38,24 @@ References load with `load_skill` `{ "name": "automations", "file":
 For host events (an issue moved, a run failed, a schedule was missed) skip the add-on
 and create a platform subscription — see Event subscriptions below.
 
+## Target rules and create result
+
+`targetKind` picks the destination: `current` wakes this chat and you; `new` creates a dedicated
+chat thread titled with the label and wakes `agentId` there (defaults to you); `existing` wakes the
+`threadId` you pass, where `agentId` (defaults to you) must already be a member — personal threads
+hold exactly one agent, and a group thread must include the agent (`threads_member_add` adds it
+when you are a member); `script` runs scripts only with no agent or thread and requires `workspace`
+plus `scripts` with a pre job script; `notify` sends `channel`+`recipient` with no agent run.
+
+The result's `delivery` names thread and agent, `createdThread` reports a thread made by
+`targetKind: "new"`, `readback` gives the `automation_fires`/`threads_tail` calls to verify the
+fire, and `warning` appears whenever a fire does not run you in this chat — read them before
+concluding a fire was lost. A foreign target is for work that really belongs there (delegation, a
+shared group thread); say why in the label or instructions instead of targeting another thread by
+accident. `delivery.warning` also marks a deleted wake thread: such an instance fires nothing until
+you retarget it to an existing thread or switch it to notify. `once: true` makes the instance
+one-shot: after the first accepted fire it archives itself. `clientKey` makes a create retry-safe.
+
 ## Event subscriptions
 
 The platform itself is a trigger source: `automation_create` with `addonId` and `kind`
@@ -65,8 +83,8 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
    matching entirely (the server log carries the reason); valid filters that simply do
    not match only suppress that one event.
 3. Pick the target: `targetKind` `current`/`new`/`existing` for a thread (the wake
-   carries the event name, payload JSON and flattened payload fields), or `notify`
-   with `channel` + `recipient` (no agent run): `inbox` is always
+   carries the event name, payload JSON and flattened payload fields), `script` for scripts only,
+   or `notify` with `channel` + `recipient` (no agent run): `inbox` is always
    available (org inbox + bell), `telegram` needs `harnesys.telegram-bot` connected
    (`{ chatId }`), `email` needs `harnesys.google-gmail` connected (`{ to }`), `webhook`
    uses `harnesys.notify-webhook` (`{ url }`, unsigned v1: the unguessable URL is the

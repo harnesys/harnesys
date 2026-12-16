@@ -20,6 +20,7 @@ function registry(entries: Array<[name: string, group: string]>): Map<string, To
 const base = {
   coreSection: '',
   prompt: 'You are a helpful agent.',
+  packInstructions: '',
   contextNote: '',
   contextEntries: [],
   channelNote: '',
@@ -119,6 +120,7 @@ describe('buildRequestPlan', () => {
     const plan = buildRequestPlan({
       coreSection: '',
       prompt: 'Only prompt.',
+      packInstructions: '',
       contextNote: '',
       contextEntries: [],
       channelNote: '',

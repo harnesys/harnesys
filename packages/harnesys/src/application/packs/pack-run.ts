@@ -19,6 +19,7 @@ export interface PackRunOutput {
   tools: ToolDefinition[];
   skills: PackSkill[];
   notes: LlmNoteProvider[];
+  instructions: string;
 }
 export type PackRunMap = Map<string, PackRunOutput>;
 const excludedByMap = new WeakMap<PackRunMap, Set<string>>();
@@ -66,6 +67,7 @@ export function buildPackRun(
       tools?: ToolDefinition[];
       skills?: PackSkill[];
       notes?: LlmNoteProvider | LlmNoteProvider[];
+      instructions?: string;
     };
     try {
       out = reg.pack.create({
@@ -99,12 +101,14 @@ export function buildPackRun(
       }
     }
     const notes = normalizeNotes(out.notes);
+    const instructions = typeof out.instructions === 'string' ? out.instructions.trim() : '';
     const entry: PackRunOutput = {
       reg,
       config,
       tools: out.tools ?? [],
       skills: out.skills ?? [],
       notes,
+      instructions,
     };
     outputs.set(reg.pack.name, entry);
     enabled.push(entry);

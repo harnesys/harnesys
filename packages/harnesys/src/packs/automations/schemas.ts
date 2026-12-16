@@ -12,7 +12,7 @@ export interface AutomationToolsDeps {
 }
 
 export const TARGET_AGENT_RULE =
-  'targetKind picks the destination: "current" wakes THIS chat and YOU; "new" creates a dedicated chat thread titled with the label and wakes agentId there (agentId defaults to you); "existing" wakes the threadId you pass, where agentId (defaults to you) must already be a thread member — personal threads hold exactly one agent, and a group thread must include the agent (threads_member_add adds it when you are a member); "script" runs scripts only with no agent or thread and requires workspace plus scripts with a pre job script; "notify" sends channel+recipient with no agent run. The tool result\'s delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation_fires/threads_tail calls, and warning appears whenever a fire does not run you in this chat — read them before concluding a fire was lost. A foreign target is for work that really belongs there (delegation, a shared group thread); say why in the label or instructions instead of targeting another thread by accident. delivery.warning also marks a deleted wake thread: such an instance fires nothing until you retarget it to an existing thread or switch it to notify.';
+  'The result delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation_fires/threads_tail calls to verify the fire, and warning appears whenever a fire does not run you in this chat — read them. A foreign or deleted wake thread is a setup gap, not a lost fire: retarget it to an existing thread or notify.';
 
 export const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',

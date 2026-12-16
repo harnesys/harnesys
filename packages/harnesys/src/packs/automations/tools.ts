@@ -124,7 +124,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_update', {
       group: 'automations',
       description:
-        'Update a trigger instance: label, config, instructions, enabled, or target fields (threadId/agentId/modeId/workspace/scripts). Without targetKind the target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. With targetKind (current | new | existing | script | notify) the target is replaced wholesale: "new" creates a dedicated chat thread for agentId (defaults to you), exactly like automation_create; "script" runs scripts only with workspace and scripts; "notify" needs channel+recipient and removes the agent run. ' +
+        'Update a trigger instance: label, config, instructions, enabled, once, or target fields (threadId/agentId/modeId/workspace/scripts). Without targetKind the target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. With targetKind (current | new | existing | script | notify) the target is replaced wholesale: "new" creates a dedicated chat thread for agentId (defaults to you); "script" runs scripts only with workspace and scripts; "notify" needs channel+recipient and removes the agent run. ' +
         TARGET_AGENT_RULE,
       input: {
         type: 'object',

@@ -337,9 +337,14 @@ export async function* runLlmGenerate(
   const skillsCatalog = formatSkillsCatalog(skillList);
   const skillsSection = skillsCatalog.text;
   const coreSection = coreConduct.trim();
+  const packInstructions = (ctx.packOutputs ?? [])
+    .map((output) => output.instructions)
+    .filter((text) => text.length > 0)
+    .join('\n\n');
   const instructions = [
     coreSection,
     prompt,
+    packInstructions,
     ctx.contextNote,
     ctx.channelNote,
     skillsSection,
@@ -379,6 +384,7 @@ export async function* runLlmGenerate(
   const plan = buildRequestPlan({
     coreSection,
     prompt,
+    packInstructions,
     contextNote: ctx.contextNote ?? '',
     contextEntries: ctx.contextEntries ?? [],
     channelNote: ctx.channelNote ?? '',

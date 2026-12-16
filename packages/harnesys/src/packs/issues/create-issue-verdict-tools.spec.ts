@@ -154,9 +154,8 @@ describe('issue_verdict tool', () => {
     expect(trigger?.properties?.noVerdict).toEqual({
       type: 'boolean',
       description:
-        'run_settled only, optional: fire only for a settled run that recorded no verdict at all. Mutually exclusive with verdicts: match either a recorded verdict or the absence of one, not both.',
+        'run_settled only: fire only for a settled run that recorded no verdict. Excludes verdicts.',
     });
-    expect(save.description).toContain('list verdicts (1–20 unique lowercase tokens)');
-    expect(save.description).toContain('noVerdict: true (mutually exclusive with verdicts)');
+    expect(save.description).toContain('verdicts or noVerdict filter (mutually exclusive)');
   });
 });

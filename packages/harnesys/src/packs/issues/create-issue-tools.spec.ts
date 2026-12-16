@@ -262,7 +262,7 @@ describe('issue_nudge batch', () => {
     expect(toolOf(tools, 'issue_nudge').description).toContain('run-concurrency queue');
     const issueGet = toolOf(tools, 'issue_get').description;
     expect(issueGet).toContain('queued');
-    expect(issueGet).toContain('reasonCode capacity');
+    expect(issueGet).toContain('fireTrail');
   });
 });
 

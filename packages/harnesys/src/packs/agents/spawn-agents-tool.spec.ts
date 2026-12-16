@@ -289,15 +289,14 @@ describe('agents_spawn tool', () => {
     };
     expect(Object.keys(schema.properties.calls.items.properties)).not.toInclude('background');
     expect(tool.description).not.toContain('agents_wait');
-    expect(tool.description).toContain('fire-and-forget');
+    expect(tool.description).toContain('returns immediately');
   });
 
   test('description routes the parent to steering and forbids waiting or polling', () => {
     const description = spawnAgentTool(deps).description;
     expect(description).toBe(SPAWN_TOOL_DESCRIPTION);
     expect(description).toContain('steering message');
-    expect(description).toContain('Never call wait or sleep for a child');
-    expect(description).toContain('cannot observe a subagent');
-    expect(description).toContain('End your turn or continue independent work instead of polling');
+    expect(description).toContain('Never wait, sleep or poll for a child');
+    expect(description).toContain('agent-creator skill');
   });
 });

@@ -128,18 +128,13 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
         port: ctx.ports.semantic,
         resolveScope: memoryScopeOf(() => ctx.scope),
       }),
+      instructions:
+        'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state. ' +
+        'When several facts accumulate at once, store them in one memory_write call with the facts batch instead of repeated calls. ' +
+        'Threads and runs are ephemeral: they get deleted or compacted over time. A long-scope fact must be self-contained — readable with no context from this conversation. ' +
+        'Thread- or run-bound state belongs in session scope or the plan, never in long. ' +
+        'The injected memory is an index (key, first line, age, access count), not full text: call memory_get with a key or id to read a fact, and memory_search to find facts by topic.',
       notes: [
-        () => [
-          {
-            tag: 'semantic-memory',
-            text:
-              'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state. ' +
-              'When several facts accumulate at once, store them in one memory_write call with the facts batch instead of repeated calls. ' +
-              'Threads and runs are ephemeral: they get deleted or compacted over time. A long-scope fact must be self-contained — readable with no context from this conversation. ' +
-              'Thread- or run-bound state belongs in session scope or the plan, never in long. ' +
-              'The injected memory is an index (key, first line, age, access count), not full text: call memory_get with a key or id to read a fact, and memory_search to find facts by topic.',
-          },
-        ],
         async (noteCtx: LlmNoteContext) => {
           const text = await cachedProjection(ctx, cache, noteCtx);
           return text === '' ? [] : [{ tag: 'memory-semantic', text } satisfies LlmNote];

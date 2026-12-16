@@ -94,6 +94,7 @@ function packOutput(reg: PackRegistration): PackRunOutput {
     tools: created.tools ?? [],
     skills: created.skills ?? [],
     notes: [],
+    instructions: created.instructions ?? '',
   };
 }
 

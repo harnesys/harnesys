@@ -33,13 +33,9 @@ export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unk
   },
   create: (ctx) => ({
     tools: createPinTools({ port: ctx.ports.pin, resolveScope: memoryScopeOf(() => ctx.scope) }),
+    instructions:
+      'Use pins only for durable workspace rules that should remain visible across future runs. Do not store secrets or temporary task details.',
     notes: [
-      () => [
-        {
-          tag: 'pin-memory',
-          text: 'Use pins only for durable workspace rules that should remain visible across future runs. Do not store secrets or temporary task details.',
-        },
-      ],
       async () => {
         if (ctx.policy?.read === false) {
           return [];

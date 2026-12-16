@@ -58,7 +58,7 @@ function fsRegistry(names: string[]): SkillRegistry {
 }
 
 function packOutput(reg: PackRegistration, skills: PackSkill[]): PackRunOutput {
-  return { reg, config: {}, tools: [], skills, notes: [] };
+  return { reg, config: {}, tools: [], skills, notes: [], instructions: '' };
 }
 
 function defWithSkills(skills: string[]): AgentDefinition {

@@ -117,10 +117,7 @@ describe('org-admin pack', () => {
       expect(entry.description).toContain('Root-level config.');
     }
     const built = orgAdminCapability.create({ ports: { admin }, spec: {}, scope: SCOPE });
-    const notes = typeof built.notes === 'function' ? [built.notes] : (built.notes ?? []);
-    const emitted = (await Promise.all(notes.map((provider) => provider({} as never)))).flat();
-    expect(emitted.some((note) => note.tag === 'org-admin')).toBe(true);
-    expect(emitted.find((note) => note.tag === 'org-admin')?.text).toContain('Root-level trust');
+    expect(built.instructions).toContain('Root-level trust');
     for (const name of ['org_unit_delete', 'org_member_remove', 'org_escalation_policy_delete']) {
       const tool = tools.find((entry) => entry.name === name);
       expect(tool?.input.required).toContain('confirm');

@@ -62,6 +62,6 @@ export const orgAdminCapability = definePack<OrgAdminCapabilityPorts, Record<str
       ...createOrgEscalationTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
       ...createOrgTeamTools({ admin: ctx.ports.admin, resolveScope: () => ctx.scope }),
     ],
-    notes: () => [{ tag: 'org-admin', text: ROOT_TRUST_NOTE }],
+    instructions: ROOT_TRUST_NOTE,
   }),
 });

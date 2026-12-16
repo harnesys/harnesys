@@ -195,7 +195,7 @@ describe('board rule tool descriptions document the flow payload', () => {
     const tools = createIssueRuleTools({ issues: {} as never, resolveScope: () => scope });
     for (const name of ['board_rule_save', 'board_rule_delete'] as const) {
       const description = toolOf(tools, name).description;
-      expect(description).toContain('settle graph after the change: mode plus warnings');
+      expect(description).toContain('settle graph after the change: { mode, warnings }');
       expect(description).toContain('ready only when warnings is empty');
       expect(description).toContain('board_flow_get returns the same audit with nodes and edges');
     }

@@ -30,7 +30,7 @@ Host-mandated loop tools. No permission gate. Always needed for a functioning ag
 | `wait` | Park the run on a timer (1 ms–7 d), or on the **deprecated** signal mode (`signal: 'issue:<id>'`; optional `timeoutMs`, default 30 min). Do not use signals: to wake this thread when something happens, create an automation event subscription (`automation_create` without `addonId`/`kind`, `config.events`) and end the turn. Never for a spawned child — its settle report is a steering message, and a parked run holds it until the wait resolves. Top-level runs only — sandboxed delegates have no `wait`. A run cannot await its own issue execution — the tool refuses and asks to finish the turn. |
 | `my_inbox` | Read the acting agent's personal notifications (`action: 'list'` marks the returned rows delivered) and acknowledge handled ids from a previous list (`action: 'acknowledge'` marks them read). Org notices are shared and never acknowledged here. |
 
-The core group also adds the `core-tools` tail note explaining when to use `map`, `wait` (timer only; signal mode deprecated), `ask_user`, `my_inbox`.
+The core pack also injects a static system-prompt guidance section explaining when to use `map`, `wait` (timer only; signal mode deprecated), `ask_user`, `my_inbox`.
 
 ## Files
 
@@ -213,7 +213,7 @@ The wake goes through the same queue trigger fires use: a message never interrup
 
 ## Issues
 
-Boards, issues, dispatch. No permission gate. Adds the `issue-workflow` tail note. A dispatched executor ends on the board by commenting the result or the blocker. A business result is a run-scoped verdict, not an outcome and not a card move: `issue_verdict` records `approved`/`rejected`, `won`/`lost` or another short lowercase token on the caller's active run; a `run_settled` edge filtered with `verdicts` then moves the card on settle and starts the next executor. Without a matching edge the card stays and someone moves it manually. Outcomes and verdicts are ANDed; `failed` is still a crash/budget outcome. A thread-only message is not board-visible.
+Boards, issues, dispatch. No permission gate. Injects short pack guidance into the system prompt that points at the `issue-ops` skill (full dispatch cycle, board edges, verdicts, escalation, workflow recipes and tool field reference); tool descriptions stay tool-specific. A dispatched executor ends on the board by commenting the result or the blocker. A business result is a run-scoped verdict, not an outcome and not a card move: `issue_verdict` records `approved`/`rejected`, `won`/`lost` or another short lowercase token on the caller's active run; a `run_settled` edge filtered with `verdicts` then moves the card on settle and starts the next executor. Without a matching edge the card stays and someone moves it manually. Outcomes and verdicts are ANDed; `failed` is still a crash/budget outcome. A thread-only message is not board-visible.
 
 | Tool | Does |
 |---|---|
@@ -295,7 +295,7 @@ The master-agent recipe is the system skill `org-admin` (`apps/server/assets/ski
 
 ## Signals
 
-Deprecated free-form wake keys. No permission gate. Adds the `signals-usage` tail note.
+Deprecated free-form wake keys. No permission gate. Injects the static `signals` deprecation guidance into the system prompt.
 Do not use for new work: wake a thread with an automation event subscription
 (`automation_create` with `config.events`, target this thread) instead — the `automations`
 skill has the recipe.

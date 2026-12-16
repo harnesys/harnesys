@@ -304,7 +304,7 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
   const workerPackOutputs: PackRunMap = new Map(
     [...(parent.packOutputs ?? new Map())].map(([name, output]) => [
       name,
-      { ...output, tools: [], skills: [], notes: [] },
+      { ...output, tools: [], skills: [], notes: [], instructions: '' },
     ]),
   );
   const childOpts: GraphOpts = {

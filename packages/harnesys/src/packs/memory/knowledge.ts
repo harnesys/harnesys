@@ -44,21 +44,12 @@ export const knowledgeMemoryCapability = definePack<KnowledgeMemoryPorts, Record
             topK: topKOf(ctx.spec),
           })
         : [],
-      notes: async () => {
-        if (!hasCorpus) {
-          return [];
-        }
-        const corpus = await ctx.ports.knowledge.corpus();
-        if (!corpus.some((source) => source.indexed)) {
-          return [];
-        }
-        return [
-          {
-            tag: 'knowledge-memory',
-            text: 'Use knowledge_search to locate indexed documents, then knowledge_read for the matching document contents. Cite document identifiers when reporting findings.',
-          },
-        ];
-      },
+      ...(hasCorpus
+        ? {
+            instructions:
+              'Use knowledge_search to locate indexed documents, then knowledge_read for the matching document contents. Cite document identifiers when reporting findings.',
+          }
+        : {}),
     };
   },
 });

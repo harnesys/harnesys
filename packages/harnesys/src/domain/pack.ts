@@ -161,6 +161,7 @@ export interface Pack<Ports = Record<string, never>, Spec = Record<string, unkno
     tools?: ToolDefinition[];
     skills?: PackSkill[];
     notes?: LlmNoteProvider | LlmNoteProvider[];
+    instructions?: string;
   };
 }
 export interface PackRegistration<Ports = Record<string, unknown>> {

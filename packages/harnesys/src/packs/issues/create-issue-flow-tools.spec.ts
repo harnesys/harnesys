@@ -267,24 +267,14 @@ describe('board_flow_get', () => {
     expect(flowTool.sideEffect).toBe('read');
     expect(flowTool.description).toContain('Read-only');
     expect(flowTool.description).toContain('derived from its automation rules');
-    expect(flowTool.description).toContain('manual board is valid');
-    expect(flowTool.description).toContain('mode="flow"');
+    expect(flowTool.description).toContain('otherwise "manual"');
     expect(flowTool.description).toContain('missing-executor');
     expect(flowTool.description).toContain('dead-ref');
     expect(flowTool.description).toContain('unbounded-cycle');
-    expect(flowTool.description).toContain('complementary on the same scope');
-    expect(flowTool.description).toContain('verdicts (null without a verdict filter');
-    expect(flowTool.description).toContain(
-      'noVerdict (true only when the edge branches after settle',
-    );
-    expect(flowTool.description).toContain(
-      'maxConcurrentRuns (the board concurrency limit; null when the board sets none)',
-    );
-    expect(flowTool.description).toContain(
-      'maxConcurrentRuns (the per-column concurrency limit; null when the column sets none)',
-    );
+    expect(flowTool.description).toContain('verdicts|null');
+    expect(flowTool.description).toContain('noVerdict');
+    expect(flowTool.description).toContain('maxConcurrentRuns');
     expect(flowTool.description).toContain('outcomes (per-outcome branch coverage');
-    expect(flowTool.description).toContain('outcomes[].unfiltered');
     expect(flowTool.description).toContain('does not prove branch coverage');
   });
 

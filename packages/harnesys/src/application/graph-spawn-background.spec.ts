@@ -606,6 +606,7 @@ describe('background spawn calls', () => {
       tools: created.tools ?? [],
       skills: [],
       notes: [],
+      instructions: created.instructions ?? '',
     };
     const childCoreUsing: AgentDefinition = {
       id: 'child',

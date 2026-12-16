@@ -7,26 +7,25 @@ What follows is what the Harnesys host does around you on every model call, as i
 Order of parts in one model call's system prompt:
 
 1. **Your instructions** — the `instructions` text from your agent definition.
-2. **Context note** — files attached to the thread, when the thread has any.
-3. **Channel note** — for group threads, the framing the runtime adds: conversation mode, history window and message count. Direct threads have no channel note. Concretely, a group run gets two injections: the group prompt (participant roster plus `@mention` turn-taking — a mention hands the next turn to that agent and wakes it, a mention of a human never starts a run, and when the thread policy disables mentions the prompt says addressing by name is informational only) and group facts (total message count and history coverage: full replay, the last N runs, or only the current turn; when the note says everything is in your context, `threads_history` has nothing older to read). This whole surface is invisible outside group threads, and no tool creates channels: exercising it requires a run started in a group channel (the owner creates those in the WebUI).
-4. **Available skills catalog** — one line per granted skill: `- name: description (when: when_to_use)`. Catalog lines are cheap; bodies load on demand with `load_skill`.
-5. **Runtime section** — host name, environment (Host or Container), run root and its kind (`thread`, `directory`, `worktree`, `source`), the thread's id and kind with the membership rule (personal threads hold one agent, group threads hold members), scratch dir, shared sources with index state, and the path rules: file references in messages render relative to the run root when the file is inside it and stay absolute otherwise; plain relative paths resolve against the run root ([docs/PATHS.md](../../../../../../docs/PATHS.md)).
-6. **Tools section** — `Capabilities available in this model call:` grouped by tool group, listing exactly the direct tools the run has.
+2. **Capability instructions** — static guidance injected by enabled capability packs (for example the core tools etiquette, delegation etiquette, the issue-workflow pointer to `issue-ops`, and automations guidance). It stays in the cached system prompt; do not put static guidance in tail notes.
+3. **Context note** — files attached to the thread, when the thread has any.
+4. **Channel note** — for group threads, the framing the runtime adds: conversation mode, history window and message count. Direct threads have no channel note. Concretely, a group run gets two injections: the group prompt (participant roster plus `@mention` turn-taking — a mention hands the next turn to that agent and wakes it, a mention of a human never starts a run, and when the thread policy disables mentions the prompt says addressing by name is informational only) and group facts (total message count and history coverage: full replay, the last N runs, or only the current turn; when the note says everything is in your context, `threads_history` has nothing older to read). This whole surface is invisible outside group threads, and no tool creates channels: exercising it requires a run started in a group channel (the owner creates those in the WebUI).
+5. **Available skills catalog** — one line per granted skill: `- name: description (when: when_to_use)`. Catalog lines are cheap; bodies load on demand with `load_skill`. Heavy workflow guidance lives in the owning skill (for example `issue-ops` for boards, `automations` for triggers, `agent-creator` for delegation); tool descriptions stay tool-specific and point at the skill.
+6. **Runtime section** — host name, environment (Host or Container), run root and its kind (`thread`, `directory`, `worktree`, `source`), the thread's id and kind with the membership rule (personal threads hold one agent, group threads hold members), scratch dir, shared sources with index state, and the path rules: file references in messages render relative to the run root when the file is inside it and stay absolute otherwise; plain relative paths resolve against the run root ([docs/PATHS.md](../../../../../../docs/PATHS.md)).
+7. **Tools section** — `Capabilities available in this model call:` grouped by tool group, listing exactly the direct tools the run has.
 
 ## Tail notes, refreshed every step
 
-After the prompt, the host appends short XML-tagged notes before each model call, from current run state:
+After the prompt, the host appends short XML-tagged notes before each model call, from current run state. Tail notes carry only dynamic per-step state; static pack guidance belongs in Capability instructions above:
 
 | Note | Meaning |
 |---|---|
 | `budget` | Steps/tokens/time left, the policy (`ask` = the run pauses and can be extended; `error` = hard cap) and what to do (finish, wrap up, last step). |
 | `loop` | Identical-call streak warning; one more identical call can stop the run. |
 | `tools` | Deferred-tool summary: count of deferred tools not yet loaded, a per-source breakdown, and how to list/filter/load them with `load_tools`. It never enumerates names — the catalog lives behind the tool. |
-| `core-tools` | When to use `map`, `wait` (timer only; signal mode deprecated), `ask_user` (from the core tools). |
-| `agent-tools` | Delegation etiquette (from the agents tools). |
-| `issue-workflow` | Board etiquette and the `issue-ops` pointer (from the issues tools). |
 | `active-plan` | Current plan, item ids and the next pending task (from the plan tools). |
-| `pin-memory`, `semantic-memory`, `memory-semantic`, `knowledge-memory` | Memory guidance and projected facts, when those memory tools are on. |
+| `memory-pin`, `memory-semantic` | Projected pinned rules and memory index facts, when those memory tools are on and have data. |
+| `capabilities` | Tools withheld or unavailable in this run, with the reason. |
 | `hooks` | Context injected by agent hooks (e.g. session start). |
 | `compaction` | Context-compaction state: near-threshold warning, almost-full pressure, summary failure, paused automatic compaction (breaker), or compaction disabled. |
 | `map_worker` | Per-item framing inside a `map` worker pass. |
