@@ -157,7 +157,7 @@ export function ChatComposer({
   );
   return (
     <div
-      className="relative z-10 mx-auto w-full max-w-3xl shrink-0 bg-background px-4 pb-3"
+      className="relative z-10 mx-auto w-full max-w-3xl shrink-0 px-4 pb-3"
       data-testid="chat-composer"
     >
       <VoiceStatusBar />

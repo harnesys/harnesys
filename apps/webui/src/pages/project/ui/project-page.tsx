@@ -24,6 +24,7 @@ import { studioPath } from '@/shared/config/routes';
 import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
 import { useShortcut } from '@/shared/services/shortcuts';
+import { AppBackground } from '@/shared/ui/app-background';
 import { Button } from '@/shared/ui/button';
 import { Resizer } from '@/shared/ui/resizer';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
@@ -132,6 +133,7 @@ function EmptyDesk({
   showToolbar: boolean;
   inspectorOpen: boolean;
 }): React.ReactNode {
+  const { background } = useTheme();
   return (
     <>
       {showToolbar ? (
@@ -154,8 +156,14 @@ function EmptyDesk({
           </div>
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 flex-col" data-testid="empty-desk">
-        <IdeHome />
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        data-testid="empty-desk"
+      >
+        <AppBackground variant={background} />
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <IdeHome />
+        </div>
       </div>
     </>
   );

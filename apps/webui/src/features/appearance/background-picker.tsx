@@ -12,7 +12,7 @@ export function BackgroundPicker() {
   const { background, setBackground } = useTheme();
   return (
     <div
-      className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
       data-testid="background-select"
     >
       {UI_BACKGROUNDS.map((option) => {

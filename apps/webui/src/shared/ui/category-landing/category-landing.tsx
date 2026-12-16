@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
-import { AppBackground } from '@/shared/ui/app-background';
-import { useTheme } from '@/shared/ui/theme-provider';
 
 interface CategoryLandingProps {
   children: ReactNode;
@@ -13,13 +11,11 @@ export function CategoryLanding({
   className,
   'data-testid': testId,
 }: CategoryLandingProps) {
-  const { background } = useTheme();
   return (
     <div
       className={cn('relative h-full min-h-0 w-full overflow-y-auto overflow-x-hidden', className)}
       data-testid={testId}
     >
-      <AppBackground variant={background} />
       <div className="relative flex min-h-full w-full max-w-full items-center justify-center px-4 py-5 sm:px-6 sm:py-10">
         <div className="relative w-full min-w-0 max-w-160">{children}</div>
       </div>

@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { HitlPrompt } from '@/features/send-message';
 import { openNewThread } from '@/features/switch-thread';
 import { cn } from '@/shared/lib/utils';
+import { AppBackground } from '@/shared/ui/app-background';
+import { useTheme } from '@/shared/ui/theme-provider';
 import { toast } from '@/shared/ui/toast';
 import { ChatComposer } from '@/widgets/chat-composer';
 import { ThreadPanel } from '@/widgets/chat-transcript';
@@ -9,6 +11,7 @@ import { useAssistantChatStore } from '../model/assistant-chat.store';
 import { useAssistantChat } from '../model/use-assistant-chat';
 
 export function AssistantChatBody({ open }: { open: boolean }) {
+  const { background } = useTheme();
   const { ready, agent, thread } = useAssistantChat();
   useEnsureThread(open);
   let content: ReactNode = (
@@ -35,10 +38,11 @@ export function AssistantChatBody({ open }: { open: boolean }) {
   }
   return (
     <div
-      className={cn('flex min-h-0 flex-1 flex-col', !open && 'hidden')}
+      className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', !open && 'hidden')}
       data-testid="assistant-chat-body"
     >
-      {content}
+      <AppBackground variant={background} />
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">{content}</div>
     </div>
   );
 }

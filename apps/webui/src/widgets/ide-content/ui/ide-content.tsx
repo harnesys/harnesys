@@ -10,7 +10,9 @@ import { SourceControlDiffPage, SourceControlHistoryPage } from '@/features/sour
 import { ApiError, getOrgAgent, getThreadSummary } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { AppBackground } from '@/shared/ui/app-background';
 import { Spinner } from '@/shared/ui/spinner';
+import { useTheme } from '@/shared/ui/theme-provider';
 import { ChatComposer } from '@/widgets/chat-composer';
 import { SpawnView, ThreadPanel, useThreadHistoryPrefetch } from '@/widgets/chat-transcript';
 import { AddonViewerFrame, FileRefPreview, TextEditor, useAddonViewer } from '@/widgets/file-pane';
@@ -55,6 +57,7 @@ function useCloseMissingTab(tabId: string, isMissing: boolean): void {
 }
 
 function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) {
+  const { background } = useTheme();
   const orgId = useOrgId() ?? tab.projectId;
   useThreadHistoryPrefetch(threadId);
   const thread = useThreadStore((state) => state.items.find((item) => item.id === threadId));
@@ -111,14 +114,20 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
   }
   if (thread.kind === 'chat' || thread.kind === 'group' || thread.kind === 'direct') {
     return (
-      <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
-        <div className="relative min-h-0 flex-1 overflow-hidden">
-          <div className="absolute inset-0">
-            <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        data-testid="ide-thread"
+      >
+        <AppBackground variant={background} />
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            <div className="absolute inset-0">
+              <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+            </div>
           </div>
+          <HitlPrompt />
+          <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
         </div>
-        <HitlPrompt />
-        <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
       </div>
     );
   }
@@ -126,11 +135,14 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
     return null;
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
-      <ThreadJournal threadId={thread.id} agent={agent} />
-      <HitlPrompt />
-      <JournalComposer key={thread.id} thread={thread} agent={agent} />
-      <ThreadDock threadId={thread.id} issueId={thread.issueId} />
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="ide-thread">
+      <AppBackground variant={background} />
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        <ThreadJournal threadId={thread.id} agent={agent} />
+        <HitlPrompt />
+        <JournalComposer key={thread.id} thread={thread} agent={agent} />
+        <ThreadDock threadId={thread.id} issueId={thread.issueId} />
+      </div>
     </div>
   );
 }
