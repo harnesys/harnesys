@@ -24,7 +24,7 @@ export function AddonTile({ card, pending, path, onEnable, onDisable }: AddonTil
   return (
     <EntityCard
       testId={`manage-addon-${card.id}`}
-      icon={<AddonMark size="sm" icon={org?.icon} color={org?.color} />}
+      icon={<AddonMark size="sm" icon={card.icon} color={card.color} />}
       title={card.title}
       subtitle={card.id}
       status={
