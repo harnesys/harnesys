@@ -4,7 +4,9 @@ import type {
   KnowledgeHit,
   KnowledgeIndexState,
   KnowledgeRootRecord,
+  KnowledgeSearchResponse,
   KnowledgeSettings,
+  KnowledgeSourceIndexConfig,
   KnowledgeStats,
   UpsertKnowledgeRootRequest,
   UpsertKnowledgeSettingsRequest,
@@ -15,6 +17,12 @@ import { apiJson } from './client';
 
 export interface SearchKnowledgeParams {
   query: string;
+  limit?: number;
+}
+export interface SearchOrgKnowledgeParams {
+  query: string;
+  sourceId?: string;
+  dir?: string;
   limit?: number;
 }
 export interface ListKnowledgeFilesParams {
@@ -46,6 +54,9 @@ export function knowledgeIndexStateQueryKey(orgId: string, sourceId: string) {
 }
 export function knowledgeIndexStatesQueryKey(orgId: string) {
   return ['orgs', orgId, 'knowledge', 'index-states'] as const;
+}
+export function knowledgeSourceIndexConfigsQueryKey(orgId: string) {
+  return ['orgs', orgId, 'knowledge', 'index-configs'] as const;
 }
 export function listKnowledgeRoots(orgId: string, sourceId: string) {
   return apiJson<KnowledgeRootRecord[]>(`${knowledgeBase(orgId, sourceId)}/roots`);
@@ -100,6 +111,11 @@ export function listKnowledgeIndexStates(orgId: string) {
     `/api/orgs/${encodeURIComponent(orgId)}/knowledge/index-states`,
   );
 }
+export function listKnowledgeSourceIndexConfigs(orgId: string) {
+  return apiJson<KnowledgeSourceIndexConfig[]>(
+    `/api/orgs/${encodeURIComponent(orgId)}/knowledge/index-configs`,
+  );
+}
 export function getKnowledgeStats(orgId: string, sourceId: string) {
   return apiJson<KnowledgeStats>(`${knowledgeBase(orgId, sourceId)}/stats`);
 }
@@ -120,6 +136,21 @@ export function searchKnowledge(orgId: string, sourceId: string, params: SearchK
   }
   return apiJson<KnowledgeHit[]>(`${knowledgeBase(orgId, sourceId)}/search?${search}`);
 }
+export function searchOrgKnowledge(orgId: string, params: SearchOrgKnowledgeParams) {
+  const search = new URLSearchParams({ query: params.query });
+  if (params.sourceId) {
+    search.set('sourceId', params.sourceId);
+  }
+  if (params.dir) {
+    search.set('dir', params.dir);
+  }
+  if (params.limit !== undefined) {
+    search.set('limit', String(params.limit));
+  }
+  return apiJson<KnowledgeSearchResponse>(
+    `/api/orgs/${encodeURIComponent(orgId)}/knowledge/search?${search}`,
+  );
+}
 
 export function knowledgeSearchQueryKey(orgId: string, sourceId: string, query: string) {
   return ['orgs', orgId, 'sources', sourceId, 'knowledge', 'search', query] as const;
@@ -130,6 +161,26 @@ export function knowledgeSearchQuery(orgId: string, sourceId: string, query: str
     queryKey: knowledgeSearchQueryKey(orgId, sourceId, query),
     queryFn: () => searchKnowledge(orgId, sourceId, { query, limit: 8 }),
     enabled: Boolean(orgId && sourceId) && isSearchableQuery(query),
+    staleTime: 10_000,
+  });
+}
+export function orgKnowledgeSearchQueryKey(orgId: string, params: SearchOrgKnowledgeParams) {
+  return [
+    'orgs',
+    orgId,
+    'knowledge',
+    'search',
+    params.query,
+    params.sourceId ?? '',
+    params.dir ?? '',
+    params.limit ?? '',
+  ] as const;
+}
+export function orgKnowledgeSearchQuery(orgId: string, params: SearchOrgKnowledgeParams) {
+  return queryOptions({
+    queryKey: orgKnowledgeSearchQueryKey(orgId, params),
+    queryFn: () => searchOrgKnowledge(orgId, params),
+    enabled: Boolean(orgId) && isSearchableQuery(params.query),
     staleTime: 10_000,
   });
 }
@@ -181,6 +232,14 @@ export function knowledgeIndexStatesQuery(orgId: string) {
   return queryOptions({
     queryKey: knowledgeIndexStatesQueryKey(orgId),
     queryFn: () => listKnowledgeIndexStates(orgId),
+    staleTime: 10_000,
+    enabled: Boolean(orgId),
+  });
+}
+export function knowledgeSourceIndexConfigsQuery(orgId: string) {
+  return queryOptions({
+    queryKey: knowledgeSourceIndexConfigsQueryKey(orgId),
+    queryFn: () => listKnowledgeSourceIndexConfigs(orgId),
     staleTime: 10_000,
     enabled: Boolean(orgId),
   });

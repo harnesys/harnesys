@@ -1,10 +1,18 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { EyeIcon, EyeOffIcon, LoaderCircleIcon, PlusIcon, SearchIcon } from 'lucide-react';
+import {
+  EyeIcon,
+  EyeOffIcon,
+  LoaderCircleIcon,
+  PlusIcon,
+  SearchIcon,
+  SparklesIcon,
+} from 'lucide-react';
 import { useEffect } from 'react';
 import { useProjects } from '@/entities/project';
 import { openAddSourceDialog } from '@/features/attach-source';
 import { openFindInFilesDialog } from '@/features/find-in-files';
 import { patchKnowledgeIndexState } from '@/features/manage-knowledge-index/model/patch-knowledge-index-state';
+import { openSemanticSearchDialog } from '@/features/semantic-search';
 import { watchKnowledgeIndexStates } from '@/shared/api/events';
 import { selfNodeCached } from '@/shared/api/fleet';
 import {
@@ -85,6 +93,18 @@ export function ProjectsActions() {
       >
         <SearchIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
       </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        title="Semantic search"
+        aria-label="Semantic search"
+        data-testid="projects-semantic-search"
+        onClick={() => {
+          void openSemanticSearchDialog();
+        }}
+      >
+        <SparklesIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+      </Button>
       <SectionMenu label="Sources actions" contentClassName="min-w-44">
         <DropdownMenuGroup>
           <DropdownMenuItem
@@ -153,5 +173,4 @@ export function ProjectsActions() {
   );
 }
 
-export { ProjectRootMenu } from './project-root-menu';
 export { ProjectsTrees } from './projects-trees';

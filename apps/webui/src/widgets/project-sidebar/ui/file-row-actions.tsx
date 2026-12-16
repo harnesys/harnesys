@@ -13,6 +13,7 @@ import {
   ScanSearchIcon,
   SearchIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   SquareTerminalIcon,
   TrashIcon,
   Undo2Icon,
@@ -20,6 +21,7 @@ import {
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
 import type { useOpenNewTerminal } from '@/features/ide';
 import { openGuardFileCheckDialog } from '@/features/manage-content-guard';
+import { openSemanticSearchDialog } from '@/features/semantic-search';
 import { useGitActions, useGitDiscard, useOpenGitDiff } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { shortcutLabel } from '@/shared/config/shortcuts';
@@ -150,6 +152,15 @@ export function FileRowMenuItems({
                   <ReplaceIcon className="size-3.5" />
                   Replace in Folder
                   <DropdownMenuShortcut>{shortcutLabel('files.replace')}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  data-testid="folder-semantic-search"
+                  onClick={() => {
+                    void openSemanticSearchDialog({ sourceId: projectId, dir: fullPath });
+                  }}
+                >
+                  <SparklesIcon className="size-3.5" />
+                  Semantic Search in Folder
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

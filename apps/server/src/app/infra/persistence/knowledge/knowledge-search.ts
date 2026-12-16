@@ -2,6 +2,10 @@ import type { KnowledgeHit } from 'harnesys';
 import { sql } from 'kysely';
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
 import { KnowledgeValidationException } from '../../../domain/knowledge/knowledge.error.ts';
+import {
+  knowledgeSearchDirPrefix,
+  uriUnderKnowledgeDir,
+} from '../../../domain/knowledge/knowledge-search-scope.ts';
 import { cosineSimilarity, decodeEmbedding } from '../../knowledge/embedding-vec.ts';
 import { buildFtsMatchQuery } from '../../knowledge/fts-query.ts';
 import { embedRefOf } from '../../knowledge/knowledge-embeddings.ts';
@@ -24,6 +28,7 @@ export interface SearchKnowledgeFtsInput {
   sourceId: string;
   query: string;
   limit: number;
+  dir?: string;
 }
 
 export async function searchKnowledgeFts(input: SearchKnowledgeFtsInput): Promise<KnowledgeHit[]> {
@@ -42,6 +47,7 @@ async function searchSqliteFts(
   match: string,
 ): Promise<KnowledgeHit[]> {
   const { executor, orgId, sourceId, limit } = input;
+  const dirPrefix = knowledgeSearchDirPrefix(input.dir);
   const result = await sql<KnowledgeFtsRow>`
     SELECT c.id AS id, c.title AS title, c.text AS text, c.uri AS uri,
            bm25(knowledge_chunks_fts) AS rank
@@ -50,6 +56,7 @@ async function searchSqliteFts(
     WHERE knowledge_chunks_fts MATCH ${match}
       AND c.org_id = ${orgId}
       AND c.source_id = ${sourceId}
+      ${dirPrefix === undefined ? sql`` : sql`AND substr(c.uri, 1, ${dirPrefix.length}) = ${dirPrefix}`}
     ORDER BY rank, c.id
     LIMIT ${limit}
   `.execute(executor);
@@ -67,6 +74,7 @@ async function searchPostgresFts(
   match: string,
 ): Promise<KnowledgeHit[]> {
   const { executor, orgId, sourceId, limit } = input;
+  const dirPrefix = knowledgeSearchDirPrefix(input.dir);
   const result = await sql<KnowledgeFtsRow>`
     SELECT c.id AS id, c.title AS title, c.text AS text, c.uri AS uri,
            ts_rank_cd(c.search_vector, websearch_to_tsquery('simple', ${match})) AS rank
@@ -74,6 +82,7 @@ async function searchPostgresFts(
     WHERE c.org_id = ${orgId}
       AND c.source_id = ${sourceId}
       AND c.search_vector @@ websearch_to_tsquery('simple', ${match})
+      ${dirPrefix === undefined ? sql`` : sql`AND substr(c.uri, 1, ${dirPrefix.length}) = ${dirPrefix}`}
     ORDER BY rank DESC, c.id
     LIMIT ${limit}
   `.execute(executor);
@@ -113,6 +122,7 @@ export interface SearchKnowledgeVectorInput {
   orgId: string;
   sourceId: string;
   limit: number;
+  dir?: string;
   queryVector: KnowledgeQueryVector;
 }
 
@@ -137,6 +147,9 @@ async function searchSqliteVector(input: SearchKnowledgeVectorInput): Promise<Kn
   let foreignChunks = 0;
   let missingChunks = 0;
   for (const row of rows) {
+    if (!uriUnderKnowledgeDir(row.uri, input.dir)) {
+      continue;
+    }
     const vec = decodeEmbedding(row.embedding);
     if (!vec) {
       missingChunks += 1;
@@ -154,16 +167,21 @@ async function searchSqliteVector(input: SearchKnowledgeVectorInput): Promise<Kn
       score: cosineSimilarity(queryVector.embedding, vec),
     });
   }
-  if (scored.length === 0) {
-    if (foreignChunks > 0) {
-      throw foreignEmbedModel(foreignChunks);
-    }
-    if (missingChunks > 0) {
-      throw missingEmbeddings(missingChunks);
-    }
-  }
+  assertVectorMatches(scored.length > 0, foreignChunks, missingChunks);
   scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   return scored.slice(0, limit);
+}
+
+function assertVectorMatches(hasHits: boolean, foreignChunks: number, missingChunks: number): void {
+  if (hasHits) {
+    return;
+  }
+  if (foreignChunks > 0) {
+    throw foreignEmbedModel(foreignChunks);
+  }
+  if (missingChunks > 0) {
+    throw missingEmbeddings(missingChunks);
+  }
 }
 
 interface PostgresVectorRow {
@@ -178,12 +196,20 @@ async function searchPostgresVector(input: SearchKnowledgeVectorInput): Promise<
   const { executor, orgId, sourceId, limit, queryVector } = input;
   const dim = queryVector.embedding.length;
   const vector = vectorLiteral(queryVector.embedding);
+  const dirPrefix = knowledgeSearchDirPrefix(input.dir);
   if (queryVector.embedRef === null) {
-    const foreign = await countForeignVectors(executor, orgId, sourceId, null, dim);
+    const foreign = await countForeignVectors({
+      executor,
+      orgId,
+      sourceId,
+      embedRef: null,
+      dim,
+      dirPrefix,
+    });
     if (foreign > 0) {
       throw foreignEmbedModel(foreign);
     }
-    const chunks = await countChunks(executor, orgId, sourceId);
+    const chunks = await countChunks(executor, orgId, sourceId, input.dir);
     if (chunks > 0) {
       throw missingEmbeddings(chunks);
     }
@@ -198,15 +224,23 @@ async function searchPostgresVector(input: SearchKnowledgeVectorInput): Promise<
       AND v.source_id = ${sourceId}
       AND v.model_ref = ${queryVector.embedRef}
       AND v.dim = ${dim}
+      ${dirPrefix === undefined ? sql`` : sql`AND substr(c.uri, 1, ${dirPrefix.length}) = ${dirPrefix}`}
     ORDER BY v.embedding <=> ${vector}::public.vector ASC, c.id
     LIMIT ${limit}
   `.execute(executor);
   if (result.rows.length === 0) {
-    const foreign = await countForeignVectors(executor, orgId, sourceId, queryVector.embedRef, dim);
+    const foreign = await countForeignVectors({
+      executor,
+      orgId,
+      sourceId,
+      embedRef: queryVector.embedRef,
+      dim,
+      dirPrefix,
+    });
     if (foreign > 0) {
       throw foreignEmbedModel(foreign);
     }
-    const chunks = await countChunks(executor, orgId, sourceId);
+    const chunks = await countChunks(executor, orgId, sourceId, input.dir);
     if (chunks > 0) {
       throw missingEmbeddings(chunks);
     }
@@ -220,19 +254,25 @@ async function searchPostgresVector(input: SearchKnowledgeVectorInput): Promise<
   }));
 }
 
-async function countForeignVectors(
-  executor: OrgExecutor,
-  orgId: string,
-  sourceId: string,
-  embedRef: string | null,
-  dim: number,
-): Promise<number> {
+interface ForeignVectorCountInput {
+  executor: OrgExecutor;
+  orgId: string;
+  sourceId: string;
+  embedRef: string | null;
+  dim: number;
+  dirPrefix: string | undefined;
+}
+
+async function countForeignVectors(input: ForeignVectorCountInput): Promise<number> {
+  const { executor, orgId, sourceId, embedRef, dim, dirPrefix } = input;
   const result = await sql<{ value: number | string }>`
     SELECT count(*) AS value
-    FROM knowledge_vectors
-    WHERE org_id = ${orgId}
-      AND source_id = ${sourceId}
-      AND (${embedRef === null ? sql`true` : sql`model_ref <> ${embedRef}`} OR dim <> ${dim})
+    FROM knowledge_vectors v
+    JOIN knowledge_chunks c ON c.org_id = v.org_id AND c.id = v.chunk_id
+    WHERE v.org_id = ${orgId}
+      AND v.source_id = ${sourceId}
+      ${dirPrefix === undefined ? sql`` : sql`AND substr(c.uri, 1, ${dirPrefix.length}) = ${dirPrefix}`}
+      AND (${embedRef === null ? sql`true` : sql`v.model_ref <> ${embedRef}`} OR v.dim <> ${dim})
   `.execute(executor);
   return Number(result.rows[0]?.value ?? 0);
 }

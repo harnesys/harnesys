@@ -55,6 +55,20 @@ export async function getSettingsOrDefault(
   return toSettings(raced);
 }
 
+export async function findSettings(
+  executor: OrgExecutor,
+  orgId: string,
+  sourceId: string,
+): Promise<KnowledgeSettingsRecord | undefined> {
+  const row = await executor
+    .selectFrom('knowledge_settings')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('source_id', '=', sourceId)
+    .executeTakeFirst();
+  return row ? toSettings(row) : undefined;
+}
+
 export async function putSettings(
   executor: OrgExecutor,
   orgId: string,

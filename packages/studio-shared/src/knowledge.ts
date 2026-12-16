@@ -1,3 +1,5 @@
+import type { KnowledgeHit } from 'harnesys';
+
 export type MemorySearchBackend = 'fts' | 'vector';
 export type KnowledgeFileStatus = 'pending' | 'indexed' | 'skipped' | 'error';
 export type KnowledgeIndexStatus = 'idle' | 'running' | 'error';
@@ -45,6 +47,25 @@ export interface KnowledgeIndexState {
   finishedAt: string | null;
   currentUri?: string | null;
   stale?: boolean;
+}
+export interface KnowledgeSourceIndexConfig {
+  sourceId: string;
+  indexingEnabled: boolean;
+  watchEnabled: boolean;
+}
+export interface KnowledgeSearchHit extends KnowledgeHit {
+  sourceId: string;
+  sourceName: string;
+}
+export interface KnowledgeSearchError {
+  sourceId: string;
+  sourceName: string;
+  message: string;
+}
+export interface KnowledgeSearchResponse {
+  hits: KnowledgeSearchHit[];
+  truncated: boolean;
+  errors: KnowledgeSearchError[];
 }
 export interface KnowledgeFilesByStatus {
   pending: number;

@@ -1,6 +1,7 @@
 import type { KnowledgeReadResult } from 'harnesys';
 import { sql } from 'kysely';
 import { KnowledgeSourceNotFoundException } from '../../../domain/knowledge/knowledge.error.ts';
+import { knowledgeSearchDirPrefix } from '../../../domain/knowledge/knowledge-search-scope.ts';
 import { encodeEmbedding } from '../../knowledge/embedding-vec.ts';
 import type { OrgExecutor } from '../../knowledge/knowledge-index-settings.ts';
 import type { OrgSession } from '../persistence-provider.ts';
@@ -38,7 +39,19 @@ export async function countChunks(
   executor: OrgExecutor,
   orgId: string,
   sourceId: string,
+  dir?: string,
 ): Promise<number> {
+  const dirPrefix = knowledgeSearchDirPrefix(dir);
+  if (dirPrefix !== undefined) {
+    const row = await sql<{ value: number | string }>`
+      SELECT count(*) AS value
+      FROM knowledge_chunks
+      WHERE org_id = ${orgId}
+        AND source_id = ${sourceId}
+        AND substr(uri, 1, ${dirPrefix.length}) = ${dirPrefix}
+    `.execute(executor);
+    return Number(row.rows[0]?.value ?? 0);
+  }
   const row = await executor
     .selectFrom('knowledge_chunks')
     .select((expression) => expression.fn.countAll<number>().as('value'))

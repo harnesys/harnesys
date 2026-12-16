@@ -16,6 +16,7 @@ import {
   knowledgeRootsQueryKey,
   knowledgeSettingsQuery,
   knowledgeSettingsQueryKey,
+  knowledgeSourceIndexConfigsQueryKey,
   knowledgeStatsQuery,
   knowledgeStatsQueryKey,
   putKnowledgeSettings,
@@ -64,6 +65,7 @@ export function useKnowledgeIndex(
       queryClient.invalidateQueries({ queryKey: knowledgeRootsQueryKey(orgId, sourceId) }),
       queryClient.invalidateQueries({ queryKey: knowledgeStatsQueryKey(orgId, sourceId) }),
       queryClient.invalidateQueries({ queryKey: knowledgeIndexStateQueryKey(orgId, sourceId) }),
+      queryClient.invalidateQueries({ queryKey: knowledgeSourceIndexConfigsQueryKey(orgId) }),
       queryClient.invalidateQueries({
         queryKey: ['orgs', orgId, 'sources', sourceId, 'knowledge', 'files'],
       }),
@@ -89,6 +91,7 @@ export function useKnowledgeIndex(
         return;
       }
       queryClient.setQueryData(knowledgeSettingsQueryKey(orgId, sourceId), settings);
+      void queryClient.invalidateQueries({ queryKey: knowledgeSourceIndexConfigsQueryKey(orgId) });
     },
     onError: (error) => {
       toast.add({

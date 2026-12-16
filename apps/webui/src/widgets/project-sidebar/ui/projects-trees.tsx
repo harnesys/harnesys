@@ -23,11 +23,13 @@ import { useExplorerExpandStore } from '../model/explorer-expand.store';
 import { useFileSelectionStore } from '../model/file-selection.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { useHiddenSourceIds, useSourceVisibilityStore } from '../model/source-visibility.store';
+import { useSourceIndexStatus } from '../model/use-source-index-status';
 import { AddRemoteDialog } from './project-root-add-remote-dialog';
-import { ProjectRootMenu, ProjectRootMenuItems } from './project-root-menu';
+import { ProjectRootMenuItems } from './project-root-menu';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
 import { SourceBranches } from './source-branches';
+import { SourceIndexIndicator } from './source-index-indicator';
 import { SourceRootIcon } from './source-root-icon';
 
 type RootDropState = 'valid' | 'invalid' | null;
@@ -51,6 +53,9 @@ function ProjectRoot({
   onToggle,
   onSelect,
   project,
+  indexingEnabled,
+  watchEnabled,
+  indexing,
 }: {
   projectId: string;
   name: string;
@@ -59,6 +64,9 @@ function ProjectRoot({
   onToggle: () => void;
   onSelect: () => void;
   project?: BridgedProject;
+  indexingEnabled: boolean;
+  watchEnabled: boolean;
+  indexing: boolean;
 }) {
   const moveMutation = useMoveProjectFiles(projectId);
   const [addRemoteOpen, setAddRemoteOpen] = useState(false);
@@ -149,24 +157,25 @@ function ProjectRoot({
                 onToggle();
               }
             }}
-            actions={
-              <ProjectRootMenu
-                projectId={projectId}
-                dirPath=""
-                project={project}
-                onAddRemote={openAddRemote}
-              />
-            }
             trailing={
-              summary?.isGit ? (
-                <span
-                  className={cn(
-                    'text-[9px]',
-                    summary.remote ? 'text-status-live' : 'text-muted-foreground',
-                  )}
-                >
-                  {syncLabel(summary)}
-                </span>
+              indexingEnabled || summary?.isGit ? (
+                <>
+                  <SourceIndexIndicator
+                    indexingEnabled={indexingEnabled}
+                    watchEnabled={watchEnabled}
+                    indexing={indexing}
+                  />
+                  {summary?.isGit ? (
+                    <span
+                      className={cn(
+                        'text-[9px]',
+                        summary.remote ? 'text-status-live' : 'text-muted-foreground',
+                      )}
+                    >
+                      {syncLabel(summary)}
+                    </span>
+                  ) : null}
+                </>
               ) : null
             }
           >
@@ -217,6 +226,7 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
   const orgId = useOrgId() ?? '';
   const projectQuery = useProjects();
   const projects = projectQuery.data ?? [];
+  const sourceIndexStatus = useSourceIndexStatus(orgId);
   const toggleRoot = useExplorerExpandStore((s) => s.toggleRoot);
   const pruneRoots = useExplorerExpandStore((s) => s.pruneRoots);
   const roots = useExplorerExpandStore((s) => s.roots);
@@ -294,6 +304,7 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
           return null;
         }
         const open = roots[id] === true;
+        const { indexingEnabled, watchEnabled, indexing } = sourceIndexStatus(id);
         return (
           <div key={id} data-testid={`explorer-project-${id}`}>
             <ProjectRoot
@@ -302,6 +313,9 @@ export function ProjectsTrees({ projectIds }: { projectIds: string[] }) {
               open={open}
               selected={rootSelected && selectionProjectId === id}
               project={project}
+              indexingEnabled={indexingEnabled}
+              watchEnabled={watchEnabled}
+              indexing={indexing}
               onToggle={() => {
                 toggleRoot(id);
               }}

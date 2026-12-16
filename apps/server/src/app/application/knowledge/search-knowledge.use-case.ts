@@ -22,6 +22,11 @@ export class SearchKnowledgeUseCase {
     if (!(await this.sources.findById(request.orgId, request.sourceId))) {
       return Promise.reject(new KnowledgeSourceNotFoundException(request.sourceId));
     }
-    return this.search.search(request.orgId, request.sourceId, request.query, request.limit);
+    return this.search.search({
+      orgId: request.orgId,
+      sourceId: request.sourceId,
+      query: request.query,
+      ...(request.limit === undefined ? {} : { limit: request.limit }),
+    });
   }
 }

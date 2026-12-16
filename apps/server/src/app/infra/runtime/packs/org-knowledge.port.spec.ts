@@ -15,7 +15,10 @@ import type {
   KnowledgeReadResult,
 } from 'harnesys';
 import { KnowledgeSourceNotFoundException } from '../../../domain/knowledge/knowledge.error.ts';
-import { KnowledgeSearchPort } from '../../../domain/knowledge/knowledge-search.port.ts';
+import {
+  KnowledgeSearchPort,
+  type KnowledgeSearchRequest,
+} from '../../../domain/knowledge/knowledge-search.port.ts';
 import {
   KnowledgeStorePort,
   type UpsertKnowledgeRootInput,
@@ -68,12 +71,12 @@ class MemoryKnowledgeSearch extends KnowledgeSearchPort {
   calls: Array<{ orgId: string; sourceId: string; query: string; limit?: number }> = [];
   hits: KnowledgeHit[] = [{ id: 'chunk-1', text: 'hello world' }];
 
-  search(orgId: string, sourceId: string, query: string, limit?: number): Promise<KnowledgeHit[]> {
+  search(request: KnowledgeSearchRequest): Promise<KnowledgeHit[]> {
     this.calls.push({
-      orgId,
-      sourceId,
-      query,
-      ...(limit === undefined ? {} : { limit }),
+      orgId: request.orgId,
+      sourceId: request.sourceId,
+      query: request.query,
+      ...(request.limit === undefined ? {} : { limit: request.limit }),
     });
     return Promise.resolve(this.hits);
   }

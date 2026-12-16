@@ -7,17 +7,18 @@ import {
   FileIcon,
   FolderIcon,
   LinkIcon,
-  MoreHorizontalIcon,
   RefreshCwIcon,
   ReplaceIcon,
   ScanSearchIcon,
   SearchIcon,
   SettingsIcon,
+  SparklesIcon,
   SquareTerminalIcon,
 } from 'lucide-react';
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
 import { useOpenNewTerminal } from '@/features/ide';
 import { openProjectSettingsDialog } from '@/features/manage-project-settings';
+import { openSemanticSearchDialog } from '@/features/semantic-search';
 import { useGitActions } from '@/features/source-control';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { refreshOrgAddonSource } from '@/shared/api/addon-sources';
@@ -26,15 +27,11 @@ import { selfNodeCached } from '@/shared/api/fleet';
 import { type BridgedProject, projectQueryKey } from '@/shared/api/projects';
 import { getSourceHostStatus, refreshGitSource } from '@/shared/api/sources';
 import { shortcutLabel } from '@/shared/config/shortcuts';
-import { Button } from '@/shared/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
-  DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { IconRef } from '@/shared/ui/icon';
 import { toast } from '@/shared/ui/toast';
@@ -51,41 +48,6 @@ export interface ProjectRootMenuProps {
   dirPath: string;
   project?: BridgedProject;
   onAddRemote: () => void;
-}
-
-export function ProjectRootMenu({
-  projectId,
-  dirPath,
-  project,
-  onAddRemote,
-}: ProjectRootMenuProps) {
-  const label = dirPath || 'project root';
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Folder actions · ${label}`}
-            className="opacity-0 group-hover/file:opacity-100 group-hover/ws:opacity-100 data-open:opacity-100"
-          />
-        }
-        onClick={(event) => event.stopPropagation()}
-      >
-        <MoreHorizontalIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">Folder actions</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-        <ProjectRootMenuItems
-          projectId={projectId}
-          dirPath={dirPath}
-          project={project}
-          onAddRemote={onAddRemote}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }
 
 export function ProjectRootMenuItems({
@@ -209,6 +171,18 @@ export function ProjectRootMenuItems({
           <ReplaceIcon className="size-3.5" />
           Replace in Files
           <DropdownMenuShortcut>{shortcutLabel('files.replace')}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid={isRoot ? 'project-semantic-search' : 'folder-project-semantic-search'}
+          onClick={() => {
+            void openSemanticSearchDialog({
+              sourceId: projectId,
+              ...(isRoot ? {} : { dir: dirPath }),
+            });
+          }}
+        >
+          <SparklesIcon className="size-3.5" />
+          Semantic Search
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

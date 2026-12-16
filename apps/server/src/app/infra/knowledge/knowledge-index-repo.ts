@@ -2,6 +2,7 @@ import type {
   KnowledgeFileStatus,
   KnowledgeFilesByStatus,
   KnowledgeRootRecord,
+  KnowledgeSourceIndexConfig,
 } from '@harnesys/studio-shared';
 import type { KnowledgeHit, KnowledgeReadResult } from 'harnesys';
 import type { UpsertKnowledgeRootInput } from '../../domain/knowledge/knowledge-store.port.ts';
@@ -35,8 +36,10 @@ import {
   listFileUris as listFileUrisOf,
   upsertFile as upsertFileRow,
 } from './knowledge-file-store.ts';
+import { listSourceIndexConfigs as listSourceIndexConfigRows } from './knowledge-index-configs.ts';
 import {
   bumpProcessed as bumpProcessedRow,
+  findSettings,
   finishIndexState,
   getIndexState,
   getSettingsOrDefault,
@@ -106,6 +109,10 @@ export class KnowledgeIndexRepo {
     );
   }
 
+  findSettings(sourceId: string): Promise<KnowledgeSettingsRecord | undefined> {
+    return findSettings(this.readExecutor(), this.orgId, sourceId);
+  }
+
   getSettingsOrDefault(sourceId: string): Promise<KnowledgeSettingsRecord> {
     return orgTransactions().runInTransaction(
       this.orgId,
@@ -131,6 +138,10 @@ export class KnowledgeIndexRepo {
 
   listStates(): Promise<KnowledgeIndexStateRecord[]> {
     return listIndexStates(this.readExecutor(), this.orgId);
+  }
+
+  listSourceIndexConfigs(): Promise<KnowledgeSourceIndexConfig[]> {
+    return listSourceIndexConfigRows(this.readExecutor(), this.orgId);
   }
 
   upsertState(
@@ -251,7 +262,7 @@ export class KnowledgeIndexRepo {
     return countStaleChunkRows(this.readExecutor(), this.session, this.orgId, sourceId, embedRef);
   }
 
-  searchFts(sourceId: string, query: string, limit: number): Promise<KnowledgeHit[]> {
+  searchFts(sourceId: string, query: string, limit: number, dir?: string): Promise<KnowledgeHit[]> {
     return searchKnowledgeFts({
       executor: this.readExecutor(),
       session: this.session,
@@ -259,6 +270,7 @@ export class KnowledgeIndexRepo {
       sourceId,
       query,
       limit,
+      ...(dir === undefined ? {} : { dir }),
     });
   }
 
@@ -266,6 +278,7 @@ export class KnowledgeIndexRepo {
     sourceId: string,
     limit: number,
     queryVector: KnowledgeQueryVector,
+    dir?: string,
   ): Promise<KnowledgeHit[]> {
     return searchKnowledgeVector({
       executor: this.readExecutor(),
@@ -273,6 +286,7 @@ export class KnowledgeIndexRepo {
       orgId: this.orgId,
       sourceId,
       limit,
+      ...(dir === undefined ? {} : { dir }),
       queryVector,
     });
   }

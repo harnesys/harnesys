@@ -8,6 +8,15 @@ export interface SourceIndexStateInput {
   running: boolean;
 }
 
+export interface SourceIndexingConfigInput {
+  entireSource: boolean;
+  enabledRoots: number;
+}
+
+export function sourceIndexingEnabledOf(input: SourceIndexingConfigInput): boolean {
+  return input.entireSource || input.enabledRoots > 0;
+}
+
 export function sourceIndexStateOf(input: SourceIndexStateInput): SourceIndexState {
   if (input.entireSource && input.pending === 0 && input.total > 0) {
     return 'entire-source';

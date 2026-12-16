@@ -38,3 +38,10 @@ export const searchKnowledgeQuery = z.object({
   query: z.string().trim().min(1),
   limit: z.coerce.number().int().positive().max(100).optional(),
 });
+
+export const searchOrgKnowledgeQuery = z.object({
+  query: z.string().trim().min(1),
+  sourceId: z.string().min(1).optional(),
+  dir: z.string().max(1024).optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+});

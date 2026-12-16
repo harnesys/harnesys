@@ -8,9 +8,11 @@ import { GetKnowledgeStatsUseCase } from './get-knowledge-stats.use-case.ts';
 import { ListKnowledgeFilesUseCase } from './list-knowledge-files.use-case.ts';
 import { ListKnowledgeIndexStatesUseCase } from './list-knowledge-index-states.use-case.ts';
 import { ListKnowledgeRootsUseCase } from './list-knowledge-roots.use-case.ts';
+import { ListKnowledgeSourceIndexConfigsUseCase } from './list-knowledge-source-index-configs.use-case.ts';
 import { PutKnowledgeSettingsUseCase } from './put-knowledge-settings.use-case.ts';
 import { ReindexKnowledgeUseCase } from './reindex-knowledge.use-case.ts';
 import { SearchKnowledgeUseCase } from './search-knowledge.use-case.ts';
+import { SearchOrgKnowledgeUseCase } from './search-org-knowledge.use-case.ts';
 import { UpsertKnowledgeRootUseCase } from './upsert-knowledge-root.use-case.ts';
 
 const useCases = [
@@ -23,9 +25,11 @@ const useCases = [
   GetKnowledgeStatsUseCase,
   GetKnowledgeIndexStateUseCase,
   ListKnowledgeIndexStatesUseCase,
+  ListKnowledgeSourceIndexConfigsUseCase,
   ReindexKnowledgeUseCase,
   CancelKnowledgeIndexUseCase,
   SearchKnowledgeUseCase,
+  SearchOrgKnowledgeUseCase,
 ];
 
 @Module({

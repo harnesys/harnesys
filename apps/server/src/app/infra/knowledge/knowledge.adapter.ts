@@ -6,6 +6,7 @@ import type {
   KnowledgeIndexState,
   KnowledgeRootRecord,
   KnowledgeSettings,
+  KnowledgeSourceIndexConfig,
   KnowledgeStats,
   UpsertKnowledgeSettingsRequest,
 } from '@harnesys/studio-shared';
@@ -14,7 +15,10 @@ import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { FilesWatcherPort } from '../../domain/knowledge/files-watcher.port.ts';
 import { KnowledgeIndexEventsPort } from '../../domain/knowledge/knowledge-index-events.port.ts';
 import { KnowledgeIndexerPort } from '../../domain/knowledge/knowledge-indexer.port.ts';
-import { KnowledgeSearchPort } from '../../domain/knowledge/knowledge-search.port.ts';
+import {
+  KnowledgeSearchPort,
+  type KnowledgeSearchRequest,
+} from '../../domain/knowledge/knowledge-search.port.ts';
 import {
   KnowledgeStorePort,
   type UpsertKnowledgeRootInput,
@@ -22,17 +26,15 @@ import {
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
-import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
-import type { ModelCallEntry } from '../../domain/usage/model-call-ledger.port.ts';
 import { trace } from '../../libs/trace.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import { knowledgeQueryVectorOf } from '../persistence/knowledge/knowledge-search.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { recordModelCall } from '../usage/record-model-call.ts';
 import { resolveKnowledgeContentRoot } from './knowledge-content-root.ts';
 import { modelRefFromSettings } from './knowledge-embeddings.ts';
+import { buildEmbeddingsDeps } from './knowledge-embeddings-deps.ts';
 import { KnowledgeIndexRepo } from './knowledge-index-repo.ts';
 import { KnowledgeIndexer } from './knowledge-indexer.ts';
 import { KnowledgeSourceWatch } from './knowledge-source-watch.ts';
@@ -87,17 +89,15 @@ export class KnowledgeAdapter
   }
 
   private embeddingsDeps(orgId: string, modelRef?: { provider: string; model: string }) {
-    return {
+    return buildEmbeddingsDeps({
       providers: this.providers,
       models: this.models,
+      secrets: this.secrets,
+      persistence: this.persistence,
+      logger: this.logger,
       orgId,
-      record: (entry: ModelCallEntry) =>
-        recordModelCall({ provider: this.persistence, logger: this.logger }, orgId, entry),
-      purpose: 'knowledge.embed' as const,
-      modelRef,
-      resolveApiKey: (provider: { id: string; apiKey: string | null }) =>
-        resolveProviderApiKey(this.secrets, orgId, provider.id, provider.apiKey),
-    };
+      ...(modelRef === undefined ? {} : { modelRef }),
+    });
   }
   private async repoOf(orgId: string): Promise<KnowledgeIndexRepo> {
     return new KnowledgeIndexRepo(await this.persistence.openOrg(orgId));
@@ -213,6 +213,11 @@ export class KnowledgeAdapter
     return repo.listStates();
   }
 
+  async listSourceIndexConfigs(orgId: string): Promise<KnowledgeSourceIndexConfig[]> {
+    const repo = await this.repoOf(orgId);
+    return repo.listSourceIndexConfigs();
+  }
+
   async onFileEvent(orgId: string, sourceId: string, uri: string, removed: boolean): Promise<void> {
     const runtime = await this.acquire(orgId);
     try {
@@ -265,11 +270,12 @@ export class KnowledgeAdapter
     });
   }
 
-  async search(orgId: string, sourceId: string, query: string, limit = 5): Promise<KnowledgeHit[]> {
+  async search(request: KnowledgeSearchRequest): Promise<KnowledgeHit[]> {
+    const { orgId, sourceId, query, limit = 5, dir } = request;
     const repo = await this.repoOf(orgId);
-    const settings = await repo.getSettingsOrDefault(sourceId);
-    if (settings.backend !== 'vector') {
-      return repo.searchFts(sourceId, query, limit);
+    const settings = await repo.findSettings(sourceId);
+    if (settings?.backend !== 'vector') {
+      return repo.searchFts(sourceId, query, limit, dir);
     }
     const embeddings = new StudioEmbeddings(
       this.embeddingsDeps(orgId, modelRefFromSettings(settings)),
@@ -278,7 +284,7 @@ export class KnowledgeAdapter
     if (queryVector === undefined) {
       return [];
     }
-    return repo.searchVector(sourceId, limit, queryVector);
+    return repo.searchVector(sourceId, limit, queryVector, dir);
   }
   private async acquire(orgId: string): Promise<OrgRuntime> {
     const existing = this.runtimes.get(orgId);

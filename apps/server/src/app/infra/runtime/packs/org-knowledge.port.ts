@@ -67,7 +67,12 @@ export class OrgKnowledgePort implements KnowledgePort {
 
   async search(input: KnowledgeSearchInput): Promise<KnowledgeHit[]> {
     const picked = await this.pickSource(input.sourcePath);
-    return this.deps.search.search(this.deps.orgId, picked.sourceId, input.query, input.limit);
+    return this.deps.search.search({
+      orgId: this.deps.orgId,
+      sourceId: picked.sourceId,
+      query: input.query,
+      ...(input.limit === undefined ? {} : { limit: input.limit }),
+    });
   }
 
   async read(input: KnowledgeReadInput): Promise<KnowledgeReadResult> {
