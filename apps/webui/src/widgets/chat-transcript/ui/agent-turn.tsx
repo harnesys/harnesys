@@ -2,6 +2,7 @@ import { AlertCircleIcon, RotateCcwIcon, TerminalIcon, Trash2Icon } from 'lucide
 import { useAgentStore } from '@/entities/agent';
 import type { FeedRun, FeedSegment } from '@/entities/session';
 import { quoteOfRunAnswer, replyHandlerOf } from '@/features/message-quote';
+import { cn } from '@/shared/lib/utils';
 import { useThreadHistoryAnchor } from '../model/use-thread-history-anchor';
 import { ActivityItems } from './activity-items';
 import { ActivityRail } from './activity-rail';
@@ -157,31 +158,34 @@ export function AssistantMessageView({
           {block.items.map((item) => {
             const { segment, index } = item;
             const isLast = index === segments.length - 1;
+            const spacing = segmentSpacing(segments[index - 1], segment);
             const segmentNode = (
-              <div className={segmentSpacing(segments[index - 1], segment)}>
-                <TurnSegmentView
-                  segment={segment}
-                  live={streaming && isLast && (!pendingReply || pendingInline)}
-                  pending={
-                    streaming && isLast && segment.kind === 'activity' && segment.items.length === 0
-                  }
-                  threadId={threadId}
-                  runId={runId}
-                  anchorSeq={anchorSeq}
-                  onToggleAnchor={onToggleAnchor}
-                  inherited={inherited}
-                  streaming={streaming}
-                  readOnly={readOnly}
-                  onOpenSpawn={onOpenSpawn}
-                  undoable={undoable}
-                />
-              </div>
+              <TurnSegmentView
+                segment={segment}
+                live={streaming && isLast && (!pendingReply || pendingInline)}
+                pending={
+                  streaming && isLast && segment.kind === 'activity' && segment.items.length === 0
+                }
+                threadId={threadId}
+                runId={runId}
+                anchorSeq={anchorSeq}
+                onToggleAnchor={onToggleAnchor}
+                inherited={inherited}
+                streaming={streaming}
+                readOnly={readOnly}
+                onOpenSpawn={onOpenSpawn}
+                undoable={undoable}
+              />
             );
             if (segment.kind === 'user') {
-              return <div key={segment.key}>{segmentNode}</div>;
+              return (
+                <div key={segment.key} className={spacing}>
+                  {segmentNode}
+                </div>
+              );
             }
             return (
-              <div key={segment.key} className="min-w-0">
+              <div key={segment.key} className={cn('min-w-0', spacing)}>
                 {index === firstAssistantIndex ? (
                   <AgentTurnHeading agent={agent} name={runAgentName} at={runAt} />
                 ) : null}
