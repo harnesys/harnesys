@@ -11,6 +11,7 @@ export interface SectionParts {
   actions?: ReactNode;
   horizontalScroll?: boolean;
   fill?: boolean;
+  actionsAlwaysVisible?: boolean;
   content: ReactNode;
 }
 

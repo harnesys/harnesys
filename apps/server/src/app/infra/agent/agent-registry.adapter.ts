@@ -8,7 +8,11 @@ import {
   AgentNotFoundException,
   AgentValidationException,
 } from '../../domain/agent/agent.error.ts';
-import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
+import {
+  type AgentPatch,
+  type AgentRecord,
+  isEphemeralLabAgent,
+} from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DeskEventsPort } from '../../domain/desk/desk-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -97,11 +101,13 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
         async () => this.insertWithin(writeExecutorFor(rec.orgId), rec),
         'agent insert',
       );
-      const owner = await this.ownerRef(rec.orgId, session, record.ownerActorId);
-      this.deskEvents.emit(rec.orgId, {
-        type: 'agent',
-        agent: toAgentPublic(record, owner),
-      });
+      if (!isEphemeralLabAgent(record)) {
+        const owner = await this.ownerRef(rec.orgId, session, record.ownerActorId);
+        this.deskEvents.emit(rec.orgId, {
+          type: 'agent',
+          agent: toAgentPublic(record, owner),
+        });
+      }
       return record;
     } catch (err) {
       throw mapAgentConstraintError(err);
@@ -181,11 +187,22 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
   }
 
   async delete(orgId: string, id: string): Promise<void> {
+    let ephemeral = false;
     await this.transactions.runInTransaction(
       orgId,
       async () => {
         await this.provider.openOrg(orgId);
-        await writeExecutorFor(orgId)
+        const executor = writeExecutorFor(orgId);
+        const existing = await executor
+          .selectFrom('agents')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('id', '=', id)
+          .executeTakeFirst();
+        if (existing !== undefined) {
+          ephemeral = isEphemeralLabAgent(toRecord(existing, null));
+        }
+        await executor
           .deleteFrom('agents')
           .where('org_id', '=', orgId)
           .where('id', '=', id)
@@ -193,7 +210,9 @@ export class AgentRegistryAdapter extends AgentRegistryPort {
       },
       'agent delete',
     );
-    this.deskEvents.emit(orgId, { type: 'agent-deleted', id });
+    if (!ephemeral) {
+      this.deskEvents.emit(orgId, { type: 'agent-deleted', id });
+    }
   }
 
   private async pruneAll(

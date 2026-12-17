@@ -1,11 +1,15 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
+import type { EvalLabToolsPort } from '../../ports/eval-lab-tools.ts';
 import type {
   ManagerObservationPort,
   ManagerUsageGroupBy,
 } from '../../ports/manager-observation.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { createEvalLabTools } from './create-eval-lab-tools.ts';
+import { runToolGuard } from './manager-tool-guard.ts';
 export interface CreateManagerToolsParams {
   observation: ManagerObservationPort;
+  evalLab?: EvalLabToolsPort;
   resolveScope: () => CapabilityScope;
 }
 interface ManagerUsageToolInput {
@@ -22,27 +26,15 @@ interface ManagerIssueExportToolInput {
   offset?: number;
 }
 const USAGE_GROUP_BYS: ManagerUsageGroupBy[] = ['day', 'agent', 'issue', 'run'];
-async function runGuard<T>(fn: () => Promise<T>): Promise<
-  | T
-  | {
-      error: string;
-    }
-> {
-  try {
-    return await fn();
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) };
-  }
-}
 export function createManagerTools(deps: CreateManagerToolsParams): ToolDefinition[] {
-  return [
+  const base: ToolDefinition[] = [
     tool('manager_pulse', {
       group: 'manager',
       description:
         'Read-only org snapshot: agents with today spend vs daily budget, failed threads, pending approvals, open issues and total spend today. Start here for any "how is the org doing" question.',
       input: { type: 'object' },
       execute: async () =>
-        runGuard(async () => {
+        runToolGuard(async () => {
           return await deps.observation.pulse(deps.resolveScope());
         }),
     }),
@@ -59,7 +51,7 @@ export function createManagerTools(deps: CreateManagerToolsParams): ToolDefiniti
         },
       },
       execute: async (raw) =>
-        runGuard(async () => {
+        runToolGuard(async () => {
           const input = raw as ManagerUsageToolInput;
           return await deps.observation.usage(deps.resolveScope(), {
             from: input.from,
@@ -85,7 +77,7 @@ export function createManagerTools(deps: CreateManagerToolsParams): ToolDefiniti
         required: ['boardId', 'from', 'to'],
       },
       execute: async (raw) =>
-        runGuard(async () => {
+        runToolGuard(async () => {
           const input = raw as ManagerIssueExportToolInput;
           if (!input.boardId || !input.from || !input.to) {
             return { error: 'boardId, from and to are required for issue_export' };
@@ -101,4 +93,8 @@ export function createManagerTools(deps: CreateManagerToolsParams): ToolDefiniti
         }),
     }),
   ];
+  if (deps.evalLab === undefined) {
+    return base;
+  }
+  return [...base, ...createEvalLabTools(deps.evalLab, deps.resolveScope)];
 }

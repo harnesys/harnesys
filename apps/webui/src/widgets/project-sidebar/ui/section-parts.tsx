@@ -3,6 +3,7 @@ import type { Thread } from '@/entities/thread';
 import { AllSection } from './all-section';
 import { AutomationsSection, AutomationsSectionActions } from './automations-section';
 import { DashboardsSection, DashboardsSectionActions } from './dashboards-section';
+import { EvalsSection, EvalsSectionActions } from './evals-section';
 import { GitSectionActions, GitTitle } from './git-menu';
 import { GitSection } from './git-section';
 import { InboxSection, InboxSectionActions, InboxSectionBadge } from './inbox-section';
@@ -71,6 +72,14 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         title: 'Dashboards',
         actions: <DashboardsSectionActions />,
         content: <DashboardsSection onSelectDone={onSelectDone} />,
+      };
+    case 'evals':
+      return {
+        icon: <Icon />,
+        title: 'Evals',
+        actions: <EvalsSectionActions />,
+        actionsAlwaysVisible: true,
+        content: <EvalsSection onSelectDone={onSelectDone} />,
       };
     case 'issues':
       return {

@@ -28,6 +28,16 @@ import {
   ESCALATIONS_MIGRATION_VERSION,
 } from './org-migrations.escalations.ts';
 import {
+  applyEvalBenchMigration,
+  EVAL_BENCH_MIGRATION_VERSION,
+} from './org-migrations.eval-bench.ts';
+import { applyEvalLabMigration, EVAL_LAB_MIGRATION_VERSION } from './org-migrations.eval-lab.ts';
+import {
+  applyEvalParticipantRunnerOptionsMigration,
+  EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION_VERSION,
+} from './org-migrations.eval-participant-runner-options.ts';
+import * as sc from './org-migrations.eval-scorecards.ts';
+import {
   applyGraphModelsMigration,
   GRAPH_MODELS_MIGRATION_VERSION,
 } from './org-migrations.graph-models.ts';
@@ -117,19 +127,16 @@ import {
 import { applyActorsMigration } from './org-sql-actors.ts';
 
 const ACTORS_MIGRATION_VERSION = '0042_actors';
-
 interface OrgMigrationContext {
   orgId: string;
   userActorSeeds: readonly UserActorSeed[];
 }
-
 interface OrgSqliteMigration {
   version: string;
   run: (sqlite: Database, context: OrgMigrationContext) => void;
   prepare?: (sqlite: Database, orgId: string) => void;
   destructive?: boolean;
 }
-
 const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: ACTORS_MIGRATION_VERSION,
@@ -141,49 +148,35 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: STRUCTURE_MIGRATION_VERSION,
     destructive: true,
     prepare: prepareStructureMigration,
-    run: (sqlite) => {
-      applyStructureMigration(sqlite);
-    },
+    run: applyStructureMigration,
   },
   {
     version: NOTIFICATIONS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyNotificationsMigration(sqlite);
-    },
+    run: applyNotificationsMigration,
   },
   {
     version: ASSIGNMENTS_MIGRATION_VERSION,
     destructive: true,
     prepare: prepareAssignmentsMigration,
-    run: (sqlite) => {
-      applyAssignmentsMigration(sqlite);
-    },
+    run: applyAssignmentsMigration,
   },
   {
     version: ESCALATIONS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyEscalationsMigration(sqlite);
-    },
+    run: applyEscalationsMigration,
   },
   {
     version: RULE_TARGETS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyRuleTargetsMigration(sqlite);
-    },
+    run: applyRuleTargetsMigration,
   },
   {
     version: THREADS_MIGRATION_VERSION,
     destructive: true,
     prepare: prepareThreadsMigration,
-    run: (sqlite) => {
-      applyThreadsMigration(sqlite);
-    },
+    run: applyThreadsMigration,
   },
   {
     version: ESCALATION_SEED_STATE_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyEscalationSeedStateMigration(sqlite);
-    },
+    run: applyEscalationSeedStateMigration,
   },
   {
     version: '0050_queue_mentions',
@@ -198,83 +191,57 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   },
   {
     version: AGENT_OWNERSHIP_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyAgentOwnershipMigration(sqlite);
-    },
+    run: applyAgentOwnershipMigration,
   },
   {
     version: GRAPH_MODELS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyGraphModelsMigration(sqlite);
-    },
+    run: applyGraphModelsMigration,
   },
   {
     version: THREAD_ISSUE_TITLES_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyThreadIssueTitlesMigration(sqlite);
-    },
+    run: applyThreadIssueTitlesMigration,
   },
   {
     version: THREAD_KINDS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyThreadKindsMigration(sqlite);
-    },
+    run: applyThreadKindsMigration,
   },
   {
     version: THREAD_ORIGIN_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyThreadOriginMigration(sqlite);
-    },
+    run: applyThreadOriginMigration,
   },
   {
     version: RUN_THREAD_LOCATORS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyRunThreadLocatorsMigration(sqlite);
-    },
+    run: applyRunThreadLocatorsMigration,
   },
   {
     version: DROP_DELTA_EVENTS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyDropDeltaEventsMigration(sqlite);
-    },
+    run: applyDropDeltaEventsMigration,
   },
   {
     version: ACTOR_LAST_SEEN_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyActorLastSeenMigration(sqlite);
-    },
+    run: applyActorLastSeenMigration,
   },
   {
     version: ISSUE_RELIABILITY_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyIssueReliabilityMigration(sqlite);
-    },
+    run: applyIssueReliabilityMigration,
   },
   {
     version: ISSUE_START_DATE_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyIssueStartDateMigration(sqlite);
-    },
+    run: applyIssueStartDateMigration,
   },
   {
     version: ISSUE_HIERARCHY_TYPES_MIGRATION_VERSION,
     destructive: true,
     prepare: prepareIssueHierarchyTypesMigration,
-    run: (sqlite) => {
-      applyIssueHierarchyTypesMigration(sqlite);
-    },
+    run: applyIssueHierarchyTypesMigration,
   },
   {
     version: ISSUE_VERDICT_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyIssueVerdictMigration(sqlite);
-    },
+    run: applyIssueVerdictMigration,
   },
   {
     version: RUN_CONCURRENCY_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyRunConcurrencyMigration(sqlite);
-    },
+    run: applyRunConcurrencyMigration,
   },
   {
     version: MODEL_CONCURRENCY_MIGRATION_VERSION,
@@ -284,39 +251,36 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   },
   {
     version: MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyModelConcurrencyOwnerMigration(sqlite);
-    },
+    run: applyModelConcurrencyOwnerMigration,
   },
   {
     version: RUN_STARTED_AT_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyRunStartedAtMigration(sqlite);
-    },
+    run: applyRunStartedAtMigration,
   },
   {
     version: ISSUE_EXECUTION_UNIQUE_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyIssueExecutionUniqueMigration(sqlite);
-    },
+    run: applyIssueExecutionUniqueMigration,
   },
   {
     version: PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
-    run: (sqlite) => {
-      applyProviderRateLimitsMigration(sqlite);
-    },
+    run: applyProviderRateLimitsMigration,
   },
   { version: NOTIFICATION_DELIVERY_MIGRATION_VERSION, run: applyNotificationDeliveryMigration },
   {
     version: NOTIFICATION_DELIVERY_V2_MIGRATION_VERSION,
     run: applyNotificationDeliveryV2Migration,
   },
+  { version: EVAL_BENCH_MIGRATION_VERSION, run: applyEvalBenchMigration },
+  { version: EVAL_LAB_MIGRATION_VERSION, run: applyEvalLabMigration },
+  { version: sc.EVAL_SCORECARDS_MIGRATION_VERSION, run: sc.applyEvalScorecardsMigration },
+  {
+    version: EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION_VERSION,
+    run: applyEvalParticipantRunnerOptionsMigration,
+  },
 ];
-
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
   (migration) => migration.version,
 );
-
 export function runOrgMigrations(
   sqlite: Database,
   orgId: string,

@@ -11,11 +11,7 @@ const MODE_GATES = new Set(['allow', 'ask', 'deny']);
 const MODE_OPS_SET = new Set<string>(MODE_OPS);
 const MAX_MODES = 20;
 
-export async function validateModes(
-  toolPacks: ToolPackResolverPort,
-  target: AgentRecord,
-  modes: AgentModeDefinition[],
-): Promise<AgentModeDefinition[]> {
+export function validateModeDefinitions(modes: unknown): AgentModeDefinition[] {
   if (!Array.isArray(modes)) {
     throw new AgentValidationException('modes must be an array');
   }
@@ -23,18 +19,29 @@ export async function validateModes(
     throw new AgentValidationException(`modes is limited to ${MAX_MODES} entries`);
   }
   const ids = new Set<string>();
-  const allTools = new Set<string>();
   const result: AgentModeDefinition[] = [];
   for (const mode of modes) {
-    const validated = validateMode(mode);
+    const validated = validateMode(mode as AgentModeDefinition);
     if (ids.has(validated.id)) {
       throw new AgentValidationException(`duplicate mode id "${validated.id}"`);
     }
     ids.add(validated.id);
-    for (const tool of validated.tools ?? []) {
+    result.push(validated);
+  }
+  return result;
+}
+
+export async function validateModes(
+  toolPacks: ToolPackResolverPort,
+  target: AgentRecord,
+  modes: AgentModeDefinition[],
+): Promise<AgentModeDefinition[]> {
+  const result = validateModeDefinitions(modes);
+  const allTools = new Set<string>();
+  for (const mode of result) {
+    for (const tool of mode.tools ?? []) {
       allTools.add(tool);
     }
-    result.push(validated);
   }
   await assertToolsGranted(toolPacks, target, allTools);
   return result;

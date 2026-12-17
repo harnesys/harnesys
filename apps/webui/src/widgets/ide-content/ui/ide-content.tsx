@@ -28,6 +28,11 @@ const DashboardSurface = lazy(() =>
 const TerminalView = lazy(() =>
   import('@/widgets/terminal-pane').then((module) => ({ default: module.TerminalView })),
 );
+const EvalBenchSurface = lazy(() =>
+  import('@/features/eval-bench/ui/eval-bench-page').then((module) => ({
+    default: module.EvalBenchSurface,
+  })),
+);
 
 function SurfaceFallback() {
   return (
@@ -189,6 +194,13 @@ export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: stri
     return (
       <Suspense fallback={<SurfaceFallback />}>
         <DashboardSurface orgId={dashboardOrgId} dashboardId={tab.dashboardId} />
+      </Suspense>
+    );
+  }
+  if (tab.kind === 'eval' && tab.benchId) {
+    return (
+      <Suspense fallback={<SurfaceFallback />}>
+        <EvalBenchSurface orgId={orgId ?? tab.projectId} benchId={tab.benchId} />
       </Suspense>
     );
   }

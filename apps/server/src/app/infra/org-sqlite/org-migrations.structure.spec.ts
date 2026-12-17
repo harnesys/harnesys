@@ -208,6 +208,10 @@ describe('0043_structure migration', () => {
         { version: '0080_provider_rate_limits' },
         { version: '0081_notification_delivery' },
         { version: '0082_notification_delivery_v2' },
+        { version: '0083_eval_bench' },
+        { version: '0084_eval_lab' },
+        { version: '0085_eval_scorecards' },
+        { version: '0086_eval_participant_runner_options' },
       ]);
     } finally {
       sqlite.close();

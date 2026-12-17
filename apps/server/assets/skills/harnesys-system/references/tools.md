@@ -306,13 +306,23 @@ skill has the recipe.
 
 ## Manager
 
-Org observation. Read-only.
+Org observation and Lab evaluation workspace management. Never modifies agents; eval_create/start/cancel mutate eval data only.
 
 | Tool | Does |
 |---|---|
 | `manager_pulse` | Org snapshot: agents with today spend vs daily budget, failed threads, pending approvals, open issues, total spend today. |
 | `usage_report` | Token and cost usage by day or agent (`groupBy day|agent`, default) over an optional `from`/`to` window, or per issue (`groupBy issue`: key = issueId, name = title) or per run (`groupBy run`: key = runId, each row also carries `statusKey`, `nodeId`, `outcome` and `stopReason`). Rows carry input/output tokens, USD and run count; by agent they also carry name and level. `costUsd` 0 with `unpriced > 0` means "not priced"; `zeroPriced` counts confirmed zero-rate rows. |
 | `issue_export` | Export full issue chains for one board over a required `from`/`to` window (bound by issue creation time; no whole-board export): fireTrail, comments, attachments, runs (agent, requestedStatus, outcome, stopReason, settledAt, `verdict` — the business result the run recorded, `null` when none — per-run `costUsd`) and total issue cost. Optional `statusKey` filters by current status; archived issues included. Paginated (default 50, max 200): page with `offset` until `offset >= rowsTotal`. |
+| `eval_list_presets` | List built-in evaluation suites (presets) available in this workspace, optionally filtered by tag; returns key, name, version, description, caseCount, defaultRepeats and judge/command check flags. |
+| `eval_list_variants` | List saved agent configuration variants in this workspace, optionally filtered by source agent; immutable snapshots used in Lab experiments, never changes an agent. |
+| `eval_create_variant` | Create an immutable Lab variant from an existing agent, another variant or an empty base, with optional whitelisted changes (instructions, role, skills, tools, packs, model/mode config); does not modify any agent. |
+| `eval_create_experiment` | Create a Lab experiment comparing variants on a preset or suite; variants reference saved variantIds or inline sourceAgentId with a patch (each inline variant is saved). Starts by default (`start=false` creates a draft); returns benchId, deepLink, status, variantIds and planned trialCount. Promotion is never automatic. |
+| `eval_start_experiment` | Start a draft Lab experiment (or resume planning), creating and dispatching its planned trials; idempotent when nothing remains to run. |
+| `eval_get_experiment` | Read a compact Lab experiment report: progress, per-variant aggregates (success rate, score distribution, stability, steps, time, tokens, cost with coverage, artifact stability), top failure reasons, flaky cases and pending grades; `includeTrials` adds up to 20 trial summaries, and `promotionHint` reminds that promotion needs user confirmation. |
+| `eval_compare_variants` | Compare Lab experiment participants by case outcomes and aggregate deltas (success rate, mean score, cost, steps) against the baseline participant; optional `participantIds` narrows the set. |
+| `eval_get_trial_trace` | Inspect one Lab trial: compact scores per criterion with rationale, failure diagnosis taxonomy and hints, and a bounded normalized event timeline (`maxEvents` 20-100); no raw transcripts or tool inputs/outputs. |
+| `eval_cancel_experiment` | Stop a running Lab experiment: cancels queued and active trials; returns benchId and resulting status. |
+| `eval_list_experiments` | List recent Lab experiments in this workspace (`limit` 1-20) with title, status, created time, origin and deepLink. |
 
 ## Dashboards
 

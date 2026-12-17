@@ -1,4 +1,4 @@
-import { EllipsisIcon } from 'lucide-react';
+import { EllipsisIcon, FlaskConicalIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import {
@@ -15,6 +15,7 @@ export function AgentConfigFooter({
   canSave,
   saveTitle,
   onCancel,
+  onOpenLab,
   onSaveAsPreset,
   onDelete,
 }: {
@@ -23,6 +24,7 @@ export function AgentConfigFooter({
   canSave: boolean;
   saveTitle?: string;
   onCancel: () => void;
+  onOpenLab?: () => void;
   onSaveAsPreset?: () => void;
   onDelete: () => void;
 }) {
@@ -73,6 +75,12 @@ export function AgentConfigFooter({
           onClick={onDelete}
         >
           Delete
+        </Button>
+      ) : null}
+      {onOpenLab ? (
+        <Button type="button" variant="outline" data-testid="agent-open-lab" onClick={onOpenLab}>
+          <FlaskConicalIcon />
+          Evaluate
         </Button>
       ) : null}
       {canSaveAsPreset && onSaveAsPreset ? (

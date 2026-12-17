@@ -1,4 +1,5 @@
-import { Settings2Icon } from 'lucide-react';
+import { AwardIcon, FlaskConicalIcon, Settings2Icon } from 'lucide-react';
+import { Link } from 'react-router';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 import {
@@ -7,6 +8,7 @@ import {
   updateAgentCapabilities,
 } from '@/features/manage-agent';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
+import { studioPath } from '@/shared/config/routes';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { Button } from '@/shared/ui/button';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
@@ -69,6 +71,17 @@ export function InspectorSummary({
           type="button"
           variant="ghost"
           size="icon-xs"
+          title="Evaluate agent in Evals"
+          aria-label="Evaluate agent in Evals"
+          data-testid="inspector-agent-lab"
+          render={<Link to={studioPath.evalNew(agent.orgId, agent.id)} />}
+        >
+          <FlaskConicalIcon className="size-3.5 text-muted-foreground" />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
           title="Agent settings"
           aria-label="Agent settings"
           data-testid="inspector-agent-settings"
@@ -86,6 +99,14 @@ export function InspectorSummary({
           <span>{formatDayTime(thread.updatedAt, timeZone)}</span>
         </div>
       ) : null}
+      <Link
+        to={studioPath.evalScorecards(agent.orgId, { agentId: agent.id })}
+        className="flex items-center gap-1.5 pl-[38px] text-[10px] text-muted-foreground/70 hover:text-foreground"
+        data-testid="inspector-agent-scorecards-link"
+      >
+        <AwardIcon className="size-3 shrink-0" />
+        <span>Benchmark scorecards</span>
+      </Link>
     </div>
   );
 }

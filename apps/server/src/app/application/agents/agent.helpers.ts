@@ -9,6 +9,7 @@ import {
 } from '../../domain/agent/agent.error.ts';
 import {
   type AgentRecord,
+  forbiddenAgentConfigKeyOf,
   SELF_ADMINISTRATION_CONFIG_KEY,
   selfAdministrationEnabledOf,
 } from '../../domain/agent/agent.ts';
@@ -19,6 +20,13 @@ import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { primaryModelOfConfig } from './agent-graph.ts';
+
+export function assertAllowedAgentConfig(config: Record<string, unknown>): void {
+  const forbiddenKey = forbiddenAgentConfigKeyOf(config);
+  if (forbiddenKey !== null) {
+    throw new AgentValidationException(`config contains forbidden key: ${forbiddenKey}`);
+  }
+}
 
 export function assertAgentWriteAccess(
   principal: Principal | null | undefined,

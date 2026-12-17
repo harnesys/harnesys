@@ -3,9 +3,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useNavigate } from 'react-router';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
 import { saveAgentAsPreset } from '@/features/preset-marketplace/model/save-agent-as-preset';
+import { studioPath } from '@/shared/config/routes';
 
 import { type DialogComponentProps, dialog, patchOverlayOptions } from '@/shared/services/overlay';
 import { toast } from '@/shared/ui/toast';
@@ -69,6 +71,7 @@ export function AgentConfigDialog({
 >) {
   const rootAgent = data?.agent ?? null;
   const orgId = data?.orgId ?? '';
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [focusAgentId, setFocusAgentId] = useState<string | null>(rootAgent?.id ?? null);
   const [returnParentId, setReturnParentId] = useState<string | null>(null);
@@ -238,6 +241,7 @@ export function AgentConfigDialog({
     rootAgent && rootAgent.id !== '' && activeAgent && activeAgent.id !== '',
   );
   const canSaveAsPreset = activeAgent !== null && activeAgent.id !== '';
+  const labAgent = activeAgent && activeAgent.id !== '' && orgId ? activeAgent : null;
   const [pendingDelete, setPendingDelete] = useState(false);
   const deleteResolver = useRef<((confirmed: boolean) => void) | null>(null);
   function confirmDelete(): Promise<boolean> {
@@ -328,6 +332,14 @@ export function AgentConfigDialog({
         canSave={nameValue.trim().length > 0}
         saveTitle={nameValue.trim().length === 0 ? 'Name is required' : undefined}
         onCancel={() => onResolve?.()}
+        onOpenLab={
+          labAgent
+            ? () => {
+                onResolve?.();
+                void navigate(studioPath.evalNew(orgId, labAgent.id));
+              }
+            : undefined
+        }
         onSaveAsPreset={
           canSaveAsPreset && activeAgent
             ? () => {

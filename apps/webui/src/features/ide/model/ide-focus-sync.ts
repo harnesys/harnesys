@@ -27,6 +27,7 @@ export function syncIdeFocus({ focus, projectId, org, navigate }: FocusSyncArgs)
     terminal: syncTerminalFocus,
     board: syncBoardFocus,
     dashboard: syncDashboardFocus,
+    eval: syncEvalFocus,
     thread: syncThreadFocus,
   };
   handlers[focus.kind]?.({ focus, projectId, org, navigate });
@@ -112,6 +113,14 @@ function syncDashboardFocus({ focus, projectId }: FocusSyncArgs): void {
   const ide = useIdeStore.getState();
   ide.openDashboard(projectId, focus.dashboardId);
   ide.setActive(tabIdFor('dashboard', projectId, focus.dashboardId));
+}
+function syncEvalFocus({ focus, projectId }: FocusSyncArgs): void {
+  if (focus.kind !== 'eval') {
+    return;
+  }
+  const ide = useIdeStore.getState();
+  ide.openEval(projectId, focus.benchId);
+  ide.setActive(tabIdFor('eval', projectId, focus.benchId));
 }
 function syncThreadFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'thread') {

@@ -22,6 +22,7 @@ interface AccordionSectionProps {
   dropHint?: 'before' | 'after' | null;
   horizontalScroll?: boolean;
   fill?: boolean;
+  actionsAlwaysVisible?: boolean;
 }
 export function AccordionSection({
   id,
@@ -38,6 +39,7 @@ export function AccordionSection({
   dropHint = null,
   horizontalScroll = false,
   fill = false,
+  actionsAlwaysVisible = false,
 }: AccordionSectionProps) {
   const collapsed = useAccordionStore((state) => state.collapsed[id] ?? false);
   const toggle = useAccordionStore((state) => state.toggle);
@@ -90,7 +92,7 @@ export function AccordionSection({
               <span
                 className={cn(
                   'flex items-center transition-opacity',
-                  isMobile
+                  isMobile || actionsAlwaysVisible
                     ? 'pointer-events-auto opacity-100'
                     : cn(
                         'pointer-events-none opacity-0',

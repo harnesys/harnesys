@@ -45,6 +45,21 @@ describe('AgentRegistryAdapter', () => {
     expect(h.deskEvents.emitted.at(-1)?.type).toBe('agent-deleted');
   });
 
+  test('persists ephemeral lab agents without desk events and deletes them cleanly', async () => {
+    const ephemeral = agentRecord({
+      id: 'ephemeral-agent',
+      name: 'Eval Lab secret',
+      config: { __evalLab: { ephemeral: true, variantId: 'v1', trialId: 't1' } },
+    });
+    const created = await h.adapter.insert(ephemeral);
+    expect(created.id).toBe('ephemeral-agent');
+    expect(await h.adapter.findById(AGENT_ORG_1, 'ephemeral-agent')).toBeDefined();
+    expect(h.deskEvents.emitted).toEqual([]);
+
+    await h.adapter.delete(AGENT_ORG_1, 'ephemeral-agent');
+    expect(await h.adapter.findById(AGENT_ORG_1, 'ephemeral-agent')).toBeUndefined();
+    expect(h.deskEvents.emitted).toEqual([]);
+  });
   test('list keeps rows isolated per org', async () => {
     await h.adapter.insert(agentRecord({ id: 'agent-1', name: 'One' }));
     await h.adapter.insert(agentRecord({ id: 'agent-1', orgId: AGENT_ORG_2, name: 'Two' }));

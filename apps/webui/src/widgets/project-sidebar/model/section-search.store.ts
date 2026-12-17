@@ -13,6 +13,7 @@ const DEFAULT_QUERIES: SearchQueries = {
   issues: '',
   projects: '',
   dashboards: '',
+  evals: '',
   git: '',
   terminal: '',
 };
@@ -29,6 +30,7 @@ const DEFAULT_OPEN: Record<SidebarSearchSection, boolean> = {
   issues: false,
   projects: false,
   dashboards: false,
+  evals: false,
   git: false,
   terminal: false,
 };
@@ -42,37 +44,56 @@ export const useSectionSearchStore = create<SectionSearchState>()(
         set((state) => ({ queries: { ...state.queries, [section]: query } })),
       toggleOpen: (section) =>
         set((state) => {
-          const visible = state.open[section] || isSearchableQuery(state.queries[section]);
+          const isOpen = state.open?.[section] ?? false;
+          const query = state.queries?.[section] ?? '';
+          const visible = isOpen || isSearchableQuery(query);
           if (visible) {
             return {
-              open: { ...state.open, [section]: false },
-              queries: { ...state.queries, [section]: '' },
+              open: { ...DEFAULT_OPEN, ...state.open, [section]: false },
+              queries: { ...DEFAULT_QUERIES, ...state.queries, [section]: '' },
             };
           }
-          return { open: { ...state.open, [section]: true } };
+          return {
+            open: { ...DEFAULT_OPEN, ...state.open, [section]: true },
+          };
         }),
     }),
     {
       name: SIDEBAR_SECTION_SEARCH_STORAGE_KEY,
       partialize: (state) => ({ queries: state.queries }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<SectionSearchState>;
+        return {
+          ...currentState,
+          ...persisted,
+          queries: {
+            ...DEFAULT_QUERIES,
+            ...(persisted.queries ?? {}),
+          },
+          open: {
+            ...DEFAULT_OPEN,
+            ...(persisted.open ?? {}),
+          },
+        };
+      },
     },
   ),
 );
 
 export function isSectionSearchOpen(
-  state: Pick<SectionSearchState, 'open' | 'queries'>,
+  state: Partial<Pick<SectionSearchState, 'open' | 'queries'>> | null | undefined,
   section: SidebarSearchSection,
 ): boolean {
-  return state.open[section] || isSearchableQuery(state.queries[section]);
+  return (state?.open?.[section] ?? false) || isSearchableQuery(state?.queries?.[section]);
 }
 
 export function matchesSectionSearch(
-  query: string,
+  query: string | null | undefined,
   ...values: Array<string | null | undefined>
 ): boolean {
   if (!isSearchableQuery(query)) {
     return true;
   }
-  const needle = query.trim().toLowerCase();
+  const needle = (query ?? '').trim().toLowerCase();
   return values.some((value) => (value ?? '').toLowerCase().includes(needle));
 }

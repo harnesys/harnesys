@@ -5,6 +5,7 @@ import type {
   BoardWatchdogPort,
   CapabilityScope,
   DirectoryPort,
+  EvalLabToolsPort,
   HostEngineEntry,
   InboxToolPort,
   IssueTrackerPort,
@@ -111,6 +112,7 @@ export interface WireOrgPacksDeps {
   inbox?: InboxToolPort;
   signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
+  evalLab?: EvalLabToolsPort;
   knowledge?: OrgKnowledgeDeps;
   sources?: SourceRegistryPort;
   materializations?: SourceMaterializationPort;

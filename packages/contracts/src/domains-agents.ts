@@ -1,5 +1,6 @@
 export {
   AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY,
+  AgentConfigSchema,
   type AgentLevel,
   AgentLevelSchema,
   AgentMaxConcurrentRunsSchema,
@@ -50,6 +51,16 @@ export {
   type HookTestResponse,
   HookTestResponseSchema,
 } from './agent-hooks.ts';
+export {
+  type AgentContextSettings,
+  AgentContextSettingsSchema,
+  type AgentGenerationSettings,
+  AgentGenerationSettingsSchema,
+  type AgentModelRateLimits,
+  AgentModelRateLimitsSchema,
+  type AgentModelRef,
+  AgentModelRefSchema,
+} from './agent-model.ts';
 export {
   type AgentChangeApprovalContext,
   AgentChangeApprovalContextSchema,

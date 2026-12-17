@@ -9,6 +9,7 @@ export interface CapabilityScope {
   hostId?: string;
   sourceIds: string[];
   threadId: string;
+  runId?: string;
 }
 export interface PackSkill {
   name: string;

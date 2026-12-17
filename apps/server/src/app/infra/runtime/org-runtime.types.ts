@@ -5,6 +5,7 @@ import type {
   AutomationAdminPort,
   BoardWatchdogPort,
   DirectoryPort,
+  EvalLabToolsPort,
   HostEngineEntry,
   InboxToolPort,
   McpManagePort,
@@ -221,6 +222,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   journal?: IssueExecutionJournalPort;
   issueThreadGate?: IssueThreadRunGatePort;
   manager?: OrgManagerDeps;
+  evalLab?: EvalLabToolsPort;
   skills?: OrgSkillsDeps;
   sourcesPack?: OrgSourcesDeps;
   waitGate?: WaitTickerGatePort;

@@ -5,13 +5,27 @@ import {
   AgentMaxConcurrentRunsSchema,
   type AgentSourceLevel,
   type AgentStatus,
+  isForbiddenEvalLabConfigKey,
   type WorkspaceRef,
 } from '@harnesys/contracts';
 
 export const SELF_ADMINISTRATION_CONFIG_KEY = 'selfAdministrationEnabled';
+export const EVAL_LAB_EPHEMERAL_CONFIG_KEY = '__evalLab';
 
 export function selfAdministrationEnabledOf(config: Record<string, unknown>): boolean {
   return config[SELF_ADMINISTRATION_CONFIG_KEY] === true;
+}
+
+export function forbiddenAgentConfigKeyOf(config: Record<string, unknown>): string | null {
+  return Object.keys(config).find(isForbiddenEvalLabConfigKey) ?? null;
+}
+
+export function isEphemeralLabAgent(record: Pick<AgentRecord, 'config'>): boolean {
+  const marker = record.config[EVAL_LAB_EPHEMERAL_CONFIG_KEY];
+  if (typeof marker !== 'object' || marker === null) {
+    return false;
+  }
+  return (marker as { ephemeral?: unknown }).ephemeral === true;
 }
 
 export function maxConcurrentRunsOf(config: Record<string, unknown>): number | null {

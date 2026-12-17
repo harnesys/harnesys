@@ -1,4 +1,5 @@
 import {
+  FlaskConicalIcon,
   FolderIcon,
   GitBranchIcon,
   InboxIcon,
@@ -15,6 +16,7 @@ export type SidebarSectionId =
   | 'issues'
   | 'projects'
   | 'dashboards'
+  | 'evals'
   | 'automations'
   | 'git'
   | 'terminal';
@@ -30,6 +32,7 @@ export const SECTION_META: Record<
   issues: { label: 'Issues', icon: SquareKanbanIcon },
   projects: { label: 'Sources', icon: FolderIcon },
   dashboards: { label: 'Dashboards', icon: LayoutDashboardIcon },
+  evals: { label: 'Evals', icon: FlaskConicalIcon },
   automations: { label: 'Automations', icon: ZapIcon },
   git: { label: 'Git', icon: GitBranchIcon },
   terminal: { label: 'Terminal', icon: SquareTerminalIcon },

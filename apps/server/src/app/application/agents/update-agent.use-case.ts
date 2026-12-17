@@ -7,7 +7,7 @@ import {
   AgentConflictException,
   AgentValidationException,
 } from '../../domain/agent/agent.error.ts';
-import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
+import { type AgentPatch, type AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
@@ -22,6 +22,7 @@ import { requireDepartment } from '../departments/department.helpers.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
   assertAgentWriteAccess,
+  assertAllowedAgentConfig,
   localModeIdsOf,
   requireActiveUserActor,
   requireAgent,
@@ -130,6 +131,7 @@ async function assignHooksPatch(
     patch.hooks = result.hooks;
   }
   if (body.config !== undefined) {
+    assertAllowedAgentConfig(body.config);
     patch.config = withPackExplicitness(stripHookConfig(body.config), agent.config);
   }
   if (body.tools !== undefined) {

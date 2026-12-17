@@ -1,5 +1,10 @@
 import { type RunEnvironment, type ThreadKind } from '@harnesys/contracts';
-import type { ProcessJobTarget, RunToolControl, RuntimePromptContainer } from 'harnesys';
+import type {
+  CapabilityScope,
+  ProcessJobTarget,
+  RunToolControl,
+  RuntimePromptContainer,
+} from 'harnesys';
 import {
   type AgentDefinition,
   type CapabilityUniverse,
@@ -64,6 +69,13 @@ export interface RunTargetSelector {
   agentId?: string;
 }
 
+function runScopeWithSelection(
+  scope: CapabilityScope,
+  selector?: RunTargetSelector,
+): CapabilityScope {
+  return selector?.runId === undefined ? scope : { ...scope, runId: selector.runId };
+}
+
 export function createRunTargetResolver(ctx: RunTargetResolverContext) {
   return async function resolveRunTarget(
     threadId: string,
@@ -111,9 +123,8 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
       discoverTool: makeDiscoverTool(ctx),
     };
-    const capabilitySet = runInHostToolScope(prepared.scope, () =>
-      resolveCapabilitySet(agentDef, universe),
-    );
+    const scope = runScopeWithSelection(prepared.scope, selector);
+    const capabilitySet = runInHostToolScope(scope, () => resolveCapabilitySet(agentDef, universe));
     const isolation = isolationOf(environment);
     const process = await resolveProcessTarget(
       deps,
@@ -152,7 +163,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       ...targetHookReport({ deps, events: ctx.events }),
       ...contentGuard,
       binDirs: plugin.view.binDirsFor(agentDef),
-      scope: prepared.scope,
+      scope,
       fileAccess,
       delegatedAccessFor,
       ...(deps.permissionRules !== undefined

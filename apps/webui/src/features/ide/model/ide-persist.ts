@@ -260,7 +260,7 @@ export function sanitizeWorkspace(ws: IdeWorkspaceState): IdeWorkspaceState | nu
   const remapped = new Map<string, string>();
   const tabs = dedupeTabs(
     ws.tabs.map((tab) => {
-      const migrated = migrateTab(tab);
+      const migrated = migrateTab(tab as PersistedIdeTab);
       if (!migrated) {
         return tab;
       }
@@ -345,6 +345,6 @@ export function workspaceFromPersisted(persisted: PersistedIdeWorkspace | null):
 export function loadPersisted(): IdeWorkspaceState {
   return createEmptyWorkspace();
 }
-export function persist(_workspace: IdeWorkspaceState) {
+export function persist(_workspace: PersistedIdeWorkspace) {
   schedulePersistDeskChrome();
 }

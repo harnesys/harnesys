@@ -1,0 +1,17 @@
+export const PROVIDER_ENV_BLOCKED_PREFIXES = [
+  'ANTHROPIC_',
+  'OPENAI_',
+  'CLAUDE_',
+  'GEMINI_',
+  'GOOGLE_',
+  'AZURE_',
+  'MISTRAL_',
+  'GROQ_',
+  'DEEPSEEK_',
+  'OPENROUTER_',
+  'XAI_',
+  'TOGETHER_',
+  'COHERE_',
+  'PERPLEXITY_',
+  'FIREWORKS_',
+] as const;

@@ -1,0 +1,117 @@
+import type {
+  CreateEvalBenchBody,
+  EvalBenchSnapshot,
+  EvalParticipantTarget,
+  SetEvalVerdictBody,
+} from '@harnesys/contracts';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  addEvalParticipant,
+  cancelEvalBench,
+  cancelEvalParticipant,
+  createEvalBench,
+  deleteEvalBench,
+  evalBenchesQueryKey,
+  evalBenchQueryKey,
+  patchEvalBench,
+  patchEvalParticipant,
+  removeEvalParticipant,
+  resetEvalBench,
+  runEvalParticipant,
+  setEvalVerdict,
+  startEvalBench,
+} from '@/shared/api/eval-bench';
+
+export function useCreateEvalBench(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateEvalBenchBody) => createEvalBench(orgId, input),
+    onSuccess: (snapshot) => {
+      queryClient.setQueryData(evalBenchQueryKey(orgId, snapshot.bench.id), snapshot);
+      void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+    },
+  });
+}
+
+export function useDeleteEvalBench(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (benchId: string) => deleteEvalBench(orgId, benchId),
+    onSuccess: (_result, benchId) => {
+      queryClient.removeQueries({ queryKey: evalBenchQueryKey(orgId, benchId) });
+      void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+    },
+  });
+}
+
+export function useEvalBenchActions(orgId: string, benchId: string) {
+  const queryClient = useQueryClient();
+  const applySnapshot = (snapshot: EvalBenchSnapshot) => {
+    queryClient.setQueryData(evalBenchQueryKey(orgId, benchId), snapshot);
+    void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+  };
+
+  const updateBench = useMutation({
+    mutationFn: (input: { title?: string; prompt?: string }) =>
+      patchEvalBench(orgId, benchId, input),
+    onSuccess: (snapshot) => {
+      applySnapshot(snapshot);
+      void queryClient.invalidateQueries({ queryKey: evalBenchQueryKey(orgId, benchId) });
+    },
+  });
+  const addParticipant = useMutation({
+    mutationFn: (target: EvalParticipantTarget) => addEvalParticipant(orgId, benchId, { target }),
+    onSuccess: applySnapshot,
+  });
+  const removeParticipant = useMutation({
+    mutationFn: (participantId: string) => removeEvalParticipant(orgId, benchId, participantId),
+    onSuccess: applySnapshot,
+  });
+  const updateParticipant = useMutation({
+    mutationFn: (input: { participantId: string; target: EvalParticipantTarget }) =>
+      patchEvalParticipant(orgId, benchId, input.participantId, {
+        target: input.target,
+      }),
+    onSuccess: applySnapshot,
+  });
+  const startBench = useMutation({
+    mutationFn: () => startEvalBench(orgId, benchId),
+    onSuccess: applySnapshot,
+  });
+  const runParticipant = useMutation({
+    mutationFn: (participantId: string) => runEvalParticipant(orgId, benchId, participantId),
+    onSuccess: applySnapshot,
+  });
+  const cancelParticipant = useMutation({
+    mutationFn: (participantId: string) => cancelEvalParticipant(orgId, benchId, participantId),
+    onSuccess: applySnapshot,
+  });
+  const cancelBench = useMutation({
+    mutationFn: () => cancelEvalBench(orgId, benchId),
+    onSuccess: applySnapshot,
+  });
+  const resetBench = useMutation({
+    mutationFn: () => resetEvalBench(orgId, benchId),
+    onSuccess: (snapshot) => {
+      applySnapshot(snapshot);
+      void queryClient.invalidateQueries({ queryKey: evalBenchQueryKey(orgId, benchId) });
+    },
+  });
+  const setVerdict = useMutation({
+    mutationFn: (body: SetEvalVerdictBody) => setEvalVerdict(orgId, benchId, body),
+    onSuccess: applySnapshot,
+  });
+
+  return {
+    updateBench,
+    addParticipant,
+    removeParticipant,
+    updateParticipant,
+    startBench,
+    runParticipant,
+    cancelParticipant,
+    cancelBench,
+    resetBench,
+    setVerdict,
+  };
+}

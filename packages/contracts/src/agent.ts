@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ActorRefSchema } from './actor.ts';
 import { AgentHooksSchema } from './agent-hooks.ts';
 import { CompactionConfigSchema } from './compaction.ts';
+import { isForbiddenEvalLabConfigKey } from './eval-lab-base.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from './execution-profile.ts';
 import { OrgIdSchema } from './org-machine.ts';
 import { PresetIdSchema } from './preset-id.ts';
@@ -13,7 +14,21 @@ export const AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY = 'maxConcurrentRuns';
 
 export const AgentMaxConcurrentRunsSchema = z.number().int().positive();
 
+function validateForbiddenConfigKeys(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  for (const key of Object.keys(config)) {
+    if (!isForbiddenEvalLabConfigKey(key)) {
+      continue;
+    }
+    ctx.addIssue({
+      code: 'custom',
+      path: [key],
+      message: 'forbidden eval lab config key',
+    });
+  }
+}
+
 function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  validateForbiddenConfigKeys(config, ctx);
   for (const key of COMPACTION_CONFIG_KEYS) {
     const raw = config[key];
     if (raw === undefined || raw === null) {

@@ -35,6 +35,12 @@ import { DiscoveryController } from './rest/discovery.controller.ts';
 import { EscalationEventsController } from './rest/escalation-events.controller.ts';
 import { EscalationPoliciesController } from './rest/escalation-policies.controller.ts';
 import { EulaController } from './rest/eula.controller.ts';
+import { EvalBenchController } from './rest/eval-bench.controller.ts';
+import { EvalParticipantController } from './rest/eval-participant.controller.ts';
+import { EvalReportController } from './rest/eval-report.controller.ts';
+import { EvalScorecardController } from './rest/eval-scorecard.controller.ts';
+import { EvalSuiteController } from './rest/eval-suite.controller.ts';
+import { EvalVariantController } from './rest/eval-variant.controller.ts';
 import { EventsCatalogController } from './rest/events-catalog.controller.ts';
 import { EventsWatchController } from './rest/events-watch.controller.ts';
 import { FileRulesController } from './rest/file-rules.controller.ts';
@@ -209,6 +215,12 @@ export const API_CONTROLLERS = [
   IssueDispatchController,
   IssueEscalationsController,
   LabelsController,
+  EvalVariantController,
+  EvalSuiteController,
+  EvalScorecardController,
+  EvalReportController,
+  EvalBenchController,
+  EvalParticipantController,
   EventsCatalogController,
   EventsWatchController,
   UsageController,

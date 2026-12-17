@@ -1,4 +1,4 @@
-import type { ProjectMoveItem } from '@harnesys/studio-shared';
+import type { PersistedIdeWorkspace, ProjectMoveItem } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 import { setDeskWorkspaceReader, setDeskWorkspaceWriter } from '@/features/desk/model/desk-chrome';
 import type { FileRef } from '@/features/open-file';
@@ -41,6 +41,7 @@ export type IdeTabKind =
   | 'terminal'
   | 'board'
   | 'dashboard'
+  | 'eval'
   | 'preview'
   | 'git-history';
 export interface IdeTab {
@@ -54,6 +55,7 @@ export interface IdeTab {
   terminalSessionId?: string;
   boardId?: string;
   dashboardId?: string;
+  benchId?: string;
   target?: FileRef;
   path?: string;
   worktreeId?: string;
@@ -121,6 +123,7 @@ type IdeStore = IdeState & {
   openDiff: (projectId: string, path: string) => void;
   openBoard: (projectId: string, boardId: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
+  openEval: (projectId: string, benchId: string) => void;
   openTerminal: (projectId: string, sessionId: string) => void;
   openPreview: (projectId: string, options?: PreviewTabOptions) => void;
   openGitHistory: (projectId: string) => void;
@@ -203,6 +206,12 @@ export const useIdeStore = create<IdeStore>((set) => ({
     set((state) => {
       const id = tabIdFor('dashboard', projectId, dashboardId);
       const tab: IdeTab = { id, kind: 'dashboard', projectId, dashboardId };
+      return withWs(state, upsertTabState(state.workspace, tab));
+    }),
+  openEval: (projectId, benchId) =>
+    set((state) => {
+      const id = tabIdFor('eval', projectId, benchId);
+      const tab: IdeTab = { id, kind: 'eval', projectId, benchId };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   openTerminal: (projectId, sessionId) =>
@@ -319,8 +328,11 @@ export const useIdeStore = create<IdeStore>((set) => ({
   setSplitRatio: (splitId, ratio) =>
     set((state) => withWs(state, setSplitRatioState(state.workspace, splitId, ratio))),
 }));
-useIdeStore.subscribe((state) => persist(state.workspace));
-setDeskWorkspaceReader(() => useIdeStore.getState().workspace);
+function toPersistedWorkspace(workspace: IdeWorkspaceState): PersistedIdeWorkspace {
+  return { ...workspace, tabs: workspace.tabs.map((tab) => ({ ...tab, kind: tab.kind as never })) };
+}
+useIdeStore.subscribe((state) => persist(toPersistedWorkspace(state.workspace)));
+setDeskWorkspaceReader(() => toPersistedWorkspace(useIdeStore.getState().workspace));
 setDeskWorkspaceWriter((persisted) => {
   useIdeStore.setState({ workspace: workspaceFromPersisted(persisted) });
 });

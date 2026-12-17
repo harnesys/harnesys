@@ -13,6 +13,9 @@ export type StudioFocusKind =
   | 'terminal'
   | 'board'
   | 'dashboard'
+  | 'eval'
+  | 'evals'
+  | 'eval-new'
   | 'attachment'
   | 'git-history';
 
@@ -26,6 +29,9 @@ export type StudioFocus =
   | { kind: 'terminal'; projectId: string; sessionId: string }
   | { kind: 'board'; projectId: string; boardId: string }
   | { kind: 'dashboard'; projectId: string; dashboardId: string }
+  | { kind: 'eval'; projectId: string; benchId: string }
+  | { kind: 'evals'; projectId: string }
+  | { kind: 'eval-new'; projectId: string }
   | { kind: 'attachment'; projectId: string; issueId: string; attachmentId: string }
   | { kind: 'git-history'; projectId: string };
 
@@ -37,6 +43,34 @@ export const studioPath = {
   onboardingModels: (orgId: string) => `/onboarding/models/${orgId}`,
   onboardingPresets: (orgId: string) => `/onboarding/presets/${orgId}`,
   desk: (orgId: string) => `/o/${orgId}/`,
+  evals: (orgId: string) => `/o/${orgId}/evals`,
+  evalNew: (orgId: string, agentId?: string) =>
+    agentId
+      ? `/o/${orgId}/evals/new?agentId=${encodeURIComponent(agentId)}`
+      : `/o/${orgId}/evals/new`,
+  evalPresets: (orgId: string) => `/o/${orgId}/evals?panel=presets`,
+  evalSuites: (orgId: string) => `/o/${orgId}/evals?panel=suites`,
+  evalSuite: (orgId: string, suiteId: string) =>
+    `/o/${orgId}/evals?panel=suites&suiteId=${encodeURIComponent(suiteId)}`,
+  evalScorecards: (
+    orgId: string,
+    filters?: { agentId?: string; suiteKey?: string; variantHash?: string },
+  ) => {
+    const params = new URLSearchParams({ panel: 'scorecards' });
+    if (filters?.agentId) {
+      params.set('agentId', filters.agentId);
+    }
+    if (filters?.suiteKey) {
+      params.set('suiteKey', filters.suiteKey);
+    }
+    if (filters?.variantHash) {
+      params.set('variantHash', filters.variantHash);
+    }
+    return `/o/${orgId}/evals?${params.toString()}`;
+  },
+  evalScorecard: (orgId: string, scorecardId: string) =>
+    `/o/${orgId}/evals?panel=scorecards&scorecardId=${encodeURIComponent(scorecardId)}`,
+  eval: (orgId: string, benchId: string) => `/o/${orgId}/evals/${benchId}`,
   org: (orgId: string) => `/o/${orgId}/settings/hosts`,
   hosts: (orgId: string) => `/o/${orgId}/settings/hosts`,
   usage: (orgId: string) => `/o/${orgId}/settings/usage`,

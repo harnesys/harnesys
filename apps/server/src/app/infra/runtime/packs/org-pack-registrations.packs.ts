@@ -70,7 +70,10 @@ export function managerRegistration(ctx: WireOrgPackContext) {
     return undefined;
   }
   return registerPack(managerCapability, {
-    ports: { observation: new OrgManagerPort(ctx.deps.manager) },
+    ports: {
+      observation: new OrgManagerPort(ctx.deps.manager),
+      ...(ctx.deps.evalLab === undefined ? {} : { evalLab: ctx.deps.evalLab }),
+    },
     resolveScope: ctx.liveScope,
   });
 }

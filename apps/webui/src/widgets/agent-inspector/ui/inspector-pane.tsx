@@ -1,5 +1,6 @@
 import type { Agent } from '@/entities/agent';
 import { useDesk } from '@/features/desk';
+import { AgentScorecardsSection } from '@/features/eval-bench/scorecards/ui/eval-agent-scorecards';
 import { McpInspector } from './mcp-inspector';
 import { ModelSection } from './model-section';
 import { PlanInspector } from './plan-inspector';
@@ -14,6 +15,7 @@ export function InspectorPane({ agent }: { agent: Agent }) {
       <ModelSection agent={agent} />
       <SkillsInspector agent={agent} />
       <McpInspector agent={agent} />
+      <AgentScorecardsSection orgId={agent.orgId} agentId={agent.id} />
 
       {project ? (
         <Section label="Project">

@@ -1,0 +1,312 @@
+import { EVAL_MAX_JUDGE_RATIONALE_CHARS } from '@harnesys/contracts';
+import { useId } from 'react';
+import { Checkbox } from '@/shared/ui/checkbox';
+import { Input } from '@/shared/ui/input';
+import { Textarea } from '@/shared/ui/textarea';
+import type { EditableCriterion } from '../model/suite-draft-types';
+import { CommandCriterionFields } from './suite-command-criterion-fields';
+
+function FieldLabel({ children }: { children: string }) {
+  return (
+    <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+      {children}
+    </span>
+  );
+}
+
+function TextCriterionFields({
+  criterion,
+  onPatch,
+}: {
+  criterion: EditableCriterion;
+  onPatch: (patch: Partial<EditableCriterion>) => void;
+}) {
+  const baseId = useId();
+  if (criterion.kind === 'text_non_empty') {
+    return (
+      <p className="text-muted-foreground text-xs">Checks that the final text is non-empty.</p>
+    );
+  }
+  if (criterion.kind === 'text_contains' || criterion.kind === 'text_not_contains') {
+    return (
+      <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+        <label htmlFor={`${baseId}-value`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Value</FieldLabel>
+          <Input
+            id={`${baseId}-value`}
+            value={criterion.value}
+            onChange={(event) => onPatch({ value: event.target.value })}
+            placeholder="Substring to check"
+          />
+        </label>
+        <div className="flex items-end gap-2 pb-1 text-sm">
+          <Checkbox
+            checked={criterion.caseSensitive}
+            onCheckedChange={(value) => onPatch({ caseSensitive: value === true })}
+            aria-label="Case sensitive"
+          />
+          Case sensitive
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+      <label htmlFor={`${baseId}-value`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Exact value</FieldLabel>
+        <Input
+          id={`${baseId}-value`}
+          value={criterion.value}
+          onChange={(event) => onPatch({ value: event.target.value })}
+          placeholder="Expected final text"
+        />
+      </label>
+      <div className="flex items-end gap-2 pb-1 text-sm">
+        <Checkbox
+          checked={criterion.trim}
+          onCheckedChange={(value) => onPatch({ trim: value === true })}
+          aria-label="Trim text"
+        />
+        Trim whitespace
+      </div>
+    </div>
+  );
+}
+
+function FileCriterionFields({
+  criterion,
+  onPatch,
+}: {
+  criterion: EditableCriterion;
+  onPatch: (patch: Partial<EditableCriterion>) => void;
+}) {
+  const baseId = useId();
+  if (criterion.kind === 'file_exists' || criterion.kind === 'file_changed') {
+    return (
+      <label htmlFor={`${baseId}-path`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>
+          {criterion.kind === 'file_exists'
+            ? 'File path (relative)'
+            : 'File path (relative, optional — empty means any file)'}
+        </FieldLabel>
+        <Input
+          id={`${baseId}-path`}
+          value={criterion.path}
+          onChange={(event) => onPatch({ path: event.target.value })}
+          placeholder="src/index.ts"
+          className="font-mono text-xs"
+        />
+      </label>
+    );
+  }
+  if (criterion.kind === 'file_contains') {
+    return (
+      <div className="grid gap-3 md:grid-cols-2">
+        <label htmlFor={`${baseId}-path`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>File path (relative)</FieldLabel>
+          <Input
+            id={`${baseId}-path`}
+            value={criterion.path}
+            onChange={(event) => onPatch({ path: event.target.value })}
+            placeholder="src/index.ts"
+            className="font-mono text-xs"
+          />
+        </label>
+        <label htmlFor={`${baseId}-value`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Contains text</FieldLabel>
+          <Input
+            id={`${baseId}-value`}
+            value={criterion.value}
+            onChange={(event) => onPatch({ value: event.target.value })}
+            placeholder="Expected substring"
+          />
+        </label>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      <label htmlFor={`${baseId}-path`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>File path (relative)</FieldLabel>
+        <Input
+          id={`${baseId}-path`}
+          value={criterion.path}
+          onChange={(event) => onPatch({ path: event.target.value })}
+          className="font-mono text-xs"
+        />
+      </label>
+      <label htmlFor={`${baseId}-sha`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>SHA-256</FieldLabel>
+        <Input
+          id={`${baseId}-sha`}
+          value={criterion.sha256}
+          onChange={(event) => onPatch({ sha256: event.target.value })}
+          className="font-mono text-xs"
+          placeholder="64 lowercase hex chars"
+        />
+      </label>
+    </div>
+  );
+}
+
+function LimitsCriterionFields({
+  criterion,
+  onPatch,
+}: {
+  criterion: EditableCriterion;
+  onPatch: (patch: Partial<EditableCriterion>) => void;
+}) {
+  const baseId = useId();
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <label htmlFor={`${baseId}-steps`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Max steps</FieldLabel>
+        <Input
+          id={`${baseId}-steps`}
+          type="number"
+          min={1}
+          value={criterion.maxSteps}
+          onChange={(event) => onPatch({ maxSteps: event.target.value })}
+        />
+      </label>
+      <label htmlFor={`${baseId}-tool-errors`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Max tool errors</FieldLabel>
+        <Input
+          id={`${baseId}-tool-errors`}
+          type="number"
+          min={0}
+          value={criterion.maxToolErrors}
+          onChange={(event) => onPatch({ maxToolErrors: event.target.value })}
+        />
+      </label>
+      <label htmlFor={`${baseId}-wall`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Max wall time (ms)</FieldLabel>
+        <Input
+          id={`${baseId}-wall`}
+          type="number"
+          min={1}
+          value={criterion.maxWallTimeMs}
+          onChange={(event) => onPatch({ maxWallTimeMs: event.target.value })}
+        />
+      </label>
+      <label htmlFor={`${baseId}-input-tokens`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Max input tokens</FieldLabel>
+        <Input
+          id={`${baseId}-input-tokens`}
+          type="number"
+          min={1}
+          value={criterion.maxInputTokens}
+          onChange={(event) => onPatch({ maxInputTokens: event.target.value })}
+        />
+      </label>
+      <label htmlFor={`${baseId}-output-tokens`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Max output tokens</FieldLabel>
+        <Input
+          id={`${baseId}-output-tokens`}
+          type="number"
+          min={1}
+          value={criterion.maxOutputTokens}
+          onChange={(event) => onPatch({ maxOutputTokens: event.target.value })}
+        />
+      </label>
+      <label htmlFor={`${baseId}-cost`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Max cost (USD)</FieldLabel>
+        <Input
+          id={`${baseId}-cost`}
+          type="number"
+          min={0}
+          step="0.01"
+          value={criterion.maxCostUsd}
+          onChange={(event) => onPatch({ maxCostUsd: event.target.value })}
+        />
+      </label>
+    </div>
+  );
+}
+
+function JudgeCriterionFields({
+  criterion,
+  onPatch,
+}: {
+  criterion: EditableCriterion;
+  onPatch: (patch: Partial<EditableCriterion>) => void;
+}) {
+  const baseId = useId();
+  return (
+    <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+      <label htmlFor={`${baseId}-rubric`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Judge rubric</FieldLabel>
+        <Textarea
+          id={`${baseId}-rubric`}
+          value={criterion.rubric}
+          onChange={(event) => onPatch({ rubric: event.target.value })}
+          className="max-h-56 min-h-24"
+          maxLength={EVAL_MAX_JUDGE_RATIONALE_CHARS}
+          placeholder="Scoring rubric and required facts"
+        />
+      </label>
+      <label htmlFor={`${baseId}-min-score`} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>Min score (0–1, optional)</FieldLabel>
+        <Input
+          id={`${baseId}-min-score`}
+          type="number"
+          min={0}
+          max={1}
+          step="0.05"
+          value={criterion.minScore}
+          onChange={(event) => onPatch({ minScore: event.target.value })}
+          placeholder="0.7"
+          className="w-32"
+        />
+      </label>
+    </div>
+  );
+}
+
+export function CriterionSpecificFields({
+  criterion,
+  onPatch,
+}: {
+  criterion: EditableCriterion;
+  onPatch: (patch: Partial<EditableCriterion>) => void;
+}) {
+  const finalJsonId = useId();
+  if (
+    criterion.kind === 'text_non_empty' ||
+    criterion.kind === 'text_contains' ||
+    criterion.kind === 'text_not_contains' ||
+    criterion.kind === 'text_equals'
+  ) {
+    return <TextCriterionFields criterion={criterion} onPatch={onPatch} />;
+  }
+  if (criterion.kind === 'final_json') {
+    return (
+      <label htmlFor={finalJsonId} className="flex flex-col gap-1.5 text-sm">
+        <FieldLabel>JSON schema (restricted subset)</FieldLabel>
+        <Textarea
+          id={finalJsonId}
+          value={criterion.jsonSchema}
+          onChange={(event) => onPatch({ jsonSchema: event.target.value })}
+          className="max-h-56 min-h-28 font-mono text-xs"
+          spellCheck={false}
+          placeholder='{"type":"object","properties":{},"required":[]}'
+        />
+      </label>
+    );
+  }
+  if (
+    criterion.kind === 'file_exists' ||
+    criterion.kind === 'file_changed' ||
+    criterion.kind === 'file_contains' ||
+    criterion.kind === 'file_sha256'
+  ) {
+    return <FileCriterionFields criterion={criterion} onPatch={onPatch} />;
+  }
+  if (criterion.kind === 'command') {
+    return <CommandCriterionFields criterion={criterion} onPatch={onPatch} />;
+  }
+  if (criterion.kind === 'limits') {
+    return <LimitsCriterionFields criterion={criterion} onPatch={onPatch} />;
+  }
+  return <JudgeCriterionFields criterion={criterion} onPatch={onPatch} />;
+}

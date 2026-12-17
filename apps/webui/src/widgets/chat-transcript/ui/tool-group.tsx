@@ -2,8 +2,10 @@ import { WrenchIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { GroupFeedChunk } from '@/entities/session';
 import { useFeedSpawns } from '@/entities/session';
+import { getActiveOrgId } from '@/shared/api/active-org';
 import { ACTIVITY_COLLAPSE_MIN } from '@/shared/config/constants';
 import { useChatPreferences } from '@/shared/lib/chat-preferences';
+import { parseEvalToolLinks } from '../model/tool-eval-link';
 import { summarizeActivity } from '../model/tool-run-summary';
 import type { ActivityBadge } from './activity-line';
 import { ActivityLine } from './activity-line';
@@ -23,7 +25,8 @@ function hasVisibleArtifact(chunks: GroupFeedChunk[], threadId?: string): boolea
           parseImageArtifact(pair, threadId) !== null ||
           parseFileArtifact(pair, threadId) !== null ||
           parseLinkImageArtifact(pair) !== null ||
-          parseLinkFileArtifact(pair) !== null,
+          parseLinkFileArtifact(pair) !== null ||
+          parseEvalToolLinks(pair.call.name, pair.result?.output, getActiveOrgId()).length > 0,
       ),
   );
 }

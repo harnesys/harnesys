@@ -1,5 +1,5 @@
 import type { ActorPatch, ActorRecord, ActorSyncInput } from '../../domain/actor/actor.ts';
-import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { type AgentRecord, isEphemeralLabAgent } from '../../domain/agent/agent.ts';
 import type { UserRecord } from '../../domain/identity/user-repository.port.ts';
 import { mentionSlug } from '../../domain/thread/responder-policy.ts';
 
@@ -13,7 +13,7 @@ export function agentActorInput(orgId: string, agent: AgentRecord): ActorSyncInp
     avatar: typeof agent.config.avatar === 'string' ? agent.config.avatar : null,
     color: typeof agent.config.color === 'string' ? agent.config.color : null,
     status: agent.status === 'archived' ? 'inactive' : 'active',
-    listed: agent.parentId === null,
+    listed: agent.parentId === null && !isEphemeralLabAgent(agent),
   };
 }
 

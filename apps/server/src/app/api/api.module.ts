@@ -14,6 +14,7 @@ import { DashboardsUseCaseModule } from '../application/dashboards/dashboards.us
 import { DepartmentUseCaseModule } from '../application/departments/department.use-case.module.ts';
 import { EscalationUseCaseModule } from '../application/escalation/escalation.use-case.module.ts';
 import { EulaUseCaseModule } from '../application/eula/eula.use-case.module.ts';
+import { EvalUseCaseModule } from '../application/eval/eval.use-case.module.ts';
 import { ExecutionProfileUseCaseModule } from '../application/execution-profile/execution-profile.use-case.module.ts';
 import { FileAccessUseCaseModule } from '../application/file-access/file-access.use-case.module.ts';
 import { FleetUseCaseModule } from '../application/fleet/fleet.use-case.module.ts';
@@ -60,6 +61,7 @@ import { DashboardsInfraModule } from '../infra/dashboards/dashboards.module.ts'
 import { DeskModule } from '../infra/desk/desk.module.ts';
 import { EscalationInfraModule } from '../infra/escalation/escalation.module.ts';
 import { EulaInfraModule } from '../infra/eula/eula.module.ts';
+import { EvalInfraModule } from '../infra/eval/eval.module.ts';
 import { EventsWatchModule } from '../infra/events-watch/events-watch.module.ts';
 import { ExecutionProfileModule } from '../infra/execution-profile/execution-profile.module.ts';
 import { FleetHubModule } from '../infra/fleet-hub/fleet-hub.module.ts';
@@ -175,6 +177,8 @@ import { SessionGuard } from './guards/session.guard.ts';
     ToolchainUseCaseModule,
     BrowserUseCaseModule,
     ThreadUseCaseModule,
+    EvalInfraModule,
+    EvalUseCaseModule,
     ApprovalUseCaseModule,
     AppsUseCaseModule,
     TeamsUseCaseModule,

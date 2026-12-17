@@ -14,14 +14,17 @@ import { useState } from 'react';
 import type { MapInfo, ToolCallDone, ToolEventPair } from '@/entities/session';
 import { mapLineHint, useFeedMap } from '@/entities/session';
 import { getThreadEvent } from '@/shared/api';
+import { getActiveOrgId } from '@/shared/api/active-org';
 import { useChatPreferences } from '@/shared/lib/chat-preferences';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { isAutoOpen } from '../model/feed-detail-open';
 import { toolCaption } from '../model/tool-caption';
+import { parseEvalToolLinks } from '../model/tool-eval-link';
 import { toolDetail, toolMeta } from '../model/tool-output';
 import type { ActivityBadge, ActivityBadgeTone } from './activity-line';
 import { ActivityLine } from './activity-line';
+import { EvalToolResultCard } from './eval-tool-result-card';
 import type { FileArtifactInfo } from './file-artifact';
 import {
   FileArtifact,
@@ -208,8 +211,12 @@ export function ToolLine({
     parseFileArtifact(pair, threadId) !== null ||
     parseLinkImageArtifact(pair) !== null ||
     parseLinkFileArtifact(pair) !== null;
+  const evalLinks = parseEvalToolLinks(pair.call.name, pair.result?.output, getActiveOrgId());
   const autoOpen =
-    isAutoOpen(feedDetail, live) || (feedDetail !== 'manual' && Boolean(map)) || hasArtifact;
+    isAutoOpen(feedDetail, live) ||
+    (feedDetail !== 'manual' && Boolean(map)) ||
+    hasArtifact ||
+    evalLinks.length > 0;
   const fullEvent = useQuery({
     queryKey: ['thread-event', threadId, truncatedSeq],
     queryFn: () => loadFullThreadEvent(threadId, truncatedSeq),
@@ -295,6 +302,7 @@ export function ToolLine({
             <MapItems map={map} />
           </div>
         ) : null}
+        <EvalToolResultCard links={evalLinks} />
         {artifactBodyOf(image, file, linkImage, linkFile) ?? (
           <ToolDetailView detail={detail} />
         )}{' '}

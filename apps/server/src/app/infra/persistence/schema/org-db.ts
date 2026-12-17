@@ -40,6 +40,7 @@ import type {
   EscalationSeedStateTable,
   EscalationStepsTable,
 } from './org-db.escalation.ts';
+import type { EvalTables } from './org-db.eval.ts';
 import type {
   InvitesTable,
   NodeCommandsTable,
@@ -136,6 +137,7 @@ import type {
   UsageTable,
 } from './org-db.usage.ts';
 
+export type * from './org-db.eval.ts';
 export type * from './org-db.usage.ts';
 
 export type {
@@ -345,3 +347,4 @@ export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, Notif
   knowledge_settings: KnowledgeSettingsTable;
   knowledge_vectors: KnowledgeVectorsTable;
 }
+export interface OrgDB extends EvalTables {}

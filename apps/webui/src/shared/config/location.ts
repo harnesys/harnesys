@@ -115,6 +115,9 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
   const orgThread = useMatch('/o/:orgId/thread/:threadId');
   const orgBoard = useMatch('/o/:orgId/board/:boardId');
   const orgDashboard = useMatch('/o/:orgId/dashboard/:dashboardId');
+  const orgEvalNew = useMatch('/o/:orgId/evals/new');
+  const orgEvals = useMatch('/o/:orgId/evals');
+  const orgEval = useMatch('/o/:orgId/evals/:benchId');
   const orgSpawn = useMatch('/o/:orgId/spawn/:threadId/:spawnId');
   const orgTerminal = useMatch('/o/:orgId/terminal/:sessionId');
   const orgAttachment = useMatch('/o/:orgId/attachment/:issueId/:attachmentId');
@@ -135,6 +138,16 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
     };
   }
   if (orgId) {
+    if (orgEvalNew) {
+      return { orgId, focus: { kind: 'eval-new', projectId: orgId } };
+    }
+    const evalBenchId = orgEval?.params.benchId;
+    if (evalBenchId && evalBenchId !== 'new') {
+      return { orgId, focus: { kind: 'eval', projectId: orgId, benchId: evalBenchId } };
+    }
+    if (orgEvals) {
+      return { orgId, focus: { kind: 'evals', projectId: orgId } };
+    }
     const focus = orgLevelFocus(orgId, {
       thread: orgThread ?? undefined,
       board: orgBoard ?? undefined,

@@ -1,8 +1,11 @@
 import { definePack } from '../../domain/pack.ts';
+import type { EvalLabToolsPort } from '../../ports/eval-lab-tools.ts';
 import type { ManagerObservationPort } from '../../ports/manager-observation.ts';
 import { createManagerTools } from './create-manager-tools.ts';
+import { EVAL_LAB_TOOL_DESCRIPTIONS } from './eval-lab-tool-descriptions.ts';
 export interface ManagerCapabilityPorts {
   observation: ManagerObservationPort;
+  evalLab?: EvalLabToolsPort;
 }
 export const managerCapability = definePack<ManagerCapabilityPorts, Record<string, unknown>>({
   name: 'manager',
@@ -26,6 +29,10 @@ export const managerCapability = definePack<ManagerCapabilityPorts, Record<strin
         description:
           'Export issue chains for one board over a required from/to window with fireTrail, comments, attachments, runs (outcome, stopReason, per-run cost) and issue cost. Mandatory pagination (limit 50, max 200).',
       },
+      ...EVAL_LAB_TOOL_DESCRIPTIONS.map((entry) => ({
+        name: entry.name,
+        description: entry.description,
+      })),
     ],
     skills: [],
     hasSettings: false,
@@ -33,6 +40,7 @@ export const managerCapability = definePack<ManagerCapabilityPorts, Record<strin
   create: (ctx) => ({
     tools: createManagerTools({
       observation: ctx.ports.observation,
+      ...(ctx.ports.evalLab === undefined ? {} : { evalLab: ctx.ports.evalLab }),
       resolveScope: () => ctx.scope,
     }),
   }),

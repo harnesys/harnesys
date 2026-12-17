@@ -146,6 +146,7 @@ export function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> 
     orgAdmin: deps.orgAdmin,
     inbox: deps.inbox,
     ...(deps.manager ? { manager: deps.manager } : {}),
+    ...(deps.evalLab ? { evalLab: deps.evalLab } : {}),
     ...(deps.skills ? { skills: deps.skills } : {}),
     ...(deps.sourcesPack ? { sourcesPack: deps.sourcesPack } : {}),
     ...(deps.lsp ? { lsp: deps.lsp } : {}),

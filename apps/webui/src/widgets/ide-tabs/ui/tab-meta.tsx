@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   FileDiffIcon,
   FileIcon,
+  FlaskConicalIcon,
   GlobeIcon,
   HistoryIcon,
   LayoutDashboardIcon,
@@ -17,6 +18,7 @@ import { useOrgTerminals } from '@/features/desk';
 import { type IdeTab, isValidPreviewPort } from '@/features/ide';
 import { resolveBoardIcon } from '@/features/manage-issues';
 import { useRunPhase } from '@/features/send-message';
+import { evalBenchesQuery } from '@/shared/api/eval-bench';
 import { useOrgId } from '@/shared/config/location';
 import { entityColorTintClass } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
@@ -49,6 +51,9 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
   }
   if (tab.kind === 'dashboard') {
     return <LayoutDashboardIcon className="size-3.5 shrink-0 opacity-70" />;
+  }
+  if (tab.kind === 'eval') {
+    return <FlaskConicalIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   if (tab.kind === 'terminal') {
     return <SquareTerminalIcon className="size-3.5 shrink-0 opacity-70" />;
@@ -108,6 +113,7 @@ export function useTabLabel(tab: IdeTab): string {
     tab.kind === 'board' && tab.boardId ? (state.boardById(tab.boardId)?.name ?? null) : null,
   );
   const dashboardName = useDashboardTabName(tab);
+  const evalName = useEvalTabName(tab);
   const agent = useAgentStore((state) =>
     tab.kind === 'spawn' && tab.agentId ? (state.byId(tab.agentId) ?? undefined) : undefined,
   );
@@ -133,6 +139,9 @@ export function useTabLabel(tab: IdeTab): string {
   }
   if (tab.kind === 'dashboard' && tab.dashboardId) {
     return dashboardName ?? 'Dashboard';
+  }
+  if (tab.kind === 'eval' && tab.benchId) {
+    return evalName ?? 'Eval';
   }
   if (tab.kind === 'spawn') {
     const parentName = agent?.name;
@@ -174,4 +183,14 @@ function useDashboardTabName(tab: IdeTab): string | null {
     return null;
   }
   return list.data?.find((item) => item.id === tab.dashboardId)?.name ?? null;
+}
+
+function useEvalTabName(tab: IdeTab): string | null {
+  const orgId = useOrgId() ?? '';
+  const enabled = tab.kind === 'eval' && orgId !== '';
+  const list = useQuery({ ...evalBenchesQuery(orgId), enabled, staleTime: 30_000 });
+  if (tab.kind !== 'eval' || !tab.benchId) {
+    return null;
+  }
+  return list.data?.items.find((item) => item.id === tab.benchId)?.title ?? null;
 }

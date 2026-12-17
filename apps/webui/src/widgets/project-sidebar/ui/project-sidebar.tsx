@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { FlaskConicalIcon } from 'lucide-react';
 import { Fragment, type MouseEvent as ReactMouseEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
@@ -29,6 +30,7 @@ import {
   SidebarFooter,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
   useSidebar,
@@ -245,6 +247,20 @@ export function ProjectSidebar({
       </SidebarContent>
 
       <SidebarFooter className="border-t">
+        {orgId ? (
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                render={<Link to={studioPath.evals(orgId)} />}
+                tooltip="Evals"
+                data-testid="sidebar-evals-link"
+              >
+                <FlaskConicalIcon />
+                <span className="group-data-[collapsible=icon]:hidden">Evals</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        ) : null}
         <SidebarMenu>
           <SidebarMenuItem className="flex flex-row items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
             <div

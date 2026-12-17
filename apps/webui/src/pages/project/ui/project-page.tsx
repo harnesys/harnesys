@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { DESK_QUERY_KEY, useDeskStore } from '@/features/desk';
+import { EvalOverlays } from '@/features/eval-bench';
 import {
   type IdeTab,
   useIdeStore,
@@ -43,6 +44,11 @@ import { IdeLayoutView } from './ide-layout-view';
 const DashboardInspector = lazy(() =>
   import('@/widgets/dashboard-inspector').then((module) => ({
     default: module.DashboardInspector,
+  })),
+);
+const EvalInspector = lazy(() =>
+  import('@/widgets/eval-inspector').then((module) => ({
+    default: module.EvalInspector,
   })),
 );
 export function ProjectPage() {
@@ -80,6 +86,13 @@ function InspectorFallback({
     return (
       <Suspense fallback={null}>
         <DashboardInspector width={width} orgId={orgId} dashboardId={activeTab.dashboardId ?? ''} />
+      </Suspense>
+    );
+  }
+  if (activeTab.kind === 'eval' && orgId) {
+    return (
+      <Suspense fallback={null}>
+        <EvalInspector width={width} orgId={orgId} benchId={activeTab.benchId ?? ''} />
       </Suspense>
     );
   }
@@ -122,6 +135,7 @@ function activeTabSupportsInspector(activeTab: IdeTab | null): boolean {
     activeTab.kind === 'spawn' ||
     activeTab.kind === 'file' ||
     activeTab.kind === 'dashboard' ||
+    activeTab.kind === 'eval' ||
     activeTab.kind === 'preview'
   );
 }
@@ -330,6 +344,7 @@ function ProjectShell({
           {inspector}
         </MobileInspectorDrawer>
       ) : null}
+      <EvalOverlays />
     </div>
   );
 }

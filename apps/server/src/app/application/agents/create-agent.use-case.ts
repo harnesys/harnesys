@@ -31,6 +31,7 @@ import { requireDepartment } from '../departments/department.helpers.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import {
   assertAgentWriteAccess,
+  assertAllowedAgentConfig,
   assertNonEmptyName,
   localModeIdsOf,
   requireActiveUserActor,
@@ -75,6 +76,7 @@ export class CreateAgentUseCase {
 
   async execute(request: CreateAgentRequest): Promise<AgentPublic> {
     assertAgentWriteAccess(request.principal, request.orgId);
+    assertAllowedAgentConfig(request.body.config ?? {});
     const name = assertNonEmptyName(request.body.name);
     if (await this.agents.findByName(request.orgId, name)) {
       throw new AgentConflictException('agent name taken in org');

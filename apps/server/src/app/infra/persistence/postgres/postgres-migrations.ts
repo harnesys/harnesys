@@ -9,6 +9,10 @@ import { ORG_CORE_MIGRATIONS } from './postgres-core-migrations.ts';
 import { ORG_ESCALATION_SEED_MIGRATIONS } from './postgres-escalation-seed-migrations.ts';
 import { ORG_ESCALATION_STATUS_AGED_MIGRATION } from './postgres-escalation-status-aged-migration.ts';
 import { ORG_ESCALATIONS_MIGRATIONS } from './postgres-escalations-migrations.ts';
+import { ORG_EVAL_BENCH_MIGRATION } from './postgres-eval-bench-migration.ts';
+import { ORG_EVAL_LAB_MIGRATION } from './postgres-eval-lab-migration.ts';
+import { ORG_EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION } from './postgres-eval-participant-runner-options-migration.ts';
+import { ORG_EVAL_SCORECARD_MIGRATION } from './postgres-eval-scorecard-migration.ts';
 import { ORG_FLEET_MIGRATIONS } from './postgres-fleet-migrations.ts';
 import { ORG_GRAPH_MODELS_MIGRATIONS } from './postgres-graph-models-migrations.ts';
 import { ORG_ISSUE_EXECUTION_UNIQUE_MIGRATION } from './postgres-issue-execution-unique-migration.ts';
@@ -73,6 +77,10 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_PROVIDER_RATE_LIMITS_MIGRATION,
   ORG_NOTIFICATION_DELIVERY_MIGRATION,
   ORG_NOTIFICATION_DELIVERY_V2_MIGRATION,
+  ORG_EVAL_BENCH_MIGRATION,
+  ORG_EVAL_LAB_MIGRATION,
+  ORG_EVAL_SCORECARD_MIGRATION,
+  ORG_EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

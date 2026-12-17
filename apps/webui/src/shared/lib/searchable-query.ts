@@ -1,3 +1,3 @@
-export function isSearchableQuery(query: string): boolean {
-  return query.trim().length > 0;
+export function isSearchableQuery(query: string | null | undefined): boolean {
+  return typeof query === 'string' && query.trim().length > 0;
 }
