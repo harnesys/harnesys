@@ -1,5 +1,5 @@
 import './composer-editor.css';
-import { type Editor, Extension } from '@tiptap/core';
+import { Extension } from '@tiptap/core';
 import { Document } from '@tiptap/extension-document';
 import { HardBreak } from '@tiptap/extension-hard-break';
 import { Paragraph } from '@tiptap/extension-paragraph';
@@ -22,13 +22,23 @@ import { type DraggedEntity, parseEntityRefDrag } from '@/shared/lib/entity-ref-
 import { parseFileRefDrag } from '@/shared/lib/file-ref-drag';
 import { type ComposerPayload, serializeComposerDoc } from '../model/composer-doc';
 import { clearComposerDraft, readComposerDraft, saveComposerDraft } from '../model/composer-drafts';
-import { fileItems } from '../model/composer-providers';
 import type { FileOption } from '../model/file-source';
-import type { InlineEntityAttrs } from '../model/inline-entity-node';
-import { $insertInlineEntity, InlineEntityNode } from '../model/inline-entity-node';
+import { InlineEntityNode } from '../model/inline-entity-node';
 import { filterMentions, type MentionOption } from '../model/mention-source';
 import { type SkillOption, useComposerSkillOptions } from '../model/skill-source';
 import type { SlashCommand } from '../model/slash-commands';
+import {
+  COMPOSER_EDITOR_PROPS,
+  insertInlineEntityAt,
+  PICKER_WIDTH,
+  safeFileItems,
+} from './composer-editor-helpers';
+import {
+  applyVoiceRangeText,
+  cancelVoiceRange,
+  commitVoiceRange,
+  voiceRangeExtension,
+} from './composer-voice-range';
 import {
   createFileSuggestion,
   exitFileSuggestion,
@@ -52,6 +62,9 @@ export interface ComposerEditorHandle {
   insertEntity(entity: DraggedEntity, at?: number | null): void;
   insertPreviewElement(label: string, context: string, href?: string): void;
   insertPlainText(text: string): void;
+  setVoiceText(text: string): void;
+  commitVoiceText(): void;
+  cancelVoiceText(): void;
   posAtPoint(x: number, y: number): number | null;
   insertFileLinks(links: FileChipInput[], at?: number | null): void;
 }
@@ -66,11 +79,6 @@ export interface ComposerEditorProps {
   onSlashCommand(command: SlashCommand): void;
   shouldConsumePaste(data: DataTransfer): boolean;
 }
-const EDITOR_CLASS = 'tiptap w-full px-3 py-3 text-[15px] leading-6 min-h-14 outline-none';
-const PICKER_WIDTH = 320;
-const EDITOR_PROPS = {
-  attributes: { class: EDITOR_CLASS, 'data-slot': 'input-group-control' },
-};
 export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
   function ComposerEditor(props, ref) {
     const latest = useRef(props);
@@ -175,13 +183,14 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
               (option) => option.handle.toLowerCase() === handle.toLowerCase(),
             ),
         }),
+        voiceRangeExtension,
       ];
     }, []);
     const editor = useEditor({
       extensions,
       editable: !props.disabled,
       content: readComposerDraft(props.draftKey)?.content ?? undefined,
-      editorProps: EDITOR_PROPS,
+      editorProps: COMPOSER_EDITOR_PROPS,
       onBlur: () => closePicker(),
       onUpdate: ({ editor }) => {
         const payload = serializeComposerDoc(editor.state.doc);
@@ -298,6 +307,9 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         insertEntity,
         insertPreviewElement,
         insertPlainText,
+        setVoiceText: (text: string) => applyVoiceRangeText(editor, text),
+        commitVoiceText: () => commitVoiceRange(editor),
+        cancelVoiceText: () => cancelVoiceRange(editor),
         posAtPoint,
         insertFileLinks,
       }),
@@ -338,15 +350,3 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     );
   },
 );
-function insertInlineEntityAt(editor: Editor, position: number, attrs: InlineEntityAttrs): void {
-  $insertInlineEntity(editor, position, attrs);
-  editor.commands.insertContentAt(position + 1, ' ');
-  editor.commands.focus();
-}
-function safeFileItems(query: string, options: FileOption[] | undefined): FileOption[] {
-  try {
-    return fileItems(query, options ?? []);
-  } catch {
-    return [];
-  }
-}

@@ -1,7 +1,7 @@
 import { Loader2Icon, MicIcon, SquareIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { transcribeAudio } from '@/shared/api/model-execution';
-import { getDictationLang, type VoiceSource } from '@/shared/api/voice-prefs';
+import { getDictationLang, getDictationPrompt, type VoiceSource } from '@/shared/api/voice-prefs';
 import { type DictationSession, startDictation } from '@/shared/lib/browser-speech';
 import { createVoiceRecorder, type VoiceRecorder } from '@/shared/lib/voice-recorder';
 import { Button } from '@/shared/ui/button';
@@ -74,7 +74,9 @@ export function TranscriptionPreview({ source }: { source: VoiceSource }) {
   function beginDictation(): void {
     const chunks: string[] = [];
     const session = startDictation(getDictationLang(), {
-      onInterim: () => {},
+      onInterim: (interim) => {
+        setText([...chunks, interim].join(' ').trim());
+      },
       onFinal: (chunk) => {
         chunks.push(chunk);
         setText(chunks.join(' ').trim());
@@ -109,6 +111,8 @@ export function TranscriptionPreview({ source }: { source: VoiceSource }) {
         ref: target,
         audioBase64: recording.audioBase64,
         mimeType: recording.mimeType,
+        language: getDictationLang() ?? undefined,
+        prompt: getDictationPrompt() ?? undefined,
       });
       setText(result.text.trim());
     } catch {

@@ -23,9 +23,17 @@ export class SdkTranscriptionAdapter extends TranscriptionPort {
       baseURL,
       headers: binding.headers,
     });
+    const options: { language?: string; prompt?: string } = {};
+    if (input.language) {
+      options.language = input.language.split('-')[0];
+    }
+    if (input.prompt) {
+      options.prompt = input.prompt;
+    }
     const result = await transcribe({
       model: openai.transcription(binding.model.name),
       audio: input.audioBase64,
+      ...(Object.keys(options).length > 0 ? { providerOptions: { openai: options } } : {}),
     });
     return {
       text: result.text,

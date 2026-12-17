@@ -7,15 +7,18 @@ import { providersQuery } from '@/shared/api/providers';
 import {
   getBrowserVoiceUri,
   getDictationLang,
+  getDictationPrompt,
   getSpeechRate,
   setBrowserVoiceUri,
   setDictationLang,
+  setDictationPrompt,
   setSpeechRate,
   type VoiceModelKind,
   type VoiceSource,
 } from '@/shared/api/voice-prefs';
 import { cancelSpeak, speak } from '@/shared/lib/browser-speech';
 import { Button } from '@/shared/ui/button';
+import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsField, SettingsSection } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
@@ -109,6 +112,7 @@ export function AudioSettingsSection() {
   const [voiceUri, setVoiceUriState] = useState<string>(() => getBrowserVoiceUri() ?? '');
   const [rate, setRateState] = useState<number>(() => getSpeechRate());
   const [dictationLang, setDictationLangState] = useState<string>(() => getDictationLang() ?? '');
+  const [vocabulary, setVocabulary] = useState<string>(() => getDictationPrompt() ?? '');
   const [speaking, setSpeaking] = useState(false);
   const speakingRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | undefined>(undefined);
@@ -117,7 +121,8 @@ export function AudioSettingsSection() {
   const speechSource = speech.voice.source;
   const browserSpeech = speechSource?.kind === 'browser';
   const modelSpeech = speechSource?.kind === 'model' ? speechSource : undefined;
-  const browserDictation = dictation.voice.options.some((option) => option.kind === 'browser');
+  const dictationSource = dictation.voice.source;
+  const modelDictation = dictationSource?.kind === 'model';
   const hasDictation = dictation.items.length > 0;
 
   function stopPreviewAudio(): void {
@@ -170,6 +175,11 @@ export function AudioSettingsSection() {
   function applyDictationLang(lang: string): void {
     setDictationLangState(lang);
     setDictationLang(lang);
+  }
+
+  function applyVocabulary(next: string): void {
+    setVocabulary(next);
+    setDictationPrompt(next);
   }
 
   function startModelPreview(source: ModelSpeechRef): void {
@@ -321,10 +331,10 @@ export function AudioSettingsSection() {
           <TranscriptionPreview source={dictation.voice.source} />
         </SettingsField>
       ) : null}
-      {browserDictation ? (
+      {hasDictation && dictationSource ? (
         <SettingsField
           label="Dictation language"
-          description="Recognition language for browser dictation; System default follows the browser locale."
+          description="Recognition language for dictation; System default follows the browser locale or lets the model auto-detect."
           htmlFor="audio-dictation-lang-select"
         >
           <SourceSelect
@@ -332,6 +342,21 @@ export function AudioSettingsSection() {
             items={dictationLangItems}
             value={dictationLang}
             onPick={applyDictationLang}
+          />
+        </SettingsField>
+      ) : null}
+      {modelDictation ? (
+        <SettingsField
+          label="Dictation vocabulary"
+          description="Names, products and terms the transcription model should prefer, for example Harnesys or project names."
+          htmlFor="audio-dictation-vocabulary"
+        >
+          <Input
+            id="audio-dictation-vocabulary"
+            value={vocabulary}
+            maxLength={1000}
+            placeholder="Harnesys, project names, acronyms"
+            onChange={(event) => applyVocabulary(event.target.value)}
           />
         </SettingsField>
       ) : null}

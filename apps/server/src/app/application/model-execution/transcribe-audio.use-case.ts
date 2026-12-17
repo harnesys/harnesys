@@ -50,6 +50,8 @@ export class TranscribeAudioUseCase {
         this.transcription.transcribe(binding, {
           audioBase64: request.audioBase64,
           mimeType: request.mimeType,
+          language: request.language,
+          prompt: request.prompt,
         }),
       (result) => result.usage,
     );

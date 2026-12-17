@@ -6,6 +6,12 @@
   margin: 0;
 }
 
+.tiptap .voice-interim {
+  opacity: 0.68;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
 .tiptap p.is-editor-empty:first-child::before {
   color: var(--muted-foreground);
   content: attr(data-placeholder);

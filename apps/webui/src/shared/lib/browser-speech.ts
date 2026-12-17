@@ -137,6 +137,43 @@ export function startDictation(
   recognition.continuous = true;
   recognition.interimResults = true;
   let stopped = false;
+  let ended = false;
+  let running = false;
+  let restartTimer: ReturnType<typeof setTimeout> | undefined;
+  function finish(): void {
+    if (ended) {
+      return;
+    }
+    ended = true;
+    clearTimeout(restartTimer);
+    handlers.onEnd();
+  }
+  function startRecognition(): void {
+    try {
+      recognition.start();
+      running = true;
+    } catch {
+      if (stopped) {
+        finish();
+        return;
+      }
+      stopped = true;
+      handlers.onError('Speech recognition failed to start');
+      finish();
+    }
+  }
+  function scheduleRestart(): void {
+    if (stopped) {
+      finish();
+      return;
+    }
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => {
+      if (!stopped) {
+        startRecognition();
+      }
+    }, 120);
+  }
   recognition.onresult = (event) => {
     let interim = '';
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
@@ -160,17 +197,37 @@ export function startDictation(
       return;
     }
     if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      stopped = true;
       handlers.onError('Microphone access denied');
+    } else if (event.error === 'audio-capture') {
+      stopped = true;
+      handlers.onError('Microphone is not available');
+    } else if (event.error === 'network') {
+      stopped = true;
+      handlers.onError('Speech recognition needs a network connection');
     }
   };
   recognition.onend = () => {
-    handlers.onEnd();
+    running = false;
+    scheduleRestart();
   };
-  recognition.start();
+  startRecognition();
   return {
     stop(): void {
+      if (stopped) {
+        return;
+      }
       stopped = true;
-      recognition.stop();
+      clearTimeout(restartTimer);
+      if (!running) {
+        finish();
+        return;
+      }
+      try {
+        recognition.stop();
+      } catch {
+        finish();
+      }
     },
   };
 }

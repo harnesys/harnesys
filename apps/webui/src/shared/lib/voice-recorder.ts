@@ -1,3 +1,5 @@
+import { bytesToBase64 } from './audio-encode.ts';
+
 export interface VoiceRecording {
   audioBase64: string;
   mimeType: string;
@@ -13,15 +15,19 @@ export interface VoiceRecorder {
   dispose(): void;
 }
 
-const BASE64_CHUNK = 0x8000;
-
 export function createVoiceRecorder(callbacks: VoiceRecorderCallbacks): VoiceRecorder {
   let stream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
   let chunks: Blob[] = [];
   return { start, stop, dispose };
   async function start(): Promise<void> {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
     recorder = new MediaRecorder(stream, mediaRecorderOptions());
     chunks = [];
     recorder.addEventListener('dataavailable', (event) => {
@@ -49,7 +55,9 @@ export function createVoiceRecorder(callbacks: VoiceRecorderCallbacks): VoiceRec
           release(captured, active);
           blob
             .arrayBuffer()
-            .then((buffer) => resolve({ audioBase64: bytesToBase64(buffer), mimeType }))
+            .then((buffer) =>
+              resolve({ audioBase64: bytesToBase64(new Uint8Array(buffer)), mimeType }),
+            )
             .catch(reject);
         },
         { once: true },
@@ -85,13 +93,4 @@ function release(stream: MediaStream, recorder: MediaRecorder | null): void {
     recorder.ondataavailable = null;
     recorder.onstop = null;
   }
-}
-
-function bytesToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let index = 0; index < bytes.length; index += BASE64_CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + BASE64_CHUNK));
-  }
-  return btoa(binary);
 }

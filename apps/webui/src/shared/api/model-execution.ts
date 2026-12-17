@@ -29,6 +29,8 @@ export interface TranscribeAudioInput {
   ref: OrgModelRef;
   audioBase64: string;
   mimeType?: string;
+  language?: string;
+  prompt?: string;
 }
 
 export interface TranscriptionResult {
@@ -48,6 +50,8 @@ export function transcribeAudio(input: TranscribeAudioInput): Promise<Transcript
       model: input.ref.model,
       audioBase64: input.audioBase64,
       ...(input.mimeType ? { mimeType: input.mimeType } : {}),
+      ...(input.language ? { language: input.language } : {}),
+      ...(input.prompt ? { prompt: input.prompt } : {}),
     }),
   });
 }

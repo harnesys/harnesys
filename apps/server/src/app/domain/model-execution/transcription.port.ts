@@ -3,6 +3,8 @@ import type { ModelBinding } from 'harnesys';
 export interface TranscriptionInput {
   audioBase64: string;
   mimeType?: string;
+  language?: string;
+  prompt?: string;
 }
 
 export interface TranscriptionResult {

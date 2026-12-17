@@ -18,6 +18,7 @@ import { useStudioLocation } from '@/shared/config/location';
 import { subscribeComposerInsert } from '@/shared/lib/composer-insert';
 import { InputGroup, InputGroupAddon } from '@/shared/ui/input-group';
 import { toast } from '@/shared/ui/toast';
+import { useVoiceSource } from '@/shared/ui/voice-source-menu';
 import { RetryBanner, useRetrySignal } from '@/widgets/thread-run-status';
 import { addComposerFiles } from '../model/add-composer-files';
 import { composerUsage } from '../model/composer-context';
@@ -34,6 +35,7 @@ import { allowedAttachKinds, modelInputModalities } from '../model/model-input';
 import { getPendingFile, prunePendingFiles, putPendingFile } from '../model/pending-files';
 import type { SlashCommand } from '../model/slash-commands';
 import { useReplyQuote } from '../model/use-reply-quote';
+import { useVoiceInput, useVoiceThreadReset } from '../model/voice-input';
 import { AutoReadButton } from './auto-read-button';
 import { BackgroundAgentsStrip } from './background-agents-strip';
 import {
@@ -54,6 +56,7 @@ import { ComposerDropOverlay } from './drop-overlay';
 import { ThreadBindingBar } from './thread-binding-bar';
 import { ThreadPlanBanner } from './thread-plan-banner';
 import { VoiceInputButton } from './voice-input-button';
+import { VoiceInputStatus } from './voice-input-status';
 import { VoiceStatusBar } from './voice-status-bar';
 
 export function ChatComposer({
@@ -89,6 +92,14 @@ export function ChatComposer({
   const [dropPrompt, setDropPrompt] = useState<ComposerDropPrompt | null>(null);
   const [mode, setMode] = useState<ComposerMode>(DEFAULT_MODE_ID);
   const editorRef = useRef<ComposerEditorHandle>(null);
+  const voiceSource = useVoiceSource('transcription', providers);
+  const voiceInput = useVoiceInput({
+    source: voiceSource.source,
+    onPreview: (text) => editorRef.current?.setVoiceText(text),
+    onCommit: () => editorRef.current?.commitVoiceText(),
+    onCancel: () => editorRef.current?.cancelVoiceText(),
+  });
+  useVoiceThreadReset(thread, voiceInput);
   const disabled = sending || Boolean(hitl) || phase === 'parked';
   const contextWindow = modelContextWindow(modelId, providers);
   const modelIncomplete = isModelIncomplete(agent, contextWindow);
@@ -161,6 +172,7 @@ export function ChatComposer({
       data-testid="chat-composer"
     >
       <VoiceStatusBar />
+      <VoiceInputStatus voice={voiceInput} />
       {streamLabel && !retrying ? <ComposerStreamHint label={streamLabel} /> : null}
       {retrying && thread ? <RetryBanner threadId={thread.id} /> : null}
       {thread ? <ThreadPlanBanner threadId={thread.id} /> : null}
@@ -234,7 +246,7 @@ export function ChatComposer({
               modelsButton={<ComposerModelsButton agent={agent} />}
             >
               <AutoReadButton />
-              <VoiceInputButton providers={providers} onInsertText={insertVoiceText} />
+              <VoiceInputButton voice={voiceInput} hasSource={Boolean(voiceSource.source)} />
             </ComposerTrailingControls>
           </InputGroupAddon>
         </InputGroup>
@@ -306,10 +318,6 @@ export function ChatComposer({
       putPendingFile(token, file);
       editorRef.current?.insertFileMention(file.name, undefined, token);
     }
-  }
-  function insertVoiceText(text: string) {
-    editorRef.current?.insertPlainText(text);
-    editorRef.current?.focus();
   }
   function submit() {
     if (!thread) {

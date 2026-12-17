@@ -143,6 +143,17 @@ export function setDictationLang(lang: string): void {
   writeString(DICTATION_LANG_KEY, lang);
 }
 
+const DICTATION_PROMPT_KEY = 'voice-dictation-prompt';
+
+export function getDictationPrompt(): string | null {
+  const prompt = readString(DICTATION_PROMPT_KEY)?.trim();
+  return prompt && prompt.length > 0 ? prompt : null;
+}
+
+export function setDictationPrompt(prompt: string): void {
+  writeString(DICTATION_PROMPT_KEY, prompt.trim());
+}
+
 function autoReadStorageKey(orgId: string): string {
   return `voice-auto-read:${orgId}`;
 }

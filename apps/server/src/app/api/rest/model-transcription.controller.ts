@@ -18,6 +18,8 @@ export class ModelTranscriptionController {
       model: body.model,
       audioBase64: body.audioBase64,
       mimeType: body.mimeType,
+      language: body.language,
+      prompt: body.prompt,
     });
     return { text: result.text, durationInSeconds: result.durationInSeconds };
   }
