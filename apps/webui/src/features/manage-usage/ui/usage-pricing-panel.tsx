@@ -105,6 +105,7 @@ export function UsagePricingPanel({
           <Button
             variant="ghost"
             size="sm"
+            nativeButton={false}
             render={<Link to={studioPath.settings(orgId, 'providers')} />}
           >
             Open provider pricing

@@ -44,6 +44,7 @@ export function EvalOriginBanner({
         <Button
           variant="ghost"
           size="xs"
+          nativeButton={false}
           render={<Link to={studioPath.evalNew(orgId, agentId)} />}
           title="Open eval setup for this agent"
         >
@@ -55,6 +56,7 @@ export function EvalOriginBanner({
         <Button
           variant="ghost"
           size="xs"
+          nativeButton={false}
           render={<Link to={studioPath.thread(orgId, orgId, origin.threadId)} />}
           title="Open the origin thread"
         >

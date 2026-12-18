@@ -78,6 +78,7 @@ function PromotionResult({
         <Button
           variant="outline"
           size="sm"
+          nativeButton={false}
           render={<Link to={studioPath.evalNew(orgId, result.agentId)} />}
         >
           <ExternalLinkIcon />

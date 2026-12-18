@@ -104,6 +104,7 @@ function RunAttemptCard({ orgId, run }: { orgId: string; run: EvalRunView }) {
           <Button
             variant="ghost"
             size="xs"
+            nativeButton={false}
             render={<Link to={studioPath.thread(orgId, orgId, run.threadId)} />}
             title="Open the thread created for this attempt"
           >

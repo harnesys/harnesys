@@ -74,6 +74,7 @@ export function InspectorSummary({
           title="Evaluate agent in Evals"
           aria-label="Evaluate agent in Evals"
           data-testid="inspector-agent-lab"
+          nativeButton={false}
           render={<Link to={studioPath.evalNew(agent.orgId, agent.id)} />}
         >
           <FlaskConicalIcon className="size-3.5 text-muted-foreground" />
