@@ -27,7 +27,7 @@ export function BenchLoadError({
           <EmptyMedia variant="icon">
             <FlaskConicalIcon />
           </EmptyMedia>
-          <EmptyTitle>Could not load eval bench</EmptyTitle>
+          <EmptyTitle>Could not load eval</EmptyTitle>
           <EmptyDescription>{error.message}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="flex-row justify-center">

@@ -1,53 +1,27 @@
 import type {
   AgentPublic,
   EvalBenchStatus,
+  EvalExperimentReport,
   EvalParticipantView,
   EvalRunError,
   EvalRunStatus,
   EvalVariantView,
+  EvalVerdict,
 } from '@harnesys/contracts';
-import {
-  CopyIcon,
-  ExternalLinkIcon,
-  MoreHorizontalIcon,
-  PlayIcon,
-  RocketIcon,
-  Settings2Icon,
-  SquareIcon,
-  Trash2Icon,
-} from 'lucide-react';
-import { Link } from 'react-router';
-import { studioPath } from '@/shared/config/routes';
+import { PlayIcon, SquareIcon } from 'lucide-react';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
-import {
-  evalRunError,
-  runStatusBadgeClass,
-  runStatusLabel,
-  terminalRunStatus,
-} from '../model/eval-format';
+import { evalRunError, runStatusBadgeClass, runStatusLabel } from '../model/eval-format';
 import type { EvalRunTranscript } from '../model/use-eval-stream';
-import { EvalColumnSummary, EvalParticipantKindBadge } from './eval-column-summary';
+import { EvalColumnMenu } from './eval-column-menu';
+import { EvalColumnDetailsPopover } from './eval-column-summary';
+import { EvalColumnTrialBar, useColumnRunSelection } from './eval-column-trial-bar';
 import { EvalStatsBar } from './eval-stats-bar';
 import { EvalTranscript } from './eval-transcript';
 
-function runButtonTitle(benchRunning: boolean, hasRun: boolean): string {
-  if (benchRunning) {
-    return 'Wait for active runs to finish';
-  }
-  return hasRun ? 'Run this column again' : 'Use Start all to run this column';
-}
-
 function placeholderFor(status: EvalRunStatus | null): string {
   if (status === null) {
-    return 'No runs yet. Start all or run this column.';
+    return 'No runs yet.';
   }
   if (status === 'queued') {
     return 'Queued — waiting for a free slot.';
@@ -84,8 +58,12 @@ function ErrorNotice({ error }: { error: EvalRunError }) {
 export function EvalBoardColumn({
   orgId,
   participant,
-  transcript,
+  transcripts,
+  report,
+  verdict,
   benchStatus,
+  benchRepeatCount,
+  hasSuite,
   showTrialMeta,
   agent,
   variant,
@@ -101,11 +79,16 @@ export function EvalBoardColumn({
   onSettings,
   onDuplicate,
   onPromote,
+  onSetWinner,
 }: {
   orgId: string;
   participant: EvalParticipantView;
-  transcript: EvalRunTranscript | undefined;
+  transcripts: Record<string, EvalRunTranscript>;
+  report: EvalExperimentReport | null;
+  verdict: EvalVerdict;
   benchStatus: EvalBenchStatus;
+  benchRepeatCount: number;
+  hasSuite: boolean;
   showTrialMeta: boolean;
   agent: AgentPublic | null;
   variant: EvalVariantView | null;
@@ -121,32 +104,40 @@ export function EvalBoardColumn({
   onSettings: (participantId: string) => void;
   onDuplicate: (participantId: string) => void;
   onPromote: (variant: EvalVariantView) => void;
+  onSetWinner: (participantId: string) => void;
 }) {
-  const run = participant.latestRun;
+  const latestRun = participant.latestRun;
   const benchRunning = benchStatus === 'running';
-  const runActive =
-    run?.status === 'queued' || run?.status === 'pending' || run?.status === 'running';
+  const latestActive =
+    latestRun?.status === 'queued' ||
+    latestRun?.status === 'pending' ||
+    latestRun?.status === 'running';
+  const { trialGroups, activeTrialKey, selectedGroup, selectedRun, selectTrial, selectRun } =
+    useColumnRunSelection(participant);
+  const transcript = selectedRun ? transcripts[selectedRun.id] : undefined;
   const terminal = transcript?.terminal ?? null;
-  const error = evalRunError(run ?? null, terminal);
+  const error = evalRunError(selectedRun ?? null, terminal);
   const live = Boolean(
-    (run?.status === 'pending' || run?.status === 'running') && terminal === null,
+    (selectedRun?.status === 'pending' || selectedRun?.status === 'running') && terminal === null,
   );
-  const threadId = participant.target.kind === 'external' ? null : (run?.threadId ?? null);
-  const status = run?.status ?? terminalRunStatus(terminal);
+  const threadId = selectedRun?.threadId ?? latestRun?.threadId ?? null;
+  const status = latestRun?.status ?? null;
   const canRemove = participant.runs.length === 0 && !benchRunning && !pendingRemove;
-  const canRun = !runActive && !pendingRun && !benchRunning && run !== null;
+  const canRun = !latestActive && !pendingRun;
   const canDuplicate = !benchRunning && !pendingRemove;
+  const runLabel = latestRun ? 'Run again' : 'Run';
+  const runTitle = latestRun ? 'Run this participant again' : 'Run this participant';
 
   return (
     <section
-      aria-label={`${participant.label} column`}
+      aria-label={`${participant.label} participant`}
       className="flex min-h-0 min-w-[320px] flex-1 basis-0 flex-col rounded-xl border bg-sidebar/25"
       data-testid={`eval-column-${participant.id}`}
     >
       {/* The header's blank area opens settings; its own buttons stop propagation. */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: header click is a pointer convenience; every action also has a real button */}
       <header
-        className="flex h-8 shrink-0 items-center gap-1.5 px-3"
+        className="flex h-9 shrink-0 items-center gap-1.5 px-3"
         onClick={(event) => {
           const target = event.target as HTMLElement;
           if (target.closest('button, a, [role="menuitem"]')) {
@@ -158,20 +149,38 @@ export function EvalBoardColumn({
         <button
           type="button"
           className="min-w-0 flex-1 truncate text-left font-medium text-foreground text-xs hover:underline"
-          title={`${participant.label} — open settings in sidebar`}
+          title={`${participant.label} — open participant settings`}
           onClick={() => onSettings(participant.id)}
         >
           {participant.label}
         </button>
-        <EvalParticipantKindBadge target={participant.target} />
-        {runActive ? (
+        <EvalColumnDetailsPopover
+          participantId={participant.id}
+          orgId={orgId}
+          participantTarget={participant.target}
+          label={participant.label}
+          agent={agent}
+          variant={variant}
+          baseAgent={baseAgent}
+          agentPending={agentsPending}
+          variantPending={variantsPending}
+          onEditSettings={() => onSettings(participant.id)}
+        />
+        <Badge
+          variant="outline"
+          className={`h-4 shrink-0 px-1.5 py-0 text-[10px] ${runStatusBadgeClass(status)}`}
+        >
+          {runStatusLabel(status)}
+        </Badge>
+        {latestActive ? (
           <Button
             type="button"
             variant="outline"
             size="xs"
             className="h-6 gap-1 px-1.5 text-[11px]"
             disabled={pendingCancel}
-            title="Cancel this column"
+            title="Cancel this participant"
+            data-testid={`eval-column-cancel-${participant.id}`}
             onClick={() => onCancel(participant.id)}
           >
             <SquareIcon className="size-3" />
@@ -184,137 +193,82 @@ export function EvalBoardColumn({
             size="xs"
             className="h-6 gap-1 px-1.5 text-[11px]"
             disabled={!canRun}
-            title={runButtonTitle(benchRunning, run !== null)}
+            title={runTitle}
+            data-testid={`eval-column-run-${participant.id}`}
             onClick={() => onRun(participant.id)}
           >
             <PlayIcon className="size-3" />
-            {run ? 'Retry' : 'Run'}
+            {runLabel}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="size-6 text-muted-foreground hover:text-foreground"
-          disabled={!canDuplicate}
-          title={benchRunning ? 'Wait for active runs to finish' : `Duplicate ${participant.label}`}
-          aria-label={`Duplicate ${participant.label}`}
-          data-testid={`eval-column-duplicate-${participant.id}`}
-          onClick={() => onDuplicate(participant.id)}
-        >
-          <CopyIcon className="size-3.5" />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="size-6 text-muted-foreground hover:text-foreground"
-          title="Column settings"
-          aria-label={`Settings for ${participant.label}`}
-          data-testid={`eval-column-settings-${participant.id}`}
-          onClick={() => onSettings(participant.id)}
-        >
-          <Settings2Icon className="size-3.5" />
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="size-6 text-muted-foreground hover:text-foreground"
-                title="Column actions"
-                aria-label={`Actions for ${participant.label}`}
-              />
-            }
-          >
-            <MoreHorizontalIcon className="size-3.5" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem className="text-xs" onClick={() => onSettings(participant.id)}>
-              <Settings2Icon className="size-3.5" />
-              Column settings
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="text-xs"
-              disabled={!canDuplicate}
-              onClick={() => onDuplicate(participant.id)}
-            >
-              <CopyIcon className="size-3.5" />
-              Duplicate column
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-xs"
-              disabled={!canRemove}
-              onClick={() => {
-                if (canRemove) {
-                  onRemove(participant.id);
-                }
-              }}
-            >
-              <Trash2Icon className="size-3.5" />
-              {participant.runs.length > 0 ? 'Remove (has runs)' : 'Remove column'}
-            </DropdownMenuItem>
-            {threadId ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-xs"
-                  render={<Link to={studioPath.thread(orgId, orgId, threadId)} />}
-                >
-                  <ExternalLinkIcon className="size-3.5" />
-                  Open thread
-                </DropdownMenuItem>
-              </>
-            ) : null}
-            {variant ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-xs" onClick={() => onPromote(variant)}>
-                  <RocketIcon className="size-3.5" />
-                  Promote to agent
-                </DropdownMenuItem>
-              </>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <EvalColumnMenu
+          orgId={orgId}
+          participant={participant}
+          variant={variant}
+          canDuplicate={canDuplicate}
+          canRemove={canRemove}
+          onSettings={onSettings}
+          onDuplicate={onDuplicate}
+          onRemove={onRemove}
+          onPromote={onPromote}
+          threadId={threadId}
+        />
       </header>
-      <EvalColumnSummary
-        orgId={orgId}
-        participantTarget={participant.target}
-        label={participant.label}
-        agent={agent}
-        variant={variant}
-        baseAgent={baseAgent}
-        agentPending={agentsPending}
-        variantPending={variantsPending}
-        statusBadge={
-          <Badge
-            variant="outline"
-            className={`h-4 px-1.5 py-0 text-[10px] ${runStatusBadgeClass(status)}`}
-          >
-            {runStatusLabel(status)}
-          </Badge>
-        }
-        onOpen={() => onSettings(participant.id)}
+      <EvalColumnTrialBar
+        participantId={participant.id}
+        latestRunStatus={latestRun?.status ?? null}
+        trialGroups={trialGroups}
+        activeTrialKey={activeTrialKey}
+        selectedGroup={selectedGroup}
+        selectedRun={selectedRun}
+        report={report}
+        benchRepeatCount={benchRepeatCount}
+        hasSuite={hasSuite}
+        showTrialMeta={showTrialMeta}
+        verdict={verdict}
+        benchStatus={benchStatus}
+        onSelectTrial={selectTrial}
+        onSelectRun={selectRun}
+        onSetWinner={onSetWinner}
       />
       {error ? <ErrorNotice error={error} /> : null}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <EvalTranscript
-          items={transcript?.items ?? []}
-          finalText={transcript?.finalText || run?.finalText || null}
-          live={live}
-          placeholder={placeholderFor(run?.status ?? null)}
+      {participant.runs.length === 0 ? (
+        <div
+          className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
+          data-testid="eval-column-empty"
+        >
+          <p className="max-w-56 text-muted-foreground text-xs leading-relaxed">
+            No runs yet. Run this participant to see its transcript and stats.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={pendingRun}
+            onClick={() => onRun(participant.id)}
+          >
+            <PlayIcon className="size-3.5" />
+            Run this participant
+          </Button>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 overflow-hidden">
+          <EvalTranscript
+            items={transcript?.items ?? []}
+            finalText={transcript?.finalText || selectedRun?.finalText || null}
+            live={live}
+            placeholder={placeholderFor(selectedRun?.status ?? null)}
+          />
+        </div>
+      )}
+      {selectedRun ? (
+        <EvalStatsBar
+          run={selectedRun}
+          liveStats={transcript?.stats ?? null}
+          terminal={terminal}
+          showTrialMeta={showTrialMeta}
         />
-      </div>
-      <EvalStatsBar
-        run={run ?? null}
-        liveStats={transcript?.stats ?? null}
-        terminal={terminal}
-        showTrialMeta={showTrialMeta}
-      />
+      ) : null}
     </section>
   );
 }

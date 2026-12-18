@@ -4,20 +4,13 @@ import type {
   EvalScoreView,
   EvalTrialReport,
 } from '@harnesys/contracts';
-import { ExternalLinkIcon } from 'lucide-react';
+import { ExternalLinkIcon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/shared/ui/dialog';
 import { Markdown } from '@/shared/ui/markdown';
 import {
   formatStatsCost,
@@ -181,36 +174,50 @@ function ScoreSummaryBadge({
   );
 }
 
-function TrialDrawerBody({
+function TrialDetailBody({
   orgId,
   benchId,
   context,
   pendingCancelId,
   onCancelParticipant,
+  onClose,
 }: {
   orgId: string;
   benchId: string;
   context: TrialDrawerContext;
   pendingCancelId: string | null;
   onCancelParticipant: (participantId: string) => void;
+  onClose: () => void;
 }) {
   const { trial, participantLabel, runs, scoreRows, effectiveIds, hasCriteria } = context;
   const titleLabel = participantLabel;
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="flex flex-wrap items-center gap-2">
-          <span>Trial {trial.trial.caseId}</span>
-          <Badge variant="outline">repeat {trial.trial.repeatIndex}</Badge>
-          <ScoreSummaryBadge trial={trial} hasCriteria={hasCriteria} />
-        </DialogTitle>
-        <DialogDescription>
-          {titleLabel} · {trial.trial.runCount} run{trial.trial.runCount === 1 ? '' : 's'}
-          {hasCriteria
-            ? ` · score ${trial.scores.score === null ? '—' : trial.scores.score.toFixed(2)}`
-            : ' · not auto-graded'}
-        </DialogDescription>
-      </DialogHeader>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2 font-medium text-sm">
+            <span>Case {trial.trial.caseId}</span>
+            <Badge variant="outline">repeat {trial.trial.repeatIndex}</Badge>
+            <ScoreSummaryBadge trial={trial} hasCriteria={hasCriteria} />
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {titleLabel} · {trial.trial.runCount} run{trial.trial.runCount === 1 ? '' : 's'}
+            {hasCriteria
+              ? ` · score ${trial.scores.score === null ? '—' : trial.scores.score.toFixed(2)}`
+              : ' · not auto-graded'}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title="Close trial details"
+          aria-label="Close trial details"
+          onClick={onClose}
+        >
+          <XIcon className="size-3.5" />
+        </Button>
+      </div>
       <EvalTrialActions
         orgId={orgId}
         benchId={benchId}
@@ -234,7 +241,7 @@ function TrialDrawerBody({
         <DrawerSection title="Scores & provenance">
           {!hasCriteria ? (
             <p className="text-muted-foreground text-xs">
-              Not auto-graded — this prompt test has no grading criteria.
+              Not auto-graded — this eval has no grading criteria.
             </p>
           ) : null}
           <EvalCriteriaEffective criteria={trial.scores.criteria} />
@@ -254,7 +261,7 @@ function TrialDrawerBody({
   );
 }
 
-export function EvalTrialDrawer({
+export function EvalTrialDetail({
   orgId,
   benchId,
   report,
@@ -266,35 +273,28 @@ export function EvalTrialDrawer({
   orgId: string;
   benchId: string;
   report: EvalExperimentReport;
-  trialId: string | null;
+  trialId: string;
   pendingCancelId: string | null;
   onCancelParticipant: (participantId: string) => void;
   onClose: () => void;
 }) {
-  const context = trialId ? drawerContext(report, trialId) : null;
+  const context = drawerContext(report, trialId);
+  if (!context) {
+    return <p className="text-muted-foreground text-xs">Trial not found.</p>;
+  }
   return (
-    <Dialog
-      open={context !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
-        }
-      }}
+    <div
+      className="flex flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-3"
+      data-testid="eval-trial-detail"
     >
-      <DialogContent
-        className="max-h-[88vh] overflow-y-auto sm:max-w-4xl"
-        data-testid="eval-trial-drawer"
-      >
-        {context ? (
-          <TrialDrawerBody
-            orgId={orgId}
-            benchId={benchId}
-            context={context}
-            pendingCancelId={pendingCancelId}
-            onCancelParticipant={onCancelParticipant}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      <TrialDetailBody
+        orgId={orgId}
+        benchId={benchId}
+        context={context}
+        pendingCancelId={pendingCancelId}
+        onCancelParticipant={onCancelParticipant}
+        onClose={onClose}
+      />
+    </div>
   );
 }

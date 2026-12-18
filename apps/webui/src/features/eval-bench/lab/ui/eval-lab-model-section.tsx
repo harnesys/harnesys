@@ -200,7 +200,7 @@ export function EvalLabModelSection({
         <span className="text-[11px] text-muted-foreground">
           {currentMissing
             ? 'The base model is not in the current catalog. Pick a catalog model to override it.'
-            : 'Changes apply only to this column.'}
+            : 'Changes apply only to this participant.'}
         </span>
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 text-sm">

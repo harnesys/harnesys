@@ -36,6 +36,7 @@ import { EscalationEventsController } from './rest/escalation-events.controller.
 import { EscalationPoliciesController } from './rest/escalation-policies.controller.ts';
 import { EulaController } from './rest/eula.controller.ts';
 import { EvalBenchController } from './rest/eval-bench.controller.ts';
+import { EvalBenchLifecycleController } from './rest/eval-bench-lifecycle.controller.ts';
 import { EvalParticipantController } from './rest/eval-participant.controller.ts';
 import { EvalReportController } from './rest/eval-report.controller.ts';
 import { EvalScorecardController } from './rest/eval-scorecard.controller.ts';
@@ -220,6 +221,7 @@ export const API_CONTROLLERS = [
   EvalScorecardController,
   EvalReportController,
   EvalBenchController,
+  EvalBenchLifecycleController,
   EvalParticipantController,
   EventsCatalogController,
   EventsWatchController,

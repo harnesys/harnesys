@@ -169,7 +169,7 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
 }
 
 function evalMeta(bench: EvalBenchSummary): string {
-  const panes = `${bench.participantCount} ${bench.participantCount === 1 ? 'column' : 'columns'}`;
+  const panes = `${bench.participantCount} ${bench.participantCount === 1 ? 'participant' : 'participants'}`;
   return `${benchStatusLabel(bench.status)} · ${panes}`;
 }
 
@@ -197,7 +197,7 @@ export function EvalsSection({ onSelectDone }: { onSelectDone: () => void }) {
     content = (
       <SidebarEmpty
         title="No evals yet"
-        hint="Run agents and external runners as board columns."
+        hint="Compare agents and external runners side by side."
         icon={FlaskConicalIcon}
         actionLabel="New eval"
         onAction={() => orgId && void navigate(studioPath.evalNew(orgId))}

@@ -165,8 +165,8 @@ export function EvalPromoteNewFields({
         ) : null}
       </div>
       <p className="text-muted-foreground text-xs">
-        The new agent will be created from this column&apos;s settings (instructions, role, level,
-        skills, tools, packs, config and limits).
+        The new agent will be created from this participant&apos;s settings (instructions, role,
+        level, skills, tools, packs, config and limits).
       </p>
     </div>
   );

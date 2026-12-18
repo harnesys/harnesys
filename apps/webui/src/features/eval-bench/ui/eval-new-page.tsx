@@ -136,7 +136,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
       return;
     }
     if (hasCommands && !commandsConfirmed) {
-      setError('Confirm the command criteria warning before creating this test.');
+      setError('Confirm the command criteria warning before creating this eval.');
       return;
     }
     const repeat = Number(repeatCount);
@@ -212,8 +212,8 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
         <DialogHeader>
           <DialogTitle>New eval</DialogTitle>
           <DialogDescription>
-            Create a test with one prompt, optional suite and repeats, then add columns on its board
-            page.
+            Create an eval with one prompt, optional suite and repeats, then add participants on its
+            board page.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -228,7 +228,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
             <CardHeader>
               <CardTitle>Task</CardTitle>
               <CardDescription>
-                The title names the test; the prompt runs across every column unless a suite is
+                The title names the eval; the prompt runs across every participant unless a suite is
                 selected.
               </CardDescription>
             </CardHeader>
@@ -252,7 +252,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
                   onChange={(event) => setPrompt(event.target.value)}
                   placeholder={
                     suiteChoice === 'none'
-                      ? 'Prompt sent to every column'
+                      ? 'Prompt sent to every participant'
                       : 'Optional when a suite is selected — suite cases supply their own prompts'
                   }
                   className="max-h-72 min-h-28"
@@ -341,7 +341,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
             <span className="text-muted-foreground text-xs">
-              You will add columns on the board after creating the test.
+              You will add participants on the board after creating the eval.
             </span>
             <Button
               type="submit"

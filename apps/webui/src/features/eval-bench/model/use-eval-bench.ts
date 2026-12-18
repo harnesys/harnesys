@@ -11,11 +11,13 @@ import {
   cancelEvalParticipant,
   createEvalBench,
   deleteEvalBench,
+  duplicateEvalBench,
   evalBenchesQueryKey,
   evalBenchQueryKey,
   patchEvalBench,
   patchEvalParticipant,
   removeEvalParticipant,
+  rerunEvalBench,
   resetEvalBench,
   runEvalParticipant,
   setEvalVerdict,
@@ -39,6 +41,17 @@ export function useDeleteEvalBench(orgId: string) {
     mutationFn: (benchId: string) => deleteEvalBench(orgId, benchId),
     onSuccess: (_result, benchId) => {
       queryClient.removeQueries({ queryKey: evalBenchQueryKey(orgId, benchId) });
+      void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+    },
+  });
+}
+
+export function useDuplicateEvalBench(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (benchId: string) => duplicateEvalBench(orgId, benchId),
+    onSuccess: (snapshot) => {
+      queryClient.setQueryData(evalBenchQueryKey(orgId, snapshot.bench.id), snapshot);
       void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
     },
   });
@@ -78,6 +91,10 @@ export function useEvalBenchActions(orgId: string, benchId: string) {
     mutationFn: () => startEvalBench(orgId, benchId),
     onSuccess: applySnapshot,
   });
+  const rerunBench = useMutation({
+    mutationFn: () => rerunEvalBench(orgId, benchId),
+    onSuccess: applySnapshot,
+  });
   const runParticipant = useMutation({
     mutationFn: (participantId: string) => runEvalParticipant(orgId, benchId, participantId),
     onSuccess: applySnapshot,
@@ -108,6 +125,7 @@ export function useEvalBenchActions(orgId: string, benchId: string) {
     removeParticipant,
     updateParticipant,
     startBench,
+    rerunBench,
     runParticipant,
     cancelParticipant,
     cancelBench,

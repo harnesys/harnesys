@@ -29,7 +29,7 @@ export function EvalResetDialog({
       await onConfirm();
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not reset test');
+      setError(caught instanceof Error ? caught.message : 'Could not clear runs');
     } finally {
       setResetting(false);
     }
@@ -46,12 +46,11 @@ export function EvalResetDialog({
     >
       <DialogContent className="sm:max-w-md" data-testid="eval-reset-dialog">
         <DialogHeader>
-          <DialogTitle>Reset test?</DialogTitle>
+          <DialogTitle>Clear runs?</DialogTitle>
           <DialogDescription>
-            This clears all run history, transcripts, scores, trials, and artifacts for “
+            This removes all run history, transcripts, scores, trials, and artifacts for “
             {benchTitle}
-            ”. Columns, settings, and the prompt are kept, and the test returns to Draft so Start
-            all works again.
+            ”. Participants, settings, and the prompt are kept, and the eval returns to Draft.
           </DialogDescription>
         </DialogHeader>
         {error ? (
@@ -74,7 +73,7 @@ export function EvalResetDialog({
             onClick={() => void confirm()}
           >
             <RotateCcwIcon />
-            {resetting ? 'Resetting…' : 'Reset test'}
+            {resetting ? 'Clearing…' : 'Clear runs'}
           </Button>
         </DialogFooter>
       </DialogContent>

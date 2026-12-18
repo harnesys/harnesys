@@ -49,7 +49,7 @@ function summaryClass(trial: EvalTrialScoresView, hasCriteria: boolean): string 
 
 function gradeButtonTitle(hasCriteria: boolean, runId: string | null): string {
   if (!hasCriteria) {
-    return 'No grading criteria for this prompt test';
+    return 'No grading criteria for this eval';
   }
   if (runId) {
     return 'Run checker/judge grading again for this trial';
@@ -249,6 +249,7 @@ export function EvalScoresTab({
           {NO_CRITERIA_HINT}
         </p>
       ) : null}
+      <EvalVerdictPanel snapshot={snapshot} saving={verdictSaving} onSave={onSaveVerdict} />
       {scoresQuery.isPending ? (
         <div className="flex items-center justify-center py-8 text-muted-foreground">
           <Spinner className="size-4" />
@@ -266,7 +267,7 @@ export function EvalScoresTab({
       ) : null}
       {scoresQuery.isSuccess && sortedTrials.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No trials are planned or scored yet. Start the experiment to create trials.
+          No trials are planned or scored yet. Run the eval to create trials.
         </p>
       ) : null}
       {sortedTrials.length > 0 ? (
@@ -291,7 +292,6 @@ export function EvalScoresTab({
           ))}
         </div>
       ) : null}
-      <EvalVerdictPanel snapshot={snapshot} saving={verdictSaving} onSave={onSaveVerdict} />
       {editorTarget ? (
         <EvalScoreEditor
           key={`${editorTarget.trial.trialId}-${editorTarget.criterionKey}`}

@@ -15,6 +15,7 @@ export interface StartEvalBenchRequest {
   orgId: string;
   benchId: string;
   principal: UserPrincipal;
+  rerun?: boolean;
 }
 
 @Injectable()
@@ -40,16 +41,19 @@ export class StartEvalBenchUseCase {
       options: bench.options,
       budget: bench.budget,
     });
-    const participantIds = participants
-      .filter(
-        (participant) =>
-          !aggregate.runs.some(
-            (run) =>
-              run.participantId === participant.id &&
-              (run.trialId === null || run.trialId === undefined),
-          ),
-      )
-      .map((participant) => participant.id);
+    const rerun = request.rerun === true;
+    const participantIds = rerun
+      ? participants.map((participant) => participant.id)
+      : participants
+          .filter(
+            (participant) =>
+              !aggregate.runs.some(
+                (run) =>
+                  run.participantId === participant.id &&
+                  (run.trialId === null || run.trialId === undefined),
+              ),
+          )
+          .map((participant) => participant.id);
     if (participantIds.length === 0) {
       return toEvalBenchSnapshot(aggregate);
     }
@@ -58,6 +62,7 @@ export class StartEvalBenchUseCase {
       cases,
       repeatCount,
       participantIds,
+      ...(rerun ? { rerun: true } : {}),
     });
     await this.dispatcher.dispatch(request.orgId, request.benchId, request.principal);
     const refreshed = await loadEvalAggregate(this.repository, request.orgId, request.benchId);

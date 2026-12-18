@@ -45,7 +45,6 @@ import { CancelEvalBenchUseCase } from '../../application/eval/cancel-eval-bench
 import { CancelEvalParticipantUseCase } from '../../application/eval/cancel-eval-participant.use-case.ts';
 import { CreateEvalBenchUseCase } from '../../application/eval/create-eval-bench.use-case.ts';
 import { CreateEvalExperimentUseCase } from '../../application/eval/create-eval-experiment.use-case.ts';
-import { DeleteEvalBenchUseCase } from '../../application/eval/delete-eval-bench.use-case.ts';
 import { GetEvalBenchUseCase } from '../../application/eval/get-eval-bench.use-case.ts';
 import { GetEvalTrialScoresUseCase } from '../../application/eval/get-eval-trial-scores.use-case.ts';
 import { GradeEvalTrialUseCase } from '../../application/eval/grade-eval-trial.use-case.ts';
@@ -56,7 +55,6 @@ import {
 } from '../../application/eval/list-eval-runners.use-case.ts';
 import { RecordHumanEvalScoreUseCase } from '../../application/eval/record-human-eval-score.use-case.ts';
 import { RemoveEvalParticipantUseCase } from '../../application/eval/remove-eval-participant.use-case.ts';
-import { ResetEvalBenchUseCase } from '../../application/eval/reset-eval-bench.use-case.ts';
 import { RetryEvalTrialUseCase } from '../../application/eval/retry-eval-trial.use-case.ts';
 import { RunEvalParticipantUseCase } from '../../application/eval/run-eval-participant.use-case.ts';
 import { SetEvalVerdictUseCase } from '../../application/eval/set-eval-verdict.use-case.ts';
@@ -86,8 +84,6 @@ export class EvalBenchController {
     private readonly cancelEvalParticipant: CancelEvalParticipantUseCase,
     private readonly cancelEvalBench: CancelEvalBenchUseCase,
     private readonly setEvalVerdict: SetEvalVerdictUseCase,
-    private readonly deleteEvalBench: DeleteEvalBenchUseCase,
-    private readonly resetEvalBench: ResetEvalBenchUseCase,
     private readonly streamEvalEvents: StreamEvalEventsUseCase,
     private readonly createEvalExperiment: CreateEvalExperimentUseCase,
     private readonly gradeEvalTrial: GradeEvalTrialUseCase,
@@ -305,26 +301,6 @@ export class EvalBenchController {
       notes: body.notes,
     });
   }
-  @UseGuards(DeskWriteGuard)
-  @Post(':benchId/reset')
-  @HttpCode(200)
-  reset(
-    @Param('orgId') orgId: string,
-    @Param('benchId') benchId: string,
-  ): Promise<EvalBenchSnapshot> {
-    return this.resetEvalBench.execute({ orgId, benchId });
-  }
-  @UseGuards(DeskWriteGuard)
-  @Delete(':benchId')
-  @HttpCode(200)
-  async remove(
-    @Param('orgId') orgId: string,
-    @Param('benchId') benchId: string,
-  ): Promise<{ ok: true }> {
-    await this.deleteEvalBench.execute({ orgId, benchId });
-    return { ok: true };
-  }
-
   @Get(':benchId/events')
   async events(
     @Param('orgId') orgId: string,

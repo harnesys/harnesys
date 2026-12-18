@@ -1,10 +1,12 @@
 import type { EvalRunStats, EvalRunView, EvalStreamEvent } from '@harnesys/contracts';
+import { ChevronDownIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { formatUsd } from '@/shared/lib/format-price';
+import { Button } from '@/shared/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import {
-  evalRunError,
   formatNullableTokens,
   formatStatsCache,
-  formatStatsCost,
   formatStatsTokens,
   formatWallTime,
   terminalRunStatus,
@@ -34,6 +36,13 @@ function useLiveWallTime(
   return fallbackMs;
 }
 
+function mainCost(stats: EvalRunStats | null): string | null {
+  if (stats === null || stats.costBasis === 'unavailable' || stats.costUsd === null) {
+    return null;
+  }
+  return `${formatUsd(stats.costUsd)} ${stats.costBasis}`;
+}
+
 function StatCell({ label, value }: { label: string; value: string }) {
   return (
     <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
@@ -43,47 +52,55 @@ function StatCell({ label, value }: { label: string; value: string }) {
   );
 }
 
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 text-[11px]">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-medium text-foreground/85 tabular-nums">{value}</span>
+    </div>
+  );
+}
+
 export function EvalStatsBar({
   run,
   liveStats,
   terminal,
   showTrialMeta: showTrialMetaEnabled,
 }: {
-  run: EvalRunView | null;
+  run: EvalRunView;
   liveStats: EvalRunStats | null;
   terminal: EvalStreamEvent | null;
   showTrialMeta: boolean;
 }) {
-  const stats = liveStats ?? run?.stats ?? null;
-  const status = run?.status ?? terminalRunStatus(terminal);
-  const error = evalRunError(run, terminal);
+  const stats = liveStats ?? run.stats ?? null;
+  const status = run.status ?? terminalRunStatus(terminal);
   const running = status === 'pending' || status === 'running';
   const wallTime = useLiveWallTime(
-    run?.startedAt ?? null,
+    run.startedAt ?? null,
     running,
-    stats?.wallTimeMs ?? run?.wallTimeMs ?? null,
+    stats?.wallTimeMs ?? run.wallTimeMs ?? null,
   );
-  const steps = stats === null ? '—' : String(stats.steps);
-  const toolCalls = stats === null ? '—' : String(stats.toolCalls);
-  const toolErrors = stats === null ? '—' : String(stats.toolErrors);
   const showTrialMeta =
-    showTrialMetaEnabled &&
-    run !== null &&
-    (run.caseId !== null || run.trialId !== null || run.repeatIndex > 1);
+    showTrialMetaEnabled && (run.caseId !== null || run.trialId !== null || run.repeatIndex > 1);
+  const cost = mainCost(stats);
+  const mainCells: Array<{ label: string; value: string }> = [];
+  if (wallTime !== null) {
+    mainCells.push({ label: 'Time', value: formatWallTime(wallTime) });
+  }
+  if (stats !== null) {
+    mainCells.push({ label: 'Steps', value: String(stats.steps) });
+    mainCells.push({ label: 'Tokens', value: formatStatsTokens(stats) });
+    if (cost !== null) {
+      mainCells.push({ label: 'Cost', value: cost });
+    }
+  }
 
   return (
     <div
       className="flex flex-col gap-1.5 border-border/50 border-t bg-muted/20 px-3 py-2"
       data-testid="eval-stats-bar"
     >
-      {error ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-          <span className="min-w-0 truncate font-mono text-[10px] text-destructive">
-            {error.code}
-          </span>
-        </div>
-      ) : null}
-      {showTrialMeta && run ? (
+      {showTrialMeta ? (
         <div
           className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground"
           data-testid="eval-trial-meta"
@@ -103,14 +120,40 @@ export function EvalStatsBar({
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-        <StatCell label="Time" value={formatWallTime(wallTime)} />
-        <StatCell label="Steps" value={steps} />
-        <StatCell label="Tools" value={toolCalls} />
-        <StatCell label="Errors" value={toolErrors} />
-        <StatCell label="Tokens" value={formatStatsTokens(stats)} />
-        <StatCell label="Cache" value={formatStatsCache(stats)} />
-        <StatCell label="Reasoning" value={formatNullableTokens(stats?.reasoningTokens ?? null)} />
-        <StatCell label="Cost" value={formatStatsCost(stats)} />
+        {mainCells.length > 0 ? (
+          mainCells.map((cell) => (
+            <StatCell key={cell.label} label={cell.label} value={cell.value} />
+          ))
+        ) : (
+          <span className="text-muted-foreground">Waiting for stats…</span>
+        )}
+        {stats !== null ? (
+          <Popover>
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="ml-auto h-5 gap-0.5 px-1 text-[10px] text-muted-foreground"
+                  title="More run stats"
+                  aria-label="More run stats"
+                />
+              }
+            >
+              Details
+              <ChevronDownIcon className="size-3" />
+            </PopoverTrigger>
+            <PopoverContent side="top" align="end" className="w-56 p-3">
+              <div className="flex flex-col gap-1.5">
+                <DetailRow label="Tool calls" value={String(stats.toolCalls)} />
+                <DetailRow label="Tool errors" value={String(stats.toolErrors)} />
+                <DetailRow label="Cache" value={formatStatsCache(stats)} />
+                <DetailRow label="Reasoning" value={formatNullableTokens(stats.reasoningTokens)} />
+              </div>
+            </PopoverContent>
+          </Popover>
+        ) : null}
       </div>
     </div>
   );

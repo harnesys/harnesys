@@ -61,6 +61,7 @@ interface PlanContext {
   trialByKey: Map<string, EvalTrialRecord>;
   trialIdsWithRuns: Set<string>;
   maxAttempt: Map<string, number>;
+  rerun: boolean;
 }
 
 export async function createEvalExperimentPlan(
@@ -118,6 +119,7 @@ async function createExperimentPlanWithin(
       runs.filter((run) => run.trialId !== null).map((run) => run.trialId as string),
     ),
     maxAttempt: maxAttemptsByParticipant(runs),
+    rerun: input.rerun === true,
   };
   const runIds: string[] = [];
   for (const participant of targets) {
@@ -163,7 +165,7 @@ async function planTrialRun(
 ): Promise<string | null> {
   const key = trialKey(participantId, caseItem.id, repeatIndex);
   let trial = context.trialByKey.get(key);
-  if (trial !== undefined && context.trialIdsWithRuns.has(trial.id)) {
+  if (trial !== undefined && context.trialIdsWithRuns.has(trial.id) && !context.rerun) {
     return null;
   }
   if (trial === undefined) {

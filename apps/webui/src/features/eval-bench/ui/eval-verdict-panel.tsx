@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/shared/ui/textarea';
 
 const OUTCOME_OPTIONS: Array<{ value: EvalVerdictOutcome; label: string }> = [
-  { value: 'pending', label: 'Pending (clear verdict)' },
+  { value: 'pending', label: 'No verdict (clear)' },
   { value: 'winner', label: 'Winner' },
   { value: 'tie', label: 'Tie' },
   { value: 'inconclusive', label: 'Inconclusive' },
@@ -40,18 +40,18 @@ function winnerPlaceholder(outcome: EvalVerdictOutcome, eligibleCount: number): 
   return 'Select winner';
 }
 
-function columnlHint(
+function verdictHint(
   completed: boolean,
   outcome: EvalVerdictOutcome,
   winnerValid: boolean,
 ): string {
   if (!completed) {
-    return 'Available after every column has a finished run.';
+    return 'Available after every participant has a finished run.';
   }
   if (outcome === 'winner' && !winnerValid) {
-    return 'Pick a winner among columns with a completed run.';
+    return 'Pick a winner among participants with a completed run.';
   }
-  return 'Record the outcome and notes for this bench.';
+  return 'Record the outcome and notes for this eval.';
 }
 
 function saveDisabledReason(input: {
@@ -62,14 +62,14 @@ function saveDisabledReason(input: {
   eligibleCount: number;
 }): string | null {
   if (!input.completed) {
-    return 'Available after every column has a finished run.';
+    return 'Available after every participant has a finished run.';
   }
   if (input.saving) {
     return 'Saving verdict…';
   }
   if (input.outcome === 'winner') {
     if (input.eligibleCount === 0) {
-      return 'No column has a completed run yet.';
+      return 'No participant has a completed run yet.';
     }
     if (!input.winnerValid) {
       return 'Select a winner before saving.';
@@ -128,7 +128,7 @@ export function EvalVerdictPanel({
     winnerValid,
     eligibleCount: eligible.length,
   });
-  const hint = columnlHint(completed, outcome, winnerValid);
+  const hint = verdictHint(completed, outcome, winnerValid);
 
   const save = () => {
     if (!canSave) {

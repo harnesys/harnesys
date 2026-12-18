@@ -150,6 +150,14 @@ export function startEvalBench(orgId: string, benchId: string): Promise<EvalBenc
   return apiJson<EvalBenchSnapshot>(`${benchBase(orgId, benchId)}/start`, { method: 'POST' });
 }
 
+export function rerunEvalBench(orgId: string, benchId: string): Promise<EvalBenchSnapshot> {
+  return apiJson<EvalBenchSnapshot>(`${benchBase(orgId, benchId)}/rerun`, { method: 'POST' });
+}
+
+export function duplicateEvalBench(orgId: string, benchId: string): Promise<EvalBenchSnapshot> {
+  return apiJson<EvalBenchSnapshot>(`${benchBase(orgId, benchId)}/duplicate`, { method: 'POST' });
+}
+
 export function runEvalParticipant(
   orgId: string,
   benchId: string,

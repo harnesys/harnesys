@@ -97,7 +97,7 @@ export function EvalMatrix({
   if (participants.length === 0 || model.cases.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
-        No trial matrix yet. Start the experiment to plan trials across participants and cases.
+        No trial matrix yet. Run the eval to plan trials across participants and cases.
       </p>
     );
   }
@@ -106,7 +106,8 @@ export function EvalMatrix({
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-medium">Trial matrix</span>
         <span className="text-muted-foreground">
-          {participants.length} participants × {model.cases.length} cases × {model.maxRepeat} repeat
+          {participants.length} participant{participants.length === 1 ? '' : 's'} ×{' '}
+          {model.cases.length} case{model.cases.length === 1 ? '' : 's'} × {model.maxRepeat} repeat
           {model.maxRepeat === 1 ? '' : 's'}
         </span>
         <Badge variant="outline" className="text-muted-foreground">

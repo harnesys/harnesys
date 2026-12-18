@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { EvalBenchSnapshot } from '@harnesys/contracts';
 import { EvalInvalidState } from '../../domain/eval/eval.error.ts';
+import { assertExperimentPlanCaps } from '../../domain/eval/eval-lab-policy.ts';
 import {
   assertCanRetryParticipant,
   assertCanRetryTrial,
@@ -9,6 +10,10 @@ import {
   latestRunOfTrial,
 } from '../../domain/eval/eval-policy.ts';
 import { EvalRepositoryPort } from '../../domain/eval/eval-repository.port.ts';
+import {
+  resolveEffectiveRepeatCount,
+  resolveEffectiveSuiteCases,
+} from '../../domain/eval/eval-suite.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { EvalExperimentDispatcher } from './eval-experiment.dispatcher.ts';
 import { EvalRunCoordinator } from './eval-run-coordinator.ts';
@@ -39,13 +44,38 @@ export class RunEvalParticipantUseCase {
     const aggregate = await loadEvalAggregate(this.repository, request.orgId, request.benchId);
     const participant = requireEvalParticipant(aggregate, request.participantId);
     const latest = latestRunOfParticipant(aggregate.runs, request.participantId);
-    assertCanRetryParticipant(aggregate.bench, latest);
     const active = aggregate.runs.find(
       (run) => run.participantId === participant.id && isEvalRunActive(run.status),
     );
     if (active !== undefined) {
       throw new EvalInvalidState('run_active', { runId: active.id, status: active.status });
     }
+    if (latest === null) {
+      const cases = resolveEffectiveSuiteCases(aggregate.bench.suite, aggregate.bench.prompt).map(
+        (item) => ({ id: item.id, prompt: item.prompt }),
+      );
+      const repeatCount = resolveEffectiveRepeatCount(
+        aggregate.bench.suite,
+        aggregate.bench.repeatCount,
+      );
+      assertExperimentPlanCaps({
+        caseCount: cases.length,
+        repeatCount,
+        participantCount: 1,
+        options: aggregate.bench.options,
+        budget: aggregate.bench.budget,
+      });
+      await this.repository.createExperimentPlan(request.orgId, request.benchId, {
+        now: new Date().toISOString(),
+        cases,
+        repeatCount,
+        participantIds: [participant.id],
+      });
+      await this.dispatcher.dispatch(request.orgId, request.benchId, request.principal);
+      const refreshed = await loadEvalAggregate(this.repository, request.orgId, request.benchId);
+      return toEvalBenchSnapshot(refreshed);
+    }
+    assertCanRetryParticipant(aggregate.bench, latest);
     const trials = await this.repository.getTrials(request.orgId, request.benchId);
     const latestTrial =
       (latest?.trialId == null

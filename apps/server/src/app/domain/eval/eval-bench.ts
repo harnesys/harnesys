@@ -122,6 +122,7 @@ export interface CreateEvalExperimentPlanInput {
   cases: readonly EvalExperimentPlanCase[];
   repeatCount: number;
   participantIds?: readonly string[];
+  rerun?: boolean;
 }
 
 export interface CreateEvalExperimentPlanResult {

@@ -90,7 +90,7 @@ export function ExternalColumnSettings({
       await onUpdate(participant.id, buildExternalTarget(runnerId, values));
       onClose();
     } catch (caught) {
-      setError(errorText(caught, 'Could not update column'));
+      setError(errorText(caught, 'Could not update participant'));
     } finally {
       setSaving(false);
     }
@@ -165,7 +165,7 @@ export function ExternalColumnSettings({
           type="button"
           size="sm"
           disabled={!canSave}
-          title={errors[0] ?? (dirty ? 'Save column settings' : 'No changes to save')}
+          title={errors[0] ?? (dirty ? 'Save participant settings' : 'No changes to save')}
           onClick={() => void save()}
         >
           <SaveIcon />
@@ -231,7 +231,7 @@ export function ColumnSettingsEditor({
       await onUpdate(participantId, { kind: 'variant', variantId: created.id });
       onClose();
     } catch (caught) {
-      setError(errorText(caught, 'Could not update column'));
+      setError(errorText(caught, 'Could not update participant'));
     } finally {
       setSaving(false);
     }
@@ -248,7 +248,7 @@ export function ColumnSettingsEditor({
               variant="outline"
               size="xs"
               disabled={saving}
-              title="Reset this column to the org agent settings"
+              title="Reset this participant to the org agent settings"
               onClick={onResetToAgent}
             >
               <RotateCcwIcon className="size-3" />
@@ -291,7 +291,7 @@ export function ColumnSettingsEditor({
           type="button"
           size="sm"
           disabled={saving || !dirty}
-          title={!dirty ? 'No changes to save' : 'Save column settings'}
+          title={!dirty ? 'No changes to save' : 'Save participant settings'}
           onClick={() => void save()}
         >
           <SaveIcon />

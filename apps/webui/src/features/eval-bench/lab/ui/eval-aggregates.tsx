@@ -182,10 +182,12 @@ function AggregateCard({
         <div className="flex justify-end">
           {variant ? (
             <Button type="button" variant="outline" size="sm" onClick={() => onPromote(variant)}>
-              Promote column settings
+              Promote participant settings
             </Button>
           ) : (
-            <span className="text-muted-foreground text-xs">No customized column to promote</span>
+            <span className="text-muted-foreground text-xs">
+              No customized participant to promote
+            </span>
           )}
         </div>
       </CardContent>

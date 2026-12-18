@@ -33,7 +33,7 @@ export function reportHasCriteria(report: EvalExperimentReport): boolean {
 }
 
 export const NO_CRITERIA_HINT =
-  'This prompt test has no suite criteria, so runs are not auto-graded. Add a preset or suite with criteria for automatic scoring; the human verdict remains available.';
+  'This eval has no suite criteria, so runs are not auto-graded. Add a preset or suite with criteria for automatic scoring; the human verdict remains available.';
 
 export function trialOutcome(trial: EvalTrialReport, hasCriteria = true): TrialOutcome {
   const run = trial.trial.latestRun;

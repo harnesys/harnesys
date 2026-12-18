@@ -1,8 +1,8 @@
-import type { EvalExternalRunnerInfo, EvalParticipantTarget } from '@harnesys/contracts';
+import type { EvalParticipantTarget } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { BotIcon, PlusIcon, TerminalIcon } from 'lucide-react';
+import { BotIcon, PlusIcon, SearchIcon, TerminalIcon } from 'lucide-react';
 import { useState } from 'react';
-import { orgScopedAgentsQuery } from '@/shared/api';
+import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { evalRunnersQuery } from '@/shared/api/eval-bench';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -10,99 +10,25 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/shared/ui/dialog';
+import { Input } from '@/shared/ui/input';
 import { Spinner } from '@/shared/ui/spinner';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { primaryModelText } from '../model/eval-model';
-
-function unavailableHint(runner: EvalExternalRunnerInfo): string {
-  if (runner.unavailableReason === 'binary_missing') {
-    return runner.minimumVersion
-      ? `CLI binary not found on the server host. Install ${runner.label} ${runner.minimumVersion}+.`
-      : 'CLI binary not found on the server host.';
-  }
-  if (runner.unavailableReason === 'auth_missing') {
-    return 'CLI is not signed in on the server host.';
-  }
-  if (runner.unavailableReason === 'version_unsupported') {
-    if (runner.minimumVersion === undefined) {
-      return `${runner.label} version is not supported on the server host.`;
-    }
-    if (runner.installedVersion !== undefined) {
-      return `${runner.label} ${runner.minimumVersion}+ is required (found ${runner.installedVersion}). Upgrade the CLI on the server host.`;
-    }
-    return `Could not determine the ${runner.label} version. Install ${runner.label} ${runner.minimumVersion}+ on the server host.`;
-  }
-  return 'Unavailable on the server host.';
-}
-
-function availableHint(runner: EvalExternalRunnerInfo): string {
-  const base =
-    'Adds with the runner default model; edit model, effort, and variant in the sidebar.';
-  if (runner.minimumVersion === undefined) {
-    return base;
-  }
-  const found = runner.installedVersion === undefined ? '' : ` (found ${runner.installedVersion})`;
-  return `Requires ${runner.label} ${runner.minimumVersion}+${found}. ${base}`;
-}
+import {
+  agentKey,
+  agentMatches,
+  availableHint,
+  runnerKey,
+  runnerMatches,
+  SelectableRow,
+  unavailableHint,
+} from './eval-add-column-rows';
 
 function errorText(caught: unknown, fallback: string): string {
   return caught instanceof Error ? caught.message : fallback;
-}
-
-function ExternalRunnerRow({
-  runner,
-  saving,
-  onAdd,
-}: {
-  runner: EvalExternalRunnerInfo;
-  saving: boolean;
-  onAdd: (target: EvalParticipantTarget) => Promise<void>;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg border bg-card/50 px-2.5 py-2">
-      <TerminalIcon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium text-sm">{runner.label}</span>
-          {runner.installedVersion === undefined ? null : (
-            <span className="shrink-0 text-muted-foreground text-xs">
-              v{runner.installedVersion}
-            </span>
-          )}
-          <Badge
-            variant="outline"
-            className={
-              runner.available
-                ? 'border-status-ok/30 bg-status-ok/10 text-status-ok'
-                : 'text-muted-foreground'
-            }
-          >
-            {runner.available ? 'Available' : 'Unavailable'}
-          </Badge>
-        </span>
-        <span
-          className="truncate text-muted-foreground text-xs"
-          title={runner.available ? availableHint(runner) : unavailableHint(runner)}
-        >
-          {runner.available ? availableHint(runner) : unavailableHint(runner)}
-        </span>
-      </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={saving || !runner.available}
-        title={runner.available ? `Add ${runner.label} column` : unavailableHint(runner)}
-        onClick={() => void onAdd({ kind: 'external', runnerId: runner.id })}
-      >
-        <PlusIcon />
-        Add column
-      </Button>
-    </div>
-  );
 }
 
 export function EvalAddColumnDialog({
@@ -116,20 +42,86 @@ export function EvalAddColumnDialog({
 }) {
   const agentsQuery = useQuery({ ...orgScopedAgentsQuery(orgId), enabled: Boolean(orgId) });
   const runnersQuery = useQuery({ ...evalRunnersQuery(orgId), enabled: Boolean(orgId) });
-  const [tab, setTab] = useState('agents');
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const normalizedQuery = query.trim().toLowerCase();
   const agents = (agentsQuery.data?.items ?? []).filter((agent) => agent.status === 'active');
   const runners = runnersQuery.data?.runners ?? [];
+  const filteredAgents = agents.filter((agent) => agentMatches(agent, normalizedQuery));
+  const filteredRunners = runners.filter((runner) => runnerMatches(runner, normalizedQuery));
+  const selectedItems: Array<{ key: string; target: EvalParticipantTarget }> = [
+    ...agents
+      .filter((agent) => selected.has(agentKey(agent.id)))
+      .map((agent) => ({
+        key: agentKey(agent.id),
+        target: { kind: 'agent' as const, agentId: agent.id },
+      })),
+    ...runners
+      .filter((runner) => runner.available && selected.has(runnerKey(runner.id)))
+      .map((runner) => ({
+        key: runnerKey(runner.id),
+        target: { kind: 'external' as const, runnerId: runner.id },
+      })),
+  ];
+  const selectedCount = selectedItems.length;
+  const noMatches =
+    agentsQuery.isSuccess &&
+    runnersQuery.isSuccess &&
+    filteredAgents.length === 0 &&
+    filteredRunners.length === 0;
 
-  const add = async (target: EvalParticipantTarget) => {
+  const toggle = (key: string, disabled = false) => {
+    if (disabled) {
+      return;
+    }
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const addSelected = async (closeAfter: boolean) => {
+    if (selectedItems.length === 0) {
+      return;
+    }
     setSaving(true);
     setError(null);
+    const added: string[] = [];
     try {
-      await onAdd(target);
-      onClose();
+      for (const item of selectedItems) {
+        await onAdd(item.target);
+        added.push(item.key);
+      }
+      if (closeAfter) {
+        onClose();
+        return;
+      }
+      setSelected((previous) => {
+        const next = new Set(previous);
+        for (const key of added) {
+          next.delete(key);
+        }
+        return next;
+      });
+      setQuery('');
     } catch (caught) {
-      setError(errorText(caught, 'Could not add column'));
+      if (added.length > 0) {
+        setSelected((previous) => {
+          const next = new Set(previous);
+          for (const key of added) {
+            next.delete(key);
+          }
+          return next;
+        });
+      }
+      setError(errorText(caught, 'Could not add participants'));
     } finally {
       setSaving(false);
     }
@@ -149,12 +141,23 @@ export function EvalAddColumnDialog({
         data-testid="eval-add-column-dialog"
       >
         <DialogHeader>
-          <DialogTitle>Add column</DialogTitle>
+          <DialogTitle>Add participants</DialogTitle>
           <DialogDescription>
-            Pick an org agent or an external harness. The column is added with its defaults; edit
-            its settings in the right sidebar.
+            Pick one or more agents or external runners to compare. Participants start with default
+            settings; edit each participant in the sidebar.
           </DialogDescription>
         </DialogHeader>
+        <div className="relative shrink-0">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search agents and external runners…"
+            className="pl-8"
+            aria-label="Search participants to add"
+            data-testid="eval-add-column-search"
+          />
+        </div>
         {error ? (
           <p
             className="rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2 text-destructive text-sm"
@@ -163,23 +166,19 @@ export function EvalAddColumnDialog({
             {error}
           </p>
         ) : null}
-        <Tabs
-          value={tab}
-          onValueChange={(value) => {
-            if (typeof value === 'string') {
-              setTab(value);
-            }
-          }}
-          className="min-h-0 flex-1"
-        >
-          <TabsList variant="line" className="shrink-0">
-            <TabsTrigger value="agents">Agents</TabsTrigger>
-            <TabsTrigger value="external">External runners</TabsTrigger>
-          </TabsList>
-          <TabsContent value="agents" className="min-h-0 flex-1 overflow-y-auto pr-1">
-            <div className="flex flex-col gap-1.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+          {noMatches ? (
+            <p className="py-4 text-center text-muted-foreground text-xs">
+              No agents or external runners match “{query.trim()}”.
+            </p>
+          ) : null}
+          {filteredAgents.length > 0 || (normalizedQuery.length === 0 && agentsQuery.isPending) ? (
+            <section className="flex flex-col gap-1.5">
+              <h3 className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+                Agents
+              </h3>
               {agentsQuery.isPending ? (
-                <div className="flex items-center gap-2 py-3 text-muted-foreground text-xs">
+                <div className="flex items-center gap-2 py-2 text-muted-foreground text-xs">
                   <Spinner className="size-3.5" /> Loading agents…
                 </div>
               ) : null}
@@ -191,39 +190,35 @@ export function EvalAddColumnDialog({
                   </Button>
                 </div>
               ) : null}
-              {agentsQuery.isSuccess && agents.length === 0 ? (
+              {agentsQuery.isSuccess &&
+              filteredAgents.length === 0 &&
+              normalizedQuery.length === 0 ? (
                 <p className="text-muted-foreground text-xs">No active agents in this org.</p>
               ) : null}
-              {agents.map((agent) => (
-                <div
-                  key={agent.id}
-                  className="flex min-w-0 items-center gap-2 rounded-lg border bg-card/50 px-2.5 py-2"
-                >
-                  <BotIcon className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium text-sm">{agent.name}</span>
-                    <span className="truncate text-muted-foreground text-xs">
-                      {agent.role} · Model: {primaryModelText(agent.primaryModel)}
-                    </span>
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={saving}
-                    onClick={() => void add({ kind: 'agent', agentId: agent.id })}
-                  >
-                    <PlusIcon />
-                    Add column
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </TabsContent>
-          <TabsContent value="external" className="min-h-0 flex-1 overflow-y-auto pr-1">
-            <div className="flex flex-col gap-1.5">
+              {filteredAgents.map((agent) => {
+                const key = agentKey(agent.id);
+                return (
+                  <SelectableRow
+                    key={agent.id}
+                    checked={selected.has(key)}
+                    onToggle={() => toggle(key)}
+                    icon={<BotIcon className="size-4 shrink-0 text-muted-foreground" />}
+                    title={agent.name}
+                    subtitle={`${agent.role} · Model: ${primaryModelText(agent.primaryModel)}`}
+                  />
+                );
+              })}
+            </section>
+          ) : null}
+          {filteredRunners.length > 0 ||
+          (normalizedQuery.length === 0 && runnersQuery.isPending) ||
+          runnersQuery.isError ? (
+            <section className="flex flex-col gap-1.5">
+              <h3 className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+                External runners
+              </h3>
               {runnersQuery.isPending ? (
-                <div className="flex items-center gap-2 py-3 text-muted-foreground text-xs">
+                <div className="flex items-center gap-2 py-2 text-muted-foreground text-xs">
                   <Spinner className="size-3.5" /> Checking external runners…
                 </div>
               ) : null}
@@ -235,17 +230,80 @@ export function EvalAddColumnDialog({
                   </Button>
                 </div>
               ) : null}
-              {runnersQuery.isSuccess && runners.length === 0 ? (
+              {runnersQuery.isSuccess &&
+              filteredRunners.length === 0 &&
+              normalizedQuery.length === 0 ? (
                 <p className="text-muted-foreground text-xs">
                   No external runners are configured on the server host.
                 </p>
               ) : null}
-              {runners.map((runner) => (
-                <ExternalRunnerRow key={runner.id} runner={runner} saving={saving} onAdd={add} />
-              ))}
-            </div>
-          </TabsContent>
-        </Tabs>
+              {filteredRunners.map((runner) => {
+                const key = runnerKey(runner.id);
+                const hint = runner.available ? availableHint(runner) : unavailableHint(runner);
+                return (
+                  <SelectableRow
+                    key={runner.id}
+                    checked={runner.available && selected.has(key)}
+                    disabled={!runner.available}
+                    onToggle={() => toggle(key, !runner.available)}
+                    icon={<TerminalIcon className="size-4 shrink-0 text-muted-foreground" />}
+                    title={runner.label}
+                    subtitle={hint}
+                    badge={
+                      <>
+                        {runner.installedVersion === undefined ? null : (
+                          <span className="shrink-0 text-muted-foreground text-xs">
+                            v{runner.installedVersion}
+                          </span>
+                        )}
+                        <Badge
+                          variant="outline"
+                          className={
+                            runner.available
+                              ? 'border-status-ok/30 bg-status-ok/10 text-status-ok'
+                              : 'text-muted-foreground'
+                          }
+                        >
+                          {runner.available ? 'Available' : 'Unavailable'}
+                        </Badge>
+                      </>
+                    }
+                  />
+                );
+              })}
+            </section>
+          ) : null}
+        </div>
+        <DialogFooter className="flex-wrap items-center justify-between gap-2 sm:shrink-0 sm:justify-between">
+          <span className="text-muted-foreground text-xs">
+            {selectedCount === 0
+              ? 'Select participants to add'
+              : `${selectedCount} participant${selectedCount === 1 ? '' : 's'} selected`}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving || selectedCount === 0}
+              onClick={() => void addSelected(false)}
+            >
+              Add & add another
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={saving || selectedCount === 0}
+              data-testid="eval-add-column-confirm"
+              onClick={() => void addSelected(true)}
+            >
+              <PlusIcon />
+              {saving
+                ? 'Adding…'
+                : `Add ${selectedCount} participant${selectedCount === 1 ? '' : 's'}`.trim()}
+            </Button>
+          </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

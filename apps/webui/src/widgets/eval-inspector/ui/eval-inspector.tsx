@@ -1,8 +1,4 @@
-import type {
-  EvalParticipantTarget,
-  EvalParticipantView,
-  SetEvalVerdictBody,
-} from '@harnesys/contracts';
+import type { EvalParticipantTarget, EvalParticipantView } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon, FlaskConicalIcon, PencilIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -11,7 +7,6 @@ import { useEvalInspectorStore } from '@/features/eval-bench/model/eval-inspecto
 import { useEvalBenchActions } from '@/features/eval-bench/model/use-eval-bench';
 import { EvalColumnSettingsContent } from '@/features/eval-bench/ui/eval-column-settings-content';
 import { EvalPromptDialog } from '@/features/eval-bench/ui/eval-prompt-dialog';
-import { EvalVerdictPanel } from '@/features/eval-bench/ui/eval-verdict-panel';
 import { orgScopedAgentsQuery } from '@/shared/api';
 import { evalBenchQuery } from '@/shared/api/eval-bench';
 import { evalVariantsQuery } from '@/shared/api/eval-lab';
@@ -88,25 +83,18 @@ export function EvalInspector({
         participantId: targetParticipantId,
         target,
       });
-      toast.add({ title: 'Column updated' });
+      toast.add({ title: 'Participant updated' });
     } catch (error) {
-      notifyError('Could not update column', error);
+      notifyError('Could not update participant', error);
       throw error;
     }
   };
 
-  const handleVerdict = (body: SetEvalVerdictBody) => {
-    actions.setVerdict.mutate(body, {
-      onSuccess: () => toast.add({ title: 'Verdict saved' }),
-      onError: (error) => notifyError('Could not save verdict', error),
-    });
-  };
   const handleUpdateBench = async (input: { title?: string; prompt?: string }) => {
     try {
       await actions.updateBench.mutateAsync(input);
-      toast.add({ title: 'Test updated' });
     } catch (error) {
-      notifyError('Could not update test', error);
+      notifyError('Could not update eval', error);
       throw error;
     }
   };
@@ -116,19 +104,16 @@ export function EvalInspector({
     snapshot?.bench.startedAt !== null;
   let promptLockReason = '';
   if (snapshot?.bench.suite !== null) {
-    promptLockReason = 'Prompts come from suite cases for this test.';
+    promptLockReason = 'Prompts come from suite cases for this eval.';
   } else if (promptLocked) {
-    promptLockReason = 'Prompt is locked after runs start.';
+    promptLockReason = 'The prompt is locked after runs start.';
   }
 
   let title = 'Eval inspector';
-  let subtitle = snapshot?.bench.title ?? 'Loading test…';
+  let subtitle = snapshot?.bench.title ?? 'Loading eval…';
   if (mode === 'settings') {
-    title = 'Column settings';
-    subtitle = participant?.label ?? 'Column';
-  } else if (mode === 'verdict') {
-    title = 'Verdict';
-    subtitle = snapshot?.bench.title ?? '';
+    title = 'Participant settings';
+    subtitle = participant?.label ?? 'Participant';
   }
 
   let body: ReactNode;
@@ -141,17 +126,8 @@ export function EvalInspector({
   } else if (!snapshot) {
     body = (
       <p className="px-1.5 py-3 text-muted-foreground text-xs">
-        {snapshotQuery.isError ? snapshotQuery.error.message : 'Eval test unavailable.'}
+        {snapshotQuery.isError ? snapshotQuery.error.message : 'Eval unavailable.'}
       </p>
-    );
-  } else if (mode === 'verdict') {
-    body = (
-      <EvalVerdictPanel
-        snapshot={snapshot}
-        saving={actions.setVerdict.isPending}
-        onSave={handleVerdict}
-        embedded
-      />
     );
   } else if (mode === 'settings') {
     body = participant ? (
@@ -166,13 +142,14 @@ export function EvalInspector({
         onUpdate={handleUpdate}
       />
     ) : (
-      <p className="px-1.5 py-3 text-muted-foreground text-xs">Column unavailable.</p>
+      <p className="px-1.5 py-3 text-muted-foreground text-xs">Participant unavailable.</p>
     );
   } else {
     body = (
       <div className="flex flex-col gap-2">
         <p className="px-1.5 text-muted-foreground text-xs leading-snug">
-          Open column settings or Verdict from the test page to inspect and edit here.
+          Open participant settings from the eval board to inspect and edit here. Verdict and
+          results live in the Results view.
         </p>
         <div className="mt-1 flex flex-col gap-1">
           {participants.map((item) => (
@@ -193,7 +170,7 @@ export function EvalInspector({
           data-testid="eval-inspector-test-settings"
         >
           <h2 className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-            Test settings
+            Eval settings
           </h2>
           <div className="flex items-start justify-between gap-2">
             <span className="font-medium text-muted-foreground text-xs">Prompt</span>
@@ -217,7 +194,11 @@ export function EvalInspector({
           </p>
           {snapshot.bench.suite !== null ? (
             <p className="text-[11px] text-muted-foreground">
-              Suite: {snapshot.bench.suite.definition.name} — prompts come from suite cases.
+              Suite: {snapshot.bench.suite.definition.name} —{' '}
+              {snapshot.bench.suite.definition.cases.length} case
+              {snapshot.bench.suite.definition.cases.length === 1 ? '' : 's'} ·{' '}
+              {snapshot.bench.repeatCount} repeat{snapshot.bench.repeatCount === 1 ? '' : 's'}.
+              Prompts come from suite cases.
             </p>
           ) : null}
           {promptLocked && snapshot.bench.suite === null ? (

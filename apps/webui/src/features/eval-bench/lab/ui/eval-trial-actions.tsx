@@ -6,7 +6,7 @@ import { useGradeEvalTrial, useRetryEvalTrial } from '../model/use-eval-lab';
 
 function gradeButtonTitle(hasCriteria: boolean, runStatus: string | undefined): string {
   if (!hasCriteria) {
-    return 'No grading criteria for this prompt test';
+    return 'No grading criteria for this eval';
   }
   if (runStatus === 'completed') {
     return 'Run checker/judge grading for this trial';
@@ -41,10 +41,9 @@ export function EvalTrialActions({
 
   const handleRetry = () => {
     retry.mutate(trial.trial.id, {
-      onSuccess: () => toast.add({ title: 'Trial retry started' }),
       onError: (caught: unknown) =>
         toast.add({
-          title: 'Could not retry trial',
+          title: 'Could not run trial again',
           description: caught instanceof Error ? caught.message : 'Request failed',
         }),
     });
@@ -76,7 +75,7 @@ export function EvalTrialActions({
         onClick={handleRetry}
       >
         <PlayIcon />
-        {retry.isPending ? 'Starting…' : 'Retry trial'}
+        {retry.isPending ? 'Starting…' : 'Run again'}
       </Button>
       <Button
         type="button"

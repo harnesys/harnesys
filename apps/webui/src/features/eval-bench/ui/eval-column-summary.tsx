@@ -1,7 +1,9 @@
 import type { AgentPublic, EvalParticipantTarget, EvalVariantView } from '@harnesys/contracts';
-import { BotIcon, TerminalIcon } from 'lucide-react';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { BotIcon, Settings2Icon, TerminalIcon } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { baseVariantDraft, variantDraftFromVariant } from '../lab/model/lab-patch';
 import { diffVariantDrafts, variantPatchLabels } from '../lab/model/lab-variant-diff';
 import { EvalLabDraftDiff } from '../lab/ui/eval-lab-draft-diff';
@@ -19,11 +21,9 @@ import {
 
 function FieldRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex min-w-0 items-baseline gap-1.5 text-[11px] leading-4">
-      <span className="shrink-0 text-muted-foreground/70">{label}</span>
-      <span className="min-w-0 truncate font-medium text-foreground/85" title={value}>
-        {value}
-      </span>
+    <div className="flex min-w-0 items-baseline gap-2 text-[11px] leading-4">
+      <span className="w-20 shrink-0 text-muted-foreground/70">{label}</span>
+      <span className="min-w-0 break-words font-medium text-foreground/85">{value}</span>
     </div>
   );
 }
@@ -108,7 +108,7 @@ function VariantDiffBlock({
   );
 }
 
-export function EvalColumnSummary({
+function EvalColumnDetailsBody({
   orgId,
   participantTarget,
   label,
@@ -117,8 +117,7 @@ export function EvalColumnSummary({
   baseAgent,
   agentPending,
   variantPending,
-  statusBadge,
-  onOpen,
+  onEditSettings,
 }: {
   orgId: string;
   participantTarget: EvalParticipantTarget;
@@ -128,114 +127,146 @@ export function EvalColumnSummary({
   baseAgent: AgentPublic | null;
   agentPending: boolean;
   variantPending: boolean;
-  statusBadge?: ReactNode;
-  onOpen?: () => void;
+  onEditSettings?: () => void;
 }) {
   const agentTools = useEvalAgentToolsSummary(orgId, agent);
   const variantTools = useEvalVariantToolsSummary(orgId, variant, baseAgent);
   const agentModeText = useEvalModeText(orgId, agent?.defaultModeId);
   const variantModeText = useEvalModeText(orgId, variant?.snapshot.defaultModeId);
-  const nestedInteractive = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement;
-    return Boolean(target.closest('button, a, summary, details, input, select, textarea'));
-  };
-  const handleClick = (event: MouseEvent<HTMLElement>) => {
-    if (!onOpen || nestedInteractive(event)) {
-      return;
-    }
-    onOpen();
-  };
-  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (!onOpen || event.key !== 'Enter' || nestedInteractive(event)) {
-      return;
-    }
-    event.preventDefault();
-    onOpen();
-  };
-  const interactiveProps = onOpen
-    ? { role: 'button' as const, tabIndex: 0, onClick: handleClick, onKeyDown: handleKeyDown }
-    : {};
+
+  let fields: ReactNode;
   if (participantTarget.kind === 'external') {
     const summary = externalTargetSummary(participantTarget);
-    return (
-      <section
-        className="h-28 shrink-0 cursor-pointer overflow-y-auto border-b bg-card/35 px-3 py-2 hover:bg-muted/20"
-        data-testid="eval-column-summary"
-        {...interactiveProps}
-      >
-        <div className="flex flex-col gap-1">
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <FieldRow label="Runner" value={label} />
-            {statusBadge ? <span className="shrink-0">{statusBadge}</span> : null}
-          </div>
-          <FieldRow label="Model" value={participantTarget.model ?? 'Runner default'} />
-          {participantTarget.effort ? (
-            <FieldRow label="Effort" value={participantTarget.effort} />
-          ) : null}
-          {participantTarget.variant ? (
-            <FieldRow label="Variant" value={participantTarget.variant} />
-          ) : null}
-          {!summary ? (
-            <span className="text-[11px] text-muted-foreground">
-              Runner defaults for all options
-            </span>
-          ) : null}
-        </div>
-      </section>
+    fields = (
+      <div className="flex flex-col gap-1.5">
+        <FieldRow label="Runner" value={label} />
+        <FieldRow label="Model" value={participantTarget.model ?? 'Runner default'} />
+        {participantTarget.effort ? (
+          <FieldRow label="Effort" value={participantTarget.effort} />
+        ) : null}
+        {participantTarget.variant ? (
+          <FieldRow label="Variant" value={participantTarget.variant} />
+        ) : null}
+        {!summary ? (
+          <span className="text-[11px] text-muted-foreground">Runner defaults for all options</span>
+        ) : null}
+      </div>
+    );
+  } else if (participantTarget.kind === 'agent') {
+    fields = agent ? (
+      <div className="flex flex-col gap-1.5">
+        <FieldRow label="Agent" value={agent.name} />
+        <FieldRow label="Role" value={agent.role} />
+        <FieldRow label="Model" value={modelRefText(agentModelRef(agent))} />
+        <FieldRow label="Mode" value={agentModeText} />
+        <FieldRow label="Tools" value={agentTools.text} />
+      </div>
+    ) : (
+      <p className="text-[11px] text-muted-foreground">
+        {agentPending ? 'Loading agent settings…' : 'Agent settings unavailable.'}
+      </p>
+    );
+  } else {
+    fields = variant ? (
+      <div className="flex flex-col gap-1.5">
+        <FieldRow label="Customized from" value={baseAgent ? baseAgent.name : 'Agent settings'} />
+        <FieldRow label="Role" value={variant.snapshot.role} />
+        <FieldRow label="Model" value={variantModelText(variant)} />
+        <FieldRow label="Mode" value={variantModeText} />
+        <FieldRow label="Tools" value={variantTools.text} />
+        <VariantDiffBlock variant={variant} baseAgent={baseAgent} />
+      </div>
+    ) : (
+      <p className="text-[11px] text-muted-foreground">
+        {variantPending ? 'Loading participant settings…' : 'Participant settings unavailable.'}
+      </p>
     );
   }
-  if (participantTarget.kind === 'agent') {
-    return (
-      <section
-        className="h-28 shrink-0 cursor-pointer overflow-y-auto border-b bg-card/35 px-3 py-2 hover:bg-muted/20"
-        data-testid="eval-column-summary"
-        {...interactiveProps}
-      >
-        {agent ? (
-          <div className="flex flex-col gap-1">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <FieldRow label="Agent" value={agent.name} />
-              {statusBadge ? <span className="shrink-0">{statusBadge}</span> : null}
-            </div>
-            <FieldRow label="Role" value={agent.role} />
-            <FieldRow label="Model" value={modelRefText(agentModelRef(agent))} />
-            <FieldRow label="Mode" value={agentModeText} />
-            <FieldRow label="Tools" value={agentTools.text} />
-          </div>
-        ) : (
-          <p className="text-[11px] text-muted-foreground">
-            {agentPending ? 'Loading agent settings…' : 'Agent settings unavailable.'}
-          </p>
-        )}
-      </section>
-    );
-  }
+
   return (
-    <section
-      className="h-28 shrink-0 cursor-pointer overflow-y-auto border-b bg-card/35 px-3 py-2 hover:bg-muted/20"
-      data-testid="eval-column-summary"
-      {...interactiveProps}
-    >
-      {variant ? (
-        <div className="flex flex-col gap-1">
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <FieldRow
-              label="Customized from"
-              value={baseAgent ? baseAgent.name : 'Agent settings'}
-            />
-            {statusBadge ? <span className="shrink-0">{statusBadge}</span> : null}
-          </div>
-          <FieldRow label="Role" value={variant.snapshot.role} />
-          <FieldRow label="Model" value={variantModelText(variant)} />
-          <FieldRow label="Mode" value={variantModeText} />
-          <FieldRow label="Tools" value={variantTools.text} />
-          <VariantDiffBlock variant={variant} baseAgent={baseAgent} />
+    <section className="flex flex-col gap-2.5" data-testid="eval-column-summary">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium text-xs">{label}</span>
+        <EvalParticipantKindBadge target={participantTarget} />
+      </div>
+      {fields}
+      {onEditSettings ? (
+        <div className="flex justify-end border-border/60 border-t pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-6 gap-1 px-1.5 text-[11px]"
+            onClick={onEditSettings}
+          >
+            <Settings2Icon className="size-3" />
+            Edit settings
+          </Button>
         </div>
-      ) : (
-        <p className="text-[11px] text-muted-foreground">
-          {variantPending ? 'Loading column settings…' : 'Column settings unavailable.'}
-        </p>
-      )}
+      ) : null}
     </section>
+  );
+}
+
+export function EvalColumnDetailsPopover({
+  participantId,
+  orgId,
+  participantTarget,
+  label,
+  agent,
+  variant,
+  baseAgent,
+  agentPending,
+  variantPending,
+  onEditSettings,
+}: {
+  participantId: string;
+  orgId: string;
+  participantTarget: EvalParticipantTarget;
+  label: string;
+  agent: AgentPublic | null;
+  variant: EvalVariantView | null;
+  baseAgent: AgentPublic | null;
+  agentPending: boolean;
+  variantPending: boolean;
+  onEditSettings?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center rounded-md p-0.5 outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50"
+            title="Participant details"
+            aria-label={`Details for ${label}`}
+            data-testid={`eval-column-details-${participantId}`}
+          />
+        }
+      >
+        <EvalParticipantKindBadge target={participantTarget} />
+      </PopoverTrigger>
+      <PopoverContent align="start" side="bottom" className="w-80 p-3">
+        <EvalColumnDetailsBody
+          orgId={orgId}
+          participantTarget={participantTarget}
+          label={label}
+          agent={agent}
+          variant={variant}
+          baseAgent={baseAgent}
+          agentPending={agentPending}
+          variantPending={variantPending}
+          onEditSettings={
+            onEditSettings
+              ? () => {
+                  setOpen(false);
+                  onEditSettings();
+                }
+              : undefined
+          }
+        />
+      </PopoverContent>
+    </Popover>
   );
 }

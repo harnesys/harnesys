@@ -65,14 +65,14 @@ export function EvalColumnSettingsContent({
         onUpdate={onUpdate}
         note={
           <span className="text-muted-foreground">
-            Changes apply only to this column. The org agent stays untouched.
+            Changes apply only to this participant. The org agent stays untouched.
           </span>
         }
       />
     );
   }
   if (!variant) {
-    return <p className="text-muted-foreground text-sm">Column settings are unavailable.</p>;
+    return <p className="text-muted-foreground text-sm">Participant settings are unavailable.</p>;
   }
   const resetAgentId = variant.sourceAgentId;
   const initialDraft = variantDraftFromVariant(variant);
@@ -107,7 +107,7 @@ export function EvalColumnSettingsContent({
         onUpdate={onUpdate}
         note={
           <span className="text-muted-foreground">
-            Customized from {baseAgent.name}. Changes apply only to this column.
+            Customized from {baseAgent.name}. Changes apply only to this participant.
           </span>
         }
         onResetToAgent={resetToAgent ? () => void resetToAgent() : undefined}
@@ -130,7 +130,7 @@ export function EvalColumnSettingsContent({
       onUpdate={onUpdate}
       note={
         <span className="text-muted-foreground">
-          Customized column settings. Changes apply only to this column.
+          Customized participant settings. Changes apply only to this participant.
         </span>
       }
       onResetToAgent={resetToAgent ? () => void resetToAgent() : undefined}

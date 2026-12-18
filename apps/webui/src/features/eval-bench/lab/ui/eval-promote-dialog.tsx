@@ -238,7 +238,9 @@ export function EvalPromoteDialog({
         });
       },
       onError: (caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : 'Could not promote column settings');
+        setError(
+          caught instanceof Error ? caught.message : 'Could not promote participant settings',
+        );
       },
     });
   };
@@ -257,10 +259,10 @@ export function EvalPromoteDialog({
         data-testid="eval-promote-dialog"
       >
         <DialogHeader>
-          <DialogTitle>Promote column settings: {variant.name}</DialogTitle>
+          <DialogTitle>Promote participant settings: {variant.name}</DialogTitle>
           <DialogDescription>
-            Copy this column&apos;s settings to an existing agent or create a new agent. Nothing
-            changes until you confirm.
+            Copy this participant&apos;s settings to an existing agent or create a new agent.
+            Nothing changes until you confirm.
           </DialogDescription>
         </DialogHeader>
         {result ? (
