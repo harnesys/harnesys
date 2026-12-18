@@ -16,6 +16,8 @@ export type ExternalCliUnavailableReason = EvalExternalUnavailableReason;
 export interface ExternalCliProbeResult {
   available: boolean;
   unavailableReason?: ExternalCliUnavailableReason;
+  minimumVersion?: string;
+  installedVersion?: string;
 }
 
 export interface ExternalCliExit {

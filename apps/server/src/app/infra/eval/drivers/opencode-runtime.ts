@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EvalRunnerModelInfo } from '@harnesys/contracts';
 import {
@@ -6,22 +6,13 @@ import {
   EVAL_CLI_MODELS_TIMEOUT_MS,
   runBoundedCliCommand,
 } from '../bounded-cli-command.ts';
-import {
-  type CliTextRedaction,
-  collectAuthSecretValues,
-  sanitizeCliErrorText,
-} from '../cli-text-redaction.ts';
+import { type CliTextRedaction, sanitizeCliErrorText } from '../cli-text-redaction.ts';
 import {
   type ExternalCliListModelsInput,
   ExternalCliModelListError,
   type ExternalCliModelListResult,
 } from '../external-cli-driver.ts';
-import {
-  copyUserAuthFile,
-  EVAL_CLI_STDERR_MAX_BYTES,
-  isEnoentError,
-  isRegularFile,
-} from '../isolated-cli-home.ts';
+import { EVAL_CLI_STDERR_MAX_BYTES, isEnoentError } from '../isolated-cli-home.ts';
 import {
   emptyOpencodeCatalogMetadata,
   humanizeOpencodeModelLabel,
@@ -31,15 +22,10 @@ import {
   buildOpencodeEnv,
   copyOpencodeConfigFiles,
   mergeRedactionSecrets,
-  opencodeAuthPath,
   seedOpencodeCredentials,
 } from './opencode-isolation.ts';
 
-export {
-  buildOpencodeEnv,
-  copyOpencodeConfigFiles,
-  opencodeAuthPath,
-} from './opencode-isolation.ts';
+export { buildOpencodeEnv, copyOpencodeConfigFiles } from './opencode-isolation.ts';
 
 interface ParsedOpencodeLine {
   base: string;
@@ -133,20 +119,9 @@ function prepareOpencodeModelList(input: ExternalCliListModelsInput): PreparedOp
     for (const dir of [configDir, dataDir, cacheDir, stateDir, tmpDir]) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
     }
-    const authSource = opencodeAuthPath();
-    if (!isRegularFile(authSource)) {
-      throw new ExternalCliModelListError('runner_auth_required', 'OpenCode auth is missing.');
-    }
-    const authDest = join(dataDir, 'auth.json');
-    copyUserAuthFile(authSource, authDest);
     const configCopy = copyOpencodeConfigFiles(configDir, cacheDir);
     metadata = configCopy.metadata;
-    try {
-      redaction = mergeRedactionSecrets(redaction, [
-        ...collectAuthSecretValues(readFileSync(authDest, 'utf8')),
-        ...configCopy.secretValues,
-      ]);
-    } catch {}
+    redaction = mergeRedactionSecrets(redaction, configCopy.secretValues);
     env = buildOpencodeEnv(
       input.paneHome,
       {
@@ -170,8 +145,10 @@ function prepareOpencodeModelList(input: ExternalCliListModelsInput): PreparedOp
       throw error;
     }
     const message = error instanceof Error ? error.message : String(error);
-    const reason = isEnoentError(error) ? 'runner_auth_required' : 'runner_models_failed';
-    throw new ExternalCliModelListError(reason, sanitizeCliErrorText(message, 300, redaction));
+    throw new ExternalCliModelListError(
+      'runner_models_failed',
+      sanitizeCliErrorText(message, 300, redaction),
+    );
   }
   return { env, cwd: input.paneDir, metadata, redaction };
 }

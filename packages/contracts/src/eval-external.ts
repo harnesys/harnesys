@@ -1,12 +1,18 @@
 import { z } from 'zod';
 
-export const EvalExternalUnavailableReasonSchema = z.enum(['binary_missing', 'auth_missing']);
+export const EvalExternalUnavailableReasonSchema = z.enum([
+  'binary_missing',
+  'auth_missing',
+  'version_unsupported',
+]);
 export type EvalExternalUnavailableReason = z.infer<typeof EvalExternalUnavailableReasonSchema>;
 export const EvalExternalRunnerInfoSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
   available: z.boolean(),
   unavailableReason: EvalExternalUnavailableReasonSchema.optional(),
+  minimumVersion: z.string().min(1).optional(),
+  installedVersion: z.string().min(1).optional(),
 });
 export type EvalExternalRunnerInfo = z.infer<typeof EvalExternalRunnerInfoSchema>;
 export const EvalRunnerModelInfoSchema = z.object({

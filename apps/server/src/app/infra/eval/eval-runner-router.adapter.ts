@@ -176,14 +176,21 @@ export class EvalRunnerRouter extends EvalRunnerPort {
   private async describeDriver(driver: ExternalCliDriver): Promise<EvalExternalRunnerInfo> {
     try {
       const result = await driver.probe();
+      const versionInfo = {
+        ...(result.minimumVersion === undefined ? {} : { minimumVersion: result.minimumVersion }),
+        ...(result.installedVersion === undefined
+          ? {}
+          : { installedVersion: result.installedVersion }),
+      };
       if (result.available) {
-        return { id: driver.id, label: driver.label, available: true };
+        return { id: driver.id, label: driver.label, available: true, ...versionInfo };
       }
       return {
         id: driver.id,
         label: driver.label,
         available: false,
         unavailableReason: result.unavailableReason ?? 'binary_missing',
+        ...versionInfo,
       };
     } catch (error) {
       this.logger.warn(

@@ -19,12 +19,33 @@ import { primaryModelText } from '../model/eval-model';
 
 function unavailableHint(runner: EvalExternalRunnerInfo): string {
   if (runner.unavailableReason === 'binary_missing') {
-    return 'CLI binary not found on the server host.';
+    return runner.minimumVersion
+      ? `CLI binary not found on the server host. Install ${runner.label} ${runner.minimumVersion}+.`
+      : 'CLI binary not found on the server host.';
   }
   if (runner.unavailableReason === 'auth_missing') {
     return 'CLI is not signed in on the server host.';
   }
+  if (runner.unavailableReason === 'version_unsupported') {
+    if (runner.minimumVersion === undefined) {
+      return `${runner.label} version is not supported on the server host.`;
+    }
+    if (runner.installedVersion !== undefined) {
+      return `${runner.label} ${runner.minimumVersion}+ is required (found ${runner.installedVersion}). Upgrade the CLI on the server host.`;
+    }
+    return `Could not determine the ${runner.label} version. Install ${runner.label} ${runner.minimumVersion}+ on the server host.`;
+  }
   return 'Unavailable on the server host.';
+}
+
+function availableHint(runner: EvalExternalRunnerInfo): string {
+  const base =
+    'Adds with the runner default model; edit model, effort, and variant in the sidebar.';
+  if (runner.minimumVersion === undefined) {
+    return base;
+  }
+  const found = runner.installedVersion === undefined ? '' : ` (found ${runner.installedVersion})`;
+  return `Requires ${runner.label} ${runner.minimumVersion}+${found}. ${base}`;
 }
 
 function errorText(caught: unknown, fallback: string): string {
@@ -46,6 +67,11 @@ function ExternalRunnerRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate font-medium text-sm">{runner.label}</span>
+          {runner.installedVersion === undefined ? null : (
+            <span className="shrink-0 text-muted-foreground text-xs">
+              v{runner.installedVersion}
+            </span>
+          )}
           <Badge
             variant="outline"
             className={
@@ -57,10 +83,11 @@ function ExternalRunnerRow({
             {runner.available ? 'Available' : 'Unavailable'}
           </Badge>
         </span>
-        <span className="truncate text-muted-foreground text-xs">
-          {runner.available
-            ? 'Adds with the runner default model; edit model, effort, and variant in the sidebar.'
-            : unavailableHint(runner)}
+        <span
+          className="truncate text-muted-foreground text-xs"
+          title={runner.available ? availableHint(runner) : unavailableHint(runner)}
+        >
+          {runner.available ? availableHint(runner) : unavailableHint(runner)}
         </span>
       </span>
       <Button

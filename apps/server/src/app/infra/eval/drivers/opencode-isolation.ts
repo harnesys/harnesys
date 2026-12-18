@@ -47,10 +47,6 @@ export function buildOpencodeEnv(
   return buildWhitelistedEnv(paneHome, extra, policy);
 }
 
-export function opencodeAuthPath(): string {
-  return join(homedir(), '.local', 'share', 'opencode', 'auth.json');
-}
-
 function opencodeCachePath(): string {
   return join(homedir(), '.cache', 'opencode', 'models.json');
 }
