@@ -1,9 +1,10 @@
 import type { EvalParticipantTarget } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { BotIcon, PlusIcon, SearchIcon, TerminalIcon } from 'lucide-react';
+import { BotIcon, LayersIcon, PlusIcon, SearchIcon, TerminalIcon } from 'lucide-react';
 import { useState } from 'react';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { evalRunnersQuery } from '@/shared/api/eval-bench';
+import { evalVariantsQuery } from '@/shared/api/eval-lab';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import {
@@ -16,7 +17,7 @@ import {
 } from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
 import { Spinner } from '@/shared/ui/spinner';
-import { primaryModelText } from '../model/eval-model';
+import { primaryModelText, variantModelText } from '../model/eval-model';
 import {
   agentKey,
   agentMatches,
@@ -25,6 +26,8 @@ import {
   runnerMatches,
   SelectableRow,
   unavailableHint,
+  variantKey,
+  variantMatches,
 } from './eval-add-column-rows';
 
 function errorText(caught: unknown, fallback: string): string {
@@ -41,6 +44,7 @@ export function EvalAddColumnDialog({
   onAdd: (target: EvalParticipantTarget) => Promise<void>;
 }) {
   const agentsQuery = useQuery({ ...orgScopedAgentsQuery(orgId), enabled: Boolean(orgId) });
+  const variantsQuery = useQuery({ ...evalVariantsQuery(orgId), enabled: Boolean(orgId) });
   const runnersQuery = useQuery({ ...evalRunnersQuery(orgId), enabled: Boolean(orgId) });
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -48,8 +52,10 @@ export function EvalAddColumnDialog({
   const [error, setError] = useState<string | null>(null);
   const normalizedQuery = query.trim().toLowerCase();
   const agents = (agentsQuery.data?.items ?? []).filter((agent) => agent.status === 'active');
+  const variants = variantsQuery.data?.items ?? [];
   const runners = runnersQuery.data?.runners ?? [];
   const filteredAgents = agents.filter((agent) => agentMatches(agent, normalizedQuery));
+  const filteredVariants = variants.filter((variant) => variantMatches(variant, normalizedQuery));
   const filteredRunners = runners.filter((runner) => runnerMatches(runner, normalizedQuery));
   const selectedItems: Array<{ key: string; target: EvalParticipantTarget }> = [
     ...agents
@@ -57,6 +63,12 @@ export function EvalAddColumnDialog({
       .map((agent) => ({
         key: agentKey(agent.id),
         target: { kind: 'agent' as const, agentId: agent.id },
+      })),
+    ...variants
+      .filter((variant) => selected.has(variantKey(variant.id)))
+      .map((variant) => ({
+        key: variantKey(variant.id),
+        target: { kind: 'variant' as const, variantId: variant.id },
       })),
     ...runners
       .filter((runner) => runner.available && selected.has(runnerKey(runner.id)))
@@ -68,8 +80,10 @@ export function EvalAddColumnDialog({
   const selectedCount = selectedItems.length;
   const noMatches =
     agentsQuery.isSuccess &&
+    variantsQuery.isSuccess &&
     runnersQuery.isSuccess &&
     filteredAgents.length === 0 &&
+    filteredVariants.length === 0 &&
     filteredRunners.length === 0;
 
   const toggle = (key: string, disabled = false) => {
@@ -205,6 +219,37 @@ export function EvalAddColumnDialog({
                     icon={<BotIcon className="size-4 shrink-0 text-muted-foreground" />}
                     title={agent.name}
                     subtitle={`${agent.role} · Model: ${primaryModelText(agent.primaryModel)}`}
+                  />
+                );
+              })}
+            </section>
+          ) : null}
+          {filteredVariants.length > 0 ||
+          (normalizedQuery.length === 0 && variantsQuery.isPending) ? (
+            <section className="flex flex-col gap-1.5">
+              <h3 className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+                Saved variants
+              </h3>
+              {variantsQuery.isPending ? (
+                <div className="flex items-center gap-2 py-2 text-muted-foreground text-xs">
+                  <Spinner className="size-3.5" /> Loading saved variants…
+                </div>
+              ) : null}
+              {filteredVariants.map((variant) => {
+                const key = variantKey(variant.id);
+                return (
+                  <SelectableRow
+                    key={variant.id}
+                    checked={selected.has(key)}
+                    onToggle={() => toggle(key)}
+                    icon={<LayersIcon className="size-4 shrink-0 text-muted-foreground" />}
+                    title={variant.name}
+                    subtitle={`Model: ${variantModelText(variant)}`}
+                    badge={
+                      <Badge variant="outline" className="text-muted-foreground">
+                        Variant
+                      </Badge>
+                    }
                   />
                 );
               })}

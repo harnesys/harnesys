@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EntityColorOrHexSchema } from './entity-colors.ts';
 
 export const OrgIdSchema = z.string().uuid();
 export type OrgId = z.infer<typeof OrgIdSchema>;
@@ -10,6 +11,7 @@ export const MachineOrgEntrySchema = z.object({
   orgId: OrgIdSchema,
   name: z.string().min(1),
   description: z.string().max(500).default(''),
+  color: EntityColorOrHexSchema.nullable().optional(),
   role: MachineOrgRoleSchema,
   relayUrl: z.string().min(1).nullable().optional(),
 });
@@ -25,10 +27,14 @@ export const UpdateOrgBodySchema = z
   .object({
     name: z.string().min(1).optional(),
     description: z.string().max(500).optional(),
+    color: EntityColorOrHexSchema.nullable().optional(),
   })
-  .refine((body) => body.name !== undefined || body.description !== undefined, {
-    message: 'at least one of name or description is required',
-  });
+  .refine(
+    (body) => body.name !== undefined || body.description !== undefined || body.color !== undefined,
+    {
+      message: 'at least one of name, description or color is required',
+    },
+  );
 export type UpdateOrgBody = z.infer<typeof UpdateOrgBodySchema>;
 
 export const OrgMachineFileSchema = z.object({

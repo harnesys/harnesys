@@ -1,0 +1,67 @@
+/* New UI shell (web only): global header, tab bar in the header, and rounded
+   panel islands separated by 6px gutters. All rules are scoped to .modern-shell
+   so the classic shell stays untouched. */
+
+.modern-shell {
+  --modern-gutter: 6px;
+  --modern-island-radius: 12px;
+  /* Rail column is 48px wide (28px button + 10px on each side) and ends right
+     where the sidebar island starts; the gutter before main comes from the
+     body's 6px gap. */
+  --modern-rail-w: 48px;
+  --modern-sidebar-w: 240px;
+  --modern-left-zone: calc(var(--modern-rail-w) + var(--modern-sidebar-w) + var(--modern-gutter));
+  /* Width of the [sidebar toggle + tab scroll controls] header group. Shifting
+     it by its own width puts the toggle at the main island's left edge and the
+     chevrons right after it, before the tabs. */
+  --modern-tab-scroll-w: 58px;
+  --modern-toggle-shift: calc(28px + 4px + var(--modern-tab-scroll-w));
+  --modern-shell-bg: var(--background);
+  --modern-island-bg: color-mix(in oklab, var(--card) 95%, transparent);
+  --modern-sidebar-bg: color-mix(in oklab, var(--sidebar) 95%, transparent);
+  --modern-panel-border: var(--border);
+  /* Overridden inline from the active organization's avatar color. */
+  --modern-org-color: #d4783a;
+  --modern-glow-strong: color-mix(in oklab, var(--modern-org-color) 18%, transparent);
+  --modern-glow-mid: color-mix(in oklab, var(--modern-org-color) 11%, transparent);
+  --modern-glow-soft: color-mix(in oklab, var(--modern-org-color) 7%, transparent);
+  --modern-island-glow: color-mix(in oklab, var(--modern-org-color) 6%, transparent);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100svh;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 620px at 8% -14%, var(--modern-glow-strong), transparent 62%),
+    radial-gradient(900px 560px at 92% -18%, var(--modern-glow-mid), transparent 66%),
+    radial-gradient(760px 580px at 0% 106%, var(--modern-glow-mid), transparent 65%),
+    radial-gradient(900px 620px at 50% 115%, var(--modern-glow-soft), transparent 70%),
+    var(--modern-shell-bg);
+  color: var(--foreground);
+}
+
+html.dark .modern-shell {
+  /* Subtle dark-on-dark islands: shell/gutters are only slightly darker than panels. */
+  --modern-shell-bg: #0c0e11;
+  --modern-island-bg: color-mix(in oklab, #13161b 95%, transparent);
+  --modern-sidebar-bg: color-mix(in oklab, #15191f 95%, transparent);
+  --modern-panel-border: #232830;
+  /* Transparent so nested surfaces (including AppBackground variants) don't
+     stack another opaque layer over the translucent island and the thread
+     header/body keep the same 5% transparency. */
+  --background: transparent;
+  --sidebar: #15191f;
+  --sidebar-accent: #20252d;
+  --sidebar-border: #262b34;
+  --border: #25282d;
+  --input: #25282d;
+}
+
+/* Labeled rail: wider bar with section names under the icons. The left zone
+   (and therefore the topbar) grows with it automatically. */
+.modern-shell[data-sidebar-layout="labeled"] {
+  --modern-rail-w: 68px;
+}

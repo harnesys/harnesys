@@ -19,6 +19,14 @@ export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiTheme = (typeof UI_THEMES)[number];
 export const DEFAULT_UI_THEME: UiTheme = 'dark';
 
+export const UI_SHELLS = ['classic', 'modern'] as const;
+export type UiShell = (typeof UI_SHELLS)[number];
+export const DEFAULT_UI_SHELL: UiShell = 'modern';
+export const UI_SHELL_LABELS: Record<UiShell, string> = {
+  classic: 'Classic',
+  modern: 'New UI',
+};
+
 export const UI_SIDEBAR_LAYOUTS = ['compact', 'labeled'] as const;
 export type UiSidebarLayout = (typeof UI_SIDEBAR_LAYOUTS)[number];
 export const DEFAULT_UI_SIDEBAR_LAYOUT: UiSidebarLayout = 'compact';
@@ -76,6 +84,7 @@ export interface AppearanceSettings {
   accent: UiAccent;
   sidebarLayout: UiSidebarLayout;
   background: UiBackground;
+  shellUi: UiShell;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
@@ -84,6 +93,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   accent: DEFAULT_UI_ACCENT,
   sidebarLayout: DEFAULT_UI_SIDEBAR_LAYOUT,
   background: DEFAULT_UI_BACKGROUND,
+  shellUi: DEFAULT_UI_SHELL,
 };
 
 export function isUiScale(value: string | null | undefined): value is UiScale {
@@ -96,6 +106,10 @@ export function isUiAccent(value: string | null | undefined): value is UiAccent 
 
 export function isUiTheme(value: string | null | undefined): value is UiTheme {
   return value !== null && value !== undefined && (UI_THEMES as readonly string[]).includes(value);
+}
+
+export function isUiShell(value: string | null | undefined): value is UiShell {
+  return value !== null && value !== undefined && (UI_SHELLS as readonly string[]).includes(value);
 }
 
 export function isUiSidebarLayout(value: string | null | undefined): value is UiSidebarLayout {
@@ -144,12 +158,14 @@ export function loadAppearance(): AppearanceSettings {
     const accent = typeof record.accent === 'string' ? record.accent : null;
     const sidebarLayout = typeof record.sidebarLayout === 'string' ? record.sidebarLayout : null;
     const background = typeof record.background === 'string' ? record.background : null;
+    const shellUi = typeof record.shellUi === 'string' ? record.shellUi : null;
     return {
       theme: isUiTheme(theme) ? theme : DEFAULT_UI_THEME,
       scale: isUiScale(scale) ? scale : DEFAULT_UI_SCALE,
       accent: isUiAccent(accent) ? accent : DEFAULT_UI_ACCENT,
       sidebarLayout: resolveSidebarLayout(sidebarLayout),
       background: resolveBackground(background),
+      shellUi: isUiShell(shellUi) ? shellUi : DEFAULT_UI_SHELL,
     };
   } catch {
     return { ...DEFAULT_APPEARANCE };

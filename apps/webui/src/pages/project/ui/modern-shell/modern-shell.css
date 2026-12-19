@@ -1,0 +1,314 @@
+@import "./modern-shell-theme.css";
+
+/* ---------- Topbar ---------- */
+
+.modern-shell .modern-topbar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  flex: 0 0 44px;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  min-width: 0;
+  padding-right: 8px;
+  background: transparent;
+}
+
+.modern-shell .modern-topbar-left {
+  display: flex;
+  flex: 0 0 var(--modern-left-zone);
+  align-items: center;
+  width: var(--modern-left-zone);
+  min-width: 0;
+  height: 100%;
+  padding-left: 10px;
+}
+
+/* Collapsed sidebar: don't reserve the empty sidebar column in the header.
+   The toggle docks right next to the org selector and the tabbar follows it. */
+.modern-shell[data-sidebar-open="false"] {
+  --modern-toggle-shift: 0px;
+}
+
+.modern-shell[data-sidebar-open="false"] .modern-topbar-left {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: var(--modern-left-zone);
+}
+
+.modern-shell .modern-org {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin-right: 2px;
+}
+
+.modern-shell[data-sidebar-open="false"] .modern-org {
+  flex: 0 1 auto;
+  margin-right: 6px;
+}
+
+/* Keep the org avatar centered on the rail's icon axis in both rail modes. */
+.modern-shell[data-sidebar-layout="labeled"] .modern-org button {
+  padding-right: 2px;
+  padding-left: 10px;
+}
+
+.modern-shell .modern-sidebar-toggle,
+.modern-shell .modern-topbar-left [data-testid="ide-tab-scroll-controls"] {
+  position: relative;
+  left: var(--modern-toggle-shift);
+}
+
+.modern-shell .modern-topbar-left [data-testid="ide-tab-scroll-controls"] {
+  flex-shrink: 0;
+  margin-left: 4px;
+  color: var(--muted-foreground);
+}
+
+.modern-shell .modern-sidebar-toggle {
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+
+.modern-shell .modern-sidebar-toggle:hover,
+.modern-shell .modern-inspector-toggle:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--muted) 50%, transparent);
+  color: var(--foreground);
+}
+
+.modern-shell .modern-tabbar {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  height: 40px;
+  /* starts 8px after the shifted sidebar toggle */
+  margin-left: calc(var(--modern-toggle-shift) + 8px);
+}
+
+.modern-shell .modern-tabbar > [role="tablist"] {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  gap: 2px;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.modern-shell .modern-tabbar [data-testid="ide-group-menu"] {
+  margin-left: 6px;
+  color: var(--muted-foreground);
+}
+
+/* Modern header tabs match the 28px icon buttons. */
+.modern-shell .modern-tabbar [role="tab"][data-tab-id] {
+  height: 28px;
+}
+
+/* Agent avatars inside tabs scale up with the taller tab pills. Keep the tiny
+   unsaved-file dot (also a titled span) at its original size. */
+.modern-shell .modern-tabbar [role="tab"][data-tab-id] button > span[title]:not(.bg-live) {
+  width: 18px;
+  height: 18px;
+  font-size: 8.5px;
+}
+
+/* Clear, darker active states with a subtle inner edge for contrast. */
+.modern-shell .modern-tabbar [role="tab"][data-selected="true"] {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.modern-shell .modern-sidebar-island [data-selected="true"] {
+  background: var(--sidebar-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+.modern-shell .modern-rail [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 35%, transparent);
+}
+
+.modern-shell .modern-inspector-toggle {
+  flex-shrink: 0;
+  margin-left: 6px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+
+.modern-shell .modern-inspector-toggle[aria-pressed="true"] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+/* ---------- Body, gutters and islands ---------- */
+
+.modern-shell .modern-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--modern-gutter) var(--modern-gutter) 0;
+  background: transparent;
+}
+
+.modern-shell .modern-island {
+  border: 1px solid var(--modern-panel-border);
+  border-radius: var(--modern-island-radius);
+  background:
+    radial-gradient(900px 480px at 0% -20%, var(--modern-island-glow), transparent 62%),
+    var(--modern-island-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.modern-shell .modern-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------- Rail ---------- */
+
+.modern-shell .modern-rail-wrap {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: stretch;
+  min-height: 0;
+}
+
+/* The 6px gutter before main exists only when the sidebar island is docked.
+   With the sidebar collapsed main sits right after the 48px rail column, so
+   the rail keeps the same visual width in both states. */
+.modern-shell .modern-rail-wrap[data-panel-open="true"] {
+  margin-right: var(--modern-gutter);
+}
+
+.modern-shell .modern-rail {
+  display: flex;
+  flex: 0 0 var(--modern-rail-w);
+  flex-direction: column;
+  align-items: center;
+  width: var(--modern-rail-w);
+  min-height: 0;
+  margin-top: 4px;
+  color: var(--sidebar-foreground);
+  background: transparent;
+}
+
+.modern-shell .modern-rail-nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.modern-shell .modern-rail-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.modern-shell[data-sidebar-layout="labeled"] .modern-rail-nav {
+  gap: 4px;
+}
+
+/* Labeled rail buttons use the classic 56px width (icon + label), centered in
+   the 68px column with 6px breathing room on each side. */
+.modern-shell[data-sidebar-layout="labeled"] .modern-rail-nav > div {
+  width: 56px;
+}
+
+.modern-shell .modern-rail [data-testid="rail-footer"] {
+  gap: 6px;
+  padding: 8px 0 6px;
+}
+
+.modern-shell .modern-rail [data-testid="assistant-chat-toggle"] {
+  margin-bottom: 6px;
+  border-radius: var(--radius-md);
+}
+
+.modern-shell .modern-rail [data-testid="assistant-chat-toggle"]:hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+.modern-shell .modern-sidebar-island {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(520px 360px at 0% -20%, var(--modern-glow-soft), transparent 65%),
+    var(--modern-sidebar-bg);
+  color: var(--sidebar-foreground);
+}
+
+/* RailSectionPanel keeps its own chrome for the classic rail; strip it here so
+   the panel is just the content of the sidebar island. */
+.modern-shell .modern-sidebar-island > section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+/* Invisible 6px hit area for resizing the sidebar inside the gutter. */
+.modern-shell [data-testid="rail-sidebar-resize"] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  z-index: 10;
+  width: var(--modern-gutter);
+  height: auto;
+  opacity: 0;
+}
+
+/* ---------- Inspector ---------- */
+
+.modern-shell .modern-inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modern-shell .modern-inspector > aside {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: transparent;
+  color: var(--foreground);
+}
+
+/* Invisible 6px gutter drag target between main and inspector. */
+.modern-shell [data-testid="inspector-split-resize"] {
+  width: var(--modern-gutter);
+  opacity: 0;
+}
+
+.modern-shell [data-testid="inspector-split-resize"]::before {
+  display: none;
+}

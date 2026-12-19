@@ -4,11 +4,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useOrgStore } from '@/features/switch-org/org-context';
 import { activateOrg } from '@/shared/api/orgs';
 import { studioPath } from '@/shared/config/routes';
-import {
-  ENTITY_COLOR_NAMES,
-  entityColorClass,
-  entityColorTintClass,
-} from '@/shared/lib/entity-colors';
+import { orgAvatarTint, orgDotTint } from '@/shared/lib/org-color';
 import { cn } from '@/shared/lib/utils';
 import {
   DropdownMenu,
@@ -21,19 +17,13 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 
-function orgDot(orgId: string): string {
-  let hash = 0;
-  for (let i = 0; i < orgId.length; i += 1) {
-    hash = (hash * 31 + orgId.charCodeAt(i)) >>> 0;
-  }
-  return ENTITY_COLOR_NAMES[hash % ENTITY_COLOR_NAMES.length] ?? 'red';
-}
-
-function OrgDot({ orgId }: { orgId: string }) {
+function OrgDot({ orgId, color }: { orgId: string; color?: string | null }) {
+  const dot = orgDotTint(orgId, color);
   return (
     <span
       aria-hidden
-      className={cn('size-2 shrink-0 rounded-full', entityColorClass(orgDot(orgId)))}
+      className={cn('size-2 shrink-0 rounded-full', dot.className)}
+      style={dot.style}
     />
   );
 }
@@ -42,10 +32,12 @@ export function OrgHeader({
   className,
   avatarClassName,
   compact = false,
+  topbar = false,
 }: {
   className?: string;
   avatarClassName?: string;
   compact?: boolean;
+  topbar?: boolean;
 }) {
   const navigate = useNavigate();
   const { orgId: urlOrgId } = useParams();
@@ -58,12 +50,14 @@ export function OrgHeader({
   if (!active) {
     return null;
   }
+  const avatarTint = orgAvatarTint(active.orgId, active.color ?? null);
 
   return (
     <div
       className={cn(
         'group flex min-w-0 items-center rounded-md px-1 py-1.5 outline-none group-data-[collapsible=icon]:px-0',
         compact && 'px-0 py-0',
+        topbar && 'w-full flex-1 px-0 py-0',
         className,
       )}
       data-open={menuOpen ? '' : undefined}
@@ -76,8 +70,9 @@ export function OrgHeader({
               type="button"
               aria-label={`Organization: ${active.name}`}
               className={cn(
-                'group/org flex min-w-0 cursor-pointer appearance-none items-center gap-2 rounded-md border-0 bg-transparent p-0 text-left text-inherit outline-none group-data-[collapsible=icon]:justify-center',
+                'group/org flex min-w-0 cursor-pointer appearance-none items-center gap-3 rounded-md border-0 bg-transparent p-0 text-left text-inherit outline-none group-data-[collapsible=icon]:justify-center',
                 compact && 'justify-center',
+                topbar && 'h-8 w-auto max-w-full px-0 transition-colors',
               )}
             />
           }
@@ -86,9 +81,11 @@ export function OrgHeader({
             aria-hidden
             className={cn(
               'flex size-6 shrink-0 items-center justify-center rounded-md font-semibold text-[11px] leading-none ring-1 ring-sidebar-foreground/10 ring-inset',
-              entityColorTintClass(orgDot(active.orgId)),
+              avatarTint.className,
+              topbar && 'size-7 text-xs',
               avatarClassName,
             )}
+            style={avatarTint.style}
           >
             {(active.name.trim()[0] ?? '#').toUpperCase()}
           </span>
@@ -96,6 +93,7 @@ export function OrgHeader({
             className={cn(
               'min-w-0 truncate font-semibold text-sidebar-foreground text-sm leading-none tracking-tight group-data-[collapsible=icon]:hidden',
               compact && 'hidden',
+              topbar && 'text-[13px] tracking-[-0.025em]',
             )}
           >
             {active.name}
@@ -105,6 +103,7 @@ export function OrgHeader({
             className={cn(
               'size-3 shrink-0 text-sidebar-foreground/50 opacity-50 transition-[opacity,transform] group-hover/org:opacity-100 group-data-[collapsible=icon]:hidden group-data-open:rotate-180',
               compact && 'hidden',
+              topbar && 'text-sidebar-foreground/60 opacity-70',
             )}
           />
         </DropdownMenuTrigger>
@@ -125,7 +124,7 @@ export function OrgHeader({
                     }
                   }}
                 >
-                  <OrgDot orgId={entry.orgId} />
+                  <OrgDot orgId={entry.orgId} color={entry.color ?? null} />
                   <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                 </DropdownMenuCheckboxItem>
               );

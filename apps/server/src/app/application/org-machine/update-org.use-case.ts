@@ -1,5 +1,10 @@
-import { ForbiddenException, Injectable } from '@harnesys/brix';
-import type { MachineOrgEntry } from '@harnesys/contracts';
+import { ForbiddenException, Injectable, ValidationException } from '@harnesys/brix';
+import {
+  ENTITY_COLOR_NAMES,
+  type EntityColorOrHex,
+  EntityColorOrHexSchema,
+  type MachineOrgEntry,
+} from '@harnesys/contracts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
@@ -11,6 +16,7 @@ export interface UpdateOrgInput {
   principal: Principal;
   name?: string;
   description?: string;
+  color?: EntityColorOrHex | null;
 }
 
 @Injectable()
@@ -37,7 +43,21 @@ export class UpdateOrgUseCase {
     }
     const description =
       input.description !== undefined ? input.description.slice(0, 500) : existing.description;
-    const entry: MachineOrgEntry = { ...existing, name, description };
+    if (
+      input.color !== undefined &&
+      input.color !== null &&
+      !EntityColorOrHexSchema.safeParse(input.color).success
+    ) {
+      throw new ValidationException(
+        `color must be one of ${ENTITY_COLOR_NAMES.join(', ')} or a #rrggbb hex`,
+      );
+    }
+    const entry: MachineOrgEntry = {
+      ...existing,
+      name,
+      description,
+      ...(input.color !== undefined ? { color: input.color } : {}),
+    };
     if (existing.role === 'relay' && name !== existing.name) {
       await this.orgDb.rename(input.orgId, name);
     }

@@ -16,6 +16,7 @@ import {
   type UiAccent,
   type UiBackground,
   type UiScale,
+  type UiShell,
   type UiSidebarLayout,
   type UiTheme,
 } from '@/shared/lib/appearance';
@@ -35,6 +36,8 @@ interface ThemeProviderState {
   setSidebarLayout: (layout: UiSidebarLayout) => void;
   background: UiBackground;
   setBackground: (background: UiBackground) => void;
+  shellUi: UiShell;
+  setShellUi: (shell: UiShell) => void;
 }
 
 const COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)';
@@ -123,6 +126,7 @@ export function ThemeProvider({
     [patch],
   );
   const setBackground = useCallback((background: UiBackground) => patch({ background }), [patch]);
+  const setShellUi = useCallback((shellUi: UiShell) => patch({ shellUi }), [patch]);
 
   const applyTheme = useCallback(
     (nextTheme: UiTheme) => {
@@ -207,6 +211,8 @@ export function ThemeProvider({
       setSidebarLayout,
       background: settings.background,
       setBackground,
+      shellUi: settings.shellUi,
+      setShellUi,
     }),
     [
       settings.theme,
@@ -214,11 +220,13 @@ export function ThemeProvider({
       settings.accent,
       settings.sidebarLayout,
       settings.background,
+      settings.shellUi,
       setTheme,
       setScale,
       setAccent,
       setSidebarLayout,
       setBackground,
+      setShellUi,
     ],
   );
 

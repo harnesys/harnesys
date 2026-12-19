@@ -1,45 +1,20 @@
-import type {
-  AgentPublic,
-  EvalBenchSnapshot,
-  EvalParticipantTarget,
-  EvalVariantView,
-  SetEvalVerdictBody,
-} from '@harnesys/contracts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
-import { useDeskStore } from '@/features/desk';
-import { useIdeStore } from '@/features/ide';
+import type { AgentPublic, EvalBenchSnapshot, EvalVariantView } from '@harnesys/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import { orgScopedAgentsQuery } from '@/shared/api';
-import { evalBenchQueryKey } from '@/shared/api/eval-bench';
-import { evalBenchScoresQueryKey, evalVariantsQuery } from '@/shared/api/eval-lab';
-import {
-  evalBenchReportQuery,
-  evalBenchReportQueryKey,
-  evalBenchTraceRootQueryKey,
-} from '@/shared/api/eval-lab-report';
-import { studioPath } from '@/shared/config/routes';
+import { evalVariantsQuery } from '@/shared/api/eval-lab';
+import { evalBenchReportQuery } from '@/shared/api/eval-lab-report';
 import { toast } from '@/shared/ui/toast';
+import { failedTrialIds } from '../lab/model/eval-view-model';
 import { isEvalLabExperiment } from '../model/eval-format';
-import { useEvalInspectorStore } from '../model/eval-inspector.store';
-import {
-  useDeleteEvalBench,
-  useDuplicateEvalBench,
-  useEvalBenchActions,
-} from '../model/use-eval-bench';
+import { useEvalBenchViewActions } from '../model/use-eval-bench-view-actions';
 import { useEvalStream } from '../model/use-eval-stream';
 import { EvalBenchBanners } from './eval-bench-banners';
 import { EvalBenchBoard } from './eval-bench-board';
 import { EvalBenchDialogs } from './eval-bench-dialogs';
 import { EvalBenchHeader, type EvalBenchViewMode } from './eval-bench-header';
 import { EvalResultsView } from './eval-results-view';
-
-function notifyError(title: string, error: unknown): void {
-  toast.add({
-    title,
-    description: error instanceof Error ? error.message : 'Request failed',
-  });
-}
 
 export function EvalBenchView({
   orgId,
@@ -56,16 +31,25 @@ export function EvalBenchView({
   refreshError: Error | null;
   onRefresh: () => void;
 }) {
-  const actions = useEvalBenchActions(orgId, benchId);
-  const duplicateBench = useDuplicateEvalBench(orgId);
-  const deleteBench = useDeleteEvalBench(orgId);
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const view: EvalBenchViewMode = searchParams.get('view') === 'results' ? 'results' : 'board';
+  const changeView = (next: EvalBenchViewMode) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'results') {
+      params.set('view', 'results');
+    } else {
+      params.delete('view');
+    }
+    setSearchParams(params, { replace: true });
+  };
   const stream = useEvalStream(orgId, benchId);
   const agentsQuery = useQuery({ ...orgScopedAgentsQuery(orgId), enabled: Boolean(orgId) });
   const variantsQuery = useQuery({ ...evalVariantsQuery(orgId), enabled: Boolean(orgId) });
-  const [view, setView] = useState<EvalBenchViewMode>('board');
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(() => {
+    const state = location.state as { openAddParticipant?: boolean } | null;
+    return Boolean(state?.openAddParticipant) && snapshot.participants.length === 0;
+  });
   const [promptOpen, setPromptOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -89,156 +73,80 @@ export function EvalBenchView({
   );
   const running = snapshot.bench.status === 'running';
   const showTrialMeta = isEvalLabExperiment(snapshot.bench, participants);
-  const pending = {
-    runId: actions.runParticipant.isPending ? (actions.runParticipant.variables ?? null) : null,
-    cancelId: actions.cancelParticipant.isPending
-      ? (actions.cancelParticipant.variables ?? null)
-      : null,
-    removeId: actions.removeParticipant.isPending
-      ? (actions.removeParticipant.variables ?? null)
-      : null,
-  };
+  const failedIds = reportQuery.data ? failedTrialIds(reportQuery.data) : [];
+  const {
+    pending,
+    retryingFailed,
+    starting,
+    rerunning,
+    cancelling,
+    verdictSaving,
+    handleAdd,
+    handleUpdateBench,
+    handleDuplicate,
+    handleRemove,
+    handleRun,
+    handleCancelParticipant,
+    handleStart,
+    handleRerun,
+    handleCancelBench,
+    handleReset,
+    handleVerdict,
+    handleSetWinner,
+    handleOpenSettings,
+    handleDuplicateEval,
+    handleDeleteEval,
+    handleRunFailed,
+  } = useEvalBenchViewActions({
+    orgId,
+    benchId,
+    snapshot,
+    participants,
+    streamReset: stream.reset,
+  });
 
-  const handleAdd = async (target: EvalParticipantTarget) => {
-    try {
-      await actions.addParticipant.mutateAsync(target);
-    } catch (error) {
-      notifyError('Could not add participant', error);
-      throw error;
-    }
-  };
-
-  const handleUpdateBench = async (input: { title?: string; prompt?: string }) => {
-    try {
-      await actions.updateBench.mutateAsync(input);
-    } catch (error) {
-      notifyError(
-        input.prompt === undefined ? 'Could not rename eval' : 'Could not update eval',
-        error,
-      );
-      throw error;
-    }
-  };
-
-  const handleDuplicate = (participantId: string) => {
-    const source = participants.find((participant) => participant.id === participantId);
-    if (!source) {
+  const prevStatusRef = useRef(snapshot.bench.status);
+  useEffect(() => {
+    const previous = prevStatusRef.current;
+    prevStatusRef.current = snapshot.bench.status;
+    if (previous !== 'running' || snapshot.bench.status === 'running') {
       return;
     }
-    actions.addParticipant.mutate(source.target, {
-      onError: (error) => notifyError('Could not duplicate participant', error),
+    const failed = snapshot.participants.filter((participant) => {
+      const status = participant.latestRun?.status;
+      return status === 'failed' || status === 'timed_out' || status === 'cancelled';
+    }).length;
+    const completed = snapshot.bench.status === 'completed';
+    let description = `All ${snapshot.participants.length} participants finished.`;
+    if (failed > 0) {
+      description = `${failed} participant${failed === 1 ? '' : 's'} had failed or cancelled runs.`;
+    }
+    toast.add({
+      title: completed ? 'Eval finished' : 'Eval stopped',
+      description,
+      actionProps: {
+        children: 'Open Results',
+        onClick: () => {
+          const params = new URLSearchParams(searchParams);
+          params.set('view', 'results');
+          setSearchParams(params, { replace: true });
+        },
+      },
     });
-  };
+  }, [snapshot.bench.status, snapshot.participants, searchParams, setSearchParams]);
 
-  const handleRemove = (participantId: string) => {
-    const source = participants.find((participant) => participant.id === participantId);
-    actions.removeParticipant.mutate(participantId, {
-      onSuccess: () => {
-        if (!source) {
-          return;
-        }
+  const handleCopyLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', 'results');
+    void navigator.clipboard
+      .writeText(url.toString())
+      .then(() => toast.add({ title: 'Results link copied' }))
+      .catch((caught: unknown) => {
         toast.add({
-          title: 'Participant removed',
-          actionProps: {
-            children: 'Undo',
-            onClick: () => {
-              actions.addParticipant.mutate(source.target, {
-                onError: (error) => notifyError('Could not restore participant', error),
-              });
-            },
-          },
+          title: 'Could not copy link',
+          description: caught instanceof Error ? caught.message : 'Clipboard unavailable',
         });
-      },
-      onError: (error) => notifyError('Could not remove participant', error),
-    });
-  };
-
-  const handleRun = (participantId: string) => {
-    actions.runParticipant.mutate(participantId, {
-      onError: (error) => notifyError('Could not run participant', error),
-    });
-  };
-
-  const handleCancelColumn = (participantId: string) => {
-    actions.cancelParticipant.mutate(participantId, {
-      onError: (error) => notifyError('Could not cancel participant', error),
-    });
-  };
-
-  const handleStart = () => {
-    actions.startBench.mutate(undefined, {
-      onError: (error) => notifyError('Could not run eval', error),
-    });
-  };
-
-  const handleRerun = () => {
-    actions.rerunBench.mutate(undefined, {
-      onError: (error) => notifyError('Could not run eval again', error),
-    });
-  };
-
-  const handleCancelBench = () => {
-    actions.cancelBench.mutate(undefined, {
-      onError: (error) => notifyError('Could not cancel eval runs', error),
-    });
-  };
-
-  const handleReset = async () => {
-    try {
-      await actions.resetBench.mutateAsync();
-      await queryClient.invalidateQueries({ queryKey: evalBenchQueryKey(orgId, benchId) });
-      await queryClient.invalidateQueries({ queryKey: evalBenchReportQueryKey(orgId, benchId) });
-      await queryClient.invalidateQueries({ queryKey: evalBenchTraceRootQueryKey(orgId, benchId) });
-      await queryClient.invalidateQueries({ queryKey: evalBenchScoresQueryKey(orgId, benchId) });
-      stream.reset();
-    } catch (error) {
-      notifyError('Could not clear runs', error);
-      throw error;
-    }
-  };
-
-  const handleVerdict = (body: SetEvalVerdictBody) => {
-    actions.setVerdict.mutate(body, {
-      onError: (error) => notifyError('Could not save verdict', error),
-    });
-  };
-
-  const handleSetWinner = (participantId: string) => {
-    actions.setVerdict.mutate(
-      {
-        outcome: 'winner',
-        winnerParticipantId: participantId,
-        notes: snapshot.verdict.notes,
-      },
-      {
-        onError: (error) => notifyError('Could not set winner', error),
-      },
-    );
-  };
-
-  const handleOpenSettings = (participantId: string) => {
-    useEvalInspectorStore.getState().openSettings(benchId, participantId);
-    useDeskStore.getState().setInspectorOpen(true);
-  };
-
-  const handleDuplicateEval = () => {
-    duplicateBench.mutate(benchId, {
-      onSuccess: (created) => {
-        void navigate(studioPath.eval(orgId, created.bench.id));
-      },
-      onError: (error) => notifyError('Could not duplicate eval', error),
-    });
-  };
-
-  const handleDeleteEval = async () => {
-    try {
-      await deleteBench.mutateAsync(benchId);
-      useIdeStore.getState().closeByEntity(orgId, 'eval', benchId);
-      void navigate(studioPath.evals(orgId));
-    } catch (error) {
-      notifyError('Could not delete eval', error);
-      throw error;
-    }
+      });
   };
 
   return (
@@ -246,12 +154,13 @@ export function EvalBenchView({
       <EvalBenchHeader
         snapshot={snapshot}
         view={view}
-        onViewChange={setView}
+        onViewChange={changeView}
         isFetching={isFetching}
-        starting={actions.startBench.isPending}
-        rerunning={actions.rerunBench.isPending}
-        cancelling={actions.cancelBench.isPending}
+        starting={starting}
+        rerunning={rerunning}
+        cancelling={cancelling}
         onRefresh={onRefresh}
+        onCopyLink={handleCopyLink}
         onStart={handleStart}
         onRerun={handleRerun}
         onCancel={handleCancelBench}
@@ -277,9 +186,17 @@ export function EvalBenchView({
           reportPending={reportQuery.isPending}
           reportError={reportQuery.isError ? reportQuery.error : null}
           onRetryReport={() => void reportQuery.refetch()}
-          verdictSaving={actions.setVerdict.isPending}
+          verdictSaving={verdictSaving}
           onSaveVerdict={handleVerdict}
-          onCancelParticipant={handleCancelColumn}
+          onCancelParticipant={handleCancelParticipant}
+          onShowBoard={() => changeView('board')}
+          onAddParticipant={() => setAddOpen(true)}
+          onRunAll={handleStart}
+          starting={starting}
+          running={running}
+          failedCount={failedIds.length}
+          retryingFailed={retryingFailed}
+          onRunFailed={() => void handleRunFailed(failedIds)}
         />
       ) : (
         <EvalBenchBoard
@@ -297,10 +214,11 @@ export function EvalBenchView({
           pending={pending}
           onAddColumn={() => setAddOpen(true)}
           onRun={handleRun}
-          onCancel={handleCancelColumn}
+          onCancel={handleCancelParticipant}
           onRemove={handleRemove}
           onSettings={handleOpenSettings}
-          onDuplicate={handleDuplicate}
+          onDuplicate={(participantId) => void handleDuplicate(participantId)}
+          onDuplicateAndCustomize={(participantId) => void handleDuplicate(participantId, true)}
           onPromote={setPromoteVariant}
           onSetWinner={handleSetWinner}
         />

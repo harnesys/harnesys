@@ -1,5 +1,6 @@
 import type { EvalExperimentView } from '@harnesys/contracts';
 import { relativeTimeText } from '@/shared/lib/relative-time';
+import { Progress } from '@/shared/ui/progress';
 
 export function EvalExperimentSummary({
   experiment,
@@ -13,6 +14,10 @@ export function EvalExperimentSummary({
   const hasSharedAgent = experiment.participants.some(
     (participant) => participant.isolation === 'shared_agent',
   );
+  const percent =
+    experiment.trialCount === 0
+      ? 0
+      : Math.round((experiment.completedTrialCount / experiment.trialCount) * 100);
   return (
     <div className="flex flex-col gap-1" data-testid="eval-experiment-summary">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-muted/20 px-3 py-1.5 text-xs">
@@ -35,6 +40,16 @@ export function EvalExperimentSummary({
           </>
         ) : null}
       </div>
+      {experiment.trialCount > 0 ? (
+        <div className="flex items-center gap-2">
+          <Progress
+            value={percent}
+            className="max-w-xs flex-1"
+            aria-label={`${experiment.completedTrialCount} of ${experiment.trialCount} trials completed`}
+          />
+          <span className="text-[11px] text-muted-foreground tabular-nums">{percent}%</span>
+        </div>
+      ) : null}
       {costCapUnverified ? (
         <p className="text-status-warn text-xs">
           Cost cap could not be verified because some settled runs report unavailable cost.

@@ -1,4 +1,5 @@
 import { CheckIcon, LaptopIcon, type LucideIcon, MoonIcon, SunIcon } from 'lucide-react';
+import { isTauriShell } from '@/features/pwa/model/pwa';
 import {
   isUiAccent,
   isUiScale,
@@ -8,7 +9,12 @@ import {
 } from '@/shared/lib/appearance';
 import { cn } from '@/shared/lib/utils';
 import { ColorPicker } from '@/shared/ui/color-picker';
-import { SettingsField, SettingsOptionGrid, SettingsSection } from '@/shared/ui/settings-kit';
+import {
+  SettingsField,
+  SettingsOptionGrid,
+  SettingsSection,
+  SettingsToggle,
+} from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
@@ -26,7 +32,17 @@ const THEME_CHOICES: {
 ];
 
 export function AppearancePane() {
-  const { theme, setTheme, scale, setScale, accent, setAccent } = useTheme();
+  const {
+    theme,
+    setTheme,
+    scale,
+    setScale,
+    accent,
+    setAccent,
+    shellUi,
+    setShellUi,
+  } = useTheme();
+  const desktop = isTauriShell();
 
   return (
     <div className="flex w-full flex-col gap-6" data-testid="appearance-pane">
@@ -130,6 +146,19 @@ export function AppearancePane() {
             ))}
           </ToggleGroup>
         </SettingsField>
+        <SettingsToggle
+          label="New UI"
+          description={
+            desktop
+              ? 'Available in the web version only. The desktop app keeps the classic shell.'
+              : 'Web-only shell: global header with org selector and tabs, rounded panel islands, and the subtle dark surface palette. Turn off to return to the classic layout.'
+          }
+          checked={!desktop && shellUi === 'modern'}
+          disabled={desktop}
+          onCheckedChange={(checked) => setShellUi(checked ? 'modern' : 'classic')}
+          id="new-ui-shell"
+          testId="new-ui-toggle"
+        />
       </SettingsSection>
     </div>
   );

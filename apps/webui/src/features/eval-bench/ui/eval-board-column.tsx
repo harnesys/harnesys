@@ -78,6 +78,7 @@ export function EvalBoardColumn({
   onRemove,
   onSettings,
   onDuplicate,
+  onDuplicateAndCustomize,
   onPromote,
   onSetWinner,
 }: {
@@ -103,6 +104,7 @@ export function EvalBoardColumn({
   onRemove: (participantId: string) => void;
   onSettings: (participantId: string) => void;
   onDuplicate: (participantId: string) => void;
+  onDuplicateAndCustomize: (participantId: string) => void;
   onPromote: (variant: EvalVariantView) => void;
   onSetWinner: (participantId: string) => void;
 }) {
@@ -209,6 +211,7 @@ export function EvalBoardColumn({
           canRemove={canRemove}
           onSettings={onSettings}
           onDuplicate={onDuplicate}
+          onDuplicateAndCustomize={onDuplicateAndCustomize}
           onRemove={onRemove}
           onPromote={onPromote}
           threadId={threadId}

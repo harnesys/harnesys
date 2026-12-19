@@ -2,14 +2,17 @@ import {
   EVAL_MAX_PROMPT_CHARS,
   EVAL_MAX_REPEATS,
   EVAL_MAX_TITLE_CHARS,
+  type EvalBenchSnapshot,
   type EvalExperimentSuiteSource,
   type EvalSuiteDefinition,
 } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon } from 'lucide-react';
+import { BotIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
+  addEvalParticipant,
   createEvalExperimentDraft,
   evalBenchesQueryKey,
   evalBenchQueryKey,
@@ -35,7 +38,6 @@ import {
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import { toast } from '@/shared/ui/toast';
 import { EvalLabExperimentSuitePicker } from '../lab/ui/eval-lab-experiment-suite-picker';
 import { suiteHasCommandCriteria } from '../lab/ui/eval-lab-suite-preview';
 import { useCreateEvalBench } from '../model/use-eval-bench';
@@ -48,9 +50,18 @@ const REPEAT_OPTIONS = Array.from({ length: EVAL_MAX_REPEATS }, (_, index) => {
 export function EvalNewDialog({ orgId }: { orgId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const preferredAgentId = searchParams.get('agentId')?.trim() || null;
   const createBench = useCreateEvalBench(orgId);
   const presetsQuery = useQuery(evalPresetsQuery(orgId));
   const suitesQuery = useQuery(evalSuitesQuery(orgId));
+  const preferredAgentQuery = useQuery({
+    ...orgScopedAgentsQuery(orgId),
+    enabled: Boolean(orgId && preferredAgentId),
+  });
+  const preferredAgent = preferredAgentId
+    ? (preferredAgentQuery.data?.items.find((agent) => agent.id === preferredAgentId) ?? null)
+    : null;
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [suiteChoice, setSuiteChoice] = useState('none');
@@ -149,41 +160,47 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
     setCreatedBenchId(null);
     let createdId: string | null = null;
     try {
+      let snapshot: EvalBenchSnapshot;
       if (suiteChoice === 'none' || !suiteSource) {
-        const snapshot = await createBench.mutateAsync({
+        snapshot = await createBench.mutateAsync({
           title: trimmedTitle,
           prompt,
           repeatCount: repeat,
         });
-        toast.add({ title: 'Eval created', description: trimmedTitle });
-        void navigate(studioPath.eval(orgId, snapshot.bench.id));
-        return;
-      }
-      const seed = await createEvalVariant(orgId, {
-        name: `Eval seed ${Date.now()}`,
-        source: { kind: 'base' },
-      });
-      try {
-        const created = await createEvalExperimentDraft(orgId, {
-          title: trimmedTitle,
-          suite: suiteSource,
-          variants: [{ variantId: seed.id }],
-          repeatCount: repeat,
+        createdId = snapshot.bench.id;
+        setCreatedBenchId(createdId);
+      } else {
+        const seed = await createEvalVariant(orgId, {
+          name: `Eval seed ${Date.now()}`,
+          source: { kind: 'base' },
         });
-        const id = created.bench.id;
-        createdId = id;
-        setCreatedBenchId(id);
-        const seedParticipant = created.participants[0];
-        const cleaned = seedParticipant
-          ? await removeEvalParticipant(orgId, id, seedParticipant.id)
-          : created;
-        queryClient.setQueryData(evalBenchQueryKey(orgId, id), cleaned);
-        void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
-        toast.add({ title: 'Eval created', description: trimmedTitle });
-        void navigate(studioPath.eval(orgId, id));
-      } finally {
-        await deleteEvalVariant(orgId, seed.id).catch(() => undefined);
+        try {
+          const created = await createEvalExperimentDraft(orgId, {
+            title: trimmedTitle,
+            suite: suiteSource,
+            variants: [{ variantId: seed.id }],
+            repeatCount: repeat,
+          });
+          createdId = created.bench.id;
+          setCreatedBenchId(createdId);
+          const seedParticipant = created.participants[0];
+          snapshot = seedParticipant
+            ? await removeEvalParticipant(orgId, createdId, seedParticipant.id)
+            : created;
+        } finally {
+          await deleteEvalVariant(orgId, seed.id).catch(() => undefined);
+        }
       }
+      if (preferredAgentId) {
+        snapshot = await addEvalParticipant(orgId, createdId, {
+          target: { kind: 'agent', agentId: preferredAgentId },
+        });
+      }
+      queryClient.setQueryData(evalBenchQueryKey(orgId, createdId), snapshot);
+      void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+      void navigate(studioPath.eval(orgId, createdId), {
+        state: { openAddParticipant: snapshot.participants.length === 0 },
+      });
     } catch (caught) {
       const reason = caught instanceof Error ? caught.message : 'Request failed';
       if (createdId) {
@@ -224,6 +241,15 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
           }}
           data-testid="eval-create-form"
         >
+          {preferredAgentId ? (
+            <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2 text-xs">
+              <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              <span>
+                First participant:{' '}
+                <span className="font-medium">{preferredAgent?.name ?? 'Selected agent'}</span>
+              </span>
+            </div>
+          ) : null}
           <Card>
             <CardHeader>
               <CardTitle>Task</CardTitle>

@@ -23,6 +23,8 @@ import {
   setEvalVerdict,
   startEvalBench,
 } from '@/shared/api/eval-bench';
+import { evalBenchScoresQueryKey, runEvalTrial } from '@/shared/api/eval-lab';
+import { evalBenchReportQueryKey, evalBenchTraceRootQueryKey } from '@/shared/api/eval-lab-report';
 
 export function useCreateEvalBench(orgId: string) {
   const queryClient = useQueryClient();
@@ -62,6 +64,9 @@ export function useEvalBenchActions(orgId: string, benchId: string) {
   const applySnapshot = (snapshot: EvalBenchSnapshot) => {
     queryClient.setQueryData(evalBenchQueryKey(orgId, benchId), snapshot);
     void queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+    void queryClient.invalidateQueries({ queryKey: evalBenchReportQueryKey(orgId, benchId) });
+    void queryClient.invalidateQueries({ queryKey: evalBenchTraceRootQueryKey(orgId, benchId) });
+    void queryClient.invalidateQueries({ queryKey: evalBenchScoresQueryKey(orgId, benchId) });
   };
 
   const updateBench = useMutation({
@@ -99,6 +104,10 @@ export function useEvalBenchActions(orgId: string, benchId: string) {
     mutationFn: (participantId: string) => runEvalParticipant(orgId, benchId, participantId),
     onSuccess: applySnapshot,
   });
+  const retryTrial = useMutation({
+    mutationFn: (trialId: string) => runEvalTrial(orgId, benchId, trialId),
+    onSuccess: applySnapshot,
+  });
   const cancelParticipant = useMutation({
     mutationFn: (participantId: string) => cancelEvalParticipant(orgId, benchId, participantId),
     onSuccess: applySnapshot,
@@ -127,6 +136,7 @@ export function useEvalBenchActions(orgId: string, benchId: string) {
     startBench,
     rerunBench,
     runParticipant,
+    retryTrial,
     cancelParticipant,
     cancelBench,
     resetBench,

@@ -4,7 +4,7 @@ import {
   CopyIcon,
   FlaskConicalIcon,
   LayoutGridIcon,
-  LockIcon,
+  LinkIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlayIcon,
@@ -14,7 +14,7 @@ import {
   SquareIcon,
   Trash2Icon,
 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import {
@@ -26,6 +26,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { benchStatusBadgeClass, benchStatusLabel, verdictSummaryText } from '../model/eval-format';
+import { EvalPromptBlock } from './eval-prompt-block';
 
 export type EvalBenchViewMode = 'board' | 'results';
 
@@ -42,20 +43,6 @@ function benchSubtitle(bench: EvalBench, participantCount: number): string {
   return bench.status === 'running' ? `${base} · participants locked while runs are active` : base;
 }
 
-function promptLockReasonFor(bench: EvalBench): string | null {
-  if (bench.suite !== null) {
-    return 'Prompts come from suite cases for this eval.';
-  }
-  if (bench.status !== 'draft' || bench.startedAt !== null) {
-    return 'The prompt is locked after runs start.';
-  }
-  return null;
-}
-
-function promptIsLong(prompt: string): boolean {
-  return prompt.length > 180 || prompt.includes('\n');
-}
-
 export function EvalBenchHeader({
   snapshot,
   view,
@@ -65,6 +52,7 @@ export function EvalBenchHeader({
   rerunning,
   cancelling,
   onRefresh,
+  onCopyLink,
   onStart,
   onRerun,
   onCancel,
@@ -83,6 +71,7 @@ export function EvalBenchHeader({
   rerunning: boolean;
   cancelling: boolean;
   onRefresh: () => void;
+  onCopyLink: () => void;
   onStart: () => void;
   onRerun: () => void;
   onCancel: () => void;
@@ -94,15 +83,12 @@ export function EvalBenchHeader({
   onDelete: () => void;
 }) {
   const { bench, participants } = snapshot;
-  const [promptExpanded, setPromptExpanded] = useState(false);
   const running = bench.status === 'running';
   const hasParticipants = participants.length > 0;
   const hasUnrunParticipant = participants.some((participant) => participant.runs.length === 0);
   const hasRuns =
     participants.some((participant) => participant.runs.length > 0) ||
     (snapshot.experiment?.trialCount ?? 0) > 0;
-  const promptLocked = promptLockReasonFor(bench) !== null;
-  const promptLockReason = promptLockReasonFor(bench);
 
   let primaryAction: ReactNode = null;
   if (running) {
@@ -167,7 +153,9 @@ export function EvalBenchHeader({
                 className="border-status-ok/30 bg-status-ok/10 text-status-ok"
                 title="Current verdict"
               >
-                {verdictSummaryText(bench.verdict.outcome)}
+                {bench.verdict.outcome === 'winner' && bench.verdict.winnerParticipantId
+                  ? `Winner · ${participants.find((participant) => participant.id === bench.verdict.winnerParticipantId)?.label ?? 'selected'}`
+                  : verdictSummaryText(bench.verdict.outcome)}
               </Badge>
             ) : null}
           </span>
@@ -227,6 +215,10 @@ export function EvalBenchHeader({
                     </DropdownMenuItem>
                   </>
                 ) : null}
+                <DropdownMenuItem onClick={onCopyLink}>
+                  <LinkIcon className="size-3.5" />
+                  Copy results link
+                </DropdownMenuItem>
                 <DropdownMenuItem disabled={isFetching} onClick={onRefresh}>
                   <RefreshCwIcon className={`size-3.5 ${isFetching ? 'animate-spin' : ''}`} />
                   {isFetching ? 'Refreshing…' : 'Refresh'}
@@ -262,85 +254,7 @@ export function EvalBenchHeader({
           </>
         }
       />
-      {view === 'board' ? (
-        <section
-          className="flex shrink-0 items-start gap-2 border-border/40 border-b bg-muted/20 px-3 py-2"
-          data-testid="eval-prompt-block"
-        >
-          {bench.suite !== null ? (
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
-                Suite
-              </span>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="font-medium text-foreground/90">
-                  {bench.suite.definition.name}
-                </span>
-                <Badge variant="outline" className="text-[10px]">
-                  {bench.suite.definition.cases.length} case
-                  {bench.suite.definition.cases.length === 1 ? '' : 's'}
-                </Badge>
-                <Badge variant="outline" className="text-[10px]">
-                  {bench.repeatCount} repeat{bench.repeatCount === 1 ? '' : 's'}
-                </Badge>
-              </div>
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                <LockIcon className="size-3" />
-                Prompts come from suite cases. Rename this eval from the ⋯ menu.
-              </span>
-            </div>
-          ) : (
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
-                Prompt
-              </span>
-              <p
-                className={
-                  promptExpanded
-                    ? 'max-h-64 overflow-y-auto whitespace-pre-wrap break-words text-foreground/90 text-xs leading-relaxed'
-                    : 'line-clamp-2 whitespace-pre-wrap break-words text-foreground/90 text-xs leading-relaxed'
-                }
-              >
-                {bench.prompt}
-              </p>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {promptIsLong(bench.prompt) ? (
-                  <button
-                    type="button"
-                    className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                    onClick={() => setPromptExpanded((value) => !value)}
-                  >
-                    {promptExpanded ? 'Show less' : 'Show more'}
-                  </button>
-                ) : null}
-                {promptLocked && promptLockReason ? (
-                  <span
-                    className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
-                    data-testid="eval-prompt-lock-reason"
-                  >
-                    <LockIcon className="size-3" />
-                    {promptLockReason}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-          )}
-          {bench.suite === null ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              disabled={promptLocked}
-              title={promptLocked ? (promptLockReason ?? 'Prompt is locked') : 'Edit prompt'}
-              aria-label="Edit prompt"
-              data-testid="eval-prompt-edit"
-              onClick={onEditPrompt}
-            >
-              <PencilIcon className="size-3.5" />
-            </Button>
-          ) : null}
-        </section>
-      ) : null}
+      {view === 'board' ? <EvalPromptBlock bench={bench} onEditPrompt={onEditPrompt} /> : null}
     </>
   );
 }

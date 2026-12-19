@@ -1,3 +1,4 @@
+import type { EntityColorOrHex } from '@harnesys/contracts';
 import type { MachineOrgEntry } from '@harnesys/studio-shared';
 import { ApiError, apiJson, apiUrl } from './client';
 import { authenticatedFetch } from './session';
@@ -14,6 +15,7 @@ export interface OrgsListResponse {
 export interface UpdateOrgInput {
   name?: string;
   description?: string;
+  color?: EntityColorOrHex | null;
 }
 
 export interface CreateOrgInput {

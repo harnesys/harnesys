@@ -32,6 +32,15 @@ export function reportHasCriteria(report: EvalExperimentReport): boolean {
   return report.suite?.definition.cases.some((entry) => entry.criteria.length > 0) ?? false;
 }
 
+export function failedTrialIds(report: EvalExperimentReport): string[] {
+  return report.trials
+    .filter((trial) => {
+      const status = trial.trial.latestRun?.status;
+      return status === 'failed' || status === 'timed_out' || status === 'cancelled';
+    })
+    .map((trial) => trial.trial.id);
+}
+
 export const NO_CRITERIA_HINT =
   'This eval has no suite criteria, so runs are not auto-graded. Add a preset or suite with criteria for automatic scoring; the human verdict remains available.';
 

@@ -19,6 +19,7 @@ import {
   useIdeTabs,
 } from '@/features/ide';
 import { ensureStarterBoard } from '@/features/onboarding/model/starter-board';
+import { isTauriShell } from '@/features/pwa/model/pwa';
 import { useStudioLocation } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
@@ -40,6 +41,7 @@ import { ProjectSidebar, useFindInFilesHotkey } from '@/widgets/project-sidebar'
 import { useInspectorWidth } from '../model/inspector-width';
 import { useSidebarWidth } from '../model/sidebar-width';
 import { IdeLayoutView } from './ide-layout-view';
+import { ModernProjectShell } from './modern-shell/modern-project-shell';
 
 const DashboardInspector = lazy(() =>
   import('@/widgets/dashboard-inspector').then((module) => ({
@@ -53,10 +55,12 @@ const EvalInspector = lazy(() =>
 );
 export function ProjectPage() {
   const { width: sidebarWidth, dragging: sidebarDragging, onResizeStart } = useSidebarWidth();
-  const { sidebarLayout } = useTheme();
+  const { sidebarLayout, shellUi } = useTheme();
   const isMobile = useIsMobile();
   const railMode = !isMobile;
   const sidebarLabeled = sidebarLayout === 'labeled';
+  // The new shell is a web-only presentation mode; desktop keeps the classic shell.
+  const modernShell = shellUi === 'modern' && !isMobile && !isTauriShell();
   return (
     <SidebarProvider
       style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
@@ -69,6 +73,7 @@ export function ProjectPage() {
         sidebarDragging={sidebarDragging}
         railMode={railMode}
         sidebarLabeled={sidebarLabeled}
+        modernShell={modernShell}
       />
     </SidebarProvider>
   );
@@ -229,12 +234,14 @@ function ProjectShell({
   sidebarDragging,
   railMode,
   sidebarLabeled,
+  modernShell,
 }: {
   onSidebarResizeStart: (event: ReactMouseEvent) => void;
   sidebarWidth: number;
   sidebarDragging: boolean;
   railMode: boolean;
   sidebarLabeled: boolean;
+  modernShell: boolean;
 }) {
   const params = useParams();
   const { orgId, focus } = useStudioLocation();
@@ -295,6 +302,28 @@ function ProjectShell({
   const showInspector = !bareProject && inspectorOpen && activeTabSupportsInspector(activeTab);
   if (bareProject) {
     return <Navigate to={orgId ? studioPath.desk(orgId) : '/'} replace />;
+  }
+  if (modernShell) {
+    return (
+      <ModernProjectShell
+        shellRef={shellRef}
+        sidebarWidth={sidebarWidth}
+        sidebarDragging={sidebarDragging}
+        sidebarLabeled={sidebarLabeled}
+        onSidebarResizeStart={onSidebarResizeStart}
+        hasTabs={hasTabs}
+        hasActiveTab={Boolean(activeTab)}
+        inspectorOpen={inspectorOpen}
+        inspectorWidth={inspectorWidth}
+        inspector={
+          showInspector && activeTab ? <InspectorView activeTab={activeTab} orgId={orgId} /> : null
+        }
+        inspectorDragging={dragging}
+        onInspectorResizeStart={onResizeStart}
+        emptyDesk={<EmptyDesk showToolbar={false} inspectorOpen={inspectorOpen} />}
+        orgId={orgId}
+      />
+    );
   }
   const inspector =
     showInspector && activeTab ? (

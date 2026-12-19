@@ -1,3 +1,4 @@
+import type { EntityColorOrHex } from '@harnesys/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -26,6 +27,7 @@ import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import { OrgBackupSection } from './ui/org-backup-section';
+import { OrgColorField } from './ui/org-color-field';
 import { OrgConcurrencySection } from './ui/org-concurrency-section';
 import { OrgDeliverySection } from './ui/org-delivery-section';
 import { OrgTimezoneSection } from './ui/org-timezone-section';
@@ -53,8 +55,10 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   const me = useQuery(currentUserQuery());
   const canManageOrg = me.data?.capabilities.includes('org.update') ?? false;
   const canDeleteOrg = me.data?.capabilities.includes('org.delete') ?? false;
+  const entryColor = entry.color ?? null;
   const [name, setName] = useState(entry.name);
   const [description, setDescription] = useState(entry.description ?? '');
+  const [color, setColor] = useState<EntityColorOrHex | null>(entryColor);
   const [confirmName, setConfirmName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -62,7 +66,8 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   const descriptionTrimmed = description.trim();
   const nameDirty = nameTrimmed !== entry.name;
   const descriptionDirty = descriptionTrimmed !== (entry.description ?? '');
-  const dirty = nameDirty || descriptionDirty;
+  const colorDirty = color !== entryColor;
+  const dirty = nameDirty || descriptionDirty || colorDirty;
   const nameInvalid = nameTrimmed.length === 0;
   const descriptionInvalid = descriptionTrimmed.length > DESCRIPTION_MAX;
   const isRelay = entry.role === 'relay';
@@ -71,17 +76,21 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   const discard = () => {
     setName(entry.name);
     setDescription(entry.description ?? '');
+    setColor(entryColor);
     setError(null);
   };
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      const body: { name?: string; description?: string } = {};
+      const body: { name?: string; description?: string; color?: EntityColorOrHex | null } = {};
       if (nameDirty) {
         body.name = nameTrimmed;
       }
       if (descriptionDirty) {
         body.description = descriptionTrimmed;
+      }
+      if (colorDirty) {
+        body.color = color;
       }
       return updateOrg(entry.orgId, body);
     },
@@ -89,6 +98,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
       upsertOrg(next);
       setName(next.name);
       setDescription(next.description ?? '');
+      setColor(next.color ?? null);
       setError(null);
       toast.add({ title: 'Organization saved' });
     },
@@ -151,11 +161,11 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
     <div className="flex w-full flex-col gap-6" data-testid="org-general-pane">
       <SettingsPageHead
         title="General"
-        description="Organization name and description, timezone, delivery, and lifecycle actions."
+        description="Organization name, color and description, timezone, delivery, and lifecycle actions."
       />
       <SettingsSection
         label="Profile"
-        description="Name and description for this organization on this machine."
+        description="Name, color and description for this organization on this machine."
         actions={
           canManageOrg ? (
             <SettingsSave
@@ -188,6 +198,13 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
             onChange={(event) => setName(event.target.value)}
           />
         </SettingsField>
+        <OrgColorField
+          orgId={entry.orgId}
+          name={nameTrimmed || entry.name}
+          color={color}
+          canManage={canManageOrg}
+          onChange={setColor}
+        />
         <SettingsField
           label="Description"
           htmlFor="org-general-description"

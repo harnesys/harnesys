@@ -75,6 +75,7 @@ export class OrgsController {
       orgId: id,
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.description !== undefined ? { description: body.description } : {}),
+      ...(body.color !== undefined ? { color: body.color } : {}),
     });
   }
 

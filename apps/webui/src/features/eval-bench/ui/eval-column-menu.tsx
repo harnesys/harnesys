@@ -3,6 +3,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   MoreHorizontalIcon,
+  PencilIcon,
   RocketIcon,
   Settings2Icon,
   Trash2Icon,
@@ -26,6 +27,7 @@ export function EvalColumnMenu({
   canRemove,
   onSettings,
   onDuplicate,
+  onDuplicateAndCustomize,
   onRemove,
   onPromote,
   threadId,
@@ -37,6 +39,7 @@ export function EvalColumnMenu({
   canRemove: boolean;
   onSettings: (participantId: string) => void;
   onDuplicate: (participantId: string) => void;
+  onDuplicateAndCustomize: (participantId: string) => void;
   onRemove: (participantId: string) => void;
   onPromote: (variant: EvalVariantView) => void;
   threadId: string | null;
@@ -59,7 +62,7 @@ export function EvalColumnMenu({
       >
         <MoreHorizontalIcon className="size-3.5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onClick={() => onSettings(participant.id)}>
           <Settings2Icon className="size-3.5" />
           Participant settings
@@ -67,6 +70,13 @@ export function EvalColumnMenu({
         <DropdownMenuItem disabled={!canDuplicate} onClick={() => onDuplicate(participant.id)}>
           <CopyIcon className="size-3.5" />
           Duplicate participant
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!canDuplicate}
+          onClick={() => onDuplicateAndCustomize(participant.id)}
+        >
+          <PencilIcon className="size-3.5" />
+          Duplicate &amp; customize
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

@@ -3,8 +3,17 @@ import type {
   EvalExperimentReport,
   SetEvalVerdictBody,
 } from '@harnesys/contracts';
+import { BarChart3Icon, LayoutGridIcon, PlayIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/shared/ui/empty';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { EvalAggregates } from '../lab/ui/eval-aggregates';
@@ -15,6 +24,7 @@ import { EvalScoresTab } from '../lab/ui/eval-scores-tab';
 import { EvalTrialDetail } from '../lab/ui/eval-trial-drawer';
 import { EvalWhyPanel } from '../lab/ui/eval-why-panel';
 import { EvalExperimentSummary } from './eval-experiment-summary';
+import { EvalResultsSummary } from './eval-results-summary';
 
 export function EvalResultsView({
   orgId,
@@ -27,6 +37,14 @@ export function EvalResultsView({
   verdictSaving,
   onSaveVerdict,
   onCancelParticipant,
+  onShowBoard,
+  onAddParticipant,
+  onRunAll,
+  starting,
+  running,
+  failedCount,
+  retryingFailed,
+  onRunFailed,
 }: {
   orgId: string;
   benchId: string;
@@ -38,10 +56,17 @@ export function EvalResultsView({
   verdictSaving: boolean;
   onSaveVerdict: (body: SetEvalVerdictBody) => void;
   onCancelParticipant: (participantId: string) => void;
+  onShowBoard: () => void;
+  onAddParticipant: () => void;
+  onRunAll: () => void;
+  starting: boolean;
+  running: boolean;
+  failedCount: number;
+  retryingFailed: boolean;
+  onRunFailed: () => void;
 }) {
   const [tab, setTab] = useState('matrix');
   const [selectedTrialId, setSelectedTrialId] = useState<string | null>(null);
-  const showSummary = report?.origin.kind === 'agent' || Boolean(snapshot.experiment);
 
   if (!report) {
     return (
@@ -65,20 +90,76 @@ export function EvalResultsView({
     );
   }
 
+  if (report.trials.length === 0) {
+    const canRun = !running && snapshot.participants.length > 0;
+    let emptyDescription =
+      'Run this eval to see the trial matrix, aggregates, scores, and diagnosis.';
+    if (running) {
+      emptyDescription =
+        'Runs are in progress. The trial matrix, scores, and diagnosis will appear as trials finish.';
+    } else if (snapshot.participants.length === 0) {
+      emptyDescription =
+        'Add participants on the board, then run the eval to see the trial matrix, aggregates, scores, and diagnosis.';
+    }
+    return (
+      <div
+        className="flex min-h-0 flex-1 items-center justify-center p-6"
+        data-testid="eval-results-view"
+      >
+        <Empty className="max-w-md border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <BarChart3Icon />
+            </EmptyMedia>
+            <EmptyTitle>No results yet</EmptyTitle>
+            <EmptyDescription>{emptyDescription}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent className="flex-row flex-wrap justify-center">
+            {snapshot.participants.length === 0 && !running ? (
+              <Button size="sm" onClick={onAddParticipant}>
+                <PlusIcon />
+                Add participant
+              </Button>
+            ) : null}
+            {canRun ? (
+              <Button size="sm" disabled={starting} onClick={onRunAll}>
+                <PlayIcon />
+                {starting ? 'Starting…' : 'Run all'}
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" onClick={onShowBoard}>
+              <LayoutGridIcon />
+              Back to board
+            </Button>
+          </EmptyContent>
+        </Empty>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="eval-results-view">
-      {showSummary ? (
-        <div className="flex shrink-0 flex-col gap-2 border-border/40 border-b px-3 py-2">
+      <div className="flex shrink-0 flex-col gap-2 border-border/40 border-b px-3 py-2">
+        <EvalResultsSummary
+          snapshot={snapshot}
+          report={report}
+          onOpenVerdict={() => setTab('scores')}
+          onRunFailed={onRunFailed}
+          failedCount={failedCount}
+          retryingFailed={retryingFailed}
+          running={running}
+        />
+        {report.origin.kind === 'agent' ? (
           <EvalOriginBanner orgId={orgId} origin={report.origin} />
-          {snapshot.experiment ? (
-            <EvalExperimentSummary
-              experiment={snapshot.experiment}
-              deadlineAt={snapshot.bench.deadlineAt}
-              costCapUnverified={snapshot.bench.costCapUnverified}
-            />
-          ) : null}
-        </div>
-      ) : null}
+        ) : null}
+        {snapshot.experiment ? (
+          <EvalExperimentSummary
+            experiment={snapshot.experiment}
+            deadlineAt={snapshot.bench.deadlineAt}
+            costCapUnverified={snapshot.bench.costCapUnverified}
+          />
+        ) : null}
+      </div>
       <Tabs
         value={tab}
         onValueChange={(value) => {
@@ -94,7 +175,7 @@ export function EvalResultsView({
             <TabsTrigger value="aggregates">Aggregates</TabsTrigger>
             <TabsTrigger value="scores">Scores</TabsTrigger>
             <TabsTrigger value="diagnosis">Diagnosis</TabsTrigger>
-            <TabsTrigger value="export">Export</TabsTrigger>
+            <TabsTrigger value="export">Share &amp; export</TabsTrigger>
           </TabsList>
         </div>
         <div className="flex min-h-0 flex-1">

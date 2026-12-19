@@ -1,9 +1,12 @@
+import type { EntityColorOrHex } from '@harnesys/contracts';
+
 export type MachineOrgRole = 'relay' | 'worker';
 
 export interface MachineOrgEntry {
   orgId: string;
   name: string;
   description?: string;
+  color?: EntityColorOrHex | null;
   role: MachineOrgRole;
   relayUrl: string | null;
   localDbPath: string | null;

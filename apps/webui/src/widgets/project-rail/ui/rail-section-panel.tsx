@@ -5,18 +5,24 @@ export function RailSectionPanel({
   id,
   parts,
   width,
+  fill = false,
 }: {
   id: SidebarSectionId;
   parts: SectionParts;
   width: number;
+  fill?: boolean;
 }) {
   const label = SECTION_META[id].label;
   return (
     <section
       aria-label={label}
       data-testid={`rail-panel-${id}`}
-      style={{ width }}
-      className="flex min-h-0 shrink-0 flex-col border-sidebar-border border-r bg-sidebar text-sidebar-foreground"
+      style={fill ? undefined : { width }}
+      className={
+        fill
+          ? 'flex min-h-0 w-full flex-1 flex-col bg-sidebar text-sidebar-foreground'
+          : 'flex min-h-0 shrink-0 flex-col border-sidebar-border border-r bg-sidebar text-sidebar-foreground'
+      }
     >
       <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-3">
         <span className="flex size-4 shrink-0 items-center justify-center text-sidebar-foreground/60 [&>svg]:size-4">

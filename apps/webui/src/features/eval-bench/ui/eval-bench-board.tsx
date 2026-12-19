@@ -43,6 +43,7 @@ export function EvalBenchBoard({
   onRemove,
   onSettings,
   onDuplicate,
+  onDuplicateAndCustomize,
   onPromote,
   onSetWinner,
 }: {
@@ -64,6 +65,7 @@ export function EvalBenchBoard({
   onRemove: (participantId: string) => void;
   onSettings: (participantId: string) => void;
   onDuplicate: (participantId: string) => void;
+  onDuplicateAndCustomize: (participantId: string) => void;
   onPromote: (variant: EvalVariantView) => void;
   onSetWinner: (participantId: string) => void;
 }) {
@@ -131,6 +133,7 @@ export function EvalBenchBoard({
             onRemove={onRemove}
             onSettings={onSettings}
             onDuplicate={onDuplicate}
+            onDuplicateAndCustomize={onDuplicateAndCustomize}
             onPromote={onPromote}
             onSetWinner={onSetWinner}
           />

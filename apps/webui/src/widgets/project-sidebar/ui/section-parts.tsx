@@ -78,7 +78,6 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         icon: <Icon />,
         title: 'Evals',
         actions: <EvalsSectionActions />,
-        actionsAlwaysVisible: true,
         content: <EvalsSection onSelectDone={onSelectDone} />,
       };
     case 'issues':

@@ -8,13 +8,23 @@ interface PageHeaderProps {
   subtitle?: ReactNode;
   actions?: ReactNode;
   className?: string;
+  nowrap?: boolean;
 }
 
-export function PageHeader({ icon, title, badge, subtitle, actions, className }: PageHeaderProps) {
+export function PageHeader({
+  icon,
+  title,
+  badge,
+  subtitle,
+  actions,
+  className,
+  nowrap = false,
+}: PageHeaderProps) {
   return (
     <header
       className={cn(
-        'flex shrink-0 flex-wrap items-center gap-2.5 border-border/40 border-b px-3 py-2 md:flex-nowrap',
+        'flex shrink-0 items-center gap-2.5 border-border/40 border-b px-3 py-2',
+        nowrap ? 'flex-nowrap' : 'flex-wrap md:flex-nowrap',
         className,
       )}
     >
@@ -29,7 +39,12 @@ export function PageHeader({ icon, title, badge, subtitle, actions, className }:
         ) : null}
       </div>
       {actions ? (
-        <div className="scrollbar-none flex w-full min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto md:w-auto md:overflow-visible [&>*]:shrink-0">
+        <div
+          className={cn(
+            'scrollbar-none flex min-w-0 items-center gap-1.5 overflow-x-auto [&>*]:shrink-0',
+            nowrap ? 'shrink-0' : 'w-full shrink-0 md:w-auto md:overflow-visible',
+          )}
+        >
           {actions}
         </div>
       ) : null}

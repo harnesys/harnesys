@@ -4,13 +4,17 @@ import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { ShortcutsButton } from '@/shared/services/shortcuts';
 import { UserAvatar } from '@/shared/ui/user-avatar';
+import { AssistantChatToggle } from '@/widgets/assistant-chat';
 import { SidebarSectionsConfig, SidebarSectionsVisibility } from '@/widgets/project-sidebar';
 
 const FOOTER_ICON_CLASS = 'size-7 justify-center p-0';
 
-export function RailFooter() {
+export function RailFooter({ assistant = false }: { assistant?: boolean }) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1.5 p-2" data-testid="rail-footer">
+      {assistant ? (
+        <AssistantChatToggle className={`${FOOTER_ICON_CLASS} mb-1.5 text-muted-foreground`} />
+      ) : null}
       <SidebarSectionsVisibility className={FOOTER_ICON_CLASS} />
       <SidebarSectionsConfig className={FOOTER_ICON_CLASS} />
       <ShortcutsButton />

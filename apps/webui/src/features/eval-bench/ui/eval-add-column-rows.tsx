@@ -1,8 +1,8 @@
-import type { AgentPublic, EvalExternalRunnerInfo } from '@harnesys/contracts';
+import type { AgentPublic, EvalExternalRunnerInfo, EvalVariantView } from '@harnesys/contracts';
 import { CheckIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
-import { primaryModelText } from '../model/eval-model';
+import { primaryModelText, variantModelText } from '../model/eval-model';
 
 export function unavailableHint(runner: EvalExternalRunnerInfo): string {
   if (runner.unavailableReason === 'binary_missing') {
@@ -40,6 +40,18 @@ export function agentKey(agentId: string): string {
 
 export function runnerKey(runnerId: string): string {
   return `external:${runnerId}`;
+}
+
+export function variantKey(variantId: string): string {
+  return `variant:${variantId}`;
+}
+
+export function variantMatches(variant: EvalVariantView, query: string): boolean {
+  if (query.length === 0) {
+    return true;
+  }
+  const haystack = `${variant.name} ${variant.id} ${variantModelText(variant)}`.toLowerCase();
+  return haystack.includes(query);
 }
 
 export function agentMatches(agent: AgentPublic, query: string): boolean {

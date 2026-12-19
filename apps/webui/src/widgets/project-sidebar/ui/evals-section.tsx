@@ -23,77 +23,16 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 
-function HeaderIconLink({
-  label,
-  to,
-  testId,
-  children,
-}: {
-  label: string;
-  to: string;
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Link
-            to={to}
-            aria-label={label}
-            data-testid={testId}
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/60 outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          />
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function EvalsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   return (
-    <div className="flex items-center gap-0.5">
-      {orgId ? (
-        <>
-          <HeaderIconLink
-            label="Presets"
-            to={studioPath.evalPresets(orgId)}
-            testId="evals-open-presets"
-          >
-            <ListChecksIcon className="size-3.5" />
-          </HeaderIconLink>
-          <HeaderIconLink
-            label="Suites"
-            to={studioPath.evalSuites(orgId)}
-            testId="evals-open-suites"
-          >
-            <LayersIcon className="size-3.5" />
-          </HeaderIconLink>
-          <HeaderIconLink
-            label="Scorecards"
-            to={studioPath.evalScorecards(orgId)}
-            testId="evals-open-scorecards"
-          >
-            <AwardIcon className="size-3.5" />
-          </HeaderIconLink>
-        </>
-      ) : null}
-      <MenuWithSearch
-        orgId={orgId}
-        onNew={() => orgId && void navigate(studioPath.evalNew(orgId))}
-      />
-    </div>
+    <MenuWithSearch orgId={orgId} onNew={() => orgId && void navigate(studioPath.evalNew(orgId))} />
   );
 }
 
