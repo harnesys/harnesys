@@ -250,7 +250,9 @@ describe('0087_board_scripts', () => {
            '[]', 'todo', 'running', NULL, 'k2',
            '2026-01-01T00:00:02.000Z', NULL, '2026-01-01T00:00:02.000Z');
       `);
-      const exec = (sql: string): void => sqlite.exec(sql);
+      const exec = (sql: string): void => {
+        sqlite.exec(sql);
+      };
       const all = (sql: string): Array<{ name: string }> =>
         sqlite.query(sql).all() as Array<{ name: string }>;
       migrateExistingIssueScriptRuns(exec, all);
