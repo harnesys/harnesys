@@ -119,19 +119,13 @@
   font-size: 8.5px;
 }
 
-/* Clear, darker active states with a subtle inner edge for contrast. */
+/* Clear, darker active states. */
 .modern-shell .modern-tabbar [role="tab"][data-selected="true"] {
   background: var(--muted);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 7%, transparent);
 }
 
 .modern-shell .modern-sidebar-island [data-selected="true"] {
   background: var(--sidebar-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent);
-}
-
-.modern-shell .modern-rail [aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 35%, transparent);
 }
 
 .modern-shell .modern-inspector-toggle {
