@@ -10,6 +10,7 @@ import {
   type WindowSettingsCategory,
 } from '@/shared/config/routes';
 import { findSettingsGroupLabel, findSettingsItem } from '@/shared/config/settings-nav';
+import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -180,6 +181,7 @@ export function SettingsPage() {
   const meta = findSettingsItem(active);
   const groupLabel = findSettingsGroupLabel(active);
   const [navOpen, setNavOpen] = useState(false);
+  useMacTitlebarMode('integrated');
 
   if (!orgId) {
     return null;
@@ -208,7 +210,7 @@ export function SettingsPage() {
       />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header
-          className="flex h-12 shrink-0 items-center gap-2 border-b px-3 md:px-8"
+          className="settings-main-header flex h-12 shrink-0 items-center gap-2 border-b px-3 md:px-8"
           data-window-drag-region=""
         >
           <Button

@@ -75,8 +75,21 @@ html[data-tauri-macos] .mac-chrome-header {
   padding-left: 78px;
 }
 
+/* Settings host the traffic lights inline before "Back to desk" in the sidebar
+   header; without the sidebar (narrow window) they sit over the main header. */
+html[data-tauri-macos] .settings-nav-header {
+  padding-left: 78px;
+}
+
+@media (max-width: 767px) {
+  html[data-tauri-macos] .settings-main-header {
+    padding-left: 78px;
+  }
+}
+
 html[data-tauri-macos] .modern-topbar,
 html[data-tauri-macos] .mac-chrome-header,
+html[data-tauri-macos] .settings-nav-header,
 html[data-tauri-macos] .mac-titlebar {
   -webkit-user-select: none;
   user-select: none;

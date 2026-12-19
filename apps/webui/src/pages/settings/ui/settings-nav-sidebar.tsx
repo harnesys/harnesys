@@ -15,7 +15,7 @@ export function SettingsNavSidebar({
 }) {
   return (
     <aside className="hidden h-full w-56 shrink-0 flex-col border-r bg-sidebar md:flex">
-      <div className="flex h-12 items-center px-2">
+      <div className="settings-nav-header flex h-12 items-center px-2" data-window-drag-region="">
         <Link
           to={studioPath.desk(orgId)}
           data-testid="settings-back"

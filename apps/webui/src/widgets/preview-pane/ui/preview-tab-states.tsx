@@ -1,20 +1,19 @@
-import { type CSSProperties, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { PreviewSessionView } from '@/shared/api/previews';
+import { AppBackground } from '@/shared/ui/app-background';
 import { FileViewerStatusBar } from '@/shared/ui/file-viewer-status-bar';
 import type { PreviewViewportSize } from '@/shared/ui/preview-viewport';
 import { Spinner } from '@/shared/ui/spinner';
+import { useTheme } from '@/shared/ui/theme-provider';
 import { PreviewHint } from '@/widgets/ide-content/ui/preview-hint';
 import { resolveExternalDisplayUrl } from '../model/preview-navigation';
 
-const previewCanvasStyle = {
-  background:
-    'radial-gradient(ellipse 70% 55% at 50% 40%, color-mix(in oklab, var(--live) 6%, transparent), transparent 70%)',
-} satisfies CSSProperties;
-
 export function PreviewPane({ children }: { children: ReactNode }) {
+  const { background } = useTheme();
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-testid="preview-pane">
-      {children}
+      <AppBackground variant={background} />
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">{children}</div>
     </div>
   );
 }
@@ -22,10 +21,7 @@ export function PreviewPane({ children }: { children: ReactNode }) {
 export function PreviewLoading({ label }: { label: string }) {
   return (
     <PreviewPane>
-      <div
-        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground"
-        style={previewCanvasStyle}
-      >
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
         <Spinner className="size-5" />
         <span className="text-sm">{label}</span>
       </div>
@@ -36,12 +32,7 @@ export function PreviewLoading({ label }: { label: string }) {
 export function PreviewFormPane({ children }: { children: ReactNode }) {
   return (
     <PreviewPane>
-      <div
-        className="flex min-h-0 flex-1 flex-col items-center justify-center p-6"
-        style={previewCanvasStyle}
-      >
-        {children}
-      </div>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">{children}</div>
     </PreviewPane>
   );
 }
@@ -49,7 +40,7 @@ export function PreviewFormPane({ children }: { children: ReactNode }) {
 export function PreviewErrorPane({ text, children }: { text: string; children: ReactNode }) {
   return (
     <PreviewPane>
-      <div className="flex min-h-0 flex-1 flex-col" style={previewCanvasStyle}>
+      <div className="flex min-h-0 flex-1 flex-col">
         <PreviewHint text={text} />
         <div className="flex shrink-0 justify-center px-4 pb-6">{children}</div>
       </div>
