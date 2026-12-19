@@ -197,7 +197,7 @@ Thread discovery, transcripts and wakes. Gate: `read` on the history/list/read p
 
 | Tool | Does |
 |---|---|
-| `threads_list` | List threads in the org; `current=true` is this chat. |
+| `threads_list` | List active (non-archived) threads in the org; `current=true` is this chat. |
 | `threads_history` | Read older messages of this or another thread, paged with `beforeSeq`. |
 | `threads_search` | Keyword search over transcripts (`scope=thread` or `scope=org`). |
 | `threads_tail` | Last run-journal events of this or another thread (`threadId` optional, default: this chat; `limit` 1..100, default 20). |
@@ -344,7 +344,7 @@ Org observation and Lab evaluation workspace management. Eval Lab mutation tools
 | `eval_grade_trial` | Run configured deterministic and judge graders for one trial (`trialId`) or all trials missing automatic scores; returns gradedCount, skippedCount and per-trial skippedReason/judgeUnavailable. |
 | `eval_set_verdict` | Record verdict on a completed experiment: outcome pending/winner/tie/inconclusive, winnerParticipantId for winner, optional notes. |
 | `eval_cancel_experiment` | Stop a running experiment: cancels queued and active trials. |
-| `eval_list_experiments` | List recent experiments (`limit` 1–20) with title, status, created time, origin and deepLink. |
+| `eval_list_experiments` | List recent Lab experiments (`limit` 1–20; archived omitted unless `includeArchived: true`) with title, status, created time, origin and deepLink. |
 | `eval_promote_variant` | Approval-gated apply of a winning variant snapshot to an existing agent (`target {kind:"existing",agentId}`) or a new agent (`target {kind:"new",name,...}`); `confirm: true` required. Only for explicit owner-confirmed promotion; returns variantId, agentId, promotionId. |
 
 ## Dashboards

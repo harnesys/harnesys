@@ -17,7 +17,7 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
       {
         name: 'threads_list',
         description:
-          "List threads in this project. Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat.",
+          "List active threads in this project (archived threads are omitted). Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat.",
       },
       {
         name: 'threads_history',

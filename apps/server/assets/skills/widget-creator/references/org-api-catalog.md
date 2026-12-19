@@ -577,6 +577,7 @@ Query: none
 | `items[].mutedAt` | string \| null |
 | `items[].unread` | boolean |
 | `items[].pinned` | boolean |
+| `items[].archivedAt` | string \| null |
 | `items[].runMode` | string |
 | `items[].runProfileId` | string \| null |
 | `items[].workspaceRef` | object \| null |

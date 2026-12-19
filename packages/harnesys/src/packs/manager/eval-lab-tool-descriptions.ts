@@ -157,7 +157,7 @@ export const EVAL_LAB_TOOL_DESCRIPTIONS = [
   {
     name: 'eval_list_experiments',
     description:
-      'List recent Lab experiments in this workspace (limit 1-20) with title, status, created time, origin and deepLink.',
+      'List recent Lab experiments in this workspace (limit 1-20) with title, status, created time, origin and deepLink. Archived experiments are omitted unless includeArchived is true.',
   },
   {
     name: 'eval_promote_variant',
