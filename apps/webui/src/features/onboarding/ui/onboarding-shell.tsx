@@ -1,5 +1,6 @@
 import { CheckIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
 import { AppBackground } from '@/shared/ui/app-background';
 import { AppLogo } from '@/shared/ui/app-logo.tsx';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -31,14 +32,18 @@ export function OnboardingShell({
   width?: keyof typeof WIDTH_CLASS;
 }) {
   const { background } = useTheme();
+  useMacTitlebarMode('integrated');
   return (
     <div
       className="relative flex min-h-svh flex-col overflow-hidden bg-background text-foreground"
       data-testid={testId}
     >
       <AppBackground variant={background} />
-      <header className="relative z-10 flex items-center gap-2.5 px-6 pt-6 sm:px-10">
-        <AppLogo className="size-8" />
+      <header
+        className="mac-chrome-header relative z-10 flex items-center gap-2.5 px-6 pt-6 sm:px-10"
+        data-window-drag-region=""
+      >
+        <AppLogo className="size-6" />
         <span className="font-semibold text-[1.05rem]">Harnesys</span>
       </header>
       <div

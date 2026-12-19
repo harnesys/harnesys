@@ -10,7 +10,21 @@ use tauri::{AppHandle, Manager, RunEvent, Theme, UserAttentionType, WindowEvent}
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 
-const HOST_ADDR: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 47474));
+const DEFAULT_HOST_PORT: u16 = 47474;
+
+/// Dev runs point the desktop shell at the dev host (`DEV_SERVER_PORT`) via
+/// `SERVER_PORT`; packaged builds keep the default loopback port.
+fn host_port() -> u16 {
+    std::env::var("SERVER_PORT")
+        .ok()
+        .and_then(|value| value.trim().parse::<u16>().ok())
+        .filter(|port| *port > 0)
+        .unwrap_or(DEFAULT_HOST_PORT)
+}
+
+fn host_addr() -> SocketAddr {
+    SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, host_port()))
+}
 
 /// Vendor Google credentials baked at release-build time via `option_env!`.
 /// Desktop OAuth client id plus Picker key/project number; no secret is baked
@@ -35,7 +49,7 @@ const VENDOR_GOOGLE_ENV: [(&str, Option<&str>); 3] = [
 /// Bare TCP probe: is something occupying the host port (dev server, CLI-managed
 /// host, or a sidecar still booting)? Used only for the reuse-vs-spawn decision.
 fn host_alive() -> bool {
-    TcpStream::connect_timeout(&HOST_ADDR, Duration::from_millis(300)).is_ok()
+    TcpStream::connect_timeout(&host_addr(), Duration::from_millis(300)).is_ok()
 }
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
@@ -57,13 +71,14 @@ fn read_status_line(stream: &mut TcpStream) -> Option<String> {
 /// Readiness probe: the port is bound but the host answers `/health/live` only
 /// after migrations and asset seeds, so the window must wait for a real 200.
 fn host_ready() -> bool {
-    let Ok(mut stream) = TcpStream::connect_timeout(&HOST_ADDR, PROBE_TIMEOUT) else {
+    let addr = host_addr();
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, PROBE_TIMEOUT) else {
         return false;
     };
     let _ = stream.set_read_timeout(Some(PROBE_TIMEOUT));
     let _ = stream.set_write_timeout(Some(PROBE_TIMEOUT));
     let request = format!(
-        "GET /health/live HTTP/1.1\r\nHost: {HOST_ADDR}\r\nConnection: close\r\n\r\n"
+        "GET /health/live HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
     );
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
@@ -95,7 +110,8 @@ fn spawn_host(app: &AppHandle) -> Result<(), String> {
         .shell()
         .sidecar("harnesys-host")
         .map_err(|e| e.to_string())?
-        .env("SERVER_HOST", "127.0.0.1");
+        .env("SERVER_HOST", "127.0.0.1")
+        .env("SERVER_PORT", host_port().to_string());
     for (key, value) in VENDOR_GOOGLE_ENV {
         if let Some(v) = value.filter(|v| !v.is_empty()) {
             command = command.env(key, v);
@@ -269,9 +285,18 @@ pub fn run() {
             build_tray(&handle)?;
 
             if !start_minimized {
+                // WebKit's inspector stalls the first paint while it blackboxes
+                // thousands of Vite dev modules, so keep auto-open opt-in.
                 #[cfg(debug_assertions)]
-                if let Some(window) = app.get_webview_window("main") {
-                    window.open_devtools();
+                {
+                    let open_devtools = std::env::var("HARNESYS_DEVTOOLS")
+                        .map(|value| matches!(value.trim(), "1" | "true" | "yes"))
+                        .unwrap_or(false);
+                    if open_devtools {
+                        if let Some(window) = app.get_webview_window("main") {
+                            window.open_devtools();
+                        }
+                    }
                 }
 
                 if let Some(window) = app.get_webview_window("main") {

@@ -21,6 +21,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ShortcutsProvider>
       <ThemeProvider defaultTheme="dark">
+        <div className="mac-titlebar" data-window-drag-region="" aria-hidden="true" />
         <QueryProvider>
           <EulaGate>
             <SessionGate>

@@ -19,7 +19,6 @@ import {
   useIdeTabs,
 } from '@/features/ide';
 import { ensureStarterBoard } from '@/features/onboarding/model/starter-board';
-import { isTauriShell } from '@/features/pwa/model/pwa';
 import { useStudioLocation } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
@@ -59,8 +58,7 @@ export function ProjectPage() {
   const isMobile = useIsMobile();
   const railMode = !isMobile;
   const sidebarLabeled = sidebarLayout === 'labeled';
-  // The new shell is a web-only presentation mode; desktop keeps the classic shell.
-  const modernShell = shellUi === 'modern' && !isMobile && !isTauriShell();
+  const modernShell = shellUi === 'modern' && !isMobile;
   return (
     <SidebarProvider
       style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}

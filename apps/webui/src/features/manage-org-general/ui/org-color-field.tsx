@@ -24,9 +24,13 @@ export function OrgColorField({
       label="Color"
       description="Used for the organization avatar and the New UI background."
       testId="org-general-color"
+      controlClassName="max-w-lg"
     >
       <div
-        className={cn('flex items-center gap-2', !canManage && 'pointer-events-none opacity-60')}
+        className={cn(
+          'flex w-full min-w-0 items-center gap-2',
+          !canManage && 'pointer-events-none opacity-60',
+        )}
         aria-disabled={!canManage || undefined}
       >
         <span
@@ -39,16 +43,18 @@ export function OrgColorField({
         >
           {name.trim().charAt(0).toUpperCase() || '#'}
         </span>
-        <ColorPicker
-          size="lg"
-          value={color}
-          onChange={(next) => {
-            onChange(next && isUserColor(next) ? next : null);
-          }}
-          allowDefault
-          allowCustom
-          testIdPrefix="org-color"
-        />
+        <div className="min-w-0 flex-1">
+          <ColorPicker
+            size="lg"
+            value={color}
+            onChange={(next) => {
+              onChange(next && isUserColor(next) ? next : null);
+            }}
+            allowDefault
+            allowCustom
+            testIdPrefix="org-color"
+          />
+        </div>
       </div>
     </SettingsField>
   );

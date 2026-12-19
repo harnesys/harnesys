@@ -17,12 +17,18 @@
 
 .modern-shell .modern-topbar-left {
   display: flex;
-  flex: 0 0 var(--modern-left-zone);
+  flex: 0 0 calc(var(--modern-left-zone) + var(--modern-toggle-shift));
   align-items: center;
-  width: var(--modern-left-zone);
+  width: calc(var(--modern-left-zone) + var(--modern-toggle-shift));
   min-width: 0;
   height: 100%;
   padding-left: 10px;
+}
+
+/* macOS desktop keeps the native traffic lights over the overlay titlebar; make
+   room for them at the start of the header, like Chrome's tab strip. */
+html[data-tauri-macos] .modern-shell .modern-topbar-left {
+  padding-left: 78px;
 }
 
 /* Collapsed sidebar: don't reserve the empty sidebar column in the header.
@@ -55,12 +61,6 @@
   padding-left: 10px;
 }
 
-.modern-shell .modern-sidebar-toggle,
-.modern-shell .modern-topbar-left [data-testid="ide-tab-scroll-controls"] {
-  position: relative;
-  left: var(--modern-toggle-shift);
-}
-
 .modern-shell .modern-topbar-left [data-testid="ide-tab-scroll-controls"] {
   flex-shrink: 0;
   margin-left: 4px;
@@ -85,8 +85,8 @@
   align-items: center;
   min-width: 0;
   height: 40px;
-  /* starts 8px after the shifted sidebar toggle */
-  margin-left: calc(var(--modern-toggle-shift) + 8px);
+  /* starts 8px after the sidebar toggle and tab scroll controls */
+  margin-left: 8px;
 }
 
 .modern-shell .modern-tabbar > [role="tablist"] {
@@ -119,9 +119,11 @@
   font-size: 8.5px;
 }
 
-/* Clear, darker active states. */
+/* Clear active states: the selected tab is tinted by the org color with a
+   subtle inner ring so it stands out from hover without looking flat gray. */
 .modern-shell .modern-tabbar [role="tab"][data-selected="true"] {
-  background: var(--muted);
+  background: var(--modern-tab-active-bg);
+  box-shadow: inset 0 0 0 1px var(--modern-tab-active-border);
 }
 
 .modern-shell .modern-sidebar-island [data-selected="true"] {

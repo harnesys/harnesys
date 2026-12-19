@@ -1,0 +1,83 @@
+/* macOS desktop uses an overlay titlebar: the WebView fills the window while the
+   native traffic lights stay above it. The New UI shell puts them in its topbar;
+   every other screen reserves a slim draggable title strip instead. */
+:root {
+  --mac-titlebar-height: 36px;
+}
+
+html[data-tauri-macos] body {
+  padding-top: var(--mac-titlebar-height);
+}
+
+html[data-tauri-macos] .h-svh {
+  height: calc(100svh - var(--mac-titlebar-height));
+}
+
+html[data-tauri-macos] .min-h-svh {
+  min-height: calc(100svh - var(--mac-titlebar-height));
+}
+
+html[data-tauri-macos] .h-dvh {
+  height: calc(100dvh - var(--mac-titlebar-height));
+}
+
+html[data-tauri-macos] .min-h-dvh {
+  min-height: calc(100dvh - var(--mac-titlebar-height));
+}
+
+html[data-tauri-macos][data-mac-titlebar="modern"] body,
+html[data-tauri-macos][data-mac-titlebar="integrated"] body {
+  padding-top: 0;
+}
+
+html[data-tauri-macos][data-mac-titlebar="modern"] .h-svh,
+html[data-tauri-macos][data-mac-titlebar="integrated"] .h-svh {
+  height: 100svh;
+}
+
+html[data-tauri-macos][data-mac-titlebar="modern"] .min-h-svh,
+html[data-tauri-macos][data-mac-titlebar="integrated"] .min-h-svh {
+  min-height: 100svh;
+}
+
+html[data-tauri-macos][data-mac-titlebar="modern"] .h-dvh,
+html[data-tauri-macos][data-mac-titlebar="integrated"] .h-dvh {
+  height: 100dvh;
+}
+
+html[data-tauri-macos][data-mac-titlebar="modern"] .min-h-dvh,
+html[data-tauri-macos][data-mac-titlebar="integrated"] .min-h-dvh {
+  min-height: 100dvh;
+}
+
+.mac-titlebar {
+  display: none;
+}
+
+html[data-tauri-macos]:not([data-mac-titlebar="modern"]):not([data-mac-titlebar="integrated"])
+  .mac-titlebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 40;
+  display: block;
+  height: var(--mac-titlebar-height);
+  background: var(--background);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Onboarding/auth screens host the traffic lights in their own header row. */
+html[data-tauri-macos] .mac-chrome-header {
+  height: 44px;
+  padding-top: 0;
+  padding-left: 78px;
+}
+
+html[data-tauri-macos] .modern-topbar,
+html[data-tauri-macos] .mac-chrome-header,
+html[data-tauri-macos] .mac-titlebar {
+  -webkit-user-select: none;
+  user-select: none;
+}

@@ -10,6 +10,11 @@ bun run build:desktop    # production bundles
 bun run icon:desktop     # regenerate icons (scripts/icons-desktop.sh)
 ```
 
+`dev:desktop` mirrors the dev stand: the host listens on `DEV_SERVER_PORT`
+(`47473` in the root `.env`) with `HARNESYS_HOME` isolated under
+`~/.harnesys-dev`, and the Tauri shell and Vite proxy are pointed at that dev
+host instead of the production port `47474`.
+
 Direct commands from `apps/desktop`: `bunx tauri dev`, `bunx tauri build`, `bunx tauri build --bundles dmg`.
 
 ## How it works

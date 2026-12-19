@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { AgreementText } from '@/features/eula/ui/agreement-text';
 import { acceptEula } from '@/shared/api/eula';
 import { env } from '@/shared/config/env';
+import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
 import { AppBackground } from '@/shared/ui/app-background';
 import { AppLogo } from '@/shared/ui/app-logo';
 import { Badge } from '@/shared/ui/badge';
@@ -24,6 +25,7 @@ export function EulaConsentScreen({ agreementId, version, onAccepted }: EulaCons
   const [accepting, setAccepting] = useState(false);
   const [acceptError, setAcceptError] = useState(false);
   const [declined, setDeclined] = useState(false);
+  useMacTitlebarMode(declined ? null : 'integrated');
 
   if (declined) {
     return <DeclinedScreen onReview={() => setDeclined(false)} />;
@@ -52,8 +54,11 @@ export function EulaConsentScreen({ agreementId, version, onAccepted }: EulaCons
   return (
     <div className="relative flex h-svh flex-col overflow-hidden bg-background text-foreground">
       <AppBackground variant={background} />
-      <header className="relative z-10 flex shrink-0 items-center gap-2.5 px-6 pt-6 sm:px-10">
-        <AppLogo className="size-8" />
+      <header
+        className="mac-chrome-header relative z-10 flex shrink-0 items-center gap-2.5 px-6 pt-6 sm:px-10"
+        data-window-drag-region=""
+      >
+        <AppLogo className="size-6" />
         <span className="font-semibold text-[1.05rem]">Harnesys</span>
       </header>
       <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-6 pb-6 sm:px-10">

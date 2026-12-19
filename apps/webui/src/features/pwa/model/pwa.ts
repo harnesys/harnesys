@@ -21,6 +21,13 @@ export function isTauriShell(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+export function isMacDesktopShell(): boolean {
+  if (!isTauriShell() || typeof navigator === 'undefined') {
+    return false;
+  }
+  return /Mac/.test(navigator.platform) || /Macintosh|Mac OS X/i.test(navigator.userAgent);
+}
+
 export function isSecurePwaContext(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator;
 }

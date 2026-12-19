@@ -1,6 +1,6 @@
-/* New UI shell (web only): global header, tab bar in the header, and rounded
-   panel islands separated by 6px gutters. All rules are scoped to .modern-shell
-   so the classic shell stays untouched. */
+/* New UI shell: global header, tab bar in the header, and rounded panel islands
+   separated by 6px gutters. All rules are scoped to .modern-shell so the classic
+   shell stays untouched. */
 
 .modern-shell {
   --modern-gutter: 6px;
@@ -17,11 +17,19 @@
   --modern-tab-scroll-w: 58px;
   --modern-toggle-shift: calc(28px + 4px + var(--modern-tab-scroll-w));
   --modern-shell-bg: var(--background);
-  --modern-island-bg: color-mix(in oklab, var(--card) 90%, transparent);
-  --modern-sidebar-bg: color-mix(in oklab, var(--sidebar) 90%, transparent);
+  --modern-island-bg: color-mix(in oklab, var(--card) 80%, transparent);
+  --modern-sidebar-bg: color-mix(in oklab, var(--sidebar) 80%, transparent);
   --modern-panel-border: var(--border);
   /* Overridden inline from the active organization's avatar color. */
   --modern-org-color: #d4783a;
+  /* Active tab picks up a subtle tint of the org color so it reads as selected
+     without the flat gray pill clashing with the shell palette. */
+  --modern-tab-active-bg: color-mix(in oklab, var(--modern-org-color) 18%, var(--muted));
+  --modern-tab-active-border: color-mix(
+    in oklab,
+    var(--modern-org-color) 30%,
+    var(--modern-panel-border)
+  );
   --modern-glow-strong: color-mix(in oklab, var(--modern-org-color) 18%, transparent);
   --modern-glow-mid: color-mix(in oklab, var(--modern-org-color) 11%, transparent);
   --modern-glow-soft: color-mix(in oklab, var(--modern-org-color) 7%, transparent);
@@ -46,12 +54,12 @@
 html.dark .modern-shell {
   /* Subtle dark-on-dark islands: shell/gutters are only slightly darker than panels. */
   --modern-shell-bg: #0c0e11;
-  --modern-island-bg: color-mix(in oklab, #111419 90%, transparent);
-  --modern-sidebar-bg: color-mix(in oklab, #13171d 90%, transparent);
+  --modern-island-bg: color-mix(in oklab, #111419 80%, transparent);
+  --modern-sidebar-bg: color-mix(in oklab, #13171d 80%, transparent);
   --modern-panel-border: #232830;
   /* Transparent so nested surfaces (including AppBackground variants) don't
      stack another opaque layer over the translucent island and the thread
-     header/body keep the same 10% transparency. */
+     header/body keep the same 20% transparency. */
   --background: transparent;
   --sidebar: #13171d;
   --sidebar-accent: #20252d;

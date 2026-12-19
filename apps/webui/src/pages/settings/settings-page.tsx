@@ -207,7 +207,10 @@ export function SettingsPage() {
         }}
       />
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3 md:px-8">
+        <header
+          className="flex h-12 shrink-0 items-center gap-2 border-b px-3 md:px-8"
+          data-window-drag-region=""
+        >
           <Button
             variant="ghost"
             size="icon-sm"

@@ -1,6 +1,7 @@
 import { PanelRightIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useIdeTabs } from '@/features/ide';
+import { isMacDesktopShell } from '@/features/pwa/model/pwa';
 import { OrgHeader } from '@/features/switch-org';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -25,9 +26,13 @@ export function ModernTopbar({
   const [tabScroll, setTabScroll] = useState({ left: false, right: false });
   const tabScrollerRef = useRef<((direction: -1 | 1) => void) | null>(null);
   return (
-    <header className="modern-topbar" data-testid="modern-topbar">
+    <header className="modern-topbar" data-testid="modern-topbar" data-window-drag-region="">
       <div className="modern-topbar-left">
-        <OrgHeader topbar className="modern-org" />
+        <OrgHeader
+          topbar
+          className="modern-org"
+          avatarClassName={isMacDesktopShell() ? 'size-6 text-[11px]' : undefined}
+        />
         <SidebarTrigger className="modern-sidebar-toggle" />
         <TabScrollControls
           canScrollLeft={Boolean(activeGroup) && tabScroll.left}

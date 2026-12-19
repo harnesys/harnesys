@@ -3,6 +3,7 @@ import { useDeskStore } from '@/features/desk';
 import { EvalOverlays } from '@/features/eval-bench';
 import { useOrgStore } from '@/features/switch-org/org-context';
 import { orgColorHex } from '@/shared/lib/org-color';
+import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
 import { Resizer } from '@/shared/ui/resizer';
 import { useSidebar } from '@/shared/ui/sidebar';
 import { ModernIdeLayoutView } from './modern-ide-layout-view';
@@ -43,6 +44,7 @@ export function ModernProjectShell({
   const { open: sidebarOpen } = useSidebar();
   const { orgs } = useOrgStore();
   const org = orgId ? orgs.find((entry) => entry.orgId === orgId) : null;
+  useMacTitlebarMode('modern');
   return (
     <div
       ref={shellRef}

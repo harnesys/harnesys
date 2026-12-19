@@ -10,6 +10,8 @@
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "core:window:allow-unminimize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-toggle-maximize",
     "autostart:default",
     "notification:default",
     "opener:default",
