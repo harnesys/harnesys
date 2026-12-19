@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '..');
 
@@ -81,8 +81,11 @@ function main(): void {
     if (git('status --porcelain') !== '') {
         fail('working tree is not clean — commit or stash first');
     }
+    if (git(`tag --list v${version}`) !== '') {
+        fail(`tag v${version} already exists — choose a new version`);
+    }
 
-    const BODY_PATH = git('rev-parse --git-path HARNESYS_TAG_EDITMSG');
+    const bodyPath = resolve(root, git('rev-parse --git-path HARNESYS_TAG_EDITMSG'));
     const originals = new Map<string, string>();
     for (const file of VERSION_FILES) {
         const path = join(root, file);
@@ -100,40 +103,43 @@ function main(): void {
         `cargo update -p desktop  (in ${join(root, 'apps/desktop/src-tauri')})`,
         `git add ${files}`,
         `git commit -m "release v${version}"`,
-        `git tag -a v${version} -F ${BODY_PATH}`,
+        `git tag -a v${version} -F ${bodyPath}`,
         `git push origin HEAD && git push origin v${version}`,
     ];
-    writeFileSync(BODY_PATH, changelog());
+    writeFileSync(bodyPath, changelog());
     if (dryRun) {
-        console.log(`\n${readFileSync(BODY_PATH, 'utf8')}`);
+        console.log(`\n${readFileSync(bodyPath, 'utf8')}`);
         console.log(plan.join('\n'));
-        unlinkSync(BODY_PATH);
+        unlinkSync(bodyPath);
         restore(originals);
         console.log('release: dry-run, files restored');
         return;
     }
-    execSync(`${process.env.EDITOR ?? 'vi'} "${BODY_PATH}"`, {
-        cwd: root,
-        stdio: 'inherit',
-    });
-    const body = readFileSync(BODY_PATH, 'utf8').trim();
-    if (body === '') {
-        unlinkSync(BODY_PATH);
-        restore(originals);
-        fail('release notes are empty — files restored');
+    try {
+        execSync(`${process.env.EDITOR ?? 'vi'} "${bodyPath}"`, {
+            cwd: root,
+            stdio: 'inherit',
+        });
+        const body = readFileSync(bodyPath, 'utf8').trim();
+        if (body === '') {
+            unlinkSync(bodyPath);
+            restore(originals);
+            fail('release notes are empty — files restored');
+        }
+        console.log(`\n${body}\n`);
+        console.log(plan.join('\n'));
+        execSync('cargo update -p desktop', {
+            cwd: join(root, 'apps/desktop/src-tauri'),
+            stdio: 'inherit',
+        });
+        git(`add ${files}`);
+        git(`commit -m "release v${version}"`);
+        git(`tag -a v${version} -F "${bodyPath}"`);
+        git('push origin HEAD');
+        git(`push origin v${version}`);
+    } finally {
+        unlinkSync(bodyPath);
     }
-    console.log(`\n${body}\n`);
-    console.log(plan.join('\n'));
-    execSync('cargo update -p desktop', {
-        cwd: join(root, 'apps/desktop/src-tauri'),
-        stdio: 'inherit',
-    });
-    git(`add ${files}`);
-    git(`commit -m "release v${version}"`);
-    git(`tag -a v${version} -F ${BODY_PATH}`);
-    unlinkSync(BODY_PATH);
-    git('push origin HEAD');
-    git(`push origin v${version}`);
 }
 
 main();
