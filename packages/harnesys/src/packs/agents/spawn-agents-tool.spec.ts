@@ -299,4 +299,8 @@ describe('agents_spawn tool', () => {
     expect(description).toContain('Never wait, sleep or poll for a child');
     expect(description).toContain('agent-creator skill');
   });
+
+  test('declares the delegation guidance section', () => {
+    expect(spawnAgentTool(deps).guidance).toEqual(['delegation']);
+  });
 });

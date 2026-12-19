@@ -28,6 +28,7 @@ import { emitHook, type HookEmitCtx, hookBlockedReason } from './hooks/emit-hook
 import { assembleNotes, type LlmNote } from './llm-notes.ts';
 import { buildRequestPlan } from './llm-request-plan.ts';
 import { effectiveSkillRegistry, type PackRunOutput } from './packs/pack-run.ts';
+import { resolvePromptGuidance } from './prompt-guidance.ts';
 import { formatSkillsCatalog } from './skills/skills-catalog.ts';
 import {
   type HistoryMessage,
@@ -330,6 +331,7 @@ export async function* runLlmGenerate(
   const progressive = resolveProgressiveTools(resolved, registry, loadedToolsOf(ctx.state));
   const toolNames = progressive.toolNames;
   const runtimeSection = formatRuntimeSection(ctx.runtime);
+  const guidance = resolvePromptGuidance(toolNames, registry);
   const toolsSection = formatAvailableToolsSection(toolNames, registry);
   const skillList = ctx.skills
     ? await effectiveSkillRegistry(ctx.agent, ctx.skills, ctx.packOutputs ?? []).list()
@@ -348,6 +350,7 @@ export async function* runLlmGenerate(
     ctx.contextNote,
     ctx.channelNote,
     skillsSection,
+    ...guidance.map((entry) => entry.text),
     runtimeSection,
     toolsSection,
   ]
@@ -389,6 +392,7 @@ export async function* runLlmGenerate(
     contextEntries: ctx.contextEntries ?? [],
     channelNote: ctx.channelNote ?? '',
     skillsSection,
+    guidance,
     runtimeSection,
     instructions,
     skillEntries: skillsCatalog.entries,

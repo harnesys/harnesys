@@ -8,6 +8,7 @@ import type {
 import type { ToolDefinition } from '../ports/tools.ts';
 import { estimateMessageTokens } from './compaction/estimate.ts';
 import type { LlmNote } from './llm-notes.ts';
+import type { PromptGuidanceEntry } from './prompt-guidance.ts';
 
 export type { RequestPlan, RequestSection, RequestSectionId };
 
@@ -43,6 +44,7 @@ export interface RequestPlanInput {
   contextEntries: readonly ContextFileRunEntry[];
   channelNote: string;
   skillsSection: string;
+  guidance: readonly PromptGuidanceEntry[];
   runtimeSection: string;
   instructions: string;
   skillEntries?: readonly SkillCatalogEntry[];
@@ -61,6 +63,10 @@ export function buildRequestPlan(input: RequestPlanInput): RequestPlan {
     { id: 'system.context' as const, text: input.contextNote },
     { id: 'system.channel' as const, text: input.channelNote },
     { id: 'system.skills' as const, text: input.skillsSection },
+    ...input.guidance.map((entry) => ({
+      id: `system.guidance.${entry.id}` as const,
+      text: entry.text,
+    })),
     { id: 'system.runtime' as const, text: input.runtimeSection },
   ].filter((part) => part.text.trim().length > 0);
   const separators = Math.max(0, parts.length - 1) * 2;

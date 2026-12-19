@@ -98,6 +98,7 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
   const blocklist = options.blocklist ?? [];
   return tool('shell', {
     group: 'core',
+    ...(ports.reportJobExit === undefined ? {} : { guidance: ['delegation'] as const }),
     description:
       'Run a shell command with cwd fixed to the thread workdir. Uses bash when installed, POSIX sh otherwise; no login rc files are sourced.' +
       (ports.reportJobExit === undefined

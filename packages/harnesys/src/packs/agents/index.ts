@@ -127,7 +127,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'agents_status',
         description:
-          'Board of background subagents: no spawnId = cheap dashboard (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output.',
+          'Snapshot of background subagents: no spawnId = board (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output once settled; repeated calls while the child is still running return only a still-running note.',
       },
       {
         name: 'agents_send',

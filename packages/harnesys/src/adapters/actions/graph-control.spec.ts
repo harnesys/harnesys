@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { WaitInterrupt } from '../../domain/errors.ts';
 import { coreCapability } from '../../packs/core/index.ts';
 import type { ToolContext } from '../../ports/tools.ts';
+import { PROMPT_GUIDANCE_TEXT } from '../../prompts/guidance.ts';
 import { WAIT_TOOL_DESCRIPTION, wait } from './graph-control.ts';
 
 const ctx = {} as ToolContext;
@@ -42,10 +43,11 @@ describe('wait tool contract', () => {
     expect(meta?.description).toBe(WAIT_TOOL_DESCRIPTION);
   });
 
-  test('core instructions route spawned children to steering, not wait', () => {
+  test('delegation guidance routes spawned children to steering, not wait', () => {
     const created = coreCapability.create({ ports: {} } as never);
     const text = created.instructions ?? '';
-    expect(text).toContain('never for an agents_spawn child');
-    expect(text).toContain('steering while live');
+    expect(text).not.toContain('agents_spawn');
+    expect(PROMPT_GUIDANCE_TEXT.delegation).toContain('settle report');
+    expect(PROMPT_GUIDANCE_TEXT.delegation).toContain('Do not wait, sleep, or poll');
   });
 });

@@ -25,6 +25,7 @@ const base = {
   contextEntries: [],
   channelNote: '',
   skillsSection: 'Skills catalog here.',
+  guidance: [],
   runtimeSection: '',
 };
 
@@ -46,6 +47,25 @@ describe('buildRequestPlan', () => {
     ]);
     const core = plan.sections.find((s) => s.id === 'system.core');
     expect(core?.chars).toBe('Core conduct rules.'.length + 2);
+  });
+
+  test('accounts conditional guidance sections between skills and runtime', () => {
+    const plan = buildRequestPlan({
+      ...base,
+      guidance: [{ id: 'delegation', text: 'Delegate in background.' }],
+      instructions: [base.prompt, base.skillsSection, 'Delegate in background.'].join('\n\n'),
+      toolNames: [],
+      toolRegistry: new Map(),
+      notes: [],
+      requestMessages: [],
+    });
+    expect(plan.sections.map((s) => s.id)).toEqual([
+      'system.prompt',
+      'system.skills',
+      'system.guidance.delegation',
+    ]);
+    const guidance = plan.sections.find((s) => s.id === 'system.guidance.delegation');
+    expect(guidance?.chars).toBe('Delegate in background.'.length);
   });
 
   test('splits tool sections by group and partitions tool names', () => {
@@ -125,6 +145,7 @@ describe('buildRequestPlan', () => {
       contextEntries: [],
       channelNote: '',
       skillsSection: '',
+      guidance: [],
       runtimeSection: '',
       instructions: 'Only prompt.',
       toolNames: [],

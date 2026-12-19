@@ -22,6 +22,8 @@ export type RequestSectionId =
   | 'system.context'
   | 'system.channel'
   | 'system.skills'
+  | 'system.guidance'
+  | `system.guidance.${string}`
   | 'system.runtime'
   | 'tools'
   | 'notes'

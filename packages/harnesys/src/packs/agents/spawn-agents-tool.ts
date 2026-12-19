@@ -55,6 +55,7 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
   return tool('agents_spawn', {
     group: 'agents',
     sideEffect: 'write',
+    guidance: ['delegation'],
     description: SPAWN_TOOL_DESCRIPTION,
     input: {
       type: 'object',

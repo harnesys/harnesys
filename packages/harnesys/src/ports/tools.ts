@@ -1,5 +1,6 @@
 import type { JsonSchema } from '../domain/json-schema.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
+import type { PromptGuidanceId } from '../domain/prompt-guidance.ts';
 import type { ToolAskSubject } from '../domain/tool-subject.ts';
 import type { FileAccessPolicy } from './file-access.ts';
 export const SIDE_EFFECTS = [
@@ -131,6 +132,8 @@ export interface ToolDefinition {
   source?: string;
   revealsTools?: boolean;
   gate?: ToolGate;
+  /** Prompt guidance sections injected only while this tool is visible in the model call. */
+  guidance?: readonly PromptGuidanceId[];
 }
 export interface ToolCatalogEntry {
   name: string;
@@ -153,6 +156,7 @@ export function tool(
     exposure?: ToolExposure;
     revealsTools?: boolean;
     gate?: ToolGate;
+    guidance?: readonly PromptGuidanceId[];
   },
 ): ToolDefinition {
   if (!name || typeof name !== 'string') {
@@ -173,5 +177,6 @@ export function tool(
     exposure: spec.exposure,
     revealsTools: spec.revealsTools,
     gate: spec.gate,
+    ...(spec.guidance === undefined ? {} : { guidance: spec.guidance }),
   };
 }
