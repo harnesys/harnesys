@@ -172,6 +172,24 @@ function parseToolUse(
   return events;
 }
 
+function inclusiveInputTokens(
+  input: number | null,
+  cacheRead: number | null,
+  cacheWrite: number | null,
+): number | null {
+  if (input === null) {
+    return null;
+  }
+  return input + (cacheRead ?? 0) + (cacheWrite ?? 0);
+}
+
+function inclusiveOutputTokens(output: number | null, reasoning: number | null): number | null {
+  if (output === null) {
+    return null;
+  }
+  return output + (reasoning ?? 0);
+}
+
 function parseStepFinish(
   part: Record<string, unknown>,
   state: OpencodeParserState,
@@ -179,15 +197,20 @@ function parseStepFinish(
   state.lastStepReason = stringValue(part.reason) || null;
   const tokens = isRecord(part.tokens) ? part.tokens : {};
   const cache = isRecord(tokens.cache) ? tokens.cache : {};
+  const cacheRead = numberOrNull(cache.read);
+  const cacheWrite = numberOrNull(cache.write);
+  const reasoning = numberOrNull(tokens.reasoning);
   const cost = numberOrNull(part.cost);
   return [
     {
       type: 'usage',
-      inputTokens: numberOrNull(tokens.input),
-      outputTokens: numberOrNull(tokens.output),
-      cacheReadTokens: numberOrNull(cache.read),
-      cacheWriteTokens: numberOrNull(cache.write),
-      reasoningTokens: numberOrNull(tokens.reasoning),
+      // OpenCode reports non-cached input and visible output separately, while Harnesys
+      // (like AI SDK and Codex) counts cache tokens inside input and reasoning inside output.
+      inputTokens: inclusiveInputTokens(numberOrNull(tokens.input), cacheRead, cacheWrite),
+      outputTokens: inclusiveOutputTokens(numberOrNull(tokens.output), reasoning),
+      cacheReadTokens: cacheRead,
+      cacheWriteTokens: cacheWrite,
+      reasoningTokens: reasoning,
       costUsd: cost,
       costBasis: cost === null ? 'unavailable' : 'notional',
     },

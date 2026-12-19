@@ -139,6 +139,12 @@ describe('eval diagnosis context blowup', () => {
     expect(taxonomyOf([usage(1, 8_000), usage(2, 36_000)])).toContain('context_blowup');
   });
 
+  test('treats inputTokens as inclusive and does not add cache tokens twice', () => {
+    expect(taxonomyOf([usage(1, 10_000, 10_000), usage(2, 35_000, 50_000)])).not.toContain(
+      'context_blowup',
+    );
+  });
+
   test('does not flag high but stable context', () => {
     expect(taxonomyOf([usage(1, 38_000), usage(2, 40_100)])).not.toContain('context_blowup');
   });

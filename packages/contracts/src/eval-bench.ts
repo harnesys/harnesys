@@ -55,6 +55,9 @@ export const EvalRunStatsSchema = z.object({
   costUsd: z.number().nullable(),
   costBasis: EvalCostBasisSchema,
 });
+// Shared token convention across runners: inputTokens is the inclusive prompt total
+// (uncached + cache read + cache write); outputTokens is the total including reasoning.
+// cacheReadTokens, cacheWriteTokens and reasoningTokens are non-overlapping breakdowns.
 export type EvalRunStats = z.infer<typeof EvalRunStatsSchema>;
 export const EvalStreamEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started') }),

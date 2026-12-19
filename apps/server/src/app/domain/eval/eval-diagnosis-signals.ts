@@ -163,10 +163,9 @@ function addInputLimitEvidence(
 }
 
 function contextTokensOf(event: Extract<EvalStreamEvent, { type: 'usage' }>): number | null {
-  if (event.inputTokens === null) {
-    return null;
-  }
-  return event.inputTokens + (event.cacheReadTokens ?? 0) + (event.cacheWriteTokens ?? 0);
+  // inputTokens is the inclusive prompt total (including cache reads/writes); cache fields are
+  // breakdown metadata and must not be added again.
+  return event.inputTokens;
 }
 
 function scanContextSignals(events: readonly EvalEventFrame[]): {

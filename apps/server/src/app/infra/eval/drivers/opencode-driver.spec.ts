@@ -123,8 +123,8 @@ describe('OpencodeDriver', () => {
       { type: 'text.delta', text: 'world' },
       {
         type: 'usage',
-        inputTokens: 100,
-        outputTokens: 20,
+        inputTokens: 112,
+        outputTokens: 25,
         cacheReadTokens: 10,
         cacheWriteTokens: 2,
         reasoningTokens: 5,
