@@ -15,14 +15,12 @@ export function EvalBenchDialogs({
   running,
   addOpen,
   promptOpen,
-  renameOpen,
   resetOpen,
   deleteOpen,
   promoteVariant,
   onCloseAdd,
   onAdd,
   onClosePrompt,
-  onCloseRename,
   onUpdateBench,
   onCloseReset,
   onReset,
@@ -35,14 +33,12 @@ export function EvalBenchDialogs({
   running: boolean;
   addOpen: boolean;
   promptOpen: boolean;
-  renameOpen: boolean;
   resetOpen: boolean;
   deleteOpen: boolean;
   promoteVariant: EvalVariantView | null;
   onCloseAdd: () => void;
   onAdd: (target: EvalParticipantTarget) => Promise<void>;
   onClosePrompt: () => void;
-  onCloseRename: () => void;
   onUpdateBench: (input: { title?: string; prompt?: string }) => Promise<void>;
   onCloseReset: () => void;
   onReset: () => Promise<void>;
@@ -61,14 +57,6 @@ export function EvalBenchDialogs({
       ) : null}
       {promptOpen ? (
         <EvalPromptDialog bench={snapshot.bench} onClose={onClosePrompt} onSave={onUpdateBench} />
-      ) : null}
-      {renameOpen ? (
-        <EvalPromptDialog
-          bench={snapshot.bench}
-          mode="rename"
-          onClose={onCloseRename}
-          onSave={onUpdateBench}
-        />
       ) : null}
       {deleteOpen ? (
         <EvalDeleteDialog

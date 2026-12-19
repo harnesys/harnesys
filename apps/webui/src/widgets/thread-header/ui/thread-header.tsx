@@ -120,16 +120,6 @@ export function ThreadHeader({
       subtitle={subtitle}
       actions={
         <>
-          <Button
-            size="icon-sm"
-            variant="outline"
-            title="Thread settings"
-            aria-label="Thread settings"
-            data-testid="thread-settings-open"
-            onClick={openSettings}
-          >
-            <CogIcon className="size-3.5" />
-          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -145,6 +135,11 @@ export function ThreadHeader({
               <MoreHorizontalIcon />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onClick={openSettings} data-testid="thread-settings-open">
+                <CogIcon className="size-3.5" />
+                Thread settings
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onClick={copyLink} data-testid="thread-copy-link">
                 <LinkIcon className="size-3.5" />
                 Copy link

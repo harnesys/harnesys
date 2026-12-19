@@ -139,23 +139,6 @@ export function EvalBenchBoard({
           />
         );
       })}
-      {!running ? (
-        <button
-          type="button"
-          className="flex min-h-0 w-[180px] shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-border border-dashed bg-muted/10 p-4 text-center transition-colors hover:bg-muted/30"
-          onClick={onAddColumn}
-        >
-          <span className="flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <PlusIcon className="size-4" />
-          </span>
-          <span className="font-medium text-xs">Add participant</span>
-          {participants.length === 1 ? (
-            <span className="text-[11px] text-muted-foreground">
-              Add another participant to compare
-            </span>
-          ) : null}
-        </button>
-      ) : null}
     </div>
   );
 }

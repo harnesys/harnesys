@@ -1,4 +1,4 @@
-import { AwardIcon, FlaskConicalIcon, Settings2Icon } from 'lucide-react';
+import { AwardIcon, Settings2Icon } from 'lucide-react';
 import { Link } from 'react-router';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
@@ -67,18 +67,6 @@ export function InspectorSummary({
             {thread ? thread.title || 'Untitled thread' : agent.role}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          title="Evaluate agent in Evals"
-          aria-label="Evaluate agent in Evals"
-          data-testid="inspector-agent-lab"
-          nativeButton={false}
-          render={<Link to={studioPath.evalNew(agent.orgId, agent.id)} />}
-        >
-          <FlaskConicalIcon className="size-3.5 text-muted-foreground" />
-        </Button>
         <Button
           type="button"
           variant="ghost"

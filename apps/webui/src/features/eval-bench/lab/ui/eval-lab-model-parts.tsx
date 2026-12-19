@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import { Slider } from '@/shared/ui/slider';
 import { Spinner } from '@/shared/ui/spinner';
 import { Textarea } from '@/shared/ui/textarea';
 import type { VariantPatchDraft } from '../model/lab-patch';
@@ -47,6 +48,71 @@ export function GenerationNumberField({
         className="w-full"
       />
     </label>
+  );
+}
+
+function parseOptional(value: string): number | undefined {
+  if (value.trim().length === 0) {
+    return undefined;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function GenerationSliderField({
+  field,
+  label,
+  value,
+  min,
+  max,
+  step = 0.01,
+  fallback,
+  disabled,
+  onChange,
+}: {
+  field: keyof VariantPatchDraft;
+  label: string;
+  value: string;
+  min: number;
+  max: number;
+  step?: number;
+  fallback: number;
+  disabled?: boolean;
+  onChange: (field: keyof VariantPatchDraft, value: string) => void;
+}) {
+  const id = useId();
+  const parsed = parseOptional(value);
+  const display = parsed ?? fallback;
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id}>
+          <FieldLabel>{label}</FieldLabel>
+        </label>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {parsed === undefined ? 'Default' : parsed.toFixed(2)}
+        </span>
+      </div>
+      <Slider
+        id={id}
+        min={min}
+        max={max}
+        step={step}
+        value={display}
+        disabled={disabled}
+        onValueChange={(next) => {
+          const resolved = Array.isArray(next) ? next[0] : next;
+          if (typeof resolved !== 'number' || !Number.isFinite(resolved)) {
+            return;
+          }
+          onChange(field, clamp(resolved, min, max).toFixed(2));
+        }}
+      />
+    </div>
   );
 }
 
@@ -135,27 +201,29 @@ export function EvalLabGenerationFields({
   return (
     <div className="flex flex-col gap-3">
       <FieldLabel>Generation</FieldLabel>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
-        <GenerationNumberField
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
+        <GenerationSliderField
           field="temperature"
           label="Temperature"
           value={draft.temperature}
-          step="0.1"
           min={0}
           max={2}
+          fallback={1}
           disabled={disabled}
           onChange={onChange}
         />
-        <GenerationNumberField
+        <GenerationSliderField
           field="topP"
           label="Top P"
           value={draft.topP}
-          step="0.01"
           min={0}
           max={1}
+          fallback={1}
           disabled={disabled}
           onChange={onChange}
         />
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
         <GenerationNumberField
           field="maxTokens"
           label="Max tokens"
@@ -174,72 +242,76 @@ export function EvalLabGenerationFields({
           onChange={onChange}
         />
       </div>
-      <details className="rounded-lg border border-border/50 px-3 py-2.5">
+      <details className="group border-border/50 border-t pt-3">
         <summary className="cursor-pointer font-medium text-muted-foreground text-xs">
           Advanced generation
         </summary>
-        <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
-          <GenerationNumberField
-            field="frequencyPenalty"
-            label="Frequency penalty"
-            value={draft.frequencyPenalty}
-            step="0.1"
-            min={-2}
-            max={2}
-            disabled={disabled}
-            onChange={onChange}
-          />
-          <GenerationNumberField
-            field="presencePenalty"
-            label="Presence penalty"
-            value={draft.presencePenalty}
-            step="0.1"
-            min={-2}
-            max={2}
-            disabled={disabled}
-            onChange={onChange}
-          />
-          <GenerationNumberField
-            field="contextWindowTokens"
-            label="Context window tokens"
-            value={draft.contextWindowTokens}
-            step="1"
-            min={1}
-            disabled={disabled}
-            onChange={onChange}
-          />
-          <GenerationNumberField
-            field="streamIdleTimeoutMs"
-            label="Stream idle timeout (ms)"
-            value={draft.streamIdleTimeoutMs}
-            step="1"
-            min={1}
-            disabled={disabled}
-            onChange={onChange}
-          />
-          <GenerationNumberField
-            field="providerRetryAttempts"
-            label="Provider retry attempts"
-            value={draft.providerRetryAttempts}
-            step="1"
-            min={1}
-            disabled={disabled}
-            onChange={onChange}
-          />
-          <JsonGenerationField
-            label="Model limits (JSON, optional)"
-            value={draft.modelLimitsJson}
-            placeholder='{"rpm": 60, "tpm": 200000}'
-            disabled={disabled}
-            onChange={(value) => onChange('modelLimitsJson', value)}
-          />
-          <JsonGenerationField
-            label="Context settings (JSON, optional)"
-            value={draft.contextJson}
-            placeholder='{"usageAnchor": true, "spawnResultHeadChars": 12000}'
-            disabled={disabled}
-            onChange={(value) => onChange('contextJson', value)}
-          />
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
+            <GenerationSliderField
+              field="frequencyPenalty"
+              label="Frequency penalty"
+              value={draft.frequencyPenalty}
+              min={-2}
+              max={2}
+              fallback={0}
+              disabled={disabled}
+              onChange={onChange}
+            />
+            <GenerationSliderField
+              field="presencePenalty"
+              label="Presence penalty"
+              value={draft.presencePenalty}
+              min={-2}
+              max={2}
+              fallback={0}
+              disabled={disabled}
+              onChange={onChange}
+            />
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+            <GenerationNumberField
+              field="contextWindowTokens"
+              label="Context window tokens"
+              value={draft.contextWindowTokens}
+              step="1"
+              min={1}
+              disabled={disabled}
+              onChange={onChange}
+            />
+            <GenerationNumberField
+              field="streamIdleTimeoutMs"
+              label="Stream idle timeout (ms)"
+              value={draft.streamIdleTimeoutMs}
+              step="1"
+              min={1}
+              disabled={disabled}
+              onChange={onChange}
+            />
+            <GenerationNumberField
+              field="providerRetryAttempts"
+              label="Provider retry attempts"
+              value={draft.providerRetryAttempts}
+              step="1"
+              min={1}
+              disabled={disabled}
+              onChange={onChange}
+            />
+            <JsonGenerationField
+              label="Model limits (JSON, optional)"
+              value={draft.modelLimitsJson}
+              placeholder='{"rpm": 60, "tpm": 200000}'
+              disabled={disabled}
+              onChange={(value) => onChange('modelLimitsJson', value)}
+            />
+            <JsonGenerationField
+              label="Context settings (JSON, optional)"
+              value={draft.contextJson}
+              placeholder='{"usageAnchor": true, "spawnResultHeadChars": 12000}'
+              disabled={disabled}
+              onChange={(value) => onChange('contextJson', value)}
+            />
+          </div>
         </div>
       </details>
       <span className="text-[11px] text-muted-foreground">

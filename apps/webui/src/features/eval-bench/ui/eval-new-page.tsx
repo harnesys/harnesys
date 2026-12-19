@@ -229,7 +229,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
           </DialogDescription>
         </DialogHeader>
         <form
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();

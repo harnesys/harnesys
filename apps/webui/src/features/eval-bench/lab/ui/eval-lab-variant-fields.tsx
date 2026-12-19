@@ -1,12 +1,16 @@
 import { EVAL_MAX_VARIANT_INSTRUCTIONS_CHARS } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
+import { executionProfilesQuery } from '@/shared/api';
+import { orgToolsQuery } from '@/shared/api/org-capabilities';
 import { orgModePresetsQuery } from '@/shared/api/org-mode-presets';
+import { orgSkillsQuery } from '@/shared/api/org-skills';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import type { VariantPatchDraft } from '../model/lab-patch';
+import { parseListField, type VariantPatchDraft } from '../model/lab-patch';
 import { EvalLabModelSection } from './eval-lab-model-section';
+import { EvalLabMultiSelect } from './eval-lab-multi-select';
 
 function FieldLabel({ children }: { children: string }) {
   return <span className="font-medium text-muted-foreground text-xs">{children}</span>;
@@ -29,15 +33,41 @@ export function EvalLabVariantFields({
 }) {
   const instructionsId = useId();
   const roleId = useId();
-  const skillsId = useId();
-  const toolsId = useId();
   const modeSelectId = useId();
   const profileId = useId();
   const budgetId = useId();
   const packsId = useId();
   const configId = useId();
   const presetsQuery = useQuery({ ...orgModePresetsQuery(orgId), enabled: Boolean(orgId) });
+  const profilesQuery = useQuery({ ...executionProfilesQuery(orgId), enabled: Boolean(orgId) });
+  const skillsQuery = useQuery({ ...orgSkillsQuery(orgId), enabled: Boolean(orgId) });
+  const toolsQuery = useQuery({ ...orgToolsQuery(orgId), enabled: Boolean(orgId) });
+  const skillOptions = (skillsQuery.data?.skills ?? []).map((skill) => skill.name);
+  const toolOptions = (toolsQuery.data?.tools ?? []).map((tool) => tool.name);
   const presets = (presetsQuery.data?.items ?? []).filter((preset) => preset.id !== 'default');
+  const profiles = profilesQuery.data?.items ?? [];
+  const defaultProfile = profiles.find(
+    (profile) => profile.id === profilesQuery.data?.defaultProfileId,
+  );
+  const profileOptions = [
+    {
+      value: '__inherit__',
+      label: defaultProfile ? `Default / inherit (${defaultProfile.name})` : 'Default / inherit',
+    },
+    ...profiles.map((profile) => ({
+      value: profile.id,
+      label: `${profile.name}${profile.isDefault ? ' (default)' : ''}`,
+    })),
+  ];
+  if (
+    draft.executionProfileId.length > 0 &&
+    !profileOptions.some((option) => option.value === draft.executionProfileId)
+  ) {
+    profileOptions.push({
+      value: draft.executionProfileId,
+      label: `${draft.executionProfileId} (current)`,
+    });
+  }
   const modeDefaultLabel = modeBaseLabel
     ? `Default / inherit (base: ${modeBaseLabel})`
     : 'Default / inherit';
@@ -78,37 +108,62 @@ export function EvalLabVariantFields({
             disabled={disabled}
           />
         </label>
-        <label htmlFor={profileId} className="flex min-w-0 flex-col gap-1.5 text-sm">
-          <FieldLabel>Execution profile</FieldLabel>
-          <Input
-            id={profileId}
-            value={draft.executionProfileId}
-            onChange={(event) => onChange('executionProfileId', event.target.value)}
-            placeholder="Default"
-            disabled={disabled}
-          />
-        </label>
+        <div className="flex min-w-0 flex-col gap-1.5 text-sm">
+          <label htmlFor={profileId}>
+            <FieldLabel>Execution profile</FieldLabel>
+          </label>
+          <Select
+            items={profileOptions}
+            value={draft.executionProfileId.length > 0 ? draft.executionProfileId : '__inherit__'}
+            disabled={disabled || profilesQuery.isPending}
+            onValueChange={(next) => {
+              if (typeof next === 'string') {
+                onChange('executionProfileId', next === '__inherit__' ? '' : next);
+              }
+            }}
+          >
+            <SelectTrigger id={profileId} className="w-full" aria-label="Execution profile">
+              <SelectValue placeholder="Default / inherit" />
+            </SelectTrigger>
+            <SelectContent align="start">
+              {profileOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {profilesQuery.isError ? (
+            <span className="text-[11px] text-muted-foreground">
+              Could not load execution profiles; showing current profile only.
+            </span>
+          ) : null}
+        </div>
       </div>
-      <label htmlFor={skillsId} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Skills (comma-separated)</FieldLabel>
-        <Input
-          id={skillsId}
-          value={draft.skills}
-          onChange={(event) => onChange('skills', event.target.value)}
-          placeholder="skill-a, skill-b"
-          disabled={disabled}
-        />
-      </label>
-      <label htmlFor={toolsId} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Tools (comma-separated)</FieldLabel>
-        <Input
-          id={toolsId}
-          value={draft.tools}
-          onChange={(event) => onChange('tools', event.target.value)}
-          placeholder="tool-a, tool-b"
-          disabled={disabled}
-        />
-      </label>
+      <EvalLabMultiSelect
+        label="Skills"
+        values={parseListField(draft.skills)}
+        options={skillOptions}
+        placeholder="Select skills"
+        emptyText="No skills in this organization."
+        pending={skillsQuery.isPending}
+        error={skillsQuery.isError ? skillsQuery.error.message : null}
+        disabled={disabled}
+        testId="eval-column-skills"
+        onChange={(next) => onChange('skills', next.join(', '))}
+      />
+      <EvalLabMultiSelect
+        label="Tools"
+        values={parseListField(draft.tools)}
+        options={toolOptions}
+        placeholder="Select tools"
+        emptyText="No tools in this organization."
+        pending={toolsQuery.isPending}
+        error={toolsQuery.isError ? toolsQuery.error.message : null}
+        disabled={disabled}
+        testId="eval-column-tools"
+        onChange={(next) => onChange('tools', next.join(', '))}
+      />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
         <div className="flex min-w-0 flex-col gap-1.5 text-sm">
           <label htmlFor={modeSelectId}>
@@ -162,7 +217,7 @@ export function EvalLabVariantFields({
         disabled={disabled}
         onChange={onChange}
       />
-      <details className="rounded-lg border border-border/60 px-3 py-2.5">
+      <details className="group border-border/50 border-t pt-3">
         <summary className="cursor-pointer font-medium text-sm">Advanced agent settings</summary>
         <p className="mt-1 text-muted-foreground text-xs">
           Optional packs and extra agent config as JSON.

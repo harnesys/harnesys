@@ -1,5 +1,5 @@
 import type { AgentPublic, EvalParticipantTarget, EvalVariantView } from '@harnesys/contracts';
-import { BotIcon, Settings2Icon, TerminalIcon } from 'lucide-react';
+import { Settings2Icon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -51,16 +51,7 @@ function ParticipantTypeBadge({ target }: { target: EvalParticipantTarget }) {
 }
 
 export function EvalParticipantKindBadge({ target }: { target: EvalParticipantTarget }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1">
-      {target.kind === 'external' ? (
-        <TerminalIcon className="size-3 text-muted-foreground" />
-      ) : (
-        <BotIcon className="size-3 text-muted-foreground" />
-      )}
-      <ParticipantTypeBadge target={target} />
-    </span>
-  );
+  return <ParticipantTypeBadge target={target} />;
 }
 
 function VariantDiffBlock({

@@ -8,7 +8,8 @@ import type {
   EvalVariantView,
   EvalVerdict,
 } from '@harnesys/contracts';
-import { PlayIcon, SquareIcon } from 'lucide-react';
+import { BotIcon, LayersIcon, PlayIcon, SquareIcon } from 'lucide-react';
+import { AgentRecordAvatar, toClientAgentFromPublic } from '@/entities/agent';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { evalRunError, runStatusBadgeClass, runStatusLabel } from '../model/eval-format';
@@ -16,6 +17,7 @@ import type { EvalRunTranscript } from '../model/use-eval-stream';
 import { EvalColumnMenu } from './eval-column-menu';
 import { EvalColumnDetailsPopover } from './eval-column-summary';
 import { EvalColumnTrialBar, useColumnRunSelection } from './eval-column-trial-bar';
+import { EvalRunnerLogo } from './eval-runner-logo';
 import { EvalStatsBar } from './eval-stats-bar';
 import { EvalTranscript } from './eval-transcript';
 
@@ -42,6 +44,51 @@ function placeholderFor(status: EvalRunStatus | null): string {
     return 'Run timed out.';
   }
   return 'Run failed.';
+}
+
+function ParticipantIdentity({
+  participant,
+  agent,
+  baseAgent,
+}: {
+  participant: EvalParticipantView;
+  agent: AgentPublic | null;
+  baseAgent: AgentPublic | null;
+}) {
+  const target = participant.target;
+  if (target.kind === 'external') {
+    return (
+      <span className="flex size-5 shrink-0 items-center justify-center">
+        <EvalRunnerLogo runnerId={target.runnerId} className="size-4" />
+      </span>
+    );
+  }
+  let displayAgent: AgentPublic | null = null;
+  if (target.kind === 'agent') {
+    displayAgent = agent;
+  } else if (target.kind === 'variant') {
+    displayAgent = baseAgent;
+  }
+  if (displayAgent) {
+    const record = toClientAgentFromPublic(displayAgent);
+    return (
+      <AgentRecordAvatar
+        agent={record}
+        size="sm"
+        title={record.name}
+        className="size-5 text-[9px]"
+      />
+    );
+  }
+  return (
+    <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+      {target.kind === 'variant' ? (
+        <LayersIcon className="size-3.5" />
+      ) : (
+        <BotIcon className="size-3.5" />
+      )}
+    </span>
+  );
 }
 
 function ErrorNotice({ error }: { error: EvalRunError }) {
@@ -150,12 +197,19 @@ export function EvalBoardColumn({
       >
         <button
           type="button"
-          className="min-w-0 flex-1 truncate text-left font-medium text-foreground text-xs hover:underline"
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium text-foreground text-xs hover:underline"
           title={`${participant.label} — open participant settings`}
           onClick={() => onSettings(participant.id)}
         >
-          {participant.label}
+          <ParticipantIdentity participant={participant} agent={agent} baseAgent={baseAgent} />
+          <span className="min-w-0 truncate">{participant.label}</span>
         </button>
+        <Badge
+          variant="outline"
+          className={`h-4 shrink-0 px-1.5 py-0 text-[10px] ${runStatusBadgeClass(status)}`}
+        >
+          {runStatusLabel(status)}
+        </Badge>
         <EvalColumnDetailsPopover
           participantId={participant.id}
           orgId={orgId}
@@ -168,12 +222,6 @@ export function EvalBoardColumn({
           variantPending={variantsPending}
           onEditSettings={() => onSettings(participant.id)}
         />
-        <Badge
-          variant="outline"
-          className={`h-4 shrink-0 px-1.5 py-0 text-[10px] ${runStatusBadgeClass(status)}`}
-        >
-          {runStatusLabel(status)}
-        </Badge>
         {latestActive ? (
           <Button
             type="button"

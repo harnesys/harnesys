@@ -238,9 +238,9 @@ export function ColumnSettingsEditor({
   };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="eval-column-editor">
+    <div className="flex flex-col gap-4 pb-4" data-testid="eval-column-editor">
       {note ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-2.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/30 px-2.5 py-2 text-xs">
           {note}
           {onResetToAgent ? (
             <Button
@@ -257,14 +257,6 @@ export function ColumnSettingsEditor({
           ) : null}
         </div>
       ) : null}
-      <EvalLabVariantFields
-        orgId={orgId}
-        draft={draft}
-        modelText={base.modelText}
-        modeBaseLabel={base.defaultModeId ?? 'Default'}
-        disabled={saving}
-        onChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))}
-      />
       {changes.length > 0 ? (
         <EvalLabDraftDiff
           base={baseDraft}
@@ -273,8 +265,16 @@ export function ColumnSettingsEditor({
           defaultOpen={false}
         />
       ) : null}
+      <EvalLabVariantFields
+        orgId={orgId}
+        draft={draft}
+        modelText={base.modelText}
+        modeBaseLabel={base.defaultModeId ?? 'Default'}
+        disabled={saving}
+        onChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))}
+      />
       <DialogError message={error} />
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 pb-2">
         <Button
           type="button"
           variant="outline"

@@ -1,6 +1,13 @@
 import type { EvalPresetView } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangleIcon } from 'lucide-react';
+import {
+  AlertTriangleIcon,
+  CopyIcon,
+  LayersIcon,
+  LockIcon,
+  PackageIcon,
+  PlayIcon,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { evalPresetsQuery } from '@/shared/api/eval-lab';
@@ -42,8 +49,8 @@ export function EvalSuitePresetBrowser({
     null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden md:flex-row">
-      <div className="flex min-h-0 w-full flex-col gap-1 overflow-y-auto rounded-lg border p-1.5 md:w-72 md:shrink-0">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden md:flex-row md:gap-6">
+      <div className="flex max-h-56 min-h-0 w-full flex-col gap-0.5 overflow-y-auto pr-1 md:max-h-none md:w-72 md:shrink-0">
         {presetsQuery.isPending ? (
           <div className="flex items-center justify-center py-10 text-muted-foreground">
             <Spinner className="size-5" />
@@ -74,15 +81,16 @@ export function EvalSuitePresetBrowser({
               key={preset.key}
               type="button"
               className={cn(
-                'flex w-full flex-col gap-1 rounded-lg px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
+                'flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
                 active
                   ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                  : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground',
               )}
               aria-pressed={active}
               onClick={() => setSelectedPresetKey(preset.key)}
             >
               <span className="flex w-full items-center gap-2">
+                <LayersIcon className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate font-medium text-foreground text-sm">{preset.name}</span>
                 {preset.requiresCommands ? (
                   <AlertTriangleIcon
@@ -91,47 +99,68 @@ export function EvalSuitePresetBrowser({
                   />
                 ) : null}
               </span>
-              <span className="line-clamp-2 text-xs">{preset.description}</span>
-              <span className="flex flex-wrap items-center gap-1 text-[11px]">
+              <span
+                className={cn(
+                  'line-clamp-2 text-xs leading-relaxed',
+                  active ? 'text-foreground/70' : 'text-muted-foreground',
+                )}
+              >
+                {preset.description}
+              </span>
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
                 <span>
                   {preset.caseCount} {preset.caseCount === 1 ? 'case' : 'cases'}
                 </span>
-                <span>·</span>
+                <span aria-hidden="true">·</span>
                 <span>
                   {preset.defaultRepeats} {preset.defaultRepeats === 1 ? 'repeat' : 'repeats'}
                 </span>
                 {preset.tags.slice(0, 2).map((tag) => (
-                  <span key={tag} className="rounded bg-background/60 px-1">
-                    {tag}
-                  </span>
+                  <Badge
+                    key={tag}
+                    variant="outline"
+                    className="h-4 px-1.5 font-normal text-[10px] text-muted-foreground"
+                  >
+                    #{tag}
+                  </Badge>
                 ))}
               </span>
             </button>
           );
         })}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-lg border p-4">
+      <div className="flex min-h-0 flex-1 flex-col">
         {selectedPreset ? (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-1">
+              <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-heading font-medium text-lg">{selectedPreset.name}</h2>
-                  <Badge variant="outline">Bundled</Badge>
+                  <Badge variant="outline" className="gap-1">
+                    <PackageIcon className="size-3" />
+                    Bundled
+                  </Badge>
                   <Badge variant="outline">v{selectedPreset.version}</Badge>
                   <span
-                    className="font-mono text-muted-foreground text-xs"
+                    className="font-mono text-[11px] text-muted-foreground/70 sm:ml-auto"
                     title={selectedPreset.hash}
                   >
                     {shortHash(selectedPreset.hash)}
                   </span>
                 </div>
-                <p className="text-muted-foreground text-sm">{selectedPreset.description}</p>
+                <p className="max-w-2xl text-foreground/75 text-sm leading-relaxed">
+                  {selectedPreset.description}
+                </p>
               </div>
+              <EvalLabSuitePreview definition={selectedPreset.definition} hideHeader />
             </div>
-            <EvalLabSuitePreview definition={selectedPreset.definition} hideHeader />
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            <div className="mt-4 flex shrink-0 flex-wrap items-center gap-2 border-border/50 border-t pt-4">
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs sm:mr-auto">
+                <LockIcon className="size-3" />
+                Read-only preset shipped with the app.
+              </span>
               <Button type="button" size="sm" onClick={() => onFork(selectedPreset)}>
+                <CopyIcon className="size-3.5" />
                 Duplicate &amp; edit
               </Button>
               <Button
@@ -144,11 +173,9 @@ export function EvalSuitePresetBrowser({
                   )
                 }
               >
+                <PlayIcon className="size-3.5" />
                 Use in new eval
               </Button>
-              <span className="text-muted-foreground text-xs">
-                Read-only preset shipped with the app.
-              </span>
             </div>
           </>
         ) : null}

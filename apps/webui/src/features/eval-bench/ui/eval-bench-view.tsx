@@ -51,7 +51,6 @@ export function EvalBenchView({
     return Boolean(state?.openAddParticipant) && snapshot.participants.length === 0;
   });
   const [promptOpen, setPromptOpen] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [promoteVariant, setPromoteVariant] = useState<EvalVariantView | null>(null);
@@ -165,7 +164,6 @@ export function EvalBenchView({
         onRerun={handleRerun}
         onCancel={handleCancelBench}
         onAddColumn={() => setAddOpen(true)}
-        onRename={() => setRenameOpen(true)}
         onDuplicate={handleDuplicateEval}
         onEditPrompt={() => setPromptOpen(true)}
         onReset={() => setResetOpen(true)}
@@ -229,14 +227,12 @@ export function EvalBenchView({
         running={running}
         addOpen={addOpen}
         promptOpen={promptOpen}
-        renameOpen={renameOpen}
         resetOpen={resetOpen}
         deleteOpen={deleteOpen}
         promoteVariant={promoteVariant}
         onCloseAdd={() => setAddOpen(false)}
         onAdd={handleAdd}
         onClosePrompt={() => setPromptOpen(false)}
-        onCloseRename={() => setRenameOpen(false)}
         onUpdateBench={handleUpdateBench}
         onCloseReset={() => setResetOpen(false)}
         onReset={handleReset}

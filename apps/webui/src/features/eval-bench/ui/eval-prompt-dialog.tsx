@@ -15,16 +15,13 @@ import { Textarea } from '@/shared/ui/textarea';
 
 export function EvalPromptDialog({
   bench,
-  mode = 'edit',
   onClose,
   onSave,
 }: {
   bench: EvalBench;
-  mode?: 'edit' | 'rename';
   onClose: () => void;
   onSave: (input: { title?: string; prompt?: string }) => Promise<void>;
 }) {
-  const renameOnly = mode === 'rename';
   const [title, setTitle] = useState(bench.title);
   const [prompt, setPrompt] = useState(bench.prompt);
   const [saving, setSaving] = useState(false);
@@ -32,13 +29,8 @@ export function EvalPromptDialog({
   const titleId = useId();
   const promptId = useId();
   const trimmedTitle = title.trim();
-  const dirty = renameOnly
-    ? trimmedTitle !== bench.title
-    : trimmedTitle !== bench.title || prompt !== bench.prompt;
-  const valid = trimmedTitle.length > 0 && (renameOnly || prompt.trim().length > 0);
-
-  const saveLabel = renameOnly ? 'Rename' : 'Save';
-  const fallbackError = renameOnly ? 'Could not rename eval' : 'Could not update eval';
+  const dirty = trimmedTitle !== bench.title || prompt !== bench.prompt;
+  const valid = trimmedTitle.length > 0 && prompt.trim().length > 0;
 
   const save = async () => {
     if (!valid) {
@@ -55,13 +47,13 @@ export function EvalPromptDialog({
       if (trimmedTitle !== bench.title) {
         input.title = trimmedTitle;
       }
-      if (!renameOnly && prompt !== bench.prompt) {
+      if (prompt !== bench.prompt) {
         input.prompt = prompt;
       }
       await onSave(input);
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : fallbackError);
+      setError(caught instanceof Error ? caught.message : 'Could not update eval');
     } finally {
       setSaving(false);
     }
@@ -81,11 +73,9 @@ export function EvalPromptDialog({
         data-testid="eval-prompt-dialog"
       >
         <DialogHeader>
-          <DialogTitle>{renameOnly ? 'Rename eval' : 'Edit prompt'}</DialogTitle>
+          <DialogTitle>Edit prompt</DialogTitle>
           <DialogDescription>
-            {renameOnly
-              ? 'Change the title shown on the eval board, tabs, and lists.'
-              : 'Update the title and prompt for this eval before any runs start.'}
+            Update the title and prompt for this eval before any runs start.
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
@@ -99,19 +89,17 @@ export function EvalPromptDialog({
               disabled={saving}
             />
           </label>
-          {renameOnly ? null : (
-            <label htmlFor={promptId} className="flex flex-col gap-1.5 text-sm">
-              <span className="font-medium text-muted-foreground text-xs">Prompt</span>
-              <Textarea
-                id={promptId}
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-                className="max-h-72 min-h-32"
-                maxLength={EVAL_MAX_PROMPT_CHARS}
-                disabled={saving}
-              />
-            </label>
-          )}
+          <label htmlFor={promptId} className="flex flex-col gap-1.5 text-sm">
+            <span className="font-medium text-muted-foreground text-xs">Prompt</span>
+            <Textarea
+              id={promptId}
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              className="max-h-72 min-h-32"
+              maxLength={EVAL_MAX_PROMPT_CHARS}
+              disabled={saving}
+            />
+          </label>
           {error ? (
             <p className="text-destructive text-sm" role="alert">
               {error}
@@ -130,7 +118,7 @@ export function EvalPromptDialog({
             onClick={() => void save()}
           >
             <SaveIcon />
-            {saving ? 'Saving…' : saveLabel}
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </DialogFooter>
       </DialogContent>

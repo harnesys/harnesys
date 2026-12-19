@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
-import { effortLabel, modelEfforts, modelGroups } from '@/features/manage-agent';
+import { EffortSlider, modelEfforts, modelGroups } from '@/features/manage-agent';
 import { providersQuery } from '@/shared/api';
 import { Input } from '@/shared/ui/input';
 import {
@@ -17,7 +17,6 @@ import type { VariantPatchDraft } from '../model/lab-patch';
 import { EvalLabGenerationFields, ModelCatalogNotice, ModelLabel } from './eval-lab-model-parts';
 
 const CURRENT_VALUE = '__current_model__';
-const DEFAULT_EFFORT = '__default_effort__';
 
 interface ModelChoice {
   value: string;
@@ -99,12 +98,12 @@ export function EvalLabModelSection({
   if (draft.modelEffort && !effortLevels.includes(draft.modelEffort)) {
     effortLevels = [draft.modelEffort, ...effortLevels];
   }
-  const effortItems = [
-    { value: DEFAULT_EFFORT, label: 'Provider default' },
-    ...effortLevels.map((item) => ({ value: item, label: effortLabel(item) })),
-  ];
+  const selectedModel = selectedChoice
+    ? providers
+        .flatMap((provider) => provider.models)
+        .find((model) => model.id === selectedChoice.modelId)
+    : undefined;
   const modelSelectId = useId();
-  const effortSelectId = useId();
   const effortInputId = useId();
 
   const selectModel = (next: string) => {
@@ -135,7 +134,7 @@ export function EvalLabModelSection({
 
   return (
     <section
-      className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/10 p-3"
+      className="flex flex-col gap-4 border-border/50 border-t pt-4"
       data-testid="lab-model-section"
     >
       <div className="flex flex-col gap-1">
@@ -206,36 +205,18 @@ export function EvalLabModelSection({
       <div className="flex min-w-0 flex-col gap-1.5 text-sm">
         {effortLevels.length > 0 ? (
           <>
-            <label htmlFor={effortSelectId}>
-              <ModelLabel>Effort</ModelLabel>
-            </label>
-            <Select
-              items={effortItems}
-              value={draft.modelEffort.length > 0 ? draft.modelEffort : DEFAULT_EFFORT}
-              onValueChange={(next) => {
-                if (typeof next === 'string') {
-                  onChange('modelEffort', next === DEFAULT_EFFORT ? '' : next);
-                }
-              }}
+            <EffortSlider
+              id="lab-variant-effort-slider"
+              levels={effortLevels}
+              value={draft.modelEffort.length > 0 ? draft.modelEffort : null}
+              fallback={selectedModel?.defaultEffort}
+              emptyLabel="Provider default"
               disabled={disabled}
-            >
-              <SelectTrigger
-                id={effortSelectId}
-                className="w-full"
-                data-testid="lab-variant-effort-select"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {effortItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onReset={() => onChange('modelEffort', '')}
+              onChange={(next) => onChange('modelEffort', next ?? '')}
+            />
             <span className="text-[11px] text-muted-foreground">
-              Leave on provider default to inherit.
+              Leave on provider default to inherit the base model effort.
             </span>
           </>
         ) : (

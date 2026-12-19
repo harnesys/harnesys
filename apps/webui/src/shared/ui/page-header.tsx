@@ -23,7 +23,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex shrink-0 items-center gap-2.5 border-border/40 border-b px-3 py-2',
+        'flex shrink-0 items-center gap-2.5 px-3 py-2',
         nowrap ? 'flex-nowrap' : 'flex-wrap md:flex-nowrap',
         className,
       )}

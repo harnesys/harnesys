@@ -6,7 +6,6 @@ import {
   LayoutGridIcon,
   LinkIcon,
   MoreHorizontalIcon,
-  PencilIcon,
   PlayIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -57,7 +56,6 @@ export function EvalBenchHeader({
   onRerun,
   onCancel,
   onAddColumn,
-  onRename,
   onDuplicate,
   onEditPrompt,
   onReset,
@@ -76,7 +74,6 @@ export function EvalBenchHeader({
   onRerun: () => void;
   onCancel: () => void;
   onAddColumn: () => void;
-  onRename: () => void;
   onDuplicate: () => void;
   onEditPrompt: () => void;
   onReset: () => void;
@@ -204,16 +201,10 @@ export function EvalBenchHeader({
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 {!running ? (
-                  <>
-                    <DropdownMenuItem onClick={onRename}>
-                      <PencilIcon className="size-3.5" />
-                      Rename eval…
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={onDuplicate}>
-                      <CopyIcon className="size-3.5" />
-                      Duplicate eval
-                    </DropdownMenuItem>
-                  </>
+                  <DropdownMenuItem onClick={onDuplicate}>
+                    <CopyIcon className="size-3.5" />
+                    Duplicate eval
+                  </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuItem onClick={onCopyLink}>
                   <LinkIcon className="size-3.5" />

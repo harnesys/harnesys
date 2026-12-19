@@ -53,18 +53,18 @@ export function EvalSuiteLibraryList({
         }}
       >
         <DialogContent
-          className="flex h-[88vh] max-h-[88vh] flex-col gap-3 p-4 sm:max-w-6xl"
+          className="flex h-[88vh] max-h-[88vh] flex-col gap-4 p-5 sm:max-w-6xl"
           data-testid="eval-suite-library-dialog"
         >
-          <DialogHeader>
+          <DialogHeader className="pr-10">
             <DialogTitle>Eval suites</DialogTitle>
-            <DialogDescription>
-              Browse bundled presets and org-local suites. Duplicate a preset to customise it, or
-              create a suite from scratch. Saving changes creates a new immutable version.
+            <DialogDescription className="max-w-3xl leading-relaxed">
+              Bundled presets are read-only. Duplicate one to customize it; every save creates an
+              immutable version.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-border/50 border-b pb-4">
             <div className="inline-flex items-center rounded-lg bg-muted p-[2px]" role="tablist">
               <button
                 type="button"

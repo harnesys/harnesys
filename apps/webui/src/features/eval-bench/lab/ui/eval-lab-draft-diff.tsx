@@ -46,7 +46,7 @@ export function EvalLabChangeBadges({
 function InstructionDiff({ before, after }: { before: string; after: string }) {
   const rows = diffLines(before, after);
   return (
-    <div className="max-h-56 overflow-auto rounded-lg border bg-muted/20 font-mono text-xs leading-relaxed">
+    <div className="max-h-56 overflow-auto rounded-md bg-muted/20 font-mono text-xs leading-relaxed">
       {rows.map((row, index) => {
         let rowClass = 'px-2 text-muted-foreground';
         let prefix = ' ';
@@ -78,14 +78,12 @@ function FieldValue({
   tone: 'before' | 'after';
 }) {
   const toneClass =
-    tone === 'before'
-      ? 'border-destructive/20 bg-destructive/5 text-destructive/90'
-      : 'border-status-ok/20 bg-status-ok/5 text-status-ok';
+    tone === 'before' ? 'bg-destructive/10 text-destructive/90' : 'bg-status-ok/10 text-status-ok';
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="font-medium text-[10px] text-muted-foreground">{label}</span>
       <pre
-        className={`max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border p-2 font-mono text-xs ${toneClass}`}
+        className={`max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md p-2 font-mono text-xs ${toneClass}`}
       >
         {value.trim().length > 0 ? value : '∅'}
       </pre>
@@ -106,7 +104,7 @@ function ChangeCard({ change }: { change: VariantDraftChange }) {
     body = <InstructionDiff before={change.before} after={change.after} />;
   }
   return (
-    <section className="flex flex-col gap-2 rounded-lg border bg-card/60 p-2.5">
+    <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-xs">{change.label}</span>
         <Badge variant="outline" className={changeBadgeClass(change.kind)}>
@@ -123,7 +121,7 @@ function ChangeList({ changes }: { changes: VariantDraftChange[] }) {
     return <p className="text-muted-foreground text-xs">Identical to this reference.</p>;
   }
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
       {changes.map((change) => (
         <ChangeCard key={change.field} change={change} />
       ))}
@@ -159,7 +157,7 @@ export function EvalLabDraftDiff({
         </div>
       ) : null}
       <details
-        className="rounded-lg border border-border/60 px-2.5 py-2"
+        className="group border-border/50 border-t pt-3"
         open={defaultOpen && baseChanges.length > 0}
       >
         <summary className="cursor-pointer font-medium text-xs">Highlighted diff</summary>
