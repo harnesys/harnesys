@@ -197,6 +197,78 @@ function postgresIssueTypeChecks(sql: string): string[][] {
 const SQLITE_TABLES = tableColumns(SQLITE_DDL);
 const POSTGRES_TABLES = tableColumns(POSTGRES_DDL);
 
+interface IndexDefinition {
+  name: string;
+  table: string;
+  unique: boolean;
+  columns: string;
+  where: string | null;
+}
+
+const INDEX_DEFINITION =
+  /^\s*CREATE\s+(UNIQUE\s+)?INDEX\s+IF NOT EXISTS\s+([a-z0-9_]+)\s+ON\s+([a-z0-9_]+)\s*\(([^)]+)\)\s*(?:WHERE\s+([\s\S]+?))?\s*;?\s*$/i;
+
+function collectIndexDefinitions(statements: readonly string[]): IndexDefinition[] {
+  const definitions: IndexDefinition[] = [];
+  for (const statement of statements) {
+    const match = INDEX_DEFINITION.exec(statement);
+    if (match === null) {
+      continue;
+    }
+    definitions.push({
+      name: match[2] ?? '',
+      table: match[3] ?? '',
+      unique: match[1] !== undefined,
+      columns: (match[4] ?? '').replace(/\s+/g, '').toLowerCase(),
+      where:
+        match[5] === undefined
+          ? null
+          : match[5].replace(/\s+/g, ' ').trim().replace(/;$/g, '').toLowerCase(),
+    });
+  }
+  return definitions;
+}
+
+const EVAL_AND_SCRIPT_TABLES = new Set([
+  'eval_benches',
+  'eval_participants',
+  'eval_runs',
+  'eval_events',
+  'eval_variants',
+  'eval_suites',
+  'eval_suite_versions',
+  'eval_trials',
+  'eval_scores',
+  'eval_trial_artifacts',
+  'eval_promotions',
+  'eval_scorecards',
+  'issue_script_runs',
+]);
+
+const EVAL_AND_SCRIPT_INDEXES = [
+  'eval_benches_org_created_idx',
+  'eval_participants_org_bench_idx',
+  'eval_runs_active_unique',
+  'eval_runs_attempt_idx',
+  'eval_runs_bench_status_idx',
+  'eval_runs_trial_attempt_unique',
+  'eval_variants_org_hash_idx',
+  'eval_variants_org_source_agent_idx',
+  'eval_trials_org_bench_idx',
+  'eval_scores_org_trial_idx',
+  'eval_scores_org_bench_idx',
+  'eval_trial_artifacts_org_run_idx',
+  'eval_promotions_org_variant_idx',
+  'eval_scorecards_org_created_idx',
+  'eval_scorecards_org_agent_idx',
+  'eval_scorecards_org_variant_hash_idx',
+  'issue_script_runs_issue_idx',
+  'issue_script_runs_status_idx',
+  'issue_script_runs_idempotency_key_unique',
+  'issue_script_runs_active_step_unique',
+  'issue_script_runs_unhandled_idx',
+];
+
 describe('Wave 1 SQLite/Postgres schema parity', () => {
   test('SQLite and Postgres declare the same 0042-0078 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
@@ -228,6 +300,21 @@ describe('Wave 1 SQLite/Postgres schema parity', () => {
         expect(postgres?.has(column), `Postgres ${table}.${column}`).toBe(true);
       }
     }
+  });
+
+  test('Eval Lab and board script indexes match between SQLite and Postgres', () => {
+    const select = (definitions: readonly IndexDefinition[]) =>
+      definitions
+        .filter((definition) => EVAL_AND_SCRIPT_TABLES.has(definition.table))
+        .sort((left, right) => left.name.localeCompare(right.name));
+    const sqlite = select(collectIndexDefinitions(SQLITE_DDL.split(';')));
+    const postgres = select(
+      collectIndexDefinitions(ORG_SCHEMA_MIGRATIONS.flatMap((migration) => migration.statements)),
+    );
+    expect([...EVAL_AND_SCRIPT_INDEXES].sort((left, right) => left.localeCompare(right))).toEqual(
+      sqlite.map((definition) => definition.name),
+    );
+    expect(postgres).toEqual(sqlite);
   });
 
   test('Postgres issues_type_check carries the same nine values as the SQLite issues body', () => {

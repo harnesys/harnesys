@@ -256,7 +256,19 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'memory_promotions',
           'memory_traces',
           'org_memory_settings',
-          'org_settings'
+          'org_settings',
+          'eval_benches',
+          'eval_events',
+          'eval_participants',
+          'eval_promotions',
+          'eval_runs',
+          'eval_scorecards',
+          'eval_scores',
+          'eval_suite_versions',
+          'eval_suites',
+          'eval_trial_artifacts',
+          'eval_trials',
+          'eval_variants'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -286,6 +298,18 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'dashboard_widgets',
       'dashboards',
       'departments',
+      'eval_benches',
+      'eval_events',
+      'eval_participants',
+      'eval_promotions',
+      'eval_runs',
+      'eval_scorecards',
+      'eval_scores',
+      'eval_suite_versions',
+      'eval_suites',
+      'eval_trial_artifacts',
+      'eval_trials',
+      'eval_variants',
       'event_claims',
       'hook_runs',
       'host_connections',
@@ -443,11 +467,27 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'memory_facts_thread_idx',
           'memory_promotions_org_agent_fact_idx',
           'memory_traces_org_agent_created_idx',
-          'memory_traces_org_agent_fact_idx'
+          'memory_traces_org_agent_fact_idx',
+          'eval_benches_org_created_idx',
+          'eval_participants_org_bench_idx',
+          'eval_runs_active_unique',
+          'eval_runs_attempt_idx',
+          'eval_runs_bench_status_idx',
+          'eval_runs_trial_attempt_unique',
+          'eval_variants_org_hash_idx',
+          'eval_variants_org_source_agent_idx',
+          'eval_trials_org_bench_idx',
+          'eval_scores_org_trial_idx',
+          'eval_scores_org_bench_idx',
+          'eval_trial_artifacts_org_run_idx',
+          'eval_promotions_org_variant_idx',
+          'eval_scorecards_org_created_idx',
+          'eval_scorecards_org_agent_idx',
+          'eval_scorecards_org_variant_hash_idx'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(93);
+    expect(indexes.rows).toHaveLength(109);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {
