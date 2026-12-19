@@ -17,6 +17,7 @@ import {
   migrateThreadsBindingColumns,
   migrateThreadsWorkspaceRefColumn,
 } from './org-sql-migrations.ts';
+import { migrateThreadsArchiveColumn } from './org-sql-thread-archive-migration.ts';
 import type { ColumnInfo } from './org-sql-usage.ts';
 
 export function ensureThreadsSchema(
@@ -31,6 +32,7 @@ export function ensureThreadsSchema(
   if (all) {
     migrateThreadsBindingColumns(exec, all);
     migrateThreadsWorkspaceRefColumn(exec, all);
+    migrateThreadsArchiveColumn(exec, all);
   }
   assertThreadsThreadSeq(all);
   exec(CREATE_THREAD_MEMBERS_SQL);

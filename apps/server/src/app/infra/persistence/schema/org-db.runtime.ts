@@ -82,6 +82,7 @@ export interface ThreadsTable {
   run_profile_id: string | null;
   run_directory: string | null;
   workspace_ref: string | null;
+  archived_at: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -32,6 +32,7 @@ export interface EvalBenchesTable {
   started_at: string | null;
   deadline_at: string | null;
   cost_cap_unverified: Generated<number>;
+  archived_at: string | null;
 }
 
 export interface EvalParticipantsTable {

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS eval_benches (
   started_at TEXT,
   deadline_at TEXT,
   cost_cap_unverified INTEGER NOT NULL DEFAULT 0,
+  archived_at TEXT,
   PRIMARY KEY (org_id, id)
 );
 CREATE INDEX IF NOT EXISTS eval_benches_org_created_idx

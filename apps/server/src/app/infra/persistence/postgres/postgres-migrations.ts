@@ -3,6 +3,8 @@ import type { OrgDB } from '../schema/org-db.ts';
 import { ORG_ACTOR_MIGRATIONS } from './postgres-actors-migrations.ts';
 import { ORG_ADDONS_MIGRATIONS } from './postgres-addons-migrations.ts';
 import { ORG_AGENT_OWNERSHIP_MIGRATIONS } from './postgres-agent-ownership-migrations.ts';
+import { ORG_ARCHIVE_MIGRATION } from './postgres-archive-migration.ts';
+import { ORG_ARCHIVE_ORPHAN_EVAL_MIGRATION } from './postgres-archive-orphan-eval-migration.ts';
 import { ORG_ASSIGNMENTS_MIGRATIONS } from './postgres-assignments-migrations.ts';
 import { ORG_CONTENT_GUARD_MIGRATIONS } from './postgres-content-guard-migrations.ts';
 import { ORG_CORE_MIGRATIONS } from './postgres-core-migrations.ts';
@@ -85,6 +87,8 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION,
   ORG_ISSUE_SCRIPTS_MIGRATION,
   ORG_ISSUE_SCRIPTS_SETTLEMENT_MIGRATION,
+  ORG_ARCHIVE_MIGRATION,
+  ORG_ARCHIVE_ORPHAN_EVAL_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

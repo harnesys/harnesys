@@ -10,6 +10,11 @@ import {
   AGENT_OWNERSHIP_MIGRATION_VERSION,
   applyAgentOwnershipMigration,
 } from './org-migrations.agent-ownership.ts';
+import { ARCHIVE_MIGRATION_VERSION, applyArchiveMigration } from './org-migrations.archive.ts';
+import {
+  ARCHIVE_ORPHAN_EVAL_THREADS_MIGRATION_VERSION,
+  applyArchiveOrphanEvalThreadsMigration,
+} from './org-migrations.archive-orphan-eval.ts';
 import {
   ASSIGNMENTS_MIGRATION_VERSION,
   applyAssignmentsMigration,
@@ -292,6 +297,14 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION,
     run: applyIssueScriptsSettlementMigration,
+  },
+  {
+    version: ARCHIVE_MIGRATION_VERSION,
+    run: applyArchiveMigration,
+  },
+  {
+    version: ARCHIVE_ORPHAN_EVAL_THREADS_MIGRATION_VERSION,
+    run: applyArchiveOrphanEvalThreadsMigration,
   },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(

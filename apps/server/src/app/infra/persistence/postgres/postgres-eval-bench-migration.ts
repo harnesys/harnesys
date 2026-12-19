@@ -30,6 +30,7 @@ export const ORG_EVAL_BENCH_MIGRATION: PostgresMigration = {
   started_at text,
   deadline_at text,
   cost_cap_unverified integer NOT NULL DEFAULT 0,
+  archived_at text,
   PRIMARY KEY (org_id, id)
 )`,
     `CREATE INDEX IF NOT EXISTS eval_benches_org_created_idx

@@ -36,6 +36,8 @@ export const WAVE1_VERSIONS = [
   '0086_eval_participant_runner_options',
   '0087_board_scripts',
   '0088_board_scripts_settlement',
+  '0089_archive',
+  '0090_archive_orphan_eval_threads',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
@@ -227,6 +229,7 @@ export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'started_at',
     'deadline_at',
     'cost_cap_unverified',
+    'archived_at',
   ],
   eval_participants: [
     'org_id',
@@ -318,6 +321,6 @@ export const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {
   llm_providers: ['max_concurrent', 'rate_limits'],
   issue_executions: ['outcome', 'verdict', 'stop_reason', 'settled_at'],
   board_rules: ['created_by_actor_id'],
-  threads: ['visibility', 'dm_key'],
+  threads: ['visibility', 'dm_key', 'archived_at'],
   thread_message_queue: ['mentioned_actor_ids'],
 };

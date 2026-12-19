@@ -24,6 +24,7 @@ const ORG_RUN_PATH_MIGRATION: PostgresMigration = {
   run_profile_id text,
   run_directory text,
   workspace_ref text,
+  archived_at text,
   created_at text NOT NULL,
   updated_at text NOT NULL,
   last_read_at text NOT NULL,

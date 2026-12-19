@@ -428,6 +428,7 @@ export const THREADS_TABLE_BODY_SQL = `
   run_profile_id TEXT,
   run_directory TEXT,
   workspace_ref TEXT,
+  archived_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 `;

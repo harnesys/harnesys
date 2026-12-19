@@ -44,6 +44,8 @@ const EXPECTED_VERSIONS = [
   { version: '0086_eval_participant_runner_options' },
   { version: '0087_board_scripts' },
   { version: '0088_board_scripts_settlement' },
+  { version: '0089_archive' },
+  { version: '0090_archive_orphan_eval_threads' },
 ];
 
 let home = '';
