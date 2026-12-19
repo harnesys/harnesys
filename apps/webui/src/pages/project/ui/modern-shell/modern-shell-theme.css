@@ -46,14 +46,14 @@
 html.dark .modern-shell {
   /* Subtle dark-on-dark islands: shell/gutters are only slightly darker than panels. */
   --modern-shell-bg: #0c0e11;
-  --modern-island-bg: color-mix(in oklab, #13161b 95%, transparent);
-  --modern-sidebar-bg: color-mix(in oklab, #15191f 95%, transparent);
+  --modern-island-bg: color-mix(in oklab, #111419 95%, transparent);
+  --modern-sidebar-bg: color-mix(in oklab, #13171d 95%, transparent);
   --modern-panel-border: #232830;
   /* Transparent so nested surfaces (including AppBackground variants) don't
      stack another opaque layer over the translucent island and the thread
      header/body keep the same 5% transparency. */
   --background: transparent;
-  --sidebar: #15191f;
+  --sidebar: #13171d;
   --sidebar-accent: #20252d;
   --sidebar-border: #262b34;
   --border: #25282d;
