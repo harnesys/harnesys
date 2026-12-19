@@ -3,19 +3,18 @@ import { useAgentStore } from '@/entities/agent';
 import type { FeedRun, FeedSegment } from '@/entities/session';
 import { quoteOfRunAnswer, replyHandlerOf } from '@/features/message-quote';
 import { cn } from '@/shared/lib/utils';
+import { pendingReplySpacing, segmentSpacing } from '../model/turn-spacing';
 import { useThreadHistoryAnchor } from '../model/use-thread-history-anchor';
 import { ActivityItems } from './activity-items';
 import { ActivityRail } from './activity-rail';
-import { TurnMessageActions } from './agent-turn-actions';
 import { AgentTurnHeading } from './agent-turn-heading';
-import { BranchPointBadge } from './branch-point-badge';
 import { CompactionMessageCard } from './compaction-card';
 import { FeedNotice } from './feed-notice';
 import { HandoffLine } from './handoff-line';
 import { LiveMarkdown } from './live-markdown';
 import { MemoryLine } from './memory-line';
-import { RunAttachments } from './run-attachments';
 import { ThinkingLine } from './thinking-line';
+import { hasTurnFooter, TurnFooter } from './turn-footer';
 import { UserSegment } from './user-segment';
 
 export function FailedMessageView({
@@ -124,29 +123,18 @@ export function AssistantMessageView({
     threadId,
     quoteOfRunAnswer(run.lastThreadSeq, runAgentName, answerText),
   );
-  const footer = (
-    <>
-      <RunAttachments
-        run={run}
-        threadId={threadId}
-        live={streaming && run.terminal === null}
-        className="mt-3"
-      />
-      <div className="mt-3 flex items-center gap-1">
-        {branchChildren && branchChildren.length > 0 ? (
-          <BranchPointBadge runId={runId} branches={branchChildren} />
-        ) : null}
-        {answerText && !readOnly ? (
-          <TurnMessageActions
-            runId={runId}
-            answerText={answerText}
-            inherited={inherited}
-            onReply={onReply}
-          />
-        ) : null}
-      </div>
-    </>
-  );
+  const footerProps = {
+    run,
+    runId,
+    threadId,
+    streaming,
+    inherited,
+    readOnly,
+    branchChildren,
+    answerText,
+    onReply,
+  };
+  const footer = hasTurnFooter(footerProps) ? <TurnFooter {...footerProps} /> : null;
   return (
     <div className="flex flex-col">
       {blocks.map((block) => (
@@ -196,9 +184,11 @@ export function AssistantMessageView({
           {block.key === lastAssistantKey ? footer : null}
         </div>
       ))}
-      {lastAssistantKey === undefined ? <div className="flex flex-col">{footer}</div> : null}
+      {lastAssistantKey === undefined && footer ? (
+        <div className="flex flex-col">{footer}</div>
+      ) : null}
       {pendingReply && !pendingInline ? (
-        <div className={lastSegment?.kind === 'user' ? 'mt-5 min-w-0' : 'min-w-0'}>
+        <div className={pendingReplySpacing(lastSegment)}>
           <AgentTurnHeading agent={agent} name={runAgentName} at={runAt} />
           <ActivityRail live={true}>
             <ThinkingLine text="" live={true} threadId={threadId} />
@@ -273,19 +263,6 @@ function runAtOf(run: FeedRun): number | undefined {
     (event) => event.type !== 'user' && event.at !== undefined,
   );
   return assistantEvent?.at ?? run.events.find((event) => event.at !== undefined)?.at;
-}
-
-function segmentSpacing(prev: FeedSegment | undefined, curr: FeedSegment): string | undefined {
-  if (!prev) {
-    return undefined;
-  }
-  if (prev.kind === 'user' || curr.kind === 'user') {
-    return 'mt-5';
-  }
-  if (prev.kind === 'activity' && curr.kind !== 'activity') {
-    return 'mt-4';
-  }
-  return 'mt-3';
 }
 
 function TurnSegmentView({

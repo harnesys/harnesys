@@ -1,6 +1,5 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import type { SessionEvent, ThreadEventView } from '@harnesys/studio-shared';
-import { TRIGGER_HUMAN_ORIGIN, threadWakeView } from '@harnesys/studio-shared';
 import { useState } from 'react';
 import { useSessionStore } from '@/entities/session';
 import { jumpHandlerOf, QuoteBlock, quoteOfEvent, replyHandlerOf } from '@/features/message-quote';
@@ -11,6 +10,7 @@ import { toast } from '@/shared/ui/toast';
 import { splitDirectiveTags } from '../model/directive-tag';
 import type { MessageSide } from '../model/use-user-message-side';
 import { useUserMessageSide } from '../model/use-user-message-side';
+import { wakeViewOf } from '../model/wake-view';
 import { EventWakeCard } from './event-wake-card';
 import { MessageActions } from './message-actions';
 import { ModeTagBadges } from './mode-tag-badge';
@@ -172,26 +172,6 @@ export function UserSegment({
       {content}
     </div>
   );
-}
-
-function wakeViewOf(rawText: string, origin: string | undefined): ThreadEventView | null {
-  const view = threadWakeView(rawText, origin);
-  if (view !== null || origin !== TRIGGER_HUMAN_ORIGIN) {
-    return view;
-  }
-  return {
-    kind: 'trigger',
-    source: '',
-    code: '',
-    status: '',
-    badge: '',
-    at: '',
-    title: '',
-    fields: [],
-    body: rawText,
-    instructions: '',
-    notes: [],
-  };
 }
 
 function QuotedReply({ quote, threadId }: { quote?: MessageQuote; threadId?: string }) {
