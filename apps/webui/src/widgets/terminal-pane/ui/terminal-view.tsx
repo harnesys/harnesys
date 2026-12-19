@@ -1,5 +1,5 @@
 import { FitAddon } from '@xterm/addon-fit';
-import { Terminal } from '@xterm/xterm';
+import { type ITheme, Terminal } from '@xterm/xterm';
 import { useEffect, useRef, useState } from 'react';
 import { useOrgTerminals } from '@/features/desk';
 import { ApiError } from '@/shared/api/client';
@@ -120,6 +120,18 @@ function applyServerMessage(
     handlers.onProcessExit(message.code);
   }
 }
+function readTerminalTheme(): ITheme {
+  const root = document.documentElement;
+  const styles = getComputedStyle(root);
+  const foreground = styles.getPropertyValue('--foreground').trim() || '#e8e8ea';
+  const dark = root.classList.contains('dark');
+  return {
+    background: '#00000000',
+    foreground,
+    cursor: foreground,
+    selectionBackground: dark ? 'rgba(232, 232, 234, 0.22)' : 'rgba(22, 24, 29, 0.16)',
+  };
+}
 export function TerminalView({ sessionId, projectId }: { sessionId: string; projectId?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const session = useOrgTerminals().find((item) => item.id === sessionId);
@@ -140,18 +152,21 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
       scrollback: 10000,
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
       fontSize: 13,
-      theme: {
-        background: '#101115',
-        foreground: '#e8e8ea',
-        cursor: '#e8e8ea',
-        selectionBackground: '#3a3a40',
-      },
+      theme: readTerminalTheme(),
       allowProposedApi: true,
+      allowTransparency: true,
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
     fit.fit();
+    const themeObserver = new MutationObserver(() => {
+      term.options.theme = readTerminalTheme();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
     let disposed = false;
     let exited = false;
     let readonly = false;
@@ -238,6 +253,7 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
       dataDisposable.dispose();
       resizeDisposable.dispose();
       resizeObserver.disconnect();
+      themeObserver.disconnect();
       ws?.close();
       term.dispose();
     };

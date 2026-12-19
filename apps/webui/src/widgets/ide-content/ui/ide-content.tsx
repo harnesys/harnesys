@@ -18,6 +18,7 @@ import { SpawnView, ThreadPanel, useThreadHistoryPrefetch } from '@/widgets/chat
 import { AddonViewerFrame, FileRefPreview, TextEditor, useAddonViewer } from '@/widgets/file-pane';
 import { PreviewTabContent } from '@/widgets/preview-pane';
 import { ThreadDock } from '@/widgets/thread-dock';
+import { ThreadHeader } from '@/widgets/thread-header';
 import { JournalComposer, ThreadJournal } from '@/widgets/thread-journal';
 
 const DashboardSurface = lazy(() =>
@@ -119,19 +120,19 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
   }
   if (thread.kind === 'chat' || thread.kind === 'group' || thread.kind === 'direct') {
     return (
-      <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
-        data-testid="ide-thread"
-      >
-        <AppBackground variant={background} />
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1 overflow-hidden">
-            <div className="absolute inset-0">
-              <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
+        <ThreadHeader thread={thread} agent={agent ?? null} projectId={tab.projectId} />
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <AppBackground variant={background} />
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              <div className="absolute inset-0">
+                <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+              </div>
             </div>
+            <HitlPrompt />
+            <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
           </div>
-          <HitlPrompt />
-          <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
         </div>
       </div>
     );
@@ -140,13 +141,16 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
     return null;
   }
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="ide-thread">
-      <AppBackground variant={background} />
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-        <ThreadJournal threadId={thread.id} agent={agent} />
-        <HitlPrompt />
-        <JournalComposer key={thread.id} thread={thread} agent={agent} />
-        <ThreadDock threadId={thread.id} issueId={thread.issueId} />
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
+      <ThreadHeader thread={thread} agent={agent} projectId={tab.projectId} />
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <AppBackground variant={background} />
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <ThreadJournal threadId={thread.id} agent={agent} />
+          <HitlPrompt />
+          <JournalComposer key={thread.id} thread={thread} agent={agent} />
+          <ThreadDock threadId={thread.id} issueId={thread.issueId} />
+        </div>
       </div>
     </div>
   );
@@ -183,6 +187,7 @@ function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) 
 
 export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: string }) {
   const orgId = useOrgId();
+  const { background } = useTheme();
   const dashboardOrgId = orgId ?? projectId;
   if (tab.kind === 'thread' && tab.threadId) {
     return <ThreadTabContent tab={tab} threadId={tab.threadId} />;
@@ -226,9 +231,14 @@ export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: stri
   }
   if (tab.kind === 'terminal' && tab.terminalSessionId) {
     return (
-      <Suspense fallback={<SurfaceFallback />}>
-        <TerminalView projectId={projectId} sessionId={tab.terminalSessionId} />
-      </Suspense>
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <AppBackground variant={background} />
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <Suspense fallback={<SurfaceFallback />}>
+            <TerminalView projectId={projectId} sessionId={tab.terminalSessionId} />
+          </Suspense>
+        </div>
+      </div>
     );
   }
   if (tab.kind === 'preview') {

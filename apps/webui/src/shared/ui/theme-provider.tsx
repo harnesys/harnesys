@@ -36,6 +36,8 @@ interface ThemeProviderState {
   setSidebarLayout: (layout: UiSidebarLayout) => void;
   background: UiBackground;
   setBackground: (background: UiBackground) => void;
+  modalBackdropBlur: boolean;
+  setModalBackdropBlur: (enabled: boolean) => void;
   shellUi: UiShell;
   setShellUi: (shell: UiShell) => void;
 }
@@ -126,6 +128,10 @@ export function ThemeProvider({
     [patch],
   );
   const setBackground = useCallback((background: UiBackground) => patch({ background }), [patch]);
+  const setModalBackdropBlur = useCallback(
+    (modalBackdropBlur: boolean) => patch({ modalBackdropBlur }),
+    [patch],
+  );
   const setShellUi = useCallback((shellUi: UiShell) => patch({ shellUi }), [patch]);
 
   const applyTheme = useCallback(
@@ -150,8 +156,9 @@ export function ThemeProvider({
     const root = document.documentElement;
     root.dataset.scale = settings.scale;
     root.dataset.background = settings.background;
+    root.dataset.modalBackdropBlur = settings.modalBackdropBlur ? 'on' : 'off';
     applyAccent(root, settings.accent);
-  }, [settings.scale, settings.accent, settings.background]);
+  }, [settings.scale, settings.accent, settings.background, settings.modalBackdropBlur]);
 
   useEffect(() => {
     applyTheme(settings.theme);
@@ -211,6 +218,8 @@ export function ThemeProvider({
       setSidebarLayout,
       background: settings.background,
       setBackground,
+      modalBackdropBlur: settings.modalBackdropBlur,
+      setModalBackdropBlur,
       shellUi: settings.shellUi,
       setShellUi,
     }),
@@ -220,12 +229,14 @@ export function ThemeProvider({
       settings.accent,
       settings.sidebarLayout,
       settings.background,
+      settings.modalBackdropBlur,
       settings.shellUi,
       setTheme,
       setScale,
       setAccent,
       setSidebarLayout,
       setBackground,
+      setModalBackdropBlur,
       setShellUi,
     ],
   );

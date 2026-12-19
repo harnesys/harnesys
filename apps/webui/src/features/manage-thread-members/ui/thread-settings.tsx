@@ -5,11 +5,7 @@ import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadStore } from '@/entities/thread';
 import { useIdeStore } from '@/features/ide';
-import {
-  closeThread,
-  confirmDeleteThread,
-  deleteThreadLinkedResources,
-} from '@/features/switch-thread';
+import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread';
 import {
   leaveThread,
   myActorQuery,
@@ -46,7 +42,7 @@ export function ThreadSettingsPanel({ thread, className }: { thread: Thread; cla
   const isDirect = thread.kind === 'direct';
   const isConversation = isGroup || thread.kind === 'chat' || isDirect;
   const hasAgentMember = thread.members.some((member) => member.actor.kind === 'agent');
-  const canDelete = thread.kind === 'chat' || isGroup || thread.kind === 'issue';
+  const canDelete = canDeleteThread(thread);
   return (
     <div className={cn('space-y-4', className)}>
       <TitleField thread={thread} />
@@ -261,40 +257,7 @@ function LeaveThreadButton({ thread }: { thread: Thread }) {
 }
 
 function DeleteThreadButton({ thread, isGroup }: { thread: Thread; isGroup: boolean }) {
-  const { openDesk, openThread } = useStudioNavigation();
-  const removeThread = () => {
-    void confirmDeleteThread(thread).then(async (confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const projectId = thread.orgId;
-      try {
-        const next = await closeThread(thread.id);
-        try {
-          await deleteThreadLinkedResources(confirmed);
-        } catch (error) {
-          toast.add({
-            title: 'Could not delete linked issue or automations',
-            description: error instanceof Error ? error.message : 'Request failed',
-          });
-        }
-        if (!projectId) {
-          return;
-        }
-        useIdeStore.getState().closeByEntity(projectId, 'thread', thread.id);
-        if (next && useThreadStore.getState().byId(next)) {
-          openThread(projectId, next);
-        } else {
-          openDesk();
-        }
-      } catch (error) {
-        toast.add({
-          title: 'Could not delete thread',
-          description: error instanceof Error ? error.message : 'Request failed',
-        });
-      }
-    });
-  };
+  const removeThread = useThreadDeleteAction();
   return (
     <Button
       type="button"
@@ -302,7 +265,7 @@ function DeleteThreadButton({ thread, isGroup }: { thread: Thread; isGroup: bool
       size="sm"
       aria-label={isGroup ? 'Delete group thread' : 'Delete thread'}
       title={isGroup ? 'Delete group thread' : 'Delete thread'}
-      onClick={removeThread}
+      onClick={() => removeThread(thread)}
       className="w-full"
     >
       <Trash2Icon className="size-3" />

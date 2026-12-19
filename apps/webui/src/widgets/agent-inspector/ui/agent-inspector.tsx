@@ -65,7 +65,7 @@ export function AgentInspector({ width }: { width?: number }) {
     >
       <header className="shrink-0">
         {agent ? (
-          <div className="px-2.5 pt-3 pb-4">
+          <div className="px-2.5 pt-4 pb-4">
             <InspectorSummary
               agent={agent}
               thread={thread}
@@ -75,7 +75,7 @@ export function AgentInspector({ width }: { width?: number }) {
             />
           </div>
         ) : (
-          <div className="px-2.5 pt-3 pb-4">
+          <div className="px-2.5 pt-4 pb-4">
             <p className="truncate px-1.5 font-medium text-[13px] leading-tight">
               {thread?.title || 'Untitled thread'}
             </p>

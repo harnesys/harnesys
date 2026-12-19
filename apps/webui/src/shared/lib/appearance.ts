@@ -84,6 +84,7 @@ export interface AppearanceSettings {
   accent: UiAccent;
   sidebarLayout: UiSidebarLayout;
   background: UiBackground;
+  modalBackdropBlur: boolean;
   shellUi: UiShell;
 }
 
@@ -93,6 +94,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   accent: DEFAULT_UI_ACCENT,
   sidebarLayout: DEFAULT_UI_SIDEBAR_LAYOUT,
   background: DEFAULT_UI_BACKGROUND,
+  modalBackdropBlur: true,
   shellUi: DEFAULT_UI_SHELL,
 };
 
@@ -158,6 +160,10 @@ export function loadAppearance(): AppearanceSettings {
     const accent = typeof record.accent === 'string' ? record.accent : null;
     const sidebarLayout = typeof record.sidebarLayout === 'string' ? record.sidebarLayout : null;
     const background = typeof record.background === 'string' ? record.background : null;
+    const modalBackdropBlur =
+      typeof record.modalBackdropBlur === 'boolean'
+        ? record.modalBackdropBlur
+        : DEFAULT_APPEARANCE.modalBackdropBlur;
     const shellUi = typeof record.shellUi === 'string' ? record.shellUi : null;
     return {
       theme: isUiTheme(theme) ? theme : DEFAULT_UI_THEME,
@@ -165,6 +171,7 @@ export function loadAppearance(): AppearanceSettings {
       accent: isUiAccent(accent) ? accent : DEFAULT_UI_ACCENT,
       sidebarLayout: resolveSidebarLayout(sidebarLayout),
       background: resolveBackground(background),
+      modalBackdropBlur,
       shellUi: isUiShell(shellUi) ? shellUi : DEFAULT_UI_SHELL,
     };
   } catch {

@@ -39,6 +39,8 @@ export function AppearancePane() {
     setScale,
     accent,
     setAccent,
+    modalBackdropBlur,
+    setModalBackdropBlur,
     shellUi,
     setShellUi,
   } = useTheme();
@@ -158,6 +160,14 @@ export function AppearancePane() {
           onCheckedChange={(checked) => setShellUi(checked ? 'modern' : 'classic')}
           id="new-ui-shell"
           testId="new-ui-toggle"
+        />
+        <SettingsToggle
+          label="Blur modal backgrounds"
+          description="Frosted glass effect behind dialogs and sheets. Turn off to save GPU on slower machines."
+          checked={modalBackdropBlur}
+          onCheckedChange={setModalBackdropBlur}
+          id="modal-backdrop-blur"
+          testId="modal-backdrop-blur-toggle"
         />
       </SettingsSection>
     </div>

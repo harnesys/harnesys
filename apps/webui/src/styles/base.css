@@ -73,6 +73,14 @@
   transition: none;
 }
 
+/* Appearance setting: let users disable the frosted-glass modal backdrop on slow GPUs. */
+html[data-modal-backdrop-blur="off"] [data-slot="dialog-overlay"],
+html[data-modal-backdrop-blur="off"] [data-slot="sheet-overlay"],
+html[data-modal-backdrop-blur="off"] [data-slot="alert-dialog-overlay"] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 /* Dialog drag: the header acts as the title bar; a plain grab cursor signals it. */
 [data-slot="dialog-content"] [data-slot="dialog-header"] {
   cursor: grab;
@@ -277,6 +285,11 @@
     opacity: 1;
     color: var(--live);
   }
+}
+
+/* Terminal: xterm's viewport is opaque black by default; keep the app background visible. */
+[data-testid="ide-terminal"] .xterm .xterm-viewport {
+  background-color: transparent;
 }
 
 /* Sidebar footer wordmark: the letter looks pressed into the surface. */
