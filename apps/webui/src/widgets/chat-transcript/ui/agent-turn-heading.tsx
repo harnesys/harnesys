@@ -14,7 +14,7 @@ export function AgentTurnHeading({
 }) {
   const timeZone = useOrgTimeZone();
   return (
-    <div className="mb-1 flex items-center gap-1.5">
+    <div className="mb-2 flex items-center gap-1.5">
       <AgentTurnAvatar agent={agent} name={name} />
       {name ? (
         <span className="truncate font-medium text-muted-foreground text-xs">{name}</span>
@@ -30,10 +30,20 @@ export function AgentTurnHeading({
 
 function AgentTurnAvatar({ agent, name }: { agent: Agent | undefined; name: string | undefined }) {
   if (agent) {
-    return <AgentRecordAvatar agent={agent} size="sm" title={agent.name} />;
+    return (
+      <AgentRecordAvatar agent={agent} size="sm" title={agent.name} className="size-5 text-[9px]" />
+    );
   }
   if (!name) {
     return null;
   }
-  return <AgentAvatar initials={initialsFromName(name)} color={null} title={name} size="sm" />;
+  return (
+    <AgentAvatar
+      initials={initialsFromName(name)}
+      color={null}
+      title={name}
+      size="sm"
+      className="size-5 text-[9px]"
+    />
+  );
 }

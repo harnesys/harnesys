@@ -17,8 +17,8 @@
   --modern-tab-scroll-w: 58px;
   --modern-toggle-shift: calc(28px + 4px + var(--modern-tab-scroll-w));
   --modern-shell-bg: var(--background);
-  --modern-island-bg: color-mix(in oklab, var(--card) 95%, transparent);
-  --modern-sidebar-bg: color-mix(in oklab, var(--sidebar) 95%, transparent);
+  --modern-island-bg: color-mix(in oklab, var(--card) 90%, transparent);
+  --modern-sidebar-bg: color-mix(in oklab, var(--sidebar) 90%, transparent);
   --modern-panel-border: var(--border);
   /* Overridden inline from the active organization's avatar color. */
   --modern-org-color: #d4783a;
@@ -46,12 +46,12 @@
 html.dark .modern-shell {
   /* Subtle dark-on-dark islands: shell/gutters are only slightly darker than panels. */
   --modern-shell-bg: #0c0e11;
-  --modern-island-bg: color-mix(in oklab, #111419 95%, transparent);
-  --modern-sidebar-bg: color-mix(in oklab, #13171d 95%, transparent);
+  --modern-island-bg: color-mix(in oklab, #111419 90%, transparent);
+  --modern-sidebar-bg: color-mix(in oklab, #13171d 90%, transparent);
   --modern-panel-border: #232830;
   /* Transparent so nested surfaces (including AppBackground variants) don't
      stack another opaque layer over the translucent island and the thread
-     header/body keep the same 5% transparency. */
+     header/body keep the same 10% transparency. */
   --background: transparent;
   --sidebar: #13171d;
   --sidebar-accent: #20252d;

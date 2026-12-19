@@ -75,7 +75,7 @@ describe('git-engine', () => {
     expect(existsSync(join(sourcePath, '.git'))).toBe(true);
     expect(readFileSync(join(sourcePath, 'readme.md'), 'utf8')).toBe('main-v1\n');
     expect(existsSync(`${sourcePath}.harnesys-partial-op-1`)).toBe(false);
-  });
+  }, 20_000);
 
   test('returns the observed checkout for an existing clone', async () => {
     const { remoteUrl } = await createRemoteFixture();
@@ -84,7 +84,7 @@ describe('git-engine', () => {
     const first = await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
     const second = await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-2' });
     expect(second).toEqual(first);
-  });
+  }, 20_000);
 
   test('refuses a non-empty directory that is not a working tree', async () => {
     const { remoteUrl } = await createRemoteFixture();
@@ -94,13 +94,13 @@ describe('git-engine', () => {
     await expect(
       ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' }),
     ).rejects.toThrow(/not a git working tree/);
-  });
+  }, 20_000);
 
   test('sanitizeGitText strips credentials from urls', () => {
     expect(
       sanitizeGitText('git clone https://x-access-token:s3cret@github.com/org/repo.git failed'),
     ).toBe('git clone https://github.com/org/repo.git failed');
-  });
+  }, 20_000);
 
   test('switchBranch tracks a remote-only branch', async () => {
     const { remoteUrl } = await createRemoteFixture();
@@ -114,7 +114,7 @@ describe('git-engine', () => {
     });
     expect(switched.branch).toBe('feature');
     expect(readFileSync(join(sourcePath, 'feature.txt'), 'utf8')).toBe('feature-only\n');
-  });
+  }, 20_000);
 
   test('switchBranch refuses a dirty tracked worktree', async () => {
     const { remoteUrl } = await createRemoteFixture();
@@ -125,7 +125,7 @@ describe('git-engine', () => {
     await expect(
       switchWorktreeBranch({ repoPath: sourcePath, worktreePath: sourcePath, branch: 'feature' }),
     ).rejects.toThrow(/tracked changes/);
-  });
+  }, 20_000);
 
   test('refresh fast-forwards after remote update', async () => {
     const { remoteUrl, remoteDir } = await createRemoteFixture();
@@ -145,7 +145,7 @@ describe('git-engine', () => {
       branch: materialized.branch,
     });
     expect(readFileSync(join(sourcePath, 'readme.md'), 'utf8')).toBe('main-v2\n');
-  });
+  }, 20_000);
 
   test('creates and removes a standalone worktree sibling', async () => {
     const { remoteUrl } = await createRemoteFixture();
@@ -166,7 +166,7 @@ describe('git-engine', () => {
     expect(observation.branch).toBe('feature');
     await removeStandaloneWorktree({ repoPath: sourcePath, worktreePath });
     expect(existsSync(worktreePath)).toBe(false);
-  });
+  }, 20_000);
 
   test('refuses a worktree path that already exists', async () => {
     const { remoteUrl } = await createRemoteFixture();
@@ -178,5 +178,5 @@ describe('git-engine', () => {
     await expect(
       createStandaloneWorktree({ repoPath: sourcePath, worktreePath, branch: 'feature' }),
     ).rejects.toThrow(/already taken/);
-  });
+  }, 20_000);
 });

@@ -38,7 +38,7 @@ export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId
     return <span className="text-[11px] text-muted-foreground">Team member</span>;
   }
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="mb-1 flex items-center gap-1.5">
       <span className="font-medium text-muted-foreground text-xs">
         {view.isMine ? 'You' : view.name}
       </span>
@@ -57,6 +57,7 @@ export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId
           color={view.color ?? authorColor}
           title={view.name}
           size="sm"
+          className="size-5 text-[9px]"
         />
       )}
     </div>
@@ -137,7 +138,15 @@ function teamMemberView(): AuthorView {
 function AgentAuthorAvatar({ actorId, name }: { actorId: string; name: string }) {
   const agent = useAgentStore((state) => state.byId(actorId));
   if (agent) {
-    return <AgentRecordAvatar agent={agent} size="sm" title={name} />;
+    return <AgentRecordAvatar agent={agent} size="sm" title={name} className="size-5 text-[9px]" />;
   }
-  return <AgentAvatar initials={initialsFromName(name)} color={null} title={name} size="sm" />;
+  return (
+    <AgentAvatar
+      initials={initialsFromName(name)}
+      color={null}
+      title={name}
+      size="sm"
+      className="size-5 text-[9px]"
+    />
+  );
 }
