@@ -1,6 +1,15 @@
-import { CheckIcon, GripVerticalIcon, PinIcon, PinOffIcon, PlusIcon } from 'lucide-react';
+import {
+  CheckIcon,
+  ExternalLinkIcon,
+  GripVerticalIcon,
+  PinIcon,
+  PinOffIcon,
+  PlusIcon,
+} from 'lucide-react';
 import { AgentRecordAvatar } from '@/entities/agent';
+import { openAgentWindow } from '@/features/desktop-shell';
 import { openNewThread } from '@/features/switch-thread';
+import { env } from '@/shared/config/env';
 import { cn } from '@/shared/lib/utils';
 import {
   DropdownMenu,
@@ -26,7 +35,7 @@ export function AssistantChatHeader({
   onDragEnd,
   onDragCancel,
 }: AssistantChatHeaderProps) {
-  const { agent, agents, threads, thread } = useAssistantChat();
+  const { agent, agents, threads, thread, orgId } = useAssistantChat();
   const setAgent = useAssistantChatStore((state) => state.setAgent);
   const setThread = useAssistantChatStore((state) => state.setThread);
   const pinned = useAssistantChatStore((state) => state.pinned);
@@ -136,6 +145,26 @@ export function AssistantChatHeader({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+        ) : null}
+        {env.isTauri && agent ? (
+          <button
+            type="button"
+            data-no-drag
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground"
+            title="Open in separate window"
+            aria-label="Open in separate window"
+            data-testid="assistant-chat-popout"
+            onClick={() => {
+              void openAgentWindow(orgId ?? agent.orgId, agent.id).catch((error: unknown) => {
+                toast.add({
+                  title: 'Could not open agent window',
+                  description: error instanceof Error ? error.message : undefined,
+                });
+              });
+            }}
+          >
+            <ExternalLinkIcon className="size-4" />
+          </button>
         ) : null}
         <button
           type="button"

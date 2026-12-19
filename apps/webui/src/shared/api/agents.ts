@@ -32,7 +32,9 @@ function agentsBase(orgId: string) {
 }
 
 export function fetchOrgAgents(orgId: string) {
-  return apiJson<ListAgentsResponse>(agentsBase(orgId));
+  return apiJson<ListAgentsResponse>(agentsBase(orgId), {
+    headers: { 'X-Org-Id': orgId },
+  });
 }
 
 export function getOrgAgent(orgId: string, agentId: string) {

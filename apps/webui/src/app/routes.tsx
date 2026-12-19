@@ -1,6 +1,7 @@
 import { lazy, type ReactNode, Suspense } from 'react';
 import { Navigate, Outlet, type RouteObject, useParams } from 'react-router';
 import { DeskSync, OrgDeskSync } from '@/features/desk';
+import { DesktopTraySync } from '@/features/desktop-shell';
 import { PresenceSync } from '@/features/presence';
 import { OrgBootstrap } from '@/features/switch-org/org-bootstrap';
 import { useOrgStore } from '@/features/switch-org/org-context';
@@ -125,6 +126,7 @@ function OrgLayout() {
         <PresenceSync />
         <DeskSync />
         <OrgShortcuts />
+        <DesktopTraySync />
         <Outlet />
         <AssistantChat />
       </OrgBootstrap>

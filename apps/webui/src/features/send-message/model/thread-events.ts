@@ -9,7 +9,14 @@ import { playNotifySound } from '@/shared/lib/notification-sound';
 import { trace } from '@/shared/lib/trace';
 import { duplicateDelivery } from './delivery';
 
-export function dispatchThreadEvents(frame: EventsWatchThreadEventsFrame): void {
+export interface DispatchThreadEventsOptions {
+  quiet?: boolean;
+}
+
+export function dispatchThreadEvents(
+  frame: EventsWatchThreadEventsFrame,
+  options?: DispatchThreadEventsOptions,
+): void {
   const threadId = frame.threadId;
   if (!threadId) {
     return;
@@ -20,7 +27,7 @@ export function dispatchThreadEvents(frame: EventsWatchThreadEventsFrame): void 
   }
   for (const event of frame.events ?? []) {
     try {
-      applyEvent(threadId, event, frame.orgId);
+      applyEvent(threadId, event, frame.orgId, options);
     } catch (error) {
       trace('thread-events', `apply failed ${event.type}`, error);
     }
@@ -56,7 +63,12 @@ function isDuplicate(threadId: string, event: SessionEvent): boolean {
   });
 }
 
-function applyEvent(threadId: string, event: SessionEvent, orgId: string | undefined): void {
+function applyEvent(
+  threadId: string,
+  event: SessionEvent,
+  orgId: string | undefined,
+  options?: DispatchThreadEventsOptions,
+): void {
   const session = useSessionStore.getState();
   if (isDuplicate(threadId, event)) {
     if (event.type === 'user') {
@@ -65,10 +77,15 @@ function applyEvent(threadId: string, event: SessionEvent, orgId: string | undef
     return;
   }
   session.appendEvent(threadId, event);
-  handleFollowUps(threadId, event, orgId);
+  handleFollowUps(threadId, event, orgId, options);
 }
 
-function handleFollowUps(threadId: string, event: SessionEvent, orgId: string | undefined): void {
+function handleFollowUps(
+  threadId: string,
+  event: SessionEvent,
+  orgId: string | undefined,
+  options?: DispatchThreadEventsOptions,
+): void {
   if (event.type === 'run.started') {
     handleRunStarted(threadId, event);
   } else if (
@@ -76,7 +93,7 @@ function handleFollowUps(threadId: string, event: SessionEvent, orgId: string | 
     event.type === 'run.failed' ||
     event.type === 'run.cancelled'
   ) {
-    handleTerminal(threadId, event, orgId);
+    handleTerminal(threadId, event, orgId, options);
   } else if (event.type === 'user') {
     const candidate = event as { clientEventId?: string };
     if (candidate.clientEventId) {
@@ -103,7 +120,12 @@ function handleRunStarted(threadId: string, event: SessionEvent): void {
   }
 }
 
-function handleTerminal(threadId: string, event: SessionEvent, orgId: string | undefined): void {
+function handleTerminal(
+  threadId: string,
+  event: SessionEvent,
+  orgId: string | undefined,
+  options?: DispatchThreadEventsOptions,
+): void {
   if (isSpawnTerminal(threadId, event)) {
     return;
   }
@@ -122,7 +144,9 @@ function handleTerminal(threadId: string, event: SessionEvent, orgId: string | u
   } else {
     maybeMarkUnread(threadId);
   }
-  playNotifySound({ kind: 'thread-finished', threadId, viewing });
+  if (!options?.quiet) {
+    playNotifySound({ kind: 'thread-finished', threadId, viewing });
+  }
 }
 
 function isSpawnTerminal(threadId: string, event: SessionEvent): boolean {

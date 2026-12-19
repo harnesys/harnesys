@@ -1,4 +1,14 @@
 import { env } from '@/shared/config/env';
+import { isAssistantDesktopWindow } from '@/shared/lib/desktop-window';
+import {
+  broadcastSessionGrant,
+  broadcastSessionRevoked,
+  configureSessionBridge,
+  installDesktopSessionBridge,
+  requestSessionFromMain,
+} from './session-bridge';
+
+export { installDesktopSessionBridge };
 
 export interface LoginGrant {
   accessToken: string;
@@ -77,19 +87,28 @@ export function clearAccess(): void {
   accessToken = null;
 }
 
-export function notifySessionDead(): void {
-  accessToken = null;
-  storeRefresh(null);
-  for (const listener of deadListeners) {
-    listener();
-  }
-}
-
 export function subscribeSessionDead(listener: () => void): () => void {
   deadListeners.add(listener);
   return () => {
     deadListeners.delete(listener);
   };
+}
+
+function markSessionDead(source: 'local' | 'broker'): void {
+  accessToken = null;
+  if (!isAssistantDesktopWindow()) {
+    storeRefresh(null);
+  }
+  for (const listener of deadListeners) {
+    listener();
+  }
+  if (source === 'local') {
+    broadcastSessionRevoked();
+  }
+}
+
+export function notifySessionDead(): void {
+  markSessionDead('local');
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -140,6 +159,7 @@ async function toSessionFailure(response: Response): Promise<SessionFailure> {
 }
 
 export async function sessionLogin(login: string, password: string): Promise<LoginGrant> {
+  await installDesktopSessionBridge();
   const response = await fetch(`${env.localHostOrigin}/api/session/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -165,6 +185,7 @@ export async function sessionLogin(login: string, password: string): Promise<Log
   storeRefresh(refreshToken);
   accessToken = body.accessToken;
   notifySessionReady();
+  broadcastSessionGrant(accessToken);
   return {
     accessToken: body.accessToken,
     accessExpiresAt: typeof body.accessExpiresAt === 'string' ? body.accessExpiresAt : null,
@@ -198,12 +219,16 @@ async function performRefresh(): Promise<boolean> {
     storeRefresh(body.refreshToken);
   }
   accessToken = body.accessToken;
+  broadcastSessionGrant(accessToken);
   return true;
 }
 
-export function sessionRefresh(): Promise<boolean> {
+export function sessionRefresh(options?: { forceRefresh?: boolean }): Promise<boolean> {
   if (!refreshInflight) {
-    refreshInflight = performRefresh().finally(() => {
+    const refresh = isAssistantDesktopWindow()
+      ? requestSessionFromMain(options?.forceRefresh === true)
+      : performRefresh();
+    refreshInflight = refresh.finally(() => {
       refreshInflight = null;
     });
   }
@@ -220,7 +245,10 @@ export async function sessionLogout(): Promise<void> {
     });
   } finally {
     accessToken = null;
-    storeRefresh(null);
+    if (!isAssistantDesktopWindow()) {
+      storeRefresh(null);
+    }
+    broadcastSessionRevoked();
   }
 }
 
@@ -283,9 +311,23 @@ export async function authenticatedFetch(
   if (response.status !== 401) {
     return response;
   }
-  const swapped = await sessionRefresh();
+  const swapped = await sessionRefresh({ forceRefresh: true });
   if (!swapped) {
     return response;
   }
   return fetch(input, withAccessHeader(bearerOf(init)));
 }
+
+configureSessionBridge({
+  getAccessToken: () => accessToken,
+  setAccessTokenFromBroker: (token) => {
+    const previous = accessToken;
+    accessToken = token;
+    if (previous !== token) {
+      notifySessionReady();
+    }
+  },
+  onBrokerRevoked: () => markSessionDead('broker'),
+  refreshMainSession: () => sessionRefresh(),
+  hasStoredRefresh: () => readStoredRefresh() !== null,
+});

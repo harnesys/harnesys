@@ -9,6 +9,7 @@ export {
   setApprovalChimeMuted,
   setApprovalChimeScheme,
 } from './model/approval-chime';
+export { useAssistantWindowSync } from './model/assistant-window-sync';
 export { type InspectorTab, useDeskStore } from './model/desk.store';
 export {
   flushPersistDeskChrome,

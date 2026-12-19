@@ -10,7 +10,13 @@ import { ShortcutsProvider } from '@/shared/services/shortcuts';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
 import { Toaster } from '@/shared/ui/toast';
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({
+  children,
+  windowKind = 'main',
+}: {
+  children: ReactNode;
+  windowKind?: 'main' | 'assistant';
+}) {
   useEffect(() => {
     const suppressNativeContextMenu = (event: MouseEvent) => {
       event.preventDefault();
@@ -28,8 +34,12 @@ export function Providers({ children }: { children: ReactNode }) {
               <OrgProvider>
                 <Toaster>
                   {children}
-                  <AppUpdateCheck />
-                  <PwaToaster />
+                  {windowKind === 'main' ? (
+                    <>
+                      <AppUpdateCheck />
+                      <PwaToaster />
+                    </>
+                  ) : null}
                 </Toaster>
               </OrgProvider>
             </SessionGate>

@@ -85,6 +85,9 @@ export default defineConfig(({ mode }) => {
       quietWsProxyDisconnects(),
       stampServiceWorker(),
     ],
+    optimizeDeps: {
+      include: ['@tauri-apps/api/event'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(root, './src'),

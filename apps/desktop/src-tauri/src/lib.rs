@@ -1,16 +1,24 @@
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem};
+use serde::{Deserialize, Serialize};
+use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, Theme, UserAttentionType, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, Theme, UserAttentionType, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 
 const DEFAULT_HOST_PORT: u16 = 47474;
+const ASSISTANT_WINDOW_PREFIX: &str = "assistant-";
 
 /// Dev runs point the desktop shell at the dev host (`DEV_SERVER_PORT`) via
 /// `SERVER_PORT`; packaged builds keep the default loopback port.
@@ -77,9 +85,7 @@ fn host_ready() -> bool {
     };
     let _ = stream.set_read_timeout(Some(PROBE_TIMEOUT));
     let _ = stream.set_write_timeout(Some(PROBE_TIMEOUT));
-    let request = format!(
-        "GET /health/live HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
-    );
+    let request = format!("GET /health/live HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return false;
     }
@@ -90,6 +96,48 @@ fn host_ready() -> bool {
 }
 
 struct HostProcess(Mutex<Option<CommandChild>>);
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentMenuAgent {
+    agent_id: String,
+    name: String,
+    role: String,
+    #[serde(default)]
+    color: Option<String>,
+    #[serde(default)]
+    avatar: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentMenuOrg {
+    org_id: String,
+    name: String,
+    agents: Vec<AgentMenuAgent>,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct AgentMenuPayload {
+    orgs: Vec<AgentMenuOrg>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentTarget {
+    org_id: String,
+    agent_id: String,
+}
+
+#[derive(Default)]
+struct DesktopState {
+    orgs: Mutex<Vec<AgentMenuOrg>>,
+    /// Menu item id -> (org, agent) for the currently installed tray menu.
+    menu_targets: Mutex<HashMap<String, AgentTarget>>,
+    /// Window label -> (org, agent) for every assistant window we created.
+    window_targets: Mutex<HashMap<String, AgentTarget>>,
+}
 
 /// Bundled skills/presets live in the resource dir for packaged builds
 /// (`Contents/Resources/assets`). Returned only when it actually exists —
@@ -212,8 +260,72 @@ fn toggle_devtools(app: &AppHandle) {
     }
 }
 
-fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+fn agent_window_label(org_id: &str, agent_id: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    org_id.hash(&mut hasher);
+    agent_id.hash(&mut hasher);
+    format!("{ASSISTANT_WINDOW_PREFIX}{:016x}", hasher.finish())
+}
+
+fn agent_menu_label(agent: &AgentMenuAgent) -> String {
+    let role = agent.role.trim();
+    if role.is_empty() {
+        agent.name.clone()
+    } else {
+        format!("{} — {}", agent.name, role)
+    }
+}
+
+fn compose_tray_menu(
+    app: &AppHandle,
+) -> tauri::Result<(Menu<tauri::Wry>, HashMap<String, AgentTarget>)> {
+    let menu = Menu::new(app)?;
     let open = MenuItem::with_id(app, "open", "Open Harnesys", true, None::<&str>)?;
+    menu.append(&open)?;
+
+    let orgs = app.state::<DesktopState>().orgs.lock().unwrap().clone();
+    let mut targets = HashMap::new();
+    if !orgs.is_empty() {
+        let agents_menu = Submenu::with_id(app, "agents", "Agents", true)?;
+        let mut next_id = 0usize;
+        for org in orgs {
+            let org_title = if org.name.trim().is_empty() {
+                org.org_id.clone()
+            } else {
+                org.name.clone()
+            };
+            let org_menu = Submenu::new(app, org_title, true)?;
+            if org.agents.is_empty() {
+                let empty_id = format!("agents-empty-{next_id}");
+                next_id += 1;
+                let empty = MenuItem::with_id(app, empty_id, "No agents", false, None::<&str>)?;
+                org_menu.append(&empty)?;
+            } else {
+                for agent in &org.agents {
+                    let item_id = format!("agent-{next_id}");
+                    next_id += 1;
+                    let item = MenuItem::with_id(
+                        app,
+                        item_id.clone(),
+                        agent_menu_label(agent),
+                        true,
+                        None::<&str>,
+                    )?;
+                    org_menu.append(&item)?;
+                    targets.insert(
+                        item_id,
+                        AgentTarget {
+                            org_id: org.org_id.clone(),
+                            agent_id: agent.agent_id.clone(),
+                        },
+                    );
+                }
+            }
+            agents_menu.append(&org_menu)?;
+        }
+        menu.append(&agents_menu)?;
+    }
+
     let devtools = MenuItem::with_id(
         app,
         "devtools",
@@ -222,7 +334,224 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, "quit", "Quit Harnesys", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &devtools, &quit])?;
+    menu.append(&devtools)?;
+    menu.append(&quit)?;
+    Ok((menu, targets))
+}
+
+fn refresh_tray_menu(app: &AppHandle) -> Result<(), String> {
+    let (menu, targets) = compose_tray_menu(app).map_err(|e| e.to_string())?;
+    {
+        let state = app.state::<DesktopState>();
+        *state.menu_targets.lock().unwrap() = targets;
+    }
+    let tray = app.tray_by_id("main").ok_or("tray is not initialized")?;
+    tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn lookup_agent_names(
+    app: &AppHandle,
+    org_id: &str,
+    agent_id: &str,
+) -> (Option<String>, Option<String>) {
+    let state = app.state::<DesktopState>();
+    let orgs = state.orgs.lock().unwrap();
+    let Some(org) = orgs.iter().find(|org| org.org_id == org_id) else {
+        return (None, None);
+    };
+    let agent = org.agents.iter().find(|agent| agent.agent_id == agent_id);
+    (
+        Some(org.name.clone()),
+        agent.map(|agent| agent.name.clone()),
+    )
+}
+
+fn agent_window_title(app: &AppHandle, org_id: &str, agent_id: &str) -> String {
+    let (org_name, agent_name) = lookup_agent_names(app, org_id, agent_id);
+    match (agent_name, org_name) {
+        (Some(agent), Some(org)) if !org.trim().is_empty() => format!("{agent} — {org}"),
+        (Some(agent), _) => agent,
+        _ => "Harnesys Agent".to_string(),
+    }
+}
+
+fn open_agent_window_inner(app: &AppHandle, org_id: &str, agent_id: &str) -> Result<(), String> {
+    let existing_label = {
+        let state = app.state::<DesktopState>();
+        let targets = state.window_targets.lock().unwrap();
+        targets
+            .iter()
+            .find(|(_, target)| target.org_id == org_id && target.agent_id == agent_id)
+            .map(|(label, _)| label.clone())
+    };
+    let label = match existing_label {
+        Some(label) => label,
+        None => {
+            let base = agent_window_label(org_id, agent_id);
+            let state = app.state::<DesktopState>();
+            let targets = state.window_targets.lock().unwrap();
+            let mut candidate = base.clone();
+            let mut suffix = 1usize;
+            while app.get_webview_window(&candidate).is_some() || targets.contains_key(&candidate) {
+                candidate = format!("{base}-{suffix}");
+                suffix += 1;
+            }
+            candidate
+        }
+    };
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let title = agent_window_title(app, org_id, agent_id);
+    app.state::<DesktopState>()
+        .window_targets
+        .lock()
+        .unwrap()
+        .insert(
+            label.clone(),
+            AgentTarget {
+                org_id: org_id.to_string(),
+                agent_id: agent_id.to_string(),
+            },
+        );
+    let cascade_from = app
+        .webview_windows()
+        .values()
+        .filter(|window| window.label().starts_with(ASSISTANT_WINDOW_PREFIX))
+        .find_map(|window| window.outer_position().ok());
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
+        .title(title)
+        .inner_size(420.0, 680.0)
+        .min_inner_size(320.0, 380.0)
+        .resizable(true)
+        .visible(true)
+        .center();
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.25));
+    }
+    let built = builder.build();
+    match built {
+        Ok(window) => {
+            if let Some(position) = cascade_from {
+                let _ = window.set_position(tauri::PhysicalPosition::new(
+                    position.x + 48,
+                    position.y + 48,
+                ));
+            }
+            let _ = window.set_focus();
+            Ok(())
+        }
+        Err(error) => {
+            app.state::<DesktopState>()
+                .window_targets
+                .lock()
+                .unwrap()
+                .remove(&label);
+            Err(error.to_string())
+        }
+    }
+}
+
+#[tauri::command]
+fn set_agent_menu(app: AppHandle, payload: AgentMenuPayload) -> Result<(), String> {
+    {
+        let state = app.state::<DesktopState>();
+        *state.orgs.lock().unwrap() = payload.orgs;
+    }
+    refresh_tray_menu(&app)
+}
+
+#[tauri::command]
+fn open_agent_window(app: AppHandle, org_id: String, agent_id: String) -> Result<(), String> {
+    open_agent_window_inner(&app, &org_id, &agent_id)
+}
+
+#[tauri::command]
+fn assistant_window_target(app: AppHandle, window: tauri::WebviewWindow) -> Option<AgentTarget> {
+    app.state::<DesktopState>()
+        .window_targets
+        .lock()
+        .unwrap()
+        .get(window.label())
+        .cloned()
+}
+
+#[tauri::command]
+fn set_assistant_window_target(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    org_id: String,
+    agent_id: String,
+) -> Result<(), String> {
+    app.state::<DesktopState>()
+        .window_targets
+        .lock()
+        .unwrap()
+        .insert(
+            window.label().to_string(),
+            AgentTarget {
+                org_id: org_id.clone(),
+                agent_id: agent_id.clone(),
+            },
+        );
+    let title = agent_window_title(&app, &org_id, &agent_id);
+    window.set_title(&title).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_agent_menu_directory(app: AppHandle) -> AgentMenuPayload {
+    AgentMenuPayload {
+        orgs: app.state::<DesktopState>().orgs.lock().unwrap().clone(),
+    }
+}
+
+#[tauri::command]
+fn focus_main_window(app: AppHandle) {
+    show_main(&app);
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenAgentInMainPayload {
+    org_id: String,
+    agent_id: String,
+    thread_id: Option<String>,
+}
+
+#[tauri::command]
+fn open_agent_in_main(
+    app: AppHandle,
+    org_id: String,
+    agent_id: String,
+    thread_id: Option<String>,
+) -> Result<(), String> {
+    show_main(&app);
+    app.emit_to(
+        "main",
+        "harnesys://open-agent-in-main",
+        OpenAgentInMainPayload {
+            org_id,
+            agent_id,
+            thread_id,
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let (menu, targets) = compose_tray_menu(app)?;
+    {
+        let state = app.state::<DesktopState>();
+        *state.menu_targets.lock().unwrap() = targets;
+    }
     let theme = app.get_webview_window("main").and_then(|w| w.theme().ok());
     let builder = TrayIconBuilder::with_id("main")
         .icon(tray_icon(theme))
@@ -237,7 +566,20 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "open" => show_main(app),
             "devtools" => toggle_devtools(app),
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                let target = {
+                    let state = app.state::<DesktopState>();
+                    let targets = state.menu_targets.lock().unwrap();
+                    targets.get(id).cloned()
+                };
+                if let Some(target) = target {
+                    if let Err(error) =
+                        open_agent_window_inner(app, &target.org_id, &target.agent_id)
+                    {
+                        eprintln!("open agent window: {error}");
+                    }
+                }
+            }
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -265,11 +607,30 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![stop_host, pasteboard_paths])
+        .invoke_handler(tauri::generate_handler![
+            stop_host,
+            pasteboard_paths,
+            set_agent_menu,
+            get_agent_menu_directory,
+            open_agent_window,
+            assistant_window_target,
+            set_assistant_window_target,
+            focus_main_window,
+            open_agent_in_main,
+        ])
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                let _ = window.hide();
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            WindowEvent::Destroyed => {
+                if window.label().starts_with(ASSISTANT_WINDOW_PREFIX) {
+                    let app = window.app_handle();
+                    let state = app.state::<DesktopState>();
+                    state.window_targets.lock().unwrap().remove(window.label());
+                }
             }
             WindowEvent::ThemeChanged(theme) => {
                 if let Some(tray) = window.app_handle().tray_by_id("main") {
@@ -282,6 +643,7 @@ pub fn run() {
             let handle = app.handle().clone();
             let start_minimized = std::env::args().any(|arg| arg == "--minimized");
             app.manage(HostProcess(Mutex::new(None)));
+            app.manage(DesktopState::default());
             build_tray(&handle)?;
 
             if !start_minimized {

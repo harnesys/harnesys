@@ -94,3 +94,32 @@ html[data-tauri-macos] .mac-titlebar {
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* Detached agent windows use the standard native title bar, so they must not
+   reserve the overlay-titlebar strip or render its drag region. */
+html[data-tauri-macos][data-window-kind="assistant"] body {
+  padding-top: 0;
+}
+
+html[data-tauri-macos][data-window-kind="assistant"] .h-svh {
+  height: 100svh;
+}
+
+html[data-tauri-macos][data-window-kind="assistant"] .min-h-svh {
+  min-height: 100svh;
+}
+
+html[data-tauri-macos][data-window-kind="assistant"] .h-dvh {
+  height: 100dvh;
+}
+
+html[data-tauri-macos][data-window-kind="assistant"] .min-h-dvh {
+  min-height: 100dvh;
+}
+
+html[data-tauri-macos][data-window-kind="assistant"]:not([data-mac-titlebar="modern"]):not(
+    [data-mac-titlebar="integrated"]
+  )
+  .mac-titlebar {
+  display: none;
+}
