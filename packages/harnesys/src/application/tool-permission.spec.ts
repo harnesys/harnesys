@@ -181,3 +181,51 @@ describe('applyPermissionGate rejected resume', () => {
     expect(isPermissionGateDone(done) && done.result.result).toBe('denied by user: nope');
   });
 });
+
+describe('permissionAskPrompt', () => {
+  async function captureAsk(input: Parameters<typeof applyPermissionGate>[0]): Promise<unknown> {
+    try {
+      await applyPermissionGate(input);
+    } catch (error) {
+      return error;
+    }
+    throw new Error('expected permission ask');
+  }
+
+  test('names the operation when no file subject is present', async () => {
+    const interrupted = await captureAsk({
+      call: CALL,
+      ctx: gateCtx({ nodeExecutionId: 'run-1:act:0' }),
+      idx: 0,
+      operation: 'fs.write',
+    });
+    expect(interrupted).toMatchObject({ prompt: 'allow fs.write?' });
+  });
+
+  test('falls back to the tool name instead of rendering undefined', async () => {
+    const interrupted = await captureAsk({
+      call: CALL,
+      ctx: gateCtx({ nodeExecutionId: 'run-1:act:0' }),
+      idx: 0,
+      operation: undefined,
+    });
+    expect(interrupted).toMatchObject({ prompt: 'allow probe?' });
+  });
+
+  test('names the file action and path when the gate carries a file subject', async () => {
+    const interrupted = await captureAsk({
+      call: { id: 'call-file', name: 'read_file', args: { path: '/w/.env' } },
+      ctx: gateCtx({ nodeExecutionId: 'run-1:act:0' }),
+      idx: 0,
+      operation: undefined,
+      subject: { file: { path: '/w/.env', action: 'read' } },
+    });
+    expect(interrupted).toMatchObject({
+      prompt: 'allow read /w/.env?',
+      tool: {
+        name: 'read_file',
+        subject: { file: { path: '/w/.env', action: 'read' } },
+      },
+    });
+  });
+});

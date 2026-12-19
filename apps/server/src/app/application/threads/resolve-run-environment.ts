@@ -29,6 +29,7 @@ export interface ResolveRunEnvironmentInput {
   explicit?: WorkspaceRef;
   issue: boolean;
   branch?: string;
+  primaryAllows?: boolean;
 }
 
 export async function resolveRunEnvironment(
@@ -54,7 +55,10 @@ export async function resolveRunEnvironment(
     ...(input.branch !== undefined ? { branch: input.branch } : {}),
   });
   await assertAnchor(deps, environment);
-  return environment;
+  return {
+    ...environment,
+    ...(input.primaryAllows === undefined ? {} : { primaryAllows: input.primaryAllows }),
+  };
 }
 
 export function workspaceProtectedRoots(layout: HostFsLayoutPort, orgId: string): string[] {

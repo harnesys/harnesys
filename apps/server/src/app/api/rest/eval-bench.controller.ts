@@ -207,6 +207,7 @@ export class EvalBenchController {
       orgId,
       benchId,
       target: body.target,
+      ...(body.label === undefined ? {} : { label: body.label }),
     });
   }
   @UseGuards(DeskWriteGuard)

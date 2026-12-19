@@ -81,6 +81,7 @@ export interface SendThreadRunRequest {
   trigger?: { kind: 'chat' | 'issue' | 'schedule' | 'webhook' | 'connector'; id: string };
   expiresAt?: string | null;
   branch?: string;
+  workspacePrimaryAllows?: boolean;
 }
 
 @Injectable()
@@ -309,13 +310,15 @@ export class SendThreadRunUseCase {
     const explicit = intent.workspaceRef;
     const issue = request.trigger?.kind === 'issue' || thread.kind === 'issue';
     const explicitBranch = intent.branch ?? request.branch;
-    const preContainer = await resolveRunEnvironment(runEnvironmentDeps, {
+    const environmentInput = {
       threadId: thread.id,
       agentId: agent.id,
       ...(explicit !== undefined ? { explicit } : {}),
       ...(explicitBranch !== undefined ? { branch: explicitBranch } : {}),
       issue,
-    });
+      primaryAllows: request.workspacePrimaryAllows,
+    };
+    const preContainer = await resolveRunEnvironment(runEnvironmentDeps, environmentInput);
     const runId = randomUUID();
     const placementInput = {
       orgId: request.orgId,
@@ -332,13 +335,7 @@ export class SendThreadRunUseCase {
       sources: this.sources,
     };
     const decision = await resolveRunPlacement(placementInput);
-    const resolved = await resolveRunEnvironment(runEnvironmentDeps, {
-      threadId: thread.id,
-      agentId: agent.id,
-      ...(explicit !== undefined ? { explicit } : {}),
-      issue,
-      ...(explicitBranch !== undefined ? { branch: explicitBranch } : {}),
-    });
+    const resolved = await resolveRunEnvironment(runEnvironmentDeps, environmentInput);
     if (decision.request.isolation?.mode === 'container' && resolved.anchor === null) {
       throw new ThreadValidationException('container isolation requires a workspace anchor');
     }

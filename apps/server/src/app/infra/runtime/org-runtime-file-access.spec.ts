@@ -118,4 +118,47 @@ describe('runTargetFileAccess', () => {
     expect(reason).toContain('/Users/mike/Desktop/report.md is outside the allowed roots');
     expect(reason).toContain('agent settings, Sources');
   });
+
+  test('folder primary asks by default and allows when primaryAllows is set', async () => {
+    const deps = {
+      orgId: 'org-1',
+      fileRules: new FakeRules([]),
+      sources: new StubSources(),
+      sourceLocation: new StubSourceLocation('/data/sources/s1'),
+    };
+    const agent = { id: 'agent-1', sharedSourceIds: [], sourceLevels: {} };
+    const defaultPolicy = await runTargetFileAccess(deps, {
+      agent,
+      paths: { threadDir: '/data/threads/t1' },
+      runtime: {
+        hostId: 'host-1',
+        primaryDirectory: '/tmp/eval-workspace',
+        primaryKind: 'directory',
+      },
+    });
+    expect(defaultPolicy({ path: '/tmp/eval-workspace/src/a.js', action: 'read' })).toEqual({
+      decision: 'ask',
+      subject: { file: { path: '/tmp/eval-workspace/src/a.js', action: 'read' } },
+    });
+    const trustedPolicy = await runTargetFileAccess(deps, {
+      agent,
+      paths: { threadDir: '/data/threads/t1' },
+      runtime: {
+        hostId: 'host-1',
+        primaryDirectory: '/tmp/eval-workspace',
+        primaryKind: 'directory',
+        primaryAllows: true,
+      },
+    });
+    expect(trustedPolicy({ path: '/tmp/eval-workspace/src/a.js', action: 'read' })).toEqual({
+      decision: 'allow',
+    });
+    expect(trustedPolicy({ path: '/tmp/eval-workspace/src/a.js', action: 'edit' })).toEqual({
+      decision: 'allow',
+    });
+    expect(trustedPolicy({ path: '/tmp/eval-workspace/.env', action: 'read' })).toEqual({
+      decision: 'ask',
+      subject: { file: { path: '/tmp/eval-workspace/.env', action: 'read' } },
+    });
+  });
 });

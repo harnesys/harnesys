@@ -10,7 +10,8 @@ export interface ManagerCapabilityPorts {
 export const managerCapability = definePack<ManagerCapabilityPorts, Record<string, unknown>>({
   name: 'manager',
   version: '1.0.0',
-  description: 'Manager observation: manager_pulse / usage_report / issue_export',
+  description:
+    'Manager observation and Eval Lab: manager_pulse / usage_report / issue_export plus eval_* suites, variants, experiments, comparison and promotion',
   icon: 'manager',
   meta: {
     tools: [

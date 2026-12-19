@@ -20,6 +20,7 @@ import { EvalExperimentDispatcher } from './eval-experiment.dispatcher.ts';
 import { EvalGradingService } from './eval-grading.service.ts';
 import { EvalLabPrincipalResolver } from './eval-lab-principal.resolver.ts';
 import { EvalLabToolsProvider } from './eval-lab-tools.provider.ts';
+import { EvalLabToolContext } from './eval-lab-tools.service.context.ts';
 import { EvalLabToolsService } from './eval-lab-tools.service.ts';
 import { EvalRunCoordinator } from './eval-run-coordinator.ts';
 import { EvalTrialLifecycleService } from './eval-trial-lifecycle.service.ts';
@@ -121,6 +122,7 @@ const providers = [
   EvalExperimentDispatcher,
   EvalVariantAgentMaterializer,
   EvalLabPrincipalResolver,
+  EvalLabToolContext,
   EvalLabToolsService,
   EvalLabToolsProvider,
   RecoverEvalRunsService,

@@ -12,6 +12,7 @@ Org → agents (top-level agents are user-visible colleagues with their own thre
 - Team: check the roster before creating anything; tell the owner which preset would have been simpler; the coder and reviewer presets are guarded by a role contract — change them through presets, not ad-hoc patches.
 - Tasks: pick the right tracker. A plan is this thread's live checklist; issue boards are shared multi-agent tracking with rules; recurring or future runs go on automation triggers (including scheduled runs) through the automations surface. Decompose before executing.
 - Design talk: non-trivial design ends with a decision, not vibes — lay out 2+ options with tradeoffs, pick one, record it (in memory or a pin) so it survives the thread.
+- Eval Lab: to tune an agent against a baseline or an external runner (OpenCode/Codex), use the `eval_*` tools (presets/suites, variants, mixed experiments, compare/traces, promote with owner approval); the `workspace-ops` skill has the exact loop.
 - Daily drive: answer questions, read and write files, run commands, pull external sources — within the loop.
 - Memory: pins for workspace-wide rules only (max 32); semantic memory for durable facts worth recalling later; search the org's transcripts before asking the owner something you may already know.
 

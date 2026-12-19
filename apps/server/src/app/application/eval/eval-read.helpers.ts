@@ -17,6 +17,7 @@ import {
   buildEvalDeterminism,
   buildEvalExperimentAggregates,
   evalParticipantIsolation,
+  evalTrialOutcome,
 } from '../../domain/eval/eval-aggregates.ts';
 import type { EvalArtifactRepositoryPort } from '../../domain/eval/eval-artifact-repository.port.ts';
 import type {
@@ -166,6 +167,21 @@ function buildTrialReadBase(trial: EvalTrialRecord, context: TrialReadContext): 
   };
 }
 
+export function trialContributesToFailureDiagnosis(read: {
+  latestRun: Pick<EvalRun, 'status'> | null;
+  scoreSummary: EvalTrialScoreSummary;
+}): boolean {
+  const outcome = evalTrialOutcome(read.latestRun, read.scoreSummary);
+  return outcome === 'failed' || outcome === 'run_failed';
+}
+
+export function trialHasPendingGrade(read: {
+  latestRun: Pick<EvalRun, 'status'> | null;
+  scoreSummary: EvalTrialScoreSummary;
+}): boolean {
+  return read.latestRun?.status === 'completed' && read.scoreSummary.pending;
+}
+
 function buildExperimentDiagnosis(
   trialReads: readonly EvalTrialRead[],
   hints: readonly EvalDiagnosisHint[],
@@ -173,6 +189,9 @@ function buildExperimentDiagnosis(
 ): EvalExperimentDiagnosis {
   const byCode = new Map<EvalFailureTaxonomy, { count: number; examples: string[] }>();
   for (const trialRead of trialReads) {
+    if (!trialContributesToFailureDiagnosis(trialRead)) {
+      continue;
+    }
     for (const entry of trialRead.diagnosis.taxonomy) {
       const current = byCode.get(entry.code) ?? { count: 0, examples: [] };
       current.count += 1;
@@ -293,7 +312,7 @@ export async function loadEvalExperimentReadModel(
     warnings.push('cost_cap_unverified');
   }
   const pendingGrades: EvalPendingGrade[] = trialReads
-    .filter((read) => read.scoreSummary.pending)
+    .filter((read) => trialHasPendingGrade(read))
     .map((read) => ({
       trialId: read.trial.id,
       participantId: read.trial.participantId,

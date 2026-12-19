@@ -217,4 +217,15 @@ describe('resolveRunEnvironment', () => {
     expect(environment.branch).toBe('feat/x');
     expect(environment.provenance).toBe('run');
   });
+
+  test('passes an explicit primaryAllows trust flag through', async () => {
+    const environment = await resolveRunEnvironment(deps(thread(null), agent()), {
+      threadId: 'thread-1',
+      agentId: 'agent-1',
+      explicit: { kind: 'folder', path: '/tmp/eval-workspace' },
+      issue: false,
+      primaryAllows: true,
+    });
+    expect(environment.primaryAllows).toBe(true);
+  });
 });

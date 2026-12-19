@@ -24,6 +24,7 @@ export interface ThreadRuntimeContext {
   runtime: 'host' | 'container';
   primaryDirectory: string;
   primaryKind: PrimaryKind;
+  primaryAllows?: boolean;
   threadDir: string;
   activeWorktree?: ActiveWorktreeRef;
   primarySource?: PrimarySourceRef;
@@ -34,7 +35,7 @@ export interface ThreadRuntimeContextMaterial {
   hostId: string;
   runtime: 'host' | 'container';
   threadDir: string;
-  primary?: { directory: string; kind: PrimaryKind };
+  primary?: { directory: string; kind: PrimaryKind; primaryAllows?: boolean };
   worktree?: ActiveWorktreeRef;
   primarySource?: PrimarySourceRef & { root: string };
   sharedSources: SharedSourceRef[];
@@ -78,6 +79,7 @@ export function threadRuntimeContextOf(
       runtime: material.runtime,
       primaryDirectory: primary.directory,
       primaryKind: primary.kind,
+      ...(primary.primaryAllows === undefined ? {} : { primaryAllows: primary.primaryAllows }),
       threadDir: material.threadDir,
       sharedSources: material.sharedSources,
     };

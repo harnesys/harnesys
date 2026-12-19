@@ -52,5 +52,6 @@ export const RunEnvironmentSchema = z.object({
   cwd: z.enum(['thread', 'anchor']),
   provenance: RunEnvironmentProvenanceSchema,
   isolation: RunEnvironmentIsolationSchema.optional(),
+  primaryAllows: z.boolean().optional(),
 });
 export type RunEnvironment = z.infer<typeof RunEnvironmentSchema>;

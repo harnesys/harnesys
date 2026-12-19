@@ -98,6 +98,23 @@ export function sandboxDenyText(tool: string, what: SandboxDenyKind): string {
 export function sandboxSharedStateDenyText(tool: string): string {
   return `${SANDBOX_DENY_PREFIX}${tool} writes state shared with the parent thread or project; the parent must do it itself`;
 }
+export function permissionAskPrompt(
+  callName: string,
+  operation: string | undefined,
+  subject: ToolAskSubject | undefined,
+): string {
+  const file = subject?.file;
+  if (file !== undefined) {
+    const path = file.path.trim();
+    return path.length > 0 ? `allow ${file.action} ${path}?` : `allow ${file.action}?`;
+  }
+  const op = operation?.trim();
+  if (op !== undefined && op.length > 0) {
+    return `allow ${op}?`;
+  }
+  const name = callName.trim();
+  return name.length > 0 ? `allow ${name}?` : 'allow this tool call?';
+}
 export function throwPermissionAsk(
   call: PermissionGateCall,
   ctx: PermissionGateContext,
@@ -106,7 +123,7 @@ export function throwPermissionAsk(
   subject?: ToolAskSubject,
 ): never {
   throw new AskUserInterrupt({
-    prompt: `allow ${operation}?`,
+    prompt: permissionAskPrompt(call.name, operation, subject),
     source: 'permission',
     tool: {
       name: call.name,

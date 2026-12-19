@@ -136,12 +136,17 @@ function toolBounds(ordered: readonly EvalEventFrame[]): {
   return { firstToolIndex, lastToolIndex };
 }
 
-function applyEventMetrics(entry: PhaseAccumulator, event: EvalStreamEvent): void {
+function applyEventMetrics(
+  entry: PhaseAccumulator,
+  event: EvalStreamEvent,
+  seenToolStarts: Set<string>,
+): void {
   entry.events += 1;
   if (event.type === 'usage') {
     entry.steps += 1;
   }
-  if (event.type === 'tool.started') {
+  if (event.type === 'tool.started' && !seenToolStarts.has(event.toolCallId)) {
+    seenToolStarts.add(event.toolCallId);
     entry.toolCalls += 1;
   }
   if (event.type === 'tool.completed' && !event.ok) {
@@ -197,6 +202,7 @@ export function summarizeEvalTrialTimeline(events: readonly EvalEventFrame[]): E
     return timelineResult(stats, 0);
   }
   const bounds = toolBounds(ordered);
+  const seenToolStarts = new Set<string>();
   let lastToolPhase: EvalTrialPhase | null = null;
   const phases: EvalTrialPhase[] = [];
   for (const [index, frame] of ordered.entries()) {
@@ -213,7 +219,7 @@ export function summarizeEvalTrialTimeline(events: readonly EvalEventFrame[]): E
     }
     const entry = stats.get(phase);
     if (entry !== undefined) {
-      applyEventMetrics(entry, frame.event);
+      applyEventMetrics(entry, frame.event, seenToolStarts);
       addIntervalWallTime(stats, phases, ordered, index);
     }
   }

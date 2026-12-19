@@ -10,6 +10,7 @@ import {
   EvalScorecardSchema,
   type EvalVariantView,
 } from '@harnesys/contracts';
+import { evalTrialOutcome } from './eval-aggregate-math.ts';
 import { evalContentHash } from './eval-hash.ts';
 import { EvalScorecardConflict, EvalScorecardValidation } from './eval-lab.error.ts';
 import { assertPinnedSuiteValid, evalSuiteHash } from './eval-suite.ts';
@@ -40,6 +41,10 @@ function failureReasonsOf(
   const counts = new Map<EvalFailureTaxonomy, number>();
   for (const trial of report.trials) {
     if (trial.trial.participantId !== participantId) {
+      continue;
+    }
+    const outcome = evalTrialOutcome(trial.trial.latestRun, trial.scores);
+    if (outcome === 'passed' || outcome === 'pending') {
       continue;
     }
     for (const entry of trial.diagnosis?.taxonomy ?? []) {

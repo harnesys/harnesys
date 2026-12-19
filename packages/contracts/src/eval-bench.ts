@@ -261,10 +261,6 @@ export const UpdateEvalBenchBodySchema = z
     message: 'at_least_one_field',
   });
 export type UpdateEvalBenchBody = z.infer<typeof UpdateEvalBenchBodySchema>;
-export const AddEvalParticipantBodySchema = z.object({ target: EvalParticipantTargetSchema });
-export type AddEvalParticipantBody = z.infer<typeof AddEvalParticipantBodySchema>;
-export const UpdateEvalParticipantBodySchema = z.object({ target: EvalParticipantTargetSchema });
-export type UpdateEvalParticipantBody = z.infer<typeof UpdateEvalParticipantBodySchema>;
 export const EvalExternalRunnersResponseSchema = z.object({
   runners: z.array(EvalExternalRunnerInfoSchema),
 });

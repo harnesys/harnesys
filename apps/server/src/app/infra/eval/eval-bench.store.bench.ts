@@ -291,6 +291,28 @@ export async function deleteEvalBench(
   );
 }
 
+export function evalVerdictNeedsReset(verdict: {
+  outcome: string;
+  winnerParticipantId: string | null;
+  notes: string;
+}): boolean {
+  return (
+    verdict.outcome !== 'pending' ||
+    verdict.winnerParticipantId !== null ||
+    verdict.notes.length > 0
+  );
+}
+
+export function evalVerdictResetPatch(now: string) {
+  return {
+    verdict_outcome: 'pending' as const,
+    verdict_winner_participant_id: null,
+    verdict_notes: '',
+    verdict_updated_at: null,
+    updated_at: now,
+  };
+}
+
 export async function resetEvalVerdict(
   executor: OrgExecutor,
   orgId: string,
@@ -299,11 +321,7 @@ export async function resetEvalVerdict(
 ): Promise<void> {
   await executor
     .updateTable('eval_benches')
-    .set({
-      verdict_outcome: 'pending',
-      verdict_winner_participant_id: null,
-      verdict_updated_at: now,
-    })
+    .set(evalVerdictResetPatch(now))
     .where('org_id', '=', orgId)
     .where('id', '=', benchId)
     .execute();

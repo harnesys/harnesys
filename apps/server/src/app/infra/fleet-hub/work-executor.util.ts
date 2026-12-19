@@ -107,6 +107,9 @@ export async function prepareWorkerTarget(input: WorkerTargetInput) {
     sourceRefs,
     threadDir,
     primaryKind: target.kind,
+    ...(input.environment?.primaryAllows === undefined
+      ? {}
+      : { primaryAllows: input.environment.primaryAllows }),
   };
 }
 

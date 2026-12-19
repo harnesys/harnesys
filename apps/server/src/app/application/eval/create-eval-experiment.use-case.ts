@@ -5,11 +5,14 @@ import {
   type EvalExperimentBudget,
   type EvalExperimentOptions,
   type EvalExperimentOrigin,
+  type EvalExperimentParticipantInput,
   type EvalExperimentSuiteSource,
   type EvalExperimentVariantInput,
+  type EvalParticipantTarget,
   type EvalPinnedSuite,
   type EvalSuiteVersion,
 } from '@harnesys/contracts';
+import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { EvalBenchNotFound } from '../../domain/eval/eval.error.ts';
 import { EvalLabValidation } from '../../domain/eval/eval-lab.error.ts';
 import {
@@ -19,6 +22,7 @@ import {
 import { EvalVariantRepositoryPort } from '../../domain/eval/eval-lab-repository.port.ts';
 import { resolveBundledEvalPreset } from '../../domain/eval/eval-presets.ts';
 import { EvalRepositoryPort } from '../../domain/eval/eval-repository.port.ts';
+import { EvalRunnerPort } from '../../domain/eval/eval-runner.port.ts';
 import {
   assertPinnedSuiteValid,
   pinSuiteDefinition,
@@ -27,6 +31,10 @@ import {
 import { EvalSuiteRepositoryPort } from '../../domain/eval/eval-suite-repository.port.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { CreateEvalVariantUseCase } from './create-eval-variant.use-case.ts';
+import {
+  assertEvalParticipantTargetRunnable,
+  resolveEvalParticipantLabel,
+} from './eval-participant.helpers.ts';
 import { toEvalBenchSnapshot } from './eval-snapshot.ts';
 import { requireEvalSuite } from './eval-suite.helpers.ts';
 import { loadEvalVariant } from './eval-variant.helpers.ts';
@@ -36,7 +44,8 @@ export interface CreateEvalExperimentRequest {
   principal: UserPrincipal;
   title: string;
   suite: EvalExperimentSuiteSource;
-  variants: EvalExperimentVariantInput[];
+  variants?: EvalExperimentVariantInput[];
+  participants?: EvalExperimentParticipantInput[];
   repeatCount?: number;
   options?: EvalExperimentOptions;
   budget?: EvalExperimentBudget;
@@ -44,9 +53,28 @@ export interface CreateEvalExperimentRequest {
   origin?: EvalExperimentOrigin;
 }
 
-interface ResolvedExperimentVariant {
-  variantId: string;
+interface ResolvedExperimentParticipant {
+  target: EvalParticipantTarget;
   label: string;
+}
+
+function parseExperimentRequest(request: CreateEvalExperimentRequest) {
+  const parsed = CreateEvalExperimentBodySchema.safeParse({
+    title: request.title,
+    suite: request.suite,
+    ...(request.variants === undefined ? {} : { variants: request.variants }),
+    ...(request.participants === undefined ? {} : { participants: request.participants }),
+    ...(request.repeatCount === undefined ? {} : { repeatCount: request.repeatCount }),
+    ...(request.options === undefined ? {} : { options: request.options }),
+    ...(request.budget === undefined ? {} : { budget: request.budget }),
+    ...(request.iterationOfBenchId === undefined
+      ? {}
+      : { iterationOfBenchId: request.iterationOfBenchId }),
+  });
+  if (!parsed.success) {
+    throw new EvalLabValidation('experiment_body_invalid', { issues: parsed.error.issues });
+  }
+  return parsed.data;
 }
 
 function errorText(error: unknown): string {
@@ -62,50 +90,64 @@ export class CreateEvalExperimentUseCase {
     private readonly variants: EvalVariantRepositoryPort,
     private readonly suites: EvalSuiteRepositoryPort,
     private readonly createVariant: CreateEvalVariantUseCase,
+    private readonly agents: AgentRegistryPort,
+    private readonly runner: EvalRunnerPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.log = logger.child('eval-create-experiment');
   }
 
   async execute(request: CreateEvalExperimentRequest): Promise<EvalBenchSnapshot> {
-    const parsed = CreateEvalExperimentBodySchema.safeParse({
-      title: request.title,
-      suite: request.suite,
-      variants: request.variants,
-      ...(request.repeatCount === undefined ? {} : { repeatCount: request.repeatCount }),
-      ...(request.options === undefined ? {} : { options: request.options }),
-      ...(request.budget === undefined ? {} : { budget: request.budget }),
-      ...(request.iterationOfBenchId === undefined
-        ? {}
-        : { iterationOfBenchId: request.iterationOfBenchId }),
-    });
-    if (!parsed.success) {
-      throw new EvalLabValidation('experiment_body_invalid', { issues: parsed.error.issues });
-    }
-    const body = parsed.data;
+    const body = parseExperimentRequest(request);
     const pinned = await this.resolveSuite(request.orgId, body.suite);
     const repeatCount = resolveEffectiveRepeatCount(pinned, body.repeatCount);
+    const variantInputs = body.variants ?? [];
+    const participantInputs = body.participants ?? [];
     assertExperimentPlanCaps({
       caseCount: pinned.definition.cases.length,
       repeatCount,
-      participantCount: body.variants.length,
+      participantCount: variantInputs.length + participantInputs.length,
       options: body.options,
       budget: body.budget,
     });
-    if (body.iterationOfBenchId !== undefined && body.iterationOfBenchId !== null) {
-      const parent = await this.repository.getBenchAggregate(
-        request.orgId,
-        body.iterationOfBenchId,
-      );
-      if (parent === null) {
-        throw new EvalBenchNotFound(body.iterationOfBenchId);
-      }
-    }
-    const resolvedVariants = await this.resolveVariants(
+    await this.assertIterationParent(request.orgId, body.iterationOfBenchId);
+    const resolvedParticipants = await this.resolveParticipants(
       request.orgId,
       request.principal,
-      body.variants,
+      variantInputs,
+      participantInputs,
     );
+    return await this.createBenchAndParticipants(request, {
+      body,
+      pinned,
+      repeatCount,
+      participants: resolvedParticipants,
+    });
+  }
+
+  private async assertIterationParent(
+    orgId: string,
+    iterationOfBenchId: string | null | undefined,
+  ): Promise<void> {
+    if (iterationOfBenchId === undefined || iterationOfBenchId === null) {
+      return;
+    }
+    const parent = await this.repository.getBenchAggregate(orgId, iterationOfBenchId);
+    if (parent === null) {
+      throw new EvalBenchNotFound(iterationOfBenchId);
+    }
+  }
+
+  private async createBenchAndParticipants(
+    request: CreateEvalExperimentRequest,
+    input: {
+      body: ReturnType<typeof parseExperimentRequest>;
+      pinned: EvalPinnedSuite;
+      repeatCount: number;
+      participants: readonly ResolvedExperimentParticipant[];
+    },
+  ): Promise<EvalBenchSnapshot> {
+    const { body, pinned, repeatCount, participants } = input;
     const benchId = crypto.randomUUID();
     const now = new Date().toISOString();
     let aggregate = await this.repository.createBench(request.orgId, {
@@ -122,10 +164,10 @@ export class CreateEvalExperimentUseCase {
       iterationOfBenchId: body.iterationOfBenchId ?? null,
     });
     try {
-      for (const item of resolvedVariants) {
+      for (const item of participants) {
         aggregate = await this.repository.addParticipant(request.orgId, benchId, {
           id: crypto.randomUUID(),
-          target: { kind: 'variant', variantId: item.variantId },
+          target: item.target,
           label: item.label,
           createdAt: new Date().toISOString(),
         });
@@ -195,18 +237,19 @@ export class CreateEvalExperimentUseCase {
     return await this.suites.getVersion(orgId, suiteId, latestVersion);
   }
 
-  private async resolveVariants(
+  private async resolveParticipants(
     orgId: string,
     principal: UserPrincipal,
-    inputs: readonly EvalExperimentVariantInput[],
-  ): Promise<ResolvedExperimentVariant[]> {
-    const resolved: ResolvedExperimentVariant[] = [];
-    for (const [index, input] of inputs.entries()) {
+    variantInputs: readonly EvalExperimentVariantInput[],
+    participantInputs: readonly EvalExperimentParticipantInput[],
+  ): Promise<ResolvedExperimentParticipant[]> {
+    const resolved: ResolvedExperimentParticipant[] = [];
+    for (const [index, input] of variantInputs.entries()) {
       if ('variantId' in input) {
         const variant = await loadEvalVariant(this.variants, orgId, input.variantId);
         assertEvalVariantSnapshotValid(variant.snapshot);
         const label = input.label?.trim() || variant.name.trim() || variant.id;
-        resolved.push({ variantId: variant.id, label });
+        resolved.push({ target: { kind: 'variant', variantId: variant.id }, label });
         continue;
       }
       const name = input.label?.trim() || `Variant ${index + 1}`;
@@ -218,7 +261,14 @@ export class CreateEvalExperimentUseCase {
         ...(input.patch === undefined ? {} : { patch: input.patch }),
       });
       const label = input.label?.trim() || created.name.trim() || created.id;
-      resolved.push({ variantId: created.id, label });
+      resolved.push({ target: { kind: 'variant', variantId: created.id }, label });
+    }
+    const deps = { agents: this.agents, runner: this.runner, variants: this.variants };
+    for (const input of participantInputs) {
+      await assertEvalParticipantTargetRunnable(deps, orgId, input.target);
+      const label =
+        input.label?.trim() || (await resolveEvalParticipantLabel(deps, orgId, input.target));
+      resolved.push({ target: input.target, label });
     }
     return resolved;
   }

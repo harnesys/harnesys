@@ -30,6 +30,14 @@ describe('threadRuntimeContextOf', () => {
     });
     expect(primary.primaryDirectory).toBe('/srv/project');
     expect(primary.primaryKind).toBe('directory');
+    const allowed = threadRuntimeContextOf({
+      hostId: 'host-1',
+      runtime: 'host',
+      threadDir: '/tmp/threads/t1',
+      primary: { directory: '/srv/project', kind: 'directory', primaryAllows: true },
+      sharedSources,
+    });
+    expect(allowed.primaryAllows).toBe(true);
     expect(primary.activeWorktree).toBeUndefined();
 
     const worktreeInput = {

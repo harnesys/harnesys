@@ -20,6 +20,7 @@ export interface UpdateEvalParticipantRequest {
   participantId: string;
   principal: UserPrincipal;
   target: EvalParticipantTarget;
+  label?: string;
 }
 
 @Injectable()
@@ -32,7 +33,10 @@ export class UpdateEvalParticipantUseCase {
   ) {}
 
   async execute(request: UpdateEvalParticipantRequest): Promise<EvalBenchSnapshot> {
-    const parsed = UpdateEvalParticipantBodySchema.safeParse({ target: request.target });
+    const parsed = UpdateEvalParticipantBodySchema.safeParse({
+      target: request.target,
+      ...(request.label === undefined ? {} : { label: request.label }),
+    });
     if (!parsed.success) {
       throw new EvalValidation('invalid_participant_body', { issues: parsed.error.issues });
     }
@@ -44,7 +48,9 @@ export class UpdateEvalParticipantUseCase {
     assertCanUpdateParticipant(aggregate.bench, participant, runCount, parsed.data.target);
     const deps = { agents: this.agents, runner: this.runner, variants: this.variants };
     await assertEvalParticipantTargetRunnable(deps, request.orgId, parsed.data.target);
-    const label = await resolveEvalParticipantLabel(deps, request.orgId, parsed.data.target);
+    const label =
+      parsed.data.label ??
+      (await resolveEvalParticipantLabel(deps, request.orgId, parsed.data.target));
     const updated = await this.repository.updateParticipant(
       request.orgId,
       request.benchId,

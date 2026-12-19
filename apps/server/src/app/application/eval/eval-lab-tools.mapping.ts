@@ -1,32 +1,25 @@
 import type {
   EvalAggregateView,
-  EvalEventFrame,
   EvalExperimentReport,
-  EvalJsonValue,
   EvalOutcomeCounts,
-  EvalScoreView,
   EvalTrialReport,
-  EvalTrialTrace,
 } from '@harnesys/contracts';
 import type {
   EvalLabCompareVariantsResult,
   EvalLabGetExperimentResult,
-  EvalLabGetTrialTraceResult,
-  EvalLabToolTraceEvent,
-  EvalLabToolTraceScore,
+  EvalLabToolParticipantTarget,
   EvalLabToolTrialSummary,
   EvalLabToolVariantReport,
 } from 'harnesys';
 import { evalTrialOutcome } from '../../domain/eval/eval-aggregates.ts';
 import {
   compactAggregate,
+  compactParticipantTarget,
   compactText,
   EVAL_LAB_TOOL_MAX_CASES,
   EVAL_LAB_TOOL_MAX_DELTAS,
-  EVAL_LAB_TOOL_MAX_EVENTS,
   EVAL_LAB_TOOL_MAX_FAILURES,
   EVAL_LAB_TOOL_MAX_NOTES,
-  EVAL_LAB_TOOL_MAX_SCORES,
   EVAL_LAB_TOOL_MAX_TRIALS,
   EVAL_LAB_TOOL_PROMOTION_HINT,
 } from './eval-lab-tools.compact.ts';
@@ -46,32 +39,39 @@ function compactTrialSummary(trial: EvalTrialReport): EvalLabToolTrialSummary {
   };
 }
 
-function recommendedVariantOf(aggregates: readonly EvalAggregateView[]): string | undefined {
-  let best: { variantId: string; successRate: number | null; scoreMean: number | null } | null =
-    null;
+interface RecommendedCandidate {
+  participantId: string;
+  variantId: string | null;
+  successRate: number | null;
+  scoreMean: number | null;
+  costUsd: number | null;
+  stepsMean: number | null;
+}
+
+function recommendedParticipantOf(
+  aggregates: readonly EvalAggregateView[],
+): RecommendedCandidate | null {
+  let best: RecommendedCandidate | null = null;
   for (const aggregate of aggregates) {
-    if (aggregate.variantId === null) {
-      continue;
-    }
     if (aggregate.successRate === null && aggregate.score === null) {
       continue;
     }
-    const candidate = {
+    const candidate: RecommendedCandidate = {
+      participantId: aggregate.participantId,
       variantId: aggregate.variantId,
       successRate: aggregate.successRate,
       scoreMean: aggregate.score?.mean ?? null,
+      costUsd: aggregate.metrics.cost.usd,
+      stepsMean: aggregate.metrics.steps.mean,
     };
     if (best === null || candidateBetter(candidate, best)) {
       best = candidate;
     }
   }
-  return best?.variantId;
+  return best;
 }
 
-function candidateBetter(
-  left: { successRate: number | null; scoreMean: number | null },
-  right: { successRate: number | null; scoreMean: number | null },
-): boolean {
+function candidateBetter(left: RecommendedCandidate, right: RecommendedCandidate): boolean {
   const leftRate = left.successRate ?? -1;
   const rightRate = right.successRate ?? -1;
   if (leftRate !== rightRate) {
@@ -79,7 +79,21 @@ function candidateBetter(
   }
   const leftMean = left.scoreMean ?? -1;
   const rightMean = right.scoreMean ?? -1;
-  return leftMean > rightMean;
+  if (leftMean !== rightMean) {
+    return leftMean > rightMean;
+  }
+  if (left.costUsd !== right.costUsd) {
+    if (left.costUsd === null) {
+      return false;
+    }
+    if (right.costUsd === null) {
+      return true;
+    }
+    return left.costUsd < right.costUsd;
+  }
+  const leftSteps = left.stepsMean ?? Number.POSITIVE_INFINITY;
+  const rightSteps = right.stepsMean ?? Number.POSITIVE_INFINITY;
+  return leftSteps < rightSteps;
 }
 
 function progressOf(report: EvalExperimentReport) {
@@ -106,13 +120,28 @@ export function compactExperimentReport(
   report: EvalExperimentReport,
   includeTrials: boolean,
 ): EvalLabGetExperimentResult {
-  const variants: EvalLabToolVariantReport[] = report.aggregates.slice(0, 10).map((aggregate) => ({
-    participantId: aggregate.participantId,
-    variantId: aggregate.variantId,
-    label: compactText(aggregate.label, 120),
-    isolation: aggregate.isolation,
-    aggregates: compactAggregate(aggregate),
-  }));
+  const participantsById = new Map(
+    report.participants.map((participant) => [participant.id, participant] as const),
+  );
+  const variants: EvalLabToolVariantReport[] = report.aggregates.slice(0, 10).map((aggregate) => {
+    const participant = participantsById.get(aggregate.participantId);
+    let target: EvalLabToolParticipantTarget;
+    if (participant !== undefined) {
+      target = compactParticipantTarget(participant.target);
+    } else if (aggregate.variantId === null) {
+      target = { kind: 'external', runnerId: 'unknown' };
+    } else {
+      target = { kind: 'variant', variantId: aggregate.variantId };
+    }
+    return {
+      participantId: aggregate.participantId,
+      variantId: aggregate.variantId,
+      label: compactText(aggregate.label, 120),
+      target,
+      isolation: aggregate.isolation,
+      aggregates: compactAggregate(aggregate),
+    };
+  });
   const result: EvalLabGetExperimentResult = {
     benchId: report.bench.id,
     title: compactText(report.bench.title, 120),
@@ -126,7 +155,13 @@ export function compactExperimentReport(
             version: report.suite.version,
             hash: report.suite.hash,
             name: compactText(report.suite.definition.name, 120),
+            caseCount: report.suite.definition.cases.length,
           },
+    verdict: {
+      outcome: report.verdict.outcome,
+      winnerParticipantId: report.verdict.winnerParticipantId,
+      notes: compactText(report.verdict.notes, 2000),
+    },
     variants,
     topFailures: report.diagnosis.taxonomy.slice(0, EVAL_LAB_TOOL_MAX_FAILURES).map((entry) => ({
       taxonomy: entry.code,
@@ -137,9 +172,12 @@ export function compactExperimentReport(
     pendingGrades: report.pendingGrades.length,
     promotionHint: EVAL_LAB_TOOL_PROMOTION_HINT,
   };
-  const recommended = recommendedVariantOf(report.aggregates);
-  if (recommended !== undefined) {
-    result.recommendedVariantId = recommended;
+  const recommended = recommendedParticipantOf(report.aggregates);
+  if (recommended !== null) {
+    result.recommendedParticipantId = recommended.participantId;
+    if (recommended.variantId !== null) {
+      result.recommendedVariantId = recommended.variantId;
+    }
   }
   if (includeTrials) {
     result.trials = report.trials.slice(0, EVAL_LAB_TOOL_MAX_TRIALS).map(compactTrialSummary);
@@ -148,6 +186,13 @@ export function compactExperimentReport(
 }
 
 export function compactComparison(response: {
+  baselineParticipantId: string | null;
+  participants: {
+    participantId: string;
+    label: string;
+    variantId: string | null;
+    isolation: 'ephemeral_variant' | 'shared_agent' | 'external_pane';
+  }[];
   rows: { caseId: string; outcomesByParticipant: Record<string, EvalOutcomeCounts> }[];
   aggregateDeltas: {
     participantId: string;
@@ -156,10 +201,20 @@ export function compactComparison(response: {
     scoreMeanDelta: number | null;
     costDelta: number | null;
     stepsDelta: number | null;
+    wallTimeMsDelta: number | null;
+    toolErrorsDelta: number | null;
+    artifactStabilityDelta: number | null;
   }[];
   notes: string[];
 }): EvalLabCompareVariantsResult {
   return {
+    baselineParticipantId: response.baselineParticipantId,
+    participants: response.participants.slice(0, 10).map((participant) => ({
+      participantId: participant.participantId,
+      label: compactText(participant.label, 120),
+      variantId: participant.variantId,
+      isolation: participant.isolation,
+    })),
     rows: response.rows.slice(0, EVAL_LAB_TOOL_MAX_CASES).map((row) => {
       const outcomesByParticipant: Record<
         string,
@@ -185,128 +240,10 @@ export function compactComparison(response: {
       scoreMeanDelta: delta.scoreMeanDelta,
       costDelta: delta.costDelta,
       stepsDelta: delta.stepsDelta,
+      wallTimeMsDelta: delta.wallTimeMsDelta,
+      toolErrorsDelta: delta.toolErrorsDelta,
+      artifactStabilityDelta: delta.artifactStabilityDelta,
     })),
     notes: response.notes.slice(0, EVAL_LAB_TOOL_MAX_NOTES).map((note) => compactText(note, 200)),
   };
-}
-
-function effectiveScoreSummary(score: EvalScoreView | null): EvalLabToolTraceScore {
-  if (score === null) {
-    return {
-      criterionKey: '',
-      effective: null,
-      passed: null,
-      score: null,
-      rationale: '',
-      evidence: null,
-    };
-  }
-  return {
-    criterionKey: score.criterionKey,
-    effective: {
-      graderKind: score.graderKind,
-      graderId: score.graderId,
-      graderVersion: score.graderVersion,
-      passed: score.passed,
-      score: score.score,
-      confidence: score.confidence,
-    },
-    passed: score.passed,
-    score: score.score,
-    rationale: compactText(score.rationale, 500),
-    evidence: compactEvidence(score.evidence),
-  };
-}
-
-function compactEvidence(evidence: EvalJsonValue): string | null {
-  if (evidence === null) {
-    return null;
-  }
-  try {
-    const text = JSON.stringify(evidence);
-    return text === undefined ? null : compactText(text, 400);
-  } catch {
-    return null;
-  }
-}
-
-function compactTraceEvent(frame: EvalEventFrame): EvalLabToolTraceEvent {
-  const event = frame.event;
-  const base: EvalLabToolTraceEvent = {
-    seq: frame.seq,
-    type: event.type,
-    at: frame.at,
-    ...(frame.caseId === undefined ? {} : { caseId: frame.caseId }),
-    ...(frame.repeatIndex === undefined ? {} : { repeatIndex: frame.repeatIndex }),
-  };
-  if (event.type === 'tool.started') {
-    return { ...base, toolName: event.name };
-  }
-  if (event.type === 'tool.completed') {
-    return { ...base, toolName: event.name, ok: event.ok };
-  }
-  if (event.type === 'text.delta' || event.type === 'reasoning.delta') {
-    return { ...base, text: compactText(event.text, 200) };
-  }
-  if (event.type === 'run.completed') {
-    return { ...base, text: compactText(event.finalText, 200) };
-  }
-  if (event.type === 'run.failed') {
-    return { ...base, code: event.code, text: compactText(event.message, 200) };
-  }
-  if (event.type === 'run.cancelled' || event.type === 'run.timedOut') {
-    return { ...base, text: compactText(event.reason, 200) };
-  }
-  if (event.type === 'run.notice') {
-    return { ...base, code: event.code, text: compactText(event.message, 200) };
-  }
-  return base;
-}
-
-export function compactTrialTrace(
-  trace: EvalTrialTrace,
-  variantId: string | null,
-  hints: { kind: string; message: string; count: number; trialIds: string[] }[],
-): EvalLabGetTrialTraceResult {
-  const latestRun = trace.trial.latestRun;
-  const scores: EvalLabToolTraceScore[] = trace.scores.criteria
-    .slice(0, EVAL_LAB_TOOL_MAX_SCORES)
-    .map((criterion) => {
-      const effective = effectiveScoreSummary(criterion.effective);
-      return {
-        ...effective,
-        criterionKey: criterion.criterionKey,
-      };
-    });
-  return {
-    trial: {
-      id: trace.trial.id,
-      caseId: trace.trial.caseId,
-      repeatIndex: trace.trial.repeatIndex,
-      participantId: trace.trial.participantId,
-      variantId,
-      runId: latestRun?.id ?? null,
-      status: latestRun?.status ?? null,
-      error: latestRun?.error ?? null,
-    },
-    scores,
-    diagnosis: {
-      taxonomy: trace.diagnosis.taxonomy.slice(0, 12).map((entry) => ({
-        code: entry.code,
-        evidence: entry.evidence.slice(0, 5).map((item) => compactText(item, 200)),
-      })),
-      hints: hints.slice(0, 10).map((hint) => ({
-        kind: hint.kind,
-        message: compactText(hint.message, 300),
-        count: hint.count,
-        trialIds: hint.trialIds.slice(0, 5),
-      })),
-    },
-    events: trace.events.slice(0, EVAL_LAB_TOOL_MAX_EVENTS).map(compactTraceEvent),
-  };
-}
-
-export function variantIdForParticipant(report: EvalExperimentReport, participantId: string) {
-  const participant = report.participants.find((item) => item.id === participantId);
-  return participant?.target.kind === 'variant' ? participant.target.variantId : null;
 }

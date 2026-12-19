@@ -64,3 +64,18 @@ export const EvalParticipantTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('variant'), variantId: z.string().uuid() }),
 ]);
 export type EvalParticipantTarget = z.infer<typeof EvalParticipantTargetSchema>;
+
+export const AddEvalParticipantBodySchema = z
+  .object({
+    target: EvalParticipantTargetSchema,
+    label: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
+export type AddEvalParticipantBody = z.infer<typeof AddEvalParticipantBodySchema>;
+export const UpdateEvalParticipantBodySchema = z
+  .object({
+    target: EvalParticipantTargetSchema,
+    label: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
+export type UpdateEvalParticipantBody = z.infer<typeof UpdateEvalParticipantBodySchema>;

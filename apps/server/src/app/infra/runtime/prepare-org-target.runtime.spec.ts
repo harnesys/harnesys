@@ -59,6 +59,25 @@ describe('prepareTarget runtime context', () => {
     expect(directoryPrepared?.runtime.primaryKind).toBe('directory');
     expect(directoryPrepared?.runtime.primaryDirectory).toBe(directoryRoot);
     expect(directoryPrepared?.paths.cwd).toBe(directoryRoot);
+    expect(directoryPrepared?.runtime.primaryAllows).toBeUndefined();
+
+    const trustedDirectory = build(undefined, undefined, ['src-1']);
+    const trustedRoot = currentBaseDir();
+    const trustedPrepared = await prepareTarget(
+      trustedDirectory.deps,
+      'thread-1',
+      'agent-1',
+      trustedDirectory.cache,
+      {
+        environment: environment({
+          anchor: { kind: 'folder', path: trustedRoot },
+          cwd: 'anchor',
+          provenance: 'run',
+          primaryAllows: true,
+        }),
+      },
+    );
+    expect(trustedPrepared?.runtime.primaryAllows).toBe(true);
 
     const worktree = build('issue', undefined, ['src-1']);
     const worktreeRoot = currentBaseDir();

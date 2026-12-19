@@ -306,7 +306,7 @@ skill has the recipe.
 
 ## Manager
 
-Org observation and Lab evaluation workspace management. Never modifies agents; eval_create/start/cancel mutate eval data only.
+Org observation and Lab evaluation workspace management. Eval Lab mutation tools change eval data only (suites, variants, experiments, runs, verdicts); `eval_promote_variant` is the one agent-affecting call and is approval-gated. Use the `workspace-ops` skill for the full optimization loop (discover coder → create variants → compare against OpenCode → inspect failures → iterate → promote).
 
 | Tool | Does |
 |---|---|
@@ -314,15 +314,38 @@ Org observation and Lab evaluation workspace management. Never modifies agents; 
 | `usage_report` | Token and cost usage by day or agent (`groupBy day|agent`, default) over an optional `from`/`to` window, or per issue (`groupBy issue`: key = issueId, name = title) or per run (`groupBy run`: key = runId, each row also carries `statusKey`, `nodeId`, `outcome` and `stopReason`). Rows carry input/output tokens, USD and run count; by agent they also carry name and level. `costUsd` 0 with `unpriced > 0` means "not priced"; `zeroPriced` counts confirmed zero-rate rows. |
 | `issue_export` | Export full issue chains for one board over a required `from`/`to` window (bound by issue creation time; no whole-board export): fireTrail, comments, attachments, runs (agent, requestedStatus, outcome, stopReason, settledAt, `verdict` — the business result the run recorded, `null` when none — per-run `costUsd`) and total issue cost. Optional `statusKey` filters by current status; archived issues included. Paginated (default 50, max 200): page with `offset` until `offset >= rowsTotal`. |
 | `eval_list_presets` | List built-in evaluation suites (presets) available in this workspace, optionally filtered by tag; returns key, name, version, description, caseCount, defaultRepeats and judge/command check flags. |
-| `eval_list_variants` | List saved agent configuration variants in this workspace, optionally filtered by source agent; immutable snapshots used in Lab experiments, never changes an agent. |
-| `eval_create_variant` | Create an immutable Lab variant from an existing agent, another variant or an empty base, with optional whitelisted changes (instructions, role, skills, tools, packs, model/mode config); does not modify any agent. |
-| `eval_create_experiment` | Create a Lab experiment comparing variants on a preset or suite; variants reference saved variantIds or inline sourceAgentId with a patch (each inline variant is saved). Starts by default (`start=false` creates a draft); returns benchId, deepLink, status, variantIds and planned trialCount. Promotion is never automatic. |
-| `eval_start_experiment` | Start a draft Lab experiment (or resume planning), creating and dispatching its planned trials; idempotent when nothing remains to run. |
-| `eval_get_experiment` | Read a compact Lab experiment report: progress, per-variant aggregates (success rate, score distribution, stability, steps, time, tokens, cost with coverage, artifact stability), top failure reasons, flaky cases and pending grades; `includeTrials` adds up to 20 trial summaries, and `promotionHint` reminds that promotion needs user confirmation. |
-| `eval_compare_variants` | Compare Lab experiment participants by case outcomes and aggregate deltas (success rate, mean score, cost, steps) against the baseline participant; optional `participantIds` narrows the set. |
-| `eval_get_trial_trace` | Inspect one Lab trial: compact scores per criterion with rationale, failure diagnosis taxonomy and hints, and a bounded normalized event timeline (`maxEvents` 20-100); no raw transcripts or tool inputs/outputs. |
-| `eval_cancel_experiment` | Stop a running Lab experiment: cancels queued and active trials; returns benchId and resulting status. |
-| `eval_list_experiments` | List recent Lab experiments in this workspace (`limit` 1-20) with title, status, created time, origin and deepLink. |
+| `eval_get_preset` | Read one built-in preset in full: summary fields, hash and the complete suite definition (cases, prompts, fixture workspaces, criteria, scoring, requirements). |
+| `eval_list_suites` | List custom and imported eval suites in this workspace with id, name, latestVersion, caseCount, tags and judge/command flags. |
+| `eval_get_suite` | Read one saved suite (specific or latest version) with its full definition, hash and availableVersions. |
+| `eval_create_suite` | Create a custom suite for task-specific evals from a full definition (1–25 cases, prompts, fixture/workspaceRef setup, limits, criteria including command/judge, scoring, requirements). Returns suiteId, name, latestVersion, caseCount. |
+| `eval_fork_preset` | Fork a built-in preset into an editable custom suite under a new name. |
+| `eval_create_suite_version` | Create the next immutable version of a saved suite from `baseVersion` + full definition (after adjusting prompts, fixtures or criteria). |
+| `eval_import_suite` | Import a portable `harnesys.eval-suite` artifact (command criteria rejected for imported suites). Suite names are unique per workspace, so rename `definition.name` before re-importing an existing suite. |
+| `eval_export_suite` | Export a saved suite version as a portable artifact. |
+| `eval_list_runners` | List external CLI runners on the server host (`opencode`, `codex`) with availability, versions and unavailableReason. |
+| `eval_list_runner_models` | Search/list an external runner's model catalog with variants/efforts (query filter, limit default 50 max 200, total/truncated). |
+| `eval_list_variants` | List saved agent configuration variants, optionally filtered by `agentId` (`limit` default 20 max 50). Immutable snapshots; never changes an agent. |
+| `eval_get_variant` | Read one variant in full: metadata, patch and immutable snapshot (instructions, role, skills, config with tools/packs/model, hooks, budget, mode, workspace ref). |
+| `eval_diff_variant` | Diff a variant against its source agent/variant/base with field-level before/after changes. |
+| `eval_create_variant` | Create an immutable variant from an existing agent, another variant or an empty base with whitelisted patch fields (instructions, role, model, skills, tools, packs, defaultModeId, budgetUsdDaily, executionProfileId, defaultWorkspaceRef, configPatch). Does not modify any agent. |
+| `eval_create_experiment` | Create a Lab experiment on a preset/custom suite with `variants` (saved variantIds or inline sourceAgentId+patch) and/or `participants` (agent/variant/external targets with optional labels). Supports repeatCount, options, budget, iterationOfBenchId; starts by default (start=false creates a draft). Returns benchId, deepLink, status, variantIds, participants, planned trialCount, warnings. Promotion is never automatic. |
+| `eval_add_participant` | Add a column (agent/variant/external runner with model/effort/variant) to a draft experiment with optional label; returns all participants. |
+| `eval_update_participant` | Change a column's target/label before it has runs. |
+| `eval_remove_participant` | Remove a column with no runs from a draft experiment. |
+| `eval_start_experiment` | Start a draft experiment (or resume planning), creating and dispatching its planned trials. |
+| `eval_rerun_experiment` | Rerun all cases/repeats for all columns as fresh attempts; any stored verdict is reset to pending (notes cleared). |
+| `eval_run_participant` | Run or retry one column's planned trials; any stored verdict is reset to pending (notes cleared). |
+| `eval_retry_trial` | Retry one settled trial (column × case × repeat); any stored verdict is reset to pending (notes cleared). |
+| `eval_cancel_participant` | Cancel queued and active runs for one column only. |
+| `eval_get_experiment` | Compact report: progress, verdict, per-participant aggregates with targets, top failures, flaky cases, pending grades, recommendedParticipantId (best success/score, tie-break lower cost then steps) and recommendedVariantId; `includeTrials` adds up to 20 trial summaries. `promotionHint` reminds promotion needs owner confirmation. |
+| `eval_wait_experiment` | Wait up to timeoutMs (default 15000 max 60000) for a running experiment to finish; returns the compact report plus waitedMs/timedOut. |
+| `eval_compare_variants` | Compare participants by case outcomes and aggregate deltas against baseline: success rate, mean score, cost, steps, wall time, tool errors, artifact stability; optional participantIds narrows the set. |
+| `eval_get_trial_trace` | Inspect one trial: per-criterion scores/rationale, failure diagnosis taxonomy/hints, bounded finalText and normalized event timeline (maxEvents 20–100); no raw transcripts or tool inputs/outputs. |
+| `eval_grade_trial` | Run configured deterministic and judge graders for one trial (`trialId`) or all trials missing automatic scores; returns gradedCount, skippedCount and per-trial skippedReason/judgeUnavailable. |
+| `eval_set_verdict` | Record verdict on a completed experiment: outcome pending/winner/tie/inconclusive, winnerParticipantId for winner, optional notes. |
+| `eval_cancel_experiment` | Stop a running experiment: cancels queued and active trials. |
+| `eval_list_experiments` | List recent experiments (`limit` 1–20) with title, status, created time, origin and deepLink. |
+| `eval_promote_variant` | Approval-gated apply of a winning variant snapshot to an existing agent (`target {kind:"existing",agentId}`) or a new agent (`target {kind:"new",name,...}`); `confirm: true` required. Only for explicit owner-confirmed promotion; returns variantId, agentId, promotionId. |
 
 ## Dashboards
 

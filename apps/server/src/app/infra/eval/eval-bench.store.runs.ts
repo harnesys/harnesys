@@ -13,7 +13,7 @@ import type { EvalRunLink } from '../../domain/eval/eval-runner.port.ts';
 import type { OrgExecutor } from '../org-sqlite/org-executor.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
-import { resetEvalVerdict } from './eval-bench.store.bench.ts';
+import { evalVerdictNeedsReset, resetEvalVerdict } from './eval-bench.store.bench.ts';
 import { assertRetryBudgetWithinTx, ensureExperimentClock } from './eval-bench.store.budget.ts';
 import { runRowToRecord } from './eval-bench.store.mapping.ts';
 import {
@@ -76,7 +76,7 @@ export async function allocateEvalAttempt(
         caseId: trial.caseId,
         repeatIndex: trial.repeatIndex,
       });
-      if (bench.verdict.outcome !== 'pending') {
+      if (evalVerdictNeedsReset(bench.verdict)) {
         await resetEvalVerdict(executor, orgId, benchId, now);
       }
       await recomputeBenchStatus(executor, orgId, bench, now);

@@ -3,6 +3,7 @@ import { AgentLevelSchema, AgentSourceLevelSchema } from './agent.ts';
 import { AgentHooksSchema } from './agent-hooks.ts';
 import { AgentModelRefSchema } from './agent-model.ts';
 import { EVAL_MAX_TITLE_CHARS } from './eval-bench.ts';
+import { EvalParticipantTargetSchema } from './eval-external.ts';
 import {
   EVAL_LAB_MAX_CONCURRENCY,
   EVAL_MAX_PATCH_JSON_CHARS,
@@ -262,17 +263,34 @@ export const EvalExperimentVariantInputSchema = z.union([
     .strict(),
 ]);
 export type EvalExperimentVariantInput = z.infer<typeof EvalExperimentVariantInputSchema>;
+export const EvalExperimentParticipantInputSchema = z
+  .object({
+    label: z.string().trim().min(1).max(120).optional(),
+    target: EvalParticipantTargetSchema,
+  })
+  .strict();
+export type EvalExperimentParticipantInput = z.infer<typeof EvalExperimentParticipantInputSchema>;
 export const CreateEvalExperimentBodySchema = z.lazy(() =>
   z
     .object({
       title: z.string().trim().min(1).max(EVAL_MAX_TITLE_CHARS),
       suite: EvalExperimentSuiteSourceSchema,
-      variants: z.array(EvalExperimentVariantInputSchema).min(1),
+      variants: z.array(EvalExperimentVariantInputSchema).optional(),
+      participants: z.array(EvalExperimentParticipantInputSchema).optional(),
       repeatCount: EvalRepeatCountSchema.optional(),
       options: EvalExperimentOptionsSchema.optional(),
       budget: EvalExperimentBudgetSchema.optional(),
       iterationOfBenchId: z.string().uuid().nullable().optional(),
     })
-    .strict(),
+    .strict()
+    .superRefine((body, ctx) => {
+      if ((body.variants?.length ?? 0) + (body.participants?.length ?? 0) === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants'],
+          message: 'at_least_one_participant_required',
+        });
+      }
+    }),
 );
 export type CreateEvalExperimentBody = z.infer<typeof CreateEvalExperimentBodySchema>;

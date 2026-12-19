@@ -28,6 +28,7 @@ export class EvalParticipantController {
       participantId,
       principal,
       target: body.target,
+      ...(body.label === undefined ? {} : { label: body.label }),
     });
   }
 }

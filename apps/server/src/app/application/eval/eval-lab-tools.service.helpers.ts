@@ -44,3 +44,15 @@ export function originOfScope(scope: CapabilityScope): EvalExperimentOrigin {
     runId: uuidOrNull(scope.runId),
   };
 }
+
+export function positiveIntInRange(
+  value: unknown,
+  field: string,
+  min: number,
+  max: number,
+): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new EvalLabValidation(`${field}_out_of_range`, { min, max });
+  }
+  return value;
+}

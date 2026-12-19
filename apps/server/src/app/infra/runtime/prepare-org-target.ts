@@ -83,6 +83,18 @@ export function scopeOf(orgId: string, target: RunTarget, hostId: string): Capab
   };
 }
 
+function primaryMaterialOf(
+  primary: Awaited<ReturnType<typeof resolveRuntimePrimary>>,
+  environment: RunEnvironment | undefined,
+): { directory: string; kind: typeof primary.primaryKind; primaryAllows?: boolean } {
+  const primaryAllows = environment?.primaryAllows;
+  return {
+    directory: primary.primaryDirectory,
+    kind: primary.primaryKind,
+    ...(primaryAllows === undefined ? {} : { primaryAllows }),
+  };
+}
+
 export async function prepareTarget(
   deps: PrepareOrgTargetDeps,
   threadId: string,
@@ -148,7 +160,7 @@ export async function prepareTarget(
     hostId,
     runtime: 'host',
     threadDir,
-    primary: { directory: primary.primaryDirectory, kind: primary.primaryKind },
+    primary: primaryMaterialOf(primary, options?.environment),
     ...(primary.activeWorktree !== undefined ? { worktree: primary.activeWorktree } : {}),
     ...(primarySource !== undefined ? { primarySource } : {}),
     sharedSources: await sharedSourcesOf({ orgId: deps.orgId, sources: deps.sources }, agent),

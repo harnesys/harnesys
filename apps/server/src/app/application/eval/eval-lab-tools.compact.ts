@@ -1,15 +1,30 @@
-import type { EvalAggregateView, EvalVariantView } from '@harnesys/contracts';
+import type {
+  EvalAggregateView,
+  EvalParticipantTarget,
+  EvalParticipantView,
+  EvalSuiteSummary,
+  EvalVariantView,
+} from '@harnesys/contracts';
 import type {
   EvalLabToolAggregate,
+  EvalLabToolIsolation,
+  EvalLabToolJsonValue,
   EvalLabToolMetric,
+  EvalLabToolParticipantSummary,
+  EvalLabToolParticipantTarget,
   EvalLabToolPreset,
+  EvalLabToolSuiteSummary,
   EvalLabToolVariantSummary,
 } from 'harnesys';
 import type { EvalBenchSummaryRecord } from '../../domain/eval/eval-bench.ts';
 
-export const EVAL_LAB_TOOL_PROMOTION_HINT = 'Promotion requires user confirmation on the Lab page';
+export const EVAL_LAB_TOOL_PROMOTION_HINT =
+  'Promotion changes a real agent and requires explicit owner confirmation (approval-gated eval_promote_variant or the Lab page)';
 export const EVAL_LAB_TOOL_MAX_PRESETS = 20;
-export const EVAL_LAB_TOOL_MAX_VARIANTS = 10;
+export const EVAL_LAB_TOOL_MAX_VARIANTS = 50;
+export const EVAL_LAB_TOOL_DEFAULT_VARIANTS = 20;
+export const EVAL_LAB_TOOL_MAX_RUNNER_MODELS = 200;
+export const EVAL_LAB_TOOL_DEFAULT_RUNNER_MODELS = 50;
 export const EVAL_LAB_TOOL_MAX_CASES = 20;
 export const EVAL_LAB_TOOL_MAX_FAILURES = 5;
 export const EVAL_LAB_TOOL_MAX_TRIALS = 20;
@@ -134,5 +149,62 @@ export function compactExperimentSummary(item: EvalBenchSummaryRecord, orgId: st
       runId: item.origin.runId,
     },
     deepLink: evalLabDeepLink(orgId, item.id),
+  };
+}
+
+export function asToolJsonValue(value: unknown): EvalLabToolJsonValue {
+  return JSON.parse(JSON.stringify(value ?? null)) as EvalLabToolJsonValue;
+}
+
+export function compactParticipantTarget(
+  target: EvalParticipantTarget,
+): EvalLabToolParticipantTarget {
+  if (target.kind === 'agent') {
+    return { kind: 'agent', agentId: target.agentId };
+  }
+  if (target.kind === 'variant') {
+    return { kind: 'variant', variantId: target.variantId };
+  }
+  return {
+    kind: 'external',
+    runnerId: target.runnerId,
+    ...(target.model === undefined ? {} : { model: target.model }),
+    ...(target.effort === undefined ? {} : { effort: target.effort }),
+    ...(target.variant === undefined ? {} : { variant: target.variant }),
+  };
+}
+
+export function compactParticipantSummary(
+  participant: EvalParticipantView,
+): EvalLabToolParticipantSummary {
+  const target = compactParticipantTarget(participant.target);
+  let isolation: EvalLabToolIsolation = 'shared_agent';
+  if (target.kind === 'variant') {
+    isolation = 'ephemeral_variant';
+  } else if (target.kind === 'external') {
+    isolation = 'external_pane';
+  }
+  return {
+    participantId: participant.id,
+    label: participant.label,
+    target,
+    variantId: target.kind === 'variant' ? target.variantId : null,
+    isolation,
+  };
+}
+
+export function compactSuiteSummary(suite: EvalSuiteSummary): EvalLabToolSuiteSummary {
+  return {
+    id: suite.id,
+    name: suite.name,
+    description: compactText(suite.description, 1000),
+    sourceKind: suite.sourceKind,
+    latestVersion: suite.latestVersion,
+    caseCount: suite.caseCount,
+    tags: suite.tags.slice(0, 20),
+    requiresCommands: suite.requiresCommands,
+    requiresJudge: suite.requiresJudge,
+    createdAt: suite.createdAt,
+    updatedAt: suite.updatedAt,
   };
 }

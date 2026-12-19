@@ -13,7 +13,7 @@ import type {
 import { assertExperimentPlanCaps } from '../../domain/eval/eval-lab-policy.ts';
 import { assertCanRetryTrial, latestRunOfTrial } from '../../domain/eval/eval-policy.ts';
 import { type OrgExecutor, readExecutorFor, writeExecutorFor } from '../org-sqlite/org-executor.ts';
-import { resetEvalVerdict } from './eval-bench.store.bench.ts';
+import { evalVerdictNeedsReset, resetEvalVerdict } from './eval-bench.store.bench.ts';
 import {
   assertRetryBudgetWithinTx,
   type ExperimentClock,
@@ -132,7 +132,7 @@ async function createExperimentPlanWithin(
       }
     }
   }
-  if (runIds.length > 0 && bench.verdict.outcome !== 'pending') {
+  if (runIds.length > 0 && evalVerdictNeedsReset(bench.verdict)) {
     await resetEvalVerdict(executor, orgId, benchId, input.now);
   }
   await recomputeBenchStatus(executor, orgId, bench, input.now);
@@ -295,7 +295,7 @@ export async function allocateEvalTrialAttempt(
         repeatIndex: trial.repeatIndex,
         status: 'queued',
       });
-      if (bench.verdict.outcome !== 'pending') {
+      if (evalVerdictNeedsReset(bench.verdict)) {
         await resetEvalVerdict(executor, orgId, benchId, now);
       }
       await recomputeBenchStatus(executor, orgId, bench, now);

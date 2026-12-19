@@ -3,7 +3,6 @@ import {
   type EvalCriterion,
   type EvalDiagnosisHint,
   type EvalEventFrame,
-  type EvalFailureTaxonomy,
   type EvalRun,
   type EvalScoringConfig,
   type EvalTrialArtifact,
@@ -12,14 +11,16 @@ import {
 } from '@harnesys/contracts';
 import { compareEvalArtifacts, evalArtifactManifestEntries } from './eval-artifact-diff.ts';
 import type { EvalTrialRecord } from './eval-bench.ts';
-import { isEvalRunTerminal } from './eval-policy.ts';
 import {
-  canonicalFingerprint,
-  isToolEvent,
-  sortedFrames,
-  summarizeEvalTrialTimeline,
-} from './eval-timeline.ts';
+  diagnoseContextBlowup,
+  diagnoseToolLoopAndErrors,
+  type EvalDiagnosisCase,
+} from './eval-diagnosis-signals.ts';
+import { addTaxonomy, type TaxonomyEvidence } from './eval-diagnosis-taxonomy.ts';
+import { isEvalRunTerminal } from './eval-policy.ts';
+import { isToolEvent, summarizeEvalTrialTimeline } from './eval-timeline.ts';
 
+export type { EvalDiagnosisCase } from './eval-diagnosis-signals.ts';
 export {
   findFirstTimelineDivergence,
   phaseOfEvent,
@@ -27,20 +28,12 @@ export {
 } from './eval-timeline.ts';
 export { compareEvalArtifacts, evalArtifactManifestEntries };
 
-export const EVAL_DIAGNOSIS_TOOL_ERROR_THRESHOLD = 3;
-export const EVAL_DIAGNOSIS_TOKEN_GROWTH_FACTOR = 4;
-export const EVAL_DIAGNOSIS_MIN_GROWTH_TOKENS = 1_000;
-
 const FILE_CRITERION_KINDS = new Set([
   'file_exists',
   'file_contains',
   'file_sha256',
   'file_changed',
 ]);
-
-export interface EvalDiagnosisCase {
-  criteria: readonly EvalCriterion[];
-}
 
 export interface EvalTrialDiagnosisInput {
   trial: EvalTrialRecord;
@@ -51,22 +44,6 @@ export interface EvalTrialDiagnosisInput {
   caseDefinition: EvalDiagnosisCase | null;
   scoring: EvalScoringConfig;
   hints?: EvalDiagnosisHint[];
-}
-
-interface TaxonomyEvidence {
-  code: EvalFailureTaxonomy;
-  evidence: string[];
-}
-
-function addTaxonomy(list: TaxonomyEvidence[], code: EvalFailureTaxonomy, evidence: string): void {
-  const existing = list.find((entry) => entry.code === code);
-  if (existing === undefined) {
-    list.push({ code, evidence: [evidence.slice(0, 400)] });
-    return;
-  }
-  if (existing.evidence.length < 20 && !existing.evidence.includes(evidence.slice(0, 400))) {
-    existing.evidence.push(evidence.slice(0, 400));
-  }
 }
 
 function diagnoseRunFailure(run: EvalRun | null, list: TaxonomyEvidence[]): void {
@@ -88,136 +65,6 @@ function diagnoseRunFailure(run: EvalRun | null, list: TaxonomyEvidence[]): void
   if (run.finalText === null || run.finalText.trim().length === 0) {
     addTaxonomy(list, 'no_final_text', `run:${run.id}:final_text_missing`);
   }
-}
-
-function recordToolFailure(
-  frame: EvalEventFrame,
-  failureCounts: Map<string, number>,
-  list: TaxonomyEvidence[],
-): number {
-  const event = frame.event;
-  if (event.type !== 'tool.completed' || event.ok) {
-    return 0;
-  }
-  const failures = (failureCounts.get(event.name) ?? 0) + 1;
-  failureCounts.set(event.name, failures);
-  if (failures >= 2) {
-    addTaxonomy(list, 'tool_loop', `event:${frame.seq}:repeat_failure:${event.name}`);
-  }
-  return 1;
-}
-
-function recordToolStart(
-  frame: EvalEventFrame,
-  state: { previousFingerprint: string | null; consecutive: number },
-  list: TaxonomyEvidence[],
-): void {
-  const event = frame.event;
-  if (event.type !== 'tool.started') {
-    return;
-  }
-  const fingerprint = `${event.name}:${canonicalFingerprint(event.input)}`;
-  state.consecutive = fingerprint === state.previousFingerprint ? state.consecutive + 1 : 1;
-  state.previousFingerprint = fingerprint;
-  if (state.consecutive >= 3) {
-    addTaxonomy(list, 'tool_loop', `event:${frame.seq}:repeat_tool:${event.name}`);
-  }
-}
-
-function addToolLoopEvidence(ordered: readonly EvalEventFrame[], list: TaxonomyEvidence[]): number {
-  const state = { previousFingerprint: null as string | null, consecutive: 0 };
-  const failureCounts = new Map<string, number>();
-  let failedTools = 0;
-  for (const frame of ordered) {
-    recordToolStart(frame, state, list);
-    failedTools += recordToolFailure(frame, failureCounts, list);
-  }
-  return failedTools;
-}
-
-function diagnoseToolLoopAndErrors(
-  run: EvalRun | null,
-  events: readonly EvalEventFrame[],
-  list: TaxonomyEvidence[],
-): void {
-  const failedTools = addToolLoopEvidence(sortedFrames(events), list);
-  const toolErrors = Math.max(run?.stats.toolErrors ?? 0, failedTools);
-  if (toolErrors >= EVAL_DIAGNOSIS_TOOL_ERROR_THRESHOLD) {
-    addTaxonomy(list, 'tool_errors', `run:${run?.id ?? 'none'}:tool_errors:${toolErrors}`);
-  }
-}
-
-function addInputLimitEvidence(
-  run: EvalRun | null,
-  caseDefinition: EvalDiagnosisCase | null,
-  list: TaxonomyEvidence[],
-): void {
-  const inputTokens = run?.stats.inputTokens ?? null;
-  if (inputTokens === null) {
-    return;
-  }
-  for (const criterion of caseDefinition?.criteria ?? []) {
-    if (criterion.kind !== 'limits' || criterion.maxInputTokens === undefined) {
-      continue;
-    }
-    if (inputTokens >= criterion.maxInputTokens) {
-      addTaxonomy(
-        list,
-        'context_blowup',
-        `criterion:${criterion.id}:maxInputTokens:${criterion.maxInputTokens}`,
-      );
-    }
-  }
-}
-
-function scanContextSignals(events: readonly EvalEventFrame[]): {
-  compactions: number;
-  inputTokens: number[];
-} {
-  let compactions = 0;
-  const inputTokens: number[] = [];
-  for (const frame of events) {
-    const event = frame.event;
-    if (event.type === 'run.notice' && event.code.toLowerCase().includes('compact')) {
-      compactions += 1;
-    }
-    if (event.type === 'usage' && event.inputTokens !== null) {
-      inputTokens.push(event.inputTokens);
-    }
-  }
-  return { compactions, inputTokens };
-}
-
-function addTokenGrowthEvidence(inputTokens: readonly number[], list: TaxonomyEvidence[]): void {
-  if (inputTokens.length < 2) {
-    return;
-  }
-  const positives = inputTokens.filter((value) => value > 0);
-  if (positives.length === 0) {
-    return;
-  }
-  const firstPositive = Math.min(...positives);
-  const maxTokens = Math.max(...inputTokens);
-  const grew =
-    maxTokens >= firstPositive * EVAL_DIAGNOSIS_TOKEN_GROWTH_FACTOR &&
-    maxTokens >= EVAL_DIAGNOSIS_MIN_GROWTH_TOKENS;
-  if (grew) {
-    addTaxonomy(list, 'context_blowup', `events:input_token_growth:${firstPositive}->${maxTokens}`);
-  }
-}
-
-function diagnoseContextBlowup(
-  run: EvalRun | null,
-  caseDefinition: EvalDiagnosisCase | null,
-  events: readonly EvalEventFrame[],
-  list: TaxonomyEvidence[],
-): void {
-  addInputLimitEvidence(run, caseDefinition, list);
-  const signals = scanContextSignals(events);
-  if (signals.compactions >= 2) {
-    addTaxonomy(list, 'context_blowup', `events:compaction_notices:${signals.compactions}`);
-  }
-  addTokenGrowthEvidence(signals.inputTokens, list);
 }
 
 function addToolLimitEvidence(

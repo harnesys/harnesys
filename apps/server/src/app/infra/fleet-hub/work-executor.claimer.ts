@@ -209,6 +209,7 @@ interface PlacedAccessTargetRef {
     hostId: string;
     primaryDirectory: string;
     primaryKind: 'thread' | 'directory' | 'worktree' | 'source';
+    primaryAllows?: boolean;
   };
 }
 
@@ -232,6 +233,7 @@ async function placedAccessOf(
       hostId: deps.machineConfig.get().id,
       primaryDirectory: prepared.paths.cwd,
       primaryKind: prepared.primaryKind,
+      ...(prepared.primaryAllows === undefined ? {} : { primaryAllows: prepared.primaryAllows }),
     },
   };
   if (fileRules === undefined) {

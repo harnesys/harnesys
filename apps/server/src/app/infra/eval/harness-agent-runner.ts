@@ -187,6 +187,7 @@ export class HarnessAgentRunner {
         },
         principal: request.principal,
         attribution: userRunStart(request.principal),
+        workspacePrimaryAllows: true,
       });
       return { kind: 'ready', response };
     } catch (error) {
