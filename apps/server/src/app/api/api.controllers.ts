@@ -10,6 +10,7 @@ import { AddonsOrgJobsController } from './rest/addons-org-jobs.controller.ts';
 import { AddonsOrgSourcesController } from './rest/addons-org-sources.controller.ts';
 import { AddonsOrgTriggersController } from './rest/addons-org-triggers.controller.ts';
 import { AddonsPackagesController } from './rest/addons-packages.controller.ts';
+import { AgentBundlesController } from './rest/agent-bundles.controller.ts';
 import { AgentHooksController } from './rest/agent-hooks.controller.ts';
 import { AgentsController } from './rest/agents.controller.ts';
 import { ApprovalsController } from './rest/approvals.controller.ts';
@@ -124,6 +125,7 @@ export const API_CONTROLLERS = [
   HealthController,
   EulaController,
   AgentHooksController,
+  AgentBundlesController,
   OrgsController,
   OrgBackupController,
   SessionController,

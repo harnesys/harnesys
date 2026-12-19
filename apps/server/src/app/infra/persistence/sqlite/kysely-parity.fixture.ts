@@ -43,7 +43,7 @@ export const RUN_EVENT_COLUMNS =
   );
 
 export const THREAD_COLUMNS =
-  'id org_id title kind auto_reply_agent_id policy last_thread_seq conversation_count parent_thread_id fork_at inherited_event_count metadata issue_id run_profile_id run_directory workspace_ref created_at updated_at visibility dm_key'.split(
+  'id org_id title kind auto_reply_agent_id policy last_thread_seq conversation_count parent_thread_id fork_at inherited_event_count metadata issue_id run_profile_id run_directory workspace_ref created_at updated_at visibility dm_key archived_at'.split(
     ' ',
   );
 

@@ -29,6 +29,19 @@ Bundled agent presets live in `apps/server/assets/presets/agents/<name>/{config.
 - Team presets are created with `POST /api/orgs/:orgId/teams` (`presetId`, optional `name`) and return the created agents plus a board. Every model node is seeded from the project default model. `apps/server/assets/presets/teams/` does not exist, so no team presets ship today; the compose-team dialog works from imported or user presets.
 - Coder, reviewer and Genie are guarded by `role-preset-contract.spec.ts`: their tool groups, permissions and budget are asserted, so change them through the preset files rather than ad-hoc agent patches.
 
+## Portable agent bundles
+
+Agent config dialog → **Export bundle** downloads a `harnesys.agent-bundle` JSON (`GET /api/orgs/:orgId/agents/:agentId/bundle`). Unlike a library preset, the bundle carries the live agent tree and every portable field:
+
+- full `AgentRecord.config` (graph, budget, generation, tool output, compaction, memory policy, local modes, exposure, permissions, capabilities, tools), hooks, skills, MCP server names, plugins, secret names, default mode, default workspace;
+- every direct and nested subagent under `parentId`, with hooks remapped on import;
+- embedded copies of referenced organization skills (all files + sidecar), plus org MCP server definitions for referenced servers;
+- source, execution profile, primary unit and workspace references by name, so the importing instance can rematch them.
+
+`POST /api/orgs/:orgId/agent-bundles/analyze` returns a dependency report without writing anything: each `skill`, `mcp`, `plugin`, `secret`, `source`, `mode`, `executionProfile`, `department`, and `workspace` entry has `status` (`ready` | `bundled` | `missing` | `conflict`) and a machine-readable `action`. Missing skills offer registry search and install with explicit user approval; bundled org skills install automatically on import; missing non-bundled skills, MCP servers, plugins, vault entries, sources, modes and profiles are highlighted for the owner. MCP definitions carried in the bundle can be added from the import dialog with one click after review — literal env/header values are flagged as sensitive.
+
+`POST /api/orgs/:orgId/agent-bundles/import` creates the root agent and its subagent tree, installs bundled skills (unless `options.installBundledSkills` is false), remaps source/profile/department/workspace references by name, clears unresolved org-specific references with warnings, and rolls back created agents and skills if anything fails. The marketplace Import button accepts both `.preset.json` envelopes and `.agent.json` bundles, detected by `kind`.
+
 ## Authoring notes (checked against code)
 
 - `instructions` must be a non-empty string; empty or whitespace-only fails validation.

@@ -3,6 +3,7 @@ import { CreateOrgSkillUseCase } from './create-org-skill.use-case.ts';
 import { DeleteOrgSkillUseCase } from './delete-org-skill.use-case.ts';
 import { DiscoverRepoSkillsUseCase } from './discover-repo-skills.use-case.ts';
 import { GetEffectiveSkillsUseCase } from './get-effective-skills.use-case.ts';
+import { InstallBundledSkillUseCase } from './install-bundled-skill.use-case.ts';
 import { InstallRepoSkillsUseCase } from './install-repo-skills.use-case.ts';
 import { ListOrgSkillsUseCase } from './list-org-skills.use-case.ts';
 import { ReloadOrgSkillsUseCase } from './reload-org-skills.use-case.ts';
@@ -20,6 +21,7 @@ const useCases = [
   DeleteOrgSkillUseCase,
   SearchSkillsUseCase,
   DiscoverRepoSkillsUseCase,
+  InstallBundledSkillUseCase,
   InstallRepoSkillsUseCase,
   UpdateInstalledSkillUseCase,
 ];

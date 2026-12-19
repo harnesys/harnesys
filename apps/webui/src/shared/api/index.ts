@@ -1,3 +1,9 @@
+export {
+  analyzeAgentBundle,
+  downloadAgentBundle,
+  exportAgentBundle,
+  importAgentBundle,
+} from './agent-bundles';
 export { archivedAutomationsQuery, listAutomationKinds, listAutomations } from './automations';
 export { catalogQuery, catalogQueryKey, getCatalog } from './catalog';
 export { ApiError, type ApiJsonOptions, apiJson } from './client';

@@ -2,6 +2,7 @@ import { APP_GUARD, Module } from '@harnesys/brix';
 import { ActorUseCaseModule } from '../application/actors/actor.use-case.module.ts';
 import { DepartureRepairUseCaseModule } from '../application/actors/departure-repair.use-case.module.ts';
 import { AgentUseCaseModule } from '../application/agents/agent.use-case.module.ts';
+import { AgentBundleUseCaseModule } from '../application/agents/agent-bundle.use-case.module.ts';
 import { ApprovalUseCaseModule } from '../application/approvals/approval.use-case.module.ts';
 import { AppsUseCaseModule } from '../application/apps/apps.use-case.module.ts';
 import { AutomationUseCaseModule } from '../application/automations/automation.use-case.module.ts';
@@ -154,6 +155,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     BrowserLoginUseCaseModule,
     CapacityUseCaseModule,
     AgentUseCaseModule,
+    AgentBundleUseCaseModule,
     AgentDeletionToolsModule,
     AgentChangeModule,
     ActorUseCaseModule,

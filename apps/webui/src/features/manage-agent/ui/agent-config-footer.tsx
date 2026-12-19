@@ -1,4 +1,4 @@
-import { EllipsisIcon, FlaskConicalIcon } from 'lucide-react';
+import { DownloadIcon, EllipsisIcon, FlaskConicalIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import {
@@ -12,23 +12,30 @@ import {
 export function AgentConfigFooter({
   canDelete,
   canSaveAsPreset,
+  canExportBundle,
   canSave,
   saveTitle,
   onCancel,
   onOpenLab,
   onSaveAsPreset,
+  onExportBundle,
   onDelete,
 }: {
   canDelete: boolean;
   canSaveAsPreset: boolean;
+  canExportBundle: boolean;
   canSave: boolean;
   saveTitle?: string;
   onCancel: () => void;
   onOpenLab?: () => void;
   onSaveAsPreset?: () => void;
+  onExportBundle?: () => void;
   onDelete: () => void;
 }) {
-  const showMenu = canDelete || (canSaveAsPreset && onSaveAsPreset !== undefined);
+  const hasSaveAsPresetAction = canSaveAsPreset && onSaveAsPreset !== undefined;
+  const hasExportAction = canExportBundle && onExportBundle !== undefined;
+  const hasSaveActions = hasSaveAsPresetAction || hasExportAction;
+  const showMenu = canDelete || hasSaveActions;
   return (
     <DialogFooter className="max-sm:flex-row max-sm:items-center max-sm:justify-end">
       {showMenu ? (
@@ -48,12 +55,17 @@ export function AgentConfigFooter({
             <EllipsisIcon className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="min-w-44">
-            {canSaveAsPreset && onSaveAsPreset ? (
+            {hasSaveAsPresetAction ? (
               <DropdownMenuItem data-testid="agent-save-as-preset-menu" onClick={onSaveAsPreset}>
                 Save as preset
               </DropdownMenuItem>
             ) : null}
-            {canSaveAsPreset && onSaveAsPreset && canDelete ? <DropdownMenuSeparator /> : null}
+            {hasExportAction ? (
+              <DropdownMenuItem data-testid="agent-export-bundle-menu" onClick={onExportBundle}>
+                Export bundle
+              </DropdownMenuItem>
+            ) : null}
+            {hasSaveActions && canDelete ? <DropdownMenuSeparator /> : null}
             {canDelete ? (
               <DropdownMenuItem
                 variant="destructive"
@@ -83,7 +95,7 @@ export function AgentConfigFooter({
           Evaluate
         </Button>
       ) : null}
-      {canSaveAsPreset && onSaveAsPreset ? (
+      {hasSaveAsPresetAction ? (
         <Button
           type="button"
           variant="outline"
@@ -92,6 +104,18 @@ export function AgentConfigFooter({
           onClick={onSaveAsPreset}
         >
           Save as preset
+        </Button>
+      ) : null}
+      {hasExportAction ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="max-sm:hidden"
+          data-testid="agent-export-bundle"
+          onClick={onExportBundle}
+        >
+          <DownloadIcon />
+          Export bundle
         </Button>
       ) : null}
       <Button type="button" variant="outline" onClick={onCancel}>

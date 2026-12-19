@@ -83,7 +83,13 @@ function main(): void {
     }
     prepareHostBinary({ rustTarget: target });
     const env = signingEnv();
-    const cliArgs = ['tauri', 'build', '--bundles', ...bundlesFor(targetPlatform(target))];
+    const platform = targetPlatform(target);
+    if (platform === 'darwin') {
+        // Tauri passes --skip-jenkins to create-dmg when CI is set, which drops the
+        // DMG background and icon layout. Release DMGs are built on GitHub Actions.
+        env.TAURI_BUNDLER_DMG_IGNORE_CI = '1';
+    }
+    const cliArgs = ['tauri', 'build', '--bundles', ...bundlesFor(platform)];
     if (target) {
         cliArgs.push('--target', target);
     }

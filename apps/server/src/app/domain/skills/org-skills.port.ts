@@ -1,4 +1,19 @@
-import type { CreateOrgSkillBody, OrgSkill, SkillSidecar } from '@harnesys/contracts';
+import type {
+  AgentBundleSkill,
+  CreateOrgSkillBody,
+  OrgSkill,
+  SkillSidecar,
+} from '@harnesys/contracts';
+
+export interface OrgSkillFile {
+  path: string;
+  content: string;
+}
+
+export interface OrgSkillFiles {
+  files: OrgSkillFile[];
+  sidecar?: SkillSidecar;
+}
 
 export abstract class OrgSkillsPort {
   abstract list(orgId: string): OrgSkill[];
@@ -11,4 +26,6 @@ export abstract class OrgSkillsPort {
     sourceDir: string,
     sidecar: SkillSidecar,
   ): void;
+  abstract exportSkill(orgId: string, name: string): OrgSkillFiles | null;
+  abstract writeSkillFiles(orgId: string, skill: AgentBundleSkill): OrgSkill;
 }

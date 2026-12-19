@@ -1,4 +1,5 @@
 import type { PresetDetail, PresetEnvelope, PresetKind, PresetOrigin } from '@harnesys/contracts';
+import { AGENT_BUNDLE_KIND, AgentBundleSchema } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DownloadIcon, PlusIcon, SparklesIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { catalogSearchText } from '../model/preset-mappers';
+import { openAgentBundleImportDialog } from './agent-bundle-import-dialog';
 import { openComposeTeamPresetDialog } from './compose-team-preset-dialog';
 import { PresetCard } from './preset-card';
 import { PresetDetailPanel } from './preset-detail';
@@ -50,6 +52,15 @@ export function openMarketplace(options: MarketplaceOptions = {}) {
   });
 }
 
+function isAgentBundleArtifact(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'kind' in value &&
+    value.kind === AGENT_BUNDLE_KIND
+  );
+}
+
 function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptions>) {
   const queryClient = useQueryClient();
   const urlOrgId = useOrgId();
@@ -80,9 +91,17 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
   const handleImport = async (file: File) => {
     setImporting(true);
     try {
-      const text = await file.text();
-      const envelope = JSON.parse(text) as PresetEnvelope;
-      const result = await importPresets(envelope);
+      const parsed: unknown = JSON.parse(await file.text());
+      if (isAgentBundleArtifact(parsed)) {
+        const bundle = AgentBundleSchema.parse(parsed);
+        const result = await openAgentBundleImportDialog(orgId, bundle);
+        if (result) {
+          await queryClient.invalidateQueries({ queryKey: ['presets'] });
+          data?.onCreated?.();
+        }
+        return;
+      }
+      const result = await importPresets(parsed as PresetEnvelope);
       await queryClient.invalidateQueries({ queryKey: ['presets'] });
       toast.add({ title: `Imported ${result.items.length} preset(s)` });
     } catch (error) {

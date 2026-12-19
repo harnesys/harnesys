@@ -41,6 +41,7 @@ interface ScanTarget {
 
 interface InstallSkillDialogData {
   orgId: string;
+  initialQuery?: string;
 }
 
 export function InstallSkillDialog({
@@ -50,7 +51,7 @@ export function InstallSkillDialog({
   const orgId = data?.orgId ?? '';
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<SkillSourceTab>('registry');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(data?.initialQuery ?? '');
   const [sort, setSort] = useState<SkillSortMode>('relevance');
   const [target, setTarget] = useState<ScanTarget | null>(null);
   const [discovery, setDiscovery] = useState<DiscoverSkillsResponse | null>(null);
@@ -281,13 +282,16 @@ function errorMessage(error: unknown, fallback = 'The skills registry request fa
   return error instanceof Error ? error.message : fallback;
 }
 
-export function openInstallSkillDialog(orgId: string) {
+export function openInstallSkillDialog(orgId: string, options: { initialQuery?: string } = {}) {
   return dialog.open<boolean, InstallSkillDialogData>(InstallSkillDialog, {
     title: 'Install skills',
     description:
       'Browse the public skills registry or paste a git repository, then pick the skills to copy into this organization.',
     className: 'sm:max-w-2xl',
     testId: 'install-skill-dialog',
-    data: { orgId },
+    data: {
+      orgId,
+      ...(options.initialQuery !== undefined ? { initialQuery: options.initialQuery } : {}),
+    },
   });
 }
