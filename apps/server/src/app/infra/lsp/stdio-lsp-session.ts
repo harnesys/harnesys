@@ -19,6 +19,10 @@ import { LspDocuments } from './lsp-documents.ts';
 import { isRecord, normalizeHover, normalizeLocations, toDiagnostic } from './lsp-messages.ts';
 import { LspPendingRequests } from './lsp-pending-requests.ts';
 import { respondToLspServerRequest } from './lsp-server-request-handler.ts';
+import {
+  type LspServerCapabilities,
+  NO_LSP_SERVER_CAPABILITIES,
+} from './lsp-server-capabilities.ts';
 import { initializeLspSession } from './lsp-session-initialize.ts';
 import { emitLspMessage, handleLspResponse } from './lsp-session-messages.ts';
 import { realpathOrSelf, resolveSessionPath } from './lsp-session-path.ts';
@@ -35,8 +39,7 @@ export class StdioLspSession {
   private readonly documents: LspDocuments;
   private readonly transport: LspStdioTransport;
   private initialized = false;
-  private supportsPullDiagnostics = false;
-  private supportsCompletion = false;
+  private capabilities: LspServerCapabilities = NO_LSP_SERVER_CAPABILITIES;
   private dead = false;
   private deadReason = '';
   private disposing = false;
@@ -112,7 +115,7 @@ export class StdioLspSession {
   async diagnostics(filePath: string, text?: string): Promise<LspDiagnostic[]> {
     this.requireAlive();
     const absPath = this.resolvePath(filePath);
-    if (!this.supportsPullDiagnostics) {
+    if (!this.capabilities.pullDiagnostics) {
       return this.documents.diagnostics(absPath, () => this.alive, text);
     }
     await this.ensureOpen(absPath, text);
@@ -152,6 +155,10 @@ export class StdioLspSession {
     character: number,
     text?: string,
   ): Promise<LspLocation[]> {
+    this.requireAlive();
+    if (!this.capabilities.definition) {
+      return Promise.resolve([]);
+    }
     return this.positional(
       this.resolvePath(filePath),
       'textDocument/definition',
@@ -166,6 +173,10 @@ export class StdioLspSession {
     character: number,
     text?: string,
   ): Promise<LspLocation[]> {
+    this.requireAlive();
+    if (!this.capabilities.references) {
+      return Promise.resolve([]);
+    }
     return this.positional(
       this.resolvePath(filePath),
       'textDocument/references',
@@ -180,6 +191,10 @@ export class StdioLspSession {
     character: number,
     text?: string,
   ): Promise<LspHover | null> {
+    this.requireAlive();
+    if (!this.capabilities.hover) {
+      return Promise.resolve(null);
+    }
     return this.positional(
       this.resolvePath(filePath),
       'textDocument/hover',
@@ -196,7 +211,7 @@ export class StdioLspSession {
     text?: string,
   ): Promise<LspCompletionList> {
     this.requireAlive();
-    if (!this.supportsCompletion) {
+    if (!this.capabilities.completion) {
       return Promise.resolve({ isIncomplete: false, items: [] });
     }
     const params: Record<string, unknown> = { position: { line, character } };
@@ -218,7 +233,7 @@ export class StdioLspSession {
   }
   async resolveCompletion(filePath: string, item: LspCompletionItem): Promise<LspCompletionItem> {
     this.requireAlive();
-    if (!this.supportsCompletion) {
+    if (!this.capabilities.completion) {
       return item;
     }
     const absPath = this.resolvePath(filePath);
@@ -283,9 +298,8 @@ export class StdioLspSession {
       defaultRequestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
       request: (method, params, timeoutMs) => this.request(method, params, timeoutMs),
       notify: (message) => this.notifyMessage(message),
-      onCapabilities: ({ pullDiagnostics, completion }) => {
-        this.supportsPullDiagnostics = pullDiagnostics;
-        this.supportsCompletion = completion;
+      onCapabilities: (capabilities) => {
+        this.capabilities = capabilities;
       },
     });
     this.initialized = true;

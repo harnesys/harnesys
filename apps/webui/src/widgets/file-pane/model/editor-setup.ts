@@ -17,7 +17,7 @@ export function createEditorOptions(
     renderWhitespace: prefs.renderWhitespace,
     scrollBeyondLastLine: false,
     automaticLayout: true,
-    padding: { top: 0, bottom: 64 },
+    padding: { top: 12, bottom: 64 },
     smoothScrolling: true,
     fastScrollSensitivity: 5,
     links: false,

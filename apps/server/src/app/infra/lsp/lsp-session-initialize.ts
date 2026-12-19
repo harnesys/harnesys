@@ -1,7 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import type { LspServerSpec } from 'harnesys';
 import { LSP_CLIENT_CAPABILITIES } from './lsp-client-capabilities.ts';
-import { isRecord } from './lsp-messages.ts';
+import {
+  type LspServerCapabilities,
+  lspServerCapabilities,
+} from './lsp-server-capabilities.ts';
 import { enrichInitializationOptions, sessionSettings } from './lsp-session-config.ts';
 
 export interface LspSessionInitialization {
@@ -10,7 +13,7 @@ export interface LspSessionInitialization {
   defaultRequestTimeoutMs: number;
   request(method: string, params: unknown, timeoutMs?: number): Promise<unknown>;
   notify(message: object): void;
-  onCapabilities(capabilities: { pullDiagnostics: boolean; completion: boolean }): void;
+  onCapabilities(capabilities: LspServerCapabilities): void;
 }
 
 export async function initializeLspSession(session: LspSessionInitialization): Promise<void> {
@@ -26,11 +29,7 @@ export async function initializeLspSession(session: LspSessionInitialization): P
     },
     session.config.startupTimeoutMs ?? session.defaultRequestTimeoutMs,
   );
-  const capabilities = isRecord(initializeResult) ? initializeResult.capabilities : undefined;
-  session.onCapabilities({
-    pullDiagnostics: isRecord(capabilities) && Boolean(capabilities.diagnosticProvider),
-    completion: isRecord(capabilities) && isRecord(capabilities.completionProvider),
-  });
+  session.onCapabilities(lspServerCapabilities(initializeResult));
   session.notify({ jsonrpc: '2.0', method: 'initialized', params: {} });
   session.notify({
     jsonrpc: '2.0',
