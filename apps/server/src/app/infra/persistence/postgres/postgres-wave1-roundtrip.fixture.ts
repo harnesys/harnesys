@@ -55,6 +55,7 @@ export class Wave1RoundTripHarness {
       'issue_assignments',
       'notifications',
       'approvals',
+      'issue_script_runs',
       'issue_comments',
       'issues',
       'board_rules',

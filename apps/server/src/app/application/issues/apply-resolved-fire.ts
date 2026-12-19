@@ -22,6 +22,8 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import type { BoardScriptRunService } from './board-script-run.service.ts';
+import { gateScriptRequested } from './board-script-schedule.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import {
@@ -54,6 +56,7 @@ export interface ApplyResolvedFireDeps {
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   log: Logger;
   contentProxy?: FleetContentProxyPort;
+  scripts?: BoardScriptRunService;
 }
 
 export interface ApplyResolvedFireInput {
@@ -101,11 +104,18 @@ export async function applyResolvedFire(
     ...statusPersist,
     patch: { blockedReason: null },
   };
+  const gateRequested = await gateScriptRequested(
+    deps.scripts,
+    orgId,
+    issue.id,
+    resolved.scriptRuns,
+  );
   if (
     assignment === null ||
     assignment.actorKind !== 'agent' ||
     finalCategory !== 'started' ||
-    resolved.fireBlockedByBlockers
+    resolved.fireBlockedByBlockers ||
+    gateRequested
   ) {
     return await persistIssueStatus(movingPersist);
   }

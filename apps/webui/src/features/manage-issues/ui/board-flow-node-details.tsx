@@ -2,12 +2,13 @@ import type { BoardFlow, BoardFlowNode, BoardRule } from '@harnesys/contracts';
 import { PlusIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { warningTouchesStatus } from '../model/board-flow';
+import { scriptTouchesStatus, warningTouchesStatus } from '../model/board-flow';
 import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { defaultSettleOutcomes, settleDraft } from '../model/board-settle-draft';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
+import { ScriptStepsSection } from './board-flow-scripts';
 import { RuleRow } from './board-rule-row';
 
 function runCapText(node: BoardFlowNode): string {
@@ -53,6 +54,14 @@ export function NodeDetails({
     }
     return [...visible.values()].sort((left, right) => left.position - right.position);
   })();
+  const scriptSettleRules = rules
+    .filter(
+      (rule) => rule.trigger.type === 'script_settled' && rule.trigger.statusKey === node.statusKey,
+    )
+    .sort((left, right) => left.position - right.position);
+  const nodeScripts = (flow.scripts ?? []).filter((script) =>
+    scriptTouchesStatus(script, node.statusKey),
+  );
   const columnRules = context.ordered.filter(
     (rule) => rule.trigger.type === 'status_entered' && rule.trigger.statusKey === node.statusKey,
   );
@@ -185,6 +194,42 @@ export function NodeDetails({
           <span className="text-[10px] text-muted-foreground/70">
             Click a rule card to open its editor and highlight the edge on the canvas.
           </span>
+        </div>
+      ) : null}
+      <ScriptStepsSection scripts={nodeScripts} context={context} />
+      {scriptSettleRules.length > 0 ? (
+        <div className="flex flex-col gap-1.5 border-t pt-2">
+          <SectionTitle>Script settle rules ({scriptSettleRules.length})</SectionTitle>
+          <span className="text-[10px] text-muted-foreground/70 leading-snug">
+            These rules react when a script step settles for cards in this column.
+          </span>
+          <div className="flex flex-col gap-1">
+            {scriptSettleRules.map((rule) => (
+              <RuleRow
+                key={rule.id}
+                rule={rule}
+                index={context.ordered.indexOf(rule)}
+                orgId={context.orgId}
+                statuses={context.statuses}
+                agents={context.agents}
+                actors={context.actors}
+                departments={context.departments}
+                labels={context.labels}
+                profiles={context.profiles}
+                defaultProfileId={context.defaultProfileId}
+                showTrigger
+                initialOpen={false}
+                saving={context.editor.pendingRuleIds.has(rule.id)}
+                onPatch={(patch) => context.editor.patchRule(rule, patch)}
+                onRemove={() => context.editor.removeRule(rule)}
+                onDuplicate={() => context.editor.duplicateRule(rule, context.ordered)}
+                onFocus={() => context.onRuleFocus(rule)}
+                onMove={(delta) =>
+                  context.editor.moveRule(context.ordered, scriptSettleRules, rule, delta)
+                }
+              />
+            ))}
+          </div>
         </div>
       ) : null}
       {node.category === 'started' ? null : (

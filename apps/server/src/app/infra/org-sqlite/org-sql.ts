@@ -623,6 +623,45 @@ CREATE INDEX IF NOT EXISTS issue_executions_run_idx ON issue_executions(org_id, 
 ${CREATE_ISSUE_EXECUTIONS_ISSUE_UPDATED_INDEX_SQL}
 `;
 
+export const CREATE_ISSUE_SCRIPT_RUNS_SQL = `
+CREATE TABLE IF NOT EXISTS issue_script_runs (
+  id TEXT PRIMARY KEY NOT NULL,
+  org_id TEXT NOT NULL,
+  board_id TEXT NOT NULL,
+  issue_id TEXT NOT NULL,
+  rule_id TEXT,
+  step TEXT NOT NULL,
+  command TEXT NOT NULL,
+  script_json TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  comment TEXT NOT NULL,
+  verdicts_json TEXT NOT NULL DEFAULT '[]',
+  requested_status TEXT NOT NULL,
+  status TEXT NOT NULL,
+  outcome TEXT,
+  verdict TEXT,
+  exit_code INTEGER,
+  duration_ms INTEGER,
+  summary TEXT,
+  diagnostics_json TEXT,
+  stdout_tail TEXT,
+  stderr_tail TEXT,
+  cwd TEXT,
+  matched_rule_id TEXT,
+  idempotency_key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  settled_at TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS issue_script_runs_issue_idx
+  ON issue_script_runs(org_id, issue_id, created_at);
+CREATE INDEX IF NOT EXISTS issue_script_runs_status_idx
+  ON issue_script_runs(org_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS issue_script_runs_idempotency_key_unique
+  ON issue_script_runs(org_id, idempotency_key);
+`;
+
 export const CREATE_SIGNALS_SQL = `
 CREATE TABLE IF NOT EXISTS signals (
   org_id TEXT NOT NULL DEFAULT '',

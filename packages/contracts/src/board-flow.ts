@@ -4,6 +4,9 @@ import {
   BoardStatusKeySchema,
   RuleConditionSchema,
   RunSettledOutcomeSchema,
+  ScriptPhaseSchema,
+  ScriptSettledOutcomeSchema,
+  ScriptStepKeySchema,
   StatusCategorySchema,
 } from './boards.ts';
 import { IssueVerdictSchema, IssueVerdictsSchema } from './issue-fields.ts';
@@ -55,6 +58,30 @@ export const BoardFlowEdgeSchema = z
   );
 export type BoardFlowEdge = z.infer<typeof BoardFlowEdgeSchema>;
 
+export const BoardFlowScriptBranchSchema = z.object({
+  ruleId: z.string().uuid(),
+  enabled: z.boolean(),
+  outcomes: z.array(ScriptSettledOutcomeSchema).min(1),
+  verdicts: IssueVerdictsSchema.nullable(),
+  noVerdict: z.boolean(),
+  fromStatusKey: BoardStatusKeySchema.nullable(),
+  toStatusKey: z.string().min(1).nullable(),
+  assignTarget: AssignmentTargetSchema.nullable(),
+});
+export type BoardFlowScriptBranch = z.infer<typeof BoardFlowScriptBranchSchema>;
+
+export const BoardFlowScriptSchema = z.object({
+  step: ScriptStepKeySchema,
+  ruleId: z.string().uuid(),
+  enabled: z.boolean(),
+  phase: ScriptPhaseSchema,
+  command: z.string().min(1),
+  verdicts: z.array(IssueVerdictSchema),
+  statusKey: BoardStatusKeySchema.nullable(),
+  branches: z.array(BoardFlowScriptBranchSchema),
+});
+export type BoardFlowScript = z.infer<typeof BoardFlowScriptSchema>;
+
 export const BoardFlowWarningSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('global-edge'),
@@ -103,6 +130,18 @@ export const BoardFlowWarningSchema = z.discriminatedUnion('kind', [
     statusKeys: z.array(BoardStatusKeySchema).min(2),
     ruleIds: z.array(z.string().uuid()).min(1),
   }),
+  z.object({
+    kind: z.literal('script-dead-ref'),
+    message: z.string().trim().min(1),
+    ruleId: z.string().uuid(),
+    step: ScriptStepKeySchema,
+  }),
+  z.object({
+    kind: z.literal('script-duplicate-step'),
+    message: z.string().trim().min(1),
+    step: ScriptStepKeySchema,
+    ruleIds: z.array(z.string().uuid()).min(2),
+  }),
 ]);
 export type BoardFlowWarning = z.infer<typeof BoardFlowWarningSchema>;
 
@@ -112,6 +151,7 @@ export const BoardFlowSchema = z.object({
   mode: BoardFlowModeSchema,
   nodes: z.array(BoardFlowNodeSchema),
   edges: z.array(BoardFlowEdgeSchema),
+  scripts: z.array(BoardFlowScriptSchema).default([]),
   warnings: z.array(BoardFlowWarningSchema),
 });
 export type BoardFlow = z.infer<typeof BoardFlowSchema>;

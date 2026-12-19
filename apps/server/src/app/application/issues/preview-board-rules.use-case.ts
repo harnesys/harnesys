@@ -6,7 +6,6 @@ import type {
   IssueDispatchPreview,
   IssueVerdict,
   PreviewBoardRulesResponse,
-  RuleTrigger,
   RunSettledOutcome,
 } from '@harnesys/contracts';
 import { toActorRef } from '../../domain/actor/actor.ts';
@@ -51,6 +50,7 @@ import {
 } from './issue-rule-support.ts';
 import { resolveExplicitAssignment } from './issue-status-assignment.ts';
 import { assertStatusOnBoard } from './issue-status-guards.ts';
+import { previewRuleEvent } from './preview-board-rule-event.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 export interface PreviewBoardRulesRequest {
   orgId: string;
@@ -92,11 +92,12 @@ export class PreviewBoardRulesUseCase {
       throw new IssueNotFoundException(request.issueId);
     }
     const board = await this.loadBoard(orgId, request.boardId ?? issue.boardId, issue);
-    const targetStatusKey =
-      request.statusKey ??
-      (request.rule?.trigger.type === 'status_entered'
-        ? request.rule.trigger.statusKey
-        : issue.statusKey);
+    const ruleTrigger = request.rule?.trigger;
+    const ruleStatusKey =
+      ruleTrigger?.type === 'status_entered' || ruleTrigger?.type === 'script_settled'
+        ? ruleTrigger.statusKey
+        : undefined;
+    const targetStatusKey = request.statusKey ?? ruleStatusKey ?? issue.statusKey;
     assertStatusOnBoard(board, targetStatusKey);
     const explicitTarget = await assignmentTargetFromInput(request, this.actors, orgId);
     const explicit = await resolveExplicitAssignment({
@@ -165,6 +166,13 @@ export class PreviewBoardRulesUseCase {
         skippedRules: resolved.skippedRules,
         stopped: resolved.stopped,
         dispatch,
+        scripts: resolved.scriptRuns.map((run) => ({
+          ruleId: run.ruleId,
+          step: run.step,
+          command: run.script.command,
+          verdicts: run.verdicts ?? [],
+          phase: run.phase,
+        })),
       },
     };
   }
@@ -310,41 +318,4 @@ function rulesWithHypothetical(
     return [...board.rules, record];
   }
   return board.rules.map((row) => (row.id === ruleId ? record : row));
-}
-function previewRuleEvent(
-  request: PreviewBoardRulesRequest,
-  targetStatusKey: string,
-): RuleEvent | RuleEvent[] {
-  if (request.rule !== undefined) {
-    return ruleTriggerEvent(request.rule.trigger, targetStatusKey);
-  }
-  if (request.outcome !== undefined) {
-    return {
-      type: 'run_settled',
-      outcome: request.outcome,
-      statusKey: targetStatusKey,
-      ...(request.verdict !== undefined ? { verdict: request.verdict } : {}),
-    };
-  }
-  return { type: 'status_entered', statusKey: targetStatusKey };
-}
-function ruleTriggerEvent(trigger: RuleTrigger, targetStatusKey: string): RuleEvent | RuleEvent[] {
-  if (trigger.type === 'run_settled') {
-    const verdicts = trigger.verdicts ?? [undefined];
-    return trigger.outcomes.flatMap((outcome) =>
-      verdicts.map(
-        (verdict) =>
-          ({
-            type: 'run_settled',
-            outcome,
-            statusKey: targetStatusKey,
-            ...(verdict === undefined ? {} : { verdict }),
-          }) as const,
-      ),
-    );
-  }
-  if (trigger.type === 'issue_created') {
-    return { type: 'issue_created' } as const;
-  }
-  return { type: 'status_entered', statusKey: trigger.statusKey } as const;
 }

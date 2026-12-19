@@ -6,19 +6,23 @@ import {
   NotificationOrgRoleSchema,
 } from './actor.ts';
 import { RuleGuardSchema } from './board-guards.ts';
+import { BoardStatusKeySchema } from './board-keys.ts';
+import { RulePreviewScriptSchema, RunScriptActionSchema } from './board-scripts.ts';
+import { RuleTriggerSchema, RunSettledOutcomeSchema } from './board-triggers.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
 import {
   IssueInactiveReasonSchema,
   IssuePrioritySchema,
   IssueTypeSchema,
   IssueVerdictSchema,
-  IssueVerdictsSchema,
 } from './issue-fields.ts';
+
+export * from './board-keys.ts';
+export * from './board-scripts.ts';
+export * from './board-triggers.ts';
 
 export const StatusCategorySchema = z.enum(['backlog', 'started', 'finished', 'cancelled']);
 export type StatusCategory = z.infer<typeof StatusCategorySchema>;
-
-export const BoardStatusKeySchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{1,38}$/);
 
 export const BoardStatusSchema = z.object({
   key: BoardStatusKeySchema,
@@ -34,9 +38,6 @@ export type BoardStatus = z.infer<typeof BoardStatusSchema>;
 
 export const BoardStatusInputSchema = BoardStatusSchema.partial();
 export type BoardStatusInput = z.infer<typeof BoardStatusInputSchema>;
-
-export const RULE_TRIGGER_TYPES = ['status_entered', 'issue_created', 'run_settled'] as const;
-export type RuleTriggerType = (typeof RULE_TRIGGER_TYPES)[number];
 
 export const RULE_CONDITION_TYPES = [
   'has_label',
@@ -59,50 +60,9 @@ export const RULE_ACTION_TYPES = [
   'stop',
   'wake_agent',
   'redispatch',
+  'run_script',
 ] as const;
 export type RuleActionType = (typeof RULE_ACTION_TYPES)[number];
-
-export const StatusEnteredTriggerSchema = z.object({
-  type: z.literal(RULE_TRIGGER_TYPES[0]),
-  statusKey: z.string().min(1),
-});
-export type StatusEnteredTrigger = z.infer<typeof StatusEnteredTriggerSchema>;
-
-export const IssueCreatedTriggerSchema = z.object({ type: z.literal(RULE_TRIGGER_TYPES[1]) });
-export type IssueCreatedTrigger = z.infer<typeof IssueCreatedTriggerSchema>;
-
-export const RUN_SETTLED_OUTCOMES = [
-  'completed',
-  'failed',
-  'budget-exhausted',
-  'cancelled',
-] as const;
-export type RunSettledOutcome = (typeof RUN_SETTLED_OUTCOMES)[number];
-export const RunSettledOutcomeSchema = z.enum(RUN_SETTLED_OUTCOMES);
-export const RUN_SETTLED_OUTCOME_ERROR =
-  'run_settled rules must list the settled outcomes they react to: completed, failed, budget-exhausted, cancelled (include cancelled explicitly to react to cancelled runs)';
-export const RunSettledTriggerSchema = z
-  .object({
-    type: z.literal(RULE_TRIGGER_TYPES[2]),
-    outcomes: z
-      .array(RunSettledOutcomeSchema, { error: RUN_SETTLED_OUTCOME_ERROR })
-      .min(1, { message: RUN_SETTLED_OUTCOME_ERROR }),
-    statusKey: BoardStatusKeySchema.optional(),
-    verdicts: IssueVerdictsSchema.optional(),
-    noVerdict: z.boolean().optional(),
-  })
-  .refine((trigger) => trigger.verdicts === undefined || trigger.noVerdict !== true, {
-    message:
-      'run_settled rules match either a recorded verdict or the absence of one, not both: verdicts lists the recorded tokens to react to, noVerdict reacts to a run that recorded no verdict — drop one of them',
-  });
-export type RunSettledTrigger = z.infer<typeof RunSettledTriggerSchema>;
-
-export const RuleTriggerSchema = z.discriminatedUnion('type', [
-  StatusEnteredTriggerSchema,
-  IssueCreatedTriggerSchema,
-  RunSettledTriggerSchema,
-]);
-export type RuleTrigger = z.infer<typeof RuleTriggerSchema>;
 
 export const HasLabelConditionSchema = z.object({
   type: z.literal(RULE_CONDITION_TYPES[0]),
@@ -246,6 +206,7 @@ export const RuleActionSchema = z.discriminatedUnion('type', [
   StopActionSchema,
   WakeAgentActionSchema,
   RedispatchActionSchema,
+  RunScriptActionSchema,
 ]);
 export type RuleAction = z.infer<typeof RuleActionSchema>;
 
@@ -308,6 +269,7 @@ export const BoardRulePreviewSchema = RuleTraceSchema.extend({
   notifications: z.array(RulePreviewNotificationSchema),
   stopped: z.boolean(),
   dispatch: IssueDispatchPreviewSchema,
+  scripts: z.array(RulePreviewScriptSchema).optional(),
 });
 export type BoardRulePreview = z.infer<typeof BoardRulePreviewSchema>;
 

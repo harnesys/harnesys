@@ -31,6 +31,7 @@ export function RulePreviewSummary({
   const labelTitles = (ids: string[]): string =>
     ids.map((id) => labels.find((item) => item.id === id)?.title ?? 'label').join(', ');
   const matched = preview.matchedRuleIds.length;
+  const scripts = preview.scripts ?? [];
   return (
     <div
       className="mt-2 space-y-1.5 rounded-md border bg-background p-2.5"
@@ -54,6 +55,26 @@ export function RulePreviewSummary({
         <ResultRow label="Removes label">{labelTitles(preview.removeLabelIds)}</ResultRow>
       ) : null}
       {preview.unassign ? <ResultRow label="Assignee">Cleared</ResultRow> : null}
+      {scripts.map((script, index) => (
+        <ResultRow key={`${script.ruleId}-${script.step}-${index}`} label="Script">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="font-medium font-mono">{script.step}</span>
+              <span className="rounded bg-muted px-1.5 py-0 text-[10px] text-muted-foreground uppercase">
+                {script.phase === 'effect' ? 'Side effect' : 'Gate'}
+              </span>
+              <span className="text-[10px] text-muted-foreground">
+                {script.verdicts.length > 0
+                  ? `verdicts: ${script.verdicts.join(', ')}`
+                  : 'no verdict tokens'}
+              </span>
+            </span>
+            <code className="break-all rounded bg-muted/40 px-1.5 py-0.5 font-mono text-[10px]">
+              {script.command}
+            </code>
+          </span>
+        </ResultRow>
+      ))}
       {preview.notifications.map((notification, index) => (
         <ResultRow key={`${notification.text}-${index}`} label="Notifies">
           <span className="flex min-w-0 flex-col gap-0.5">

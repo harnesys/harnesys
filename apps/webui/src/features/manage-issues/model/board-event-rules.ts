@@ -1,6 +1,6 @@
 import type { BoardRuleRecord } from '@harnesys/studio-shared';
 
-export type BoardEventTriggerKind = 'issue_created' | 'run_settled';
+export type BoardEventTriggerKind = 'issue_created' | 'run_settled' | 'script_settled';
 
 export interface BoardEventRule {
   rule: BoardRuleRecord;

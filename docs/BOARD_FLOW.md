@@ -168,6 +168,123 @@ The settle event carries the outcome: `completed`, `failed`, `budget-exhausted` 
   settled run recorded. There is no unreachable-verdict warning: tokens are runtime data, not board
   configuration.
 
+## Script steps
+
+A `run_script` rule action runs a command in the card workspace. Its settle event is a
+`script_settled` trigger, so a board can gate a dispatch or branch on a script's result without a
+second rule table.
+
+- **Action.** `{ type: "run_script", step, script, verdicts?, phase?, comment? }`:
+  - `step` is a lowercase slug (`^[a-z0-9][a-z0-9_-]{0,48}$`) naming the step.
+  - `script` is `{ command, args?, shell?, timeoutS?, env? }`: `command` is required; `shell` is
+    `bash` (default), `zsh`, `sh` or `powershell`; `timeoutS` is 1..3600 (default 30); `env` keys
+    match `^[A-Z_][A-Z0-9_]*$`.
+  - `verdicts` lists up to 20 lowercase tokens the script may return.
+  - `phase` is `gate` (default) or `effect`; `comment` is `always` (default), `on_failure` (posts
+    unless the outcome is `completed`) or `never`. A silent `on_failure` success still records the
+    run, visible in `issue_get.scriptRuns`.
+- **Workspace and I/O.** The command runs with the card workspace as its working directory. stdin
+  receives the board-script JSON document: `kind: "board-script"`, `step`, `phase`, `orgId`,
+  `boardId`, `boardName`, `issueId`, `statusKey`, `workspace`, `firedAt`, `dryRun: false`, the
+  `issue` snapshot and `{ id, name }` for the board. It does not repeat the script's `command` or
+  `args`, so a script that inspects stdin never matches its own invocation. When the action declares
+  `verdicts`, stdout must be one JSON object with a string `verdict` from that list; an invalid or missing JSON verdict on exit 0
+  settles `failed`. Without declared `verdicts`, exit 0 settles `completed` (a JSON object may carry
+  `verdict`, `summary`/`message` and `diagnostics`; plain stdout is summarized). A non-zero exit
+  settles `failed`, a timeout settles `timeout` (a distinct outcome from `failed`), and a cancelled
+  script settles `cancelled`. Outcomes settle like a run's: a script without a verdict matches
+  any-verdict branches, a `verdicts` branch requires one of its tokens, and `noVerdict` requires
+  none.
+- **Phases.** A `gate` script runs before the next dispatch and suppresses it until the script
+  settles; the settle branches decide whether the card advances, retries or stops. An `effect`
+  script is a detached side effect and never gates dispatch. A completed gate with no matching
+  `script_settled` branch re-reconciles the card (so an entry gate before an executor lets that
+  executor start); a failed or timed-out gate with no branch leaves the card blocked.
+- **Restart.** A detached script process cannot survive a server restart; a run left `running` on
+  boot is settled `failed` with `interrupted by a server restart` in `issue_get.scriptRuns`.
+- **Branching.** A `script_settled` trigger takes required `step` and non-empty `outcomes`
+  (`completed`, `failed`, `timeout`, `cancelled`), optional `statusKey` pinning it to the column
+  where the card waits for the script, and optional `verdicts` or `noVerdict: true` (mutually
+  exclusive) exactly like `run_settled`. Outcomes, `statusKey` and the verdict filter are ANDed; a
+  pinned rule fires only while the card still sits in that column. Declare `verdicts` on the action
+  and give reject, error and timeout branches explicit rules. Bound repair loops with `attempts`
+  conditions so a repeatedly rejecting script cannot cycle forever.
+- **Projection and warnings.** The action is validated by the rule contract, and the same rule
+  save/merge path handles scripts. `board_flow_get` includes `scripts`: `step`, `ruleId`, `enabled`,
+  `phase`, `command`, `verdicts`, `statusKey` and `branches` (each with `ruleId`, `enabled`,
+  `outcomes`, `verdicts|null`, `noVerdict`, `fromStatusKey`, `toStatusKey`, `assignTarget`).
+  `board_rule_save preview` may include `scripts` (`ruleId`, `step`, `command`, `verdicts`,
+  `phase`). `issue_get` returns recent `scriptRuns` (status, outcome, verdict, exit code, duration,
+  summary, diagnostics and output tails). Two flow warnings cover script declarations:
+  `script-dead-ref` (a `script_settled` trigger names a `step` that no `run_script` action
+  declares) and `script-duplicate-step` (two or more enabled `run_script` rules declare the same
+  `step`; carries `ruleIds`; a duplicate step inside one rule is rejected at save). Both script
+  warnings are emitted on `manual` boards too, because scripts run independently of settle edges.
+
+Example: a lint gate after the coder run, with pass, reject-repair and error/timeout branches. Each
+object is a `board_rule_save` argument; `boardId` is omitted for width.
+
+```json
+{
+  "name": "Lint gate after coder",
+  "trigger": { "type": "run_settled", "statusKey": "doing", "outcomes": ["completed"] },
+  "actions": [{
+    "type": "run_script",
+    "step": "lint",
+    "script": { "command": "bun", "args": ["run", "lint:json"], "timeoutS": 120 },
+    "verdicts": ["pass", "reject"],
+    "phase": "gate",
+    "comment": "on_failure"
+  }]
+}
+```
+
+```json
+{
+  "name": "Lint passed -> review",
+  "trigger": {
+    "type": "script_settled", "step": "lint", "statusKey": "doing",
+    "outcomes": ["completed"], "verdicts": ["pass"]
+  },
+  "actions": [{ "type": "set_status", "statusKey": "review" }]
+}
+```
+
+```json
+{
+  "name": "Lint rejected -> repair",
+  "trigger": {
+    "type": "script_settled", "step": "lint", "statusKey": "doing",
+    "outcomes": ["completed"], "verdicts": ["reject"]
+  },
+  "conditions": [{ "type": "attempts", "scope": "status", "op": "lt", "value": 3 }],
+  "actions": [{ "type": "assign", "target": { "kind": "actor", "actorId": "<coderActorId>" } }]
+}
+```
+
+```json
+{
+  "name": "Lint rejected too often -> blocked",
+  "trigger": {
+    "type": "script_settled", "step": "lint", "statusKey": "doing",
+    "outcomes": ["completed"], "verdicts": ["reject"]
+  },
+  "conditions": [{ "type": "attempts", "scope": "status", "op": "gte", "value": 3 }],
+  "actions": [{ "type": "set_status", "statusKey": "blocked" }]
+}
+```
+
+```json
+{
+  "name": "Lint error or timeout -> blocked",
+  "trigger": {
+    "type": "script_settled", "step": "lint", "statusKey": "doing",
+    "outcomes": ["failed", "timeout"]
+  },
+  "actions": [{ "type": "set_status", "statusKey": "blocked" }]
+}
+```
+
 ## Handoff
 
 A move by the card's own active run is a self-handoff:
@@ -225,7 +342,8 @@ wording, and neither claims a missing rule.
    writes nothing. A plain save returns `{ board, flow: { mode, warnings } }`, and
    `board_rule_delete` returns the same shape plus `deleted: true`: `flow` is the board's settle
    graph after the change (`mode` is `flow` or `manual`), and in `flow` mode the pipeline is ready
-   only when `warnings` is empty. Read `flow.warnings` at the authoring moment, not only later.
+   only when `warnings` is empty; `script-dead-ref` and `script-duplicate-step` are reported on
+   `manual` boards too. Read `flow.warnings` at the authoring moment, not only later.
 3. Declare the target executor: an `assign` rule on the target column with a `status_entered`
    trigger. It runs inside the settle fire. A person assignee moves the card without a run.
 4. Verify on the card: `issue_get.next.onSettle` lists the matching settle rules per outcome with
@@ -275,9 +393,10 @@ Constraints that follow from the engine:
      `ambiguous-edge`; without the escape edge the loop is `unbounded-cycle`.
 4. **Graph check.** `board_flow_get` with the board id. `mode: "flow"` means at least one enabled
    `run_settled` rule carries `set_status`; a retry-only or edge-less board is `manual` and carries
-   no warnings. Fix its warnings in this order: `dead-ref`, `global-edge`, `dead-end`,
+   no graph warnings, but still reports script warnings (`script-dead-ref`, `script-duplicate-step`).
+   Fix its warnings in this order: `dead-ref`, `global-edge`, `dead-end`,
    `missing-executor`, `missing-outcome`, `ambiguous-edge`, `conflicting-assign`,
-   `unbounded-cycle`.
+   `unbounded-cycle`, `script-dead-ref`, `script-duplicate-step`.
 
    | Warning | Meaning | Fix |
    |---|---|---|
@@ -332,8 +451,8 @@ card and no assign-only retry edge holds it. A person-owned exit is an edge into
 assigned to that person — no run starts there, the warning disappears and the person keeps the card;
 a `started` column whose exit is a human move keeps the warning. Keep only a warning no edge can
 remove, and report it with the reason, so the hand-off carries the final warning list: empty, or each
-remaining warning with why it is intentional. `mode: "manual"` carries no warnings, so steps 2–4 are
-not audited there; that is a deliberate shape, not a pass.
+remaining warning with why it is intentional. `mode: "manual"` carries no graph warnings, so steps 2–4 are
+not audited there (script warnings still apply); that is a deliberate shape, not a pass.
 
 ## Business workflows
 
@@ -472,11 +591,12 @@ moves it out.
 `board_flow_get({ boardId })` is read-only: it projects the board list (`listBoards`) on every call
 and stores nothing. An unknown board is refused with a pointer to `issue_board_list`; an archived
 board is refused until `board_archive` with `archived=false` restores it. The response carries
-`boardId`, `maxConcurrentRuns` (the board concurrency limit, `null` when unset) and four fields.
+`boardId`, `maxConcurrentRuns` (the board concurrency limit, `null` when unset) and five fields.
 
 - `mode`: `flow` when `declaresSettledTransitions` holds — at least one enabled `run_settled` rule
   carries `set_status`, so the platform moves the card on settle — otherwise `manual`. A board with
-  only an assign-only retry rule, or no settle rule, is `manual` and carries no warnings.
+  only an assign-only retry rule, or no settle rule, is `manual` and carries no graph warnings
+  (script warnings still apply).
 - `nodes`: the columns in `order` — `statusKey`, `label`, `category`, `entry`,
   `maxRunsPerStatus` (column override; `null` means the board default), `maxConcurrentRuns` (column
   concurrency limit, `null` when unset) and `assignTarget` (the raw, unresolved target of the first
@@ -488,10 +608,18 @@ board is refused until `board_archive` with `archived=false` restores it. The re
   `outcomes`, `toStatusKey` (`null` exactly on a retry edge, otherwise the target column),
   `assignTarget`, `conditions`, `ruleId`, `enabled`, `retry`, `verdicts` (`null` when the edge has no
   verdict filter, otherwise the declared tokens).
+- `scripts`: every `run_script` action as a script step: `step`, `ruleId`, `enabled`, `phase`,
+  `command`, `verdicts`, `statusKey` (`null` when no `script_settled` trigger pins the step) and
+  `branches` (the `script_settled` rules matching the step, with `ruleId`, `enabled`, `outcomes`,
+  `verdicts|null`, `noVerdict`, `fromStatusKey`, `toStatusKey`, `assignTarget`).
 - `warnings`: `dead-ref`, `global-edge`, `ambiguous-edge`, `dead-end`, `missing-executor`,
-  `missing-outcome`, `conflicting-assign`, `unbounded-cycle`; emitted only in `flow` mode, each
-  with `kind`, an actionable `message` and its subject (`statusKey`, `ruleId`/`ruleIds`,
-  `missingOutcomes`, `missingStatusKeys`, `targetStatusKeys`, `toStatusKey`, `statusKeys`).
+  `missing-outcome`, `conflicting-assign`, `unbounded-cycle`, `script-dead-ref`,
+  `script-duplicate-step`; the graph warnings are emitted only in `flow` mode while
+  `script-dead-ref` and `script-duplicate-step` are emitted on every board, each with `kind`, an
+  actionable `message` and its subject (`statusKey`, `ruleId`/`ruleIds`, `missingOutcomes`, `missingStatusKeys`,
+  `targetStatusKeys`, `toStatusKey`, `statusKeys`, `step`). `script-dead-ref` is a `script_settled`
+  step no enabled `run_script` action declares; `script-duplicate-step` is a step declared by two or
+  more enabled `run_script` rules.
   `dead-ref` means an edge's source or target column no longer exists, so the engine skips the rule
   at fire time. `ambiguous-edge` also compares a global edge with a pinned edge on the same
   outcome; two edges whose `verdicts` lists are disjoint never overlap, and neither do

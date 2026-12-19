@@ -276,6 +276,10 @@ describe('board_flow_get', () => {
     expect(flowTool.description).toContain('maxConcurrentRuns');
     expect(flowTool.description).toContain('outcomes (per-outcome branch coverage');
     expect(flowTool.description).toContain('does not prove branch coverage');
+    expect(flowTool.description).toContain('scripts');
+    expect(flowTool.description).toContain('phase (gate|effect)');
+    expect(flowTool.description).toContain('script-dead-ref');
+    expect(flowTool.description).toContain('script-duplicate-step');
   });
 
   test('passes board and column concurrency limits through', async () => {

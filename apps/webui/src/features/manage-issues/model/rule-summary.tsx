@@ -72,6 +72,16 @@ function describeTrigger(trigger: RuleTrigger, statuses: BoardStatus[]): ReactNo
       </>
     );
   }
+  if (trigger.type === 'script_settled') {
+    const outcomes = trigger.outcomes
+      .map((outcome) => runSettledOutcomeLabel(outcome).toLowerCase())
+      .join(', ');
+    return (
+      <>
+        When script <Value>{trigger.step}</Value> settles <Muted>({outcomes})</Muted>
+      </>
+    );
+  }
   return (
     <>
       When entering <Value>{statusTitle(trigger.statusKey, statuses)}</Value>
@@ -189,9 +199,31 @@ export function describeAction(action: RuleAction, context: ActionContext): Reac
       ) : (
         <>Redispatch to the current assignee</>
       );
+    case 'run_script': {
+      const verdicts = action.verdicts ?? [];
+      return (
+        <>
+          Run script <Value>{action.step}</Value>{' '}
+          <Muted>({action.phase === 'effect' ? 'side effect' : 'gate'})</Muted>
+          {' — '}
+          <code className="font-mono text-[11px]">{commandSummary(action.script.command)}</code>
+          {verdicts.length > 0 ? (
+            <>
+              {' · '}
+              <Muted>verdicts</Muted> <Value>{verdicts.join(', ')}</Value>
+            </>
+          ) : null}
+        </>
+      );
+    }
     default:
       return null;
   }
+}
+
+function commandSummary(command: string): string {
+  const singleLine = command.replace(/\s+/g, ' ').trim();
+  return singleLine.length > 60 ? `${singleLine.slice(0, 57)}…` : singleLine;
 }
 
 const ATTEMPTS_SCOPE_TEXT: Record<RuleAttemptsScope, string> = {

@@ -3,12 +3,13 @@ import type {
   RedispatchAction,
   RuleAction,
   RuleNotifyAction,
-  RuleTrigger,
+  RunScriptAction,
   SetStatusAction,
   WakeAgentAction,
 } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
 import { evaluateConditions } from './rule-engine.conditions.ts';
+import { triggerMatches } from './rule-engine.match.ts';
 import {
   type EngineContext,
   type EngineOutcome,
@@ -17,10 +18,10 @@ import {
   type RuleEvent,
   type RunRulesInput,
   type SkipReason,
-  type TriggerMatchOptions,
 } from './rule-engine.types.ts';
 import { orderRules } from './rule-order.ts';
 
+export { triggerMatches } from './rule-engine.match.ts';
 export type {
   EngineAssign,
   EngineIssue,
@@ -28,6 +29,7 @@ export type {
   EngineOutcome,
   EngineRedispatch,
   EngineRefs,
+  EngineScriptRun,
   EngineStop,
   EngineStopReason,
   EngineWake,
@@ -39,32 +41,6 @@ export type {
   TriggerMatchOptions,
 } from './rule-engine.types.ts';
 export { MAX_CASCADE_TRANSITIONS };
-
-export function triggerMatches(
-  trigger: RuleTrigger,
-  event: RuleEvent,
-  options: TriggerMatchOptions = {},
-): boolean {
-  if (trigger.type === 'issue_created') {
-    return event.type === 'issue_created';
-  }
-  if (trigger.type === 'run_settled') {
-    if (event.type !== 'run_settled' || !trigger.outcomes.includes(event.outcome)) {
-      return false;
-    }
-    if (trigger.statusKey !== undefined && trigger.statusKey !== event.statusKey) {
-      return false;
-    }
-    if (trigger.noVerdict === true) {
-      return event.verdict === undefined;
-    }
-    if (options.ignoreVerdicts === true || trigger.verdicts === undefined) {
-      return true;
-    }
-    return event.verdict !== undefined && trigger.verdicts.includes(event.verdict);
-  }
-  return event.type === 'status_entered' && trigger.statusKey === event.statusKey;
-}
 
 export function runRules(input: RunRulesInput): EngineOutcome {
   const events = Array.isArray(input.event) ? input.event : [input.event];
@@ -91,6 +67,7 @@ export function runRules(input: RunRulesInput): EngineOutcome {
     notifications: state.notifications,
     wakes: state.wakes,
     redispatches: state.redispatches,
+    scriptRuns: state.scriptRuns,
     matchedRuleIds: state.matchedRuleIds,
     skippedRules: state.skippedRules,
     stop: state.stop,
@@ -117,6 +94,7 @@ function createState(input: RunRulesInput, events: RuleEvent[]): EngineState {
     notifications: [],
     wakes: [],
     redispatches: [],
+    scriptRuns: [],
     matchedRuleIds: [],
     skippedRules: [],
     visited,
@@ -183,6 +161,9 @@ function applyAction(context: EngineContext, rule: BoardRuleRecord, action: Rule
       return;
     case 'redispatch':
       applyRedispatch(context, rule, action);
+      return;
+    case 'run_script':
+      applyRunScript(context.state, rule, action);
       return;
     case 'stop':
       context.state.stopped = true;
@@ -297,6 +278,20 @@ function applyRedispatch(
   if (!state.redispatches.some((entry) => entry.ruleId === rule.id && entry.agentId === agentId)) {
     state.redispatches.push({ ruleId: rule.id, agentId });
   }
+}
+
+function applyRunScript(state: EngineState, rule: BoardRuleRecord, action: RunScriptAction): void {
+  if (state.scriptRuns.some((entry) => entry.ruleId === rule.id && entry.step === action.step)) {
+    return;
+  }
+  state.scriptRuns.push({
+    ruleId: rule.id,
+    step: action.step,
+    script: action.script,
+    verdicts: [...(action.verdicts ?? [])],
+    phase: action.phase ?? 'gate',
+    comment: action.comment ?? 'always',
+  });
 }
 
 function applyStatus(context: EngineContext, rule: BoardRuleRecord, action: SetStatusAction): void {

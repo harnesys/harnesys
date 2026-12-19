@@ -55,6 +55,10 @@ import {
   ISSUE_RELIABILITY_MIGRATION_VERSION,
 } from './org-migrations.issue-reliability.ts';
 import {
+  applyIssueScriptsMigration,
+  ISSUE_SCRIPTS_MIGRATION_VERSION,
+} from './org-migrations.issue-scripts.ts';
+import {
   applyIssueStartDateMigration,
   ISSUE_START_DATE_MIGRATION_VERSION,
 } from './org-migrations.issue-start-date.ts';
@@ -276,6 +280,10 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION_VERSION,
     run: applyEvalParticipantRunnerOptionsMigration,
+  },
+  {
+    version: ISSUE_SCRIPTS_MIGRATION_VERSION,
+    run: applyIssueScriptsMigration,
   },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(

@@ -18,6 +18,7 @@ import { ORG_GRAPH_MODELS_MIGRATIONS } from './postgres-graph-models-migrations.
 import { ORG_ISSUE_EXECUTION_UNIQUE_MIGRATION } from './postgres-issue-execution-unique-migration.ts';
 import { ORG_ISSUE_HIERARCHY_TYPES_MIGRATION } from './postgres-issue-hierarchy-types-migration.ts';
 import { ORG_ISSUE_RELIABILITY_MIGRATION } from './postgres-issue-reliability-migration.ts';
+import { ORG_ISSUE_SCRIPTS_MIGRATION } from './postgres-issue-scripts-migration.ts';
 import { ORG_ISSUE_START_DATE_MIGRATION } from './postgres-issue-start-date-migration.ts';
 import { ORG_ISSUE_VERDICT_MIGRATION } from './postgres-issue-verdict-migration.ts';
 import { ORG_KNOWLEDGE_MIGRATIONS } from './postgres-knowledge-migrations.ts';
@@ -81,6 +82,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_EVAL_LAB_MIGRATION,
   ORG_EVAL_SCORECARD_MIGRATION,
   ORG_EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION,
+  ORG_ISSUE_SCRIPTS_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

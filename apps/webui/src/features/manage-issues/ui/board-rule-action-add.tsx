@@ -15,6 +15,7 @@ const ACTION_TYPE_ITEMS = [
   { value: 'remove_label', label: 'Remove label' },
   { value: 'unassign', label: 'Clear assignee' },
   { value: 'notify', label: 'Notify' },
+  { value: 'run_script', label: 'Run script' },
   { value: 'stop', label: 'Stop here' },
 ];
 
@@ -117,6 +118,20 @@ export function switchActionType(
   }
   if (type === 'unassign') {
     return { type };
+  }
+  if (type === 'run_script') {
+    return {
+      type: 'run_script',
+      step: 'check',
+      script: {
+        command: 'echo \'{"verdict":"pass"}\'',
+        shell: 'bash',
+        timeoutS: 30,
+      },
+      verdicts: [],
+      phase: 'gate',
+      comment: 'always',
+    };
   }
   if (type === 'stop') {
     return { type };

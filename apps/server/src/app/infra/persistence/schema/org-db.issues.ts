@@ -136,6 +136,37 @@ export interface IssueAttachmentsTable {
   created_at: string;
 }
 
+export interface IssueScriptRunsTable {
+  id: string;
+  org_id: string;
+  board_id: string;
+  issue_id: string;
+  rule_id: string | null;
+  step: string;
+  command: string;
+  script_json: string;
+  phase: string;
+  comment: string;
+  verdicts_json: string;
+  requested_status: string;
+  status: string;
+  outcome: string | null;
+  verdict: string | null;
+  exit_code: number | null;
+  duration_ms: number | null;
+  summary: string | null;
+  diagnostics_json: string | null;
+  stdout_tail: string | null;
+  stderr_tail: string | null;
+  cwd: string | null;
+  matched_rule_id: string | null;
+  idempotency_key: string;
+  created_at: string;
+  started_at: string | null;
+  settled_at: string | null;
+  updated_at: string;
+}
+
 export interface IssueExecutionsTable {
   id: string;
   org_id: string;

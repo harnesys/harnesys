@@ -146,6 +146,47 @@ describe('resolveFire', () => {
     expect(resolved.assignment).toBeNull();
   });
 
+  test('exposes scriptRuns from matched run_script actions', () => {
+    const script = { command: 'echo ok', shell: 'bash' as const, timeoutS: 30 };
+    const resolved = resolveFire({
+      ...base,
+      rules: [
+        rule({
+          id: 'r-script',
+          trigger: { type: 'status_entered', statusKey: 'in_review' },
+          actions: [
+            {
+              type: 'run_script',
+              step: 'lint',
+              script,
+              phase: 'gate',
+              comment: 'always',
+            },
+          ],
+        }),
+      ],
+      event: { type: 'status_entered', statusKey: 'in_review' },
+    });
+    expect(resolved.scriptRuns).toEqual([
+      {
+        ruleId: 'r-script',
+        step: 'lint',
+        script,
+        verdicts: [],
+        phase: 'gate',
+        comment: 'always',
+      },
+    ]);
+  });
+
+  test('has no script runs when no run_script action matches', () => {
+    const resolved = resolveFire({
+      ...base,
+      event: { type: 'status_entered', statusKey: 'in_review' },
+    });
+    expect(resolved.scriptRuns).toEqual([]);
+  });
+
   test('explicit assignment wins over rule and suppresses rule assignment', () => {
     const resolved = resolveFire({
       ...base,

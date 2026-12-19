@@ -90,5 +90,6 @@ export async function getIssueForTool(
     rules: res.rules,
     escalation: res.escalation ?? null,
     lastEscalation: res.lastEscalation ?? null,
+    scriptRuns: res.scriptRuns ?? [],
   };
 }

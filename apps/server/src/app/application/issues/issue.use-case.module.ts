@@ -9,6 +9,10 @@ import { AddIssueCommentUseCase } from './add-issue-comment.use-case.ts';
 import { AddIssueDependencyUseCase } from './add-issue-dependency.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from './add-issue-source-attachment.use-case.ts';
 import { AssignIssueUseCase } from './assign-issue.use-case.ts';
+import { BoardScriptRecoveryService } from './board-script-recovery.service.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardScriptSettleBus } from './board-script-settle-bus.ts';
+import { BoardScriptSettledCoordinator } from './board-script-settled.coordinator.ts';
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from './create-issue-label.use-case.ts';
@@ -119,9 +123,13 @@ const useCases = [
     FireIssueUseCase,
     IssueAssignmentDispatchService,
     IssueRunStartWatcher,
+    BoardScriptSettleBus,
+    BoardScriptRunService,
+    BoardScriptSettledCoordinator,
+    BoardScriptRecoveryService,
     { provide: IssueFirePort, useClass: IssueFireBinding },
     ...useCases,
   ],
-  exports: [IssueFirePort, IssueAssignmentDispatchService, ...useCases],
+  exports: [IssueFirePort, IssueAssignmentDispatchService, BoardScriptRunService, ...useCases],
 })
 export class IssueUseCaseModule {}

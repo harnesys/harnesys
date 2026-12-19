@@ -8,6 +8,10 @@ import type {
   RuleNotificationTarget,
   RuleSkipReason,
   RunSettledOutcome,
+  ScriptCommentMode,
+  ScriptPhase,
+  ScriptSettledOutcome,
+  TriggerScript,
 } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
 import type {
@@ -21,7 +25,14 @@ export const MAX_CASCADE_TRANSITIONS = 5;
 export type RuleEvent =
   | { type: 'issue_created' }
   | { type: 'status_entered'; statusKey: string }
-  | { type: 'run_settled'; outcome: RunSettledOutcome; statusKey?: string; verdict?: string };
+  | { type: 'run_settled'; outcome: RunSettledOutcome; statusKey?: string; verdict?: string }
+  | {
+      type: 'script_settled';
+      outcome: ScriptSettledOutcome;
+      step: string;
+      statusKey?: string;
+      verdict?: string;
+    };
 
 export interface TriggerMatchOptions {
   ignoreVerdicts?: boolean;
@@ -49,6 +60,7 @@ export interface EngineState {
   notifications: EngineNotification[];
   wakes: EngineWake[];
   redispatches: EngineRedispatch[];
+  scriptRuns: EngineScriptRun[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   visited: Set<string>;
@@ -105,6 +117,15 @@ export interface EngineNotification {
   targetActorIds: string[];
 }
 
+export interface EngineScriptRun {
+  ruleId: string;
+  step: string;
+  script: TriggerScript;
+  verdicts: string[];
+  phase: ScriptPhase;
+  comment: ScriptCommentMode;
+}
+
 export interface EngineWake {
   agentId: string;
 }
@@ -133,6 +154,7 @@ export interface EngineOutcome {
   notifications: EngineNotification[];
   wakes: EngineWake[];
   redispatches: EngineRedispatch[];
+  scriptRuns: EngineScriptRun[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   stop: EngineStop | null;

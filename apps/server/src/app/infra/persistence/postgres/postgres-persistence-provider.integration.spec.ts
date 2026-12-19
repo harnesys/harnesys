@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: integration coverage for the full migrated schema
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { sql } from 'kysely';
 import type { OrgSession } from '../persistence-provider.ts';
@@ -44,6 +45,10 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
         .where('org_id', 'in', createdOrgIds)
         .execute();
       await session.kysely.deleteFrom('runs').where('org_id', 'in', createdOrgIds).execute();
+      await session.kysely
+        .deleteFrom('issue_script_runs')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
       await session.kysely.deleteFrom('threads').where('org_id', 'in', createdOrgIds).execute();
     }
     await provider.onModuleDestroy();
@@ -112,6 +117,45 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0049_escalation_seed_state',
       '0050_queue_mentions',
       '0051_agent_ownership',
+      '0052_graph_models',
+      '0053_thread_issue_titles',
+      '0054_thread_kinds',
+      '0055_thread_origin',
+      '0056_run_thread_locators',
+      '0057_drop_delta_events',
+      '0058_actors_org_kind_ref_unique',
+      '0059_actor_last_seen',
+      '0059_addon_trigger_client_key',
+      '0060_addon_trigger_once_archive',
+      '0061_org_settings',
+      '0062_usage_analytics',
+      '0063_agent_changes',
+      '0064_mode_preset_tools',
+      '0065_memory_archive',
+      '0066_run_stop_reason',
+      '0067_issue_reliability',
+      '0068_escalation_status_aged',
+      '0069_sources_paths_backup',
+      '0070_sources_default',
+      '0071_issue_start_date',
+      '0072_issue_hierarchy_types',
+      '0073_issue_verdict',
+      '0074_run_concurrency',
+      '0075_model_concurrency_leases',
+      '0076_model_concurrency_leases_owner',
+      '0077_org_settings_content_guard',
+      '0077_run_started_at',
+      '0078_issue_execution_unique',
+      '0078_usage_ledger',
+      '0079_content_guard_findings',
+      '0080_provider_rate_limits',
+      '0081_notification_delivery',
+      '0082_notification_delivery_v2',
+      '0083_eval_bench',
+      '0084_eval_lab',
+      '0085_eval_scorecards',
+      '0086_eval_participant_runner_options',
+      '0087_board_scripts',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -119,7 +163,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(49);
+    expect(second.rows).toHaveLength(89);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -153,6 +197,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_dependencies',
           'issue_attachments',
           'issue_executions',
+          'issue_script_runs',
           'node_commands',
           'node_snapshot_acks',
           'worker_org_operation_receipts',
@@ -251,6 +296,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'issue_dependencies',
       'issue_executions',
       'issue_labels',
+      'issue_script_runs',
       'issues',
       'knowledge_chunks',
       'knowledge_files',
@@ -352,6 +398,9 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_executions_active_issue_unique',
           'issue_executions_org_correlation_unique',
           'issue_executions_run_idx',
+          'issue_script_runs_issue_idx',
+          'issue_script_runs_status_idx',
+          'issue_script_runs_idempotency_key_unique',
           'agents_org_id_name_unique',
           'departments_org_id_name_unique',
           'run_snapshots_org_session_idx',
@@ -395,7 +444,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(88);
+    expect(indexes.rows).toHaveLength(91);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

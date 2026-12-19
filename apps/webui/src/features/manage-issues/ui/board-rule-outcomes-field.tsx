@@ -1,28 +1,30 @@
-import { RUN_SETTLED_OUTCOMES, type RunSettledOutcome } from '@harnesys/contracts';
 import { Checkbox } from '@/shared/ui/checkbox';
-import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 
-export function OutcomesField({
+export function OutcomesField<T extends string>({
   ruleId,
   outcomes,
+  options,
+  labelFor,
   onChange,
 }: {
   ruleId: string;
-  outcomes: RunSettledOutcome[];
-  onChange: (outcomes: RunSettledOutcome[]) => void;
+  outcomes: T[];
+  options: readonly T[];
+  labelFor: (outcome: T) => string;
+  onChange: (outcomes: T[]) => void;
 }) {
   const selected = new Set(outcomes);
-  const toggle = (outcome: RunSettledOutcome, checked: boolean): void => {
+  const toggle = (outcome: T, checked: boolean): void => {
     const next = checked ? [...outcomes, outcome] : outcomes.filter((item) => item !== outcome);
     if (next.length === 0) {
       return;
     }
-    onChange(RUN_SETTLED_OUTCOMES.filter((item) => next.includes(item)));
+    onChange(options.filter((item) => next.includes(item)));
   };
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      {RUN_SETTLED_OUTCOMES.map((outcome) => {
+      {options.map((outcome) => {
         const checked = selected.has(outcome);
         const locked = checked && outcomes.length === 1;
         const id = `rule-outcome-${ruleId}-${outcome}`;
@@ -40,7 +42,7 @@ export function OutcomesField({
               htmlFor={id}
               className="cursor-pointer text-muted-foreground text-xs hover:text-foreground"
             >
-              {runSettledOutcomeLabel(outcome)}
+              {labelFor(outcome)}
             </label>
           </span>
         );

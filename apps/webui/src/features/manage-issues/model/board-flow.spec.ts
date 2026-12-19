@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import type { BoardFlowEdge, BoardFlowWarning } from '@harnesys/contracts';
-import { edgeKey, edgeLabel, warningTouchesRule, warningTouchesStatus } from './board-flow';
+import type { BoardFlowEdge, BoardFlowScript, BoardFlowWarning } from '@harnesys/contracts';
+import {
+  edgeKey,
+  edgeLabel,
+  scriptTouchesRule,
+  scriptTouchesStatus,
+  warningRuleIds,
+  warningStatusKeys,
+  warningTouchesRule,
+  warningTouchesStatus,
+} from './board-flow';
 
 function edge(patch: Partial<BoardFlowEdge> = {}): BoardFlowEdge {
   return {
@@ -66,5 +75,62 @@ describe('board flow warning ownership', () => {
     expect(warningTouchesStatus(cycle, 'review')).toBe(true);
     expect(warningTouchesRule(cycle, 'rule-2')).toBe(true);
     expect(warningTouchesRule(cycle, 'rule-1')).toBe(false);
+  });
+
+  test('script warnings map to their rule ids and have no status owner', () => {
+    const deadRef = {
+      kind: 'script-dead-ref',
+      message: 'x',
+      ruleId: 'rule-3',
+      step: 'check',
+    } satisfies BoardFlowWarning;
+    const duplicate = {
+      kind: 'script-duplicate-step',
+      message: 'y',
+      step: 'check',
+      ruleIds: ['rule-1', 'rule-2'],
+    } satisfies BoardFlowWarning;
+    expect(warningTouchesRule(deadRef, 'rule-3')).toBe(true);
+    expect(warningTouchesRule(deadRef, 'rule-1')).toBe(false);
+    expect(warningRuleIds(deadRef)).toEqual(['rule-3']);
+    expect(warningTouchesRule(duplicate, 'rule-1')).toBe(true);
+    expect(warningTouchesRule(duplicate, 'rule-2')).toBe(true);
+    expect(warningTouchesRule(duplicate, 'rule-3')).toBe(false);
+    expect(warningRuleIds(duplicate)).toEqual(['rule-1', 'rule-2']);
+    expect(warningTouchesStatus(deadRef, 'write')).toBe(false);
+    expect(warningStatusKeys(duplicate)).toEqual([]);
+  });
+});
+
+describe('board flow script ownership', () => {
+  const script: BoardFlowScript = {
+    step: 'check',
+    ruleId: 'rule-script',
+    enabled: true,
+    phase: 'gate',
+    command: 'echo \'{"verdict":"pass"}\'',
+    verdicts: ['pass'],
+    statusKey: 'review',
+    branches: [
+      {
+        ruleId: 'rule-branch',
+        enabled: true,
+        outcomes: ['failed', 'timeout'],
+        verdicts: null,
+        noVerdict: true,
+        fromStatusKey: 'review',
+        toStatusKey: 'write',
+        assignTarget: null,
+      },
+    ],
+  };
+
+  test('script steps touch their own status, branch statuses and rule ids', () => {
+    expect(scriptTouchesStatus(script, 'review')).toBe(true);
+    expect(scriptTouchesStatus(script, 'write')).toBe(true);
+    expect(scriptTouchesStatus(script, 'done')).toBe(false);
+    expect(scriptTouchesRule(script, 'rule-script')).toBe(true);
+    expect(scriptTouchesRule(script, 'rule-branch')).toBe(true);
+    expect(scriptTouchesRule(script, 'rule-other')).toBe(false);
   });
 });

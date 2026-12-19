@@ -174,6 +174,11 @@ export {
   issueLabelsTable,
 } from './issue-labels.ts';
 export {
+  type IssueScriptRunInsert,
+  type IssueScriptRunRow,
+  issueScriptRunsTable,
+} from './issue-script-runs.ts';
+export {
   type IssueInsertRow,
   type IssueRow,
   issuesTable,

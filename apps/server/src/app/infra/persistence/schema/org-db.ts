@@ -64,6 +64,7 @@ import type {
   IssueDependenciesTable,
   IssueExecutionsTable,
   IssueLabelsTable,
+  IssueScriptRunsTable,
   IssuesTable,
 } from './org-db.issues.ts';
 import type {
@@ -138,8 +139,8 @@ import type {
 } from './org-db.usage.ts';
 
 export type * from './org-db.eval.ts';
+export type * from './org-db.issues.ts';
 export type * from './org-db.usage.ts';
-
 export type {
   ActorsTable,
   AddonBindingsTable,
@@ -162,8 +163,6 @@ export type {
   ApprovalsTable,
   AppsTable,
   AttachmentsTable,
-  BoardRulesTable,
-  BoardStatusesTable,
   BrowserCredentialsTable,
   BrowserLoginAttemptsTable,
   CompactionRequestsTable,
@@ -183,14 +182,6 @@ export type {
   HostConnectionsTable,
   HostJobsTable,
   InvitesTable,
-  IssueAssignmentsTable,
-  IssueAttachmentsTable,
-  IssueBoardsTable,
-  IssueCommentsTable,
-  IssueDependenciesTable,
-  IssueExecutionsTable,
-  IssueLabelsTable,
-  IssuesTable,
   KnowledgeChunksTable,
   KnowledgeFilesTable,
   KnowledgeIndexStateTable,
@@ -248,7 +239,6 @@ export type {
   ThreadsTable,
   WorkerOrgOperationReceiptsTable,
 };
-
 export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, NotificationTables {
   actors: ActorsTable;
   runs: RunsTable;
@@ -319,6 +309,7 @@ export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, Notif
   issue_dependencies: IssueDependenciesTable;
   issue_attachments: IssueAttachmentsTable;
   issue_executions: IssueExecutionsTable;
+  issue_script_runs: IssueScriptRunsTable;
   node_commands: NodeCommandsTable;
   node_snapshot_acks: NodeSnapshotAcksTable;
   worker_org_operation_receipts: WorkerOrgOperationReceiptsTable;

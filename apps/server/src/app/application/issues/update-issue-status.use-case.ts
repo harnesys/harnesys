@@ -29,6 +29,8 @@ import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { autoCreateIssueWorktree } from './auto-create-issue-worktree.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
+import { scheduleResolvedScripts } from './board-script-schedule.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
@@ -87,6 +89,7 @@ export class UpdateIssueStatusUseCase {
     private readonly runControl: IssueRunControlPort,
     private readonly journal: IssueExecutionJournalPort,
     logger: Logger,
+    private readonly scripts?: BoardScriptRunService,
   ) {
     this.log = logger.child('update-issue-status');
   }
@@ -179,6 +182,7 @@ export class UpdateIssueStatusUseCase {
         createIssueWorktree: this.createIssueWorktree,
         log: this.log,
         ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
+        ...(this.scripts === undefined ? {} : { scripts: this.scripts }),
       },
       {
         orgId,
@@ -224,6 +228,14 @@ export class UpdateIssueStatusUseCase {
     if (resolved.notifications.length > 0) {
       await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
     }
+    await scheduleResolvedScripts({
+      scripts: this.scripts,
+      orgId,
+      issue: finalIssue,
+      board,
+      resolved,
+      log: this.log,
+    });
     const suppressed = fireSuppressionForBlockers({ blockers, resolved, board });
     const result = await this.publics.one(orgId, finalIssue);
     return {

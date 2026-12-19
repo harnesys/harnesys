@@ -30,6 +30,7 @@ import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueScriptRunRepositoryPort } from '../../domain/issue/issue-script-run-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
 import type { EngineRefs } from '../../domain/issue/rule-engine.ts';
@@ -45,6 +46,7 @@ import {
   toCommentPublic,
   toDependencyPublic,
   toRulePublic,
+  toScriptRunPublic,
 } from './issue-mappers.ts';
 import { buildIssueProjections } from './issue-next.ts';
 import { issuePlacementDiagnosis } from './issue-placement-diagnosis.ts';
@@ -85,6 +87,7 @@ export class GetIssueUseCase {
     private readonly escalationEvents: EscalationEventRepositoryPort,
     private readonly departments: DepartmentRegistryPort,
     private readonly memberships: DepartmentMembershipPort,
+    private readonly scriptRuns?: IssueScriptRunRepositoryPort,
   ) {}
 
   async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
@@ -201,6 +204,13 @@ export class GetIssueUseCase {
         openBlockers,
         attempts: attemptsSnapshot,
       }),
+      ...(this.scriptRuns === undefined
+        ? {}
+        : {
+            scriptRuns: (await this.scriptRuns.listByIssue(orgId, issueId, 20)).map(
+              toScriptRunPublic,
+            ),
+          }),
     };
   }
 

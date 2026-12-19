@@ -5,6 +5,7 @@ import { sortedStatuses } from '../model/board-columns';
 import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { FlowLegend } from './board-flow-legend';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
+import { ScriptStepsSection } from './board-flow-scripts';
 import { RuleRow } from './board-rule-row';
 
 function overviewIntro(mode: BoardFlowMode): string {
@@ -15,7 +16,11 @@ function overviewIntro(mode: BoardFlowMode): string {
 }
 
 export function Overview({ flow, context }: { flow: BoardFlow; context: RuleEditorContext }) {
-  const nonEdgeRules = context.ordered.filter((rule) => rule.trigger.type !== 'run_settled');
+  const nonEdgeRules = context.ordered.filter(
+    (rule) =>
+      rule.trigger.type !== 'run_settled' &&
+      !(rule.trigger.type === 'script_settled' && rule.trigger.statusKey !== undefined),
+  );
   const freeStatus = (statusKey: string) =>
     !context.ordered.some(
       (rule) =>
@@ -42,6 +47,7 @@ export function Overview({ flow, context }: { flow: BoardFlow; context: RuleEdit
     <div className="flex flex-col gap-2.5">
       <p className="text-[10px] text-muted-foreground leading-snug">{overviewIntro(flow.mode)}</p>
       <FlowLegend />
+      <ScriptStepsSection scripts={flow.scripts ?? []} context={context} />
       {flow.warnings.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <SectionTitle>Warnings ({flow.warnings.length})</SectionTitle>

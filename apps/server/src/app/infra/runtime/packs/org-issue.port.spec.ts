@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { ActorRef, IssuePublic } from '@harnesys/contracts';
+import type { ActorRef, IssuePublic, IssueScriptRunPublic } from '@harnesys/contracts';
 import type { CapabilityScope } from 'harnesys';
 import { OrgIssuePort } from './org-issue.port.ts';
 
@@ -138,6 +138,43 @@ describe('OrgIssuePort tool payloads (W3-4)', () => {
     expect(res.lastEscalation?.policyName).toBe(lastEscalation.policyName);
     expect(res.lastEscalation?.stepPosition).toBe(lastEscalation.stepPosition);
     expect(res.lastEscalation?.actionKind).toBe('set_status');
+  });
+
+  test('issue_get: carries script runs for diagnostics', async () => {
+    const scriptRun: IssueScriptRunPublic = {
+      id: '99999999-9999-4999-8999-999999999999',
+      step: 'lint',
+      ruleId: '88888888-8888-4888-8888-888888888888',
+      phase: 'gate',
+      status: 'completed',
+      outcome: 'completed',
+      verdict: 'pass',
+      exitCode: 0,
+      durationMs: 12,
+      summary: 'ok',
+      diagnostics: null,
+      stdoutTail: '{"verdict":"pass"}',
+      stderrTail: null,
+      cwd: '/work',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      settledAt: '2026-01-01T00:00:00.012Z',
+    };
+    const res = await port({
+      getIssue: {
+        execute: async () => ({
+          issue: issuePublic('issue-1'),
+          subtasks: [],
+          comments: [],
+          dependencies: [],
+          dependents: [],
+          attachments: [],
+          rules: [],
+          scriptRuns: [scriptRun],
+        }),
+      },
+    }).get(SCOPE, 'issue-1');
+    expect(res.scriptRuns).toEqual([scriptRun]);
   });
 
   test('issue_create echo: no avatar, fireSuppressed survives', async () => {

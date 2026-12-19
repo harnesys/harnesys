@@ -18,5 +18,9 @@ export function warningTitle(warning: BoardFlowWarning): string {
       return 'Conflicting assign rules';
     case 'unbounded-cycle':
       return 'Unbounded loop';
+    case 'script-dead-ref':
+      return 'Missing script step';
+    case 'script-duplicate-step':
+      return 'Duplicate script step';
   }
 }

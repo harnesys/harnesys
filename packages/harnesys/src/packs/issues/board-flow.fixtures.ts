@@ -5,6 +5,7 @@ import type {
   RuleCondition,
   RuleTrigger,
   RunSettledOutcome,
+  ScriptSettledOutcome,
   StatusCategory,
 } from '@harnesys/contracts';
 import type { IssueBoardRecord } from '../../ports/issue-tracker.ts';
@@ -62,6 +63,33 @@ export function executorRule(
     conditions,
     trigger: { type: 'status_entered', statusKey },
     actions: [{ type: 'assign', target: CODER }],
+  });
+}
+
+export function scriptSettledRule(parts: {
+  id: string;
+  position: number;
+  step: string;
+  outcomes: ScriptSettledOutcome[];
+  statusKey?: string;
+  verdicts?: string[];
+  noVerdict?: boolean;
+  actions: RuleAction[];
+  enabled?: boolean;
+}): BoardRule {
+  return ruleOf({
+    id: parts.id,
+    position: parts.position,
+    enabled: parts.enabled,
+    trigger: {
+      type: 'script_settled',
+      step: parts.step,
+      outcomes: parts.outcomes,
+      ...(parts.statusKey === undefined ? {} : { statusKey: parts.statusKey }),
+      ...(parts.verdicts === undefined ? {} : { verdicts: parts.verdicts }),
+      ...(parts.noVerdict === undefined ? {} : { noVerdict: parts.noVerdict }),
+    },
+    actions: parts.actions,
   });
 }
 

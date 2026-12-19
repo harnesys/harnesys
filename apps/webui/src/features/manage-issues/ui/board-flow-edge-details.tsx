@@ -1,11 +1,12 @@
 import type { BoardFlow, BoardFlowEdge, BoardRule } from '@harnesys/contracts';
 import { ArrowLeftIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
-import { warningTouchesRule } from '../model/board-flow';
+import { scriptTouchesRule, warningTouchesRule } from '../model/board-flow';
 import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
+import { ScriptStepsSection } from './board-flow-scripts';
 import { RuleRow } from './board-rule-row';
 
 function edgeBranchText(edge: BoardFlowEdge): string {
@@ -48,13 +49,17 @@ export function EdgeDetails({
   context: RuleEditorContext;
 }) {
   const relatedWarnings = flow.warnings.filter((warning) => warningTouchesRule(warning, rule.id));
+  const relatedScripts = (flow.scripts ?? []).filter((script) =>
+    scriptTouchesRule(script, rule.id),
+  );
   const index = context.ordered.indexOf(rule);
   return (
     <div className="flex flex-col gap-2.5">
       {edge === undefined ? (
         <span className="text-[10px] text-muted-foreground">
-          This rule no longer draws an edge on the canvas; edit it here or change its trigger back
-          to a run settles event to put it back on the graph.
+          {rule.trigger.type === 'run_settled'
+            ? 'This rule no longer draws an edge on the canvas; edit it here or change its trigger back to a run settles event to put it back on the graph.'
+            : 'This rule is not drawn as a run-settle edge on the canvas; edit it here.'}
         </span>
       ) : (
         <div className="flex flex-col gap-0.5">
@@ -101,6 +106,7 @@ export function EdgeDetails({
         onFocus={() => context.onRuleFocus(rule)}
         onMove={(delta) => context.editor.moveRule(context.ordered, context.ordered, rule, delta)}
       />
+      <ScriptStepsSection scripts={relatedScripts} context={context} />
       {relatedWarnings.length > 0 ? (
         <div className="flex flex-col gap-1.5 border-t pt-2">
           <SectionTitle>Warnings</SectionTitle>

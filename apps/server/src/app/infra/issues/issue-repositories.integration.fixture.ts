@@ -79,6 +79,7 @@ function postgresHarness(): Harness {
       await db.deleteFrom('issue_attachments').where('org_id', '=', orgId).execute();
       await db.deleteFrom('issue_comments').where('org_id', '=', orgId).execute();
       await db.deleteFrom('issue_executions').where('org_id', '=', orgId).execute();
+      await db.deleteFrom('issue_script_runs').where('org_id', '=', orgId).execute();
       await db.deleteFrom('issues').where('org_id', '=', orgId).execute();
       await db.deleteFrom('board_rules').where('org_id', '=', orgId).execute();
       await db.deleteFrom('board_statuses').where('org_id', '=', orgId).execute();

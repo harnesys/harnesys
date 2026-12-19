@@ -8,6 +8,7 @@ import type {
 } from '@harnesys/contracts';
 import { unboundedCycleWarnings } from './board-flow-cycles.ts';
 import { assignTargetOf, type FlowEdgeSource, setStatusTargets } from './board-flow-edges.ts';
+import { scriptWarnings } from './board-flow-script-warnings.ts';
 
 interface SharedOutcomeGroup {
   fromStatusKey: string | null;
@@ -321,5 +322,6 @@ export function boardFlowWarnings(input: {
     ...ambiguityWarnings(input.sources, input.edges, input.rules),
     ...nodeWarnings(input.nodes),
     ...conflictingAssignWarnings(input.nodes, input.rules),
+    ...scriptWarnings(input.rules),
   ];
 }

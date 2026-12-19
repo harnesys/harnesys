@@ -1,5 +1,6 @@
 import type {
   BoardFlowEdge,
+  BoardFlowScript,
   BoardFlowWarning,
   RuleAttemptsOp,
   RuleAttemptsScope,
@@ -86,6 +87,22 @@ export function warningStatusKeys(warning: BoardFlowWarning): string[] {
     return [warning.toStatusKey];
   }
   return [];
+}
+
+export function scriptTouchesStatus(script: BoardFlowScript, statusKey: string): boolean {
+  if (script.statusKey === statusKey) {
+    return true;
+  }
+  return script.branches.some(
+    (branch) => branch.fromStatusKey === statusKey || branch.toStatusKey === statusKey,
+  );
+}
+
+export function scriptTouchesRule(script: BoardFlowScript, ruleId: string): boolean {
+  if (script.ruleId === ruleId) {
+    return true;
+  }
+  return script.branches.some((branch) => branch.ruleId === ruleId);
 }
 
 export function edgeTone(edge: BoardFlowEdge): BoardFlowEdgeTone {

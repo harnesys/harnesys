@@ -22,6 +22,7 @@ import type {
   IssueNudgeOutcome,
   IssueNudgeResponse,
   IssuePublic,
+  IssueScriptRunPublic,
   IssueVerdict,
   IssueVerdictResult,
   RuleAction,
@@ -171,6 +172,7 @@ export interface IssueDetail {
   rules: BoardRuleRecord[];
   escalation: IssueEscalationWatch | null;
   lastEscalation: EscalationEventPublic | null;
+  scriptRuns: IssueScriptRunPublic[];
 }
 export interface IssueSourceSummary {
   name: string;

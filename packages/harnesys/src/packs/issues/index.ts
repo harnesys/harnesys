@@ -70,7 +70,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_rule_save',
         description:
-          'Create or update a board automation rule (trigger -> conditions -> actions; conditions: has_label, has_not_label, has_priority, has_type, has_open_blockers). Omit ruleId to append a new rule; pass ruleId to update. A run_settled trigger may name the source column (statusKey) and filter on the run verdict (verdicts) or on the absence of one (noVerdict: true, mutually exclusive with verdicts), so one column can branch on approved versus rejected versus no result after settle.',
+          'Create or update a board automation rule (trigger -> conditions -> actions; conditions: has_label, has_not_label, has_priority, has_type, has_open_blockers, assignee_kind, attempts). Omit ruleId to append a new rule; pass ruleId to update. A run_settled trigger may name the source column (statusKey) and filter on the run verdict (verdicts) or on the absence of one (noVerdict: true, mutually exclusive with verdicts), so one column can branch on approved versus rejected versus no result after settle. A script_settled trigger matches a run_script action step by step and outcomes (completed, failed, timeout, cancelled), with optional statusKey and the same verdicts/noVerdict filter; run_script runs a command in the card workspace (stdin gets the board-script JSON document with card context, not the script command; stdout is one JSON object with a declared verdict), phase gate suppresses the next dispatch until settled while effect is a detached side effect, and comment controls the card comment.',
       },
       {
         name: 'board_rule_delete',
@@ -79,7 +79,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_flow_get',
         description:
-          "Read-only derived view of a board's declared flow: columns as nodes (with the first status_entered assign target), run_settled rules as edges (source column or global, outcomes, verdict filter or null, set_status target or an in-place retry), the mode (flow = the platform moves cards on settle, manual = cards move by issue_move) and actionable warnings about ambiguous or missing transitions and executors.",
+          "Read-only derived view of a board's declared flow: columns as nodes (with the first status_entered assign target), run_settled rules as edges (source column or global, outcomes, verdict filter or null, set_status target or an in-place retry), scripts as the run_script steps (step, ruleId, phase, command, verdicts, statusKey and script_settled branches), the mode (flow = the platform moves cards on settle, manual = cards move by issue_move) and actionable warnings about ambiguous or missing transitions, missing executors, dead script refs (script-dead-ref) and duplicate script steps (script-duplicate-step).",
       },
       {
         name: 'board_watchdog_set',

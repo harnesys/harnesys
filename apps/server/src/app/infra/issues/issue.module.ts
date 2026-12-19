@@ -9,6 +9,7 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { IssueScriptRunRepositoryPort } from '../../domain/issue/issue-script-run-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { IssueExecutionAdapter } from '../org-sqlite/issue-execution.adapter.ts';
@@ -21,6 +22,7 @@ import { IssueCommentRepositoryAdapter } from './issue-comment-repository.adapte
 import { IssueDependencyRepositoryAdapter } from './issue-dependency-repository.adapter.ts';
 import { IssueEventsAdapter } from './issue-events.adapter.ts';
 import { IssueRepositoryAdapter } from './issue-repository.adapter.ts';
+import { IssueScriptRunRepositoryAdapter } from './issue-script-run-repository.adapter.ts';
 import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
 
 @Module({
@@ -38,6 +40,7 @@ import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
     { provide: IssueEventsPort, useClass: IssueEventsAdapter },
     { provide: IssueExecutionPort, useClass: IssueExecutionAdapter },
     { provide: IssueExecutionJournalPort, useClass: IssueExecutionJournalAdapter },
+    { provide: IssueScriptRunRepositoryPort, useClass: IssueScriptRunRepositoryAdapter },
   ],
   exports: [
     IssueRepositoryPort,
@@ -51,6 +54,7 @@ import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
     IssueEventsPort,
     IssueExecutionPort,
     IssueExecutionJournalPort,
+    IssueScriptRunRepositoryPort,
   ],
 })
 export class IssueInfraModule {}

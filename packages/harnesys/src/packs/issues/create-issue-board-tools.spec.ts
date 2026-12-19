@@ -80,7 +80,7 @@ function rulePortFake(captured: { saved: unknown[]; previews: unknown[] }): Issu
 describe('board_rule_save schema shapes', () => {
   const ruleTools = () => createIssueRuleTools({ issues: {} as never, resolveScope: () => scope });
 
-  test('run_settled trigger exposes a required outcomes list including cancelled', () => {
+  test('run_settled and script_settled triggers expose a required outcomes list including cancelled and timeout', () => {
     const outcomes = (
       toolOf(ruleTools(), 'board_rule_save').input as {
         properties: {
@@ -89,7 +89,13 @@ describe('board_rule_save schema shapes', () => {
       }
     ).properties.trigger.properties.outcomes;
     expect(outcomes.minItems).toBe(1);
-    expect(outcomes.items.enum).toEqual(['completed', 'failed', 'budget-exhausted', 'cancelled']);
+    expect(outcomes.items.enum).toEqual([
+      'completed',
+      'failed',
+      'budget-exhausted',
+      'cancelled',
+      'timeout',
+    ]);
   });
 
   test('attempts condition exposes scope and op enums', () => {

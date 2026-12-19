@@ -8,6 +8,7 @@ import type {
   IssueLabelPublic,
   IssueLastRun,
   IssuePublic,
+  IssueScriptRunPublic,
   IssueWorktreeRef,
 } from '@harnesys/contracts';
 import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
@@ -19,6 +20,7 @@ import type {
 } from '../../domain/issue/issue.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
+import type { IssueScriptRun } from '../../domain/issue/issue-script-run.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 
@@ -200,5 +202,27 @@ export function toAttachmentPublic(record: IssueAttachmentRecord): IssueAttachme
     sourceId: record.sourceId,
     sourcePath: record.sourcePath,
     createdAt: record.createdAt,
+  };
+}
+
+export function toScriptRunPublic(run: IssueScriptRun): IssueScriptRunPublic {
+  return {
+    id: run.id,
+    step: run.step,
+    ruleId: run.ruleId,
+    phase: run.phase,
+    status: run.status,
+    outcome: run.outcome,
+    verdict: run.verdict,
+    exitCode: run.exitCode,
+    durationMs: run.durationMs,
+    summary: run.summary,
+    diagnostics: run.diagnostics,
+    stdoutTail: run.stdoutTail,
+    stderrTail: run.stderrTail,
+    cwd: run.cwd,
+    createdAt: run.createdAt,
+    startedAt: run.startedAt,
+    settledAt: run.settledAt,
   };
 }

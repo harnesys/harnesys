@@ -25,6 +25,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyDispatchResult } from './apply-dispatch-result.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
@@ -36,6 +37,7 @@ import {
   ruleAssigningActor,
   toEngineIssue,
 } from './issue-rule-support.ts';
+import { scriptGateBlocks } from './issue-script-gate.ts';
 import { clearReconcileState, type ReconcileStatePorts } from './reconcile-issue-state.ts';
 import {
   applyLegacyDecision,
@@ -79,6 +81,7 @@ export class ReconcileIssueUseCase {
     private readonly transactions: OrgTransactionPort,
     logger: Logger,
     private readonly journal?: IssueExecutionJournalPort,
+    private readonly scripts?: BoardScriptRunService,
   ) {
     this.log = logger.child('reconcile-issue');
   }
@@ -96,6 +99,9 @@ export class ReconcileIssueUseCase {
     }
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     const started = category === 'started';
+    if (await scriptGateBlocks(this.scripts, orgId, issue, started)) {
+      return;
+    }
     const activeExecution = await this.executions.findActiveByIssue(orgId, issueId);
     const occupancy =
       this.journal === undefined

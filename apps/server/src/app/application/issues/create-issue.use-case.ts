@@ -39,11 +39,13 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
+import { fireCreatedIssueRules } from './create-issue-fire.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { insertIssueDependencies } from './insert-issue-dependencies.ts';
 import { resolveIssueDates } from './issue-date-input.ts';
 import { IssuePublicService } from './issue-public.service.ts';
-import { fireIssueRules, type IssueFireResult } from './issue-rule-fire.ts';
+import { type IssueFireResult } from './issue-rule-fire.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
 import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
@@ -96,6 +98,7 @@ export class CreateIssueUseCase {
     private readonly orgSettings: OrgSettingsPort,
     private readonly transactions: OrgTransactionPort,
     logger: Logger,
+    private readonly scripts?: BoardScriptRunService,
   ) {
     this.log = logger.child('create-issue');
   }
@@ -309,17 +312,7 @@ export class CreateIssueUseCase {
     assignmentTarget: AssignmentTarget | null | undefined,
     byActorId: string | null,
   ): Promise<IssueFireResult> {
-    const explicitAssignment =
-      assignmentTarget !== undefined &&
-      assignmentTarget !== null &&
-      issue.assigneeActorId !== null &&
-      issue.assignee !== null
-        ? {
-            target: assignmentTarget,
-            actorId: issue.assigneeActorId,
-          }
-        : null;
-    return fireIssueRules(
+    return fireCreatedIssueRules(
       {
         issues: this.issues,
         boards: this.boards,
@@ -343,8 +336,9 @@ export class CreateIssueUseCase {
         ruleNotifier: this.ruleNotifier,
         createIssueWorktree: this.createIssueWorktree,
         log: this.log,
+        ...(this.scripts === undefined ? {} : { scripts: this.scripts }),
       },
-      { orgId, issue, board, explicitAssignment, byActorId },
+      { orgId, issue, board, assignmentTarget, byActorId },
     );
   }
 }

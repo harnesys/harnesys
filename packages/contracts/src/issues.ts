@@ -70,6 +70,27 @@ export const IssuePublicSchema = z.object({
 });
 export type IssuePublic = z.infer<typeof IssuePublicSchema>;
 
+export const IssueScriptRunPublicSchema = z.object({
+  id: z.string().uuid(),
+  step: z.string().min(1),
+  ruleId: z.string().uuid().nullable(),
+  phase: z.enum(['gate', 'effect']),
+  status: z.enum(['running', 'completed', 'failed', 'timeout', 'cancelled']),
+  outcome: z.enum(['completed', 'failed', 'timeout', 'cancelled']).nullable(),
+  verdict: z.string().nullable(),
+  exitCode: z.number().int().nullable(),
+  durationMs: z.number().int().nonnegative().nullable(),
+  summary: z.string().nullable(),
+  diagnostics: z.unknown().nullable(),
+  stdoutTail: z.string().nullable(),
+  stderrTail: z.string().nullable(),
+  cwd: z.string().nullable(),
+  createdAt: z.string().min(1),
+  startedAt: z.string().nullable(),
+  settledAt: z.string().nullable(),
+});
+export type IssueScriptRunPublic = z.infer<typeof IssueScriptRunPublicSchema>;
+
 export const IssueNudgeOutcomeSchema = z.enum([
   'fired',
   'queued',

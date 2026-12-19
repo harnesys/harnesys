@@ -31,6 +31,8 @@ import type { SourceRegistryPort } from '../../domain/source/source-registry.por
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import type { AssignmentService } from './assignment.service.ts';
+import type { BoardScriptRunService } from './board-script-run.service.ts';
+import { gateScriptRequested, scheduleResolvedScripts } from './board-script-schedule.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
@@ -62,6 +64,7 @@ export interface IssueRuleFireDeps {
   ruleNotifier: RuleNotifier;
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   log: Logger;
+  scripts?: BoardScriptRunService;
 }
 
 export interface IssueFireResult {
@@ -94,11 +97,18 @@ export async function fireIssueRules(
     (status) => status.key === resolved.finalStatusKey,
   )?.category;
   const agentId = resolved.assignment?.agentId ?? null;
+  const gateRequested = await gateScriptRequested(
+    deps.scripts,
+    orgId,
+    issue.id,
+    resolved.scriptRuns,
+  );
   const dispatch =
     agentId !== null &&
     resolved.assignment?.actorKind === 'agent' &&
     finalCategory === 'started' &&
-    !resolved.fireBlockedByBlockers;
+    !resolved.fireBlockedByBlockers &&
+    !gateRequested;
   if (!dispatch || agentId === null) {
     const persisted = await persistWithoutDispatch(deps, {
       orgId,
@@ -108,6 +118,14 @@ export async function fireIssueRules(
       labelIds,
       assignment,
       byActorId,
+    });
+    await scheduleResolvedScripts({
+      scripts: deps.scripts,
+      orgId,
+      issue: persisted,
+      board,
+      resolved,
+      log: deps.log,
     });
     return { issue: persisted, fireSuppressed };
   }
@@ -120,6 +138,14 @@ export async function fireIssueRules(
     assignment,
     byActorId,
     agentId,
+  });
+  await scheduleResolvedScripts({
+    scripts: deps.scripts,
+    orgId,
+    issue: result,
+    board,
+    resolved,
+    log: deps.log,
   });
   return { issue: result, fireSuppressed };
 }

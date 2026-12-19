@@ -1,15 +1,31 @@
-import type { BoardRule, BoardRuleInput, BoardStatus, RuleTrigger } from '@harnesys/contracts';
+import {
+  type BoardRule,
+  type BoardRuleInput,
+  type BoardStatus,
+  RUN_SETTLED_OUTCOMES,
+} from '@harnesys/contracts';
 import { useEffect, useState } from 'react';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { sortedStatuses } from '../model/board-columns';
-import { DEFAULT_RUN_SETTLED_OUTCOMES } from '../model/run-settled-outcomes';
+import {
+  parseVerdictTokens,
+  type RunSettledTrigger,
+  SCRIPT_SETTLED_OUTCOMES,
+  type ScriptSettledTrigger,
+} from '../model/rule-scripts';
+import {
+  DEFAULT_RUN_SETTLED_OUTCOMES,
+  runSettledOutcomeLabel,
+} from '../model/run-settled-outcomes';
 import { OutcomesField } from './board-rule-outcomes-field';
+import { ScriptStepInput } from './board-rule-script-step-input';
 
 const EVENT_ITEMS = [
   { value: 'status_entered', label: 'Entering a status' },
   { value: 'issue_created', label: 'Issue created' },
   { value: 'run_settled', label: 'A run settles' },
+  { value: 'script_settled', label: 'A script step settles' },
 ];
 
 const VERDICT_MODE_ITEMS = [
@@ -19,33 +35,51 @@ const VERDICT_MODE_ITEMS = [
 ];
 
 type VerdictMode = 'any' | 'verdicts' | 'noVerdict';
+type SettledTrigger = RunSettledTrigger | ScriptSettledTrigger;
 
-const VERDICT_TOKEN = /^[a-z0-9][a-z0-9_-]{0,38}$/;
-
-function withoutStatusKey(
-  trigger: Extract<RuleTrigger, { type: 'run_settled' }>,
-): Extract<RuleTrigger, { type: 'run_settled' }> {
+function withoutStatusKey(trigger: SettledTrigger): SettledTrigger {
+  if (trigger.type === 'run_settled') {
+    return {
+      type: 'run_settled',
+      outcomes: trigger.outcomes,
+      ...(trigger.verdicts !== undefined ? { verdicts: trigger.verdicts } : {}),
+      ...(trigger.noVerdict === true ? { noVerdict: true } : {}),
+    };
+  }
   return {
-    type: 'run_settled',
+    type: 'script_settled',
+    step: trigger.step,
     outcomes: trigger.outcomes,
     ...(trigger.verdicts !== undefined ? { verdicts: trigger.verdicts } : {}),
     ...(trigger.noVerdict === true ? { noVerdict: true } : {}),
   };
 }
 
-function verdictModeOf(trigger: Extract<RuleTrigger, { type: 'run_settled' }>): VerdictMode {
+function verdictModeOf(trigger: SettledTrigger): VerdictMode {
   if (trigger.noVerdict === true) {
     return 'noVerdict';
   }
   return trigger.verdicts !== undefined && trigger.verdicts !== null ? 'verdicts' : 'any';
 }
 
-function withVerdictMode(
-  trigger: Extract<RuleTrigger, { type: 'run_settled' }>,
-  mode: VerdictMode,
-): Extract<RuleTrigger, { type: 'run_settled' }> {
-  const base = {
-    type: 'run_settled' as const,
+function withVerdictMode(trigger: SettledTrigger, mode: VerdictMode): SettledTrigger {
+  if (trigger.type === 'run_settled') {
+    const base: RunSettledTrigger = {
+      type: 'run_settled',
+      outcomes: trigger.outcomes,
+      ...(trigger.statusKey !== undefined ? { statusKey: trigger.statusKey } : {}),
+    };
+    if (mode === 'noVerdict') {
+      return { ...base, noVerdict: true };
+    }
+    if (mode === 'verdicts') {
+      return { ...base, verdicts: trigger.verdicts ?? ['approved'] };
+    }
+    return base;
+  }
+  const base: ScriptSettledTrigger = {
+    type: 'script_settled',
+    step: trigger.step,
     outcomes: trigger.outcomes,
     ...(trigger.statusKey !== undefined ? { statusKey: trigger.statusKey } : {}),
   };
@@ -59,18 +93,7 @@ function withVerdictMode(
 }
 
 function parseVerdicts(text: string): string[] | null {
-  const tokens = [
-    ...new Set(
-      text
-        .toLowerCase()
-        .split(/[,\s]+/)
-        .filter((token) => token !== ''),
-    ),
-  ];
-  if (tokens.length === 0 || tokens.length > 20) {
-    return null;
-  }
-  return tokens.every((token) => VERDICT_TOKEN.test(token)) ? tokens : null;
+  return parseVerdictTokens(text);
 }
 
 function VerdictsInput({
@@ -145,6 +168,14 @@ export function TriggerEditor({
                   ...(trigger.type === 'status_entered' ? { statusKey: trigger.statusKey } : {}),
                 },
               });
+            } else if (value === 'script_settled') {
+              onPatch({
+                trigger: {
+                  type: 'script_settled',
+                  step: 'check',
+                  outcomes: [...SCRIPT_SETTLED_OUTCOMES],
+                },
+              });
             } else if (statusItems[0]) {
               onPatch({
                 trigger: { type: 'status_entered', statusKey: statusItems[0].key },
@@ -183,7 +214,7 @@ export function TriggerEditor({
             </SelectContent>
           </Select>
         ) : null}
-        {trigger.type === 'run_settled' ? (
+        {trigger.type === 'run_settled' || trigger.type === 'script_settled' ? (
           <Select
             items={statusItemsWithGlobal}
             value={trigger.statusKey ?? '__any__'}
@@ -215,36 +246,66 @@ export function TriggerEditor({
           <OutcomesField
             ruleId={rule.id}
             outcomes={trigger.outcomes}
+            options={RUN_SETTLED_OUTCOMES}
+            labelFor={runSettledOutcomeLabel}
             onChange={(outcomes) => onPatch({ trigger: { ...trigger, outcomes } })}
           />
-          <div className="flex items-center gap-2">
-            <Select
-              items={VERDICT_MODE_ITEMS}
-              value={verdictModeOf(trigger)}
-              onValueChange={(value) => {
-                const mode = value as VerdictMode;
-                onPatch({ trigger: withVerdictMode(trigger, mode) });
-              }}
-            >
-              <SelectTrigger size="sm" className="w-40 shrink-0 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {VERDICT_MODE_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {trigger.verdicts !== undefined && trigger.verdicts !== null ? (
-              <VerdictsInput
-                verdicts={trigger.verdicts}
-                onChange={(verdicts) => onPatch({ trigger: { ...trigger, verdicts } })}
-              />
-            ) : null}
-          </div>
+          <VerdictControls trigger={trigger} onPatch={onPatch} />
         </div>
+      ) : null}
+      {trigger.type === 'script_settled' ? (
+        <div className="flex flex-col gap-2">
+          <ScriptStepInput
+            step={trigger.step}
+            onCommit={(step) => onPatch({ trigger: { ...trigger, step } })}
+          />
+          <OutcomesField
+            ruleId={rule.id}
+            outcomes={trigger.outcomes}
+            options={SCRIPT_SETTLED_OUTCOMES}
+            labelFor={runSettledOutcomeLabel}
+            onChange={(outcomes) => onPatch({ trigger: { ...trigger, outcomes } })}
+          />
+          <VerdictControls trigger={trigger} onPatch={onPatch} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function VerdictControls({
+  trigger,
+  onPatch,
+}: {
+  trigger: SettledTrigger;
+  onPatch: (patch: Partial<BoardRuleInput>) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Select
+        items={VERDICT_MODE_ITEMS}
+        value={verdictModeOf(trigger)}
+        onValueChange={(value) => {
+          const mode = value as VerdictMode;
+          onPatch({ trigger: withVerdictMode(trigger, mode) });
+        }}
+      >
+        <SelectTrigger size="sm" className="w-40 shrink-0 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {VERDICT_MODE_ITEMS.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {trigger.verdicts !== undefined && trigger.verdicts !== null ? (
+        <VerdictsInput
+          verdicts={trigger.verdicts}
+          onChange={(verdicts) => onPatch({ trigger: { ...trigger, verdicts } })}
+        />
       ) : null}
     </div>
   );

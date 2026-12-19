@@ -250,6 +250,69 @@ describe('PreviewBoardRulesUseCase rule payload preview', () => {
     expect(preview.assignee).toMatchObject({ id: CODER.id, kind: 'agent' });
   });
 
+  test('a run_script action previews its script plan', async () => {
+    const { preview } = await useCase(board()).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      issueId: 'issue-1',
+      rule: {
+        name: 'lint',
+        trigger: { type: 'status_entered', statusKey: 'review' },
+        conditions: [],
+        guards: [],
+        actions: [
+          {
+            type: 'run_script',
+            step: 'lint',
+            script: { command: 'bun test', shell: 'bash', timeoutS: 30 },
+            verdicts: ['approved'],
+            phase: 'effect',
+            comment: 'on_failure',
+          },
+        ],
+        position: 0,
+        enabled: true,
+      },
+      ruleId: RULE_ID,
+    });
+    expect(preview.matchedRuleIds).toEqual([RULE_ID]);
+    expect(preview.scripts).toEqual([
+      {
+        ruleId: RULE_ID,
+        step: 'lint',
+        command: 'bun test',
+        verdicts: ['approved'],
+        phase: 'effect',
+      },
+    ]);
+  });
+
+  test('a script_settled rule payload previews with its step and verdicts', async () => {
+    const { preview } = await useCase(board()).execute({
+      orgId: ORG,
+      boardId: 'board-1',
+      issueId: 'issue-1',
+      rule: {
+        name: 'after lint',
+        trigger: {
+          type: 'script_settled',
+          step: 'lint',
+          outcomes: ['completed'],
+          verdicts: ['approved'],
+        },
+        conditions: [],
+        guards: [],
+        actions: [{ type: 'assign', target: { kind: 'actor', actorId: CODER.id } }],
+        position: 0,
+        enabled: true,
+      },
+      ruleId: RULE_ID,
+    });
+    expect(preview.matchedRuleIds).toEqual([RULE_ID]);
+    expect(preview.assignee).toMatchObject({ id: CODER.id, kind: 'agent' });
+    expect(preview.scripts).toEqual([]);
+  });
+
   test('a pinned run_settled rule previews only for its source column', async () => {
     const pinned: BoardRuleInput = {
       name: 'retry in review',

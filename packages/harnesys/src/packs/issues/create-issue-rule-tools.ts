@@ -7,6 +7,7 @@ import {
   RUN_SETTLED_OUTCOMES,
   RuleAttemptsOpSchema,
   RuleAttemptsScopeSchema,
+  SCRIPT_SETTLED_OUTCOMES,
 } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
@@ -17,6 +18,7 @@ import type {
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { projectBoardFlow } from './board-flow.ts';
 import { BOARD_RULE_GUARDS_SCHEMA } from './board-rule-guards-schema.ts';
+import { BOARD_RULE_SCRIPT_ACTION_PROPERTIES } from './board-rule-script-schema.ts';
 import { ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
 
@@ -44,7 +46,7 @@ interface BoardFlowSummary {
 }
 
 const FLOW_DESCRIPTION =
-  "flow is the board's settle graph after the change: { mode, warnings }. In flow mode the pipeline is ready only when warnings is empty; each warning names the column or rule at fault and the fix. Manual boards carry no warnings. Read flow.warnings after every change; board_flow_get returns the same audit with nodes and edges.";
+  "flow is the board's settle graph after the change: { mode, warnings }. In flow mode the pipeline is ready only when warnings is empty; each warning names the column or rule at fault and the fix. Manual boards carry no graph warnings but still report script-dead-ref and script-duplicate-step because scripts run independently of settle edges. Read flow.warnings after every change; board_flow_get returns the same audit with nodes, edges and the script steps (scripts).";
 
 function flowSummary(board: IssueBoardRecord): BoardFlowSummary {
   const { mode, warnings } = projectBoardFlow(board);
@@ -83,7 +85,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled with required outcomes (completed, failed, budget-exhausted, cancelled), optional statusKey source column, and optional verdicts or noVerdict filter (mutually exclusive). Actions: assign, redispatch, set_status, add_label, remove_label, unassign, notify, wake_agent (deprecated), stop. conditions are ANDed. preview=true with issueId evaluates the payload with the real fire engine and writes nothing (matchedRuleIds, skippedRules, finalStatusKey, assignee, labels/unassign, notifications, dispatch fire|waiting|blocked|none). A save returns { board, flow }, where ' +
+        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled with required outcomes (completed, failed, budget-exhausted, cancelled), optional statusKey source column, and optional verdicts or noVerdict filter (mutually exclusive); script_settled with required step (matching a run_script action step) and outcomes (completed, failed, timeout, cancelled), optional statusKey (the column where the card waits for the script), and the same optional verdicts or noVerdict filter (mutually exclusive). Actions: assign, redispatch, set_status, add_label, remove_label, unassign, notify, wake_agent (deprecated), stop, run_script. run_script { step, script: { command, args?, shell?, timeoutS?, env? }, verdicts?, phase?, comment? } runs the command in the card workspace: stdin receives the board-script JSON document (kind, step, phase, org/board/issue context, workspace, firedAt and the issue snapshot; it does not repeat the script command or args). With declared verdicts, stdout must be a single JSON object whose verdict matches one of them (invalid or missing output settles failed); exit 0 settles completed, non-zero failed, and a timeout settles timeout (separately from failed); a stopped script settles cancelled. phase=gate (default) runs before the next dispatch and suppresses it until the script settles; phase=effect runs detached as a side effect and never gates dispatch. comment defaults to always (always|on_failure|never; on_failure posts unless the outcome is completed). Declare verdicts on the action and give script_settled rules explicit branches for reject, error and timeout outcomes like run_settled; pin script_settled statusKey to the column where the card waits, and bound repair loops with attempts conditions. conditions are ANDed. preview=true with issueId evaluates the payload with the real fire engine and writes nothing (matchedRuleIds, skippedRules, finalStatusKey, assignee, labels/unassign, notifications, dispatch fire|waiting|blocked|none, and scripts when present). A save returns { board, flow }, where ' +
         FLOW_DESCRIPTION +
         ' Rule semantics, edge patterns, preview details and warning fixes: load the issue-ops skill.',
       input: {
@@ -100,17 +102,26 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
             type: 'object',
             properties: {
               type: { type: 'string', enum: [...RULE_TRIGGER_TYPES] },
+              step: {
+                type: 'string',
+                pattern: '^[a-z0-9][a-z0-9_-]{0,48}$',
+                description:
+                  'Required for script_settled: the lowercase slug of the run_script action step that settled.',
+              },
               statusKey: {
                 type: 'string',
                 description:
-                  'Required for status_entered; optional for run_settled: the run source column (omit for a global legacy rule).',
+                  'Required for status_entered; optional for run_settled: the run source column; optional for script_settled: the column where the card waits for the script (pinned rules fire only while the card still sits there; omit for a global legacy rule).',
               },
               outcomes: {
                 type: 'array',
                 minItems: 1,
-                items: { type: 'string', enum: [...RUN_SETTLED_OUTCOMES] },
+                items: {
+                  type: 'string',
+                  enum: Array.from(new Set([...RUN_SETTLED_OUTCOMES, ...SCRIPT_SETTLED_OUTCOMES])),
+                },
                 description:
-                  'Required for run_settled: settled outcomes to react to (cancelled matches only when listed).',
+                  'Required for run_settled (completed, failed, budget-exhausted, cancelled) and script_settled (completed, failed, timeout, cancelled): settled outcomes to react to (cancelled matches only when listed).',
               },
               verdicts: {
                 type: 'array',
@@ -119,12 +130,12 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 uniqueItems: true,
                 items: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,38}$' },
                 description:
-                  'run_settled only: fire only for a settled run whose issue_verdict token is listed; a run without one never matches. Excludes noVerdict.',
+                  'run_settled and script_settled: fire only when the settled run issue_verdict token or script verdict is listed; a settle without one never matches. Excludes noVerdict.',
               },
               noVerdict: {
                 type: 'boolean',
                 description:
-                  'run_settled only: fire only for a settled run that recorded no verdict. Excludes verdicts.',
+                  'run_settled and script_settled: fire only when the settled run or script recorded no verdict. Excludes verdicts.',
               },
             },
             required: ['type'],
@@ -217,6 +228,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                   description: 'Required for add_label and remove_label.',
                 },
                 text: { type: 'string', description: 'Required for notify.' },
+                ...BOARD_RULE_SCRIPT_ACTION_PROPERTIES,
               },
               required: ['type'],
             },

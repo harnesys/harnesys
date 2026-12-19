@@ -52,8 +52,24 @@ export async function validateBoardRuleReferences(
     trigger: input.trigger,
   };
   validateStatusRefs(statusKeys, input);
+  validateRunScriptSteps(input.actions);
   await validateConditions(ports.labels, orgId, input.conditions);
   await validateActions(ports, context, input.actions);
+}
+
+function validateRunScriptSteps(actions: RuleAction[]): void {
+  const steps = new Set<string>();
+  for (const action of actions) {
+    if (action.type !== 'run_script') {
+      continue;
+    }
+    if (steps.has(action.step)) {
+      throw new RuleValidationException(
+        `rule declares run_script step "${action.step}" more than once; each step runs at most once per rule — rename one of the run_script actions or combine them`,
+      );
+    }
+    steps.add(action.step);
+  }
 }
 
 function validateStatusRefs(statusKeys: Set<string>, input: BoardRuleInput): void {

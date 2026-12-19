@@ -6,6 +6,7 @@ import {
   type EngineOutcome,
   type EngineRedispatch,
   type EngineRefs,
+  type EngineScriptRun,
   type EngineStop,
   type RuleEvent,
   runRules,
@@ -43,6 +44,7 @@ export interface ResolvedFire {
   notifications: ResolvedNotification[];
   wakes: string[];
   redispatches: EngineRedispatch[];
+  scriptRuns: EngineScriptRun[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   stop: EngineStop | null;
@@ -93,6 +95,7 @@ function toResolvedFire(outcome: EngineOutcome, input: ResolveFireInput): Resolv
     notifications: outcome.notifications,
     wakes: outcome.wakes.map((wake) => wake.agentId),
     redispatches: outcome.redispatches,
+    scriptRuns: outcome.scriptRuns,
     matchedRuleIds: outcome.matchedRuleIds,
     skippedRules: outcome.skippedRules,
     stop: outcome.stop,

@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { sortedStatuses } from '../model/board-columns';
 import { switchActionType } from './board-rule-action-add';
 import { AgentSelect } from './board-rule-agent-select';
+import { RunScriptControls } from './board-rule-script-controls';
 import { AssignTargetEditor, NotifyTargetsEditor } from './board-rule-target-editor';
 import { LabelPickerPopover, RuleLabelTriggerLabel } from './label-editor/label-picker';
 
@@ -31,6 +32,7 @@ const ACTION_TYPE_ITEMS = [
   { value: 'remove_label', label: 'Remove label' },
   { value: 'unassign', label: 'Clear assignee' },
   { value: 'notify', label: 'Notify' },
+  { value: 'run_script', label: 'Run script' },
   { value: 'stop', label: 'Stop here' },
 ];
 
@@ -202,6 +204,9 @@ export function ActionRow({
           <span className="min-w-0 flex-1 text-muted-foreground text-xs">
             Remove the current assignee
           </span>
+        ) : null}
+        {action.type === 'run_script' ? (
+          <RunScriptControls action={action} onPatch={onPatch} />
         ) : null}
       </div>
     </div>

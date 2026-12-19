@@ -3,6 +3,7 @@ import { SignalWakePort } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
+import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
@@ -14,8 +15,13 @@ import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-jo
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
+import type { IssueScriptRun } from '../../domain/issue/issue-script-run.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { applyLabelMutations, resolveFire } from '../../domain/issue/resolve-fire.ts';
+import {
+  applyLabelMutations,
+  type ResolvedFire,
+  resolveFire,
+} from '../../domain/issue/resolve-fire.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
@@ -24,6 +30,8 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
+import { gateScriptRequested, scheduleResolvedScripts } from './board-script-schedule.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
 import { runResolvedRedispatches } from './issue-rule-redispatch.ts';
@@ -70,6 +78,7 @@ export class RunSettledRulesUseCase {
     private readonly driver: SourceDriverPort,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
+    private readonly scripts?: BoardScriptRunService,
   ) {
     this.log = logger.child('run-settled-rules');
   }
@@ -118,6 +127,83 @@ export class RunSettledRulesUseCase {
     if (resolved.matchedRuleIds.length === 0) {
       return;
     }
+    await this.applyResolvedSettled(orgId, issue, board, resolved, `run:${event.runId}`);
+  }
+
+  /**
+   * Routes a settled board script step through the same settle machinery as an
+   * agent run. Returns the matched rule ids so the coordinator can decide
+   * whether an unhandled completed gate should continue to the next executor.
+   */
+  async handleScriptSettled(
+    orgId: string,
+    run: IssueScriptRun,
+  ): Promise<{ matchedRuleIds: string[] }> {
+    const issue = await this.issues.findById(orgId, run.issueId);
+    if (!issue) {
+      return { matchedRuleIds: [] };
+    }
+    if (issue.statusKey !== run.requestedStatus) {
+      this.log.info(
+        {
+          orgId,
+          issueId: issue.id,
+          step: run.step,
+          statusKey: issue.statusKey,
+          requestedStatus: run.requestedStatus,
+        },
+        'card left the script step column: no rule evaluated',
+      );
+      return { matchedRuleIds: [] };
+    }
+    const board = await this.boards.findById(orgId, issue.boardId);
+    if (!board) {
+      return { matchedRuleIds: [] };
+    }
+    const isClosed = issueClosedChecker({
+      orgId,
+      issues: this.issues,
+      boards: this.boards,
+    });
+    const openBlockers = await hasOpenBlockersAsync(
+      await this.dependencies.listAll(orgId),
+      issue.id,
+      isClosed,
+    );
+    const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
+    const resolved = resolveFire({
+      rules: board.rules,
+      event: {
+        type: 'script_settled',
+        outcome: run.outcome ?? 'failed',
+        step: run.step,
+        statusKey: run.requestedStatus,
+        ...(run.verdict === null ? {} : { verdict: run.verdict }),
+      },
+      issue: toEngineIssue(issue, openBlockers, attempts),
+      refs: await engineRefs({
+        board,
+        labels: this.labels,
+        snapshot: await this.ruleDirectory.snapshot(orgId),
+        orgId,
+      }),
+      explicitAssignee: null,
+      hasOpenBlockers: openBlockers,
+    });
+    if (resolved.matchedRuleIds.length === 0) {
+      return { matchedRuleIds: [] };
+    }
+    await this.applyResolvedSettled(orgId, issue, board, resolved, `script:${run.id}`);
+    return { matchedRuleIds: resolved.matchedRuleIds };
+  }
+
+  private async applyResolvedSettled(
+    orgId: string,
+    issue: IssueRecord,
+    board: IssueBoardRecord,
+    resolved: ResolvedFire,
+    sourceToken: string,
+  ): Promise<void> {
     const closedCard = issueCardIsClosed(issue, board);
     const finalStatusKey = closedCard ? issue.statusKey : resolved.finalStatusKey;
     await stopIssueRunOnClose({
@@ -156,8 +242,15 @@ export class RunSettledRulesUseCase {
         reason: 'rule',
       },
     );
+    const gateRequested = await gateScriptRequested(
+      this.scripts,
+      orgId,
+      issue.id,
+      resolved.scriptRuns,
+    );
     if (
       !closedCard &&
+      !gateRequested &&
       resolved.assignment !== null &&
       !resolved.fireBlockedByBlockers &&
       resolved.redispatches.length === 0
@@ -169,7 +262,7 @@ export class RunSettledRulesUseCase {
         reason: 'rule',
       });
     }
-    if (!closedCard) {
+    if (!closedCard && !gateRequested) {
       finalIssue = await runResolvedRedispatches(this.redispatchDeps(), {
         orgId,
         issue: finalIssue,
@@ -190,6 +283,15 @@ export class RunSettledRulesUseCase {
       await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
     }
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
+    await scheduleResolvedScripts({
+      scripts: this.scripts,
+      orgId,
+      issue: finalIssue,
+      board,
+      resolved,
+      sourceToken,
+      log: this.log,
+    });
   }
 
   private async settleScope(

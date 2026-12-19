@@ -327,6 +327,7 @@ describe('0045_assignments migration', () => {
         { version: '0084_eval_lab' },
         { version: '0085_eval_scorecards' },
         { version: '0086_eval_participant_runner_options' },
+        { version: '0087_board_scripts' },
       ]);
 
       const backupsAfterFirst = backups();

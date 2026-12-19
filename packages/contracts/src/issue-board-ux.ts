@@ -8,6 +8,7 @@ import {
   IssueCommentPublicSchema,
   IssueDependencyPublicSchema,
   IssuePublicSchema,
+  IssueScriptRunPublicSchema,
 } from './issues.ts';
 import { RepositoryWorktreeSchema } from './source.ts';
 
@@ -80,5 +81,6 @@ export const GetIssueResponseSchema = z.object({
   launchPreview: IssueLaunchPreviewSchema,
   escalation: IssueEscalationWatchSchema.nullable().optional(),
   lastEscalation: EscalationEventPublicSchema.nullable().optional(),
+  scriptRuns: z.array(IssueScriptRunPublicSchema).optional(),
 });
 export type GetIssueResponse = z.infer<typeof GetIssueResponseSchema>;
