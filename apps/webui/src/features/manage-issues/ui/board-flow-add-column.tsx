@@ -60,7 +60,7 @@ export function BoardFlowAddColumn({
     return (
       <Button
         size="sm"
-        variant="default"
+        variant="secondary"
         className="gap-1.5 shadow-md"
         data-testid="board-flow-add-column"
         onClick={() => setOpen(true)}
