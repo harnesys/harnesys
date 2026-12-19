@@ -103,7 +103,7 @@ export function SourceControlComposer({
           )}
         </Button>
       </div>
-      <div className="flex min-w-0 items-center gap-1 pl-1 pt-1 pb-1.5">
+      <div className="flex min-w-0 items-center gap-1 pt-1 pb-1.5 pl-1">
         <label
           htmlFor={amendId}
           className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
