@@ -144,6 +144,9 @@ function FileCriterionFields({
           className="font-mono text-xs"
           placeholder="64 lowercase hex chars"
         />
+        <span className="text-muted-foreground text-xs">
+          Compare the final file hash with a known 64-character hex digest.
+        </span>
       </label>
     </div>
   );
@@ -158,68 +161,74 @@ function LimitsCriterionFields({
 }) {
   const baseId = useId();
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <label htmlFor={`${baseId}-steps`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Max steps</FieldLabel>
-        <Input
-          id={`${baseId}-steps`}
-          type="number"
-          min={1}
-          value={criterion.maxSteps}
-          onChange={(event) => onPatch({ maxSteps: event.target.value })}
-        />
-      </label>
-      <label htmlFor={`${baseId}-tool-errors`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Max tool errors</FieldLabel>
-        <Input
-          id={`${baseId}-tool-errors`}
-          type="number"
-          min={0}
-          value={criterion.maxToolErrors}
-          onChange={(event) => onPatch({ maxToolErrors: event.target.value })}
-        />
-      </label>
-      <label htmlFor={`${baseId}-wall`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Max wall time (ms)</FieldLabel>
-        <Input
-          id={`${baseId}-wall`}
-          type="number"
-          min={1}
-          value={criterion.maxWallTimeMs}
-          onChange={(event) => onPatch({ maxWallTimeMs: event.target.value })}
-        />
-      </label>
-      <label htmlFor={`${baseId}-input-tokens`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Max input tokens</FieldLabel>
-        <Input
-          id={`${baseId}-input-tokens`}
-          type="number"
-          min={1}
-          value={criterion.maxInputTokens}
-          onChange={(event) => onPatch({ maxInputTokens: event.target.value })}
-        />
-      </label>
-      <label htmlFor={`${baseId}-output-tokens`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Max output tokens</FieldLabel>
-        <Input
-          id={`${baseId}-output-tokens`}
-          type="number"
-          min={1}
-          value={criterion.maxOutputTokens}
-          onChange={(event) => onPatch({ maxOutputTokens: event.target.value })}
-        />
-      </label>
-      <label htmlFor={`${baseId}-cost`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Max cost (USD)</FieldLabel>
-        <Input
-          id={`${baseId}-cost`}
-          type="number"
-          min={0}
-          step="0.01"
-          value={criterion.maxCostUsd}
-          onChange={(event) => onPatch({ maxCostUsd: event.target.value })}
-        />
-      </label>
+    <div className="flex flex-col gap-2">
+      <p className="text-muted-foreground text-xs">
+        Every limit you fill in is evaluated as a pass/fail condition. Leave a field empty to skip
+        that limit.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label htmlFor={`${baseId}-steps`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Max steps</FieldLabel>
+          <Input
+            id={`${baseId}-steps`}
+            type="number"
+            min={1}
+            value={criterion.maxSteps}
+            onChange={(event) => onPatch({ maxSteps: event.target.value })}
+          />
+        </label>
+        <label htmlFor={`${baseId}-tool-errors`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Max tool errors</FieldLabel>
+          <Input
+            id={`${baseId}-tool-errors`}
+            type="number"
+            min={0}
+            value={criterion.maxToolErrors}
+            onChange={(event) => onPatch({ maxToolErrors: event.target.value })}
+          />
+        </label>
+        <label htmlFor={`${baseId}-wall`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Max wall time (ms)</FieldLabel>
+          <Input
+            id={`${baseId}-wall`}
+            type="number"
+            min={1}
+            value={criterion.maxWallTimeMs}
+            onChange={(event) => onPatch({ maxWallTimeMs: event.target.value })}
+          />
+        </label>
+        <label htmlFor={`${baseId}-input-tokens`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Max input tokens</FieldLabel>
+          <Input
+            id={`${baseId}-input-tokens`}
+            type="number"
+            min={1}
+            value={criterion.maxInputTokens}
+            onChange={(event) => onPatch({ maxInputTokens: event.target.value })}
+          />
+        </label>
+        <label htmlFor={`${baseId}-output-tokens`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Max output tokens</FieldLabel>
+          <Input
+            id={`${baseId}-output-tokens`}
+            type="number"
+            min={1}
+            value={criterion.maxOutputTokens}
+            onChange={(event) => onPatch({ maxOutputTokens: event.target.value })}
+          />
+        </label>
+        <label htmlFor={`${baseId}-cost`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Max cost (USD)</FieldLabel>
+          <Input
+            id={`${baseId}-cost`}
+            type="number"
+            min={0}
+            step="0.01"
+            value={criterion.maxCostUsd}
+            onChange={(event) => onPatch({ maxCostUsd: event.target.value })}
+          />
+        </label>
+      </div>
     </div>
   );
 }
@@ -282,7 +291,7 @@ export function CriterionSpecificFields({
   if (criterion.kind === 'final_json') {
     return (
       <label htmlFor={finalJsonId} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>JSON schema (restricted subset)</FieldLabel>
+        <FieldLabel>JSON schema</FieldLabel>
         <Textarea
           id={finalJsonId}
           value={criterion.jsonSchema}
@@ -291,6 +300,10 @@ export function CriterionSpecificFields({
           spellCheck={false}
           placeholder='{"type":"object","properties":{},"required":[]}'
         />
+        <span className="text-muted-foreground text-xs">
+          The final reply must parse as JSON matching this restricted schema (type, properties,
+          required, items, enum, additionalProperties).
+        </span>
       </label>
     );
   }

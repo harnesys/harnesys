@@ -5,7 +5,11 @@ import {
   type EvalSuiteVersion,
 } from '@harnesys/contracts';
 import { EvalLabValidation, EvalSuiteConflict } from '../../domain/eval/eval-lab.error.ts';
-import { assertEvalSuiteDefinitionValid, evalSuiteHash } from '../../domain/eval/eval-suite.ts';
+import {
+  assertEvalSuiteDefinitionValid,
+  assertNoCommandCriteria,
+  evalSuiteHash,
+} from '../../domain/eval/eval-suite.ts';
 import { EvalSuiteRepositoryPort } from '../../domain/eval/eval-suite-repository.port.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { assertUniqueEvalSuiteName, requireEvalSuite } from './eval-suite.helpers.ts';
@@ -39,6 +43,9 @@ export class CreateEvalSuiteVersionUseCase {
       });
     }
     const definition = assertEvalSuiteDefinitionValid(request.definition);
+    if (suite.sourceKind === 'imported') {
+      assertNoCommandCriteria(definition);
+    }
     await assertUniqueEvalSuiteName(this.suites, request.orgId, definition.name, suite.id);
     const parsed = CreateEvalSuiteVersionInputSchema.safeParse({
       id: crypto.randomUUID(),

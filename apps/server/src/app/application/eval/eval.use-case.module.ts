@@ -15,6 +15,7 @@ import { DeleteEvalSuiteUseCase } from './delete-eval-suite.use-case.ts';
 import { DeleteEvalVariantUseCase } from './delete-eval-variant.use-case.ts';
 import { DiffEvalVariantUseCase } from './diff-eval-variant.use-case.ts';
 import { DuplicateEvalBenchUseCase } from './duplicate-eval-bench.use-case.ts';
+import { DuplicateEvalSuiteUseCase } from './duplicate-eval-suite.use-case.ts';
 import { EvalExperimentDispatcher } from './eval-experiment.dispatcher.ts';
 import { EvalGradingService } from './eval-grading.service.ts';
 import { EvalLabPrincipalResolver } from './eval-lab-principal.resolver.ts';
@@ -99,6 +100,7 @@ const useCases = [
   CreateEvalSuiteUseCase,
   CreateEvalSuiteVersionUseCase,
   ForkEvalPresetUseCase,
+  DuplicateEvalSuiteUseCase,
   ImportEvalSuiteUseCase,
   ExportEvalSuiteUseCase,
   DeleteEvalSuiteUseCase,

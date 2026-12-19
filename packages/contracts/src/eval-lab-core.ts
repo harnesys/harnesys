@@ -120,6 +120,10 @@ export const EvalSuiteSummarySchema = z
     description: z.string().max(4000),
     sourceKind: EvalSuiteSourceKindSchema,
     latestVersion: z.number().int().positive(),
+    caseCount: z.number().int().positive(),
+    tags: EvalTagsSchema,
+    requiresCommands: z.boolean(),
+    requiresJudge: z.boolean(),
     createdAt: EvalLabTimestampSchema,
     updatedAt: EvalLabTimestampSchema,
   })
@@ -243,6 +247,12 @@ export const ForkEvalPresetBodySchema = z
   })
   .strict();
 export type ForkEvalPresetBody = z.infer<typeof ForkEvalPresetBodySchema>;
+export const DuplicateEvalSuiteBodySchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+  })
+  .strict();
+export type DuplicateEvalSuiteBody = z.infer<typeof DuplicateEvalSuiteBodySchema>;
 export const ImportEvalSuiteBodySchema = EvalSuiteArtifactSchema;
 export type ImportEvalSuiteBody = z.infer<typeof ImportEvalSuiteBodySchema>;
 export const CreateEvalSuiteVersionBodySchema = z

@@ -41,6 +41,7 @@ import { Textarea } from '@/shared/ui/textarea';
 import { EvalLabExperimentSuitePicker } from '../lab/ui/eval-lab-experiment-suite-picker';
 import { suiteHasCommandCriteria } from '../lab/ui/eval-lab-suite-preview';
 import { useCreateEvalBench } from '../model/use-eval-bench';
+import { preferredSuiteChoice, validateNewEvalDraft } from './eval-new-validation';
 
 const REPEAT_OPTIONS = Array.from({ length: EVAL_MAX_REPEATS }, (_, index) => {
   const value = index + 1;
@@ -52,6 +53,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const preferredAgentId = searchParams.get('agentId')?.trim() || null;
+  const initialSuiteChoice = preferredSuiteChoice(searchParams);
   const createBench = useCreateEvalBench(orgId);
   const presetsQuery = useQuery(evalPresetsQuery(orgId));
   const suitesQuery = useQuery(evalSuitesQuery(orgId));
@@ -64,7 +66,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
     : null;
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [suiteChoice, setSuiteChoice] = useState('none');
+  const [suiteChoice, setSuiteChoice] = useState(initialSuiteChoice);
   const [repeatSuiteChoice, setRepeatSuiteChoice] = useState('');
   const [repeatCount, setRepeatCount] = useState('1');
   const [commandsConfirmed, setCommandsConfirmed] = useState(false);
@@ -99,6 +101,16 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
     setRepeatCount(String(previewDefinition.defaultRepeats));
   }, [previewDefinition, suiteChoice, repeatSuiteChoice]);
 
+  useEffect(() => {
+    if (
+      presetsQuery.isSuccess &&
+      suiteChoice.startsWith('preset:') &&
+      !presets.find((preset) => `preset:${preset.key}` === suiteChoice)
+    ) {
+      setSuiteChoice('none');
+    }
+  }, [presets, presetsQuery.isSuccess, suiteChoice]);
+
   let suiteSource: EvalExperimentSuiteSource | null = null;
   if (selectedPreset) {
     suiteSource = { presetKey: selectedPreset.key, version: selectedPreset.version };
@@ -114,7 +126,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
     })),
     ...suites.map((suite) => ({
       value: `suite:${suite.id}`,
-      label: `${suite.sourceKind === 'imported' ? 'Imported' : 'Custom'} · ${suite.name} · v${suite.latestVersion}`,
+      label: `${suite.sourceKind === 'imported' ? 'Imported' : 'Custom'} · ${suite.name} · ${suite.caseCount} cases · v${suite.latestVersion}`,
     })),
   ];
   const suitePending = Boolean(selectedSuiteId && suiteDetailQuery.isPending);
@@ -122,39 +134,22 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
 
   const submit = async () => {
     const trimmedTitle = title.trim();
-    if (trimmedTitle.length === 0) {
-      setError('Title is required');
-      return;
-    }
-    if (trimmedTitle.length > EVAL_MAX_TITLE_CHARS) {
-      setError(`Title must be at most ${EVAL_MAX_TITLE_CHARS} characters`);
-      return;
-    }
-    if (prompt.trim().length === 0 && suiteChoice === 'none') {
-      setError('Prompt is required when no suite is selected');
-      return;
-    }
-    if (suiteChoice !== 'none' && !previewDefinition) {
-      setError(
-        suiteError
-          ? 'Could not load the selected suite definition. Retry before creating.'
-          : 'Wait for the selected suite definition to load.',
-      );
-      return;
-    }
-    if (suiteChoice !== 'none' && !suiteSource) {
-      setError('Select a bundled preset or a custom suite');
-      return;
-    }
-    if (hasCommands && !commandsConfirmed) {
-      setError('Confirm the command criteria warning before creating this eval.');
+    const validationError = validateNewEvalDraft({
+      title,
+      prompt,
+      suiteChoice,
+      previewDefinition,
+      suiteSource,
+      suiteDetailError: suiteError,
+      hasCommands,
+      commandsConfirmed,
+      repeatCount,
+    });
+    if (validationError) {
+      setError(validationError);
       return;
     }
     const repeat = Number(repeatCount);
-    if (!Number.isInteger(repeat) || repeat < 1 || repeat > EVAL_MAX_REPEATS) {
-      setError(`Repeats must be between 1 and ${EVAL_MAX_REPEATS}`);
-      return;
-    }
     setBusy(true);
     setError(null);
     setCreatedBenchId(null);

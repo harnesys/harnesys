@@ -38,14 +38,43 @@ export class EvalSuiteStore extends EvalSuiteRepositoryPort {
 
   override async listSuites(orgId: string): Promise<EvalSuiteSummary[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await readExecutorFor(orgId, session)
+    const read = readExecutorFor(orgId, session);
+    const rows = await read
       .selectFrom('eval_suites')
       .selectAll()
       .where('org_id', '=', orgId)
       .orderBy('updated_at', 'desc')
       .orderBy('id', 'desc')
       .execute();
-    return rows.map((row) => summaryFromRow(row));
+    if (rows.length === 0) {
+      return [];
+    }
+    const versions = await read
+      .selectFrom('eval_suite_versions')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where((eb) =>
+        eb.or(
+          rows.map((row) =>
+            eb.and([eb('suite_id', '=', row.id), eb('version', '=', row.latest_version)]),
+          ),
+        ),
+      )
+      .execute();
+    const latestBySuite = new Map<string, VersionRow>();
+    for (const version of versions) {
+      latestBySuite.set(`${version.suite_id}:${version.version}`, version);
+    }
+    return rows.map((row) => {
+      const latest = latestBySuite.get(`${row.id}:${row.latest_version}`);
+      if (latest === undefined) {
+        throw new EvalLabValidation('suite_version_not_found', {
+          suiteId: row.id,
+          version: row.latest_version,
+        });
+      }
+      return summaryFromRow(row, versionFromRow(latest).definition);
+    });
   }
 
   override async getSuite(orgId: string, suiteId: string): Promise<EvalSuite | null> {
@@ -239,7 +268,12 @@ export class EvalSuiteStore extends EvalSuiteRepositoryPort {
           await executor.insertInto('eval_suite_versions').values(versionRow).execute();
           await executor
             .updateTable('eval_suites')
-            .set({ latest_version: nextVersion, updated_at: data.createdAt })
+            .set({
+              name: definition.name,
+              description: definition.description,
+              latest_version: nextVersion,
+              updated_at: data.createdAt,
+            })
             .where('org_id', '=', orgId)
             .where('id', '=', suiteId)
             .execute();

@@ -11,6 +11,7 @@ import {
 } from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
 import { toast } from '@/shared/ui/toast';
+import { suiteErrorMessage } from '../model/suite-artifact';
 import { useForkEvalPreset } from '../model/use-eval-suites';
 
 export function EvalForkPresetDialog({
@@ -41,14 +42,14 @@ export function EvalForkPresetDialog({
       {
         onSuccess: (created) => {
           toast.add({
-            title: 'Suite forked',
-            description: `${trimmed} · v${created.latestVersion}`,
+            title: 'Editable copy created',
+            description: `${created.name} · v${created.latestVersion}`,
           });
           onClose();
           onOpenSuite(created.id);
         },
         onError: (caught: unknown) => {
-          setError(caught instanceof Error ? caught.message : 'Could not fork preset');
+          setError(suiteErrorMessage(caught, 'Could not copy preset'));
         },
       },
     );
@@ -65,10 +66,11 @@ export function EvalForkPresetDialog({
     >
       <DialogContent className="sm:max-w-md" data-testid="eval-fork-preset-dialog">
         <DialogHeader>
-          <DialogTitle>Fork {preset.name} to a custom suite</DialogTitle>
+          <DialogTitle>Duplicate {preset.name}</DialogTitle>
           <DialogDescription>
-            Copies the read-only bundled preset ({preset.caseCount} cases) into your org as an
-            editable custom suite, version 1.
+            Creates an editable copy of this bundled preset ({preset.caseCount}{' '}
+            {preset.caseCount === 1 ? 'case' : 'cases'}) in your suites, version 1. The preset
+            itself stays read-only.
           </DialogDescription>
         </DialogHeader>
         <label htmlFor={nameId} className="flex flex-col gap-1.5 text-sm">
@@ -93,7 +95,7 @@ export function EvalForkPresetDialog({
             Cancel
           </Button>
           <Button type="button" disabled={forkPreset.isPending} onClick={submit}>
-            {forkPreset.isPending ? 'Forking…' : 'Fork preset'}
+            {forkPreset.isPending ? 'Creating…' : 'Create editable copy'}
           </Button>
         </DialogFooter>
       </DialogContent>

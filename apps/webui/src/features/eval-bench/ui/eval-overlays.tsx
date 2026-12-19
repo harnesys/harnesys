@@ -1,8 +1,7 @@
 import { useMatch, useSearchParams } from 'react-router';
 import { useOrgId } from '@/shared/config/location';
 import { EvalScorecardsDialog } from '../scorecards/ui/eval-scorecards-dialog';
-import { EvalPresetsDialog } from '../suites/ui/eval-presets-dialog';
-import { EvalSuitesDialog } from '../suites/ui/eval-suites-dialog';
+import { EvalSuiteLibraryDialog } from '../suites/ui/eval-suite-library-dialog';
 import { EvalNewDialog } from './eval-new-page';
 
 export function EvalOverlays() {
@@ -22,10 +21,10 @@ export function EvalOverlays() {
   const panel = searchParams.get('panel');
   const suiteId = searchParams.get('suiteId');
   const scorecardId = searchParams.get('scorecardId');
-  const presetsOpen = panel === 'presets';
-  const suitesOpen = panel === 'suites' || Boolean(suiteId);
+  const libraryOpen = panel === 'presets' || panel === 'suites' || Boolean(suiteId);
+  const libraryTab = panel === 'presets' ? 'presets' : 'suites';
   const scorecardsOpen = panel === 'scorecards' || Boolean(scorecardId);
-  if (!presetsOpen && !suitesOpen && !scorecardsOpen) {
+  if (!libraryOpen && !scorecardsOpen) {
     return null;
   }
   const openPanel = (
@@ -51,13 +50,12 @@ export function EvalOverlays() {
   };
   return (
     <>
-      {presetsOpen ? (
-        <EvalPresetsDialog orgId={orgId} onClose={closePanels} onOpenSuite={openSuite} />
-      ) : null}
-      {suitesOpen ? (
-        <EvalSuitesDialog
+      {libraryOpen ? (
+        <EvalSuiteLibraryDialog
           orgId={orgId}
+          tab={libraryTab}
           suiteId={suiteId}
+          onTabChange={(nextTab) => openPanel(nextTab)}
           onClose={closePanels}
           onOpenSuite={openSuite}
           onBackToList={() => openPanel('suites')}

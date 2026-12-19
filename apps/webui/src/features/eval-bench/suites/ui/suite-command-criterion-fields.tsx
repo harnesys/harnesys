@@ -26,7 +26,11 @@ function CriterionArgvEditor({
   };
   return (
     <div className="flex flex-col gap-2">
-      <FieldLabel>Argv (no shell; each row is one argument)</FieldLabel>
+      <FieldLabel>Command arguments</FieldLabel>
+      <span className="text-muted-foreground text-xs">
+        First row is the executable, following rows are its arguments. Runs without a shell; exit
+        code 0 passes.
+      </span>
       {criterion.argv.map((arg, index) => (
         <div key={`${criterion.key}-argv-${index}`} className="flex items-center gap-1.5">
           <span className="w-6 shrink-0 text-muted-foreground text-xs tabular-nums">
@@ -81,15 +85,15 @@ export function CommandCriterionFields({
       <div className="flex items-start gap-2 rounded-lg border border-status-warn/30 bg-status-warn/10 p-2.5 text-status-warn text-xs">
         <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" />
         <span>
-          Command criteria execute argv directly (no shell) in a fresh copy of the trial workspace
-          with scrubbed environment variables. Only custom suites can define them; imported suites
-          reject command criteria. Timeout max {EVAL_MAX_COMMAND_TIMEOUT_MS}ms.
+          Runs the command directly (no shell) in a fresh copy of the case workspace with scrubbed
+          environment variables. Only add commands you trust. Maximum timeout{' '}
+          {EVAL_MAX_COMMAND_TIMEOUT_MS} ms.
         </span>
       </div>
       <CriterionArgvEditor criterion={criterion} onPatch={onPatch} />
       <div className="grid gap-3 md:grid-cols-2">
         <label htmlFor={`${baseId}-timeout`} className="flex flex-col gap-1.5 text-sm">
-          <FieldLabel>Timeout (ms, required)</FieldLabel>
+          <FieldLabel>Timeout (ms)</FieldLabel>
           <Input
             id={`${baseId}-timeout`}
             type="number"
@@ -99,9 +103,12 @@ export function CommandCriterionFields({
             onChange={(event) => onPatch({ timeoutMs: event.target.value })}
             placeholder="60000"
           />
+          <span className="text-muted-foreground text-xs">
+            Required. Maximum 120000 ms (2 min).
+          </span>
         </label>
         <label htmlFor={`${baseId}-cwd`} className="flex flex-col gap-1.5 text-sm">
-          <FieldLabel>CWD (relative, optional)</FieldLabel>
+          <FieldLabel>Working directory</FieldLabel>
           <Input
             id={`${baseId}-cwd`}
             value={criterion.cwd}
@@ -109,6 +116,9 @@ export function CommandCriterionFields({
             className="font-mono text-xs"
             placeholder="workspace root"
           />
+          <span className="text-muted-foreground text-xs">
+            Optional path relative to the workspace root.
+          </span>
         </label>
       </div>
     </div>

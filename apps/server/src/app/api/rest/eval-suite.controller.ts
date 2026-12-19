@@ -1,10 +1,22 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   CreateEvalSuiteBody,
   CreateEvalSuiteVersionBody,
+  DuplicateEvalSuiteBody,
   EvalPresetsResponse,
   EvalPresetView,
   EvalSuiteArtifact,
+  EvalSuiteExportQuery,
   EvalSuitesResponse,
   EvalSuiteVersion,
   EvalSuiteView,
@@ -15,12 +27,15 @@ import type {
 import {
   CreateEvalSuiteBodySchema,
   CreateEvalSuiteVersionBodySchema,
+  DuplicateEvalSuiteBodySchema,
+  EvalSuiteExportQuerySchema,
   ForkEvalPresetBodySchema,
   ImportEvalSuiteBodySchema,
 } from '@harnesys/contracts';
 import { CreateEvalSuiteUseCase } from '../../application/eval/create-eval-suite.use-case.ts';
 import { CreateEvalSuiteVersionUseCase } from '../../application/eval/create-eval-suite-version.use-case.ts';
 import { DeleteEvalSuiteUseCase } from '../../application/eval/delete-eval-suite.use-case.ts';
+import { DuplicateEvalSuiteUseCase } from '../../application/eval/duplicate-eval-suite.use-case.ts';
 import { ExportEvalSuiteUseCase } from '../../application/eval/export-eval-suite.use-case.ts';
 import { ForkEvalPresetUseCase } from '../../application/eval/fork-eval-preset.use-case.ts';
 import { GetEvalPresetUseCase } from '../../application/eval/get-eval-preset.use-case.ts';
@@ -44,6 +59,7 @@ export class EvalSuiteController {
     private readonly createEvalSuite: CreateEvalSuiteUseCase,
     private readonly createEvalSuiteVersion: CreateEvalSuiteVersionUseCase,
     private readonly forkEvalPreset: ForkEvalPresetUseCase,
+    private readonly duplicateEvalSuite: DuplicateEvalSuiteUseCase,
     private readonly importEvalSuite: ImportEvalSuiteUseCase,
     private readonly exportEvalSuite: ExportEvalSuiteUseCase,
     private readonly deleteEvalSuite: DeleteEvalSuiteUseCase,
@@ -111,6 +127,23 @@ export class EvalSuiteController {
     return this.importEvalSuite.execute({ orgId, principal, artifact: body });
   }
 
+  @UseGuards(DeskWriteGuard)
+  @Post(':suiteId/duplicate')
+  @HttpCode(201)
+  duplicate(
+    @Param('orgId') orgId: string,
+    @Param('suiteId') suiteId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+    @Body(DuplicateEvalSuiteBodySchema) body: DuplicateEvalSuiteBody,
+  ): Promise<EvalSuiteView> {
+    return this.duplicateEvalSuite.execute({
+      orgId,
+      suiteId,
+      principal,
+      name: body.name,
+    });
+  }
+
   @Get(':suiteId/versions')
   versions(
     @Param('orgId') orgId: string,
@@ -132,8 +165,13 @@ export class EvalSuiteController {
   export(
     @Param('orgId') orgId: string,
     @Param('suiteId') suiteId: string,
+    @Query(EvalSuiteExportQuerySchema) query: EvalSuiteExportQuery,
   ): Promise<EvalSuiteArtifact> {
-    return this.exportEvalSuite.execute({ orgId, suiteId });
+    return this.exportEvalSuite.execute({
+      orgId,
+      suiteId,
+      ...(query.version === undefined ? {} : { version: query.version }),
+    });
   }
 
   @Get(':suiteId')

@@ -8,17 +8,17 @@ import type {
 } from './suite-draft-types';
 
 export const CRITERION_KIND_OPTIONS: Array<{ value: EditableCriterionKind; label: string }> = [
-  { value: 'text_non_empty', label: 'Text non-empty' },
-  { value: 'text_contains', label: 'Text contains' },
-  { value: 'text_not_contains', label: 'Text does not contain' },
-  { value: 'text_equals', label: 'Text equals' },
-  { value: 'final_json', label: 'Final JSON schema' },
+  { value: 'text_non_empty', label: 'Reply is not empty' },
+  { value: 'text_contains', label: 'Reply contains text' },
+  { value: 'text_not_contains', label: 'Reply does not contain text' },
+  { value: 'text_equals', label: 'Reply equals text' },
+  { value: 'final_json', label: 'Reply is valid JSON' },
   { value: 'file_exists', label: 'File exists' },
-  { value: 'file_contains', label: 'File contains' },
-  { value: 'file_sha256', label: 'File SHA-256' },
+  { value: 'file_contains', label: 'File contains text' },
+  { value: 'file_sha256', label: 'File matches SHA-256' },
   { value: 'file_changed', label: 'File changed' },
-  { value: 'command', label: 'Command (argv, exit 0)' },
-  { value: 'limits', label: 'Limits' },
+  { value: 'command', label: 'Command succeeds' },
+  { value: 'limits', label: 'Resource limits met' },
   { value: 'judge', label: 'Judge rubric' },
 ];
 
@@ -26,7 +26,7 @@ export function criterionKindLabel(kind: EditableCriterionKind): string {
   return CRITERION_KIND_OPTIONS.find((option) => option.value === kind)?.label ?? kind;
 }
 
-function nextId(prefix: string, existing: readonly string[]): string {
+export function nextUniqueId(prefix: string, existing: readonly string[]): string {
   const taken = new Set(existing);
   let index = existing.length + 1;
   while (taken.has(`${prefix}-${index}`)) {
@@ -41,7 +41,7 @@ export function newEditableCriterion(
 ): EditableCriterion {
   return {
     key: crypto.randomUUID(),
-    id: nextId('criterion', existingIds),
+    id: nextUniqueId('criterion', existingIds),
     kind,
     weight: '',
     required: true,
@@ -84,8 +84,42 @@ export function newFixtureFile(): EditableFixtureFile {
   return { key: crypto.randomUUID(), path: '', content: '', executable: false };
 }
 
+export function duplicateEditableCriterion(
+  criterion: EditableCriterion,
+  existingIds: readonly string[],
+): EditableCriterion {
+  return {
+    ...criterion,
+    key: crypto.randomUUID(),
+    id: nextUniqueId(`${criterion.id.slice(0, 48)}_copy`, existingIds),
+    argv: [...criterion.argv],
+  };
+}
+
+export function duplicateEditableCase(
+  caseDraft: EditableCase,
+  existingIds: readonly string[],
+): EditableCase {
+  let criterionIds: string[] = [];
+  const criteria = caseDraft.criteria.map((criterion) => {
+    const copy = duplicateEditableCriterion(criterion, criterionIds);
+    criterionIds = [...criterionIds, copy.id];
+    return copy;
+  });
+  return {
+    ...caseDraft,
+    key: crypto.randomUUID(),
+    id: nextUniqueId(`${caseDraft.id.slice(0, 52)}_copy`, existingIds),
+    fixtureFiles: caseDraft.fixtureFiles.map((file) => ({ ...file, key: crypto.randomUUID() })),
+    limits: { ...caseDraft.limits },
+    criteria,
+  };
+}
+
 export function newEditableCase(index: number, existingIds: readonly string[] = []): EditableCase {
-  const id = existingIds.includes(`case-${index}`) ? nextId('case', existingIds) : `case-${index}`;
+  const id = existingIds.includes(`case-${index}`)
+    ? nextUniqueId('case', existingIds)
+    : `case-${index}`;
   return {
     key: crypto.randomUUID(),
     id,

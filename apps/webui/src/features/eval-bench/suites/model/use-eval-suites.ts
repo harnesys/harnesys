@@ -6,6 +6,7 @@ import {
   createEvalSuite,
   createEvalSuiteVersion,
   deleteEvalSuite,
+  duplicateEvalSuite,
   evalSuiteQueryKey,
   evalSuitesRootQueryKey,
   type ForkEvalPresetBody,
@@ -27,6 +28,17 @@ export function useForkEvalPreset(orgId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: ForkEvalPresetBody) => forkEvalPreset(orgId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: evalSuitesRootQueryKey(orgId) });
+    },
+  });
+}
+
+export function useDuplicateEvalSuite(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ suiteId, name }: { suiteId: string; name: string }) =>
+      duplicateEvalSuite(orgId, suiteId, name),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: evalSuitesRootQueryKey(orgId) });
     },

@@ -9,6 +9,7 @@ import {
 import {
   CreateEvalSuiteBodySchema,
   CreateEvalSuiteVersionBodySchema,
+  DuplicateEvalSuiteBodySchema,
   EvalPresetsResponseSchema,
   EvalSuitesResponseSchema,
   ForkEvalPresetBodySchema,
@@ -20,6 +21,7 @@ import { EvalScoreViewSchema, EvalTrialScoreSummarySchema } from './eval-lab-exp
 export type {
   CreateEvalSuiteBody,
   CreateEvalSuiteVersionBody,
+  DuplicateEvalSuiteBody,
   EvalPresetsResponse,
   EvalSuitesResponse,
   ForkEvalPresetBody,
@@ -28,12 +30,20 @@ export type {
 export {
   CreateEvalSuiteBodySchema,
   CreateEvalSuiteVersionBodySchema,
+  DuplicateEvalSuiteBodySchema,
   EvalPresetsResponseSchema,
   EvalSuitesResponseSchema,
   ForkEvalPresetBodySchema,
   GetEvalSuiteResponseSchema,
   ImportEvalSuiteBodySchema,
 };
+
+export const EvalSuiteExportQuerySchema = z
+  .object({
+    version: z.coerce.number().int().positive().optional(),
+  })
+  .strict();
+export type EvalSuiteExportQuery = z.infer<typeof EvalSuiteExportQuerySchema>;
 
 export const EvalVariantListQuerySchema = z
   .object({ sourceAgentId: z.string().uuid().optional() })

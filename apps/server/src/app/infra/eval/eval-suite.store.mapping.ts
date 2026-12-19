@@ -46,13 +46,23 @@ export function suiteFromRow(row: SuiteRow): EvalSuite {
   return parsed.data;
 }
 
-export function summaryFromRow(row: SuiteRow): EvalSuiteSummary {
+export function summaryFromRow(row: SuiteRow, definition: EvalSuiteDefinition): EvalSuiteSummary {
+  const requiresCommands = definition.cases.some((item) =>
+    item.criteria.some((criterion) => criterion.kind === 'command'),
+  );
+  const requiresJudge = definition.cases.some((item) =>
+    item.criteria.some((criterion) => criterion.kind === 'judge'),
+  );
   const parsed = EvalSuiteSummarySchema.safeParse({
     id: row.id,
     name: row.name,
     description: row.description,
     sourceKind: row.source_kind,
     latestVersion: row.latest_version,
+    caseCount: definition.cases.length,
+    tags: definition.tags,
+    requiresCommands,
+    requiresJudge,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

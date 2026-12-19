@@ -4,135 +4,25 @@ import {
   EVAL_MAX_REPEATS,
   EVAL_MAX_TITLE_CHARS,
   type EvalCase,
-  type EvalCaseLimits,
-  EvalCaseWorkspaceSchema,
   type EvalCriterion,
   type EvalScoringConfig,
   type EvalSuiteDefinition,
   EvalSuiteDefinitionSchema,
-  type EvalSuiteRequirements,
 } from '@harnesys/contracts';
 import { parseListField } from '../../model/list-field';
 import { buildEditableCriterion } from './suite-draft-criteria';
+import {
+  buildLimits,
+  buildRequirements,
+  buildWorkspace,
+  parseOptionalInt,
+  parseOptionalNumber,
+} from './suite-draft-fields';
 import type { EditableCase, EditableCriterion, EditableSuiteDraft } from './suite-draft-types';
 
 export interface SuiteBuildResult {
   definition: EvalSuiteDefinition | null;
   errors: string[];
-}
-
-function parseOptionalInt(
-  raw: string,
-  label: string,
-  min: number,
-  errors: string[],
-): number | undefined {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return undefined;
-  }
-  if (!/^\d+$/.test(trimmed)) {
-    errors.push(`${label} must be a whole number`);
-    return undefined;
-  }
-  const value = Number(trimmed);
-  if (value < min) {
-    errors.push(`${label} must be at least ${min}`);
-    return undefined;
-  }
-  return value;
-}
-
-function parseOptionalNumber(
-  raw: string,
-  label: string,
-  min: number,
-  max: number,
-  errors: string[],
-): number | undefined {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return undefined;
-  }
-  const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < min || value > max) {
-    errors.push(`${label} must be between ${min} and ${max}`);
-    return undefined;
-  }
-  return value;
-}
-
-function buildLimits(
-  caseDraft: EditableCase,
-  label: string,
-  errors: string[],
-): EvalCaseLimits | undefined {
-  const maxWallTimeMs = parseOptionalInt(
-    caseDraft.limits.maxWallTimeMs,
-    `${label}: max wall time ms`,
-    1,
-    errors,
-  );
-  const maxSteps = parseOptionalInt(caseDraft.limits.maxSteps, `${label}: max steps`, 1, errors);
-  const maxCostUsdRaw = caseDraft.limits.maxCostUsd.trim();
-  let maxCostUsd: number | undefined;
-  if (maxCostUsdRaw.length > 0) {
-    const value = Number(maxCostUsdRaw);
-    if (!Number.isFinite(value) || value < 0) {
-      errors.push(`${label}: max cost must be 0 or more`);
-    } else {
-      maxCostUsd = value;
-    }
-  }
-  const limits: EvalCaseLimits = {};
-  if (maxWallTimeMs !== undefined) {
-    limits.maxWallTimeMs = maxWallTimeMs;
-  }
-  if (maxSteps !== undefined) {
-    limits.maxSteps = maxSteps;
-  }
-  if (maxCostUsd !== undefined) {
-    limits.maxCostUsd = maxCostUsd;
-  }
-  return Object.keys(limits).length > 0 ? limits : undefined;
-}
-
-function buildWorkspace(caseDraft: EditableCase, label: string, errors: string[]) {
-  if (caseDraft.workspaceKind === 'none') {
-    return { kind: 'none' as const };
-  }
-  if (caseDraft.workspaceKind === 'fixture') {
-    const files = caseDraft.fixtureFiles.map((file, index) => {
-      const path = file.path.trim();
-      if (path.length === 0) {
-        errors.push(`${label}: fixture file ${index + 1} path is required`);
-      }
-      return {
-        path,
-        content: file.content,
-        ...(file.executable ? { executable: true } : {}),
-      };
-    });
-    return { kind: 'fixture' as const, files };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(caseDraft.workspaceRefJson);
-  } catch {
-    errors.push(`${label}: workspace ref must be valid JSON`);
-    return null;
-  }
-  const result = EvalCaseWorkspaceSchema.safeParse({ kind: 'workspaceRef', ref: parsed });
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    errors.push(`${label}: workspace ref is invalid (${issue?.message ?? 'invalid'})`);
-    return null;
-  }
-  if (result.data.kind !== 'workspaceRef') {
-    errors.push(`${label}: workspace ref is invalid`);
-    return null;
-  }
-  return result.data;
 }
 
 function buildCriteria(
@@ -144,10 +34,18 @@ function buildCriteria(
     errors.push(`${label}: at most ${EVAL_MAX_CRITERIA_PER_CASE} criteria per case`);
   }
   const built: EvalCriterion[] = [];
+  const seenIds = new Set<string>();
   criteria.forEach((criterion, index) => {
     const result = buildEditableCriterion(criterion, index);
     for (const message of result.errors) {
       errors.push(`${label}: ${message}`);
+    }
+    const id = criterion.id.trim();
+    if (id.length > 0) {
+      if (seenIds.has(id)) {
+        errors.push(`${label}: Criterion ${index + 1}: id "${id}" is already used in this case`);
+      }
+      seenIds.add(id);
     }
     if (result.criterion) {
       built.push(result.criterion);
@@ -160,12 +58,17 @@ function buildEditableCase(
   caseDraft: EditableCase,
   index: number,
   errors: string[],
+  seenCaseIds: Set<string>,
 ): EvalCase | null {
   const label = `Case ${index + 1}`;
   const id = caseDraft.id.trim();
   const title = caseDraft.title.trim();
   if (id.length === 0) {
     errors.push(`${label}: id is required`);
+  } else if (seenCaseIds.has(id)) {
+    errors.push(`${label}: id "${id}" is already used by another case`);
+  } else {
+    seenCaseIds.add(id);
   }
   if (title.length === 0) {
     errors.push(`${label}: title is required`);
@@ -223,26 +126,6 @@ function buildScoring(draft: EditableSuiteDraft, errors: string[]): EvalScoringC
   };
 }
 
-function buildRequirements(draft: EditableSuiteDraft): EvalSuiteRequirements {
-  const tools = parseListField(draft.requirements.tools);
-  const skills = parseListField(draft.requirements.skills);
-  const runnerIds = parseListField(draft.requirements.runnerIds);
-  const requirements: EvalSuiteRequirements = {};
-  if (tools.length > 0) {
-    requirements.tools = tools;
-  }
-  if (skills.length > 0) {
-    requirements.skills = skills;
-  }
-  if (runnerIds.length > 0) {
-    requirements.runnerIds = runnerIds;
-  }
-  if (draft.requirements.workspace) {
-    requirements.workspace = true;
-  }
-  return requirements;
-}
-
 export function buildSuiteDefinition(draft: EditableSuiteDraft): SuiteBuildResult {
   const errors: string[] = [];
   const name = draft.name.trim();
@@ -262,7 +145,7 @@ export function buildSuiteDefinition(draft: EditableSuiteDraft): SuiteBuildResul
     errors.push(`Default repeats must be at most ${EVAL_MAX_REPEATS}`);
   }
   const scoring = buildScoring(draft, errors);
-  const requirements = buildRequirements(draft);
+  const requirements = buildRequirements(draft, errors);
   if (draft.cases.length === 0) {
     errors.push('Add at least one case');
   }
@@ -271,8 +154,9 @@ export function buildSuiteDefinition(draft: EditableSuiteDraft): SuiteBuildResul
   }
   const caseErrors: string[] = [];
   const cases: EvalCase[] = [];
+  const seenCaseIds = new Set<string>();
   draft.cases.forEach((caseDraft, index) => {
-    const item = buildEditableCase(caseDraft, index, caseErrors);
+    const item = buildEditableCase(caseDraft, index, caseErrors, seenCaseIds);
     if (item) {
       cases.push(item);
     }

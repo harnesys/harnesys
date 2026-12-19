@@ -1,273 +1,258 @@
 import type { EvalSuiteVersion, EvalSuiteView } from '@harnesys/contracts';
-import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { evalSuiteQuery, exportEvalSuite } from '@/shared/api/eval-lab';
-import { downloadJson } from '@/shared/lib/download-json';
+import { cn } from '@/shared/lib/utils';
+import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import { Card, CardContent } from '@/shared/ui/card';
-import { toast } from '@/shared/ui/toast';
-import { isSuiteConflictError, suiteExportFileName } from '../model/suite-artifact';
-import { buildSuiteDefinition } from '../model/suite-draft';
-import { draftFromDefinition, emptySuiteDraft } from '../model/suite-draft-factories';
-import type { EditableSuiteDraft } from '../model/suite-draft-types';
 import {
-  useCreateEvalSuite,
-  useCreateEvalSuiteVersion,
-  useDeleteEvalSuite,
-} from '../model/use-eval-suites';
+  ConflictBanner,
+  EditorErrorList,
+  EditorServerError,
+  RestoredDraftBanner,
+} from './eval-suite-editor-banners';
+import { useSuiteEditorController } from './eval-suite-editor-controller';
 import { EvalSuiteEditorHeader } from './eval-suite-editor-header';
+import {
+  SuiteDraftCopyDialog,
+  SuiteDraftPreviewDialog,
+  SuiteEditorConfirmDialogs,
+} from './eval-suite-editor-overlays';
+import { SuiteBasicsEditor } from './suite-basics-editor';
 import { SuiteCasesEditor } from './suite-cases-editor';
-import { SuiteSettingsEditor } from './suite-settings-editor';
+import { SuiteRequirementsEditor } from './suite-requirements-editor';
+import { SuiteScoringEditor } from './suite-scoring-editor';
+import { SuiteVersionHistory } from './suite-version-history';
 
 export interface EvalSuiteEditorContext {
   suite: EvalSuiteView;
   version: EvalSuiteVersion;
 }
 
-function ErrorList({ errors }: { errors: string[] }) {
-  if (errors.length === 0) {
-    return null;
-  }
-  return (
-    <Card className="border-destructive/30" data-testid="suite-editor-errors">
-      <CardContent className="flex flex-col gap-1">
-        <p className="font-medium text-destructive text-sm">Fix these issues before saving:</p>
-        <ul className="list-inside list-disc text-destructive text-xs">
-          {errors.map((message) => (
-            <li key={message}>{message}</li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
-  );
-}
-
 export function EvalSuiteEditor({
   orgId,
   suiteId,
   initial,
+  versions,
   onCreated,
   onBack,
   onDeleted,
+  onDirtyChange,
 }: {
   orgId: string;
   suiteId: string | null;
   initial: EvalSuiteEditorContext | null;
+  versions?: EvalSuiteVersion[];
   onCreated?: (suiteId: string) => void;
   onBack?: () => void;
   onDeleted?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
-  const queryClient = useQueryClient();
-  const createSuite = useCreateEvalSuite(orgId);
-  const createVersion = useCreateEvalSuiteVersion(orgId, suiteId ?? '');
-  const deleteSuite = useDeleteEvalSuite(orgId);
-  const [draft, setDraft] = useState<EditableSuiteDraft>(() =>
-    initial ? draftFromDefinition(initial.version.definition) : emptySuiteDraft(),
-  );
-  const [currentVersion, setCurrentVersion] = useState<EvalSuiteVersion | null>(
-    initial?.version ?? null,
-  );
-  const [errors, setErrors] = useState<string[]>([]);
-  const [serverError, setServerError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [reloading, setReloading] = useState(false);
-  const busy = createSuite.isPending || createVersion.isPending;
+  const controller = useSuiteEditorController({
+    orgId,
+    suiteId,
+    initial,
+    versions,
+    onCreated,
+    onBack,
+    onDeleted,
+    onDirtyChange,
+  });
+  const {
+    draft,
+    setDraft,
+    built,
+    dirty,
+    shownErrors,
+    errorCounts,
+    tabs,
+    activeTab,
+    setActiveTab,
+    currentVersion,
+    versionList,
+    serverError,
+    conflict,
+    exporting,
+    reloading,
+    busy,
+    caseFocus,
+    scrollRef,
+    navigateToError,
+    revealErrors,
+    save,
+    requestReloadLatest,
+    confirmReloadOpen,
+    setConfirmReloadOpen,
+    applyReloadLatest,
+    pendingRestore,
+    setPendingRestore,
+    applyRestore,
+    requestRestore,
+    handleExport,
+    handleDownloadDraft,
+    handlePreview,
+    confirmDelete,
+    previewDefinition,
+    setPreviewDefinition,
+    copyDraftOpen,
+    setCopyDraftOpen,
+    title,
+    resetChanges,
+    deleting,
+    showRestoredNotice,
+    setShowRestoredNotice,
+    discardRestoredDraft,
+    clearStorage,
+  } = controller;
 
-  const save = () => {
-    setServerError(null);
-    setConflict(false);
-    const built = buildSuiteDefinition(draft);
+  const openDraftCopy = () => {
     if (!built.definition) {
-      setErrors(built.errors);
+      revealErrors();
       return;
     }
-    setErrors([]);
-    if (!suiteId) {
-      createSuite.mutate(
-        {
-          name: draft.name.trim(),
-          description: draft.description,
-          definition: built.definition,
-        },
-        {
-          onSuccess: (created) => {
-            toast.add({
-              title: 'Suite created',
-              description: `${created.name} · v${created.latestVersion}`,
-            });
-            onCreated?.(created.id);
-          },
-          onError: (caught: unknown) => {
-            setServerError(caught instanceof Error ? caught.message : 'Could not create suite');
-          },
-        },
-      );
-      return;
-    }
-    const baseVersion = currentVersion?.version ?? initial?.version.version ?? 1;
-    createVersion.mutate(
-      { baseVersion, definition: built.definition },
-      {
-        onSuccess: (version) => {
-          setCurrentVersion(version);
-          setConflict(false);
-          toast.add({
-            title: 'New suite version saved',
-            description: `${version.definition.name} · v${version.version}`,
-          });
-        },
-        onError: (caught: unknown) => {
-          if (isSuiteConflictError(caught)) {
-            setConflict(true);
-            return;
-          }
-          setServerError(caught instanceof Error ? caught.message : 'Could not save version');
-        },
-      },
-    );
+    setCopyDraftOpen(true);
   };
-
-  const reloadLatest = async () => {
-    if (!suiteId) {
-      return;
-    }
-    setReloading(true);
-    setServerError(null);
-    try {
-      const fresh = await queryClient.fetchQuery({
-        ...evalSuiteQuery(orgId, suiteId),
-        staleTime: 0,
-      });
-      const latest = fresh.versions.at(-1);
-      if (!latest) {
-        setServerError('The suite has no versions to reload.');
-        return;
-      }
-      setDraft(draftFromDefinition(latest.definition));
-      setCurrentVersion(latest);
-      setErrors([]);
-      setConflict(false);
-      toast.add({
-        title: 'Loaded latest version',
-        description: `Version ${latest.version}`,
-      });
-    } catch (caught) {
-      setServerError(
-        caught instanceof Error ? caught.message : 'Could not reload the latest suite version',
-      );
-    } finally {
-      setReloading(false);
-    }
-  };
-
-  const handleExport = async () => {
-    if (!suiteId || !currentVersion) {
-      return;
-    }
-    setExporting(true);
-    setServerError(null);
-    try {
-      const artifact = await exportEvalSuite(orgId, suiteId);
-      downloadJson(
-        suiteExportFileName(currentVersion.definition.name, currentVersion.version),
-        artifact,
-      );
-    } catch (caught) {
-      setServerError(caught instanceof Error ? caught.message : 'Could not export suite');
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const confirmDelete = () => {
-    if (!suiteId) {
-      return;
-    }
-    deleteSuite.mutate(suiteId, {
-      onSuccess: () => {
-        toast.add({ title: 'Suite deleted' });
-        onDeleted?.();
-        onBack?.();
-      },
-      onError: (caught: unknown) => {
-        setServerError(caught instanceof Error ? caught.message : 'Could not delete suite');
-      },
-    });
-  };
-
-  const title = draft.name.trim() || initial?.suite.name || 'New suite';
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="suite-editor">
       <EvalSuiteEditorHeader
         suiteId={suiteId}
         title={title}
         suite={initial?.suite ?? null}
         currentVersion={currentVersion}
         busy={busy}
+        dirty={dirty}
         exporting={exporting}
-        deleting={deleteSuite.isPending}
+        deleting={deleting}
         onBack={onBack}
         onSave={save}
         onExport={() => void handleExport()}
+        onDownloadDraft={handleDownloadDraft}
+        onPreview={handlePreview}
         onDelete={confirmDelete}
       />
 
-      {conflict ? (
-        <Card
-          className="border-status-warn/40 bg-status-warn/10"
-          data-testid="suite-conflict-banner"
-        >
-          <CardContent className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-status-warn">
-              Version conflict: a newer version of this suite exists (optimistic baseVersion was
-              rejected). Reload the latest version, then reapply your changes and save.
-            </p>
-            <Button
+      <div
+        role="tablist"
+        aria-label="Suite editor sections"
+        className="flex shrink-0 flex-wrap items-center gap-1 border-b pb-2"
+      >
+        {tabs.map((tab) => {
+          const count = errorCounts[tab.id] ?? 0;
+          return (
+            <button
+              key={tab.id}
               type="button"
-              variant="outline"
-              size="sm"
-              disabled={reloading}
-              onClick={() => void reloadLatest()}
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
+                activeTab === tab.id
+                  ? 'bg-muted font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+              )}
+              onClick={() => {
+                setActiveTab(tab.id);
+                scrollRef.current?.scrollTo({ top: 0 });
+              }}
             >
-              {reloading ? 'Reloading…' : 'Reload latest version'}
-            </Button>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {serverError ? (
-        <Card className="border-destructive/30">
-          <CardContent>
-            <p className="text-destructive text-sm" role="alert">
-              {serverError}
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <ErrorList errors={errors} />
-      <SuiteSettingsEditor draft={draft} onChange={setDraft} />
-      <SuiteCasesEditor
-        cases={draft.cases}
-        onChange={(cases) => setDraft((current) => ({ ...current, cases }))}
-      />
-
-      <div className="flex flex-wrap items-center justify-end gap-2 pb-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            setDraft(
-              currentVersion ? draftFromDefinition(currentVersion.definition) : emptySuiteDraft(),
-            )
-          }
-        >
-          Reset changes
-        </Button>
+              {tab.label}
+              {count > 0 ? (
+                <Badge variant="outline" className="border-destructive/40 text-destructive">
+                  {count}
+                </Badge>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
+
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="flex flex-col gap-4 pb-1">
+          {showRestoredNotice ? (
+            <RestoredDraftBanner
+              onDiscard={discardRestoredDraft}
+              onDismiss={() => setShowRestoredNotice(false)}
+            />
+          ) : null}
+          {conflict ? (
+            <ConflictBanner
+              reloading={reloading}
+              busy={busy}
+              onReload={requestReloadLatest}
+              onSaveCopy={openDraftCopy}
+              onDownloadDraft={handleDownloadDraft}
+            />
+          ) : null}
+          <EditorServerError message={serverError} />
+          <EditorErrorList messages={shownErrors} onSelect={navigateToError} />
+
+          {activeTab === 'basics' ? <SuiteBasicsEditor draft={draft} onChange={setDraft} /> : null}
+          {activeTab === 'scoring' ? (
+            <SuiteScoringEditor orgId={orgId} draft={draft} onChange={setDraft} />
+          ) : null}
+          {activeTab === 'requirements' ? (
+            <SuiteRequirementsEditor orgId={orgId} draft={draft} onChange={setDraft} />
+          ) : null}
+          {activeTab === 'cases' ? (
+            <SuiteCasesEditor
+              cases={draft.cases}
+              sourceKind={initial?.suite.sourceKind ?? 'custom'}
+              focusCaseIndex={caseFocus?.index ?? null}
+              focusCaseNonce={caseFocus?.nonce}
+              onChange={(cases) => setDraft((current) => ({ ...current, cases }))}
+            />
+          ) : null}
+          {activeTab === 'history' && suiteId ? (
+            <SuiteVersionHistory
+              orgId={orgId}
+              suiteId={suiteId}
+              versions={versionList}
+              currentVersion={currentVersion}
+              onRestore={requestRestore}
+            />
+          ) : null}
+
+          {activeTab !== 'history' ? (
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || !dirty}
+                onClick={resetChanges}
+              >
+                Reset changes
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <SuiteEditorConfirmDialogs
+        confirmReloadOpen={confirmReloadOpen}
+        onConfirmReloadOpenChange={setConfirmReloadOpen}
+        onConfirmReload={() => void applyReloadLatest()}
+        pendingRestore={pendingRestore}
+        onPendingRestoreChange={setPendingRestore}
+        onConfirmRestore={applyRestore}
+      />
+      <SuiteDraftPreviewDialog
+        definition={previewDefinition}
+        onClose={() => setPreviewDefinition(null)}
+      />
+      {copyDraftOpen ? (
+        <SuiteDraftCopyDialog
+          orgId={orgId}
+          artifact={built.definition}
+          description={draft.description}
+          sourceName={draft.name || initial?.suite.name || 'suite'}
+          onClose={() => setCopyDraftOpen(false)}
+          onCreated={(createdId) => {
+            setCopyDraftOpen(false);
+            clearStorage();
+            onDirtyChange?.(false);
+            onCreated?.(createdId);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

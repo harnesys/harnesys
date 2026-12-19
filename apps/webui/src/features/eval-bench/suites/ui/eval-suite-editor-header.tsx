@@ -1,5 +1,12 @@
 import type { EvalSuiteVersion, EvalSuiteView } from '@harnesys/contracts';
-import { DownloadIcon, SaveIcon, Trash2Icon } from 'lucide-react';
+import {
+  DownloadIcon,
+  EyeIcon,
+  FileJsonIcon,
+  MoreHorizontalIcon,
+  SaveIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import {
@@ -14,6 +21,13 @@ import {
 } from '@/shared/ui/alert-dialog';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/shared/ui/dropdown-menu';
 import { shortHash } from '../../lab/model/lab-patch';
 
 function saveButtonLabel(busy: boolean, suiteId: string | null): string {
@@ -29,11 +43,14 @@ export function EvalSuiteEditorHeader({
   suite,
   currentVersion,
   busy,
+  dirty,
   exporting,
   deleting,
   onBack,
   onSave,
   onExport,
+  onDownloadDraft,
+  onPreview,
   onDelete,
 }: {
   suiteId: string | null;
@@ -41,11 +58,14 @@ export function EvalSuiteEditorHeader({
   suite: EvalSuiteView | null;
   currentVersion: EvalSuiteVersion | null;
   busy: boolean;
+  dirty: boolean;
   exporting: boolean;
   deleting: boolean;
   onBack?: () => void;
   onSave: () => void;
   onExport: () => void;
+  onDownloadDraft: () => void;
+  onPreview: () => void;
   onDelete: () => void;
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -58,67 +78,99 @@ export function EvalSuiteEditorHeader({
 
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {onBack ? (
-              <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-                ← Suites
-              </Button>
-            ) : null}
-            <h1 className="font-heading font-medium text-xl tracking-tight">{title}</h1>
-            {suite ? (
-              <Badge variant="outline">
-                {suite.sourceKind === 'imported' ? 'Imported' : 'Custom'}
-              </Badge>
+      <div className="flex shrink-0 flex-col gap-2 border-b pr-9 pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {onBack ? (
+                <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+                  ← Suites
+                </Button>
+              ) : null}
+              <h1 className="truncate font-heading font-medium text-lg tracking-tight">{title}</h1>
+              {suite ? (
+                <Badge variant="outline">
+                  {suite.sourceKind === 'imported' ? 'Imported' : 'Custom'}
+                </Badge>
+              ) : (
+                <Badge variant="outline">New</Badge>
+              )}
+              {currentVersion ? <Badge variant="outline">v{currentVersion.version}</Badge> : null}
+              {dirty ? (
+                <Badge
+                  variant="outline"
+                  className="border-status-warn/30 bg-status-warn/10 text-status-warn"
+                >
+                  Unsaved changes
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="text-muted-foreground">
+                  {suiteId ? 'Saved' : 'Not saved yet'}
+                </Badge>
+              )}
+            </div>
+            {currentVersion ? (
+              <span className="flex flex-wrap items-center gap-2 pl-1 text-muted-foreground text-xs">
+                <span className="font-mono" title={currentVersion.hash}>
+                  {shortHash(currentVersion.hash)}
+                </span>
+                <span>Saved {relativeTimeText(currentVersion.createdAt)}</span>
+                <span title="Existing experiments keep the version they started with.">
+                  · Saving creates a new immutable version
+                </span>
+              </span>
             ) : (
-              <Badge variant="outline">New custom suite</Badge>
+              <span className="pl-1 text-muted-foreground text-xs">
+                Creating the suite saves version 1. You can keep editing it later.
+              </span>
             )}
-            {currentVersion ? <Badge variant="outline">v{currentVersion.version}</Badge> : null}
           </div>
-          {currentVersion ? (
-            <span className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
-              <span className="font-mono" title={currentVersion.hash}>
-                {shortHash(currentVersion.hash)}
-              </span>
-              <span>Saved {relativeTimeText(currentVersion.createdAt)}</span>
-              <span>
-                Editing creates a new immutable version; pinned experiments are unchanged.
-              </span>
-            </span>
-          ) : (
-            <span className="text-muted-foreground text-xs">
-              Save the suite first; editing an existing suite saves a new immutable version.
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={exportDisabled}
-            onClick={onExport}
-          >
-            <DownloadIcon />
-            {exporting ? 'Exporting…' : 'Export JSON'}
-          </Button>
-          {suiteId ? (
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              disabled={busy || deleting}
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2Icon />
-              Delete
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onPreview}>
+              <EyeIcon />
+              Preview
             </Button>
-          ) : null}
-          <Button type="button" size="sm" disabled={busy} onClick={onSave}>
-            <SaveIcon />
-            {saveButtonLabel(busy, suiteId)}
-          </Button>
+            <Button type="button" size="sm" disabled={busy || !dirty} onClick={onSave}>
+              <SaveIcon />
+              {saveButtonLabel(busy, suiteId)}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    title="More suite actions"
+                    aria-label="More suite actions"
+                  />
+                }
+              >
+                <MoreHorizontalIcon />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem onClick={onDownloadDraft}>
+                  <FileJsonIcon />
+                  Download draft JSON
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={exportDisabled} onClick={onExport}>
+                  <DownloadIcon />
+                  {exporting ? 'Exporting…' : 'Export saved JSON'}
+                </DropdownMenuItem>
+                {suiteId ? <DropdownMenuSeparator /> : null}
+                {suiteId ? (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={busy || deleting}
+                    onClick={() => setDeleteOpen(true)}
+                  >
+                    <Trash2Icon />
+                    Delete suite
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       </div>
 

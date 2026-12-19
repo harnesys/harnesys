@@ -1,7 +1,7 @@
 import type { EvalCaseWorkspace, WorkspaceRef } from '@harnesys/contracts';
 import type { EvalArtifactManifest } from './eval-artifact.port.ts';
 
-export const EVAL_WORKSPACE_OWNER_MARKER = '.harnesys-eval-owner.json';
+export { EVAL_WORKSPACE_OWNER_MARKER } from '@harnesys/contracts';
 
 export interface EvalWorkspacePrepareInput {
   orgId: string;

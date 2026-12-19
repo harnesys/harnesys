@@ -1,25 +1,22 @@
 import type {
-  CreateEvalExperimentBody,
   CreateEvalVariantBody,
-  EvalBenchSnapshot,
   EvalPresetView,
-  EvalScoreView,
   EvalSuiteArtifact,
   EvalSuiteDefinition,
   EvalSuiteSummary,
   EvalSuiteVersion,
   EvalSuiteView,
-  EvalTrialScoreSummary,
   EvalVariantDiff,
   EvalVariantListResponse,
   EvalVariantView,
   PromoteEvalVariantBody,
   PromoteEvalVariantResponse,
-  RecordHumanEvalScoreBody,
 } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiJson } from './client';
-import { startEvalBench } from './eval-bench';
+import { getEvalBenchScores } from './eval-scores-api';
+
+export * from './eval-scores-api';
 
 const EVAL_LAB_QUERY_KEY = ['eval-lab'] as const;
 
@@ -35,10 +32,6 @@ function variantBase(orgId: string, variantId?: string): string {
 function suiteBase(orgId: string, suiteId?: string): string {
   const base = `${evalBase(orgId)}/suites`;
   return suiteId ? `${base}/${encodeURIComponent(suiteId)}` : base;
-}
-
-function benchBase(orgId: string, benchId: string): string {
-  return `${evalBase(orgId)}/${encodeURIComponent(benchId)}`;
 }
 
 export function evalVariantsRootQueryKey(orgId: string) {
@@ -190,107 +183,28 @@ export function createEvalSuiteVersion(
   });
 }
 
-export function exportEvalSuite(orgId: string, suiteId: string): Promise<EvalSuiteArtifact> {
-  return apiJson<EvalSuiteArtifact>(`${suiteBase(orgId, suiteId)}/export`);
+export function exportEvalSuite(
+  orgId: string,
+  suiteId: string,
+  version?: number,
+): Promise<EvalSuiteArtifact> {
+  const query = version === undefined ? '' : `?version=${encodeURIComponent(String(version))}`;
+  return apiJson<EvalSuiteArtifact>(`${suiteBase(orgId, suiteId)}/export${query}`);
+}
+
+export function duplicateEvalSuite(
+  orgId: string,
+  suiteId: string,
+  name: string,
+): Promise<EvalSuiteView> {
+  return apiJson<EvalSuiteView>(`${suiteBase(orgId, suiteId)}/duplicate`, {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  });
 }
 
 export function deleteEvalSuite(orgId: string, suiteId: string): Promise<{ ok: true }> {
   return apiJson<{ ok: true }>(suiteBase(orgId, suiteId), { method: 'DELETE' });
-}
-
-export interface EvalTrialScoresView {
-  trialId: string;
-  participantId: string;
-  caseId: string;
-  repeatIndex: number;
-  runId: string | null;
-  scores: EvalScoreView[];
-  summary: EvalTrialScoreSummary;
-}
-
-export interface EvalTrialScoresResponse {
-  benchId: string;
-  trials: EvalTrialScoresView[];
-}
-
-export interface GradeEvalTrialResponse {
-  benchId: string;
-  gradedCount: number;
-  skippedCount: number;
-  results: Array<{
-    trialId: string;
-    graded: boolean;
-  }>;
-}
-
-export function getEvalBenchScores(
-  orgId: string,
-  benchId: string,
-): Promise<EvalTrialScoresResponse> {
-  return apiJson<EvalTrialScoresResponse>(`${benchBase(orgId, benchId)}/scores`);
-}
-
-export function gradeEvalTrial(
-  orgId: string,
-  benchId: string,
-  trialId: string,
-): Promise<GradeEvalTrialResponse> {
-  return apiJson<GradeEvalTrialResponse>(`${benchBase(orgId, benchId)}/grade`, {
-    method: 'POST',
-    body: JSON.stringify({ trialId }),
-  });
-}
-
-export function recordHumanEvalScore(
-  orgId: string,
-  benchId: string,
-  trialId: string,
-  body: RecordHumanEvalScoreBody,
-): Promise<EvalTrialScoresResponse> {
-  return apiJson<EvalTrialScoresResponse>(
-    `${benchBase(orgId, benchId)}/trials/${encodeURIComponent(trialId)}/scores`,
-    {
-      method: 'POST',
-      body: JSON.stringify(body),
-    },
-  );
-}
-
-export function runEvalTrial(
-  orgId: string,
-  benchId: string,
-  trialId: string,
-): Promise<EvalBenchSnapshot> {
-  return apiJson<EvalBenchSnapshot>(
-    `${benchBase(orgId, benchId)}/trials/${encodeURIComponent(trialId)}/run`,
-    { method: 'POST' },
-  );
-}
-
-export class EvalExperimentSetupError extends Error {
-  benchId: string;
-
-  constructor(benchId: string, message: string) {
-    super(message);
-    this.name = 'EvalExperimentSetupError';
-    this.benchId = benchId;
-  }
-}
-
-export async function createLabExperiment(
-  orgId: string,
-  body: CreateEvalExperimentBody,
-): Promise<EvalBenchSnapshot> {
-  const created = await apiJson<EvalBenchSnapshot>(`${evalBase(orgId)}/experiments`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-  try {
-    return await startEvalBench(orgId, created.bench.id);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Request failed';
-    throw new EvalExperimentSetupError(created.bench.id, message);
-  }
 }
 
 export function evalVariantsQuery(orgId: string, sourceAgentId?: string) {

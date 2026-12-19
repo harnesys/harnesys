@@ -1,7 +1,10 @@
 import {
   EVAL_BUNDLED_PRESET_VERSION,
   EVAL_DEFAULT_CASE_ID,
+  EVAL_MAX_REQUIREMENT_ITEM_CHARS,
+  EVAL_MAX_REQUIREMENT_ITEMS,
   EVAL_MAX_SUITE_ARTIFACT_BYTES,
+  EVAL_WORKSPACE_OWNER_MARKER,
   type EvalCase,
   type EvalCaseLimits,
   EvalCaseSchema,
@@ -25,7 +28,6 @@ import {
 import { evalContentHash } from './eval-hash.ts';
 import { EvalLabValidation, EvalWorkspaceValidation } from './eval-lab.error.ts';
 import { EVAL_RUN_TIMEOUT_MS } from './eval-policy.ts';
-import { EVAL_WORKSPACE_OWNER_MARKER } from './eval-workspace.port.ts';
 
 export type {
   CreateEvalSuiteInput,
@@ -42,9 +44,6 @@ export type {
   EvalSuiteSummary,
   EvalSuiteVersion,
 } from '@harnesys/contracts';
-
-const EVAL_MAX_REQUIREMENT_ITEMS = 64;
-const EVAL_MAX_REQUIREMENT_ITEM_CHARS = 120;
 
 export type EvalSuitePinSource =
   | { kind: 'preset'; presetKey: string; version?: number }
@@ -241,6 +240,19 @@ export function assertPinnedSuiteValid(pinned: EvalPinnedSuite): void {
   }
 }
 
+export function assertNoCommandCriteria(definition: EvalSuiteDefinition): void {
+  for (const item of definition.cases) {
+    for (const criterion of item.criteria) {
+      if (criterion.kind === 'command') {
+        throw new EvalLabValidation('import_command_criteria_forbidden', {
+          caseId: item.id,
+          criterionId: criterion.id,
+        });
+      }
+    }
+  }
+}
+
 export function assertSuiteArtifactSize(rawJson: string): void {
   const bytes = new TextEncoder().encode(rawJson).length;
   if (bytes > EVAL_MAX_SUITE_ARTIFACT_BYTES) {
@@ -266,16 +278,7 @@ export function assertSuiteArtifactImportValid(
   const serialized = JSON.stringify(parsed.data);
   assertSuiteArtifactSize(serialized);
   assertEvalSuiteDefinitionValid(parsed.data.definition);
-  for (const item of parsed.data.definition.cases) {
-    for (const criterion of item.criteria) {
-      if (criterion.kind === 'command') {
-        throw new EvalLabValidation('import_command_criteria_forbidden', {
-          caseId: item.id,
-          criterionId: criterion.id,
-        });
-      }
-    }
-  }
+  assertNoCommandCriteria(parsed.data.definition);
 }
 
 export function resolveEffectiveSuiteCases(

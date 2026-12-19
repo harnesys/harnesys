@@ -1,53 +1,73 @@
-import { EVAL_MAX_CRITERIA_PER_CASE } from '@harnesys/contracts';
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { EVAL_MAX_CRITERIA_PER_CASE, type EvalSuiteSourceKind } from '@harnesys/contracts';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  PlusIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import { useId, useState } from 'react';
+import { cn } from '@/shared/lib/utils';
+import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import { CRITERION_KIND_OPTIONS, newEditableCriterion } from '../model/suite-draft-factories';
+import {
+  CRITERION_KIND_OPTIONS,
+  duplicateEditableCriterion,
+  newEditableCriterion,
+} from '../model/suite-draft-factories';
 import type {
   EditableCase,
   EditableCriterion,
   EditableCriterionKind,
-  EditableWorkspaceKind,
 } from '../model/suite-draft-types';
+import { SuiteCaseDetails } from './suite-case-details';
 import { SuiteCriterionEditor } from './suite-criterion-editor';
-import { SuiteFixtureFilesEditor } from './suite-fixture-files-editor';
+import { FieldLabel } from './suite-field-label';
+import { SuiteWorkspaceEditor } from './suite-workspace-editor';
 
-const WORKSPACE_OPTIONS: Array<{ value: EditableWorkspaceKind; label: string }> = [
-  { value: 'none', label: 'No workspace' },
-  { value: 'fixture', label: 'Inline fixture files' },
-  { value: 'workspaceRef', label: 'Workspace reference (folder)' },
-];
-
-function FieldLabel({ children }: { children: string }) {
-  return (
-    <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-      {children}
-    </span>
-  );
+function workspaceBadge(caseDraft: EditableCase): string {
+  if (caseDraft.workspaceKind === 'fixture') {
+    const count = caseDraft.fixtureFiles.length;
+    return `${count} fixture ${count === 1 ? 'file' : 'files'}`;
+  }
+  if (caseDraft.workspaceKind === 'workspaceRef') {
+    return 'folder workspace';
+  }
+  return 'no workspace';
 }
 
 export function SuiteCaseEditor({
   caseDraft,
   index,
   total,
+  sourceKind,
+  open,
+  onOpenChange,
   onChange,
   onRemove,
   onMoveUp,
   onMoveDown,
+  onDuplicate,
 }: {
   caseDraft: EditableCase;
   index: number;
   total: number;
+  sourceKind: EvalSuiteSourceKind;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onChange: (next: EditableCase) => void;
   onRemove: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
+  onDuplicate: () => void;
 }) {
   const baseId = useId();
   const [newKind, setNewKind] = useState<EditableCriterionKind>('text_non_empty');
+  const [lastAddedCriterionKey, setLastAddedCriterionKey] = useState<string | null>(null);
   const existingIds = caseDraft.criteria.map((criterion) => criterion.id);
   const patch = (next: Partial<EditableCase>) => onChange({ ...caseDraft, ...next });
 
@@ -61,252 +81,225 @@ export function SuiteCaseEditor({
     if (caseDraft.criteria.length >= EVAL_MAX_CRITERIA_PER_CASE) {
       return;
     }
+    const created = newEditableCriterion(newKind, existingIds);
+    setLastAddedCriterionKey(created.key);
     patch({
-      criteria: [...caseDraft.criteria, newEditableCriterion(newKind, existingIds)],
+      criteria: [...caseDraft.criteria, created],
     });
   };
 
-  return (
-    <section
-      className="flex flex-col gap-3 rounded-xl border bg-card/40 p-3"
-      data-testid={`suite-case-editor-${index}`}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium text-sm">Case {index + 1}</span>
-        <span className="font-mono text-muted-foreground text-xs">{caseDraft.id || 'no id'}</span>
-        <span className="min-w-0 flex-1" />
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          title="Move case up"
-          aria-label={`Move case ${index + 1} up`}
-          disabled={index === 0}
-          onClick={onMoveUp}
-        >
-          <ArrowUpIcon />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          title="Move case down"
-          aria-label={`Move case ${index + 1} down`}
-          disabled={index === total - 1}
-          onClick={onMoveDown}
-        >
-          <ArrowDownIcon />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          title={total <= 1 ? 'A suite needs at least one case' : 'Remove case'}
-          aria-label={`Remove case ${index + 1}`}
-          disabled={total <= 1}
-          onClick={onRemove}
-        >
-          <Trash2Icon />
-        </Button>
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        <label htmlFor={`${baseId}-id`} className="flex flex-col gap-1.5 text-sm">
-          <FieldLabel>Case id (slug)</FieldLabel>
-          <Input
-            id={`${baseId}-id`}
-            value={caseDraft.id}
-            onChange={(event) => patch({ id: event.target.value })}
-            placeholder="case-id"
-            className="font-mono text-xs"
-          />
-        </label>
-        <label htmlFor={`${baseId}-title`} className="flex flex-col gap-1.5 text-sm">
-          <FieldLabel>Title</FieldLabel>
-          <Input
-            id={`${baseId}-title`}
-            value={caseDraft.title}
-            onChange={(event) => patch({ title: event.target.value })}
-            placeholder="Short case title"
-          />
-        </label>
-      </div>
-      <label htmlFor={`${baseId}-prompt`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Prompt</FieldLabel>
-        <Textarea
-          id={`${baseId}-prompt`}
-          value={caseDraft.prompt}
-          onChange={(event) => patch({ prompt: event.target.value })}
-          className="max-h-64 min-h-24"
-          placeholder="Prompt sent to every variant for this case"
-        />
-      </label>
-      <label htmlFor={`${baseId}-tags`} className="flex flex-col gap-1.5 text-sm">
-        <FieldLabel>Tags (comma-separated)</FieldLabel>
-        <Input
-          id={`${baseId}-tags`}
-          value={caseDraft.tags}
-          onChange={(event) => patch({ tags: event.target.value })}
-          placeholder="bugfix, javascript"
-        />
-      </label>
+  const duplicateCriterion = (criterion: EditableCriterion) => {
+    if (caseDraft.criteria.length >= EVAL_MAX_CRITERIA_PER_CASE) {
+      return;
+    }
+    const copy = duplicateEditableCriterion(criterion, existingIds);
+    setLastAddedCriterionKey(copy.key);
+    patch({ criteria: [...caseDraft.criteria, copy] });
+  };
 
-      <section className="flex flex-col gap-3 rounded-lg border p-3">
-        <label htmlFor={`${baseId}-workspace`} className="flex max-w-sm flex-col gap-1.5 text-sm">
-          <FieldLabel>Workspace</FieldLabel>
-          <Select
-            items={WORKSPACE_OPTIONS}
-            value={caseDraft.workspaceKind}
-            onValueChange={(value) => {
-              if (value === 'none' || value === 'fixture' || value === 'workspaceRef') {
-                patch({ workspaceKind: value });
-              }
-            }}
-          >
-            <SelectTrigger
-              id={`${baseId}-workspace`}
-              className="w-full"
-              aria-label={`Case ${index + 1} workspace kind`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              {WORKSPACE_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
-        {caseDraft.workspaceKind === 'fixture' ? (
-          <SuiteFixtureFilesEditor
-            files={caseDraft.fixtureFiles}
-            onChange={(fixtureFiles) => patch({ fixtureFiles })}
+  const hasCommands = caseDraft.criteria.some((criterion) => criterion.kind === 'command');
+
+  return (
+    <section className="rounded-xl border bg-card/40" data-testid={`suite-case-editor-${index}`}>
+      <div className="flex items-start gap-1 p-2.5">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-1 py-1 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50"
+          aria-expanded={open}
+          onClick={() => onOpenChange(!open)}
+        >
+          <ChevronDownIcon
+            className={cn(
+              'mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform',
+              !open && '-rotate-90',
+            )}
           />
-        ) : null}
-        {caseDraft.workspaceKind === 'workspaceRef' ? (
-          <label htmlFor={`${baseId}-workspace-ref`} className="flex flex-col gap-1.5 text-sm">
-            <FieldLabel>Workspace ref JSON</FieldLabel>
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="font-medium text-sm">
+                {index + 1}. {caseDraft.title.trim() || 'Untitled case'}
+              </span>
+              <span className="font-mono text-muted-foreground text-xs">
+                {caseDraft.id || 'no id'}
+              </span>
+            </span>
+            <span className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="outline" className="text-muted-foreground">
+                {caseDraft.criteria.length} {caseDraft.criteria.length === 1 ? 'check' : 'checks'}
+              </Badge>
+              <Badge variant="outline" className="text-muted-foreground">
+                {workspaceBadge(caseDraft)}
+              </Badge>
+              {hasCommands ? (
+                <Badge
+                  variant="outline"
+                  className="border-status-warn/30 bg-status-warn/10 text-status-warn"
+                >
+                  runs command
+                </Badge>
+              ) : null}
+            </span>
+          </span>
+        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title="Move case up"
+            aria-label={`Move case ${index + 1} up`}
+            disabled={index === 0}
+            onClick={onMoveUp}
+          >
+            <ArrowUpIcon />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title="Move case down"
+            aria-label={`Move case ${index + 1} down`}
+            disabled={index === total - 1}
+            onClick={onMoveDown}
+          >
+            <ArrowDownIcon />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title="Duplicate case"
+            aria-label={`Duplicate case ${index + 1}`}
+            onClick={onDuplicate}
+          >
+            <CopyIcon />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title={total <= 1 ? 'A suite needs at least one case' : 'Remove case'}
+            aria-label={`Remove case ${index + 1}`}
+            disabled={total <= 1}
+            onClick={onRemove}
+          >
+            <Trash2Icon />
+          </Button>
+        </div>
+      </div>
+
+      {open ? (
+        <div className="flex flex-col gap-4 border-t p-3">
+          <div className="flex flex-col gap-1.5 text-sm">
+            <label htmlFor={`${baseId}-title`}>
+              <FieldLabel>Title</FieldLabel>
+            </label>
+            <Input
+              id={`${baseId}-title`}
+              value={caseDraft.title}
+              onChange={(event) => patch({ title: event.target.value })}
+              placeholder="Short case title"
+              maxLength={200}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5 text-sm">
+            <label htmlFor={`${baseId}-prompt`}>
+              <FieldLabel>Prompt</FieldLabel>
+            </label>
             <Textarea
-              id={`${baseId}-workspace-ref`}
-              value={caseDraft.workspaceRefJson}
-              onChange={(event) => patch({ workspaceRefJson: event.target.value })}
-              className="max-h-40 min-h-24 font-mono text-xs"
-              spellCheck={false}
+              id={`${baseId}-prompt`}
+              value={caseDraft.prompt}
+              onChange={(event) => patch({ prompt: event.target.value })}
+              className="max-h-64 min-h-28"
+              placeholder="Prompt sent to every variant for this case"
             />
             <span className="text-muted-foreground text-xs">
-              Folder refs copy regular files into a fresh trial workspace; source and worktree refs
-              are rejected in this version.
+              Be specific about the expected answer or workspace changes.
             </span>
-          </label>
-        ) : null}
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-lg border p-3">
-        <span className="font-medium text-sm">Case limits (optional)</span>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label htmlFor={`${baseId}-max-wall`} className="flex flex-col gap-1.5 text-sm">
-            <FieldLabel>Max wall time (ms)</FieldLabel>
-            <Input
-              id={`${baseId}-max-wall`}
-              type="number"
-              min={1}
-              value={caseDraft.limits.maxWallTimeMs}
-              onChange={(event) =>
-                patch({ limits: { ...caseDraft.limits, maxWallTimeMs: event.target.value } })
-              }
-              placeholder="None"
-            />
-          </label>
-          <label htmlFor={`${baseId}-max-steps`} className="flex flex-col gap-1.5 text-sm">
-            <FieldLabel>Max steps</FieldLabel>
-            <Input
-              id={`${baseId}-max-steps`}
-              type="number"
-              min={1}
-              value={caseDraft.limits.maxSteps}
-              onChange={(event) =>
-                patch({ limits: { ...caseDraft.limits, maxSteps: event.target.value } })
-              }
-              placeholder="None"
-            />
-          </label>
-          <label htmlFor={`${baseId}-max-cost`} className="flex flex-col gap-1.5 text-sm">
-            <FieldLabel>Max cost (USD)</FieldLabel>
-            <Input
-              id={`${baseId}-max-cost`}
-              type="number"
-              min={0}
-              step="0.01"
-              value={caseDraft.limits.maxCostUsd}
-              onChange={(event) =>
-                patch({ limits: { ...caseDraft.limits, maxCostUsd: event.target.value } })
-              }
-              placeholder="None"
-            />
-          </label>
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-lg border p-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <span className="font-medium text-sm">
-            Criteria ({caseDraft.criteria.length}/{EVAL_MAX_CRITERIA_PER_CASE})
-          </span>
-          <div className="flex flex-wrap items-end gap-2">
-            <Select
-              items={CRITERION_KIND_OPTIONS}
-              value={newKind}
-              onValueChange={(value) => {
-                if (typeof value === 'string') {
-                  setNewKind(value as EditableCriterionKind);
-                }
-              }}
-            >
-              <SelectTrigger className="w-52" aria-label="New criterion kind">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {CRITERION_KIND_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={caseDraft.criteria.length >= EVAL_MAX_CRITERIA_PER_CASE}
-              onClick={addCriterion}
-            >
-              <PlusIcon />
-              Add criterion
-            </Button>
           </div>
+
+          <div className="flex flex-col gap-3 border-t pt-3">
+            <span className="font-medium text-sm">Workspace</span>
+            <SuiteWorkspaceEditor caseDraft={caseDraft} onChange={patch} />
+          </div>
+
+          <div className="flex flex-col gap-3 border-t pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-sm">
+                Checks ({caseDraft.criteria.length}/{EVAL_MAX_CRITERIA_PER_CASE})
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Select
+                  items={CRITERION_KIND_OPTIONS.filter(
+                    (option) => sourceKind !== 'imported' || option.value !== 'command',
+                  )}
+                  value={newKind}
+                  onValueChange={(value) => {
+                    if (typeof value === 'string') {
+                      setNewKind(value as EditableCriterionKind);
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-56" aria-label="New check type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {CRITERION_KIND_OPTIONS.filter(
+                      (option) => sourceKind !== 'imported' || option.value !== 'command',
+                    ).map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={caseDraft.criteria.length >= EVAL_MAX_CRITERIA_PER_CASE}
+                  onClick={addCriterion}
+                >
+                  <PlusIcon />
+                  Add check
+                </Button>
+              </div>
+            </div>
+            {sourceKind === 'imported' ? (
+              <p className="text-muted-foreground text-xs">
+                Imported suites cannot add command checks. Duplicate or edit existing checks freely.
+              </p>
+            ) : null}
+            {caseDraft.criteria.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-3 text-muted-foreground text-xs">
+                No checks yet. Without checks the trial has no automatic score and relies on run
+                status and the manual verdict.
+              </p>
+            ) : null}
+            <div className="flex flex-col gap-2">
+              {caseDraft.criteria.map((criterion, criterionIndex) => (
+                <SuiteCriterionEditor
+                  key={criterion.key}
+                  criterion={criterion}
+                  index={criterionIndex}
+                  existingIds={existingIds}
+                  sourceKind={sourceKind}
+                  defaultOpen={criterion.key === lastAddedCriterionKey}
+                  onChange={(next) => updateCriterion(criterion.key, next)}
+                  onRemove={() =>
+                    patch({
+                      criteria: caseDraft.criteria.filter((item) => item.key !== criterion.key),
+                    })
+                  }
+                  onDuplicate={() => duplicateCriterion(criterion)}
+                />
+              ))}
+            </div>
+          </div>
+
+          <SuiteCaseDetails caseDraft={caseDraft} onChange={patch} />
         </div>
-        {caseDraft.criteria.length === 0 ? (
-          <p className="text-muted-foreground text-xs">
-            No criteria yet. Without criteria the trial has no automatic score and relies on run
-            status and manual verdict.
-          </p>
-        ) : null}
-        {caseDraft.criteria.map((criterion, criterionIndex) => (
-          <SuiteCriterionEditor
-            key={criterion.key}
-            criterion={criterion}
-            index={criterionIndex}
-            existingIds={existingIds}
-            onChange={(next) => updateCriterion(criterion.key, next)}
-            onRemove={() =>
-              patch({
-                criteria: caseDraft.criteria.filter((item) => item.key !== criterion.key),
-              })
-            }
-          />
-        ))}
-      </section>
+      ) : null}
     </section>
   );
 }

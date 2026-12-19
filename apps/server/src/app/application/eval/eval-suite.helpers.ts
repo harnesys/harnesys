@@ -81,7 +81,6 @@ export async function insertEvalSuiteRecord(
   repository: EvalSuiteRepositoryPort,
   input: InsertEvalSuiteRecordInput,
 ): Promise<EvalSuiteVersion> {
-  const definition = assertEvalSuiteDefinitionValid(input.definition);
   const name = input.name.trim();
   if (name.length === 0 || name.length > 120) {
     throw new EvalLabValidation('suite_name_invalid', { name: input.name });
@@ -89,6 +88,11 @@ export async function insertEvalSuiteRecord(
   if (input.description.length > 4000) {
     throw new EvalLabValidation('suite_description_invalid', { limit: 4000 });
   }
+  const definition = assertEvalSuiteDefinitionValid({
+    ...input.definition,
+    name,
+    description: input.description,
+  });
   await assertUniqueEvalSuiteName(repository, input.orgId, name);
   const now = new Date().toISOString();
   const parsed = CreateEvalSuiteInputSchema.safeParse({
