@@ -14,8 +14,11 @@ import { createDirectThread, createThreadRecord, deleteThreadRecord } from '@/sh
 export function threadById(threads: Thread[], threadId: string): Thread | null {
   return threads.find((thread) => thread.id === threadId) ?? null;
 }
-export async function closeThread(threadId: string): Promise<string | null> {
-  const thread = useThreadStore.getState().byId(threadId);
+export async function closeThread(
+  threadId: string,
+  knownThread?: Thread | null,
+): Promise<string | null> {
+  const thread = useThreadStore.getState().byId(threadId) ?? knownThread ?? null;
   if (!thread) {
     return null;
   }

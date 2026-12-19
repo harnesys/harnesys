@@ -47,7 +47,7 @@ function lastCompactRunKey(runs: FeedRun[]): string | null {
 }
 export interface ThreadJournalProps {
   threadId: string;
-  agent: Agent;
+  agent: Agent | null;
 }
 export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
   const events = useThreadEvents(threadId);
@@ -100,9 +100,11 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
                   <FailedMessageView
                     text={lastError.message}
                     onRetry={() =>
-                      void retryLaunchError(threadId, agent.orgId, thread?.issueId ?? null).catch(
-                        () => {},
-                      )
+                      void retryLaunchError(
+                        threadId,
+                        agent?.orgId ?? thread?.orgId ?? '',
+                        thread?.issueId ?? null,
+                      ).catch(() => {})
                     }
                   />
                 </MessageScrollerItem>

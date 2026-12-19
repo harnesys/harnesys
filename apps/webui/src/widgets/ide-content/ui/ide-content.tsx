@@ -84,9 +84,10 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
     retry: false,
   });
   const needsAgent = thread !== undefined && thread.kind !== 'group' && thread.kind !== 'direct';
-  const isMissing =
-    (!thread && isNotFound(threadQuery.error)) ||
-    (needsAgent && !agent && isNotFound(agentQuery.error));
+  // A departed or deleted agent must not make the thread unreachable: the
+  // transcript stays readable and the thread can still be archived/deleted.
+  const agentUnavailable = needsAgent && !agent && (agentId === null || agentQuery.isError);
+  const isMissing = !thread && isNotFound(threadQuery.error);
   useCloseMissingTab(tab.id, isMissing);
   useEffect(() => {
     if (threadQuery.data) {
@@ -98,14 +99,14 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
       useAgentStore.getState().upsert(toClientAgentFromPublic(agentQuery.data));
     }
   }, [agentQuery.data]);
-  if (!thread || (needsAgent && !agent)) {
+  if (!thread) {
     if (isMissing) {
       return (
         <div
           className="flex flex-1 items-center justify-center text-muted-foreground text-sm"
           data-testid="ide-thread-missing"
         >
-          {thread ? 'Agent not found' : 'Thread not found'}
+          Thread not found
         </div>
       );
     }
@@ -120,37 +121,59 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
   }
   if (thread.kind === 'chat' || thread.kind === 'group' || thread.kind === 'direct') {
     return (
-      <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
-        <ThreadHeader thread={thread} agent={agent ?? null} projectId={tab.projectId} />
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          <AppBackground variant={background} />
-          <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        data-testid="ide-thread"
+      >
+        <AppBackground variant={background} />
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <ThreadHeader thread={thread} agent={agent ?? null} projectId={tab.projectId} />
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="relative min-h-0 flex-1 overflow-hidden">
               <div className="absolute inset-0">
                 <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
               </div>
             </div>
             <HitlPrompt />
-            <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
+            {agentUnavailable ? (
+              <AgentUnavailableNotice />
+            ) : (
+              <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
+            )}
           </div>
         </div>
       </div>
     );
   }
-  if (!agent) {
-    return null;
-  }
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-thread">
-      <ThreadHeader thread={thread} agent={agent} projectId={tab.projectId} />
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <AppBackground variant={background} />
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-          <ThreadJournal threadId={thread.id} agent={agent} />
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="ide-thread">
+      <AppBackground variant={background} />
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        <ThreadHeader thread={thread} agent={agent ?? null} projectId={tab.projectId} />
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <ThreadJournal threadId={thread.id} agent={agent ?? null} />
           <HitlPrompt />
-          <JournalComposer key={thread.id} thread={thread} agent={agent} />
+          {agentUnavailable || !agent ? (
+            <AgentUnavailableNotice />
+          ) : (
+            <JournalComposer key={thread.id} thread={thread} agent={agent} />
+          )}
           <ThreadDock threadId={thread.id} issueId={thread.issueId} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function AgentUnavailableNotice() {
+  return (
+    <div
+      className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3"
+      data-testid="thread-agent-unavailable"
+    >
+      <div className="rounded-xl border border-dashed px-3 py-2.5 text-muted-foreground text-xs">
+        This agent is no longer available. Thread history is read-only; you can still archive or
+        delete this thread from the thread menu.
       </div>
     </div>
   );
