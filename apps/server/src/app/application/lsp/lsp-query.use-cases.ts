@@ -14,6 +14,31 @@ export type LspQueryBody = z.infer<typeof LspQuerySchema>;
 
 export const LspEventsQuerySchema = z.object({ sourceId: z.string().min(1) });
 
+const LspDocumentPositionSchema = z.object({
+  line: z.number().int().min(0),
+  character: z.number().int().min(0),
+});
+
+export const LspDocumentChangeSchema = z.object({
+  range: z
+    .object({
+      start: LspDocumentPositionSchema,
+      end: LspDocumentPositionSchema,
+    })
+    .optional(),
+  text: z.string(),
+});
+
+export const LspDocumentSyncSchema = z.object({
+  sourceId: z.string().min(1),
+  path: z.string().min(1),
+  version: z.number().int().min(0),
+  baseVersion: z.number().int().min(0).optional(),
+  text: z.string().optional(),
+  changes: z.array(LspDocumentChangeSchema).max(1000).optional(),
+});
+export type LspDocumentSyncBody = z.infer<typeof LspDocumentSyncSchema>;
+
 const LspCompletionRangeSchema = z.object({
   line: z.number().int().min(0),
   character: z.number().int().min(0),
@@ -63,6 +88,15 @@ export const LspCompletionResolveQuerySchema = z.object({
   item: LspCompletionItemSchema,
 });
 export type LspCompletionResolveQueryBody = z.infer<typeof LspCompletionResolveQuerySchema>;
+
+@Injectable()
+export class LspDocumentSyncUseCase {
+  constructor(private readonly query: LspQueryUseCase) {}
+
+  execute(query: LspDocumentSyncBody & { orgId: string }) {
+    return this.query.syncDocument(query);
+  }
+}
 
 @Injectable()
 export class LspDiagnosticsUseCase {

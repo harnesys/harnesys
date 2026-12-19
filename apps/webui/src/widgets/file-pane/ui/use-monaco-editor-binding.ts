@@ -23,6 +23,7 @@ import { defineAppThemes } from './monaco-themes';
 interface UseMonacoEditorBindingArgs {
   autoSaveModeRef: { current: AutoSaveMode };
   activeRef: { current: { target: FileRef; scopeKey: string } | null };
+  isActive: () => boolean;
   flushRef: { current: (target: FileRef) => Promise<void> };
   editorRef: { current: editor.IStandaloneCodeEditor | null };
   theme: UiTheme;
@@ -83,7 +84,7 @@ export function useMonacoEditorBinding(args: UseMonacoEditorBindingArgs) {
       monaco,
       input.onReferenceTrigger,
     );
-    const navigationLinkDispose = bindMonacoNavigationLink(editorInstance, monaco);
+    const navigationLinkDispose = bindMonacoNavigationLink(editorInstance, monaco, input.isActive);
     const hoverPeekDispose = bindMonacoHoverPeek(editorInstance, monaco, {
       onDwell: input.onHoverDwell,
       onLeave: input.onHoverLeave,

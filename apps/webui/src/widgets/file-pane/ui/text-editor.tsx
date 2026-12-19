@@ -38,7 +38,15 @@ import { useHoverPeek } from './use-hover-peek';
 import { useMonacoEditorBinding } from './use-monaco-editor-binding';
 import { useReferencePeek } from './use-reference-peek';
 
-export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean }) {
+export function TextEditor({
+  target,
+  dirty,
+  active = true,
+}: {
+  target: FileRef;
+  dirty: boolean;
+  active?: boolean;
+}) {
   const backend = textContentBackend(target);
   if (!backend) {
     throw new Error(`file ref has no text backend: ${target.source}`);
@@ -99,6 +107,17 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
   }, [contentQuery.data, scopeKey]);
   const lastActiveRef = useRef<{ target: FileRef; scopeKey: string } | null>(null);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      editorRef.current?.layout();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
   useEffect(() => {
     const prev = lastActiveRef.current;
     lastActiveRef.current = { target, scopeKey };
@@ -174,7 +193,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     },
     [scopeSource, langOverrides],
   );
-  useShortcut('save', save);
+  useShortcut('save', save, { enabled: active });
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const detectedLanguage = activePath ? (detectLanguage(path) ?? 'plaintext') : 'plaintext';
   const languageOverride = activePath
@@ -191,6 +210,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     installFileServer,
   } = useEditorLspBridge(projectId, project && !worktreeId ? activePath : null, language);
   const hidden = previewKind !== null && mode === 'view';
+  const inactive = !active;
   const editorMenus = useEditorMenus();
   const {
     onReferenceTrigger,
@@ -202,16 +222,17 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     currentContent: value,
     theme: resolved,
     editorRef,
-    hidden: hidden || editorMenus.isOpen,
+    hidden: inactive || hidden || editorMenus.isOpen,
   });
   const { onHoverDwell, onHoverLeave, hoverPeek } = useHoverPeek({
     project,
     path,
-    hidden: hidden || referencePeekOpen || editorMenus.isOpen,
+    hidden: inactive || hidden || referencePeekOpen || editorMenus.isOpen,
   });
   const { handleBeforeMount, handleMount } = useMonacoEditorBinding({
     autoSaveModeRef,
     activeRef: lastActiveRef,
+    isActive: () => activeRef.current,
     flushRef,
     editorRef,
     theme,
@@ -223,6 +244,9 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     onCommandPalette: editorMenus.onCommandPalette,
   });
   useLayoutEffect(() => {
+    if (!active) {
+      return;
+    }
     if (!project) {
       setMonacoProjectContext(null);
       return;
@@ -231,12 +255,12 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
       projectId: project.projectId,
       filePath: viewPath ?? path,
     });
-  }, [project, viewPath, path]);
+  }, [project, viewPath, path, active]);
   const [pendingReveal, setPendingRevealState] = useState(() => peekPendingReveal());
   const [editorEpoch, setEditorEpoch] = useState(0);
   useEffect(() => subscribePendingReveal(() => setPendingRevealState(peekPendingReveal())), []);
   useEffect(() => {
-    if (!pendingReveal || editorEpoch === 0) {
+    if (!pendingReveal || editorEpoch === 0 || !active) {
       return;
     }
     if (!activePath || activePath !== scopeKey) {
@@ -253,7 +277,7 @@ export function TextEditor({ target, dirty }: { target: FileRef; dirty: boolean 
     const position = { lineNumber: reveal.lineNumber, column: reveal.column };
     editor.setPosition(position);
     editor.revealPositionInCenter(position);
-  }, [pendingReveal, editorEpoch, activePath, scopeKey, path]);
+  }, [pendingReveal, editorEpoch, activePath, scopeKey, path, active]);
   const handleEditorMount: OnMount = (editorInstance, monaco) => {
     handleMount(editorInstance, monaco);
     setEditorEpoch((value) => value + 1);

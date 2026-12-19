@@ -42,6 +42,9 @@ const emptyPluginRegistry = Object.assign(Object.create(PluginRegistryPort.proto
 class DumbLsp extends LspPort {
   override invalidateOrg(_orgId: string): void {}
   override invalidateServer(_orgId: string, _serverId: string): void {}
+  override syncDocument(): Promise<never> {
+    return Promise.reject(new Error('not implemented'));
+  }
   override diagnostics(): Promise<never> {
     return Promise.reject(new Error('not implemented'));
   }

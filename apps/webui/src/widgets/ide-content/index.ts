@@ -1,1 +1,1 @@
-export { IdeTabContent } from './ui/ide-content';
+export { IdeGroupContent, IdeTabContent } from './ui/ide-content';

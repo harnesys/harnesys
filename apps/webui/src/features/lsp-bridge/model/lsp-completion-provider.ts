@@ -15,6 +15,8 @@ export interface LspCompletionProviderArgs {
   path: string;
   isReady: () => boolean;
   isDisposed: () => boolean;
+  matchesModel: (model: monacoNs.editor.ITextModel) => boolean;
+  flush: () => Promise<void>;
   track: <T>(
     request: (signal: AbortSignal) => Promise<T>,
     token: monacoNs.CancellationToken,
@@ -43,7 +45,18 @@ const COMPLETION_TRIGGER_CHARACTERS = [
 export function registerLspCompletionProvider(
   args: LspCompletionProviderArgs,
 ): monacoNs.IDisposable {
-  const { monaco, languageId, orgId, sourceId, path, isReady, isDisposed, track } = args;
+  const {
+    monaco,
+    languageId,
+    orgId,
+    sourceId,
+    path,
+    isReady,
+    isDisposed,
+    matchesModel,
+    flush,
+    track,
+  } = args;
   const completionItems = new WeakMap<
     monacoNs.languages.CompletionItem,
     { raw: LspCompletionItem; fallbackRange: monacoNs.IRange }
@@ -51,7 +64,6 @@ export function registerLspCompletionProvider(
   const queryCompletion = (
     position: { lineNumber: number; column: number },
     context: { triggerKind: 1 | 2 | 3; triggerCharacter?: string },
-    text: string,
     token: monacoNs.CancellationToken,
   ): Promise<LspCompletionList | null> => {
     if (!isReady()) {
@@ -68,7 +80,6 @@ export function registerLspCompletionProvider(
             path,
             line,
             character,
-            text,
             triggerKind: context.triggerKind,
             ...(context.triggerCharacter !== undefined
               ? { triggerCharacter: context.triggerCharacter }
@@ -91,12 +102,16 @@ export function registerLspCompletionProvider(
   return monaco.languages.registerCompletionItemProvider(languageId, {
     triggerCharacters: COMPLETION_TRIGGER_CHARACTERS,
     provideCompletionItems: async (targetModel, position, context, token) => {
-      if (isDisposed() || token.isCancellationRequested) {
+      if (isDisposed() || token.isCancellationRequested || !matchesModel(targetModel)) {
         return { suggestions: [] };
       }
       const triggerKind = toLspTriggerKind(monaco, context.triggerKind);
       let result: LspCompletionList | null;
       try {
+        await flush();
+        if (isDisposed() || token.isCancellationRequested) {
+          return { suggestions: [] };
+        }
         result = await queryCompletion(
           position,
           {
@@ -105,7 +120,6 @@ export function registerLspCompletionProvider(
               ? { triggerCharacter: context.triggerCharacter }
               : {}),
           },
-          targetModel.getValue(),
           token,
         );
       } catch {

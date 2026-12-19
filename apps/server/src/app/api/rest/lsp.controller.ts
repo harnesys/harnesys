@@ -20,6 +20,9 @@ import {
   LspCompletionUseCase,
   LspDefinitionUseCase,
   LspDiagnosticsUseCase,
+  type LspDocumentSyncBody,
+  LspDocumentSyncSchema,
+  LspDocumentSyncUseCase,
   LspEventsQuerySchema,
   LspHoverUseCase,
   type LspQueryBody,
@@ -47,6 +50,7 @@ export class LspController {
     private readonly setServerState: SetOrgLspServerStateUseCase,
     private readonly getSourceLsp: GetSourceLspUseCase,
     private readonly putSourceLsp: PutSourceLspUseCase,
+    private readonly lspDocuments: LspDocumentSyncUseCase,
     private readonly lspDiagnostics: LspDiagnosticsUseCase,
     private readonly lspHover: LspHoverUseCase,
     private readonly lspDefinition: LspDefinitionUseCase,
@@ -142,6 +146,15 @@ export class LspController {
     return await this.putSourceLsp.execute({ orgId, sourceId, body });
   }
 
+  @Post('orgs/:orgId/lsp/documents')
+  @HttpCode(202)
+  syncDocument(
+    @Param('orgId') orgId: string,
+    @Body(LspDocumentSyncSchema) body: LspDocumentSyncBody,
+  ) {
+    return this.lspDocuments.execute({ ...body, orgId });
+  }
+
   @Post('orgs/:orgId/lsp/diagnostics')
   diagnostics(
     @Param('orgId') orgId: string,
@@ -232,6 +245,7 @@ export class LspController {
           }
         });
         if (closed) {
+          unsubscribe();
           return;
         }
         keepAlive = setInterval(() => {
@@ -251,9 +265,10 @@ export class LspController {
     });
     return new Response(stream, {
       headers: {
-        'content-type': 'text/event-stream',
-        'cache-control': 'no-cache',
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
         connection: 'keep-alive',
+        'x-accel-buffering': 'no',
       },
     });
   }

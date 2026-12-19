@@ -23,7 +23,39 @@ export type {
   LspPositionRequest,
 };
 
+export interface LspDocumentPosition {
+  line: number;
+  character: number;
+}
+
+export interface LspDocumentRange {
+  start: LspDocumentPosition;
+  end: LspDocumentPosition;
+}
+
+export interface LspDocumentChange {
+  range?: LspDocumentRange;
+  text: string;
+}
+
+export interface LspDocumentSyncRequest {
+  cwd: string;
+  path: string;
+  version: number;
+  baseVersion?: number;
+  text?: string;
+  changes?: LspDocumentChange[];
+}
+
+export interface LspDocumentSyncResult {
+  needSnapshot: boolean;
+}
+
 export abstract class LspPort {
+  abstract syncDocument(
+    orgId: string,
+    request: LspDocumentSyncRequest,
+  ): Promise<LspDocumentSyncResult>;
   abstract diagnostics(orgId: string, request: LspDiagnosticsRequest): Promise<LspDiagnostic[]>;
   abstract definition(orgId: string, request: LspPositionRequest): Promise<LspLocation[]>;
   abstract references(orgId: string, request: LspPositionRequest): Promise<LspLocation[]>;

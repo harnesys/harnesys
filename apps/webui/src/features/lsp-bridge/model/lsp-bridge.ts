@@ -3,7 +3,6 @@ import { getActiveOrgId } from '@/shared/api/active-org';
 import {
   getOrgLsp,
   lspDefinition,
-  lspDiagnostics,
   lspHover,
   lspReferences,
   type OrgLspDiagnostic,
@@ -18,6 +17,7 @@ import {
   toLspPosition,
   toMonacoHover,
 } from './lsp-converters';
+import { attachLspDocumentSync, type LspDocumentSync } from './lsp-document-sync';
 import { type LspGap, resolveLspGap } from './lsp-gap';
 
 export type LspBridgeStatus = 'starting' | 'live' | 'off' | 'error';
@@ -33,7 +33,6 @@ export interface LspBridgeArgs {
   onGap?: (gap: LspGap) => void;
   onActivity?: () => void;
 }
-const CHANGE_DEBOUNCE_MS = 250;
 const REQUEST_TIMEOUT_MS = 10000;
 interface BuiltinSuspension {
   count: number;
@@ -74,10 +73,16 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     return { dispose: () => {} };
   }
   const languageId = model.getLanguageId();
+  const modelKey = model.uri.toString();
+  const isBridgeModel = (candidate: monacoNs.editor.ITextModel): boolean =>
+    candidate.uri.toString() === modelKey;
   let status: LspBridgeStatus = 'starting';
   let disposed = false;
-  let changeTimer: ReturnType<typeof setTimeout> | null = null;
-  const pending = new Map<string, { timer: ReturnType<typeof setTimeout> }>();
+  const inflight = new Set<AbortController>();
+  let documentSync: LspDocumentSync | null = null;
+  let closeSse: (() => void) | null = null;
+  let sseConnectedOnce = false;
+  const diagnosticsByServer = new Map<string, OrgLspDiagnostic[]>();
   const setStatus = (next: LspBridgeStatus) => {
     if (status === next) {
       return;
@@ -87,62 +92,27 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
   };
   setStatus('starting');
   const query = { sourceId, path };
-  let serverForFile = false;
   let serverForIntelligence = false;
   let builtinSuspended = false;
-  let diagnosticsRequestSeq = 0;
-  let diagnosticsByServer = new Map<string, OrgLspDiagnostic[]>();
-  const sseVersionByServer = new Map<string, number>();
   const applyMergedDiagnostics = (): void => {
     applyMarkers(monaco, model, mergedDiagnostics(diagnosticsByServer, path));
   };
-  const mergeRestDiagnostics = (
-    fresh: Map<string, OrgLspDiagnostic[]>,
-    versionSnapshot: Map<string, number>,
-  ): Map<string, OrgLspDiagnostic[]> => {
-    const sseUpdated = (serverId: string): boolean =>
-      (sseVersionByServer.get(serverId) ?? 0) !== (versionSnapshot.get(serverId) ?? 0);
-    const next = new Map<string, OrgLspDiagnostic[]>();
-    for (const [serverId, items] of diagnosticsByServer) {
-      if (sseUpdated(serverId)) {
-        next.set(serverId, items);
-      }
-    }
-    for (const [serverId, items] of fresh) {
-      if (!sseUpdated(serverId)) {
-        next.set(serverId, items);
-      }
-    }
-    return next;
-  };
-  const refreshDiagnostics = (): void => {
-    if (!serverForFile) {
-      return;
-    }
-    const requestSeq = ++diagnosticsRequestSeq;
-    const versionSnapshot = new Map(sseVersionByServer);
-    void lspDiagnostics(orgId, { ...query, text: model.getValue() })
-      .then((diagnostics) => {
-        if (disposed || requestSeq !== diagnosticsRequestSeq) {
-          return;
-        }
-        diagnosticsByServer = mergeRestDiagnostics(
-          groupDiagnosticsByServer(diagnostics, path),
-          versionSnapshot,
-        );
-        applyMergedDiagnostics();
-        setStatus('live');
-        onActivity?.();
-      })
-      .catch((error: unknown) => {
-        if (disposed || requestSeq !== diagnosticsRequestSeq) {
-          return;
-        }
-        diagnosticsByServer = mergeRestDiagnostics(new Map(), versionSnapshot);
-        applyMergedDiagnostics();
-        setStatus('off');
-        onStatus('off', error instanceof Error ? error.message : 'diagnostics request failed');
-      });
+  function trackPending<T>(
+    request: (signal: AbortSignal) => Promise<T>,
+    token: monacoNs.CancellationToken,
+  ): Promise<T> {
+    const controller = new AbortController();
+    inflight.add(controller);
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const cancellation = token.onCancellationRequested(() => controller.abort());
+    return request(controller.signal).finally(() => {
+      clearTimeout(timeout);
+      cancellation.dispose();
+      inflight.delete(controller);
+    });
+  }
+  const flushDocument = async (): Promise<void> => {
+    await documentSync?.flush();
   };
   const queryPosition = (
     method: 'hover' | 'definition' | 'references',
@@ -150,56 +120,82 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       lineNumber: number;
       column: number;
     },
+    token: monacoNs.CancellationToken,
   ): Promise<unknown> => {
     if (!serverForIntelligence) {
       return Promise.resolve(null);
     }
-    const id = `q${pending.size}-${Date.now()}`;
-    const entry = { timer: setTimeout(() => pending.delete(id), REQUEST_TIMEOUT_MS) };
-    pending.set(id, entry);
-    const pos = toLspPosition(position);
-    const input = { ...query, ...pos, text: model.getValue() };
-    let request: Promise<unknown>;
-    if (method === 'hover') {
-      request = lspHover(orgId, input);
-    } else if (method === 'definition') {
-      request = lspDefinition(orgId, input);
-    } else {
-      request = lspReferences(orgId, input);
-    }
-    return request.finally(() => {
-      clearTimeout(entry.timer);
-      pending.delete(id);
-    });
+    return trackPending(async (signal) => {
+      await flushDocument();
+      if (signal.aborted) {
+        return null;
+      }
+      const input = { ...query, ...toLspPosition(position) };
+      if (method === 'hover') {
+        return lspHover(orgId, input, signal);
+      }
+      if (method === 'definition') {
+        return lspDefinition(orgId, input, signal);
+      }
+      return lspReferences(orgId, input, signal);
+    }, token);
   };
-  function trackPending<T>(
-    request: (signal: AbortSignal) => Promise<T>,
-    token: monacoNs.CancellationToken,
-  ): Promise<T> {
-    const id = `q${pending.size}-${Date.now()}`;
-    const entry = { timer: setTimeout(() => pending.delete(id), REQUEST_TIMEOUT_MS) };
-    pending.set(id, entry);
-    const controller = new AbortController();
-    const cancellation = token.onCancellationRequested(() => controller.abort());
-    return request(controller.signal).finally(() => {
-      clearTimeout(entry.timer);
-      pending.delete(id);
-      cancellation.dispose();
-    });
-  }
-  const closeSse = openOrgLspEvents(orgId, sourceId, (frame) => {
+  const startLsp = (): void => {
     if (disposed) {
       return;
     }
-    if (frame.path !== undefined && frame.path !== path) {
-      return;
+    documentSync = attachLspDocumentSync({
+      orgId,
+      sourceId,
+      path,
+      model,
+      onSynced: () => {
+        if (disposed) {
+          return;
+        }
+        setStatus('live');
+        onActivity?.();
+      },
+      onError: (error: unknown) => {
+        if (disposed) {
+          return;
+        }
+        setStatus('error');
+        onStatus('error', error instanceof Error ? error.message : 'document sync failed');
+      },
+    });
+    closeSse = openOrgLspEvents(orgId, sourceId, {
+      onFrame: (frame: OrgLspDiagnosticsFrame) => {
+        if (disposed) {
+          return;
+        }
+        if (frame.path !== undefined && frame.path !== path) {
+          return;
+        }
+        diagnosticsByServer.set(frame.serverId, frameDiagnostics(frame, path));
+        applyMergedDiagnostics();
+        setStatus('live');
+        onActivity?.();
+      },
+      onOpen: () => {
+        if (disposed) {
+          return;
+        }
+        if (sseConnectedOnce) {
+          documentSync?.resync();
+        }
+        sseConnectedOnce = true;
+      },
+    });
+  };
+  const enableServer = (intelligence: boolean): void => {
+    serverForIntelligence = intelligence;
+    if (intelligence) {
+      suspendBuiltinOnce(monaco, languageId);
+      builtinSuspended = true;
     }
-    sseVersionByServer.set(frame.serverId, (sseVersionByServer.get(frame.serverId) ?? 0) + 1);
-    diagnosticsByServer.set(frame.serverId, frameDiagnostics(frame, path));
-    applyMergedDiagnostics();
-    setStatus('live');
-    onActivity?.();
-  });
+    startLsp();
+  };
   void checkServerForFile(orgId, path)
     .then((gap) => {
       if (disposed) {
@@ -211,44 +207,57 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
         onStatus('off', gap.message);
         return;
       }
-      serverForFile = true;
-      serverForIntelligence = gap.intelligence;
-      if (gap.intelligence) {
-        suspendBuiltinOnce(monaco, languageId);
-        builtinSuspended = true;
-      }
-      refreshDiagnostics();
+      enableServer(gap.intelligence);
     })
     .catch(() => {
       if (disposed) {
         return;
       }
-      serverForFile = true;
-      serverForIntelligence = true;
-      suspendBuiltinOnce(monaco, languageId);
-      builtinSuspended = true;
-      refreshDiagnostics();
+      enableServer(true);
     });
-  const changeSubscription = model.onDidChangeContent(() => {
-    if (changeTimer) {
-      clearTimeout(changeTimer);
-    }
-    changeTimer = setTimeout(() => {
-      changeTimer = null;
-      refreshDiagnostics();
-    }, CHANGE_DEBOUNCE_MS);
-  });
   const hoverProvider = monaco.languages.registerHoverProvider(languageId, {
-    provideHover: async (_target, position) =>
-      toMonacoHover(await queryPosition('hover', position)),
+    provideHover: async (target, position, token) => {
+      if (!isBridgeModel(target)) {
+        return null;
+      }
+      try {
+        return toMonacoHover(await queryPosition('hover', position, token));
+      } catch {
+        return null;
+      }
+    },
   });
   const definitionProvider = monaco.languages.registerDefinitionProvider(languageId, {
-    provideDefinition: async (_target, position) =>
-      toOpenableLocations(await queryPosition('definition', position), monaco, sourceId),
+    provideDefinition: async (target, position, token) => {
+      if (!isBridgeModel(target)) {
+        return null;
+      }
+      try {
+        return toOpenableLocations(
+          await queryPosition('definition', position, token),
+          monaco,
+          sourceId,
+        );
+      } catch {
+        return null;
+      }
+    },
   });
   const referenceProvider = monaco.languages.registerReferenceProvider(languageId, {
-    provideReferences: async (_target, position) =>
-      toOpenableLocations(await queryPosition('references', position), monaco, sourceId),
+    provideReferences: async (target, position, _context, token) => {
+      if (!isBridgeModel(target)) {
+        return null;
+      }
+      try {
+        return toOpenableLocations(
+          await queryPosition('references', position, token),
+          monaco,
+          sourceId,
+        );
+      } catch {
+        return null;
+      }
+    },
   });
   const completionProvider = registerLspCompletionProvider({
     monaco,
@@ -258,6 +267,8 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     path,
     isReady: () => serverForIntelligence,
     isDisposed: () => disposed,
+    matchesModel: isBridgeModel,
+    flush: flushDocument,
     track: trackPending,
   });
   return {
@@ -266,19 +277,18 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
         return;
       }
       disposed = true;
-      if (changeTimer) {
-        clearTimeout(changeTimer);
+      for (const controller of inflight) {
+        controller.abort();
       }
-      for (const entry of pending.values()) {
-        clearTimeout(entry.timer);
-      }
-      pending.clear();
-      changeSubscription.dispose();
+      inflight.clear();
       hoverProvider.dispose();
       definitionProvider.dispose();
       referenceProvider.dispose();
       completionProvider.dispose();
-      closeSse();
+      documentSync?.dispose();
+      documentSync = null;
+      closeSse?.();
+      closeSse = null;
       if (builtinSuspended) {
         builtinSuspended = false;
         resumeBuiltinOnce(languageId);
@@ -286,26 +296,6 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       setStatus('off');
     },
   };
-}
-
-function groupDiagnosticsByServer(
-  diagnostics: OrgLspDiagnostic[],
-  path: string,
-): Map<string, OrgLspDiagnostic[]> {
-  const grouped = new Map<string, OrgLspDiagnostic[]>();
-  for (const item of diagnostics) {
-    if (item.path !== path) {
-      continue;
-    }
-    const serverId = item.serverId ?? 'lsp';
-    const bucket = grouped.get(serverId);
-    if (bucket === undefined) {
-      grouped.set(serverId, [item]);
-    } else {
-      bucket.push(item);
-    }
-  }
-  return grouped;
 }
 
 function frameDiagnostics(frame: OrgLspDiagnosticsFrame, path: string): OrgLspDiagnostic[] {

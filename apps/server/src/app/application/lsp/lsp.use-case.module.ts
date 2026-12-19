@@ -10,6 +10,7 @@ import {
   LspCompletionUseCase,
   LspDefinitionUseCase,
   LspDiagnosticsUseCase,
+  LspDocumentSyncUseCase,
   LspHoverUseCase,
   LspReferencesUseCase,
 } from './lsp-query.use-cases.ts';
@@ -32,6 +33,7 @@ const useCases = [
   GetSourceLspUseCase,
   PutSourceLspUseCase,
   LspQueryUseCase,
+  LspDocumentSyncUseCase,
   LspDiagnosticsUseCase,
   LspHoverUseCase,
   LspDefinitionUseCase,

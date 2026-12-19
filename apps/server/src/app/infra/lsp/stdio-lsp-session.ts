@@ -27,6 +27,7 @@ import { respondToLspServerRequest } from './lsp-server-request-handler.ts';
 import { initializeLspSession } from './lsp-session-initialize.ts';
 import { emitLspMessage, handleLspResponse } from './lsp-session-messages.ts';
 import { realpathOrSelf, resolveSessionPath } from './lsp-session-path.ts';
+import { shutdownLspSession } from './lsp-session-shutdown.ts';
 import { LspStdioTransport } from './lsp-stdio-transport.ts';
 import { type LspSpawnOptions, lspServerRoot, spawnServer } from './spawn-lsp-server.ts';
 
@@ -138,16 +139,15 @@ export class StdioLspSession {
       .map((raw) => toDiagnostic(raw, uri, this.projectRoot))
       .filter((item): item is LspDiagnostic => item !== undefined);
   }
+  async syncDocument(filePath: string, text: string): Promise<void> {
+    const absPath = this.resolvePath(filePath);
+    await this.ensureOpen(absPath, text);
+    this.documents.syncText(absPath, text);
+  }
   async syncPath(absPath: string): Promise<void> {
     try {
       this.requireAlive();
       await this.documents.syncIfOpened(this.resolvePath(absPath));
-    } catch {}
-  }
-  closePath(absPath: string): void {
-    try {
-      this.requireAlive();
-      this.documents.closeIfOpened(this.resolvePath(absPath));
     } catch {}
   }
   definition(
@@ -244,14 +244,12 @@ export class StdioLspSession {
   private async shutdown(): Promise<void> {
     this.disposing = true;
     this.requests.rejectAll(new Error(`LSP server "${this.config.serverId}" is shutting down`));
-    const shutdownTimeoutMs = this.config.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
-    try {
-      await this.request('shutdown', null, shutdownTimeoutMs);
-      this.notifyMessage({ jsonrpc: '2.0', method: 'exit' });
-    } catch {}
-    try {
-      this.proc.kill();
-    } catch {}
+    await shutdownLspSession({
+      shutdownTimeoutMs: this.config.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS,
+      request: (method, params, timeoutMs) => this.request(method, params, timeoutMs),
+      notify: (message) => this.notifyMessage(message),
+      kill: () => this.proc.kill(),
+    });
     this.markDead('has been disposed');
   }
   private async ensureOpen(absPath: string, text?: string): Promise<string> {

@@ -9,7 +9,7 @@ import {
 } from '@/features/ide';
 import { cn } from '@/shared/lib/utils';
 import { Resizer } from '@/shared/ui/resizer';
-import { IdeTabContent } from '@/widgets/ide-content';
+import { IdeGroupContent } from '@/widgets/ide-content';
 import { IdeGroupTabs, ideDrag, takeIdeDrag } from '@/widgets/ide-tabs';
 export function IdeLayoutView() {
   const layout = useIdeStore((state) => state.workspace.layout);
@@ -44,34 +44,6 @@ function SplitNodeView({
   }
   return (
     <IdeSplitView node={node} leadingGroupId={leadingGroupId} trailingGroupId={trailingGroupId} />
-  );
-}
-function GroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab: IdeTab | null }) {
-  const previewTabs = tabs.filter((tab) => tab.kind === 'preview');
-  const activeNonPreview = activeTab && activeTab.kind !== 'preview' ? activeTab : null;
-  return (
-    <>
-      {activeNonPreview && (
-        <IdeTabContent tab={activeNonPreview} projectId={activeNonPreview.projectId} />
-      )}
-      {previewTabs.map((tab) => {
-        const active = tab.id === activeTab?.id;
-        return (
-          <div
-            key={tab.id}
-            className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
-            aria-hidden={active ? undefined : true}
-          >
-            <IdeTabContent tab={tab} projectId={tab.projectId} />
-          </div>
-        );
-      })}
-      {!activeTab && tabs.length === 0 && (
-        <div className="flex flex-1 items-center justify-center text-muted-foreground text-sm">
-          No tab
-        </div>
-      )}
-    </>
   );
 }
 function IdeSplitView({
@@ -190,7 +162,7 @@ function IdeGroupPane({
     >
       <IdeGroupTabs groupId={groupId} leading={leading} trailing={trailing} />
       <div className="flex min-h-0 flex-1 flex-col">
-        <GroupContent tabs={groupTabs} activeTab={activeTab} />
+        <IdeGroupContent tabs={groupTabs} activeTab={activeTab} />
       </div>
     </section>
   );

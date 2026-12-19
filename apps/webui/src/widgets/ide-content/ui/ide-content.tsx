@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { type IdeTab, useIdeStore } from '@/features/ide';
@@ -156,7 +156,15 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
   );
 }
 
-function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) {
+function FileTabContent({
+  target,
+  dirty,
+  active,
+}: {
+  target: FileRef;
+  dirty: boolean;
+  active: boolean;
+}) {
   const orgId = useOrgId();
   const project = target.source === 'project' ? target : null;
   const viewer = useAddonViewer(orgId, project?.path ?? '');
@@ -177,7 +185,7 @@ function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-file">
       {isTextFileRef(target) ? (
-        <TextEditor key={fileRefKey(target)} target={target} dirty={dirty} />
+        <TextEditor key={fileRefKey(target)} target={target} dirty={dirty} active={active} />
       ) : (
         <FileRefPreview target={target} kind={kind} />
       )}
@@ -185,7 +193,70 @@ function FileTabContent({ target, dirty }: { target: FileRef; dirty: boolean }) 
   );
 }
 
-export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: string }) {
+export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab: IdeTab | null }) {
+  const persistentTabs = tabs.filter((tab) => tab.kind === 'preview' || tab.kind === 'file');
+  const activeTransient =
+    activeTab && activeTab.kind !== 'preview' && activeTab.kind !== 'file' ? activeTab : null;
+  const activePersistentId =
+    activeTab && (activeTab.kind === 'preview' || activeTab.kind === 'file') ? activeTab.id : null;
+  const [mountedIds, setMountedIds] = useState<Set<string>>(
+    () => new Set(activePersistentId ? [activePersistentId] : []),
+  );
+  useEffect(() => {
+    if (!activePersistentId) {
+      return;
+    }
+    setMountedIds((prev) => {
+      if (prev.has(activePersistentId)) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.add(activePersistentId);
+      return next;
+    });
+  }, [activePersistentId]);
+  const renderedTabs = persistentTabs.filter(
+    (tab) => mountedIds.has(tab.id) || tab.id === activePersistentId,
+  );
+  return (
+    <>
+      {renderedTabs.map((tab) => {
+        const active = tab.id === activeTab?.id;
+        return (
+          <div
+            key={tab.id}
+            className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+            aria-hidden={active ? undefined : true}
+          >
+            <IdeTabContent tab={tab} projectId={tab.projectId} active={active} />
+          </div>
+        );
+      })}
+      {activeTransient && (
+        <IdeTabContent
+          key={activeTransient.id}
+          tab={activeTransient}
+          projectId={activeTransient.projectId}
+        />
+      )}
+      {!activeTab && tabs.length === 0 && (
+        <div className="flex flex-1 items-center justify-center text-muted-foreground text-sm">
+          No tab
+        </div>
+      )}
+    </>
+  );
+}
+
+export function IdeTabContent({
+  tab,
+  projectId,
+  active = true,
+}: {
+  tab: IdeTab;
+  projectId: string;
+  active?: boolean;
+}) {
   const orgId = useOrgId();
   const { background } = useTheme();
   const dashboardOrgId = orgId ?? projectId;
@@ -213,7 +284,7 @@ export function IdeTabContent({ tab, projectId }: { tab: IdeTab; projectId: stri
     return <SpawnView tab={tab} threadId={tab.threadId} spawnId={tab.spawnId} />;
   }
   if (tab.kind === 'file' && tab.target) {
-    return <FileTabContent target={tab.target} dirty={Boolean(tab.dirty)} />;
+    return <FileTabContent target={tab.target} dirty={Boolean(tab.dirty)} active={active} />;
   }
   if (tab.kind === 'diff' && tab.path) {
     return (

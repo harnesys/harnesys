@@ -291,6 +291,7 @@ export class Brix {
       cors({
         origin: (origin) => origin || undefined,
         credentials: true,
+        maxAge: 600,
       }),
     );
     const openApiDocument = buildOpenApiDocument({

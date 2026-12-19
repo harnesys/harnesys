@@ -40,6 +40,10 @@ export class RecordingLsp extends LspPort {
     this.invalidatedServers.push([orgId, serverId]);
   }
 
+  override syncDocument(): Promise<never> {
+    return Promise.reject(new Error('not used in this spec'));
+  }
+
   override diagnostics(): Promise<never> {
     return Promise.reject(new Error('not used in this spec'));
   }

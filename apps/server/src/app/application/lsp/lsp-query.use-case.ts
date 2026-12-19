@@ -1,7 +1,12 @@
 import { isAbsolute, resolve, sep } from 'node:path';
 import { Injectable, ValidationException } from '@harnesys/brix';
 import { HostConnectionRepositoryPort } from '../../domain/host/host-connection-repository.port.ts';
-import { type LspCompletionItem, LspPort } from '../../domain/lsp/lsp.port.ts';
+import {
+  type LspCompletionItem,
+  type LspDocumentChange,
+  type LspDocumentSyncResult,
+  LspPort,
+} from '../../domain/lsp/lsp.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import {
   SourceCapabilityUnavailableException,
@@ -37,6 +42,16 @@ export interface LspCompletionResolveQuery {
   item: LspCompletionItem;
 }
 
+export interface LspDocumentSyncQuery {
+  orgId: string;
+  sourceId: string;
+  path: string;
+  version: number;
+  baseVersion?: number;
+  text?: string;
+  changes?: LspDocumentChange[];
+}
+
 @Injectable()
 export class LspQueryUseCase {
   constructor(
@@ -46,6 +61,18 @@ export class LspQueryUseCase {
     private readonly machine: MachineConfigPort,
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
+
+  async syncDocument(query: LspDocumentSyncQuery): Promise<LspDocumentSyncResult> {
+    const { cwd, absPath } = await this.sourcePaths(query);
+    return this.lsp.syncDocument(query.orgId, {
+      cwd,
+      path: absPath,
+      version: query.version,
+      ...(query.baseVersion !== undefined ? { baseVersion: query.baseVersion } : {}),
+      ...(query.text !== undefined ? { text: query.text } : {}),
+      ...(query.changes !== undefined ? { changes: query.changes } : {}),
+    });
+  }
 
   async diagnostics(query: LspSourceQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);

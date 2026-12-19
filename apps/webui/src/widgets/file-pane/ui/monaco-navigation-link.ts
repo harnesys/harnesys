@@ -26,7 +26,11 @@ interface Candidate {
 
 const MODIFIER_KEYS = new Set(['Meta', 'Control']);
 
-export function bindMonacoNavigationLink(editor: MonacoEditor, monaco: Monaco): () => void {
+export function bindMonacoNavigationLink(
+  editor: MonacoEditor,
+  monaco: Monaco,
+  isActive: () => boolean = () => true,
+): () => void {
   const decorations = editor.createDecorationsCollection();
   let lastHover: HoverPoint | null = null;
   let activeKey: string | null = null;
@@ -132,6 +136,11 @@ export function bindMonacoNavigationLink(editor: MonacoEditor, monaco: Monaco): 
     hide();
   });
   const onWindowKeyDown = (event: KeyboardEvent) => {
+    if (!isActive()) {
+      modifierHeld = false;
+      hide();
+      return;
+    }
     if (!MODIFIER_KEYS.has(event.key)) {
       if (modifierHeld) {
         hide();

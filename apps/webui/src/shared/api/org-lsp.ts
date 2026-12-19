@@ -5,9 +5,9 @@ import type {
   UpsertOrgLspServerBody,
 } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
-import { apiJson, apiUrl } from './client';
-import { authenticatedFetch } from './session';
-import { readSse } from './sse-read';
+import { apiJson } from './client';
+
+export { type OrgLspEventHandlers, openOrgLspEvents } from './org-lsp-events';
 
 export type { LspRuntimeSettings, LspServerRole, OrgLspListResponse, UpsertOrgLspServerBody };
 
@@ -164,6 +164,34 @@ export interface LspQueryInput {
   text?: string;
 }
 
+export interface LspDocumentPosition {
+  line: number;
+  character: number;
+}
+
+export interface LspDocumentRange {
+  start: LspDocumentPosition;
+  end: LspDocumentPosition;
+}
+
+export interface LspDocumentChange {
+  range?: LspDocumentRange;
+  text: string;
+}
+
+export interface LspDocumentSyncInput {
+  sourceId: string;
+  path: string;
+  version: number;
+  baseVersion?: number;
+  text?: string;
+  changes?: LspDocumentChange[];
+}
+
+export interface LspDocumentSyncResult {
+  needSnapshot: boolean;
+}
+
 export interface OrgLspDiagnostic {
   path: string;
   line: number;
@@ -202,67 +230,26 @@ export function lspQuery<T>(
   });
 }
 
-export function lspDiagnostics(orgId: string, input: LspQueryInput) {
-  return lspQuery<OrgLspDiagnostic[]>(orgId, 'diagnostics', input);
+export function lspDiagnostics(orgId: string, input: LspQueryInput, signal?: AbortSignal) {
+  return lspQuery<OrgLspDiagnostic[]>(orgId, 'diagnostics', input, signal);
 }
 
-export function lspHover(orgId: string, input: LspQueryInput) {
-  return lspQuery<unknown>(orgId, 'hover', input);
+export function lspHover(orgId: string, input: LspQueryInput, signal?: AbortSignal) {
+  return lspQuery<unknown>(orgId, 'hover', input, signal);
 }
 
-export function lspDefinition(orgId: string, input: LspQueryInput) {
-  return lspQuery<unknown[]>(orgId, 'definition', input);
+export function lspDefinition(orgId: string, input: LspQueryInput, signal?: AbortSignal) {
+  return lspQuery<unknown[]>(orgId, 'definition', input, signal);
 }
 
-export function lspReferences(orgId: string, input: LspQueryInput) {
-  return lspQuery<unknown[]>(orgId, 'references', input);
+export function lspReferences(orgId: string, input: LspQueryInput, signal?: AbortSignal) {
+  return lspQuery<unknown[]>(orgId, 'references', input, signal);
 }
 
-export function openOrgLspEvents(
+export function lspSyncDocument(
   orgId: string,
-  sourceId: string,
-  onFrame: (frame: OrgLspDiagnosticsFrame) => void,
-): () => void {
-  const controller = new AbortController();
-  void lspEventStream(orgId, sourceId, onFrame, controller);
-  return () => controller.abort();
-}
-
-async function lspEventStream(
-  orgId: string,
-  sourceId: string,
-  onFrame: (frame: OrgLspDiagnosticsFrame) => void,
-  controller: AbortController,
-): Promise<void> {
-  let attempt = 0;
-  while (!controller.signal.aborted) {
-    try {
-      const response = await authenticatedFetch(
-        apiUrl(`${lspQueryBase(orgId)}/events?sourceId=${encodeURIComponent(sourceId)}`),
-        { headers: { Accept: 'text/event-stream' }, signal: controller.signal },
-      );
-      if (!response.ok || !response.body) {
-        throw new Error(`lsp events open failed ${response.status}`);
-      }
-      attempt = 0;
-      for await (const frame of readSse(response)) {
-        if (frame.event !== 'message') {
-          continue;
-        }
-        try {
-          onFrame(JSON.parse(frame.data) as OrgLspDiagnosticsFrame);
-        } catch {}
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        return;
-      }
-    }
-    await new Promise<void>((resolve) => setTimeout(resolve, nextLspBackoff(attempt)));
-    attempt += 1;
-  }
-}
-
-function nextLspBackoff(attempt: number): number {
-  return Math.min(1000 * 2 ** attempt, 30_000);
+  input: LspDocumentSyncInput,
+  signal?: AbortSignal,
+): Promise<LspDocumentSyncResult> {
+  return lspQuery<LspDocumentSyncResult>(orgId, 'documents', input, signal);
 }
