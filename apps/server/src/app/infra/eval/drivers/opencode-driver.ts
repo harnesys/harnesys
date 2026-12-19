@@ -1,12 +1,11 @@
 import { mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { EvalStreamEvent } from '../../../domain/eval/eval-events.ts';
-import { runBoundedCliCommand } from '../bounded-cli-command.ts';
 import { type CliTextRedaction, sanitizeCliErrorText } from '../cli-text-redaction.ts';
 import {
   type ExternalCliCancelReason,
   ExternalCliDriver,
+  type ExternalCliEnvironment,
   type ExternalCliExit,
   type ExternalCliHandle,
   type ExternalCliListModelsInput,
@@ -36,65 +35,19 @@ import {
   copyOpencodeConfigFiles,
   listOpencodeModels,
 } from './opencode-runtime.ts';
+import {
+  detectOpencodeVersion,
+  isOpencodeVersionSupported,
+  OPENCODE_MIN_VERSION,
+  parseOpencodeVersion,
+} from './opencode-version.ts';
 
 export { buildOpencodeEnv } from './opencode-runtime.ts';
-
-export const OPENCODE_MIN_VERSION = '2.6.1';
-const OPENCODE_VERSION_TIMEOUT_MS = 5_000;
-const OPENCODE_VERSION_MAX_BYTES = 4 * 1024;
-const OPENCODE_VERSION_PATTERN = /(\d+)\.(\d+)\.(\d+)/;
-
-export function parseOpencodeVersion(output: string): string | null {
-  const match = OPENCODE_VERSION_PATTERN.exec(output);
-  if (match === null) {
-    return null;
-  }
-  return `${Number(match[1])}.${Number(match[2])}.${Number(match[3])}`;
-}
-
-export function isOpencodeVersionSupported(
-  version: string,
-  minimum: string = OPENCODE_MIN_VERSION,
-): boolean {
-  const parsedVersion = parseOpencodeVersion(version);
-  const parsedMinimum = parseOpencodeVersion(minimum);
-  if (parsedVersion === null || parsedMinimum === null) {
-    return false;
-  }
-  const current = parsedVersion.split('.').map(Number);
-  const required = parsedMinimum.split('.').map(Number);
-  for (let index = 0; index < 3; index += 1) {
-    const currentPart = current[index] ?? 0;
-    const requiredPart = required[index] ?? 0;
-    if (currentPart !== requiredPart) {
-      return currentPart > requiredPart;
-    }
-  }
-  return true;
-}
-
-async function detectOpencodeVersion(): Promise<string | null> {
-  try {
-    const result = await runBoundedCliCommand({
-      argv: ['opencode', '--version'],
-      cwd: homedir(),
-      env: {
-        PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
-        HOME: homedir(),
-        TERM: 'dumb',
-      },
-      timeoutMs: OPENCODE_VERSION_TIMEOUT_MS,
-      maxStdoutBytes: OPENCODE_VERSION_MAX_BYTES,
-      maxStderrBytes: OPENCODE_VERSION_MAX_BYTES,
-    });
-    if (result.timedOut || result.exit.code !== 0 || result.exit.signal !== null) {
-      return null;
-    }
-    return parseOpencodeVersion(result.stdout) ?? parseOpencodeVersion(result.stderr);
-  } catch {
-    return null;
-  }
-}
+export {
+  isOpencodeVersionSupported,
+  OPENCODE_MIN_VERSION,
+  parseOpencodeVersion,
+} from './opencode-version.ts';
 
 interface PreparedOpencode {
   proc: CliProcess<'ignore'> | null;
@@ -174,7 +127,10 @@ function opencodeSpawnFailure(error: unknown, redaction: CliTextRedaction): Eval
   };
 }
 
-function prepareOpencodeProcess(input: ExternalCliStartInput): PreparedOpencode {
+function prepareOpencodeProcess(
+  input: ExternalCliStartInput,
+  environment?: ExternalCliEnvironment,
+): PreparedOpencode {
   const configDir = join(input.paneHome, '.config', 'opencode');
   const dataHome = join(input.paneHome, '.local', 'share');
   const dataDir = join(dataHome, 'opencode');
@@ -214,23 +170,32 @@ function prepareOpencodeProcess(input: ExternalCliStartInput): PreparedOpencode 
         ...configEnv,
       },
       configAllowedKeys,
+      environment?.pathEnv,
     );
     redaction = mergeRedactionSecrets(
       redaction,
-      seedOpencodeCredentials({ paneDir: input.paneDir, paneHome: input.paneHome, env }),
-    );
-    const proc = spawnDetached(
-      opencodeArgv(input.prompt, {
-        ...(input.model === undefined ? {} : { model: input.model }),
-        ...(input.variant === undefined ? {} : { variant: input.variant }),
-        ...(input.effort === undefined ? {} : { effort: input.effort }),
-      }),
-      {
-        cwd: workspaceDir,
+      seedOpencodeCredentials({
+        paneDir: input.paneDir,
+        paneHome: input.paneHome,
         env,
-        stdin: 'ignore',
-      },
+        ...(environment === undefined
+          ? {}
+          : { binaryPath: environment.binaryPath, pathEnv: environment.pathEnv }),
+      }),
     );
+    const argv = opencodeArgv(input.prompt, {
+      ...(input.model === undefined ? {} : { model: input.model }),
+      ...(input.variant === undefined ? {} : { variant: input.variant }),
+      ...(input.effort === undefined ? {} : { effort: input.effort }),
+    });
+    if (environment?.binaryPath !== undefined && environment.binaryPath !== null) {
+      argv[0] = environment.binaryPath;
+    }
+    const proc = spawnDetached(argv, {
+      cwd: workspaceDir,
+      env,
+      stdin: 'ignore',
+    });
     return { proc, failure: null, redaction };
   } catch (error) {
     return { proc: null, failure: opencodeSpawnFailure(error, redaction), redaction };
@@ -304,20 +269,30 @@ export class OpencodeDriver extends ExternalCliDriver {
   override readonly id = 'opencode';
   override readonly label = 'OpenCode';
 
-  constructor(private readonly readVersion: () => Promise<string | null> = detectOpencodeVersion) {
+  constructor(
+    private readonly readVersion: (
+      environment?: ExternalCliEnvironment,
+    ) => Promise<string | null> = detectOpencodeVersion,
+  ) {
     super();
   }
 
-  override async probe(): Promise<ExternalCliProbeResult> {
+  override async probe(environment?: ExternalCliEnvironment): Promise<ExternalCliProbeResult> {
     const minimumVersion = OPENCODE_MIN_VERSION;
-    try {
-      if (Bun.which('opencode') === null) {
+    if (environment !== undefined) {
+      if (environment.binaryPath === null) {
         return { available: false, unavailableReason: 'binary_missing', minimumVersion };
       }
-    } catch {
-      return { available: false, unavailableReason: 'binary_missing', minimumVersion };
+    } else {
+      try {
+        if (Bun.which('opencode') === null) {
+          return { available: false, unavailableReason: 'binary_missing', minimumVersion };
+        }
+      } catch {
+        return { available: false, unavailableReason: 'binary_missing', minimumVersion };
+      }
     }
-    const rawVersion = await this.readVersion().catch(() => null);
+    const rawVersion = await this.readVersion(environment).catch(() => null);
     const installedVersion = rawVersion === null ? null : parseOpencodeVersion(rawVersion);
     if (installedVersion === null || !isOpencodeVersionSupported(installedVersion)) {
       return {
@@ -330,13 +305,17 @@ export class OpencodeDriver extends ExternalCliDriver {
     return { available: true, minimumVersion, installedVersion };
   }
 
-  override start(input: ExternalCliStartInput): ExternalCliHandle {
-    return createOpencodeHandle(prepareOpencodeProcess(input));
+  override start(
+    input: ExternalCliStartInput,
+    environment?: ExternalCliEnvironment,
+  ): ExternalCliHandle {
+    return createOpencodeHandle(prepareOpencodeProcess(input, environment));
   }
 
   override async listModels(
     input: ExternalCliListModelsInput,
+    environment?: ExternalCliEnvironment,
   ): Promise<ExternalCliModelListResult> {
-    return await listOpencodeModels(input);
+    return await listOpencodeModels(input, environment);
   }
 }

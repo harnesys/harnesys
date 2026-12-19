@@ -171,9 +171,12 @@ export function buildWhitelistedEnv(
   paneHome: string,
   extra: Record<string, string> = {},
   policy: CliEnvPolicy = {},
+  pathEnv?: string,
 ): Record<string, string> {
+  const resolvedPath =
+    pathEnv !== undefined && pathEnv.length > 0 ? pathEnv : (process.env.PATH ?? DEFAULT_PATH);
   const env: Record<string, string> = {
-    PATH: process.env.PATH ?? DEFAULT_PATH,
+    PATH: resolvedPath,
     HOME: paneHome,
     USER: process.env.USER ?? process.env.LOGNAME ?? '',
     LANG: process.env.LANG ?? 'en_US.UTF-8',
@@ -185,6 +188,7 @@ export function buildWhitelistedEnv(
       env[key] = value;
     }
   }
+  env.PATH = resolvedPath;
   return env;
 }
 export function spawnDetached<In extends 'ignore' | 'pipe'>(

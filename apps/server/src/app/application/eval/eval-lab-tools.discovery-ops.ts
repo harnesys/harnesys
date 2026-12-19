@@ -9,9 +9,9 @@ import { positiveIntInRange, requireNonEmpty } from './eval-lab-tools.service.he
 
 export async function listRunnersOp(
   ctx: EvalLabToolContext,
-  _scope: EvalLab.CapabilityScope,
+  scope: EvalLab.CapabilityScope,
 ): Promise<EvalLab.EvalLabListRunnersResult> {
-  const response = await ctx.listRunnersUseCase.execute();
+  const response = await ctx.listRunnersUseCase.execute({ orgId: scope.orgId });
   return {
     runners: response.runners.map((runner) => ({
       id: runner.id,
@@ -30,7 +30,7 @@ export async function listRunnersOp(
 
 export async function listRunnerModelsOp(
   ctx: EvalLabToolContext,
-  _scope: EvalLab.CapabilityScope,
+  scope: EvalLab.CapabilityScope,
   input: EvalLab.EvalLabListRunnerModelsInput,
 ): Promise<EvalLab.EvalLabListRunnerModelsResult> {
   const runnerId = requireNonEmpty(input.runnerId, 'runnerId').trim();
@@ -42,7 +42,7 @@ export async function listRunnerModelsOp(
     throw new EvalLabValidation('query_invalid');
   }
   const query = (input.query ?? '').trim().slice(0, 200).toLowerCase();
-  const response = await ctx.listRunnerModelsUseCase.execute({ runnerId });
+  const response = await ctx.listRunnerModelsUseCase.execute({ orgId: scope.orgId, runnerId });
   const matching = response.models.filter((model) => {
     if (query.length === 0) {
       return true;

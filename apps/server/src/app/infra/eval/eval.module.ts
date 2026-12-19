@@ -19,6 +19,7 @@ import { TextModule } from '../model-execution/text.module.ts';
 import { ProviderModule } from '../provider/provider.module.ts';
 import { SecretModule } from '../secret/secret.module.ts';
 import { SkillsModule } from '../skills/skills.module.ts';
+import { ToolchainModule } from '../toolchain/toolchain.module.ts';
 import { CodexDriver } from './drivers/codex-driver.ts';
 import { OpencodeDriver } from './drivers/opencode-driver.ts';
 import { EvalArtifactStore } from './eval-artifact.store.ts';
@@ -47,6 +48,7 @@ import { LocalEvalWorkspaceAdapter } from './local-eval-workspace.adapter.ts';
     SecretModule,
     SkillsModule,
     TextModule,
+    ToolchainModule,
     EventsWatchModule,
   ],
   providers: [

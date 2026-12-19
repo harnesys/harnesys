@@ -124,12 +124,15 @@ export class EvalBenchController {
     });
   }
   @Get('runners')
-  runners(): Promise<EvalExternalRunnersResponse> {
-    return this.listEvalRunners.execute();
+  runners(@Param('orgId') orgId: string): Promise<EvalExternalRunnersResponse> {
+    return this.listEvalRunners.execute({ orgId });
   }
   @Get('runners/:runnerId/models')
-  runnerModels(@Param('runnerId') runnerId: string): Promise<EvalRunnerModelsResponse> {
-    return this.listEvalRunnerModels.execute({ runnerId });
+  runnerModels(
+    @Param('orgId') orgId: string,
+    @Param('runnerId') runnerId: string,
+  ): Promise<EvalRunnerModelsResponse> {
+    return this.listEvalRunnerModels.execute({ orgId, runnerId });
   }
   @UseGuards(DeskWriteGuard)
   @Post('experiments')

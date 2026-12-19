@@ -60,7 +60,7 @@ export async function resolveEvalParticipantLabel(
     const name = variant.name.trim();
     return name.length > 0 ? name : target.variantId;
   }
-  const runners = await deps.runner.listExternalRunners();
+  const runners = await deps.runner.listExternalRunners(orgId);
   const info = runners.find((runner) => runner.id === target.runnerId);
   if (info === undefined) {
     throw new EvalRunnerUnavailable('runner_not_found', { runnerId: target.runnerId });

@@ -8,6 +8,7 @@ import {
 } from '../bounded-cli-command.ts';
 import { type CliTextRedaction, sanitizeCliErrorText } from '../cli-text-redaction.ts';
 import {
+  type ExternalCliEnvironment,
   type ExternalCliListModelsInput,
   ExternalCliModelListError,
   type ExternalCliModelListResult,
@@ -103,7 +104,10 @@ interface PreparedOpencodeModelList {
   redaction: CliTextRedaction;
 }
 
-function prepareOpencodeModelList(input: ExternalCliListModelsInput): PreparedOpencodeModelList {
+function prepareOpencodeModelList(
+  input: ExternalCliListModelsInput,
+  environment?: ExternalCliEnvironment,
+): PreparedOpencodeModelList {
   const configDir = join(input.paneHome, '.config', 'opencode');
   const dataHome = join(input.paneHome, '.local', 'share');
   const dataDir = join(dataHome, 'opencode');
@@ -133,11 +137,15 @@ function prepareOpencodeModelList(input: ExternalCliListModelsInput): PreparedOp
         ...configCopy.configEnv,
       },
       configCopy.allowedEnvKeys,
+      environment?.pathEnv,
     );
     const credentialSecrets = seedOpencodeCredentials({
       paneDir: input.paneDir,
       paneHome: input.paneHome,
       env,
+      ...(environment === undefined
+        ? {}
+        : { binaryPath: environment.binaryPath, pathEnv: environment.pathEnv }),
     });
     redaction = mergeRedactionSecrets(redaction, credentialSecrets);
   } catch (error) {
@@ -166,18 +174,23 @@ function modelsFailure(
 
 export async function listOpencodeModels(
   input: ExternalCliListModelsInput,
+  environment?: ExternalCliEnvironment,
 ): Promise<ExternalCliModelListResult> {
-  if (Bun.which('opencode') === null) {
+  if ((environment === undefined ? Bun.which('opencode') : environment.binaryPath) === null) {
     throw new ExternalCliModelListError(
       'runner_unavailable',
       'OpenCode CLI is not installed or not on PATH.',
     );
   }
-  const prepared = prepareOpencodeModelList(input);
+  const prepared = prepareOpencodeModelList(input, environment);
+  const argv = ['opencode', 'models', '--standalone'];
+  if (environment?.binaryPath !== undefined && environment.binaryPath !== null) {
+    argv[0] = environment.binaryPath;
+  }
   let result: Awaited<ReturnType<typeof runBoundedCliCommand>>;
   try {
     result = await runBoundedCliCommand({
-      argv: ['opencode', 'models', '--standalone'],
+      argv,
       cwd: prepared.cwd,
       env: prepared.env,
       timeoutMs: EVAL_CLI_MODELS_TIMEOUT_MS,

@@ -47,7 +47,7 @@ export const EVAL_LAB_TOOL_DESCRIPTIONS = [
   {
     name: 'eval_list_runners',
     description:
-      'List external CLI evaluation runners installed on the server host (for example opencode and codex) with availability, unavailableReason, minimumVersion and installedVersion. Only available runners can be added as external participants.',
+      'List external CLI evaluation runners installed on the server host (for example opencode and codex) with availability, unavailableReason, minimumVersion and installedVersion. Resolution uses the workspace Toolchain PATH, including extra PATH directories and command overrides. Only available runners can be added as external participants.',
   },
   {
     name: 'eval_list_runner_models',

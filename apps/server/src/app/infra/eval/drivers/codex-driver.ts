@@ -10,6 +10,7 @@ import {
 import {
   type ExternalCliCancelReason,
   ExternalCliDriver,
+  type ExternalCliEnvironment,
   type ExternalCliExit,
   type ExternalCliHandle,
   type ExternalCliListModelsInput,
@@ -109,7 +110,10 @@ function writePromptToStdin(proc: CliProcess<'pipe'>, prompt: string): void {
   } catch {}
 }
 
-function prepareCodexProcess(input: ExternalCliStartInput): PreparedCodex {
+function prepareCodexProcess(
+  input: ExternalCliStartInput,
+  environment?: ExternalCliEnvironment,
+): PreparedCodex {
   const codexHome = join(input.paneHome, '.codex');
   const workspaceDir = input.workspaceDir ?? input.paneDir;
   let redaction: CliTextRedaction = {
@@ -140,18 +144,19 @@ function prepareCodexProcess(input: ExternalCliStartInput): PreparedCodex {
     return { proc: null, failure: codexSpawnFailure(error, redaction), redaction };
   }
   try {
-    const env = buildCodexEnv(input.paneHome, codexHome);
-    const proc = spawnDetached(
-      codexArgv(workspaceDir, {
-        ...(input.model === undefined ? {} : { model: input.model }),
-        ...(input.effort === undefined ? {} : { effort: input.effort }),
-      }),
-      {
-        cwd: workspaceDir,
-        env,
-        stdin: 'pipe',
-      },
-    );
+    const env = buildCodexEnv(input.paneHome, codexHome, environment?.pathEnv);
+    const argv = codexArgv(workspaceDir, {
+      ...(input.model === undefined ? {} : { model: input.model }),
+      ...(input.effort === undefined ? {} : { effort: input.effort }),
+    });
+    if (environment?.binaryPath !== undefined && environment.binaryPath !== null) {
+      argv[0] = environment.binaryPath;
+    }
+    const proc = spawnDetached(argv, {
+      cwd: workspaceDir,
+      env,
+      stdin: 'pipe',
+    });
     writePromptToStdin(proc, input.prompt);
     return { proc, failure: null, redaction };
   } catch (error) {
@@ -232,9 +237,9 @@ export class CodexDriver extends ExternalCliDriver {
   override readonly id = 'codex';
   override readonly label = 'Codex';
 
-  override async probe(): Promise<ExternalCliProbeResult> {
+  override async probe(environment?: ExternalCliEnvironment): Promise<ExternalCliProbeResult> {
     try {
-      if (Bun.which('codex') === null) {
+      if ((environment === undefined ? Bun.which('codex') : environment.binaryPath) === null) {
         return { available: false, unavailableReason: 'binary_missing' };
       }
       if (!isRegularFile(codexAuthPath())) {
@@ -246,13 +251,17 @@ export class CodexDriver extends ExternalCliDriver {
     }
   }
 
-  override start(input: ExternalCliStartInput): ExternalCliHandle {
-    return createCodexHandle(prepareCodexProcess(input));
+  override start(
+    input: ExternalCliStartInput,
+    environment?: ExternalCliEnvironment,
+  ): ExternalCliHandle {
+    return createCodexHandle(prepareCodexProcess(input, environment));
   }
 
   override async listModels(
     input: ExternalCliListModelsInput,
+    environment?: ExternalCliEnvironment,
   ): Promise<ExternalCliModelListResult> {
-    return await listCodexModels(input);
+    return await listCodexModels(input, environment);
   }
 }

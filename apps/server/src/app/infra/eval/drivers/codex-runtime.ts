@@ -13,6 +13,7 @@ import {
   sanitizeCliErrorText,
 } from '../cli-text-redaction.ts';
 import {
+  type ExternalCliEnvironment,
   type ExternalCliListModelsInput,
   ExternalCliModelListError,
   type ExternalCliModelListResult,
@@ -32,8 +33,12 @@ const CODEX_ENV_POLICY: CliEnvPolicy = {
   blockedPrefixes: ['CODEX_', ...PROVIDER_ENV_BLOCKED_PREFIXES],
 };
 
-export function buildCodexEnv(paneHome: string, codexHome: string): Record<string, string> {
-  return buildWhitelistedEnv(paneHome, { CODEX_HOME: codexHome }, CODEX_ENV_POLICY);
+export function buildCodexEnv(
+  paneHome: string,
+  codexHome: string,
+  pathEnv?: string,
+): Record<string, string> {
+  return buildWhitelistedEnv(paneHome, { CODEX_HOME: codexHome }, CODEX_ENV_POLICY, pathEnv);
 }
 
 export function codexAuthPath(): string {
@@ -120,7 +125,10 @@ interface PreparedCodexModelList {
   redaction: CliTextRedaction;
 }
 
-function prepareCodexModelList(input: ExternalCliListModelsInput): PreparedCodexModelList {
+function prepareCodexModelList(
+  input: ExternalCliListModelsInput,
+  environment?: ExternalCliEnvironment,
+): PreparedCodexModelList {
   const codexHome = join(input.paneHome, '.codex');
   let redaction: CliTextRedaction = {
     panePaths: [input.paneDir, input.paneHome],
@@ -145,7 +153,11 @@ function prepareCodexModelList(input: ExternalCliListModelsInput): PreparedCodex
       sanitizeCliErrorText(message, 300, redaction),
     );
   }
-  return { env: buildCodexEnv(input.paneHome, codexHome), cwd: input.paneDir, redaction };
+  return {
+    env: buildCodexEnv(input.paneHome, codexHome, environment?.pathEnv),
+    cwd: input.paneDir,
+    redaction,
+  };
 }
 
 function unsupportedCommand(stderr: string): boolean {
@@ -189,18 +201,23 @@ function parseCodexModelsResult(
 
 export async function listCodexModels(
   input: ExternalCliListModelsInput,
+  environment?: ExternalCliEnvironment,
 ): Promise<ExternalCliModelListResult> {
-  if (Bun.which('codex') === null) {
+  if ((environment === undefined ? Bun.which('codex') : environment.binaryPath) === null) {
     throw new ExternalCliModelListError(
       'runner_unavailable',
       'Codex CLI is not installed or not on PATH.',
     );
   }
-  const prepared = prepareCodexModelList(input);
+  const prepared = prepareCodexModelList(input, environment);
+  const argv = ['codex', 'debug', 'models', '--bundled'];
+  if (environment?.binaryPath !== undefined && environment.binaryPath !== null) {
+    argv[0] = environment.binaryPath;
+  }
   let result: Awaited<ReturnType<typeof runBoundedCliCommand>>;
   try {
     result = await runBoundedCliCommand({
-      argv: ['codex', 'debug', 'models', '--bundled'],
+      argv,
       cwd: prepared.cwd,
       env: prepared.env,
       timeoutMs: EVAL_CLI_MODELS_TIMEOUT_MS,

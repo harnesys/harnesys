@@ -15,11 +15,13 @@ import type {
 } from '../../domain/eval/eval-runner.port.ts';
 import { EvalRunnerPort } from '../../domain/eval/eval-runner.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import {
   type ExternalCliDriver,
   type ExternalCliHandle,
   ExternalCliModelListError,
 } from './external-cli-driver.ts';
+import { resolveExternalCliEnvironment } from './external-cli-environment.ts';
 import { EXTERNAL_CLI_REGISTRY, ExternalCliRegistry } from './external-cli-registry.ts';
 import { HarnessAgentRunner } from './harness-agent-runner.ts';
 import {
@@ -39,17 +41,23 @@ export class EvalRunnerRouter extends EvalRunnerPort {
     private readonly variants: EvalVariantRepositoryPort,
     private readonly materializer: EvalVariantAgentMaterializer,
     private readonly layout: HostFsLayoutPort,
+    private readonly toolchain: ToolchainPort,
     @Inject(Logger) logger: Logger,
   ) {
     super();
     this.logger = logger.child('eval-runner-router');
   }
 
-  async listExternalRunners(): Promise<EvalExternalRunnerInfo[]> {
-    return await Promise.all(this.registry.list().map((driver) => this.describeDriver(driver)));
+  async listExternalRunners(orgId: string): Promise<EvalExternalRunnerInfo[]> {
+    return await Promise.all(
+      this.registry.list().map((driver) => this.describeDriver(orgId, driver)),
+    );
   }
 
-  override async listExternalRunnerModels(runnerId: string): Promise<EvalRunnerModelList> {
+  override async listExternalRunnerModels(
+    orgId: string,
+    runnerId: string,
+  ): Promise<EvalRunnerModelList> {
     const driver = this.registry.get(runnerId);
     if (driver === undefined) {
       throw new EvalRunnerUnavailable('runner_unavailable', { runnerId });
@@ -57,7 +65,8 @@ export class EvalRunnerRouter extends EvalRunnerPort {
     if (driver.listModels === undefined) {
       throw new EvalRunnerUnavailable('models_unavailable', { runnerId });
     }
-    const probe = await driver.probe();
+    const environment = resolveExternalCliEnvironment(this.toolchain, orgId, driver.id);
+    const probe = await driver.probe(environment);
     if (!probe.available) {
       throw new EvalRunnerUnavailable(probe.unavailableReason ?? 'runner_unavailable', {
         runnerId,
@@ -65,7 +74,10 @@ export class EvalRunnerRouter extends EvalRunnerPort {
     }
     const pane = await this.createPane(`models-${driver.id}-${randomUUID()}`, driver.id);
     try {
-      return await driver.listModels({ paneDir: pane.paneDir, paneHome: pane.paneHome });
+      return await driver.listModels(
+        { paneDir: pane.paneDir, paneHome: pane.paneHome },
+        environment,
+      );
     } catch (error) {
       this.logger.warn(
         { runnerId: driver.id, error: sanitizeCliErrorText(errorText(error)) },
@@ -173,9 +185,13 @@ export class EvalRunnerRouter extends EvalRunnerPort {
     }
   }
 
-  private async describeDriver(driver: ExternalCliDriver): Promise<EvalExternalRunnerInfo> {
+  private async describeDriver(
+    orgId: string,
+    driver: ExternalCliDriver,
+  ): Promise<EvalExternalRunnerInfo> {
     try {
-      const result = await driver.probe();
+      const environment = resolveExternalCliEnvironment(this.toolchain, orgId, driver.id);
+      const result = await driver.probe(environment);
       const versionInfo = {
         ...(result.minimumVersion === undefined ? {} : { minimumVersion: result.minimumVersion }),
         ...(result.installedVersion === undefined
@@ -217,16 +233,20 @@ export class EvalRunnerRouter extends EvalRunnerPort {
     const pane = await this.createPane(request.runId, driver.id);
     let handle: ExternalCliHandle;
     try {
-      handle = driver.start({
-        runId: request.runId,
-        prompt: request.prompt,
-        paneDir: pane.paneDir,
-        paneHome: pane.paneHome,
-        ...(request.workspaceDir === undefined ? {} : { workspaceDir: request.workspaceDir }),
-        ...(request.model === undefined ? {} : { model: request.model }),
-        ...(request.effort === undefined ? {} : { effort: request.effort }),
-        ...(request.variant === undefined ? {} : { variant: request.variant }),
-      });
+      const environment = resolveExternalCliEnvironment(this.toolchain, request.orgId, driver.id);
+      handle = driver.start(
+        {
+          runId: request.runId,
+          prompt: request.prompt,
+          paneDir: pane.paneDir,
+          paneHome: pane.paneHome,
+          ...(request.workspaceDir === undefined ? {} : { workspaceDir: request.workspaceDir }),
+          ...(request.model === undefined ? {} : { model: request.model }),
+          ...(request.effort === undefined ? {} : { effort: request.effort }),
+          ...(request.variant === undefined ? {} : { variant: request.variant }),
+        },
+        environment,
+      );
     } catch (error) {
       await this.removePaneBestEffort(pane.paneDir);
       this.logger.warn(

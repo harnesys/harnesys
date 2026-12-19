@@ -47,7 +47,7 @@ export function OrgToolchainShellSection({
   return (
     <SettingsSection
       label="Shell & PATH"
-      description="How binaries are resolved for terminals and language servers on this host."
+      description="How binaries are resolved for terminals, language servers, and external eval runners on this host."
     >
       <SettingsField
         label="Mode"

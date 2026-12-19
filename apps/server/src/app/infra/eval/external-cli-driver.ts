@@ -20,6 +20,11 @@ export interface ExternalCliProbeResult {
   installedVersion?: string;
 }
 
+export interface ExternalCliEnvironment {
+  readonly pathEnv: string;
+  readonly binaryPath: string | null;
+}
+
 export interface ExternalCliExit {
   code: number | null;
   signal: string | null;
@@ -100,7 +105,13 @@ export function invalidExternalCliOptionFailure(
 export abstract class ExternalCliDriver {
   abstract readonly id: string;
   abstract readonly label: string;
-  abstract probe(): Promise<ExternalCliProbeResult>;
-  abstract start(input: ExternalCliStartInput): ExternalCliHandle;
-  listModels?(input: ExternalCliListModelsInput): Promise<ExternalCliModelListResult>;
+  abstract probe(environment?: ExternalCliEnvironment): Promise<ExternalCliProbeResult>;
+  abstract start(
+    input: ExternalCliStartInput,
+    environment?: ExternalCliEnvironment,
+  ): ExternalCliHandle;
+  listModels?(
+    input: ExternalCliListModelsInput,
+    environment?: ExternalCliEnvironment,
+  ): Promise<ExternalCliModelListResult>;
 }

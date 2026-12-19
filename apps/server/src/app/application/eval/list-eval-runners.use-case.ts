@@ -6,8 +6,8 @@ import { EvalRunnerPort } from '../../domain/eval/eval-runner.port.ts';
 export class ListEvalRunnersUseCase {
   constructor(private readonly runner: EvalRunnerPort) {}
 
-  async execute(): Promise<EvalExternalRunnersResponse> {
-    return { runners: await this.runner.listExternalRunners() };
+  async execute(input: { orgId: string }): Promise<EvalExternalRunnersResponse> {
+    return { runners: await this.runner.listExternalRunners(input.orgId) };
   }
 }
 
@@ -15,9 +15,9 @@ export class ListEvalRunnersUseCase {
 export class ListEvalRunnerModelsUseCase {
   constructor(private readonly runner: EvalRunnerPort) {}
 
-  async execute(input: { runnerId: string }): Promise<EvalRunnerModelsResponse> {
+  async execute(input: { orgId: string; runnerId: string }): Promise<EvalRunnerModelsResponse> {
     const result = this.runner.listExternalRunnerModels
-      ? await this.runner.listExternalRunnerModels(input.runnerId)
+      ? await this.runner.listExternalRunnerModels(input.orgId, input.runnerId)
       : { supported: false, models: [], reason: 'This runner does not expose a model catalog.' };
     return {
       runnerId: input.runnerId,

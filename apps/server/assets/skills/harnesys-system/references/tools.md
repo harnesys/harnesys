@@ -322,7 +322,7 @@ Org observation and Lab evaluation workspace management. Eval Lab mutation tools
 | `eval_create_suite_version` | Create the next immutable version of a saved suite from `baseVersion` + full definition (after adjusting prompts, fixtures or criteria). |
 | `eval_import_suite` | Import a portable `harnesys.eval-suite` artifact (command criteria rejected for imported suites). Suite names are unique per workspace, so rename `definition.name` before re-importing an existing suite. |
 | `eval_export_suite` | Export a saved suite version as a portable artifact. |
-| `eval_list_runners` | List external CLI runners on the server host (`opencode`, `codex`) with availability, versions and unavailableReason. |
+| `eval_list_runners` | List external CLI runners on the server host (`opencode`, `codex`) with availability, versions and unavailableReason; binaries resolve through the workspace Toolchain PATH (extra PATH directories and overrides included). |
 | `eval_list_runner_models` | Search/list an external runner's model catalog with variants/efforts (query filter, limit default 50 max 200, total/truncated). |
 | `eval_list_variants` | List saved agent configuration variants, optionally filtered by `agentId` (`limit` default 20 max 50). Immutable snapshots; never changes an agent. |
 | `eval_get_variant` | Read one variant in full: metadata, patch and immutable snapshot (instructions, role, skills, config with tools/packs/model, hooks, budget, mode, workspace ref). |

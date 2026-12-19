@@ -7,8 +7,8 @@ import { primaryModelText, variantModelText } from '../model/eval-model';
 export function unavailableHint(runner: EvalExternalRunnerInfo): string {
   if (runner.unavailableReason === 'binary_missing') {
     return runner.minimumVersion
-      ? `CLI binary not found on the server host. Install ${runner.label} ${runner.minimumVersion}+.`
-      : 'CLI binary not found on the server host.';
+      ? `CLI binary not found on the server host. Install ${runner.label} ${runner.minimumVersion}+ or add its directory to Toolchain → Extra PATH directories.`
+      : 'CLI binary not found on the server host. Add its directory to Toolchain → Extra PATH directories.';
   }
   if (runner.unavailableReason === 'auth_missing') {
     return 'CLI is not signed in on the server host.';

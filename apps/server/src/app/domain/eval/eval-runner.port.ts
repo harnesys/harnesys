@@ -54,7 +54,7 @@ export interface EvalRunnerStartRequest {
 }
 
 export abstract class EvalRunnerPort {
-  abstract listExternalRunners(): Promise<EvalExternalRunnerInfo[]>;
-  listExternalRunnerModels?(runnerId: string): Promise<EvalRunnerModelList>;
+  abstract listExternalRunners(orgId: string): Promise<EvalExternalRunnerInfo[]>;
+  listExternalRunnerModels?(orgId: string, runnerId: string): Promise<EvalRunnerModelList>;
   abstract start(request: EvalRunnerStartRequest): Promise<EvalRunnerHandle>;
 }

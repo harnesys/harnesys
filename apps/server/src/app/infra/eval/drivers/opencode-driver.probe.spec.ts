@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   isOpencodeVersionSupported,
   OPENCODE_MIN_VERSION,
@@ -62,5 +65,40 @@ describe('OpencodeDriver probe', () => {
     expect(isOpencodeVersionSupported('2.6.0')).toBe(false);
     expect(isOpencodeVersionSupported('2.6.1')).toBe(true);
     expect(isOpencodeVersionSupported('2.10.0')).toBe(true);
+  });
+
+  test('uses the toolchain binary path instead of the server process PATH', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harnesys-opencode-probe-'));
+    try {
+      const binary = join(dir, 'opencode');
+      writeFileSync(binary, '#!/bin/sh\necho "opencode v2.6.4"\n', { mode: 0o755 });
+      const probe = await withWhich(null, () =>
+        new OpencodeDriver().probe({
+          pathEnv: `${dir}:/usr/bin:/bin`,
+          binaryPath: binary,
+        }),
+      );
+      expect(probe).toEqual({
+        available: true,
+        minimumVersion: OPENCODE_MIN_VERSION,
+        installedVersion: '2.6.4',
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('reports binary_missing from the toolchain environment even if Bun.which finds one', async () => {
+    const probe = await withWhich('/usr/local/bin/opencode', () =>
+      new OpencodeDriver(async () => 'opencode v2.6.1').probe({
+        pathEnv: '/usr/bin:/bin',
+        binaryPath: null,
+      }),
+    );
+    expect(probe).toEqual({
+      available: false,
+      unavailableReason: 'binary_missing',
+      minimumVersion: OPENCODE_MIN_VERSION,
+    });
   });
 });

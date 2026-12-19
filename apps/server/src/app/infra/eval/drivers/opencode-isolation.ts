@@ -39,12 +39,13 @@ export function buildOpencodeEnv(
   paneHome: string,
   extra: Record<string, string>,
   referencedEnvKeys: readonly string[] = [],
+  pathEnv?: string,
 ): Record<string, string> {
   const policy: CliEnvPolicy =
     referencedEnvKeys.length === 0
       ? OPENCODE_ENV_POLICY
       : { ...OPENCODE_ENV_POLICY, allowedSecretKeys: referencedEnvKeys };
-  return buildWhitelistedEnv(paneHome, extra, policy);
+  return buildWhitelistedEnv(paneHome, extra, policy, pathEnv);
 }
 
 function opencodeCachePath(): string {
@@ -127,12 +128,15 @@ export function copyOpencodeConfigFiles(configDir: string, cacheDir: string): Op
   };
 }
 
-function hostOpencodeEnv(): Record<string, string> {
+function hostOpencodeEnv(pathEnv?: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && !key.startsWith('OPENCODE_') && !key.startsWith('XDG_')) {
       env[key] = value;
     }
+  }
+  if (pathEnv !== undefined && pathEnv.length > 0) {
+    env.PATH = pathEnv;
   }
   env.HOME = homedir();
   env.XDG_DATA_HOME = join(homedir(), '.local', 'share');
@@ -166,12 +170,15 @@ export function seedOpencodeCredentials(input: {
   paneDir: string;
   paneHome: string;
   env: Record<string, string>;
+  binaryPath?: string | null;
+  pathEnv?: string;
 }): string[] {
-  if (Bun.which('opencode') === null || !isRegularFile(opencodeHostDbPath())) {
+  const binaryPath = input.binaryPath === undefined ? Bun.which('opencode') : input.binaryPath;
+  if (binaryPath === null || !isRegularFile(opencodeHostDbPath())) {
     return [];
   }
-  const exported = Bun.spawnSync(['opencode', 'auth', 'export'], {
-    env: hostOpencodeEnv(),
+  const exported = Bun.spawnSync([binaryPath, 'auth', 'export'], {
+    env: hostOpencodeEnv(input.pathEnv),
     stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
@@ -189,7 +196,7 @@ export function seedOpencodeCredentials(input: {
   const exportPath = join(tmpDir, 'auth-export.json');
   try {
     writePrivateFile(exportPath, exportJson);
-    Bun.spawnSync(['opencode', 'auth', 'import', '--standalone', exportPath], {
+    Bun.spawnSync([binaryPath, 'auth', 'import', '--standalone', exportPath], {
       env: input.env,
       cwd: input.paneDir,
       stdin: 'ignore',
