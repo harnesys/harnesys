@@ -192,6 +192,9 @@ export async function listExperimentsOp(
   scope: EvalLab.CapabilityScope,
   input: EvalLab.EvalLabListExperimentsInput,
 ): Promise<EvalLab.EvalLabListExperimentsResult> {
+  if (input.includeArchived !== undefined && typeof input.includeArchived !== 'boolean') {
+    throw new EvalLabValidation('include_archived_invalid');
+  }
   const limit = input.limit ?? 10;
   if (!Number.isInteger(limit) || limit < 1 || limit > EVAL_LAB_TOOL_MAX_EXPERIMENTS) {
     throw new EvalLabValidation('limit_out_of_range', {
@@ -199,7 +202,10 @@ export async function listExperimentsOp(
       max: EVAL_LAB_TOOL_MAX_EXPERIMENTS,
     });
   }
-  const response = await ctx.listExperimentsUseCase.execute({ orgId: scope.orgId });
+  const response = await ctx.listExperimentsUseCase.execute({
+    orgId: scope.orgId,
+    ...(input.includeArchived === true ? { includeArchived: true } : {}),
+  });
   return {
     items: response.items
       .slice(0, limit)

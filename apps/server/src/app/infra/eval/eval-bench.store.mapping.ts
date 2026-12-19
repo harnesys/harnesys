@@ -160,6 +160,7 @@ export function benchRowToRecord(row: EvalBenchRow): EvalBench {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
+    archivedAt: row.archived_at ?? null,
   };
 }
 
@@ -181,6 +182,7 @@ export function benchRowToSummary(row: EvalBenchRow, participantCount: number): 
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
+    archivedAt: row.archived_at ?? null,
   };
 }
 

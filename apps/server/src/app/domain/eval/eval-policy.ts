@@ -55,6 +55,16 @@ function assertBenchNotRunning(bench: EvalBench): void {
   }
 }
 
+export function assertBenchNotArchived(bench: EvalBench): void {
+  if ((bench.archivedAt ?? null) !== null) {
+    throw new EvalInvalidState('bench_archived', { benchId: bench.id });
+  }
+}
+
+export function assertCanArchiveBench(bench: EvalBench): void {
+  assertBenchNotRunning(bench);
+}
+
 export function assertEvalParticipantTargetValid(target: EvalParticipantTarget): void {
   if (target.kind === 'agent') {
     if (target.agentId.trim().length === 0) {
@@ -84,6 +94,7 @@ export function assertCanAddParticipant(
   _participants: readonly EvalParticipant[],
   target: EvalParticipantTarget,
 ): void {
+  assertBenchNotArchived(bench);
   assertBenchNotRunning(bench);
   assertEvalParticipantTargetValid(target);
 }
@@ -94,6 +105,7 @@ export function assertCanUpdateParticipant(
   runCount: number,
   target: EvalParticipantTarget,
 ): void {
+  assertBenchNotArchived(bench);
   assertBenchNotRunning(bench);
   if (participant.benchId !== bench.id) {
     throw new EvalValidation('participant_bench_mismatch', { participantId: participant.id });
@@ -112,6 +124,7 @@ export function assertCanRemoveParticipant(
   participant: EvalParticipant,
   runCount: number,
 ): void {
+  assertBenchNotArchived(bench);
   assertBenchNotRunning(bench);
   if (participant.benchId !== bench.id) {
     throw new EvalValidation('participant_bench_mismatch', { participantId: participant.id });
@@ -128,6 +141,7 @@ export function assertCanStartBench(
   bench: EvalBench,
   participants: readonly EvalParticipant[],
 ): void {
+  assertBenchNotArchived(bench);
   assertBenchNotRunning(bench);
   if (participants.length === 0) {
     throw new EvalInvalidState('no_participants', { benchId: bench.id });
@@ -135,6 +149,7 @@ export function assertCanStartBench(
 }
 
 export function assertCanRetryParticipant(bench: EvalBench, latestRun: EvalRun | null): void {
+  assertBenchNotArchived(bench);
   if (latestRun === null) {
     throw new EvalInvalidState('no_previous_run', { benchId: bench.id });
   }
@@ -189,6 +204,7 @@ export function latestRunsByParticipant(
 }
 
 export function assertCanSetVerdict(bench: EvalBench): void {
+  assertBenchNotArchived(bench);
   if (bench.status !== 'completed') {
     throw new EvalInvalidState('bench_not_completed', {
       benchId: bench.id,
@@ -251,6 +267,7 @@ export function assertCanUpdateBench(
   runCount: number,
   input: { title?: string; prompt?: string },
 ): void {
+  assertBenchNotArchived(bench);
   assertBenchNotRunning(bench);
   if (input.prompt === undefined) {
     return;
@@ -268,6 +285,7 @@ export function assertCanUpdateBench(
 }
 
 export function assertCanResetBench(bench: EvalBench): void {
+  assertBenchNotArchived(bench);
   assertBenchNotRunning(bench);
 }
 

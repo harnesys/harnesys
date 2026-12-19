@@ -20,6 +20,7 @@ import {
   rerunEvalBench,
   resetEvalBench,
   runEvalParticipant,
+  setEvalBenchArchived,
   setEvalVerdict,
   startEvalBench,
 } from '@/shared/api/eval-bench';
@@ -69,6 +70,10 @@ export function useEvalBenchActions(orgId: string, benchId: string) {
     void queryClient.invalidateQueries({ queryKey: evalBenchScoresQueryKey(orgId, benchId) });
   };
 
+  const setArchived = useMutation({
+    mutationFn: (archived: boolean) => setEvalBenchArchived(orgId, benchId, archived),
+    onSuccess: applySnapshot,
+  });
   const updateBench = useMutation({
     mutationFn: (input: { title?: string; prompt?: string }) =>
       patchEvalBench(orgId, benchId, input),
@@ -129,6 +134,7 @@ export function useEvalBenchActions(orgId: string, benchId: string) {
   });
 
   return {
+    setArchived,
     updateBench,
     addParticipant,
     removeParticipant,

@@ -10,16 +10,15 @@ import { type EvalStoreDeps, loadBenchAggregate } from './eval-bench.store.queri
 export async function listEvalBenches(
   deps: EvalStoreDeps,
   orgId: string,
+  options?: { includeArchived?: boolean },
 ): Promise<EvalBenchSummaryRecord[]> {
   const session = await deps.provider.openOrg(orgId);
   const executor = readExecutorFor(orgId, session);
-  const benchRows = await executor
-    .selectFrom('eval_benches')
-    .selectAll()
-    .where('org_id', '=', orgId)
-    .orderBy('created_at', 'desc')
-    .orderBy('id', 'desc')
-    .execute();
+  let query = executor.selectFrom('eval_benches').selectAll().where('org_id', '=', orgId);
+  if (options?.includeArchived !== true) {
+    query = query.where('archived_at', 'is', null);
+  }
+  const benchRows = await query.orderBy('created_at', 'desc').orderBy('id', 'desc').execute();
   if (benchRows.length === 0) {
     return [];
   }

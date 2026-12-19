@@ -3,6 +3,7 @@ import type { EvalBenchSnapshot } from '@harnesys/contracts';
 import { EvalInvalidState } from '../../domain/eval/eval.error.ts';
 import { assertExperimentPlanCaps } from '../../domain/eval/eval-lab-policy.ts';
 import {
+  assertBenchNotArchived,
   assertCanRetryParticipant,
   assertCanRetryTrial,
   isEvalRunActive,
@@ -42,6 +43,7 @@ export class RunEvalParticipantUseCase {
 
   async execute(request: RunEvalParticipantRequest): Promise<EvalBenchSnapshot> {
     const aggregate = await loadEvalAggregate(this.repository, request.orgId, request.benchId);
+    assertBenchNotArchived(aggregate.bench);
     const participant = requireEvalParticipant(aggregate, request.participantId);
     const latest = latestRunOfParticipant(aggregate.runs, request.participantId);
     const active = aggregate.runs.find(

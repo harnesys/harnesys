@@ -32,6 +32,7 @@ export function EvalBenchBoard({
   report,
   showTrialMeta,
   running,
+  archived,
   agentsById,
   variantsById,
   agentsPending,
@@ -54,6 +55,7 @@ export function EvalBenchBoard({
   report: EvalExperimentReport | null;
   showTrialMeta: boolean;
   running: boolean;
+  archived: boolean;
   agentsById: Map<string, AgentPublic>;
   variantsById: Map<string, EvalVariantView>;
   agentsPending: boolean;
@@ -84,7 +86,7 @@ export function EvalBenchBoard({
                 : 'Add at least two participants to compare agents and external runners.'}
             </EmptyDescription>
           </EmptyHeader>
-          {!running ? (
+          {!running && !archived ? (
             <EmptyContent>
               <Button variant="outline" size="sm" onClick={onAddColumn}>
                 <PlusIcon />

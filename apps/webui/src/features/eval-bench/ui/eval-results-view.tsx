@@ -42,6 +42,7 @@ export function EvalResultsView({
   onRunAll,
   starting,
   running,
+  archived,
   failedCount,
   retryingFailed,
   onRunFailed,
@@ -61,6 +62,7 @@ export function EvalResultsView({
   onRunAll: () => void;
   starting: boolean;
   running: boolean;
+  archived: boolean;
   failedCount: number;
   retryingFailed: boolean;
   onRunFailed: () => void;
@@ -91,7 +93,7 @@ export function EvalResultsView({
   }
 
   if (report.trials.length === 0) {
-    const canRun = !running && snapshot.participants.length > 0;
+    const canRun = !running && !archived && snapshot.participants.length > 0;
     let emptyDescription =
       'Run this eval to see the trial matrix, aggregates, scores, and diagnosis.';
     if (running) {
@@ -115,7 +117,7 @@ export function EvalResultsView({
             <EmptyDescription>{emptyDescription}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="flex-row flex-wrap justify-center">
-            {snapshot.participants.length === 0 && !running ? (
+            {snapshot.participants.length === 0 && !running && !archived ? (
               <Button size="sm" onClick={onAddParticipant}>
                 <PlusIcon />
                 Add participant

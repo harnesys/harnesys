@@ -1,6 +1,8 @@
 import type { EvalBenchSummary } from '@harnesys/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   AwardIcon,
   FlaskConicalIcon,
   LayersIcon,
@@ -12,7 +14,12 @@ import {
 import { type ReactNode, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { benchStatusLabel } from '@/features/eval-bench/model/eval-format';
-import { evalBenchesQuery } from '@/shared/api/eval-bench';
+import {
+  evalBenchesQuery,
+  evalBenchesQueryKey,
+  evalBenchQueryKey,
+  setEvalBenchArchived,
+} from '@/shared/api/eval-bench';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/button';
@@ -20,10 +27,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusDot } from '@/shared/ui/status-dot';
+import { toast } from '@/shared/ui/toast';
+import { useEvalsFilter } from '../model/evals-filter.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
@@ -41,6 +52,8 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
   const [open, setOpen] = useState(false);
   const query = useSectionSearchStore((state) => state.queries.evals);
   const toggleSearch = useSectionSearchStore((state) => state.toggleOpen);
+  const showArchived = useEvalsFilter((state) => state.showArchived);
+  const toggleShowArchived = useEvalsFilter((state) => state.toggleShowArchived);
   if (!orgId) {
     return null;
   }
@@ -103,8 +116,86 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
           <AwardIcon className="size-3" />
           Scorecards
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuSwitchItem
+          checked={showArchived}
+          onCheckedChange={toggleShowArchived}
+          data-testid="evals-show-archived"
+        >
+          Archived
+        </DropdownMenuSwitchItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function EvalBenchRow({
+  bench,
+  selected,
+  onToggleArchive,
+  onOpen,
+}: {
+  bench: EvalBenchSummary;
+  selected: boolean;
+  onToggleArchive: () => void;
+  onOpen: () => void;
+}) {
+  const running = bench.status === 'running';
+  const archived = (bench.archivedAt ?? null) !== null;
+  let archiveTitle = 'Archive eval';
+  if (archived) {
+    archiveTitle = 'Restore eval';
+  } else if (running) {
+    archiveTitle = 'Cancel active runs before archiving';
+  }
+  return (
+    <SidebarCardRow
+      testId={`eval-bench-row-${bench.id}`}
+      selected={selected}
+      archived={archived}
+      dataAttributes={{
+        'data-active-eval': running ? 'true' : 'false',
+        'data-archived': archived ? 'true' : 'false',
+      }}
+      leading={
+        <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
+          <FlaskConicalIcon className="size-4" />
+          {running ? (
+            <span
+              className="absolute -top-0.5 -left-0.5 flex"
+              data-testid={`eval-bench-active-${bench.id}`}
+            >
+              <StatusDot tone="live" label="Eval running" className="size-2 ring-2 ring-sidebar" />
+            </span>
+          ) : null}
+        </span>
+      }
+      title={bench.title}
+      meta={<span className={running ? 'text-live' : undefined}>{evalMeta(bench)}</span>}
+      actions={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          disabled={!archived && running}
+          title={archiveTitle}
+          aria-label={archived ? 'Restore eval' : 'Archive eval'}
+          data-testid={
+            archived ? `eval-bench-restore-${bench.id}` : `eval-bench-archive-${bench.id}`
+          }
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleArchive();
+          }}
+        >
+          {archived ? (
+            <ArchiveRestoreIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+          ) : (
+            <ArchiveIcon className="size-3.5 text-sidebar-foreground/50 group-hover:button:text-sidebar-foreground" />
+          )}
+        </Button>
+      }
+      onClick={onOpen}
+    />
   );
 }
 
@@ -117,11 +208,29 @@ export function EvalsSection({ onSelectDone }: { onSelectDone: () => void }) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   const location = useLocation();
-  const benchesQuery = useQuery({ ...evalBenchesQuery(orgId), enabled: Boolean(orgId) });
+  const queryClient = useQueryClient();
+  const showArchived = useEvalsFilter((state) => state.showArchived);
+  const benchesQuery = useQuery({
+    ...evalBenchesQuery(orgId, { includeArchived: showArchived }),
+    enabled: Boolean(orgId),
+  });
   const query = useSectionSearchStore((state) => state.queries.evals);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const items = benchesQuery.data?.items ?? [];
   const visible = items.filter((bench) => matchesSectionSearch(query, bench.title));
+  const toggleArchive = async (bench: EvalBenchSummary) => {
+    const archived = (bench.archivedAt ?? null) !== null;
+    try {
+      const snapshot = await setEvalBenchArchived(orgId, bench.id, !archived);
+      queryClient.setQueryData(evalBenchQueryKey(orgId, bench.id), snapshot);
+      await queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+    } catch (error) {
+      toast.add({
+        title: archived ? 'Could not restore eval' : 'Could not archive eval',
+        description: error instanceof Error ? error.message : 'Request failed',
+      });
+    }
+  };
 
   let content: ReactNode;
   if (benchesQuery.isError) {
@@ -150,43 +259,21 @@ export function EvalsSection({ onSelectDone }: { onSelectDone: () => void }) {
         {visible.length === 0 ? (
           <SectionSearchEmpty onClear={() => setQuery('evals', '')} testId="evals-search-empty" />
         ) : null}
-        {visible.map((bench) => {
-          const running = bench.status === 'running';
-          return (
-            <SidebarCardRow
-              key={bench.id}
-              testId={`eval-bench-row-${bench.id}`}
-              selected={location.pathname === studioPath.eval(orgId, bench.id)}
-              dataAttributes={{ 'data-active-eval': running ? 'true' : 'false' }}
-              leading={
-                <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
-                  <FlaskConicalIcon className="size-4" />
-                  {running ? (
-                    <span
-                      className="absolute -top-0.5 -left-0.5 flex"
-                      data-testid={`eval-bench-active-${bench.id}`}
-                    >
-                      <StatusDot
-                        tone="live"
-                        label="Eval running"
-                        className="size-2 ring-2 ring-sidebar"
-                      />
-                    </span>
-                  ) : null}
-                </span>
+        {visible.map((bench) => (
+          <EvalBenchRow
+            key={bench.id}
+            bench={bench}
+            selected={location.pathname === studioPath.eval(orgId, bench.id)}
+            onToggleArchive={() => void toggleArchive(bench)}
+            onOpen={() => {
+              if (!orgId) {
+                return;
               }
-              title={bench.title}
-              meta={<span className={running ? 'text-live' : undefined}>{evalMeta(bench)}</span>}
-              onClick={() => {
-                if (!orgId) {
-                  return;
-                }
-                void navigate(studioPath.eval(orgId, bench.id));
-                onSelectDone();
-              }}
-            />
-          );
-        })}
+              void navigate(studioPath.eval(orgId, bench.id));
+              onSelectDone();
+            }}
+          />
+        ))}
       </>
     );
   }

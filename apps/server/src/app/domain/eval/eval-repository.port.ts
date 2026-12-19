@@ -23,13 +23,21 @@ import type { AppendEvalEventInput, EvalEventFrame, EvalRunSettlement } from './
 import type { EvalRunLink } from './eval-runner.port.ts';
 
 export abstract class EvalRepositoryPort {
-  abstract listBenches(orgId: string): Promise<EvalBenchSummaryRecord[]>;
+  abstract listBenches(
+    orgId: string,
+    options?: { includeArchived?: boolean },
+  ): Promise<EvalBenchSummaryRecord[]>;
   abstract getBenchAggregate(orgId: string, benchId: string): Promise<EvalBenchAggregate | null>;
   abstract createBench(orgId: string, input: CreateEvalBenchInput): Promise<EvalBenchAggregate>;
   abstract updateBench(
     orgId: string,
     benchId: string,
     input: UpdateEvalBenchInput,
+  ): Promise<EvalBenchAggregate>;
+  abstract setBenchArchived(
+    orgId: string,
+    benchId: string,
+    archived: boolean,
   ): Promise<EvalBenchAggregate>;
   abstract resetBench(orgId: string, benchId: string): Promise<EvalBenchAggregate>;
   abstract addParticipant(

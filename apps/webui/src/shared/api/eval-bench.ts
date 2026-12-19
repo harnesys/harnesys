@@ -24,8 +24,13 @@ function benchBase(orgId: string, benchId: string): string {
   return `${evalBase(orgId)}/${encodeURIComponent(benchId)}`;
 }
 
-export function evalBenchesQueryKey(orgId: string) {
-  return [...EVAL_BENCH_QUERY_KEY, 'list', orgId] as const;
+export function evalBenchesQueryKey(orgId: string, includeArchived = false) {
+  return [
+    ...EVAL_BENCH_QUERY_KEY,
+    'list',
+    orgId,
+    ...(includeArchived ? ['archived'] : []),
+  ] as const;
 }
 
 export function evalBenchQueryKey(orgId: string, benchId: string) {
@@ -47,8 +52,16 @@ export function evalResultQueryKey(orgId: string, benchId: string) {
   return [...EVAL_BENCH_QUERY_KEY, 'result', orgId, benchId] as const;
 }
 
-export function listEvalBenches(orgId: string): Promise<EvalBenchListResponse> {
-  return apiJson<EvalBenchListResponse>(evalBase(orgId));
+export interface ListEvalBenchesOptions {
+  includeArchived?: boolean;
+}
+
+export function listEvalBenches(
+  orgId: string,
+  options: ListEvalBenchesOptions = {},
+): Promise<EvalBenchListResponse> {
+  const query = options.includeArchived ? '?includeArchived=true' : '';
+  return apiJson<EvalBenchListResponse>(`${evalBase(orgId)}${query}`);
 }
 
 export function getEvalBench(orgId: string, benchId: string): Promise<EvalBenchSnapshot> {
@@ -105,6 +118,17 @@ export function patchEvalBench(
   return apiJson<EvalBenchSnapshot>(benchBase(orgId, benchId), {
     method: 'PATCH',
     body: JSON.stringify(body),
+  });
+}
+
+export function setEvalBenchArchived(
+  orgId: string,
+  benchId: string,
+  archived: boolean,
+): Promise<EvalBenchSnapshot> {
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson<EvalBenchSnapshot>(`${benchBase(orgId, benchId)}/${action}`, {
+    method: 'PATCH',
   });
 }
 
@@ -217,10 +241,11 @@ export function evalStreamUrl(
   return query.length > 0 ? `${base}?${query}` : base;
 }
 
-export function evalBenchesQuery(orgId: string) {
+export function evalBenchesQuery(orgId: string, options: ListEvalBenchesOptions = {}) {
+  const includeArchived = options.includeArchived === true;
   return queryOptions({
-    queryKey: evalBenchesQueryKey(orgId),
-    queryFn: () => listEvalBenches(orgId),
+    queryKey: evalBenchesQueryKey(orgId, includeArchived),
+    queryFn: () => listEvalBenches(orgId, { includeArchived }),
     enabled: Boolean(orgId),
   });
 }

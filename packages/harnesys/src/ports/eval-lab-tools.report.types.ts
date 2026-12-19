@@ -115,6 +115,7 @@ export interface EvalLabCancelExperimentResult {
 
 export interface EvalLabListExperimentsInput {
   limit?: number;
+  includeArchived?: boolean;
 }
 
 export interface EvalLabToolExperimentSummary {

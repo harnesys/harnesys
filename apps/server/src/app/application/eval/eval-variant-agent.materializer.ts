@@ -7,6 +7,7 @@ import { EvalLabAgentOverlayPort } from '../../domain/eval/eval-lab-agent-overla
 import { assertEvalVariantSnapshotValid } from '../../domain/eval/eval-lab-policy.ts';
 import { assertVariantSnapshotHash } from '../../domain/eval/eval-variant.ts';
 import { departAgentActor } from '../actors/agent-actor-sync.ts';
+import { EvalThreadLifecycleService } from './eval-thread-lifecycle.service.ts';
 
 export interface MaterializeEvalVariantAgentInput {
   orgId: string;
@@ -28,6 +29,7 @@ export class EvalVariantAgentMaterializer {
     private readonly overlay: EvalLabAgentOverlayPort,
     private readonly actors: ActorDirectoryPort,
     private readonly agents: AgentRegistryPort,
+    private readonly lifecycle: EvalThreadLifecycleService,
   ) {}
 
   async materialize(
@@ -80,6 +82,12 @@ export class EvalVariantAgentMaterializer {
     this.overlay.unregister(orgId, agentId);
     try {
       await departAgentActor(this.actors, orgId, agentId);
+    } catch {}
+    try {
+      const actor = await this.actors.findByRef(orgId, 'agent', agentId);
+      if (actor !== null) {
+        await this.lifecycle.archiveActorThreads(orgId, actor.id);
+      }
     } catch {}
     try {
       const existing = await this.agents.findById(orgId, agentId);

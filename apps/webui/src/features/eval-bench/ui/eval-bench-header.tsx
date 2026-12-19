@@ -1,33 +1,23 @@
 import type { EvalBench, EvalBenchSnapshot } from '@harnesys/contracts';
-import {
-  BarChart3Icon,
-  CopyIcon,
-  FlaskConicalIcon,
-  LayoutGridIcon,
-  LinkIcon,
-  MoreHorizontalIcon,
-  PlayIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  RotateCcwIcon,
-  SquareIcon,
-  Trash2Icon,
-} from 'lucide-react';
-import type { ReactNode } from 'react';
+import { BarChart3Icon, FlaskConicalIcon, LayoutGridIcon, PlusIcon } from 'lucide-react';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { benchStatusBadgeClass, benchStatusLabel, verdictSummaryText } from '../model/eval-format';
+import { EvalBenchMenu, EvalBenchPrimaryAction } from './eval-bench-header-actions';
 import { EvalPromptBlock } from './eval-prompt-block';
 
 export type EvalBenchViewMode = 'board' | 'results';
+
+function addParticipantTitle(archived: boolean, running: boolean): string {
+  if (archived) {
+    return 'Restore this eval before changing it';
+  }
+  if (running) {
+    return 'Wait for active runs to finish before adding participants';
+  }
+  return 'Add a participant to compare';
+}
 
 function benchSubtitle(bench: EvalBench, participantCount: number): string {
   const participantLabel = `${participantCount} ${participantCount === 1 ? 'participant' : 'participants'}`;
@@ -60,6 +50,9 @@ export function EvalBenchHeader({
   onEditPrompt,
   onReset,
   onDelete,
+  archiving,
+  onArchive,
+  onRestore,
 }: {
   snapshot: EvalBenchSnapshot;
   view: EvalBenchViewMode;
@@ -78,57 +71,14 @@ export function EvalBenchHeader({
   onEditPrompt: () => void;
   onReset: () => void;
   onDelete: () => void;
+  archiving: boolean;
+  onArchive: () => void;
+  onRestore: () => void;
 }) {
   const { bench, participants } = snapshot;
   const running = bench.status === 'running';
+  const archived = (bench.archivedAt ?? null) !== null;
   const hasParticipants = participants.length > 0;
-  const hasUnrunParticipant = participants.some((participant) => participant.runs.length === 0);
-  const hasRuns =
-    participants.some((participant) => participant.runs.length > 0) ||
-    (snapshot.experiment?.trialCount ?? 0) > 0;
-
-  let primaryAction: ReactNode = null;
-  if (running) {
-    primaryAction = (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={cancelling}
-        title="Cancel all active runs"
-        data-testid="eval-cancel-bench"
-        onClick={onCancel}
-      >
-        <SquareIcon />
-        {cancelling ? 'Cancelling…' : 'Cancel all'}
-      </Button>
-    );
-  } else if (hasParticipants && hasUnrunParticipant) {
-    primaryAction = (
-      <Button
-        size="sm"
-        disabled={starting}
-        title="Run every participant that has no run yet"
-        data-testid="eval-start-all"
-        onClick={onStart}
-      >
-        <PlayIcon />
-        {starting ? 'Starting…' : 'Run all'}
-      </Button>
-    );
-  } else if (hasParticipants) {
-    primaryAction = (
-      <Button
-        size="sm"
-        disabled={rerunning}
-        title="Run every participant again"
-        data-testid="eval-start-all"
-        onClick={onRerun}
-      >
-        <PlayIcon />
-        {rerunning ? 'Starting…' : 'Run all again'}
-      </Button>
-    );
-  }
 
   return (
     <>
@@ -155,21 +105,36 @@ export function EvalBenchHeader({
                   : verdictSummaryText(bench.verdict.outcome)}
               </Badge>
             ) : null}
+            {archived ? (
+              <Badge
+                variant="outline"
+                className="text-muted-foreground"
+                data-testid="eval-archived-badge"
+              >
+                Archived
+              </Badge>
+            ) : null}
           </span>
         }
         subtitle={benchSubtitle(bench, participants.length)}
         actions={
           <>
-            {primaryAction}
+            <EvalBenchPrimaryAction
+              snapshot={snapshot}
+              starting={starting}
+              rerunning={rerunning}
+              cancelling={cancelling}
+              archiving={archiving}
+              onStart={onStart}
+              onRerun={onRerun}
+              onCancel={onCancel}
+              onRestore={onRestore}
+            />
             <Button
-              variant={!hasParticipants && !running ? 'default' : 'outline'}
+              variant={!hasParticipants && !running && !archived ? 'default' : 'outline'}
               size="sm"
-              disabled={running}
-              title={
-                running
-                  ? 'Wait for active runs to finish before adding participants'
-                  : 'Add a participant to compare'
-              }
+              disabled={running || archived}
+              title={addParticipantTitle(archived, running)}
               data-testid="eval-add-column-open"
               onClick={onAddColumn}
             >
@@ -185,63 +150,17 @@ export function EvalBenchHeader({
               {view === 'results' ? <LayoutGridIcon /> : <BarChart3Icon />}
               {view === 'results' ? 'Board' : 'Results'}
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    title="Eval actions"
-                    aria-label="Eval actions"
-                    data-testid="eval-bench-menu"
-                  />
-                }
-              >
-                <MoreHorizontalIcon />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {!running ? (
-                  <DropdownMenuItem onClick={onDuplicate}>
-                    <CopyIcon className="size-3.5" />
-                    Duplicate eval
-                  </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuItem onClick={onCopyLink}>
-                  <LinkIcon className="size-3.5" />
-                  Copy results link
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={isFetching} onClick={onRefresh}>
-                  <RefreshCwIcon className={`size-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-                  {isFetching ? 'Refreshing…' : 'Refresh'}
-                </DropdownMenuItem>
-                {hasRuns && !running ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      data-testid="eval-reset-open"
-                      onClick={onReset}
-                    >
-                      <RotateCcwIcon className="size-3.5" />
-                      Clear runs…
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-                {!running ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      data-testid="eval-delete-open"
-                      onClick={onDelete}
-                    >
-                      <Trash2Icon className="size-3.5" />
-                      Delete eval…
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <EvalBenchMenu
+              snapshot={snapshot}
+              isFetching={isFetching}
+              onRefresh={onRefresh}
+              onCopyLink={onCopyLink}
+              onDuplicate={onDuplicate}
+              onReset={onReset}
+              onDelete={onDelete}
+              onArchive={onArchive}
+              onRestore={onRestore}
+            />
           </>
         }
       />

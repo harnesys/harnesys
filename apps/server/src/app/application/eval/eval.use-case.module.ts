@@ -1,6 +1,7 @@
 import { Module } from '@harnesys/brix';
 import { AgentUseCaseModule } from '../agents/agent.use-case.module.ts';
 import { SkillsUseCaseModule } from '../skills/skills.use-case.module.ts';
+import { ThreadUseCaseModule } from '../threads/thread.use-case.module.ts';
 import { AddEvalParticipantUseCase } from './add-eval-participant.use-case.ts';
 import { CancelEvalBenchUseCase } from './cancel-eval-bench.use-case.ts';
 import { CancelEvalParticipantUseCase } from './cancel-eval-participant.use-case.ts';
@@ -23,6 +24,7 @@ import { EvalLabToolsProvider } from './eval-lab-tools.provider.ts';
 import { EvalLabToolContext } from './eval-lab-tools.service.context.ts';
 import { EvalLabToolsService } from './eval-lab-tools.service.ts';
 import { EvalRunCoordinator } from './eval-run-coordinator.ts';
+import { EvalThreadLifecycleService } from './eval-thread-lifecycle.service.ts';
 import { EvalTrialLifecycleService } from './eval-trial-lifecycle.service.ts';
 import { EvalVariantAgentMaterializer } from './eval-variant-agent.materializer.ts';
 import { ExportEvalResultUseCase } from './export-eval-result.use-case.ts';
@@ -56,6 +58,7 @@ import { RemoveEvalParticipantUseCase } from './remove-eval-participant.use-case
 import { ResetEvalBenchUseCase } from './reset-eval-bench.use-case.ts';
 import { RetryEvalTrialUseCase } from './retry-eval-trial.use-case.ts';
 import { RunEvalParticipantUseCase } from './run-eval-participant.use-case.ts';
+import { SetEvalArchiveUseCase } from './set-eval-archive.use-case.ts';
 import { SetEvalVerdictUseCase } from './set-eval-verdict.use-case.ts';
 import { StartEvalBenchUseCase } from './start-eval-bench.use-case.ts';
 import { StreamEvalBenchChangesUseCase } from './stream-eval-bench-changes.use-case.ts';
@@ -81,6 +84,7 @@ const useCases = [
   CancelEvalParticipantUseCase,
   CancelEvalBenchUseCase,
   SetEvalVerdictUseCase,
+  SetEvalArchiveUseCase,
   DeleteEvalBenchUseCase,
   DuplicateEvalBenchUseCase,
   ExportEvalResultUseCase,
@@ -119,6 +123,7 @@ const providers = [
   EvalGradingService,
   EvalTrialLifecycleService,
   EvalRunCoordinator,
+  EvalThreadLifecycleService,
   EvalExperimentDispatcher,
   EvalVariantAgentMaterializer,
   EvalLabPrincipalResolver,
@@ -130,7 +135,7 @@ const providers = [
 ];
 
 @Module({
-  imports: [AgentUseCaseModule, SkillsUseCaseModule],
+  imports: [AgentUseCaseModule, SkillsUseCaseModule, ThreadUseCaseModule],
   providers,
   exports: providers,
 })

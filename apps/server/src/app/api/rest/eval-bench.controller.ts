@@ -26,6 +26,7 @@ import type {
   EvalTrialScoresResponse,
   GradeEvalTrialBody,
   GradeEvalTrialResponse,
+  ListEvalBenchesQuery,
   RecordHumanEvalScoreBody,
   SetEvalVerdictBody,
   UpdateEvalBenchBody,
@@ -36,6 +37,7 @@ import {
   CreateEvalExperimentBodySchema,
   EvalEventsQuerySchema,
   GradeEvalTrialBodySchema,
+  ListEvalBenchesQuerySchema,
   RecordHumanEvalScoreBodySchema,
   SetEvalVerdictBodySchema,
   UpdateEvalBenchBodySchema,
@@ -94,8 +96,14 @@ export class EvalBenchController {
     private readonly logger: Logger,
   ) {}
   @Get()
-  list(@Param('orgId') orgId: string): Promise<EvalBenchListResponse> {
-    return this.listEvalBenches.execute({ orgId });
+  list(
+    @Param('orgId') orgId: string,
+    @Query(ListEvalBenchesQuerySchema) query: ListEvalBenchesQuery,
+  ): Promise<EvalBenchListResponse> {
+    return this.listEvalBenches.execute({
+      orgId,
+      includeArchived: query.includeArchived === 'true',
+    });
   }
   @UseGuards(DeskWriteGuard)
   @Post()

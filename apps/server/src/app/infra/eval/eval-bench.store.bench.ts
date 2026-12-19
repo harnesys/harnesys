@@ -98,6 +98,7 @@ export async function createEvalBench(
           started_at: null,
           deadline_at: null,
           cost_cap_unverified: 0,
+          archived_at: null,
         })
         .execute();
       return await loadRequiredBenchAggregate(executor, orgId, input.id);

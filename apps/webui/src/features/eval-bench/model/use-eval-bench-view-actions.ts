@@ -206,6 +206,15 @@ export function useEvalBenchViewActions({
     }
   };
 
+  const handleSetArchived = async (archived: boolean) => {
+    try {
+      await actions.setArchived.mutateAsync(archived);
+    } catch (error) {
+      notifyError(archived ? 'Could not archive eval' : 'Could not restore eval', error);
+      throw error;
+    }
+  };
+
   const handleRunFailed = async (trialIds: readonly string[]) => {
     if (trialIds.length === 0 || retryingFailed) {
       return;
@@ -230,6 +239,7 @@ export function useEvalBenchViewActions({
     rerunning: actions.rerunBench.isPending,
     cancelling: actions.cancelBench.isPending,
     verdictSaving: actions.setVerdict.isPending,
+    archiving: actions.setArchived.isPending,
     handleAdd,
     handleUpdateBench,
     handleDuplicate,
@@ -245,6 +255,7 @@ export function useEvalBenchViewActions({
     handleOpenSettings,
     handleDuplicateEval,
     handleDeleteEval,
+    handleSetArchived,
     handleRunFailed,
   };
 }

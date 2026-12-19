@@ -30,11 +30,9 @@ import type {
 import { EvalRepositoryPort } from '../../domain/eval/eval-repository.port.ts';
 import type { EvalRunLink } from '../../domain/eval/eval-runner.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import type { OrgExecutor } from '../org-sqlite/org-executor.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
-import { lockRow } from '../persistence/org-sql.ts';
-import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { setEvalBenchArchived } from './eval-bench.store.archive.ts';
 import {
   createEvalBench,
   deleteEvalBench,
@@ -48,6 +46,7 @@ import {
   dispatchQueuedEvalRun,
   summarizeEvalExperimentCost,
 } from './eval-bench.store.dispatch.ts';
+import { lockEvalBench } from './eval-bench.store.lock.ts';
 import {
   addEvalParticipant,
   removeEvalParticipant,
@@ -87,12 +86,15 @@ export class EvalBenchStore extends EvalRepositoryPort {
       provider,
       transactions,
       lockBench: (executor, session, orgId, benchId) =>
-        this.lockBench(executor, session, orgId, benchId),
+        lockEvalBench(executor, session, orgId, benchId),
     };
   }
 
-  override listBenches(orgId: string): Promise<EvalBenchSummaryRecord[]> {
-    return listEvalBenches(this.deps, orgId);
+  override listBenches(
+    orgId: string,
+    options?: { includeArchived?: boolean },
+  ): Promise<EvalBenchSummaryRecord[]> {
+    return listEvalBenches(this.deps, orgId, options);
   }
 
   override getBenchAggregate(orgId: string, benchId: string): Promise<EvalBenchAggregate | null> {
@@ -114,6 +116,16 @@ export class EvalBenchStore extends EvalRepositoryPort {
     input: UpdateEvalBenchInput,
   ): Promise<EvalBenchAggregate> {
     const result = await updateEvalBench(this.deps, orgId, benchId, input);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'bench.updated');
+    return result;
+  }
+
+  override async setBenchArchived(
+    orgId: string,
+    benchId: string,
+    archived: boolean,
+  ): Promise<EvalBenchAggregate> {
+    const result = await setEvalBenchArchived(this.deps, orgId, benchId, archived);
     publishEvalBenchChange(this.hub, orgId, benchId, 'bench.updated');
     return result;
   }
@@ -327,22 +339,5 @@ export class EvalBenchStore extends EvalRepositoryPort {
       'eval mark cost cap unverified',
     );
     publishEvalBenchChange(this.hub, orgId, benchId, 'bench.updated');
-  }
-
-  private async lockBench(
-    executor: OrgExecutor,
-    session: OrgSession,
-    orgId: string,
-    benchId: string,
-  ): Promise<boolean> {
-    const row = await lockRow(
-      executor
-        .selectFrom('eval_benches')
-        .select('id')
-        .where('org_id', '=', orgId)
-        .where('id', '=', benchId),
-      session,
-    ).executeTakeFirst();
-    return row !== undefined;
   }
 }

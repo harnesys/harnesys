@@ -5,6 +5,9 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
 function promptLockReasonFor(bench: EvalBench): string | null {
+  if ((bench.archivedAt ?? null) !== null) {
+    return 'This eval is archived. Restore it to edit the prompt.';
+  }
   if (bench.suite !== null) {
     return 'Prompts come from suite cases for this eval.';
   }

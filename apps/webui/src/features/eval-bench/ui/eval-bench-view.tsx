@@ -80,6 +80,7 @@ export function EvalBenchView({
     rerunning,
     cancelling,
     verdictSaving,
+    archiving,
     handleAdd,
     handleUpdateBench,
     handleDuplicate,
@@ -95,6 +96,7 @@ export function EvalBenchView({
     handleOpenSettings,
     handleDuplicateEval,
     handleDeleteEval,
+    handleSetArchived,
     handleRunFailed,
   } = useEvalBenchViewActions({
     orgId,
@@ -168,6 +170,9 @@ export function EvalBenchView({
         onEditPrompt={() => setPromptOpen(true)}
         onReset={() => setResetOpen(true)}
         onDelete={() => setDeleteOpen(true)}
+        archiving={archiving}
+        onArchive={() => void handleSetArchived(true).catch(() => {})}
+        onRestore={() => void handleSetArchived(false).catch(() => {})}
       />
       <EvalBenchBanners
         refreshError={refreshError}
@@ -192,6 +197,7 @@ export function EvalBenchView({
           onRunAll={handleStart}
           starting={starting}
           running={running}
+          archived={(snapshot.bench.archivedAt ?? null) !== null}
           failedCount={failedIds.length}
           retryingFailed={retryingFailed}
           onRunFailed={() => void handleRunFailed(failedIds)}
@@ -205,6 +211,7 @@ export function EvalBenchView({
           report={reportQuery.data ?? null}
           showTrialMeta={showTrialMeta}
           running={running}
+          archived={(snapshot.bench.archivedAt ?? null) !== null}
           agentsById={agentsById}
           variantsById={variantsById}
           agentsPending={agentsQuery.isPending}

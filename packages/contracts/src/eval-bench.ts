@@ -149,6 +149,7 @@ export const EvalBenchSchema = z.object({
   createdAt: EvalTimestampSchema,
   updatedAt: EvalTimestampSchema,
   completedAt: EvalNullableTimestampSchema,
+  archivedAt: EvalNullableTimestampSchema.default(null),
 });
 export type EvalBench = z.infer<typeof EvalBenchSchema>;
 export const EvalParticipantSchema = z.object({
@@ -239,8 +240,13 @@ export const EvalBenchSummarySchema = z.object({
   createdAt: EvalTimestampSchema,
   updatedAt: EvalTimestampSchema,
   completedAt: EvalNullableTimestampSchema,
+  archivedAt: EvalNullableTimestampSchema.default(null),
 });
 export type EvalBenchSummary = z.infer<typeof EvalBenchSummarySchema>;
+export const ListEvalBenchesQuerySchema = z.object({
+  includeArchived: z.enum(['true', 'false']).optional(),
+});
+export type ListEvalBenchesQuery = z.infer<typeof ListEvalBenchesQuerySchema>;
 export const EvalBenchListResponseSchema = z.object({ items: z.array(EvalBenchSummarySchema) });
 export type EvalBenchListResponse = z.infer<typeof EvalBenchListResponseSchema>;
 export const CreateEvalBenchBodySchema = z.object({

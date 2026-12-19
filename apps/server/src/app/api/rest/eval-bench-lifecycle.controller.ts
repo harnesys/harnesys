@@ -1,8 +1,9 @@
-import { Controller, Delete, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
+import { Controller, Delete, HttpCode, Param, Patch, Post, UseGuards } from '@harnesys/brix';
 import type { EvalBenchSnapshot } from '@harnesys/contracts';
 import { DeleteEvalBenchUseCase } from '../../application/eval/delete-eval-bench.use-case.ts';
 import { DuplicateEvalBenchUseCase } from '../../application/eval/duplicate-eval-bench.use-case.ts';
 import { ResetEvalBenchUseCase } from '../../application/eval/reset-eval-bench.use-case.ts';
+import { SetEvalArchiveUseCase } from '../../application/eval/set-eval-archive.use-case.ts';
 import { StartEvalBenchUseCase } from '../../application/eval/start-eval-bench.use-case.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
@@ -17,6 +18,7 @@ export class EvalBenchLifecycleController {
     private readonly resetEvalBench: ResetEvalBenchUseCase,
     private readonly deleteEvalBench: DeleteEvalBenchUseCase,
     private readonly duplicateEvalBench: DuplicateEvalBenchUseCase,
+    private readonly setEvalArchive: SetEvalArchiveUseCase,
   ) {}
 
   @UseGuards(DeskWriteGuard)
@@ -39,6 +41,26 @@ export class EvalBenchLifecycleController {
     @SessionPrincipal() principal: UserPrincipal,
   ): Promise<EvalBenchSnapshot> {
     return this.duplicateEvalBench.execute({ orgId, benchId, principal });
+  }
+
+  @UseGuards(DeskWriteGuard)
+  @Patch(':benchId/archive')
+  @HttpCode(200)
+  archive(
+    @Param('orgId') orgId: string,
+    @Param('benchId') benchId: string,
+  ): Promise<EvalBenchSnapshot> {
+    return this.setEvalArchive.execute({ orgId, benchId, archived: true });
+  }
+
+  @UseGuards(DeskWriteGuard)
+  @Patch(':benchId/unarchive')
+  @HttpCode(200)
+  unarchive(
+    @Param('orgId') orgId: string,
+    @Param('benchId') benchId: string,
+  ): Promise<EvalBenchSnapshot> {
+    return this.setEvalArchive.execute({ orgId, benchId, archived: false });
   }
 
   @UseGuards(DeskWriteGuard)

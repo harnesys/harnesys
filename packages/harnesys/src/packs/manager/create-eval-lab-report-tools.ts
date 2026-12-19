@@ -209,12 +209,21 @@ export function createEvalLabReportTools(
     tool('eval_list_experiments', {
       group: 'manager',
       description: descriptionOf('eval_list_experiments'),
-      input: { type: 'object', properties: { limit: { type: 'number' } } },
+      input: {
+        type: 'object',
+        properties: {
+          limit: { type: 'number' },
+          includeArchived: { type: 'boolean' },
+        },
+      },
       execute: (raw) =>
         runToolGuard(() => {
           const input = raw as EvalLabListExperimentsInput;
           return evalLab.listExperiments(scope(), {
             ...(input.limit === undefined ? {} : { limit: input.limit }),
+            ...(input.includeArchived === undefined
+              ? {}
+              : { includeArchived: input.includeArchived }),
           });
         }),
     }),

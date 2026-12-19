@@ -54,7 +54,10 @@ export function evalBenchAggregate(lastEventSeq: number): EvalBenchAggregate {
 }
 
 export class StubEvalRepository extends EvalRepositoryPort {
-  override async listBenches(_orgId: string): Promise<EvalBenchSummaryRecord[]> {
+  override async listBenches(
+    _orgId: string,
+    _options?: { includeArchived?: boolean },
+  ): Promise<EvalBenchSummaryRecord[]> {
     throw new Error('not used');
   }
   override async getBenchAggregate(
@@ -73,6 +76,13 @@ export class StubEvalRepository extends EvalRepositoryPort {
     _orgId: string,
     _benchId: string,
     _input: UpdateEvalBenchInput,
+  ): Promise<EvalBenchAggregate> {
+    throw new Error('not used');
+  }
+  override async setBenchArchived(
+    _orgId: string,
+    _benchId: string,
+    _archived: boolean,
   ): Promise<EvalBenchAggregate> {
     throw new Error('not used');
   }

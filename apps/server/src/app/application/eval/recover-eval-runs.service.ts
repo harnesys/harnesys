@@ -37,7 +37,7 @@ export class RecoverEvalRunsService implements ModuleInitHook {
   }
 
   private async cancelRecoveredQueuedRuns(orgId: string): Promise<void> {
-    const benches = await this.repository.listBenches(orgId);
+    const benches = await this.repository.listBenches(orgId, { includeArchived: true });
     for (const bench of benches) {
       if (bench.status !== 'running') {
         continue;
