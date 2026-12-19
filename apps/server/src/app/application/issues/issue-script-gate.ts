@@ -1,4 +1,5 @@
 import type { IssueRecord } from '../../domain/issue/issue.ts';
+import { scriptGateBlockReason } from './board-script-gate-rules.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
 
 export async function scriptGateBlocks(
@@ -6,9 +7,9 @@ export async function scriptGateBlocks(
   orgId: string,
   issue: IssueRecord,
   started: boolean,
-): Promise<boolean> {
+): Promise<string | null> {
   if (!started || scripts === undefined) {
-    return false;
+    return null;
   }
-  return await scripts.hasBlockingGate(orgId, issue);
+  return await scriptGateBlockReason(scripts, orgId, issue);
 }

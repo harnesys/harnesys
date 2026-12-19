@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, type ModuleDestroyHook } from '@harnesys/brix';
 import type { ScriptCommentMode, ScriptPhase, TriggerScript } from '@harnesys/contracts';
-import { runShellProcess } from 'harnesys';
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
-import type { IssueCommentInsert, IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueCommentRepositoryPort } from '../../domain/issue/issue-comment-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -11,15 +10,10 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import type { IssueScriptRun } from '../../domain/issue/issue-script-run.ts';
 import { IssueScriptRunRepositoryPort } from '../../domain/issue/issue-script-run-repository.port.ts';
 import { RunCwdResolverPort } from '../../domain/thread/run-cwd.port.ts';
-import {
-  boardScriptArgs,
-  boardScriptCommentBody,
-  boardScriptEnv,
-  boardScriptHarnessEnv,
-  boardScriptStdin,
-  resolveBoardScriptCwd,
-} from './board-script-harness.ts';
-import { interpretBoardScriptResult } from './board-script-output.ts';
+import { postBoardScriptComment } from './board-script-comment-writer.ts';
+import { gateBlockReasonFor, hasActiveGateFor } from './board-script-gate-rules.ts';
+import { failedPatch, type ScriptSettlePatch } from './board-script-patches.ts';
+import { executeBoardScript } from './board-script-run-execution.ts';
 import { BoardScriptSettleBus } from './board-script-settle-bus.ts';
 
 export interface BoardScriptRequest {
@@ -39,26 +33,29 @@ export interface ScheduleBoardScriptsInput {
   sourceToken?: string;
 }
 
-interface ScriptSettlePatch {
-  outcome: 'completed' | 'failed' | 'timeout' | 'cancelled';
-  verdict: string | null;
-  exitCode: number | null;
-  durationMs: number | null;
-  summary: string | null;
-  diagnostics: unknown;
-  stdoutTail: string | null;
-  stderrTail: string | null;
-  cwd: string | null;
+export interface CancelBoardScriptsInput {
+  phase?: ScriptPhase;
+  reason?: string;
+  /** Stale cancellations (move, archive, delete) must never run branches after they settle. */
+  discard?: boolean;
 }
 
-const CAPTURE_CHARS = 64_000;
-const COMMENT_TEXT_LIMIT = 500;
+interface ActiveScriptRun {
+  controller: AbortController;
+  task: Promise<void>;
+  orgId: string;
+  issueId: string;
+  phase: ScriptPhase;
+}
+
+const INTERRUPTED_SUMMARY = 'script interrupted by a server restart';
 
 @Injectable()
 export class BoardScriptRunService implements ModuleDestroyHook {
   private readonly logger: Logger;
-  private readonly tasks = new Set<Promise<void>>();
-  private readonly controllers = new Set<AbortController>();
+  private readonly activeRuns = new Map<string, ActiveScriptRun>();
+  private readonly cancelReasons = new Map<string, string>();
+  private shuttingDown = false;
 
   constructor(
     private readonly runs: IssueScriptRunRepositoryPort,
@@ -77,12 +74,21 @@ export class BoardScriptRunService implements ModuleDestroyHook {
     if (input.requests.length === 0) {
       return [];
     }
+    const current = await this.issues.findById(input.orgId, input.issue.id);
+    if (
+      current === undefined ||
+      current.archivedAt !== null ||
+      current.statusKey !== input.issue.statusKey
+    ) {
+      return [];
+    }
     const active = await this.runs.listActive(input.orgId, input.issue.id);
+    const seenSteps = new Set(active.map((run) => run.step));
     const now = new Date().toISOString();
     const token = input.sourceToken ?? randomUUID();
     const started: IssueScriptRun[] = [];
     for (const request of input.requests) {
-      if (active.some((run) => run.step === request.step)) {
+      if (seenSteps.has(request.step)) {
         continue;
       }
       try {
@@ -104,8 +110,9 @@ export class BoardScriptRunService implements ModuleDestroyHook {
           startedAt: now,
           updatedAt: now,
         });
+        seenSteps.add(request.step);
         started.push(run);
-        this.start(input.orgId, run, input.issue, input.board);
+        this.start(input.orgId, run, current, input.board);
       } catch (error) {
         this.logger.warn(
           {
@@ -121,34 +128,83 @@ export class BoardScriptRunService implements ModuleDestroyHook {
     return started;
   }
 
-  async hasActiveGate(orgId: string, issueId: string): Promise<boolean> {
-    const active = await this.runs.listActive(orgId, issueId);
-    return active.some((run) => run.phase === 'gate');
+  async hasActiveGate(orgId: string, issueId: string, statusKey?: string): Promise<boolean> {
+    return await hasActiveGateFor(this.runs, orgId, issueId, statusKey);
   }
 
-  async hasBlockingGate(orgId: string, issue: IssueRecord): Promise<boolean> {
-    const recent = await this.runs.listByIssue(orgId, issue.id, 10);
-    if (recent.some((run) => run.status === 'running' && run.phase === 'gate')) {
-      return true;
+  async gateBlockReason(
+    orgId: string,
+    issue: IssueRecord,
+    options: { allowSettledFailure?: boolean } = {},
+  ): Promise<string | null> {
+    return await gateBlockReasonFor(this.runs, orgId, issue, options);
+  }
+
+  async cancelForIssue(
+    orgId: string,
+    issueId: string,
+    input: CancelBoardScriptsInput = {},
+  ): Promise<void> {
+    const activeRows = await this.runs.listActive(orgId, issueId).catch(() => []);
+    const matches = [...this.activeRuns].filter(([, entry]) => {
+      if (entry.orgId !== orgId || entry.issueId !== issueId) {
+        return false;
+      }
+      return input.phase === undefined || entry.phase === input.phase;
+    });
+    const rowIds = activeRows
+      .filter((run) => input.phase === undefined || run.phase === input.phase)
+      .map((run) => run.id);
+    const ids = new Set<string>([...rowIds, ...matches.map(([runId]) => runId)]);
+    if (ids.size === 0) {
+      return;
     }
-    const gate = recent.find((run) => run.phase === 'gate' && run.outcome !== null);
-    if (gate === undefined || gate.outcome === 'completed') {
-      return false;
+    const reason = input.reason ?? 'cancelled';
+    for (const runId of ids) {
+      this.cancelReasons.set(runId, reason);
     }
-    if (gate.matchedRuleId !== null || gate.requestedStatus !== issue.statusKey) {
-      return false;
+    for (const [, entry] of matches) {
+      entry.controller.abort();
     }
-    const enteredAt = issue.statusEnteredAt ?? issue.createdAt;
-    return gate.createdAt >= enteredAt;
+    await Promise.allSettled(matches.map(([, entry]) => entry.task));
+    if (input.discard === true) {
+      const now = new Date().toISOString();
+      for (const runId of ids) {
+        const row = await this.runs.findById(orgId, runId).catch(() => undefined);
+        if (row !== undefined && row.status !== 'running') {
+          await this.runs.markHandled(orgId, runId, now).catch(() => {});
+        }
+      }
+    }
+  }
+
+  async recoverInterrupted(orgId: string): Promise<IssueScriptRun[]> {
+    const running = await this.runs.listRunning(orgId);
+    const recovered: IssueScriptRun[] = [];
+    for (const run of running) {
+      const settled = await this.settle(
+        orgId,
+        run,
+        failedPatch(INTERRUPTED_SUMMARY),
+        undefined,
+        false,
+      );
+      if (settled !== undefined) {
+        recovered.push(settled);
+      }
+    }
+    return recovered;
   }
 
   async drain(): Promise<void> {
-    await Promise.allSettled([...this.tasks]);
+    await Promise.allSettled([...this.activeRuns.values()].map((entry) => entry.task));
   }
 
   async onModuleDestroy(): Promise<void> {
-    for (const controller of this.controllers) {
-      controller.abort();
+    this.shuttingDown = true;
+    for (const [runId, entry] of this.activeRuns) {
+      this.cancelReasons.set(runId, 'server shutdown');
+      entry.controller.abort();
     }
     await this.drain();
   }
@@ -160,7 +216,9 @@ export class BoardScriptRunService implements ModuleDestroyHook {
     board: Pick<IssueBoardRecord, 'id' | 'name'>,
   ): void {
     const controller = new AbortController();
-    this.controllers.add(controller);
+    if (this.cancelReasons.has(run.id)) {
+      controller.abort();
+    }
     const task = this.execute(orgId, run, issue, board, controller.signal)
       .catch(async (error: unknown) => {
         this.logger.warn(
@@ -181,10 +239,16 @@ export class BoardScriptRunService implements ModuleDestroyHook {
         );
       })
       .finally(() => {
-        this.controllers.delete(controller);
-        this.tasks.delete(task);
+        this.activeRuns.delete(run.id);
+        this.cancelReasons.delete(run.id);
       });
-    this.tasks.add(task);
+    this.activeRuns.set(run.id, {
+      controller,
+      task,
+      orgId,
+      issueId: run.issueId,
+      phase: run.phase,
+    });
   }
 
   private async execute(
@@ -194,62 +258,20 @@ export class BoardScriptRunService implements ModuleDestroyHook {
     board: Pick<IssueBoardRecord, 'id' | 'name'>,
     signal: AbortSignal,
   ): Promise<void> {
-    if (signal.aborted) {
-      await this.settle(orgId, run, {
-        ...failedPatch('script cancelled'),
-        outcome: 'cancelled',
-      });
-      return;
-    }
-    const issue = (await this.issues.findById(orgId, initialIssue.id)) ?? initialIssue;
-    const cwd = await resolveBoardScriptCwd({
+    await executeBoardScript({
       orgId,
-      issue,
+      run,
+      initialIssue,
+      board,
+      signal,
+      issues: this.issues,
       executions: this.executions,
       cwdResolver: this.cwdResolver,
-    }).catch((error: unknown) => {
-      this.logger.warn(
-        { orgId, issueId: issue.id, error: error instanceof Error ? error.message : String(error) },
-        'board script workspace resolution failed',
-      );
-      return null;
+      cancelReason: () => this.cancelReasons.get(run.id),
+      cancelled: () => signal.aborted || this.cancelReasons.has(run.id),
+      settle: (patch, knownIssue) => this.settle(orgId, run, patch, knownIssue),
+      warn: (context, message) => this.logger.warn(context, message),
     });
-    if (cwd === null) {
-      await this.settle(
-        orgId,
-        run,
-        failedPatch(
-          'workspace unavailable: bind the card to a source folder (issue sourceId) before running a script step',
-        ),
-        issue,
-      );
-      return;
-    }
-    const result = await runShellProcess({
-      command: run.script.command,
-      ...boardScriptArgs(run.script),
-      cwd,
-      env: boardScriptEnv(
-        run.script.env,
-        boardScriptHarnessEnv({ run, orgId, boardId: board.id, issue, cwd }),
-      ),
-      stdin: boardScriptStdin({
-        run,
-        orgId,
-        issue,
-        board,
-        workspace: cwd,
-        firedAt: new Date().toISOString(),
-      }),
-      timeoutS: run.script.timeoutS,
-      signal,
-      captureLimitChars: CAPTURE_CHARS,
-    });
-    const interpreted = interpretBoardScriptResult({
-      facts: result,
-      declaredVerdicts: run.verdicts,
-    });
-    await this.settle(orgId, run, { ...interpreted, cwd });
   }
 
   private async settle(
@@ -257,7 +279,8 @@ export class BoardScriptRunService implements ModuleDestroyHook {
     run: IssueScriptRun,
     patch: ScriptSettlePatch,
     knownIssue?: IssueRecord,
-  ): Promise<void> {
+    emitBus?: boolean,
+  ): Promise<IssueScriptRun | undefined> {
     const now = new Date().toISOString();
     let settled: IssueScriptRun | undefined;
     try {
@@ -276,70 +299,23 @@ export class BoardScriptRunService implements ModuleDestroyHook {
         },
         'board script settle could not be stored',
       );
-      return;
+      return undefined;
     }
     if (settled === undefined) {
-      return;
+      return undefined;
     }
-    await this.postComment(orgId, settled, knownIssue);
-    this.bus.emit(orgId, settled);
+    await postBoardScriptComment({
+      orgId,
+      run: settled,
+      ...(knownIssue === undefined ? {} : { knownIssue }),
+      issues: this.issues,
+      comments: this.comments,
+      events: this.events,
+      logger: this.logger,
+    });
+    if (emitBus ?? !this.shuttingDown) {
+      this.bus.emit(orgId, settled);
+    }
+    return settled;
   }
-
-  private async postComment(
-    orgId: string,
-    run: IssueScriptRun,
-    knownIssue?: IssueRecord,
-  ): Promise<void> {
-    const outcome = run.outcome ?? 'failed';
-    if (run.comment === 'never' || (run.comment === 'on_failure' && outcome === 'completed')) {
-      return;
-    }
-    const issue = knownIssue ?? (await this.issues.findById(orgId, run.issueId));
-    if (issue === undefined) {
-      return;
-    }
-    try {
-      const record: IssueCommentInsert = {
-        id: randomUUID(),
-        orgId,
-        issueId: run.issueId,
-        authorType: 'agent',
-        authorAgentId: null,
-        authorActorId: null,
-        body: boardScriptCommentBody(run),
-        createdAt: new Date().toISOString(),
-      };
-      const comment = await this.comments.insert(record);
-      this.events.emit(orgId, {
-        type: 'issue',
-        issue,
-        change: 'comment',
-        comment: { id: comment.id, text: comment.body.slice(0, COMMENT_TEXT_LIMIT) },
-      });
-    } catch (error) {
-      this.logger.warn(
-        {
-          orgId,
-          issueId: run.issueId,
-          step: run.step,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        'board script comment could not be posted',
-      );
-    }
-  }
-}
-
-function failedPatch(summary: string): ScriptSettlePatch {
-  return {
-    outcome: 'failed',
-    verdict: null,
-    exitCode: null,
-    durationMs: 0,
-    summary,
-    diagnostics: null,
-    stdoutTail: null,
-    stderrTail: null,
-    cwd: null,
-  };
 }

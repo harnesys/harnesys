@@ -160,6 +160,7 @@ export interface IssueScriptRunsTable {
   stderr_tail: string | null;
   cwd: string | null;
   matched_rule_id: string | null;
+  handled_at: string | null;
   idempotency_key: string;
   created_at: string;
   started_at: string | null;

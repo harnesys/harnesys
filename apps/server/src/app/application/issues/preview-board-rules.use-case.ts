@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
 import type {
   ActorRef,
@@ -38,6 +37,8 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
+import { scriptGateBlockReason } from './board-script-gate-rules.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
 import { evaluateIssueDispatch, previewIssueDispatch } from './dispatch-issue-evaluation.ts';
 import { effectiveMaxRunsPerStatus } from './dispatch-run-cap.ts';
 import { resolveGuardSuppression } from './issue-guard-suppression.ts';
@@ -52,6 +53,9 @@ import { resolveExplicitAssignment } from './issue-status-assignment.ts';
 import { assertStatusOnBoard } from './issue-status-guards.ts';
 import { previewRuleEvent } from './preview-board-rule-event.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
+
+const PREVIEW_RULE_ID = '00000000-0000-4000-8000-000000000000';
+
 export interface PreviewBoardRulesRequest {
   orgId: string;
   boardId?: string;
@@ -83,6 +87,7 @@ export class PreviewBoardRulesUseCase {
     private readonly sources: SourceRegistryPort,
     private readonly materializations: SourceMaterializationPort,
     private readonly contentProxy: FleetContentProxyPort,
+    private readonly scripts?: BoardScriptRunService,
   ) {}
 
   async execute(request: PreviewBoardRulesRequest): Promise<PreviewBoardRulesResponse> {
@@ -111,7 +116,7 @@ export class PreviewBoardRulesUseCase {
     const rules =
       request.rule === undefined
         ? board.rules
-        : rulesWithHypothetical(board, request.rule, request.ruleId ?? randomUUID());
+        : rulesWithHypothetical(board, request.rule, request.ruleId ?? PREVIEW_RULE_ID);
     const fireBoard = request.rule === undefined ? board : { ...board, rules };
     const event = previewRuleEvent(request, targetStatusKey);
     const attemptsStatusKey = engineAttemptsStatusKey(event, issue.statusKey);
@@ -226,12 +231,20 @@ export class PreviewBoardRulesUseCase {
     const finalCategory = board.statuses.find(
       (status) => status.key === resolved.finalStatusKey,
     )?.category;
+    if (finalCategory !== 'started') {
+      return 'none';
+    }
     if (
-      assignment === null ||
-      assignment.actorKind !== 'agent' ||
-      assignment.agentId === null ||
-      finalCategory !== 'started'
+      this.scripts !== undefined &&
+      resolved.finalStatusKey === issue.statusKey &&
+      (await scriptGateBlockReason(this.scripts, orgId, issue)) !== null
     ) {
+      return 'blocked';
+    }
+    if (resolved.scriptRuns.some((run) => run.phase === 'gate')) {
+      return 'waiting';
+    }
+    if (assignment === null || assignment.actorKind !== 'agent' || assignment.agentId === null) {
       return 'none';
     }
     if (openBlockers || resolved.fireBlockedByBlockers) {

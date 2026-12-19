@@ -1,3 +1,4 @@
+import { migrateExistingIssueScriptRuns } from './org-migrations.issue-scripts-settlement.ts';
 import {
   CREATE_ADDONS_SQL,
   CREATE_AGENT_CHANGES_SQL,
@@ -256,6 +257,7 @@ export function ensureOrgSchema(
   exec(CREATE_ISSUE_DEPENDENCIES_SQL);
   exec(CREATE_ISSUE_ATTACHMENTS_SQL);
   exec(CREATE_ISSUE_EXECUTIONS_SQL);
+  migrateExistingIssueScriptRuns(exec, all);
   exec(CREATE_ISSUE_SCRIPT_RUNS_SQL);
   exec(CREATE_ESCALATION_POLICIES_SQL);
   if (all) {

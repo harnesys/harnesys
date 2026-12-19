@@ -10,7 +10,6 @@ import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependen
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
-import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
@@ -30,8 +29,11 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { isStaleScriptCancellation } from './board-script-gate-rules.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
-import { gateScriptRequested, scheduleResolvedScripts } from './board-script-schedule.ts';
+import { scheduleResolvedScripts } from './board-script-schedule.ts';
+import { cancelSettledGateOnMove, resolveSettledGateBlock } from './board-script-settle-gate.ts';
+import type { BoardScriptSettleRoute } from './board-script-settle-route.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
 import { runResolvedRedispatches } from './issue-rule-redispatch.ts';
@@ -46,6 +48,7 @@ import {
 import { persistRuleOutcome } from './persist-rule-outcome.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 import { RuleNotifier } from './rule-notifier.ts';
+import { resolveSettledScope } from './run-settled-scope.ts';
 import { stopIssueRunOnClose } from './stop-issue-run-on-close.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
@@ -86,7 +89,13 @@ export class RunSettledRulesUseCase {
   private readonly log: Logger;
 
   async handle(orgId: string, event: IssueExecutionSettledEvent): Promise<void> {
-    const settled = await this.settleScope(orgId, event);
+    const settled = await resolveSettledScope({
+      orgId,
+      event,
+      issues: this.issues,
+      executions: this.executions,
+      log: this.log,
+    });
     if (settled === null) {
       return;
     }
@@ -132,16 +141,20 @@ export class RunSettledRulesUseCase {
 
   /**
    * Routes a settled board script step through the same settle machinery as an
-   * agent run. Returns the matched rule ids so the coordinator can decide
-   * whether an unhandled completed gate should continue to the next executor.
+   * agent run. Returns the route so the coordinator can continue an unhandled
+   * completed gate, block an unhandled failure or ignore a stale result.
    */
   async handleScriptSettled(
     orgId: string,
     run: IssueScriptRun,
-  ): Promise<{ matchedRuleIds: string[] }> {
+    options: { onMatched?: (ruleId: string | null) => Promise<void> | void } = {},
+  ): Promise<BoardScriptSettleRoute> {
     const issue = await this.issues.findById(orgId, run.issueId);
-    if (!issue) {
-      return { matchedRuleIds: [] };
+    if (!issue || issue.archivedAt !== null) {
+      return { kind: 'stale' };
+    }
+    if (isStaleScriptCancellation(run)) {
+      return { kind: 'stale' };
     }
     if (issue.statusKey !== run.requestedStatus) {
       this.log.info(
@@ -154,11 +167,11 @@ export class RunSettledRulesUseCase {
         },
         'card left the script step column: no rule evaluated',
       );
-      return { matchedRuleIds: [] };
+      return { kind: 'stale' };
     }
     const board = await this.boards.findById(orgId, issue.boardId);
     if (!board) {
-      return { matchedRuleIds: [] };
+      return { kind: 'stale' };
     }
     const isClosed = issueClosedChecker({
       orgId,
@@ -191,10 +204,11 @@ export class RunSettledRulesUseCase {
       hasOpenBlockers: openBlockers,
     });
     if (resolved.matchedRuleIds.length === 0) {
-      return { matchedRuleIds: [] };
+      return { kind: 'none' };
     }
+    await options.onMatched?.(resolved.matchedRuleIds[0] ?? null);
     await this.applyResolvedSettled(orgId, issue, board, resolved, `script:${run.id}`);
-    return { matchedRuleIds: resolved.matchedRuleIds };
+    return { kind: 'matched', matchedRuleIds: resolved.matchedRuleIds };
   }
 
   private async applyResolvedSettled(
@@ -206,6 +220,13 @@ export class RunSettledRulesUseCase {
   ): Promise<void> {
     const closedCard = issueCardIsClosed(issue, board);
     const finalStatusKey = closedCard ? issue.statusKey : resolved.finalStatusKey;
+    const { gateRequested, nextBlockedReason } = await resolveSettledGateBlock({
+      scripts: this.scripts,
+      orgId,
+      issue,
+      resolved,
+      finalStatusKey,
+    });
     await stopIssueRunOnClose({
       orgId,
       issue,
@@ -240,14 +261,10 @@ export class RunSettledRulesUseCase {
         unassign: closedCard ? false : resolved.unassign,
         byActorId: null,
         reason: 'rule',
+        ...(nextBlockedReason === undefined ? {} : { blockedReason: nextBlockedReason }),
       },
     );
-    const gateRequested = await gateScriptRequested(
-      this.scripts,
-      orgId,
-      issue.id,
-      resolved.scriptRuns,
-    );
+    await cancelSettledGateOnMove(this.scripts, orgId, issue.id, issue.statusKey, finalStatusKey);
     if (
       !closedCard &&
       !gateRequested &&
@@ -294,38 +311,6 @@ export class RunSettledRulesUseCase {
     });
   }
 
-  private async settleScope(
-    orgId: string,
-    event: IssueExecutionSettledEvent,
-  ): Promise<{ issue: IssueRecord; execution: IssueExecution } | null> {
-    const issue = await this.issues.findById(orgId, event.issueId);
-    if (!issue) {
-      return null;
-    }
-    const execution = await this.executions.findByRunId(orgId, event.runId);
-    if (execution === null) {
-      this.log.warn(
-        { orgId, issueId: event.issueId, runId: event.runId },
-        'settled run has no execution row: no rule evaluated',
-      );
-      return null;
-    }
-    if (issue.statusKey !== execution.requestedStatus) {
-      this.log.info(
-        {
-          orgId,
-          issueId: event.issueId,
-          runId: event.runId,
-          statusKey: issue.statusKey,
-          requestedStatus: execution.requestedStatus,
-        },
-        'card left the settled run column: no rule evaluated',
-      );
-      return null;
-    }
-    return { issue, execution };
-  }
-
   private redispatchDeps() {
     return {
       issues: this.issues,
@@ -342,6 +327,7 @@ export class RunSettledRulesUseCase {
       driver: this.driver,
       createIssueWorktree: this.createIssueWorktree,
       log: this.log,
+      scripts: this.scripts,
     };
   }
 }

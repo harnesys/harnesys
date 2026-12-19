@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const issueScriptRunsTable = sqliteTable(
@@ -26,6 +27,7 @@ export const issueScriptRunsTable = sqliteTable(
     stderrTail: text('stderr_tail'),
     cwd: text('cwd'),
     matchedRuleId: text('matched_rule_id'),
+    handledAt: text('handled_at'),
     idempotencyKey: text('idempotency_key').notNull(),
     createdAt: text('created_at').notNull(),
     startedAt: text('started_at'),
@@ -35,10 +37,19 @@ export const issueScriptRunsTable = sqliteTable(
   (table) => ({
     issueIdx: index('issue_script_runs_issue_idx').on(table.orgId, table.issueId, table.createdAt),
     statusIdx: index('issue_script_runs_status_idx').on(table.orgId, table.status),
+    unhandledIdx: index('issue_script_runs_unhandled_idx').on(
+      table.orgId,
+      table.status,
+      table.handledAt,
+      table.createdAt,
+    ),
     idempotencyUnique: uniqueIndex('issue_script_runs_idempotency_key_unique').on(
       table.orgId,
       table.idempotencyKey,
     ),
+    activeStepUnique: uniqueIndex('issue_script_runs_active_step_unique')
+      .on(table.orgId, table.issueId, table.step)
+      .where(sql`status = 'running'`),
   }),
 );
 

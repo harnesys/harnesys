@@ -221,6 +221,8 @@ export function toScriptRunPublic(run: IssueScriptRun): IssueScriptRunPublic {
     stdoutTail: run.stdoutTail,
     stderrTail: run.stderrTail,
     cwd: run.cwd,
+    matchedRuleId: run.matchedRuleId,
+    handledAt: run.handledAt,
     createdAt: run.createdAt,
     startedAt: run.startedAt,
     settledAt: run.settledAt,

@@ -63,7 +63,7 @@ export const BOARD_RULE_SCRIPT_ACTION_PROPERTIES = {
     type: 'string',
     enum: [...SCRIPT_PHASES],
     description:
-      'run_script only; defaults to gate. gate runs before the next dispatch and suppresses it until the script settles; effect runs detached as a side effect and never gates dispatch.',
+      'run_script only; defaults to gate. gate runs before the next dispatch and suppresses it until the script settles; effect runs detached as a side effect and never gates dispatch. Moving the card out of the waiting column cancels an active gate; archiving/deleting cancels active scripts.',
   },
   comment: {
     type: 'string',

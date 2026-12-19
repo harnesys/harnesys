@@ -22,6 +22,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { gateRequestBlockReasonOrFallback } from './board-script-gate-rules.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
 import { gateScriptRequested } from './board-script-schedule.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
@@ -100,16 +101,26 @@ export async function applyResolvedFire(
       handoff: { executions: deps.executions, executionId: input.handoffExecutionId },
     });
   }
-  const movingPersist: PersistIssueStatusInput = {
-    ...statusPersist,
-    patch: { blockedReason: null },
-  };
   const gateRequested = await gateScriptRequested(
     deps.scripts,
     orgId,
     issue.id,
     resolved.scriptRuns,
+    resolved.finalStatusKey,
   );
+  const gateBlockReason = gateRequested
+    ? await gateRequestBlockReasonOrFallback(
+        deps.scripts,
+        orgId,
+        issue,
+        resolved.scriptRuns,
+        resolved.finalStatusKey,
+      )
+    : null;
+  const movingPersist: PersistIssueStatusInput = {
+    ...statusPersist,
+    patch: { blockedReason: gateBlockReason },
+  };
   if (
     assignment === null ||
     assignment.actorKind !== 'agent' ||
@@ -169,6 +180,7 @@ export async function applyResolvedFire(
     issueRuleProfileId: assignment.executionProfileId,
     profileId: effective.profileId,
     explicit: true,
+    scripts: deps.scripts,
     onReserved: async () => {
       updated = await persistIssueStatus(movingPersist);
     },
@@ -187,8 +199,25 @@ export async function applyResolvedFire(
   });
   if (dispatch.kind !== 'dispatched') {
     updated = await persistIssueStatus(
-      dispatch.kind === 'handoff-pending' ? statusPersist : movingPersist,
+      fallbackStatusPersist(dispatch, movingPersist, statusPersist),
     );
   }
   return (await deps.issues.findById(orgId, issue.id)) ?? updated ?? issue;
+}
+
+function fallbackStatusPersist(
+  dispatch: Awaited<ReturnType<typeof dispatchIssueExecution>>,
+  moving: PersistIssueStatusInput,
+  handoff: PersistIssueStatusInput,
+): PersistIssueStatusInput {
+  if (dispatch.kind === 'handoff-pending') {
+    return handoff;
+  }
+  if (dispatch.kind === 'blocked' || dispatch.kind === 'worktree-failed') {
+    return {
+      ...moving,
+      patch: { ...moving.patch, blockedReason: dispatch.notification },
+    };
+  }
+  return moving;
 }

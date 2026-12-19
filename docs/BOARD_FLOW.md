@@ -199,9 +199,28 @@ second rule table.
   settles; the settle branches decide whether the card advances, retries or stops. An `effect`
   script is a detached side effect and never gates dispatch. A completed gate with no matching
   `script_settled` branch re-reconciles the card (so an entry gate before an executor lets that
-  executor start); a failed or timed-out gate with no branch leaves the card blocked.
-- **Restart.** A detached script process cannot survive a server restart; a run left `running` on
-  boot is settled `failed` with `interrupted by a server restart` in `issue_get.scriptRuns`.
+  executor start); a failed or timed-out gate with no branch leaves the card blocked. A running
+  gate and an unhandled settlement also block every dispatch path (rule fire, reconcile,
+  `issue_redispatch`, `issue_nudge`, `issue_assign`, edit-assignee) with a `blockedReason`; an
+  explicit override (`issue_redispatch`/`issue_nudge`/`issue_assign`/edit-assignee) may bypass a
+  settled failed gate, but never a running or unhandled script. `blockedReason` names the phase:
+  `script gate <step> is waiting to run in <status>; wait for it to settle before dispatching`
+  before execution starts, `script gate <step> is still running in <status>; wait for it to settle
+  before dispatching` while it runs, `script gate <step> <outcome> is awaiting its script_settled
+  branch; wait for it to settle before dispatching` for an unhandled settlement, and
+  `script gate <step> <outcome> has no matching script_settled branch; fix the rule or move the
+  card` for a settled failure without a branch.
+- **Cancellation.** Moving the card out of its waiting column cancels an active gate for that
+  column; archiving or deleting the card cancels all active scripts for it. A graceful shutdown
+  cancels active scripts with `script cancelled: server shutdown`. Cancelled runs keep the
+  `cancelled` outcome, comment and `scriptRuns` row, and stale results from a card that left the
+  column or was archived are ignored (no branch runs, no `blockedReason`).
+- **Restart and durability.** A detached script process cannot survive a server restart; a run left
+  `running` on boot is settled `failed` with `script interrupted by a server restart`, then every
+  interrupted or previously unhandled settlement is replayed through the coordinator so branches,
+  gate continuation and blockers are not lost. Settlement handling is retried on transient errors
+  and recorded with `matchedRuleId`/`handledAt` in `issue_get.scriptRuns`, so a replay after a crash
+  never loses a `script_settled` branch.
 - **Branching.** A `script_settled` trigger takes required `step` and non-empty `outcomes`
   (`completed`, `failed`, `timeout`, `cancelled`), optional `statusKey` pinning it to the column
   where the card waits for the script, and optional `verdicts` or `noVerdict: true` (mutually
@@ -215,11 +234,15 @@ second rule table.
   `outcomes`, `verdicts|null`, `noVerdict`, `fromStatusKey`, `toStatusKey`, `assignTarget`).
   `board_rule_save preview` may include `scripts` (`ruleId`, `step`, `command`, `verdicts`,
   `phase`). `issue_get` returns recent `scriptRuns` (status, outcome, verdict, exit code, duration,
-  summary, diagnostics and output tails). Two flow warnings cover script declarations:
+  summary, diagnostics, output tails, `cwd`, `matchedRuleId` and `handledAt`), and the issue drawer
+  shows them in a Script steps panel. Three flow warnings cover script declarations:
   `script-dead-ref` (a `script_settled` trigger names a `step` that no `run_script` action
-  declares) and `script-duplicate-step` (two or more enabled `run_script` rules declare the same
-  `step`; carries `ruleIds`; a duplicate step inside one rule is rejected at save). Both script
-  warnings are emitted on `manual` boards too, because scripts run independently of settle edges.
+  declares), `script-duplicate-step` (two or more enabled `run_script` rules declare the same
+  `step`; carries `ruleIds`; a duplicate step inside one rule is rejected at save), and
+  `script-missing-branch` (an enabled gate `run_script` step has no enabled `script_settled` rule
+  for that step; a completed gate re-reconciles, while a failed, timed-out or cancelled gate leaves
+  the card blocked). All three script warnings are emitted on `manual` boards too, because scripts
+  run independently of settle edges.
 
 Example: a lint gate after the coder run, with pass, reject-repair and error/timeout branches. Each
 object is a `board_rule_save` argument; `boardId` is omitted for width.
@@ -342,7 +365,7 @@ wording, and neither claims a missing rule.
    writes nothing. A plain save returns `{ board, flow: { mode, warnings } }`, and
    `board_rule_delete` returns the same shape plus `deleted: true`: `flow` is the board's settle
    graph after the change (`mode` is `flow` or `manual`), and in `flow` mode the pipeline is ready
-   only when `warnings` is empty; `script-dead-ref` and `script-duplicate-step` are reported on
+   only when `warnings` is empty; `script-dead-ref`, `script-duplicate-step` and `script-missing-branch` are reported on
    `manual` boards too. Read `flow.warnings` at the authoring moment, not only later.
 3. Declare the target executor: an `assign` rule on the target column with a `status_entered`
    trigger. It runs inside the settle fire. A person assignee moves the card without a run.
@@ -393,10 +416,10 @@ Constraints that follow from the engine:
      `ambiguous-edge`; without the escape edge the loop is `unbounded-cycle`.
 4. **Graph check.** `board_flow_get` with the board id. `mode: "flow"` means at least one enabled
    `run_settled` rule carries `set_status`; a retry-only or edge-less board is `manual` and carries
-   no graph warnings, but still reports script warnings (`script-dead-ref`, `script-duplicate-step`).
+   no graph warnings, but still reports script warnings (`script-dead-ref`, `script-duplicate-step`, `script-missing-branch`).
    Fix its warnings in this order: `dead-ref`, `global-edge`, `dead-end`,
    `missing-executor`, `missing-outcome`, `ambiguous-edge`, `conflicting-assign`,
-   `unbounded-cycle`, `script-dead-ref`, `script-duplicate-step`.
+   `unbounded-cycle`, `script-dead-ref`, `script-duplicate-step`, `script-missing-branch`.
 
    | Warning | Meaning | Fix |
    |---|---|---|
@@ -614,12 +637,13 @@ board is refused until `board_archive` with `archived=false` restores it. The re
   `verdicts|null`, `noVerdict`, `fromStatusKey`, `toStatusKey`, `assignTarget`).
 - `warnings`: `dead-ref`, `global-edge`, `ambiguous-edge`, `dead-end`, `missing-executor`,
   `missing-outcome`, `conflicting-assign`, `unbounded-cycle`, `script-dead-ref`,
-  `script-duplicate-step`; the graph warnings are emitted only in `flow` mode while
-  `script-dead-ref` and `script-duplicate-step` are emitted on every board, each with `kind`, an
-  actionable `message` and its subject (`statusKey`, `ruleId`/`ruleIds`, `missingOutcomes`, `missingStatusKeys`,
+  `script-duplicate-step`, `script-missing-branch`; the graph warnings are emitted only in `flow`
+  mode while the script warnings are emitted on every board, each with `kind`, an actionable
+  `message` and its subject (`statusKey`, `ruleId`/`ruleIds`, `missingOutcomes`, `missingStatusKeys`,
   `targetStatusKeys`, `toStatusKey`, `statusKeys`, `step`). `script-dead-ref` is a `script_settled`
   step no enabled `run_script` action declares; `script-duplicate-step` is a step declared by two or
-  more enabled `run_script` rules.
+  more enabled `run_script` rules; `script-missing-branch` is an enabled gate `run_script` step with
+  no enabled `script_settled` rule for that step.
   `dead-ref` means an edge's source or target column no longer exists, so the engine skips the rule
   at fire time. `ambiguous-edge` also compares a global edge with a pinned edge on the same
   outcome; two edges whose `verdicts` lists are disjoint never overlap, and neither do
@@ -644,7 +668,12 @@ Other inspectors:
 - `board_rule_save preview=true` with an `issueId`: the same engine and dispatch preflight without
   writing; a verdict-filtered rule is evaluated once per outcome × verdict in a single projection,
   so branches that cannot co-occur in one run may both appear, while `matchedRuleIds` for the
-  previewed rule is exact.
+  previewed rule is exact. An unsaved rule is identified in `matchedRuleIds` and `scripts[].ruleId`
+  by the stable preview-only id `00000000-0000-4000-8000-000000000000` (top-level `ruleId` stays
+  null). `dispatch` reports `waiting` for a resolved gate script even without an assignee, `blocked`
+  when a gate already blocks the card in its current column even if the payload also has a gate
+  script, ignores the old column's gate when previewing a move elsewhere, and `none` when no agent
+  would be assigned.
 - `issue_move` result `ruleTrace`: matched, skipped and dead-reference rules.
 - `issue_get.reason`: `completed-awaiting-transition` names a completed run that left the card in
   place; `failed-no-rule` names a failed run that no rule handled.

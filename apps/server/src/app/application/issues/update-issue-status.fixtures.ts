@@ -177,6 +177,7 @@ export async function buildHarness(parts: {
   rules?: BoardRuleRecord[];
   journal?: MemoryIssueExecutionJournal;
   maxRunsPerStatus?: number;
+  scripts?: unknown;
 }): Promise<UpdateIssueStatusHarness> {
   const issues = new MemoryIssues();
   for (const record of parts.issues) {
@@ -251,6 +252,7 @@ export async function buildHarness(parts: {
     new StubRunControl(),
     journal,
     new SilentLogger(),
+    parts.scripts as never,
   );
   return { useCase, fire, issues, executions, assignments, notifications, transactions };
 }

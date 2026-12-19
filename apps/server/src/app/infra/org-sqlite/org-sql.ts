@@ -648,6 +648,7 @@ CREATE TABLE IF NOT EXISTS issue_script_runs (
   stderr_tail TEXT,
   cwd TEXT,
   matched_rule_id TEXT,
+  handled_at TEXT,
   idempotency_key TEXT NOT NULL,
   created_at TEXT NOT NULL,
   started_at TEXT,
@@ -660,6 +661,10 @@ CREATE INDEX IF NOT EXISTS issue_script_runs_status_idx
   ON issue_script_runs(org_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS issue_script_runs_idempotency_key_unique
   ON issue_script_runs(org_id, idempotency_key);
+CREATE UNIQUE INDEX IF NOT EXISTS issue_script_runs_active_step_unique
+  ON issue_script_runs(org_id, issue_id, step) WHERE status = 'running';
+CREATE INDEX IF NOT EXISTS issue_script_runs_unhandled_idx
+  ON issue_script_runs(org_id, status, handled_at, created_at);
 `;
 
 export const CREATE_SIGNALS_SQL = `

@@ -7,6 +7,7 @@ import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { DeleteThreadUseCase } from '../threads/delete-thread.use-case.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
 
 export interface DeleteIssueRequest {
   orgId: string;
@@ -22,6 +23,7 @@ export class DeleteIssueUseCase {
     private readonly events: IssueEventsPort,
     private readonly deleteThread: DeleteThreadUseCase,
     private readonly runControl: IssueRunControlPort,
+    private readonly scripts?: BoardScriptRunService,
   ) {}
 
   async execute(request: DeleteIssueRequest): Promise<void> {
@@ -34,6 +36,15 @@ export class DeleteIssueUseCase {
       issueId: issue.id,
       reason: { kind: 'issue-deleted' },
       comment: false,
+    });
+    const now = new Date().toISOString();
+    await this.issues.update(request.orgId, issue.id, {
+      archivedAt: issue.archivedAt ?? now,
+      updatedAt: now,
+    });
+    await this.scripts?.cancelForIssue(request.orgId, issue.id, {
+      reason: 'issue deleted',
+      discard: true,
     });
     await this.deleteThread.deleteByIssue(request.orgId, issue.id);
     await this.storage.removeAll(issueDir(this.layout, request.orgId, issue.id));

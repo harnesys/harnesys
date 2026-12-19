@@ -37,6 +37,21 @@ describe('applyDispatchResult', () => {
     expect(stored?.fireTrail.at(-1)).toMatchObject({ outcome: 'failed', ruleId: 'rule-1' });
   });
 
+  test('a script gate block stores blockedReason without a retry mark or failed trail', async () => {
+    const { issues, events, issue } = setup(
+      issueRecord({ orgId: ORG, retryAt: '2026-01-01T00:00:00.000Z' }),
+    );
+    await applyDispatchResult(context(issues, events, issue), {
+      kind: 'blocked',
+      notification: 'script gate validate is still running',
+      blockedBy: 'script',
+    });
+    const stored = issues.rows.get(issue.id);
+    expect(stored?.blockedReason).toBe('script gate validate is still running');
+    expect(stored?.retryAt).toBeNull();
+    expect(stored?.fireTrail).toEqual(issue.fireTrail);
+  });
+
   test('a worktree failure records the same failed trail entry and retry window', async () => {
     const { issues, events, issue } = setup(issueRecord({ orgId: ORG }));
     await applyDispatchResult(context(issues, events, issue), {

@@ -22,5 +22,7 @@ export function warningTitle(warning: BoardFlowWarning): string {
       return 'Missing script step';
     case 'script-duplicate-step':
       return 'Duplicate script step';
+    case 'script-missing-branch':
+      return 'Missing script branch';
   }
 }

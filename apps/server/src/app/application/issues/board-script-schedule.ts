@@ -10,11 +10,12 @@ export async function gateScriptRequested(
   orgId: string,
   issueId: string,
   scriptRuns: readonly EngineScriptRun[],
+  statusKey?: string,
 ): Promise<boolean> {
   if (scriptRuns.some((run) => run.phase === 'gate')) {
     return true;
   }
-  return scripts !== undefined && (await scripts.hasActiveGate(orgId, issueId));
+  return scripts !== undefined && (await scripts.hasActiveGate(orgId, issueId, statusKey));
 }
 
 export async function scheduleResolvedScripts(input: {

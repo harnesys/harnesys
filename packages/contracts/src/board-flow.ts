@@ -142,6 +142,12 @@ export const BoardFlowWarningSchema = z.discriminatedUnion('kind', [
     step: ScriptStepKeySchema,
     ruleIds: z.array(z.string().uuid()).min(2),
   }),
+  z.object({
+    kind: z.literal('script-missing-branch'),
+    message: z.string().trim().min(1),
+    ruleId: z.string().uuid(),
+    step: ScriptStepKeySchema,
+  }),
 ]);
 export type BoardFlowWarning = z.infer<typeof BoardFlowWarningSchema>;
 

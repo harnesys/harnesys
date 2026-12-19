@@ -12,7 +12,6 @@ import {
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
   IssueNotFoundException,
-  IssueParentCycleException,
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
 import type { IssuePatch, IssueRecord } from '../../domain/issue/issue.ts';
@@ -32,13 +31,16 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { ThreadWorkspaceService } from '../threads/thread-workspace.service.ts';
+import { persistScriptGateBlock } from './apply-dispatch-result.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveIssueDates } from './issue-date-input.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
+import { validatedParentId } from './issue-update-parent.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
 import { stopIssueRunOnClose } from './stop-issue-run-on-close.ts';
 
@@ -79,6 +81,7 @@ export class UpdateIssueUseCase {
     private readonly orgSettings: OrgSettingsPort,
     logger: Logger,
     private readonly contentProxy?: FleetContentProxyPort,
+    private readonly scripts?: BoardScriptRunService,
   ) {
     this.log = logger.child('update-issue');
   }
@@ -231,7 +234,7 @@ export class UpdateIssueUseCase {
       agentProfileId: agent?.executionProfileId ?? null,
       orgDefaultProfileId: (await this.profiles.getDefault(orgId)) ?? LOCAL_EXECUTION_PROFILE_ID,
     });
-    await dispatchIssueExecution({
+    const result = await dispatchIssueExecution({
       orgId,
       issue: updated,
       board,
@@ -257,7 +260,17 @@ export class UpdateIssueUseCase {
       createIssueWorktree: this.createIssueWorktree,
       logger: this.log,
       ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
+      scripts: this.scripts,
     });
+    if (result.kind === 'blocked' && result.blockedBy === 'script') {
+      await persistScriptGateBlock({
+        ports: { issues: this.issues, events: this.events },
+        orgId,
+        issue: updated,
+        notification: result.notification,
+        now: new Date().toISOString(),
+      });
+    }
     return (await this.issues.findById(orgId, updated.id)) ?? updated;
   }
 
@@ -284,7 +297,7 @@ export class UpdateIssueUseCase {
       patch.parentIssueId =
         body.parentIssueId === null
           ? null
-          : await this.validatedParentId(request.orgId, issue.id, body.parentIssueId);
+          : await validatedParentId(this.issues, request.orgId, issue.id, body.parentIssueId);
     }
     if (body.labels !== undefined) {
       patch.labels = await this.validatedLabels(request, body.labels);
@@ -304,29 +317,6 @@ export class UpdateIssueUseCase {
       patch.workspaceSubpath = null;
     }
     return patch;
-  }
-
-  private async validatedParentId(
-    orgId: string,
-    issueId: string,
-    parentId: string,
-  ): Promise<string> {
-    if (parentId === issueId) {
-      throw new IssueParentCycleException();
-    }
-    if (!(await this.issues.findById(orgId, parentId))) {
-      throw new IssueNotFoundException(parentId);
-    }
-    let current: string | null = parentId;
-    const visited = new Set<string>();
-    while (current !== null && !visited.has(current)) {
-      if (current === issueId) {
-        throw new IssueParentCycleException();
-      }
-      visited.add(current);
-      current = (await this.issues.findById(orgId, current))?.parentIssueId ?? null;
-    }
-    return parentId;
   }
 
   private async validatedBoardId(request: UpdateIssueRequest, boardId: string): Promise<string> {

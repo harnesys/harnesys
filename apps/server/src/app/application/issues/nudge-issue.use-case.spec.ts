@@ -93,6 +93,7 @@ interface Harness {
 function harness(parts: {
   journal: MemoryIssueExecutionJournal;
   issue?: Partial<IssueRecord>;
+  scripts?: unknown;
 }): Harness {
   const issues = new MemoryIssues();
   issues.rows.set(
@@ -156,6 +157,7 @@ function harness(parts: {
     stubRuleDirectory(),
     new StubCreateIssueWorktree(),
     new SilentLogger(),
+    parts.scripts as never,
   );
   return { useCase, issues, fire };
 }
@@ -205,6 +207,50 @@ describe('NudgeIssueUseCase run cap', () => {
       },
     });
     const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(result.outcome).toBe('fired');
+    expect(h.fire.requests).toHaveLength(1);
+    expect(h.issues.rows.get('issue-1')?.blockedReason).toBeNull();
+  });
+
+  test('a running script gate blocks the nudge and keeps blockedReason', async () => {
+    const reason = 'script gate validate is still running in todo; wait for it to settle';
+    const h = harness({
+      journal: new MemoryIssueExecutionJournal([]),
+      scripts: {
+        gateBlockReason: async (
+          _orgId: string,
+          _issue: IssueRecord,
+          options?: { allowSettledFailure?: boolean },
+        ) => (options?.allowSettledFailure === true ? reason : reason),
+      },
+    });
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(result.outcome).toBe('failed');
+    expect(result.message).toBe(reason);
+    expect(h.fire.requests).toHaveLength(0);
+    expect(h.issues.rows.get('issue-1')?.blockedReason).toBe(reason);
+  });
+
+  test('a settled failed script gate can be bypassed by an explicit nudge', async () => {
+    const failed =
+      'script gate validate failed has no matching script_settled branch; fix the rule or move the card';
+    let seenOptions: { allowSettledFailure?: boolean } | undefined;
+    const h = harness({
+      journal: new MemoryIssueExecutionJournal([]),
+      issue: { blockedReason: failed },
+      scripts: {
+        gateBlockReason: async (
+          _orgId: string,
+          _issue: IssueRecord,
+          options?: { allowSettledFailure?: boolean },
+        ) => {
+          seenOptions = options;
+          return options?.allowSettledFailure === true ? null : failed;
+        },
+      },
+    });
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(seenOptions).toEqual({ allowSettledFailure: true });
     expect(result.outcome).toBe('fired');
     expect(h.fire.requests).toHaveLength(1);
     expect(h.issues.rows.get('issue-1')?.blockedReason).toBeNull();

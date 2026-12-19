@@ -4,6 +4,11 @@ import {
   applyIssueScriptsMigration,
   ISSUE_SCRIPTS_MIGRATION_VERSION,
 } from './org-migrations.issue-scripts.ts';
+import {
+  applyIssueScriptsSettlementMigration,
+  ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION,
+  migrateExistingIssueScriptRuns,
+} from './org-migrations.issue-scripts-settlement.ts';
 import { ORG_SQLITE_MIGRATION_VERSIONS, runOrgMigrations } from './org-migrations.ts';
 import { CREATE_ISSUE_SCRIPT_RUNS_SQL } from './org-sql.ts';
 
@@ -31,6 +36,7 @@ const COLUMNS = [
   'stderr_tail',
   'cwd',
   'matched_rule_id',
+  'handled_at',
   'idempotency_key',
   'created_at',
   'started_at',
@@ -67,9 +73,10 @@ function tableExists(sqlite: Database, table: string): boolean {
 }
 
 describe('0087_board_scripts', () => {
-  test('is the last SQLite migration version', () => {
+  test('is followed by the settlement migration as the last SQLite version', () => {
     expect(ISSUE_SCRIPTS_MIGRATION_VERSION).toBe('0087_board_scripts');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0087_board_scripts');
+    expect(ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION).toBe('0088_board_scripts_settlement');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0088_board_scripts_settlement');
   });
 
   test('creates issue_script_runs with indexes on an empty database and is idempotent', () => {
@@ -84,6 +91,8 @@ describe('0087_board_scripts', () => {
           expect.objectContaining({ name: 'issue_script_runs_issue_idx', unique: 0 }),
           expect.objectContaining({ name: 'issue_script_runs_status_idx', unique: 0 }),
           expect.objectContaining({ name: 'issue_script_runs_idempotency_key_unique', unique: 1 }),
+          expect.objectContaining({ name: 'issue_script_runs_active_step_unique', unique: 1 }),
+          expect.objectContaining({ name: 'issue_script_runs_unhandled_idx', unique: 0 }),
         ]),
       );
       expect(indexColumns(sqlite, 'issue_script_runs_issue_idx')).toEqual([
@@ -129,7 +138,7 @@ describe('0087_board_scripts', () => {
         'INSERT INTO org_schema_migrations (version, applied_at) VALUES (?, ?)',
       );
       for (const version of ORG_SQLITE_MIGRATION_VERSIONS) {
-        if (version !== ISSUE_SCRIPTS_MIGRATION_VERSION) {
+        if (version < ISSUE_SCRIPTS_MIGRATION_VERSION) {
           insert.run(version, '2026-01-01T00:00:00.000Z');
         }
       }
@@ -143,6 +152,119 @@ describe('0087_board_scripts', () => {
         .query('SELECT version FROM org_schema_migrations WHERE version = ?')
         .all(ISSUE_SCRIPTS_MIGRATION_VERSION);
       expect(applied).toEqual([{ version: ISSUE_SCRIPTS_MIGRATION_VERSION }]);
+      expect(columns(sqlite, 'issue_script_runs')).toEqual(COLUMNS);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('0088 adds handled_at, backfills settled rows and enforces one active step per card', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      applyIssueScriptsMigration(sqlite);
+      sqlite.run(
+        `INSERT INTO issue_script_runs
+          (id, org_id, board_id, issue_id, rule_id, step, command, script_json, phase, comment,
+           verdicts_json, requested_status, status, outcome, matched_rule_id, idempotency_key,
+           created_at, started_at, settled_at, updated_at)
+         VALUES ('old-settled', 'org-1', 'board-1', 'issue-1', NULL, 'lint', 'true', '{}',
+           'gate', 'always', '[]', 'todo', 'completed', 'completed', NULL, 'k1',
+           '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z',
+           '2026-01-01T00:00:01.000Z', '2026-01-01T00:00:01.000Z')`,
+      );
+      sqlite.run(
+        `INSERT INTO issue_script_runs
+          (id, org_id, board_id, issue_id, rule_id, step, command, script_json, phase, comment,
+           verdicts_json, requested_status, status, matched_rule_id, idempotency_key,
+           created_at, started_at, updated_at)
+         VALUES ('old-running', 'org-1', 'board-1', 'issue-1', NULL, 'lint', 'true', '{}',
+           'gate', 'always', '[]', 'todo', 'running', NULL, 'k2',
+           '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z',
+           '2026-01-01T00:00:00.000Z')`,
+      );
+      applyIssueScriptsSettlementMigration(sqlite);
+      expect(
+        sqlite.query('SELECT id, handled_at FROM issue_script_runs ORDER BY id').all(),
+      ).toEqual([
+        { id: 'old-running', handled_at: null },
+        { id: 'old-settled', handled_at: '2026-01-01T00:00:01.000Z' },
+      ]);
+      expect(() =>
+        sqlite.run(
+          `INSERT INTO issue_script_runs
+            (id, org_id, board_id, issue_id, step, command, script_json, phase, comment,
+             verdicts_json, requested_status, status, idempotency_key, created_at, updated_at)
+           VALUES ('duplicate', 'org-1', 'board-1', 'issue-1', 'lint', 'true', '{}', 'gate',
+             'always', '[]', 'todo', 'running', 'k3', '2026-01-01T00:00:02.000Z',
+             '2026-01-01T00:00:02.000Z')`,
+        ),
+      ).toThrow();
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('the open path upgrades an existing 0087 table before fresh DDL runs', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      sqlite.exec(`
+        CREATE TABLE issue_script_runs (
+          id TEXT PRIMARY KEY NOT NULL,
+          org_id TEXT NOT NULL,
+          board_id TEXT NOT NULL,
+          issue_id TEXT NOT NULL,
+          rule_id TEXT,
+          step TEXT NOT NULL,
+          command TEXT NOT NULL,
+          script_json TEXT NOT NULL,
+          phase TEXT NOT NULL,
+          comment TEXT NOT NULL,
+          verdicts_json TEXT NOT NULL DEFAULT '[]',
+          requested_status TEXT NOT NULL,
+          status TEXT NOT NULL,
+          outcome TEXT,
+          verdict TEXT,
+          exit_code INTEGER,
+          duration_ms INTEGER,
+          summary TEXT,
+          diagnostics_json TEXT,
+          stdout_tail TEXT,
+          stderr_tail TEXT,
+          cwd TEXT,
+          matched_rule_id TEXT,
+          idempotency_key TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          started_at TEXT,
+          settled_at TEXT,
+          updated_at TEXT NOT NULL
+        );
+        INSERT INTO issue_script_runs
+          (id, org_id, board_id, issue_id, step, command, script_json, phase, comment,
+           verdicts_json, requested_status, status, outcome, idempotency_key,
+           created_at, settled_at, updated_at)
+        VALUES
+          ('run-1', 'org-1', 'board-1', 'issue-1', 'lint', 'true', '{}', 'gate', 'always',
+           '[]', 'todo', 'completed', 'completed', 'k1',
+           '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:01.000Z', '2026-01-01T00:00:01.000Z'),
+          ('run-2', 'org-1', 'board-1', 'issue-1', 'lint', 'true', '{}', 'gate', 'always',
+           '[]', 'todo', 'running', NULL, 'k2',
+           '2026-01-01T00:00:02.000Z', NULL, '2026-01-01T00:00:02.000Z');
+      `);
+      const exec = (sql: string): void => sqlite.exec(sql);
+      const all = (sql: string): Array<{ name: string }> =>
+        sqlite.query(sql).all() as Array<{ name: string }>;
+      migrateExistingIssueScriptRuns(exec, all);
+      expect(columns(sqlite, 'issue_script_runs')).toContain('handled_at');
+      expect(indexes(sqlite).map((row) => row.name)).toEqual(
+        expect.arrayContaining([
+          'issue_script_runs_active_step_unique',
+          'issue_script_runs_unhandled_idx',
+        ]),
+      );
+      expect(
+        sqlite.query("SELECT id, handled_at FROM issue_script_runs WHERE id = 'run-1'").get(),
+      ).toEqual({ id: 'run-1', handled_at: '2026-01-01T00:00:01.000Z' });
+      expect(() => sqlite.exec(CREATE_ISSUE_SCRIPT_RUNS_SQL)).not.toThrow();
     } finally {
       sqlite.close();
     }

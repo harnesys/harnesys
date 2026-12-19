@@ -3,6 +3,7 @@ import type { IssuePublic } from '@harnesys/contracts';
 import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 
 export interface SetIssueArchiveRequest {
@@ -17,6 +18,7 @@ export class SetIssueArchiveUseCase {
     private readonly issues: IssueRepositoryPort,
     private readonly events: IssueEventsPort,
     private readonly publics: IssuePublicService,
+    private readonly scripts?: BoardScriptRunService,
   ) {}
 
   async execute(request: SetIssueArchiveRequest): Promise<{ issue: IssuePublic }> {
@@ -29,7 +31,14 @@ export class SetIssueArchiveUseCase {
       archivedAt: request.archived ? (issue.archivedAt ?? now) : null,
       updatedAt: now,
     });
-    this.events.emit(request.orgId, { type: 'issue', issue: updated });
-    return { issue: await this.publics.one(request.orgId, updated) };
+    if (request.archived) {
+      await this.scripts?.cancelForIssue(request.orgId, issue.id, {
+        reason: 'issue archived',
+        discard: true,
+      });
+    }
+    const latest = (await this.issues.findById(request.orgId, issue.id)) ?? updated;
+    this.events.emit(request.orgId, { type: 'issue', issue: latest });
+    return { issue: await this.publics.one(request.orgId, latest) };
   }
 }

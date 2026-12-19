@@ -117,7 +117,11 @@ interface Harness {
   fire: StubIssueFire;
 }
 
-function harness(journal: MemoryIssueExecutionJournal, rules: BoardRuleRecord[] = []): Harness {
+function harness(
+  journal: MemoryIssueExecutionJournal,
+  rules: BoardRuleRecord[] = [],
+  scripts?: unknown,
+): Harness {
   const issues = new MemoryIssues();
   const fire = new StubIssueFire();
   const useCase = new RedispatchIssueUseCase(
@@ -143,6 +147,7 @@ function harness(journal: MemoryIssueExecutionJournal, rules: BoardRuleRecord[] 
     stubRuleDirectory(),
     new StubCreateIssueWorktree(),
     new SilentLogger(),
+    scripts as never,
   );
   return { useCase, issues, fire };
 }
@@ -224,5 +229,57 @@ describe('RedispatchIssueUseCase fallback attempts context', () => {
       'no assignee or rule to resolve redispatch target',
     );
     expect(h.fire.requests).toHaveLength(0);
+  });
+});
+
+describe('RedispatchIssueUseCase script gate', () => {
+  test('a running script gate blocks redispatch even without an assignee', async () => {
+    const reason = 'script gate validate is still running in todo; wait for it to settle';
+    const h = harness(new MemoryIssueExecutionJournal([]), [], {
+      gateBlockReason: async (
+        _orgId: string,
+        _issue: unknown,
+        options?: { allowSettledFailure?: boolean },
+      ) => (options?.allowSettledFailure === true ? reason : reason),
+    });
+    h.issues.rows.set(
+      'issue-1',
+      issueRecord({
+        statusKey: 'todo',
+        sourceId: null,
+        branch: null,
+        assigneeAgentId: null,
+        assigneeActorId: null,
+      }),
+    );
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(result.blockedReason).toBe(reason);
+    expect(h.fire.requests).toHaveLength(0);
+  });
+
+  test('a settled failed script gate is bypassed by explicit redispatch', async () => {
+    const failed =
+      'script gate validate failed has no matching script_settled branch; fix the rule or move the card';
+    const h = harness(new MemoryIssueExecutionJournal([]), [], {
+      gateBlockReason: async (
+        _orgId: string,
+        _issue: unknown,
+        options?: { allowSettledFailure?: boolean },
+      ) => (options?.allowSettledFailure === true ? null : failed),
+    });
+    h.issues.rows.set(
+      'issue-1',
+      issueRecord({
+        statusKey: 'todo',
+        sourceId: null,
+        branch: null,
+        assigneeAgentId: 'agent-1',
+        assigneeActorId: 'actor-agent-1',
+        blockedReason: failed,
+      }),
+    );
+    await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(h.fire.requests).toHaveLength(1);
+    expect(h.issues.rows.get('issue-1')?.blockedReason).toBeNull();
   });
 });

@@ -88,6 +88,7 @@ describe('IssueScriptRunRepositoryAdapter', () => {
       stderrTail: null,
       cwd: null,
       matchedRuleId: null,
+      handledAt: null,
       idempotencyKey: 'key-run-1',
       settledAt: null,
     });
@@ -229,13 +230,32 @@ describe('IssueScriptRunRepositoryAdapter', () => {
     expect((await runs.findById(ORG_ID, 'run-1'))?.matchedRuleId).toBeNull();
   });
 
-  test('interruptRunning fails only running rows for the org and returns changed count', async () => {
-    await runs.insert(input('run-a'));
-    await runs.insert(input('run-b'));
-    await runs.insert(input('run-c'));
-    await runs.insert(input('other-org', { orgId: 'org-2' }));
-    await runs.settle(ORG_ID, 'run-c', {
-      outcome: 'completed',
+  test('lists running and unhandled rows, finds the latest gate and marks handled', async () => {
+    await runs.insert(input('run-a', { createdAt: '2026-01-01T00:00:01.000Z' }));
+    await runs.insert(
+      input('run-b', {
+        createdAt: '2026-01-01T00:00:03.000Z',
+        phase: 'effect',
+        step: 'notify',
+      }),
+    );
+    await runs.insert(
+      input('run-c', {
+        createdAt: '2026-01-01T00:00:05.000Z',
+        idempotencyKey: 'key-c',
+        step: 'other',
+      }),
+    );
+    await runs.insert(input('other-org', { orgId: 'org-2', idempotencyKey: 'key-o' }));
+    await expect(
+      runs.insert(input('duplicate-active', { idempotencyKey: 'key-d', step: 'step-run-a' })),
+    ).rejects.toThrow();
+
+    const running = await runs.listRunning(ORG_ID);
+    expect(running.map((run) => run.id).sort()).toEqual(['run-a', 'run-b', 'run-c']);
+
+    const patch = {
+      outcome: 'completed' as const,
       verdict: null,
       exitCode: 0,
       durationMs: 1,
@@ -246,30 +266,20 @@ describe('IssueScriptRunRepositoryAdapter', () => {
       cwd: null,
       settledAt: '2026-01-01T00:00:30.000Z',
       updatedAt: '2026-01-01T00:00:30.000Z',
-    });
+    };
+    await runs.settle(ORG_ID, 'run-c', patch);
+    expect((await runs.listUnhandled(ORG_ID)).map((run) => run.id)).toEqual(['run-c']);
+    await runs.markHandled(ORG_ID, 'run-c', '2026-01-01T00:00:31.000Z');
+    expect(await runs.listUnhandled(ORG_ID)).toEqual([]);
+    expect((await runs.findById(ORG_ID, 'run-c'))?.handledAt).toBe('2026-01-01T00:00:31.000Z');
+    await runs.settle(ORG_ID, 'run-b', { ...patch, settledAt: patch.settledAt });
+    expect((await runs.listUnhandled(ORG_ID)).map((run) => run.id)).toEqual(['run-b']);
 
-    const changed = await runs.interruptRunning(
-      ORG_ID,
-      '2026-01-01T00:05:00.000Z',
-      'interrupted by restart',
-    );
-    expect(changed).toBe(2);
-    for (const id of ['run-a', 'run-b']) {
-      expect(await runs.findById(ORG_ID, id)).toMatchObject({
-        status: 'failed',
-        outcome: 'failed',
-        summary: 'interrupted by restart',
-        settledAt: '2026-01-01T00:05:00.000Z',
-        updatedAt: '2026-01-01T00:05:00.000Z',
-      });
-    }
-    expect(await runs.findById(ORG_ID, 'run-c')).toMatchObject({
-      status: 'completed',
-      outcome: 'completed',
-      summary: 'done',
-    });
+    const gate = await runs.latestGate(ORG_ID, ISSUE_ID, '2026-01-01T00:00:00.000Z');
+    expect(gate?.id).toBe('run-c');
+    expect(gate?.handledAt).toBe('2026-01-01T00:00:31.000Z');
+    expect(await runs.latestGate(ORG_ID, ISSUE_ID, '2026-01-01T00:01:00.000Z')).toBeUndefined();
     expect((await runs.findById('org-2', 'other-org'))?.status).toBe('running');
-    expect(await runs.interruptRunning(ORG_ID, '2026-01-01T00:06:00.000Z', 'again')).toBe(0);
   });
 
   test('parses malformed stored json defensively', async () => {
@@ -300,6 +310,7 @@ describe('IssueScriptRunRepositoryAdapter', () => {
         stderr_tail: null,
         cwd: null,
         matched_rule_id: null,
+        handled_at: null,
         idempotency_key: 'key-broken',
         created_at: '2026-01-01T00:00:00.000Z',
         started_at: null,

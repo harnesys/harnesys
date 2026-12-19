@@ -17,9 +17,17 @@ export abstract class IssueScriptRunRepositoryPort {
     ruleId: string | null,
     updatedAt: string,
   ): Promise<void>;
+  /** Marks a settled run as handled so recovery does not replay its branches. */
+  abstract markHandled(orgId: string, id: string, updatedAt: string): Promise<void>;
   abstract findById(orgId: string, id: string): Promise<IssueScriptRun | undefined>;
   abstract listByIssue(orgId: string, issueId: string, limit?: number): Promise<IssueScriptRun[]>;
   abstract listActive(orgId: string, issueId: string): Promise<IssueScriptRun[]>;
-  /** Marks runs left running by a previous process as failed. Returns how many changed. */
-  abstract interruptRunning(orgId: string, now: string, summary: string): Promise<number>;
+  abstract listRunning(orgId: string): Promise<IssueScriptRun[]>;
+  abstract listUnhandled(orgId: string, limit?: number): Promise<IssueScriptRun[]>;
+  abstract latestGate(
+    orgId: string,
+    issueId: string,
+    since: string,
+    statusKey?: string,
+  ): Promise<IssueScriptRun | undefined>;
 }

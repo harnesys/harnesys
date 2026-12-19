@@ -19,6 +19,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyDispatchResult } from './apply-dispatch-result.ts';
+import type { BoardScriptRunService } from './board-script-run.service.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 
@@ -37,6 +38,7 @@ export interface RuleRedispatchDeps {
   driver: SourceDriverPort;
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   log: Logger;
+  scripts?: BoardScriptRunService | undefined;
 }
 
 export async function runResolvedRedispatches(
@@ -122,6 +124,7 @@ async function runRuleRedispatch(
     profileId: effective.profileId,
     explicit: true,
     ...(deps.journal !== undefined ? { journal: deps.journal } : {}),
+    scripts: deps.scripts,
     executions: deps.executions,
     fire: deps.fire,
     issues: deps.issues,

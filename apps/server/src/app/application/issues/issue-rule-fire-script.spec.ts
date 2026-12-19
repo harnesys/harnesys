@@ -78,6 +78,7 @@ describe('fireIssueRules script steps', () => {
     expect(scripts.scheduled[0]?.issue.statusKey).toBe('doing');
     expect(scripts.scheduled[0]?.requests[0]?.step).toBe('check');
     expect(result.issue.assigneeActorId).not.toBeNull();
+    expect(result.issue.blockedReason).toContain('script gate check');
   });
 
   test('an already active gate suppresses dispatch for the new fire too', async () => {
@@ -102,5 +103,6 @@ describe('fireIssueRules script steps', () => {
       byActorId: null,
     });
     expect(fire.requests).toHaveLength(0);
+    expect((await issues.findById(ORG, created.id))?.blockedReason).toContain('script gate');
   });
 });

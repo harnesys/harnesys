@@ -85,6 +85,8 @@ export const IssueScriptRunPublicSchema = z.object({
   stdoutTail: z.string().nullable(),
   stderrTail: z.string().nullable(),
   cwd: z.string().nullable(),
+  matchedRuleId: z.string().uuid().nullable().optional(),
+  handledAt: z.string().min(1).nullable().optional(),
   createdAt: z.string().min(1),
   startedAt: z.string().nullable(),
   settledAt: z.string().nullable(),

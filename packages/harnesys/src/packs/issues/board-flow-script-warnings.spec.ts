@@ -211,6 +211,75 @@ describe('projectBoardFlow script warnings', () => {
         step: 'lint',
         ruleIds: [A1, A2],
       },
+      {
+        kind: 'script-missing-branch',
+        message: expect.stringContaining('lint'),
+        ruleId: A1,
+        step: 'lint',
+      },
+      {
+        kind: 'script-missing-branch',
+        message: expect.stringContaining('lint'),
+        ruleId: A2,
+        step: 'lint',
+      },
+    ]);
+  });
+
+  test('a gate step without script_settled branches warns, an effect or branched gate does not', () => {
+    const script = { command: 'true', shell: 'bash' as const, timeoutS: 5 };
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, DONE],
+        [
+          {
+            id: A1,
+            name: 'Gate without branches',
+            enabled: true,
+            position: 0,
+            trigger: { type: 'status_entered', statusKey: 'todo' },
+            conditions: [],
+            guards: [],
+            actions: [
+              { type: 'run_script', step: 'gate_only', script, phase: 'gate', comment: 'always' },
+              {
+                type: 'run_script',
+                step: 'side_effect',
+                script,
+                phase: 'effect',
+                comment: 'never',
+              },
+            ],
+          },
+          {
+            id: A2,
+            name: 'Gate with branch',
+            enabled: true,
+            position: 1,
+            trigger: { type: 'status_entered', statusKey: 'todo' },
+            conditions: [],
+            guards: [],
+            actions: [
+              { type: 'run_script', step: 'covered', script, phase: 'gate', comment: 'always' },
+            ],
+          },
+          scriptSettledRule({
+            id: T2,
+            position: 2,
+            step: 'covered',
+            outcomes: ['failed', 'timeout'],
+            actions: [{ type: 'set_status', statusKey: 'todo' }],
+          }),
+        ],
+      ),
+    );
+    expect(flow.warnings).toEqual([
+      {
+        kind: 'script-missing-branch',
+        message: expect.stringContaining('gate_only'),
+        ruleId: A1,
+        step: 'gate_only',
+      },
     ]);
   });
 });

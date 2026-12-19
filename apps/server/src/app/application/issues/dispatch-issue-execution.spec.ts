@@ -80,6 +80,28 @@ function boardRecord(): IssueBoardRecord {
 }
 
 describe('dispatchIssueExecution', () => {
+  test('a blocking script gate suppresses dispatch without reserving an execution', async () => {
+    const executions = new MemoryIssueExecutions();
+    const fire = new StubIssueFire();
+    const result = await dispatchIssueExecution({
+      ...buildInput({
+        issue: makeIssue({}),
+        worktrees: createWorktrees(worktreeRecord()),
+        fire,
+        executions,
+        events: new RecordingEvents(),
+      }),
+      scripts: { gateBlockReason: async () => 'script gate validate is still running' } as never,
+    });
+    expect(result).toEqual({
+      kind: 'blocked',
+      notification: 'script gate validate is still running',
+      blockedBy: 'script',
+    });
+    expect(fire.requests).toHaveLength(0);
+    expect(executions.single()).toBeNull();
+  });
+
   test('worktree plan → fire receives sourceId and worktreeId, execution bound and active', async () => {
     const executions = new MemoryIssueExecutions();
     const fire = new StubIssueFire();

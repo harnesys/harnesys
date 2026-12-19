@@ -29,6 +29,8 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { scriptGateBlockReason } from './board-script-gate-rules.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
@@ -78,6 +80,7 @@ export class RedispatchIssueUseCase {
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
+    private readonly scripts?: BoardScriptRunService,
   ) {
     this.log = logger.child('redispatch-issue');
   }
@@ -92,11 +95,23 @@ export class RedispatchIssueUseCase {
     );
     this.assertStartedStatus(board, issue);
     this.assertNotHumanAssigned(issue);
-    const target = await this.resolveTarget(orgId, board, issue, request.body.agentId);
     const active = await this.executions.findActiveByIssue(orgId, issue.id);
     if (active) {
       throw new IssueExecutionActiveException(issue.id, active.id, active.runId);
     }
+    const gateReason = await scriptGateBlockReason(this.scripts, orgId, issue, {
+      allowSettledFailure: true,
+    });
+    if (gateReason !== null) {
+      const blocked = await this.issues.update(orgId, issue.id, {
+        blockedReason: gateReason,
+        retryAt: null,
+        updatedAt: new Date().toISOString(),
+      });
+      this.events.emit(orgId, { type: 'issue', issue: blocked });
+      return await this.publics.one(orgId, blocked);
+    }
+    const target = await this.resolveTarget(orgId, board, issue, request.body.agentId);
     const agent = await this.agents.findById(orgId, target.agentId);
     if (!agent) {
       throw new IssueValidationException(`unknown assignee agent: ${target.agentId}`);
@@ -125,7 +140,7 @@ export class RedispatchIssueUseCase {
       updatedAt: new Date().toISOString(),
     });
     this.log.info({ orgId, issueId: issue.id, agentId: target.agentId }, 'issue redispatched');
-    await dispatchIssueExecution({
+    const result = await dispatchIssueExecution({
       orgId,
       issue: cleared,
       board,
@@ -139,6 +154,7 @@ export class RedispatchIssueUseCase {
       profileId: effective.profileId,
       explicit: true,
       journal: this.journal,
+      scripts: this.scripts,
       executions: this.executions,
       fire: this.fire,
       issues: this.issues,
@@ -152,6 +168,12 @@ export class RedispatchIssueUseCase {
       logger: this.log,
       contentProxy: this.contentProxy,
     });
+    if (result.kind === 'blocked' || result.kind === 'worktree-failed') {
+      await this.issues.update(orgId, issue.id, {
+        blockedReason: result.notification,
+        updatedAt: new Date().toISOString(),
+      });
+    }
     await this.reconciler.reconcileIssue(orgId, issue.id);
     const final = (await this.issues.findById(orgId, issue.id)) ?? cleared;
     this.events.emit(orgId, { type: 'issue', issue: final });

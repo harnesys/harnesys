@@ -13,6 +13,7 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
+import type { BoardScriptRunService } from './board-script-run.service.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { fireReservedExecution } from './dispatch-issue-fire.ts';
 import { resolveDispatchStart } from './dispatch-issue-start.ts';
@@ -51,10 +52,11 @@ export interface DispatchIssueExecutionInput {
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   logger: Logger;
   contentProxy?: FleetContentProxyPort;
+  scripts?: BoardScriptRunService | undefined;
 }
 
 export type DispatchIssueExecutionResult =
-  | { kind: 'blocked'; notification: string }
+  | { kind: 'blocked'; notification: string; blockedBy?: 'script' }
   | { kind: 'worktree-failed'; notification: string }
   | { kind: 'cap-blocked'; notification: string }
   | { kind: 'idempotent' }
@@ -66,6 +68,10 @@ export type DispatchIssueExecutionResult =
 export async function dispatchIssueExecution(
   input: DispatchIssueExecutionInput,
 ): Promise<DispatchIssueExecutionResult> {
+  const scriptBlock = await scriptGateBlock(input);
+  if (scriptBlock !== null) {
+    return scriptBlock;
+  }
   const capBlock = await enforceRunCap(input);
   if (capBlock !== null) {
     return capBlock;
@@ -117,21 +123,44 @@ export async function dispatchIssueExecution(
       correlationId: evaluation.correlationId,
     });
   } catch (error) {
-    try {
-      await input.executions.release(input.orgId, reserved.id, new Date().toISOString());
-    } catch (releaseError) {
-      input.logger.warn(
-        {
-          orgId: input.orgId,
-          issueId: input.issue.id,
-          executionId: reserved.id,
-          err: releaseError instanceof Error ? releaseError.message : String(releaseError),
-        },
-        'dispatch reservation release failed',
-      );
-    }
+    await releaseReservation(input, reserved.id);
     throw error;
   }
+}
+
+async function releaseReservation(
+  input: DispatchIssueExecutionInput,
+  executionId: string,
+): Promise<void> {
+  try {
+    await input.executions.release(input.orgId, executionId, new Date().toISOString());
+  } catch (releaseError) {
+    input.logger.warn(
+      {
+        orgId: input.orgId,
+        issueId: input.issue.id,
+        executionId,
+        err: releaseError instanceof Error ? releaseError.message : String(releaseError),
+      },
+      'dispatch reservation release failed',
+    );
+  }
+}
+
+async function scriptGateBlock(
+  input: DispatchIssueExecutionInput,
+): Promise<DispatchIssueExecutionResult | null> {
+  if (input.scripts === undefined) {
+    return null;
+  }
+  const gateIssue =
+    input.statusKey === input.issue.statusKey
+      ? input.issue
+      : { ...input.issue, statusKey: input.statusKey };
+  const reason = await input.scripts.gateBlockReason(input.orgId, gateIssue, {
+    allowSettledFailure: input.reason === 'override',
+  });
+  return reason === null ? null : { kind: 'blocked', notification: reason, blockedBy: 'script' };
 }
 
 async function emitCheckoutWarning(

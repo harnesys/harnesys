@@ -177,6 +177,7 @@ async function buildHarness(
   board: IssueBoardRecord = boardRecord(),
   journal = new MemoryIssueExecutionJournal([]),
   issue: IssueRecord = issueRecord(),
+  scripts?: unknown,
 ): Promise<{
   useCase: UpdateIssueUseCase;
   issues: MemoryIssues;
@@ -209,6 +210,8 @@ async function buildHarness(
     stubWorkspaceService(),
     new StubOrgSettings(),
     new SilentLogger(),
+    undefined,
+    scripts as never,
   );
   return { useCase, issues, fire };
 }
@@ -224,7 +227,6 @@ class StubRunControl extends IssueRunControlPort {
     return true;
   }
 }
-
 describe('UpdateIssueUseCase label resolution', () => {
   test('label title resolves to the label id on the stored record', async () => {
     const { useCase, issues } = await buildHarness(new MemoryLabels([labelRecord({})]));
@@ -238,7 +240,6 @@ describe('UpdateIssueUseCase label resolution', () => {
     expect(issue.labels).toEqual(['label-1']);
     expect(issues.rows.get('issue-1')?.labels).toEqual(['label-1']);
   });
-
   test('label id keeps working', async () => {
     const { useCase } = await buildHarness(new MemoryLabels([labelRecord({})]));
 
@@ -250,7 +251,6 @@ describe('UpdateIssueUseCase label resolution', () => {
 
     expect(issue.labels).toEqual(['label-1']);
   });
-
   test('unknown label fails with guidance to create it first', async () => {
     const { useCase } = await buildHarness(new MemoryLabels([labelRecord({})]));
 
@@ -265,7 +265,6 @@ describe('UpdateIssueUseCase label resolution', () => {
     );
   });
 });
-
 describe('UpdateIssueUseCase parent hierarchy', () => {
   test('re-parents an issue under its grandparent epic and stores the new parent', async () => {
     const { useCase, issues } = await buildHarness(new MemoryLabels());
@@ -282,7 +281,6 @@ describe('UpdateIssueUseCase parent hierarchy', () => {
     expect(issue.parentIssueId).toBe('epic-1');
     expect(issues.rows.get('issue-1')?.parentIssueId).toBe('epic-1');
   });
-
   test('a self or descendant parent is rejected as a cycle', async () => {
     const { useCase, issues } = await buildHarness(new MemoryLabels());
     await issues.insert(issueRecord({ id: 'issue-child', parentIssueId: 'issue-1' }));
@@ -303,7 +301,6 @@ describe('UpdateIssueUseCase parent hierarchy', () => {
     ).rejects.toThrow('Issue parent would create a hierarchy cycle');
   });
 });
-
 describe('UpdateIssueUseCase manual reassign dispatch', () => {
   test('a manual reassign is explicit: the run cap is lifted once and the run starts', async () => {
     const journal = new MemoryIssueExecutionJournal([
@@ -328,5 +325,26 @@ describe('UpdateIssueUseCase manual reassign dispatch', () => {
     expect(fire.requests[0]?.reason).toBe('override');
     expect(result.blockedReason).toBeNull();
     expect(result.assigneeActorId).not.toBeNull();
+  });
+
+  test('a manual reassign is blocked by a running gate and records blockedReason', async () => {
+    const reason = 'script gate validate is still running in in_progress; wait for it to settle';
+    const { useCase, fire, issues } = await buildHarness(
+      new MemoryLabels(),
+      startedBoardRecord(),
+      new MemoryIssueExecutionJournal([]),
+      issueRecord({ statusKey: 'in_progress' }),
+      { gateBlockReason: async () => reason },
+    );
+
+    const result = await useCase.execute({
+      orgId: ORG_ID,
+      issueId: 'issue-1',
+      body: updateBody({ assigneeAgentId: 'agent-1' }),
+    });
+
+    expect(fire.requests).toHaveLength(0);
+    expect(result.blockedReason).toBe(reason);
+    expect(issues.rows.get('issue-1')?.blockedReason).toBe(reason);
   });
 });

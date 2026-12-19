@@ -1,4 +1,4 @@
-import type { IssueFireTrailEntry, IssuePublic } from '@harnesys/contracts';
+import type { IssueFireTrailEntry, IssuePublic, IssueScriptRunPublic } from '@harnesys/contracts';
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { ISSUE_TYPES, type IssueType } from '@harnesys/studio-shared';
 import type { Agent } from '@/entities/agent';
@@ -25,6 +25,7 @@ import { IssueDueDate } from './issue-due-date';
 import { IssueFireTrail } from './issue-fire-trail';
 import { IssueLabelField } from './issue-label-input';
 import { IssueRedispatchButton } from './issue-redispatch-button';
+import { IssueScriptRuns } from './issue-script-runs';
 import { IssueThreadField } from './issue-thread-field';
 
 export type MetadataBoardOption = Pick<
@@ -37,6 +38,7 @@ export interface MetadataPanelProps {
   draft: IssueFormDraft;
   issue: IssueRecord;
   publicIssue: IssuePublic | null;
+  scriptRuns?: IssueScriptRunPublic[];
   agents: Agent[];
   boards: MetadataBoardOption[];
   statuses: BoardStatus[];
@@ -78,6 +80,7 @@ export function IssueMetadataPanel({
   draft,
   issue,
   publicIssue,
+  scriptRuns = [],
   agents,
   boards,
   statuses,
@@ -317,6 +320,15 @@ export function IssueMetadataPanel({
           blockedReason={publicIssue.blockedReason}
           retryAt={publicIssue.retryAt}
         />
+      ) : null}
+
+      {scriptRuns.length > 0 ? (
+        <MetaField title="Script steps">
+          <IssueScriptRuns
+            runs={scriptRuns}
+            rules={boards.find((board) => board.id === issue.boardId)?.rules ?? []}
+          />
+        </MetaField>
       ) : null}
 
       {fireTrail.length > 0 ? (

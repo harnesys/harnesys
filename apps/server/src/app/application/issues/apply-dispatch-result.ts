@@ -15,10 +15,39 @@ export interface DispatchResultContext {
   now: string;
 }
 
+export async function persistScriptGateBlock(input: {
+  ports: ReconcileStatePorts;
+  orgId: string;
+  issue: IssueRecord;
+  notification: string;
+  now: string;
+}): Promise<void> {
+  const { ports, orgId, issue, notification, now } = input;
+  if (issue.blockedReason === notification) {
+    return;
+  }
+  const updated = await ports.issues.update(orgId, issue.id, {
+    blockedReason: notification,
+    retryAt: null,
+    updatedAt: now,
+  });
+  ports.events.emit(orgId, { type: 'issue', issue: updated });
+}
+
 export async function applyDispatchResult(
   context: DispatchResultContext,
   result: DispatchIssueExecutionResult,
 ): Promise<void> {
+  if (result.kind === 'blocked' && result.blockedBy === 'script') {
+    await persistScriptGateBlock({
+      ports: context.ports,
+      orgId: context.orgId,
+      issue: context.issue,
+      notification: result.notification,
+      now: context.now,
+    });
+    return;
+  }
   if (result.kind === 'blocked' || result.kind === 'worktree-failed') {
     await recordBlockedAttempt({
       ports: context.ports,

@@ -34,6 +34,8 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { isScriptBlockReason, scriptGateBlockReason } from './board-script-gate-rules.ts';
+import { BoardScriptRunService } from './board-script-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
@@ -84,6 +86,7 @@ export class NudgeIssueUseCase {
     private readonly ruleDirectory: RuleDirectoryService,
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
+    private readonly scripts?: BoardScriptRunService,
   ) {
     this.log = logger.child('nudge-issue');
   }
@@ -100,6 +103,17 @@ export class NudgeIssueUseCase {
         orgId,
         issue,
         mapNudgeSignal({ kind: 'active', state: active.state, runId: active.runId }, null),
+      );
+    }
+    const gateReason = await scriptGateBlockReason(this.scripts, orgId, issue, {
+      allowSettledFailure: true,
+    });
+    if (gateReason !== null) {
+      const blocked = await this.withBlockedReason(orgId, issue, gateReason);
+      return await this.response(
+        orgId,
+        blocked,
+        mapNudgeSignal({ kind: 'guard-blocked', reason: gateReason }, null),
       );
     }
     const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
@@ -177,6 +191,7 @@ export class NudgeIssueUseCase {
         issueRuleProfileId,
         profileId: effective.profileId,
         journal: this.journal,
+        scripts: this.scripts,
         executions: this.executions,
         fire: this.fire,
         issues: this.issues,
@@ -190,6 +205,9 @@ export class NudgeIssueUseCase {
         logger: this.log,
         contentProxy: this.contentProxy,
       });
+      if (result.kind === 'blocked' && result.blockedBy === 'script') {
+        await this.withBlockedReason(orgId, issue, result.notification);
+      }
       const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
       return await this.response(
         orgId,
@@ -260,12 +278,32 @@ export class NudgeIssueUseCase {
     }
   }
 
+  private async withBlockedReason(
+    orgId: string,
+    issue: IssueRecord,
+    reason: string,
+  ): Promise<IssueRecord> {
+    if (issue.blockedReason === reason && issue.retryAt === null) {
+      return issue;
+    }
+    const updated = await this.issues.update(orgId, issue.id, {
+      blockedReason: reason,
+      retryAt: null,
+      updatedAt: new Date().toISOString(),
+    });
+    this.events.emit(orgId, { type: 'issue', issue: updated });
+    return updated;
+  }
+
   private guardBlockedMessage(issue: IssueRecord): string {
     return `issue is blocked by a rule guard: ${issue.blockedReason}; satisfy the guard or use issue_redispatch to force a run`;
   }
 
   private blockedByGuard(issue: IssueRecord): boolean {
     if (issue.blockedReason === null) {
+      return false;
+    }
+    if (isScriptBlockReason(issue.blockedReason)) {
       return false;
     }
     const last = issue.fireTrail.at(-1);

@@ -148,6 +148,7 @@ export function DrawerBody({
           draft={draft}
           issue={issue}
           publicIssue={detail.detail?.issue ?? null}
+          scriptRuns={detail.detail?.scriptRuns ?? []}
           agents={agents}
           boards={boards.filter((item) => item.status === 'active')}
           statuses={statuses}

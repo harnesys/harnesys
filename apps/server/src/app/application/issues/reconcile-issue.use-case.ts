@@ -3,11 +3,10 @@ import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 
 import { decideDispatch } from '../../domain/issue/dispatch-decision.ts';
-import type { IssueDependencyRecord, IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -15,7 +14,6 @@ import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-jo
 import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
@@ -23,37 +21,27 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
-import { applyDispatchResult } from './apply-dispatch-result.ts';
+import { applyDispatchResult, persistScriptGateBlock } from './apply-dispatch-result.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
-import {
-  engineAttempts,
-  engineRefs,
-  hasOpenBlockersAsync,
-  issueClosedChecker,
-  ruleAssigningActor,
-  toEngineIssue,
-} from './issue-rule-support.ts';
 import { scriptGateBlocks } from './issue-script-gate.ts';
+import { resolveReconcilerDesired } from './reconcile-issue-desired.ts';
+import type { ReconcileIssueRequest } from './reconcile-issue-request.ts';
+
+export type { ReconcileIssueRequest } from './reconcile-issue-request.ts';
+
 import { clearReconcileState, type ReconcileStatePorts } from './reconcile-issue-state.ts';
 import {
   applyLegacyDecision,
   applyOccupancyDecision,
   currentDispatchable,
   type DesiredDispatch,
-  type IssueOccupancy,
   resolveOccupancy,
 } from './reconcile-occupancy.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
-
-export interface ReconcileIssueRequest {
-  orgId: string;
-  issueId: string;
-  dependencies?: IssueDependencyRecord[];
-}
 
 @Injectable()
 export class ReconcileIssueUseCase {
@@ -99,7 +87,7 @@ export class ReconcileIssueUseCase {
     }
     const category = board.statuses.find((status) => status.key === issue.statusKey)?.category;
     const started = category === 'started';
-    if (await scriptGateBlocks(this.scripts, orgId, issue, started)) {
+    if (await this.gateBlocks(request, orgId, issue, started)) {
       return;
     }
     const activeExecution = await this.executions.findActiveByIssue(orgId, issueId);
@@ -112,12 +100,19 @@ export class ReconcileIssueUseCase {
             executions: await this.journal.listByIssue(orgId, issueId),
           });
     const desired = started
-      ? await this.resolveDesired({
+      ? await resolveReconcilerDesired({
           orgId,
           board,
           issue,
           occupancy,
-          ...(request.dependencies === undefined ? {} : { dependencies: request.dependencies }),
+          dependencies: request.dependencies,
+          journal: this.journal,
+          issues: this.issues,
+          boards: this.boards,
+          labels: this.labels,
+          dependenciesRepo: this.dependencies,
+          executions: this.executions,
+          ruleDirectory: this.ruleDirectory,
         })
       : null;
     const now = new Date().toISOString();
@@ -150,7 +145,8 @@ export class ReconcileIssueUseCase {
         guards,
         occupancy,
         now,
-        dispatch: (target) => this.dispatch(state, orgId, issue, target),
+        dispatch: (target) =>
+          this.dispatch(state, orgId, issue, target, request.bypassScriptGate === true),
       });
       return;
     }
@@ -166,8 +162,31 @@ export class ReconcileIssueUseCase {
       now,
     });
     await applyLegacyDecision(state, { orgId, issue, desired, now }, decision, (target) =>
-      this.dispatch(state, orgId, issue, target),
+      this.dispatch(state, orgId, issue, target, request.bypassScriptGate === true),
     );
+  }
+
+  private async gateBlocks(
+    request: ReconcileIssueRequest,
+    orgId: string,
+    issue: IssueRecord,
+    started: boolean,
+  ): Promise<boolean> {
+    if (request.bypassScriptGate) {
+      return false;
+    }
+    const reason = await scriptGateBlocks(this.scripts, orgId, issue, started);
+    if (reason === null) {
+      return false;
+    }
+    await persistScriptGateBlock({
+      ports: { issues: this.issues, events: this.events },
+      orgId,
+      issue,
+      notification: reason,
+      now: new Date().toISOString(),
+    });
+    return true;
   }
 
   private async dispatch(
@@ -175,6 +194,7 @@ export class ReconcileIssueUseCase {
     orgId: string,
     issue: IssueRecord,
     target: DesiredDispatch,
+    bypassScriptGate: boolean,
   ): Promise<void> {
     const agent = await this.agents.findById(orgId, target.agentId);
     if (!agent) {
@@ -196,6 +216,7 @@ export class ReconcileIssueUseCase {
       return;
     }
     try {
+      const scripts = bypassScriptGate ? undefined : this.scripts;
       const result = await dispatchIssueExecution({
         orgId,
         issue: current.issue,
@@ -209,6 +230,7 @@ export class ReconcileIssueUseCase {
         issueRuleProfileId: target.executionProfileId,
         profileId: effective.profileId,
         ...(this.journal !== undefined ? { journal: this.journal } : {}),
+        scripts,
         onReserved: async () => {
           await this.transactions.runInTransaction(
             orgId,
@@ -265,80 +287,5 @@ export class ReconcileIssueUseCase {
         'reconcile dispatch rejected',
       );
     }
-  }
-
-  private async resolveDesired(input: {
-    orgId: string;
-    board: IssueBoardRecord;
-    issue: IssueRecord;
-    occupancy: IssueOccupancy;
-    dependencies?: IssueDependencyRecord[];
-  }): Promise<DesiredDispatch | null> {
-    const { orgId, board, issue, occupancy } = input;
-    if (issue.assignee?.kind === 'user') {
-      return null;
-    }
-    const isClosed = issueClosedChecker({
-      orgId,
-      issues: this.issues,
-      boards: this.boards,
-    });
-    const dependencies = input.dependencies ?? (await this.dependencies.listAll(orgId));
-    const blocked = await hasOpenBlockersAsync(dependencies, issue.id, isClosed);
-    const refs = await engineRefs({
-      board,
-      labels: this.labels,
-      snapshot: await this.ruleDirectory.snapshot(orgId),
-      orgId,
-    });
-    const attempts =
-      this.journal === undefined
-        ? undefined
-        : await engineAttempts({ journal: this.journal, orgId, issue });
-    const resolved = resolveFire({
-      rules: board.rules,
-      event: { type: 'status_entered', statusKey: issue.statusKey },
-      issue: toEngineIssue(issue, blocked, attempts),
-      refs,
-      explicitAssignee: null,
-      hasOpenBlockers: blocked,
-    });
-    const assignment = resolved.assignment;
-    if (issue.assigneeActorId === null) {
-      if (assignment === null || assignment.actorKind !== 'agent' || assignment.agentId === null) {
-        return null;
-      }
-      return {
-        agentId: assignment.agentId,
-        actorId: assignment.actorId,
-        ruleId: assignment.ruleId,
-        executionProfileId: assignment.executionProfileId,
-        ownerUserId: assignment.ownerUserId,
-      };
-    }
-    if (blocked || issue.assigneeAgentId === null) {
-      return null;
-    }
-    if (assignment?.actorId === issue.assigneeActorId && assignment.agentId !== null) {
-      return {
-        agentId: assignment.agentId,
-        actorId: assignment.actorId,
-        ruleId: assignment.ruleId,
-        executionProfileId: assignment.executionProfileId,
-        ownerUserId: assignment.ownerUserId,
-      };
-    }
-    if (
-      occupancy.kind === 'legacy' &&
-      (await this.executions.findLatestByIssue(orgId, issue.id)) !== null
-    ) {
-      return null;
-    }
-    const matched = ruleAssigningActor(board, issue, refs);
-    return {
-      agentId: issue.assigneeAgentId,
-      actorId: issue.assigneeActorId,
-      ...matched,
-    };
   }
 }

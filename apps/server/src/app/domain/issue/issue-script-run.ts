@@ -32,6 +32,7 @@ export interface IssueScriptRun {
   stderrTail: string | null;
   cwd: string | null;
   matchedRuleId: string | null;
+  handledAt: string | null;
   idempotencyKey: string;
   createdAt: string;
   startedAt: string | null;

@@ -204,7 +204,9 @@ async function requireActiveActor(
 ): Promise<void> {
   const actor = await ports.actors.findById(orgId, actorId);
   if (actor === null) {
-    throw new RuleValidationException(`unknown rule actor: ${actorId}; pick an active teammate`);
+    throw new RuleValidationException(
+      `unknown rule actor: ${actorId}; assign and notify targets use an actor id from org_directory (not agentId; pass includeDelegates:true for helper agents), then pick an active teammate`,
+    );
   }
   if (actor.status !== 'active') {
     throw new RuleValidationException(

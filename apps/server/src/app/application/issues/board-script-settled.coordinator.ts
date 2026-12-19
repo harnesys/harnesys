@@ -2,14 +2,20 @@ import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from 
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { IssueScriptRun } from '../../domain/issue/issue-script-run.ts';
 import { IssueScriptRunRepositoryPort } from '../../domain/issue/issue-script-run-repository.port.ts';
+import { isScriptBlockReason, scriptGateFailureBlockReason } from './board-script-gate-rules.ts';
 import { BoardScriptSettleBus } from './board-script-settle-bus.ts';
 import { ReconcileIssueUseCase } from './reconcile-issue.use-case.ts';
 import { RunSettledRulesUseCase } from './run-settled-rules.use-case.ts';
 
+const RETRY_DELAY_MS = 2000;
+
 @Injectable()
 export class BoardScriptSettledCoordinator implements ModuleInitHook, ModuleDestroyHook {
   private readonly logger: Logger;
+  private readonly inFlight = new Set<string>();
+  private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   private unsubscribe: (() => void) | null = null;
+  private destroyed = false;
 
   constructor(
     private readonly bus: BoardScriptSettleBus,
@@ -29,41 +35,83 @@ export class BoardScriptSettledCoordinator implements ModuleInitHook, ModuleDest
   }
 
   onModuleDestroy(): void {
+    this.destroyed = true;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    for (const timer of this.retries.values()) {
+      clearTimeout(timer);
+    }
+    this.retries.clear();
   }
 
   async handle(orgId: string, run: IssueScriptRun): Promise<void> {
-    const matchedRuleIds = await this.matchBranches(orgId, run);
-    if (matchedRuleIds.length > 0) {
-      await this.recordMatchedBranch(orgId, run.id, matchedRuleIds[0] ?? null);
+    if (run.handledAt !== null || this.inFlight.has(run.id)) {
       return;
     }
-    if (run.phase !== 'gate') {
-      return;
-    }
-    if (run.outcome === 'completed') {
-      await this.continueGate(orgId, run);
-      return;
-    }
-    await this.blockGate(orgId, run);
-  }
-
-  private async matchBranches(orgId: string, run: IssueScriptRun): Promise<string[]> {
+    this.inFlight.add(run.id);
     try {
-      return (await this.runSettledRules.handleScriptSettled(orgId, run)).matchedRuleIds;
+      const current = (await this.scriptRuns.findById(orgId, run.id)) ?? run;
+      if (current.handledAt !== null) {
+        return;
+      }
+      await this.process(orgId, current);
     } catch (error) {
       this.logger.warn(
         {
           orgId,
+          runId: run.id,
           issueId: run.issueId,
           step: run.step,
           error: error instanceof Error ? error.message : String(error),
         },
-        'script_settled rules failed',
+        'script settlement handling failed; will retry',
       );
-      return [];
+      this.scheduleRetry(orgId, run);
+    } finally {
+      this.inFlight.delete(run.id);
     }
+  }
+
+  private async process(orgId: string, run: IssueScriptRun): Promise<void> {
+    const route = await this.runSettledRules.handleScriptSettled(orgId, run, {
+      onMatched: async (ruleId) => {
+        await this.recordMatchedBranch(orgId, run.id, ruleId);
+      },
+    });
+    if (route.kind === 'stale') {
+      await this.markHandled(orgId, run.id);
+      return;
+    }
+    if (route.kind === 'matched') {
+      await this.markHandled(orgId, run.id);
+      return;
+    }
+    if (run.phase !== 'gate') {
+      await this.markHandled(orgId, run.id);
+      return;
+    }
+    if (run.outcome === 'completed') {
+      await this.continueGate(orgId, run);
+      await this.markHandled(orgId, run.id);
+      return;
+    }
+    await this.blockGate(orgId, run);
+    await this.markHandled(orgId, run.id);
+  }
+
+  private scheduleRetry(orgId: string, run: IssueScriptRun): void {
+    if (this.destroyed || this.retries.has(run.id)) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      this.retries.delete(run.id);
+      void this.handle(orgId, run);
+    }, RETRY_DELAY_MS);
+    this.retries.set(run.id, timer);
+  }
+
+  private async markHandled(orgId: string, runId: string): Promise<void> {
+    await this.scriptRuns.markHandled(orgId, runId, new Date().toISOString());
   }
 
   private async recordMatchedBranch(
@@ -71,49 +119,29 @@ export class BoardScriptSettledCoordinator implements ModuleInitHook, ModuleDest
     runId: string,
     ruleId: string | null,
   ): Promise<void> {
-    try {
-      await this.scriptRuns.setMatchedRule(orgId, runId, ruleId, new Date().toISOString());
-    } catch (error) {
-      this.logger.warn(
-        { orgId, runId, error: error instanceof Error ? error.message : String(error) },
-        'matched script branch could not be recorded',
-      );
-    }
+    await this.scriptRuns.setMatchedRule(orgId, runId, ruleId, new Date().toISOString());
   }
 
   private async continueGate(orgId: string, run: IssueScriptRun): Promise<void> {
-    try {
-      await this.reconcile.execute({ orgId, issueId: run.issueId });
-    } catch (error) {
-      this.logger.warn(
-        {
-          orgId,
-          issueId: run.issueId,
-          step: run.step,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        'reconcile after completed gate failed',
-      );
+    const issue = await this.issues.findById(orgId, run.issueId);
+    if (issue !== undefined && isScriptBlockReason(issue.blockedReason)) {
+      await this.issues.update(orgId, issue.id, {
+        blockedReason: null,
+        updatedAt: new Date().toISOString(),
+      });
     }
+    await this.reconcile.execute({
+      orgId,
+      issueId: run.issueId,
+      bypassScriptGate: true,
+    });
   }
 
   private async blockGate(orgId: string, run: IssueScriptRun): Promise<void> {
-    const reason = `script step ${run.step} ${run.outcome ?? 'failed'}: no matching script_settled branch`;
-    try {
-      await this.issues.update(orgId, run.issueId, {
-        blockedReason: reason,
-        updatedAt: new Date().toISOString(),
-      });
-    } catch (error) {
-      this.logger.warn(
-        {
-          orgId,
-          issueId: run.issueId,
-          step: run.step,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        'failed gate blocked reason could not be stored',
-      );
-    }
+    const reason = scriptGateFailureBlockReason(run.step, run.outcome);
+    await this.issues.update(orgId, run.issueId, {
+      blockedReason: reason,
+      updatedAt: new Date().toISOString(),
+    });
   }
 }

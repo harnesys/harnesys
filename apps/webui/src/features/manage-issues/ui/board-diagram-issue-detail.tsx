@@ -22,6 +22,7 @@ import { ruleSummary } from '../model/rule-summary';
 import { useIssueDetail } from '../model/use-issue-detail';
 import { IssueRouteSection } from './board-diagram-issue-route';
 import { IssueReasonBadge } from './board-diagram-reason-badge';
+import { IssueScriptRuns } from './issue-drawer/issue-script-runs';
 
 const OUTCOME_TEXT: Record<RunSettledOutcome, string> = {
   completed: 'completed',
@@ -144,6 +145,13 @@ function IssueDetailBody({
       </DetailSection>
       <DetailSection title="Last run">
         <LastRunBody detail={detail} statuses={statuses} />
+      </DetailSection>
+      <DetailSection title="Script steps">
+        {detail.scriptRuns && detail.scriptRuns.length > 0 ? (
+          <IssueScriptRuns runs={detail.scriptRuns} rules={rules} />
+        ) : (
+          <EmptyHint text="No script steps have run on this card." />
+        )}
       </DetailSection>
       <DetailSection title="Route">
         <IssueRouteSection orgId={orgId} issueId={issue.id} boardId={issue.boardId} />

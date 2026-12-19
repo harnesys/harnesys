@@ -28,6 +28,7 @@ export interface PersistRuleOutcomeInput {
   byActorId: string | null;
   reason: AssignmentReason;
   ruleId?: string | null;
+  blockedReason?: string | null;
 }
 
 export async function persistRuleOutcome(
@@ -46,6 +47,7 @@ export async function persistRuleOutcome(
     labelIds: input.labelIds,
     now: new Date().toISOString(),
     byActorId: input.byActorId,
+    ...(input.blockedReason === undefined ? {} : { patch: { blockedReason: input.blockedReason } }),
   });
 }
 

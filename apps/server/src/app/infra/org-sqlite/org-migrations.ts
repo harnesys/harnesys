@@ -59,6 +59,10 @@ import {
   ISSUE_SCRIPTS_MIGRATION_VERSION,
 } from './org-migrations.issue-scripts.ts';
 import {
+  applyIssueScriptsSettlementMigration,
+  ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION,
+} from './org-migrations.issue-scripts-settlement.ts';
+import {
   applyIssueStartDateMigration,
   ISSUE_START_DATE_MIGRATION_VERSION,
 } from './org-migrations.issue-start-date.ts';
@@ -284,6 +288,10 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: ISSUE_SCRIPTS_MIGRATION_VERSION,
     run: applyIssueScriptsMigration,
+  },
+  {
+    version: ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION,
+    run: applyIssueScriptsSettlementMigration,
   },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(

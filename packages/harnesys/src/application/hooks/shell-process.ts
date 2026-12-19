@@ -44,6 +44,16 @@ const BASH_FAMILY = new Set(['bash', 'zsh', 'sh']);
 
 export async function runShellProcess(input: ShellProcessInput): Promise<ShellProcessResult> {
   const startedAt = Date.now();
+  if (input.signal?.aborted === true) {
+    return {
+      exitCode: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      aborted: true,
+      durationMs: 0,
+    };
+  }
   let proc: Bun.Subprocess<'pipe', 'pipe', 'pipe'>;
   try {
     proc = spawn(input);

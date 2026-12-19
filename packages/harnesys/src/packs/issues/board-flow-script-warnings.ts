@@ -80,6 +80,44 @@ function scriptDuplicateStepWarnings(rules: BoardRule[]): BoardFlowWarning[] {
   });
 }
 
+function scriptMissingBranchWarnings(rules: BoardRule[]): BoardFlowWarning[] {
+  const branchSteps = new Set<string>();
+  for (const rule of rules) {
+    if (rule.enabled && rule.trigger.type === 'script_settled') {
+      branchSteps.add(rule.trigger.step);
+    }
+  }
+  return rules.flatMap((rule): BoardFlowWarning[] => {
+    if (!rule.enabled) {
+      return [];
+    }
+    const seen = new Set<string>();
+    return rule.actions.flatMap((action): BoardFlowWarning[] => {
+      if (
+        action.type !== 'run_script' ||
+        (action.phase ?? 'gate') !== 'gate' ||
+        seen.has(action.step) ||
+        branchSteps.has(action.step)
+      ) {
+        return [];
+      }
+      seen.add(action.step);
+      return [
+        {
+          kind: 'script-missing-branch' as const,
+          message: `gate step "${action.step}" run by rule ${ruleRef(rule.id, rules)} (${rule.id}) has no enabled script_settled branch; completion re-reconciles the card, but a failed, timed-out or cancelled gate will block it — add a script_settled rule for step "${action.step}" or change the phase`,
+          ruleId: rule.id,
+          step: action.step,
+        },
+      ];
+    });
+  });
+}
+
 export function scriptWarnings(rules: BoardRule[]): BoardFlowWarning[] {
-  return [...scriptDeadRefWarnings(rules), ...scriptDuplicateStepWarnings(rules)];
+  return [
+    ...scriptDeadRefWarnings(rules),
+    ...scriptDuplicateStepWarnings(rules),
+    ...scriptMissingBranchWarnings(rules),
+  ];
 }

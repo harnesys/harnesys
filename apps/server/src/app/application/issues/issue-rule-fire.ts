@@ -31,11 +31,13 @@ import type { SourceRegistryPort } from '../../domain/source/source-registry.por
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import type { AssignmentService } from './assignment.service.ts';
+import { gateRequestBlockReasonOrFallback } from './board-script-gate-rules.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
 import { gateScriptRequested, scheduleResolvedScripts } from './board-script-schedule.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
+import { warnBoardRuleStop } from './issue-rule-fire-warn.ts';
 import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
 import { type PersistRuleAssignment, persistRuleOutcome } from './persist-rule-outcome.ts';
 import type { RuleDirectoryService } from './rule-directory.service.ts';
@@ -90,7 +92,7 @@ export async function fireIssueRules(
   const blockers = await openBlockerRefs({ orgId, issueId: issue.id, ports: deps });
   const resolved = await resolveIssueRules(deps, input, blockers, attempts);
   const fireSuppressed = fireSuppressionForBlockers({ blockers, resolved, board });
-  warnStop(deps.log, orgId, board.id, resolved);
+  warnBoardRuleStop(deps.log, orgId, board.id, resolved);
   const labelIds = applyLabelMutations(issue.labels, resolved);
   const assignment = persistedAssignment(resolved);
   const finalCategory = board.statuses.find(
@@ -102,7 +104,17 @@ export async function fireIssueRules(
     orgId,
     issue.id,
     resolved.scriptRuns,
+    resolved.finalStatusKey,
   );
+  const gateBlockReason = gateRequested
+    ? await gateRequestBlockReasonOrFallback(
+        deps.scripts,
+        orgId,
+        issue,
+        resolved.scriptRuns,
+        resolved.finalStatusKey,
+      )
+    : null;
   const dispatch =
     agentId !== null &&
     resolved.assignment?.actorKind === 'agent' &&
@@ -118,6 +130,7 @@ export async function fireIssueRules(
       labelIds,
       assignment,
       byActorId,
+      ...(gateBlockReason === null ? {} : { blockedReason: gateBlockReason }),
     });
     await scheduleResolvedScripts({
       scripts: deps.scripts,
@@ -193,6 +206,7 @@ interface FireContext {
   labelIds: string[];
   assignment: PersistRuleAssignment | undefined;
   byActorId: string | null;
+  blockedReason?: string | null;
 }
 
 async function persistWithoutDispatch(
@@ -209,6 +223,7 @@ async function persistWithoutDispatch(
     unassign: resolved.unassign,
     byActorId,
     reason: 'rule',
+    ...(context.blockedReason === undefined ? {} : { blockedReason: context.blockedReason }),
   });
   await notifyRuleTargets(deps, orgId, issue, board, resolved);
   await applyResolvedWakes(deps, orgId, issue.id, resolved);
@@ -240,6 +255,7 @@ async function dispatchAssignedAgent(
     issueRuleProfileId: resolved.assignment?.executionProfileId ?? null,
     profileId: effective.profileId,
     ...(deps.journal !== undefined ? { journal: deps.journal } : {}),
+    scripts: deps.scripts,
     onReserved: async () => {
       updated = await persistRuleOutcome(deps, {
         orgId,
@@ -280,6 +296,9 @@ async function dispatchAssignedAgent(
       unassign: resolved.unassign,
       byActorId,
       reason: 'rule',
+      ...(dispatchResult.kind === 'blocked' || dispatchResult.kind === 'worktree-failed'
+        ? { blockedReason: dispatchResult.notification }
+        : {}),
     });
   }
   await notifyRuleTargets(deps, orgId, issue, board, resolved);
@@ -325,14 +344,4 @@ async function notifyRuleTargets(
       'rule notification failed after rule outcome persisted',
     );
   }
-}
-
-function warnStop(log: Logger, orgId: string, boardId: string, resolved: ResolvedFire): void {
-  if (resolved.stop === null) {
-    return;
-  }
-  log.warn(
-    { orgId, boardId, reason: resolved.stop.reason, statusKey: resolved.stop.statusKey },
-    'board rule cascade stopped',
-  );
 }

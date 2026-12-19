@@ -63,6 +63,7 @@ describe('org migration ledger', () => {
         { version: '0085_eval_scorecards' },
         { version: '0086_eval_participant_runner_options' },
         { version: '0087_board_scripts' },
+        { version: '0088_board_scripts_settlement' },
       ]);
     } finally {
       sqlite.close();

@@ -35,6 +35,7 @@ export const WAVE1_VERSIONS = [
   '0085_eval_scorecards',
   '0086_eval_participant_runner_options',
   '0087_board_scripts',
+  '0088_board_scripts_settlement',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
@@ -78,6 +79,7 @@ export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'stderr_tail',
     'cwd',
     'matched_rule_id',
+    'handled_at',
     'idempotency_key',
     'created_at',
     'started_at',

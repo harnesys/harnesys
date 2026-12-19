@@ -212,6 +212,13 @@ export class UpdateIssueStatusUseCase {
       },
     });
     await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
+    if (finalIssue.statusKey !== issue.statusKey) {
+      await this.scripts?.cancelForIssue(orgId, issue.id, {
+        phase: 'gate',
+        reason: `card moved from ${issue.statusKey} to ${finalIssue.statusKey}`,
+        discard: true,
+      });
+    }
     this.events.emit(orgId, {
       type: 'issue',
       issue: finalIssue,
