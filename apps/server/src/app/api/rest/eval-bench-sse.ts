@@ -1,5 +1,5 @@
 import { isClientAbortError, type Logger } from '@harnesys/brix';
-import type { EvalEventFrame } from '@harnesys/contracts';
+import type { EvalBenchChange, EvalEventFrame } from '@harnesys/contracts';
 import { SSE_KEEP_ALIVE_MS } from '@harnesys/studio-shared';
 
 interface PumpContext {
@@ -17,6 +17,18 @@ function writeEvalEvent(
     controller.enqueue(
       encoder.encode(`id: ${frame.seq}\nevent: eval.event\ndata: ${JSON.stringify(frame)}\n\n`),
     );
+  } catch {
+    // stream already closed
+  }
+}
+
+function writeEvalChange(
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  encoder: TextEncoder,
+  change: EvalBenchChange,
+): void {
+  try {
+    controller.enqueue(encoder.encode(`event: eval.change\ndata: ${JSON.stringify(change)}\n\n`));
   } catch {
     // stream already closed
   }
@@ -49,6 +61,25 @@ async function pumpEvalEvents(
   }
 }
 
+async function pumpEvalChanges(
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  encoder: TextEncoder,
+  iterator: AsyncIterator<EvalBenchChange>,
+  context: PumpContext,
+): Promise<void> {
+  try {
+    while (!context.isClosed()) {
+      const next = await iterator.next();
+      if (next.done || context.isClosed()) {
+        return;
+      }
+      writeEvalChange(controller, encoder, next.value);
+    }
+  } catch (error) {
+    reportStreamError(error, context.benchId, context.log);
+  }
+}
+
 export function parseEventsCursor(header: string | undefined, queryFromSeq: number): number {
   const raw = header?.trim() ?? '';
   if (!raw) {
@@ -66,27 +97,34 @@ export function streamEvalSse(
   events: AsyncIterable<EvalEventFrame>,
   signal: AbortSignal,
   log: Logger,
+  changes?: AsyncIterable<EvalBenchChange>,
 ): Response {
   let stopStream: (() => void) | undefined;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const encoder = new TextEncoder();
-      const iterator = events[Symbol.asyncIterator]();
-      let activeIterator: AsyncIterator<EvalEventFrame> | undefined = iterator;
+      const eventIterator = events[Symbol.asyncIterator]();
+      const changeIterator = changes?.[Symbol.asyncIterator]();
+      let activeIterators: Array<AsyncIterator<unknown>> = [
+        eventIterator as AsyncIterator<unknown>,
+        ...(changeIterator === undefined ? [] : [changeIterator as AsyncIterator<unknown>]),
+      ];
       let closed = false;
       let keepAlive: ReturnType<typeof setInterval> | undefined;
 
-      const closeIterator = () => {
-        const current = activeIterator;
-        activeIterator = undefined;
-        if (!current?.return) {
-          return;
-        }
-        try {
-          void Promise.resolve(current.return()).catch(() => {});
-        } catch {
-          // iterator already closed
+      const closeIterators = () => {
+        const current = activeIterators;
+        activeIterators = [];
+        for (const iterator of current) {
+          if (!iterator.return) {
+            continue;
+          }
+          try {
+            void Promise.resolve(iterator.return()).catch(() => {});
+          } catch {
+            // iterator already closed
+          }
         }
       };
 
@@ -99,7 +137,7 @@ export function streamEvalSse(
           clearInterval(keepAlive);
         }
         signal.removeEventListener('abort', terminate);
-        closeIterator();
+        closeIterators();
         try {
           controller.close();
         } catch {
@@ -125,11 +163,18 @@ export function streamEvalSse(
         }
       }, SSE_KEEP_ALIVE_MS);
 
-      void pumpEvalEvents(controller, encoder, iterator, {
+      const context: PumpContext = {
         benchId,
         log,
         isClosed: () => closed,
-      }).finally(terminate);
+      };
+      const pumps: Array<Promise<void>> = [
+        pumpEvalEvents(controller, encoder, eventIterator, context),
+      ];
+      if (changeIterator !== undefined) {
+        pumps.push(pumpEvalChanges(controller, encoder, changeIterator, context));
+      }
+      void Promise.race(pumps).finally(terminate);
     },
     cancel() {
       stopStream?.();

@@ -1,14 +1,22 @@
 import { ScrollArea } from '@/shared/ui/scroll-area';
-import { SECTION_META, type SectionParts, type SidebarSectionId } from '@/widgets/project-sidebar';
+import { StatusDot } from '@/shared/ui/status-dot';
+import {
+  SECTION_META,
+  type SectionParts,
+  type SectionSignal,
+  type SidebarSectionId,
+} from '@/widgets/project-sidebar';
 
 export function RailSectionPanel({
   id,
   parts,
+  signal,
   width,
   fill = false,
 }: {
   id: SidebarSectionId;
   parts: SectionParts;
+  signal?: SectionSignal;
   width: number;
   fill?: boolean;
 }) {
@@ -29,6 +37,7 @@ export function RailSectionPanel({
           {parts.icon}
         </span>
         <span className="min-w-0 truncate font-medium text-[13px]">{parts.title}</span>
+        {signal?.live ? <StatusDot tone="live" label="Working now" /> : null}
         {parts.badge ? (
           <span className="flex shrink-0 items-center gap-1">{parts.badge}</span>
         ) : null}

@@ -6,6 +6,8 @@ import type {
 } from '@harnesys/contracts';
 
 export type {
+  EvalBenchChange,
+  EvalBenchChangeKind,
   EvalCostBasis,
   EvalEventFrame,
   EvalRunError,

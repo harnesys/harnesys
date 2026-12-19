@@ -115,6 +115,11 @@ export function ThreadHeader({
               Automation
             </Badge>
           ) : null}
+          {thread.origin === 'eval' ? (
+            <Badge variant="outline" className="text-muted-foreground">
+              Eval
+            </Badge>
+          ) : null}
         </span>
       }
       subtitle={subtitle}

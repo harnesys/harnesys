@@ -7,6 +7,8 @@ import {
   type EvalArtifactListFilter,
   EvalArtifactRepositoryPort,
 } from '../../domain/eval/eval-artifact-repository.port.ts';
+import { publishEvalBenchChange } from '../../domain/eval/eval-bench-change.ts';
+import { EvalEventHubPort } from '../../domain/eval/eval-event-hub.port.ts';
 import { EvalArtifactValidation } from '../../domain/eval/eval-lab.error.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { readExecutorFor, writeExecutorFor } from '../org-sqlite/org-executor.ts';
@@ -42,6 +44,7 @@ export class EvalArtifactStore extends EvalArtifactRepositoryPort {
   constructor(
     private readonly provider: PersistenceProvider,
     private readonly transactions: OrgTransactionPort,
+    private readonly hub?: EvalEventHubPort,
   ) {
     super();
   }
@@ -81,6 +84,9 @@ export class EvalArtifactStore extends EvalArtifactRepositoryPort {
       },
       'eval artifact persist',
     );
+    if (manifest.artifacts.length > 0) {
+      publishEvalBenchChange(this.hub, orgId, benchId, 'trial.updated', { trialId, runId });
+    }
   }
 
   override async listArtifacts(

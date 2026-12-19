@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import { useProjects } from '@/entities/project';
 import { useSessionStore } from '@/entities/session';
@@ -10,6 +11,7 @@ import {
 } from '@/features/desk';
 import { useInboxUnread } from '@/features/manage-inbox';
 import { gitDirtyFileCount, useGitChanges } from '@/features/source-control';
+import { evalBenchesQuery } from '@/shared/api/eval-bench';
 import { useOrgId } from '@/shared/config/location';
 import type { SidebarSectionId } from '../ui/sections-meta';
 
@@ -42,6 +44,7 @@ export function useSectionSignals(): SectionSignals {
   const terminals = useOrgTerminals();
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
   const gitChanges = useGitChanges();
+  const evalBenches = useQuery(evalBenchesQuery(orgId ?? '')).data?.items ?? [];
 
   const running = new Set(runningIds);
   const isLive = (thread: Thread) =>
@@ -113,6 +116,11 @@ export function useSectionSignals(): SectionSignals {
       live: automationSignal.live,
       attention: automationSignal.attention + failedAutomations,
       critical: automationSignal.critical || failedAutomations > 0,
+    },
+    evals: {
+      live: evalBenches.some((bench) => bench.status === 'running'),
+      attention: 0,
+      critical: false,
     },
     terminal: {
       live: terminals.length > exitedTerminals,

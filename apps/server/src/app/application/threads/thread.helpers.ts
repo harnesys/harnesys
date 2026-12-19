@@ -2,7 +2,6 @@ import type {
   RunLifecycleStatus,
   ThreadActiveRun,
   ThreadMemberPublic,
-  ThreadOrigin,
   ThreadParticipant,
   ThreadPublic,
   ThreadSummary,
@@ -23,6 +22,7 @@ import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-part
 import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { projectThreadEvents } from './thread-events-projection.ts';
+import { evalBenchIdOf, evalBenchTitleOf, originOf } from './thread-origin.ts';
 
 export const DEFAULT_THREAD_TITLE = 'New chat';
 
@@ -222,10 +222,6 @@ export function pinnedOf(thread: ThreadRecord): boolean {
   return thread.metadata.pinned === true;
 }
 
-export function originOf(thread: ThreadRecord): ThreadOrigin {
-  return thread.metadata.origin === 'automation' ? 'automation' : 'user';
-}
-
 export function runModeOf(thread: ThreadRecord): string | undefined {
   const mode = thread.metadata.runMode;
   return typeof mode === 'string' ? mode : undefined;
@@ -300,6 +296,8 @@ export function primaryAgentIdOf(
 export function toThreadSummary(input: ThreadSummaryInput): ThreadSummary {
   const { thread, members, participants, active, bindingLocked, names, waitingForProfileId } =
     input;
+  const evalBenchId = evalBenchIdOf(thread);
+  const evalBenchTitle = evalBenchTitleOf(thread);
   return {
     id: thread.id,
     orgId: thread.orgId,
@@ -311,6 +309,8 @@ export function toThreadSummary(input: ThreadSummaryInput): ThreadSummary {
     participants,
     kind: thread.kind,
     origin: originOf(thread),
+    ...(evalBenchId === undefined ? {} : { evalBenchId }),
+    ...(evalBenchTitle === undefined ? {} : { evalBenchTitle }),
     visibility: thread.visibility,
     issueId: thread.issueId ?? null,
     parentThreadId: thread.parentThreadId,

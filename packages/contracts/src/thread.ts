@@ -8,7 +8,7 @@ import { WorkspaceRefSchema } from './workspace-ref.ts';
 export const ThreadKindSchema = z.enum(['direct', 'chat', 'group', 'issue']);
 export type ThreadKind = z.infer<typeof ThreadKindSchema>;
 
-export const ThreadOriginSchema = z.enum(['user', 'automation']);
+export const ThreadOriginSchema = z.enum(['user', 'automation', 'eval']);
 export type ThreadOrigin = z.infer<typeof ThreadOriginSchema>;
 
 export const ThreadVisibilitySchema = z.enum(['org', 'members']);
@@ -79,6 +79,8 @@ export const ThreadSummarySchema = z.object({
   participants: z.array(ThreadParticipantSchema),
   kind: ThreadKindSchema,
   origin: ThreadOriginSchema.default('user'),
+  evalBenchId: z.string().uuid().optional(),
+  evalBenchTitle: z.string().min(1).optional(),
   visibility: ThreadVisibilitySchema,
   issueId: z.string().uuid().nullable(),
   parentThreadId: z.string().uuid().nullable(),
@@ -235,6 +237,8 @@ export const CreateThreadBodySchema = z.object({
     .optional(),
   kind: ThreadKindSchema.optional(),
   origin: ThreadOriginSchema.optional(),
+  evalBenchId: z.string().uuid().optional(),
+  evalBenchTitle: z.string().trim().min(1).max(120).optional(),
   issueId: z.string().uuid().optional(),
   parentThreadId: z.string().uuid().optional(),
   forkAt: z.string().trim().min(1).optional(),

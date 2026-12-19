@@ -64,6 +64,7 @@ function normalizeDisplayModes(
   const legacyMode = legacy === 'fold' ? 'agent' : legacy;
   return {
     agents: normalizeDisplayMode('agents', stored?.agents ?? legacyMode),
+    evals: normalizeDisplayMode('evals', stored?.evals ?? legacyMode),
     issues: normalizeDisplayMode('issues', stored?.issues ?? legacyMode),
     runs: normalizeDisplayMode('runs', stored?.runs ?? legacyMode),
   };
@@ -165,7 +166,7 @@ export const useAllSection = create<AllSectionState>()(
     }),
     {
       name: ALL_SECTION_STORAGE_KEY,
-      version: 10,
+      version: 11,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<AllSectionState> & {
           unitScope?: string;
@@ -185,14 +186,23 @@ export const useAllSection = create<AllSectionState>()(
         } else if (state.view) {
           views.splice(0, views.length, state.view);
         }
+        const storedOrder = Array.isArray(state.kindOrder)
+          ? state.kindOrder.filter((kind): kind is AllThreadKind => ALL_THREAD_KINDS.includes(kind))
+          : [];
+        const kindOrder = [
+          ...storedOrder,
+          ...ALL_THREAD_KINDS.filter((kind) => !storedOrder.includes(kind)),
+        ];
         const { displayMode: _legacyMode, ...rest } = state;
         return {
           ...rest,
           unitScopes,
           views,
+          kindOrder,
           displayModes: normalizeDisplayModes(state.displayModes, state.displayMode),
           flatSort: state.flatSort ?? 'time',
           expandedIssues: state.expandedIssues ?? [],
+          expandedAgents: state.expandedAgents ?? [],
         } as AllSectionState;
       },
       partialize: (state) => ({

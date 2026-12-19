@@ -59,6 +59,7 @@ import { RetryEvalTrialUseCase } from '../../application/eval/retry-eval-trial.u
 import { RunEvalParticipantUseCase } from '../../application/eval/run-eval-participant.use-case.ts';
 import { SetEvalVerdictUseCase } from '../../application/eval/set-eval-verdict.use-case.ts';
 import { StartEvalBenchUseCase } from '../../application/eval/start-eval-bench.use-case.ts';
+import { StreamEvalBenchChangesUseCase } from '../../application/eval/stream-eval-bench-changes.use-case.ts';
 import { StreamEvalEventsUseCase } from '../../application/eval/stream-eval-events.use-case.ts';
 import { UpdateEvalBenchUseCase } from '../../application/eval/update-eval-bench.use-case.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
@@ -85,6 +86,7 @@ export class EvalBenchController {
     private readonly cancelEvalBench: CancelEvalBenchUseCase,
     private readonly setEvalVerdict: SetEvalVerdictUseCase,
     private readonly streamEvalEvents: StreamEvalEventsUseCase,
+    private readonly streamEvalChanges: StreamEvalBenchChangesUseCase,
     private readonly createEvalExperiment: CreateEvalExperimentUseCase,
     private readonly gradeEvalTrial: GradeEvalTrialUseCase,
     private readonly getEvalTrialScores: GetEvalTrialScoresUseCase,
@@ -310,12 +312,10 @@ export class EvalBenchController {
   ): Promise<Response> {
     const fromSeq = parseEventsCursor(ctx.req.header('Last-Event-ID'), query.fromSeq);
     const signal = ctx.req.raw.signal;
-    const iterable = await this.streamEvalEvents.execute({
-      orgId,
-      benchId,
-      fromSeq,
-      signal,
-    });
-    return streamEvalSse(benchId, iterable, signal, this.logger);
+    const [iterable, changes] = await Promise.all([
+      this.streamEvalEvents.execute({ orgId, benchId, fromSeq, signal }),
+      this.streamEvalChanges.execute({ orgId, benchId, signal }),
+    ]);
+    return streamEvalSse(benchId, iterable, signal, this.logger, changes);
   }
 }

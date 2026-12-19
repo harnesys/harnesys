@@ -129,18 +129,18 @@ export async function linkEvalRun(
   orgId: string,
   runId: string,
   link: EvalRunLink,
-): Promise<void> {
-  await deps.transactions.runInTransaction(
+): Promise<string | null> {
+  return await deps.transactions.runInTransaction(
     orgId,
     async () => {
       const session = await deps.provider.openOrg(orgId);
       const executor = writeExecutorFor(orgId);
       const benchId = await benchIdForRun(executor, orgId, runId);
       if (benchId === null) {
-        return;
+        return null;
       }
       if (!(await deps.lockBench(executor, session, orgId, benchId))) {
-        return;
+        return null;
       }
       await executor
         .updateTable('eval_runs')
@@ -148,6 +148,7 @@ export async function linkEvalRun(
         .where('org_id', '=', orgId)
         .where('id', '=', runId)
         .execute();
+      return benchId;
     },
     'eval link run',
   );

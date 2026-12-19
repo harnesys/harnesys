@@ -20,6 +20,7 @@ import type {
   UpdateEvalBenchInput,
   UpdateEvalParticipantInput,
 } from '../../domain/eval/eval-bench.ts';
+import { publishEvalBenchChange, publishEvalFrames } from '../../domain/eval/eval-bench-change.ts';
 import { EvalEventHubPort } from '../../domain/eval/eval-event-hub.port.ts';
 import type {
   AppendEvalEventInput,
@@ -98,69 +99,114 @@ export class EvalBenchStore extends EvalRepositoryPort {
     return getEvalBenchAggregate(this.deps, orgId, benchId);
   }
 
-  override createBench(orgId: string, input: CreateEvalBenchInput): Promise<EvalBenchAggregate> {
-    return createEvalBench(this.deps, orgId, input);
+  override async createBench(
+    orgId: string,
+    input: CreateEvalBenchInput,
+  ): Promise<EvalBenchAggregate> {
+    const result = await createEvalBench(this.deps, orgId, input);
+    publishEvalBenchChange(this.hub, orgId, input.id, 'bench.updated');
+    return result;
   }
 
-  override updateBench(
+  override async updateBench(
     orgId: string,
     benchId: string,
     input: UpdateEvalBenchInput,
   ): Promise<EvalBenchAggregate> {
-    return updateEvalBench(this.deps, orgId, benchId, input);
+    const result = await updateEvalBench(this.deps, orgId, benchId, input);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'bench.updated');
+    return result;
   }
 
-  override resetBench(orgId: string, benchId: string): Promise<EvalBenchAggregate> {
-    return resetEvalBench(this.deps, orgId, benchId);
+  override async resetBench(orgId: string, benchId: string): Promise<EvalBenchAggregate> {
+    const result = await resetEvalBench(this.deps, orgId, benchId);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'bench.reset');
+    return result;
   }
 
-  override addParticipant(
+  override async addParticipant(
     orgId: string,
     benchId: string,
     input: AddEvalParticipantInput,
   ): Promise<EvalBenchAggregate> {
-    return addEvalParticipant(this.deps, orgId, benchId, input);
+    const result = await addEvalParticipant(this.deps, orgId, benchId, input);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'participant.updated', {
+      participantId: input.id,
+    });
+    return result;
   }
 
-  override removeParticipant(
+  override async removeParticipant(
     orgId: string,
     benchId: string,
     participantId: string,
   ): Promise<EvalBenchAggregate> {
-    return removeEvalParticipant(this.deps, orgId, benchId, participantId);
+    const result = await removeEvalParticipant(this.deps, orgId, benchId, participantId);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'participant.updated', { participantId });
+    return result;
   }
 
-  override updateParticipant(
+  override async updateParticipant(
     orgId: string,
     benchId: string,
     participantId: string,
     input: UpdateEvalParticipantInput,
   ): Promise<EvalBenchAggregate> {
-    return updateEvalParticipant(this.deps, orgId, benchId, participantId, input);
+    const result = await updateEvalParticipant(this.deps, orgId, benchId, participantId, input);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'participant.updated', { participantId });
+    return result;
   }
 
-  override allocateAttempt(
+  override async allocateAttempt(
     orgId: string,
     benchId: string,
     participantId: string,
   ): Promise<AllocateEvalAttemptResult> {
-    return allocateEvalAttempt(this.deps, orgId, benchId, participantId);
+    const result = await allocateEvalAttempt(this.deps, orgId, benchId, participantId);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'run.updated', {
+      participantId,
+      runId: result.runId,
+    });
+    return result;
   }
 
-  override claimRun(orgId: string, runId: string, startedAt: string): Promise<EvalRun | null> {
-    return claimEvalRun(this.deps, orgId, runId, startedAt);
+  override async claimRun(
+    orgId: string,
+    runId: string,
+    startedAt: string,
+  ): Promise<EvalRun | null> {
+    const result = await claimEvalRun(this.deps, orgId, runId, startedAt);
+    if (result !== null) {
+      publishEvalBenchChange(this.hub, orgId, result.benchId, 'run.updated', {
+        participantId: result.participantId,
+        runId: result.id,
+        ...(result.trialId === null ? {} : { trialId: result.trialId }),
+      });
+    }
+    return result;
   }
 
-  override linkRun(orgId: string, runId: string, link: EvalRunLink): Promise<void> {
-    return linkEvalRun(this.deps, orgId, runId, link);
+  override async linkRun(orgId: string, runId: string, link: EvalRunLink): Promise<void> {
+    const benchId = await linkEvalRun(this.deps, orgId, runId, link);
+    if (benchId !== null) {
+      publishEvalBenchChange(this.hub, orgId, benchId, 'run.updated', { runId });
+    }
   }
 
-  override settleRun(
+  override async settleRun(
     orgId: string,
     runId: string,
     settlement: EvalRunSettlement,
   ): Promise<SettleEvalRunResult | null> {
-    return settleEvalRun(this.deps, orgId, runId, settlement);
+    const result = await settleEvalRun(this.deps, orgId, runId, settlement);
+    if (result !== null) {
+      publishEvalBenchChange(this.hub, orgId, result.run.benchId, 'run.updated', {
+        participantId: result.run.participantId,
+        runId: result.run.id,
+        ...(result.run.trialId === null ? {} : { trialId: result.run.trialId }),
+      });
+    }
+    return result;
   }
 
   override appendEvent(
@@ -180,21 +226,27 @@ export class EvalBenchStore extends EvalRepositoryPort {
     return listEvalEventsAfter(this.deps, orgId, benchId, afterSeq, limit);
   }
 
-  override setVerdict(
+  override async setVerdict(
     orgId: string,
     benchId: string,
     verdict: EvalVerdictInput,
   ): Promise<EvalBenchAggregate> {
-    return setEvalVerdict(this.deps, orgId, benchId, verdict);
+    const result = await setEvalVerdict(this.deps, orgId, benchId, verdict);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'verdict.updated');
+    return result;
   }
 
-  override deleteBench(orgId: string, benchId: string): Promise<void> {
-    return deleteEvalBench(this.deps, orgId, benchId);
+  override async deleteBench(orgId: string, benchId: string): Promise<void> {
+    await deleteEvalBench(this.deps, orgId, benchId);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'bench.deleted');
   }
 
   override async recoverOrphanRuns(orgId: string): Promise<number> {
     const outcome = await recoverEvalOrphanRuns(this.deps, orgId);
-    this.publishFrames(orgId, outcome.frames);
+    publishEvalFrames(this.hub, orgId, outcome.frames);
+    for (const benchId of new Set(outcome.frames.map((frame) => frame.benchId))) {
+      publishEvalBenchChange(this.hub, orgId, benchId, 'run.updated');
+    }
     return outcome.settled;
   }
 
@@ -202,20 +254,31 @@ export class EvalBenchStore extends EvalRepositoryPort {
     return getEvalTrials(this.deps, orgId, benchId);
   }
 
-  override createExperimentPlan(
+  override async createExperimentPlan(
     orgId: string,
     benchId: string,
     input: CreateEvalExperimentPlanInput,
   ): Promise<CreateEvalExperimentPlanResult> {
-    return createEvalExperimentPlan(this.deps, orgId, benchId, input);
+    const result = await createEvalExperimentPlan(this.deps, orgId, benchId, input);
+    if (result.runIds.length > 0) {
+      publishEvalBenchChange(this.hub, orgId, benchId, 'bench.updated');
+    }
+    return result;
   }
 
-  override dispatchQueuedRun(
+  override async dispatchQueuedRun(
     orgId: string,
     benchId: string,
     input: DispatchQueuedEvalRunInput,
   ): Promise<DispatchedEvalRun | null> {
-    return dispatchQueuedEvalRun(this.deps, orgId, benchId, input);
+    const result = await dispatchQueuedEvalRun(this.deps, orgId, benchId, input);
+    if (result !== null) {
+      publishEvalBenchChange(this.hub, orgId, benchId, 'run.updated', {
+        runId: result.runId,
+        trialId: result.trialId,
+      });
+    }
+    return result;
   }
 
   override async cancelQueuedRuns(
@@ -225,16 +288,26 @@ export class EvalBenchStore extends EvalRepositoryPort {
     code: EvalQueuedCancelCode,
   ): Promise<number> {
     const outcome = await cancelEvalQueuedRuns(this.deps, orgId, benchId, filter, code);
-    this.publishFrames(orgId, outcome.frames);
+    publishEvalFrames(this.hub, orgId, outcome.frames);
+    if (outcome.count > 0) {
+      publishEvalBenchChange(this.hub, orgId, benchId, 'run.updated');
+    }
     return outcome.count;
   }
 
-  override allocateTrialAttempt(
+  override async allocateTrialAttempt(
     orgId: string,
     benchId: string,
     trialId: string,
   ): Promise<AllocateEvalTrialAttemptResult> {
-    return allocateEvalTrialAttempt(this.deps, orgId, benchId, trialId);
+    const result = await allocateEvalTrialAttempt(this.deps, orgId, benchId, trialId);
+    const run = result.snapshot.runs.find((item) => item.id === result.runId);
+    publishEvalBenchChange(this.hub, orgId, benchId, 'run.updated', {
+      runId: result.runId,
+      trialId,
+      ...(run === undefined ? {} : { participantId: run.participantId }),
+    });
+    return result;
   }
 
   override summarizeExperimentCost(
@@ -244,8 +317,8 @@ export class EvalBenchStore extends EvalRepositoryPort {
     return summarizeEvalExperimentCost(this.deps, orgId, benchId);
   }
 
-  override markExperimentCostCapUnverified(orgId: string, benchId: string): Promise<void> {
-    return this.deps.transactions.runInTransaction(
+  override async markExperimentCostCapUnverified(orgId: string, benchId: string): Promise<void> {
+    await this.deps.transactions.runInTransaction(
       orgId,
       async () => {
         await this.deps.provider.openOrg(orgId);
@@ -253,16 +326,7 @@ export class EvalBenchStore extends EvalRepositoryPort {
       },
       'eval mark cost cap unverified',
     );
-  }
-
-  private publishFrames(orgId: string, frames: readonly EvalEventFrame[]): void {
-    for (const frame of frames) {
-      try {
-        this.hub?.publish(orgId, frame.benchId, frame);
-      } catch {
-        // hub publish failures never fail store transitions; replay reads DB
-      }
-    }
+    publishEvalBenchChange(this.hub, orgId, benchId, 'bench.updated');
   }
 
   private async lockBench(

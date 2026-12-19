@@ -3,6 +3,7 @@ import type {
   AutomationItem,
   DashboardDetail,
   DashboardSummary,
+  EvalBenchChangeKind,
   NotificationRecord,
   OrgSkill,
   ThreadFileRoot,
@@ -99,6 +100,16 @@ export interface EventsWatchDashboardsFrame {
   dashboard?: DashboardSummary | DashboardDetail;
   widgetId?: string;
   state?: unknown;
+}
+
+export interface EventsWatchEvalFrame {
+  orgId: OrgId;
+  benchId: string;
+  kind: EvalBenchChangeKind;
+  at: string;
+  participantId?: string;
+  runId?: string;
+  trialId?: string;
 }
 
 export interface EventsWatchMemoryFactsFrame {

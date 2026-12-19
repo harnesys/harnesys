@@ -12,7 +12,7 @@ import type {
 export type { Event, RequestPlan, RequestSection, SessionEvent, SessionEventType, Snapshot };
 export const THREAD_KINDS = ['direct', 'chat', 'group', 'issue'] as const;
 export type ThreadKind = (typeof THREAD_KINDS)[number];
-export type ThreadOrigin = 'user' | 'automation';
+export type ThreadOrigin = 'user' | 'automation' | 'eval';
 export type ThreadVisibility = 'org' | 'members';
 export type ThreadHistoryMode = 'full' | 'none' | 'last';
 export interface ThreadContextFile {
@@ -79,6 +79,8 @@ export interface ThreadRecord {
   projectId: string;
   kind: ThreadKind;
   origin: ThreadOrigin;
+  evalBenchId?: string;
+  evalBenchTitle?: string;
   visibility: ThreadVisibility;
   issueId: string | null;
   parentThreadId: string | null;
@@ -117,6 +119,8 @@ export type ThreadSummary = Pick<
   | 'projectId'
   | 'kind'
   | 'origin'
+  | 'evalBenchId'
+  | 'evalBenchTitle'
   | 'visibility'
   | 'issueId'
   | 'parentThreadId'

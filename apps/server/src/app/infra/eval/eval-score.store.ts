@@ -8,6 +8,8 @@ import {
   EvalScoreSchema,
 } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
+import { publishEvalBenchChange } from '../../domain/eval/eval-bench-change.ts';
+import { EvalEventHubPort } from '../../domain/eval/eval-event-hub.port.ts';
 import { EvalGradeValidation } from '../../domain/eval/eval-lab.error.ts';
 import {
   type EvalScoreListFilter,
@@ -88,6 +90,7 @@ export class EvalScoreStore extends EvalScoreRepositoryPort {
   constructor(
     private readonly provider: PersistenceProvider,
     private readonly transactions: OrgTransactionPort,
+    private readonly hub?: EvalEventHubPort,
   ) {
     super();
   }
@@ -100,7 +103,7 @@ export class EvalScoreStore extends EvalScoreRepositoryPort {
     scores: readonly EvalScoreDraft[],
   ): Promise<EvalScore[]> {
     const drafts = scores.map((draft) => assertEvalScoreDraftValid(draft));
-    return await this.transactions.runInTransaction(
+    const results = await this.transactions.runInTransaction(
       orgId,
       async () => {
         const session = await this.provider.openOrg(orgId);
@@ -148,6 +151,15 @@ export class EvalScoreStore extends EvalScoreRepositoryPort {
       },
       'eval score append',
     );
+    const first = results[0];
+    if (first !== undefined) {
+      publishEvalBenchChange(this.hub, orgId, benchId, 'score.updated', {
+        participantId: first.participantId,
+        runId,
+        trialId,
+      });
+    }
+    return results;
   }
 
   override async listScores(

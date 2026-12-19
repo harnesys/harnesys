@@ -30,7 +30,7 @@ export interface CreateThreadInput {
   agentId?: string;
   memberActorIds?: string[];
   kind?: 'chat' | 'group' | 'issue';
-  origin?: 'user' | 'automation';
+  origin?: 'user' | 'automation' | 'eval';
   issueId?: string;
   parentThreadId?: string;
   forkAt?: string;

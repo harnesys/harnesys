@@ -57,6 +57,7 @@ import { RetryEvalTrialUseCase } from './retry-eval-trial.use-case.ts';
 import { RunEvalParticipantUseCase } from './run-eval-participant.use-case.ts';
 import { SetEvalVerdictUseCase } from './set-eval-verdict.use-case.ts';
 import { StartEvalBenchUseCase } from './start-eval-bench.use-case.ts';
+import { StreamEvalBenchChangesUseCase } from './stream-eval-bench-changes.use-case.ts';
 import { StreamEvalEventsUseCase } from './stream-eval-events.use-case.ts';
 import { UpdateEvalBenchUseCase } from './update-eval-bench.use-case.ts';
 import { UpdateEvalParticipantUseCase } from './update-eval-participant.use-case.ts';
@@ -84,6 +85,7 @@ const useCases = [
   ExportEvalResultUseCase,
   ListEvalRunnersUseCase,
   ListEvalRunnerModelsUseCase,
+  StreamEvalBenchChangesUseCase,
   StreamEvalEventsUseCase,
   CreateEvalVariantUseCase,
   ListEvalVariantsUseCase,

@@ -157,20 +157,26 @@ export function EvalBoardColumn({
 }) {
   const latestRun = participant.latestRun;
   const benchRunning = benchStatus === 'running';
-  const latestActive =
-    latestRun?.status === 'queued' ||
-    latestRun?.status === 'pending' ||
-    latestRun?.status === 'running';
-  const { trialGroups, activeTrialKey, selectedGroup, selectedRun, selectTrial, selectRun } =
-    useColumnRunSelection(participant);
+  const latestActive = participant.runs.some(
+    (run) => run.status === 'queued' || run.status === 'pending' || run.status === 'running',
+  );
+  const {
+    activeRun,
+    trialGroups,
+    activeTrialKey,
+    selectedGroup,
+    selectedRun,
+    selectTrial,
+    selectRun,
+  } = useColumnRunSelection(participant);
   const transcript = selectedRun ? transcripts[selectedRun.id] : undefined;
   const terminal = transcript?.terminal ?? null;
   const error = evalRunError(selectedRun ?? null, terminal);
   const live = Boolean(
     (selectedRun?.status === 'pending' || selectedRun?.status === 'running') && terminal === null,
   );
-  const threadId = selectedRun?.threadId ?? latestRun?.threadId ?? null;
-  const status = latestRun?.status ?? null;
+  const threadId = selectedRun?.threadId ?? activeRun?.threadId ?? latestRun?.threadId ?? null;
+  const status = (activeRun ?? latestRun)?.status ?? null;
   const canRemove = participant.runs.length === 0 && !benchRunning && !pendingRemove;
   const canRun = !latestActive && !pendingRun;
   const canDuplicate = !benchRunning && !pendingRemove;
@@ -267,7 +273,7 @@ export function EvalBoardColumn({
       </header>
       <EvalColumnTrialBar
         participantId={participant.id}
-        latestRunStatus={latestRun?.status ?? null}
+        latestRunStatus={status}
         trialGroups={trialGroups}
         activeTrialKey={activeTrialKey}
         selectedGroup={selectedGroup}

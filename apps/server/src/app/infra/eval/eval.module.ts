@@ -14,6 +14,7 @@ import { EvalScoreRepositoryPort } from '../../domain/eval/eval-score-repository
 import { EvalScorecardRepositoryPort } from '../../domain/eval/eval-scorecard-repository.port.ts';
 import { EvalSuiteRepositoryPort } from '../../domain/eval/eval-suite-repository.port.ts';
 import { EvalWorkspacePort } from '../../domain/eval/eval-workspace.port.ts';
+import { EventsWatchModule } from '../events-watch/events-watch.module.ts';
 import { TextModule } from '../model-execution/text.module.ts';
 import { ProviderModule } from '../provider/provider.module.ts';
 import { SecretModule } from '../secret/secret.module.ts';
@@ -46,6 +47,7 @@ import { LocalEvalWorkspaceAdapter } from './local-eval-workspace.adapter.ts';
     SecretModule,
     SkillsModule,
     TextModule,
+    EventsWatchModule,
   ],
   providers: [
     EvalBenchStore,

@@ -1,10 +1,11 @@
 import type { Thread } from '@/entities/thread';
 import { sortThreadsByActivity } from './thread-order';
 
-export type AllThreadKind = 'agents' | 'groups' | 'issues' | 'people' | 'runs';
+export type AllThreadKind = 'agents' | 'evals' | 'groups' | 'issues' | 'people' | 'runs';
 
 export const ALL_THREAD_KINDS: readonly AllThreadKind[] = [
   'agents',
+  'evals',
   'groups',
   'issues',
   'people',
@@ -13,6 +14,7 @@ export const ALL_THREAD_KINDS: readonly AllThreadKind[] = [
 
 export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
   agents: 'Agents',
+  evals: 'Evals',
   groups: 'Groups',
   issues: 'Issues',
   people: 'People',
@@ -21,9 +23,9 @@ export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
 
 export type AllView = 'all' | 'active' | 'inactive';
 
-export type ThreadsDisplayMode = 'flat' | 'agent' | 'issue';
+export type ThreadsDisplayMode = 'flat' | 'agent' | 'issue' | 'eval';
 
-export type FoldableThreadKind = 'agents' | 'issues' | 'runs';
+export type FoldableThreadKind = 'agents' | 'evals' | 'issues' | 'runs';
 
 export interface DisplayOption {
   id: ThreadsDisplayMode;
@@ -40,14 +42,21 @@ const ISSUE_DISPLAY_OPTIONS: readonly DisplayOption[] = [
   { id: 'issue', label: 'By issue' },
 ];
 
+const EVAL_DISPLAY_OPTIONS: readonly DisplayOption[] = [
+  { id: 'eval', label: 'By eval' },
+  { id: 'flat', label: 'Flat' },
+];
+
 export const DISPLAY_OPTIONS_BY_KIND: Record<FoldableThreadKind, readonly DisplayOption[]> = {
   agents: AGENT_DISPLAY_OPTIONS,
+  evals: EVAL_DISPLAY_OPTIONS,
   issues: ISSUE_DISPLAY_OPTIONS,
   runs: AGENT_DISPLAY_OPTIONS,
 };
 
 export const DEFAULT_DISPLAY_MODES: Record<FoldableThreadKind, ThreadsDisplayMode> = {
   agents: 'agent',
+  evals: 'eval',
   issues: 'issue',
   runs: 'agent',
 };
@@ -55,7 +64,7 @@ export const DEFAULT_DISPLAY_MODES: Record<FoldableThreadKind, ThreadsDisplayMod
 export type DisplayModes = Record<FoldableThreadKind, ThreadsDisplayMode>;
 
 export function isFoldableThreadKind(kind: AllThreadKind): kind is FoldableThreadKind {
-  return kind === 'agents' || kind === 'issues' || kind === 'runs';
+  return kind === 'agents' || kind === 'evals' || kind === 'issues' || kind === 'runs';
 }
 
 export function displayModeForKind(
@@ -82,6 +91,9 @@ export const ALL_VIEW_OPTIONS: readonly { id: AllView; label: string }[] = [
 ];
 
 export function allKindOf(thread: Thread): AllThreadKind {
+  if (thread.origin === 'eval') {
+    return 'evals';
+  }
   if (thread.kind === 'issue') {
     return 'issues';
   }
@@ -107,11 +119,18 @@ export interface AllIssueGroup {
   threads: Thread[];
 }
 
+export interface AllEvalGroup {
+  evalBenchId: string | null;
+  evalBenchTitle: string | null;
+  threads: Thread[];
+}
+
 export interface AllKindGroup {
   kind: AllThreadKind;
   threads: Thread[];
   agentGroups: AllAgentGroup[];
   issueGroups: AllIssueGroup[];
+  evalGroups: AllEvalGroup[];
 }
 
 export interface AllThreadsViewInput {
@@ -171,6 +190,7 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
         threads,
         agentGroups: agentFolded(mode, kind) ? groupThreadsByAgent(threads) : [],
         issueGroups: issueFolded(mode, kind) ? groupThreadsByIssue(threads) : [],
+        evalGroups: evalFolded(mode, kind) ? groupThreadsByEval(threads) : [],
       });
     }
   }
@@ -190,6 +210,10 @@ function agentFolded(mode: ThreadsDisplayMode, kind: AllThreadKind): boolean {
 
 function issueFolded(mode: ThreadsDisplayMode, kind: AllThreadKind): boolean {
   return mode === 'issue' && kind === 'issues';
+}
+
+function evalFolded(mode: ThreadsDisplayMode, kind: AllThreadKind): boolean {
+  return mode === 'eval' && kind === 'evals';
 }
 
 export function threadAgentId(thread: Thread): string | null {
@@ -220,6 +244,26 @@ export function groupThreadsByIssue(threads: readonly Thread[]): AllIssueGroup[]
     byIssue.set(issueId, group);
   }
   return [...byIssue.entries()].map(([issueId, group]) => ({ issueId, threads: group }));
+}
+
+export function groupThreadsByEval(threads: readonly Thread[]): AllEvalGroup[] {
+  const byEval = new Map<string, AllEvalGroup>();
+  for (const thread of threads) {
+    const evalBenchId = thread.evalBenchId ?? null;
+    const key = evalBenchId ?? `title:${thread.evalBenchTitle ?? thread.title}`;
+    const group = byEval.get(key);
+    if (group) {
+      group.threads.push(thread);
+      group.evalBenchTitle ??= thread.evalBenchTitle ?? null;
+    } else {
+      byEval.set(key, {
+        evalBenchId,
+        evalBenchTitle: thread.evalBenchTitle ?? null,
+        threads: [thread],
+      });
+    }
+  }
+  return [...byEval.values()];
 }
 
 function sortFlatThreads(

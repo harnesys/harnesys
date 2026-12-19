@@ -3,6 +3,7 @@ import type {
   EventsWatchApprovalFrame,
   EventsWatchAutomationsFrame,
   EventsWatchDeskFrame,
+  EventsWatchEvalFrame,
   EventsWatchFleetFrame,
   EventsWatchIndexStateFrame,
   EventsWatchMaterializationFrame,
@@ -124,6 +125,14 @@ export function watchAutomationsEvents(
   onChange: (frame: EventsWatchAutomationsFrame) => void,
 ): () => void {
   return watchOrgJson<EventsWatchAutomationsFrame>('automations-changed', orgId, onChange);
+}
+
+export function watchEvalsChanged(
+  orgId: string,
+  onChange: (frame: EventsWatchEvalFrame) => void,
+  options?: WatchOptions,
+): () => void {
+  return watchOrgJson<EventsWatchEvalFrame>('evals.changed', orgId, onChange, options);
 }
 
 export function watchTerminalEvents(

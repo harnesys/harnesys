@@ -85,7 +85,13 @@ export function ModernRail({
       {panelOpen && activeId && activeParts ? (
         <>
           <div className="modern-island modern-sidebar-island" style={{ width }}>
-            <RailSectionPanel id={activeId} parts={activeParts} width={width} fill />
+            <RailSectionPanel
+              id={activeId}
+              parts={activeParts}
+              signal={signals[activeId]}
+              width={width}
+              fill
+            />
           </div>
           <Resizer
             label="Resize sidebar"

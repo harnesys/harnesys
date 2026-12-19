@@ -92,26 +92,50 @@ function trialForRun(report: EvalExperimentReport | null, participantId: string,
   );
 }
 
-export function useColumnRunSelection(participant: EvalParticipantView) {
+export function selectColumnRun(
+  participant: EvalParticipantView,
+  trialGroups: readonly TrialRunGroup[],
+  selectedTrialKey: string | null,
+  selectedRunId: string | null,
+) {
   const latestRun = participant.latestRun;
-  const trialGroups = useMemo(() => groupRunsByTrial(participant.runs), [participant.runs]);
-  const latestTrialKey = latestRun ? trialKeyOfRun(latestRun) : null;
-  const [selectedTrialKey, setSelectedTrialKey] = useState<string | null>(null);
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const activeRun =
+    participant.runs.find((run) => run.status === 'running' || run.status === 'pending') ?? null;
+  const preferredRun = activeRun ?? latestRun;
+  const preferredTrialKey = preferredRun ? trialKeyOfRun(preferredRun) : null;
   const activeTrialKey =
     selectedTrialKey && trialGroups.some((group) => group.key === selectedTrialKey)
       ? selectedTrialKey
-      : latestTrialKey;
+      : preferredTrialKey;
   const selectedGroup = trialGroups.find((group) => group.key === activeTrialKey) ?? null;
   const selectedRun =
-    selectedGroup?.runs.find((run) => run.id === selectedRunId) ??
+    (selectedRunId === null
+      ? undefined
+      : selectedGroup?.runs.find((run) => run.id === selectedRunId)) ??
+    (activeRun !== null && selectedGroup?.runs.some((run) => run.id === activeRun.id)
+      ? activeRun
+      : undefined) ??
     selectedGroup?.runs.at(-1) ??
-    latestRun;
+    preferredRun;
+  return { activeRun, activeTrialKey, selectedGroup, selectedRun };
+}
+
+export function useColumnRunSelection(participant: EvalParticipantView) {
+  const trialGroups = useMemo(() => groupRunsByTrial(participant.runs), [participant.runs]);
+  const [selectedTrialKey, setSelectedTrialKey] = useState<string | null>(null);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const { activeRun, activeTrialKey, selectedGroup, selectedRun } = selectColumnRun(
+    participant,
+    trialGroups,
+    selectedTrialKey,
+    selectedRunId,
+  );
   const selectTrial = (key: string) => {
     setSelectedTrialKey(key);
     setSelectedRunId(null);
   };
   return {
+    activeRun,
     trialGroups,
     activeTrialKey,
     selectedGroup,

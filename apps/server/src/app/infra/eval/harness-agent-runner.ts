@@ -148,10 +148,18 @@ export class HarnessAgentRunner {
     agentId: string,
   ): Promise<ThreadPrepResult> {
     try {
+      const benchTitle = request.benchTitle.trim();
       const thread = await this.createThread.execute({
         orgId: request.orgId,
         principal: request.principal,
-        body: { agentId, kind: 'chat', title: evalThreadTitle(request) },
+        body: {
+          agentId,
+          kind: 'chat',
+          title: evalThreadTitle(request),
+          origin: 'eval',
+          evalBenchId: request.benchId,
+          ...(benchTitle.length === 0 ? {} : { evalBenchTitle: benchTitle }),
+        },
       });
       return { kind: 'ready', threadId: thread.id };
     } catch (error) {

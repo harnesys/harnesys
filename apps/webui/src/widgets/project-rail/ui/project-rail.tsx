@@ -101,7 +101,12 @@ export function ProjectRail({
       </aside>
       {open && activeId && activeParts ? (
         <>
-          <RailSectionPanel id={activeId} parts={activeParts} width={width} />
+          <RailSectionPanel
+            id={activeId}
+            parts={activeParts}
+            signal={signals[activeId]}
+            width={width}
+          />
           <Resizer
             label="Resize sidebar"
             testId="rail-sidebar-resize"

@@ -44,7 +44,8 @@ export class StreamEvalEventsUseCase {
     }
     const fromSeq =
       Number.isSafeInteger(request.fromSeq) && request.fromSeq >= 0 ? request.fromSeq : 0;
-    return this.stream(request.orgId, request.benchId, fromSeq, request.signal);
+    const cursor = fromSeq > aggregate.lastEventSeq ? 0 : fromSeq;
+    return this.stream(request.orgId, request.benchId, cursor, request.signal);
   }
 
   private async *stream(

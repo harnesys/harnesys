@@ -199,9 +199,22 @@ export function setEvalVerdict(
   });
 }
 
-export function evalStreamUrl(orgId: string, benchId: string, fromSeq?: number): string {
+export function evalStreamUrl(
+  orgId: string,
+  benchId: string,
+  fromSeq?: number,
+  nonce?: number,
+): string {
   const base = `${benchBase(orgId, benchId)}/events`;
-  return fromSeq !== undefined ? `${base}?fromSeq=${fromSeq}` : base;
+  const params = new URLSearchParams();
+  if (fromSeq !== undefined) {
+    params.set('fromSeq', String(fromSeq));
+  }
+  if (nonce !== undefined) {
+    params.set('stream', String(nonce));
+  }
+  const query = params.toString();
+  return query.length > 0 ? `${base}?${query}` : base;
 }
 
 export function evalBenchesQuery(orgId: string) {

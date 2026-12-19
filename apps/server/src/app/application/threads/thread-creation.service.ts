@@ -290,6 +290,8 @@ function threadMetadataOf(
     runMode: agent?.defaultModeId ?? undefined,
     ...(body.icon !== undefined ? { icon: body.icon } : {}),
     ...(body.color !== undefined ? { color: body.color } : {}),
-    ...(body.origin === 'automation' ? { origin: 'automation' } : {}),
+    ...(body.origin === 'automation' || body.origin === 'eval' ? { origin: body.origin } : {}),
+    ...(body.evalBenchId === undefined ? {} : { evalBenchId: body.evalBenchId }),
+    ...(body.evalBenchTitle === undefined ? {} : { evalBenchTitle: body.evalBenchTitle }),
   };
 }

@@ -19,6 +19,8 @@ export interface Thread {
   title: string;
   kind: ThreadKind;
   origin?: ThreadOrigin;
+  evalBenchId?: string;
+  evalBenchTitle?: string;
   visibility?: ThreadVisibility;
   issueId?: string | null;
   parentThreadId?: string | null;

@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
@@ -149,27 +150,43 @@ export function EvalsSection({ onSelectDone }: { onSelectDone: () => void }) {
         {visible.length === 0 ? (
           <SectionSearchEmpty onClear={() => setQuery('evals', '')} testId="evals-search-empty" />
         ) : null}
-        {visible.map((bench) => (
-          <SidebarCardRow
-            key={bench.id}
-            testId={`eval-bench-row-${bench.id}`}
-            selected={location.pathname === studioPath.eval(orgId, bench.id)}
-            leading={
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
-                <FlaskConicalIcon className="size-4" />
-              </span>
-            }
-            title={bench.title}
-            meta={evalMeta(bench)}
-            onClick={() => {
-              if (!orgId) {
-                return;
+        {visible.map((bench) => {
+          const running = bench.status === 'running';
+          return (
+            <SidebarCardRow
+              key={bench.id}
+              testId={`eval-bench-row-${bench.id}`}
+              selected={location.pathname === studioPath.eval(orgId, bench.id)}
+              dataAttributes={{ 'data-active-eval': running ? 'true' : 'false' }}
+              leading={
+                <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
+                  <FlaskConicalIcon className="size-4" />
+                  {running ? (
+                    <span
+                      className="absolute -top-0.5 -left-0.5 flex"
+                      data-testid={`eval-bench-active-${bench.id}`}
+                    >
+                      <StatusDot
+                        tone="live"
+                        label="Eval running"
+                        className="size-2 ring-2 ring-sidebar"
+                      />
+                    </span>
+                  ) : null}
+                </span>
               }
-              void navigate(studioPath.eval(orgId, bench.id));
-              onSelectDone();
-            }}
-          />
-        ))}
+              title={bench.title}
+              meta={<span className={running ? 'text-live' : undefined}>{evalMeta(bench)}</span>}
+              onClick={() => {
+                if (!orgId) {
+                  return;
+                }
+                void navigate(studioPath.eval(orgId, bench.id));
+                onSelectDone();
+              }}
+            />
+          );
+        })}
       </>
     );
   }

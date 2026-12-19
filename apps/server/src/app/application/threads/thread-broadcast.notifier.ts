@@ -69,6 +69,8 @@ function toBroadcast(summary: ThreadSummary): ThreadBroadcast {
     participants: summary.participants,
     kind: summary.kind,
     origin: summary.origin,
+    ...(summary.evalBenchId === undefined ? {} : { evalBenchId: summary.evalBenchId }),
+    ...(summary.evalBenchTitle === undefined ? {} : { evalBenchTitle: summary.evalBenchTitle }),
     visibility: summary.visibility,
     issueId: summary.issueId,
     parentThreadId: summary.parentThreadId,

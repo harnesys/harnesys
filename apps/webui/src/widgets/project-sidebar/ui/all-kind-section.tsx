@@ -13,6 +13,7 @@ import { foldStats, type RowActivity } from '../model/row-status';
 import { AgentFoldCard } from './agent-fold-card';
 import { ALL_KIND_ICONS } from './all-kind-meta';
 import type { ConversationRowOptions } from './conversations-row';
+import { EvalFoldCard } from './eval-fold-card';
 import { IssueFoldCard } from './issue-fold-card';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { KindDisplayMenu } from './kind-display-menu';
@@ -54,6 +55,23 @@ export function AllKindSection({
   let content: ReactNode;
   if (collapsed) {
     content = null;
+  } else if (group.evalGroups.length > 0) {
+    content = group.evalGroups.map((evalGroup) => {
+      const key = `${group.kind}:${evalGroup.evalBenchId ?? evalGroup.evalBenchTitle ?? 'unknown'}`;
+      return (
+        <EvalFoldCard
+          key={key}
+          evalBenchId={evalGroup.evalBenchId}
+          title={evalGroup.evalBenchTitle ?? 'Eval'}
+          stats={foldStats(evalGroup.threads.map(activityOf))}
+          unread={evalGroup.threads.some((thread) => thread.unread && thread.mutedAt == null)}
+          expanded={expandedAgents.includes(key)}
+          onToggle={() => onToggleAgent(key)}
+        >
+          {evalGroup.threads.map((thread) => renderRow(thread, { showAgentName: true }))}
+        </EvalFoldCard>
+      );
+    });
   } else if (group.issueGroups.length > 0) {
     content = group.issueGroups.map((issueGroup) => {
       const issue = issueGroup.issueId ? issueById.get(issueGroup.issueId) : undefined;

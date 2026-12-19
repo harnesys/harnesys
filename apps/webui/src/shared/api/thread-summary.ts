@@ -13,6 +13,8 @@ export function toStudioSummary(record: ContractThreadSummary): ThreadSummary {
     projectId: record.orgId,
     kind: record.kind,
     origin: record.origin,
+    ...(record.evalBenchId === undefined ? {} : { evalBenchId: record.evalBenchId }),
+    ...(record.evalBenchTitle === undefined ? {} : { evalBenchTitle: record.evalBenchTitle }),
     visibility: record.visibility,
     issueId: record.issueId ?? null,
     parentThreadId: record.parentThreadId,
