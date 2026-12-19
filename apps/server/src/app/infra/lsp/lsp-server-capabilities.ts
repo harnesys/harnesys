@@ -1,5 +1,11 @@
 import { isRecord } from './lsp-messages.ts';
 
+export type LspPositionalMethod =
+  | 'textDocument/definition'
+  | 'textDocument/references'
+  | 'textDocument/hover'
+  | 'textDocument/completion';
+
 export interface LspServerCapabilities {
   pullDiagnostics: boolean;
   completion: boolean;

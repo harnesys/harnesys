@@ -1,10 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import type { LspServerSpec } from 'harnesys';
 import { LSP_CLIENT_CAPABILITIES } from './lsp-client-capabilities.ts';
-import {
-  type LspServerCapabilities,
-  lspServerCapabilities,
-} from './lsp-server-capabilities.ts';
+import { type LspServerCapabilities, lspServerCapabilities } from './lsp-server-capabilities.ts';
 import { enrichInitializationOptions, sessionSettings } from './lsp-session-config.ts';
 
 export interface LspSessionInitialization {

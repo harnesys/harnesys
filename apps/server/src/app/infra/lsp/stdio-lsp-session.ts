@@ -18,11 +18,12 @@ import { toWireCompletionItem } from './lsp-completion-wire.ts';
 import { LspDocuments } from './lsp-documents.ts';
 import { isRecord, normalizeHover, normalizeLocations, toDiagnostic } from './lsp-messages.ts';
 import { LspPendingRequests } from './lsp-pending-requests.ts';
-import { respondToLspServerRequest } from './lsp-server-request-handler.ts';
 import {
+  type LspPositionalMethod,
   type LspServerCapabilities,
   NO_LSP_SERVER_CAPABILITIES,
 } from './lsp-server-capabilities.ts';
+import { respondToLspServerRequest } from './lsp-server-request-handler.ts';
 import { initializeLspSession } from './lsp-session-initialize.ts';
 import { emitLspMessage, handleLspResponse } from './lsp-session-messages.ts';
 import { realpathOrSelf, resolveSessionPath } from './lsp-session-path.ts';
@@ -155,17 +156,15 @@ export class StdioLspSession {
     character: number,
     text?: string,
   ): Promise<LspLocation[]> {
-    this.requireAlive();
-    if (!this.capabilities.definition) {
-      return Promise.resolve([]);
-    }
-    return this.positional(
-      this.resolvePath(filePath),
-      'textDocument/definition',
-      { position: { line, character } },
-      (result) => normalizeLocations(result, this.projectRoot),
-      text,
-    );
+    return this.capabilities.definition
+      ? this.positional(
+          this.resolvePath(filePath),
+          'textDocument/definition',
+          { position: { line, character } },
+          (result) => normalizeLocations(result, this.projectRoot),
+          text,
+        )
+      : Promise.resolve([]);
   }
   references(
     filePath: string,
@@ -173,17 +172,15 @@ export class StdioLspSession {
     character: number,
     text?: string,
   ): Promise<LspLocation[]> {
-    this.requireAlive();
-    if (!this.capabilities.references) {
-      return Promise.resolve([]);
-    }
-    return this.positional(
-      this.resolvePath(filePath),
-      'textDocument/references',
-      { position: { line, character }, context: { includeDeclaration: true } },
-      (result) => normalizeLocations(result, this.projectRoot),
-      text,
-    );
+    return this.capabilities.references
+      ? this.positional(
+          this.resolvePath(filePath),
+          'textDocument/references',
+          { position: { line, character }, context: { includeDeclaration: true } },
+          (result) => normalizeLocations(result, this.projectRoot),
+          text,
+        )
+      : Promise.resolve([]);
   }
   hover(
     filePath: string,
@@ -191,17 +188,15 @@ export class StdioLspSession {
     character: number,
     text?: string,
   ): Promise<LspHover | null> {
-    this.requireAlive();
-    if (!this.capabilities.hover) {
-      return Promise.resolve(null);
-    }
-    return this.positional(
-      this.resolvePath(filePath),
-      'textDocument/hover',
-      { position: { line, character } },
-      normalizeHover,
-      text,
-    );
+    return this.capabilities.hover
+      ? this.positional(
+          this.resolvePath(filePath),
+          'textDocument/hover',
+          { position: { line, character } },
+          normalizeHover,
+          text,
+        )
+      : Promise.resolve(null);
   }
   completion(
     filePath: string,
@@ -269,11 +264,7 @@ export class StdioLspSession {
   }
   private async positional<T>(
     absPath: string,
-    method:
-      | 'textDocument/definition'
-      | 'textDocument/references'
-      | 'textDocument/hover'
-      | 'textDocument/completion',
+    method: LspPositionalMethod,
     params: Record<string, unknown>,
     normalize: (result: unknown) => T,
     text?: string,
