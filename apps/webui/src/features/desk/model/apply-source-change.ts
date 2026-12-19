@@ -1,7 +1,8 @@
 import type { EventsWatchSourceChangeFrame } from '@harnesys/studio-shared';
 import type { QueryClient } from '@tanstack/react-query';
-import { isLocalFileWrite, sourceFilesTreeQueryKey } from '@/shared/api/files';
+import { isLocalFileWrite } from '@/shared/api/files';
 import { projectQueryKey } from '@/shared/api/project-base';
+import { queueSourceTreeChange } from '@/shared/api/source-tree-cache';
 import { sourcesListQueryKey } from '@/shared/api/sources';
 
 export interface SourceChangeContext {
@@ -36,9 +37,9 @@ export function applySourceChange(
     return;
   }
   if (frame.event.fileKind === 'create' || frame.event.fileKind === 'delete') {
-    void queryClient.invalidateQueries({
-      queryKey: sourceFilesTreeQueryKey(frame.sourceId),
-      exact: false,
+    queueSourceTreeChange(queryClient, frame.sourceId, {
+      kind: frame.event.fileKind,
+      path: changedPath,
     });
   }
   if (!isLocalFileWrite(frame.sourceId, changedPath)) {

@@ -2,6 +2,7 @@ import { ConflictException, Injectable, ValidationException } from '@harnesys/br
 import type { ContentImportItem, ContentImportResponse } from '@harnesys/contracts';
 import { ContentAlreadyExistsException } from '../../domain/content/content.error.ts';
 import { OrgContentPort } from '../../domain/content/org-content.port.ts';
+import { ContentTreeCache } from './content-tree-cache.ts';
 import { hasPath, normalizeRel, type ResolvedRelMove } from './path-plan.ts';
 
 export interface ImportPathsInput {
@@ -13,11 +14,15 @@ export interface ImportPathsInput {
 
 @Injectable()
 export class ImportPathsUseCase {
-  constructor(private readonly content: OrgContentPort) {}
+  constructor(
+    private readonly content: OrgContentPort,
+    private readonly treeCache: ContentTreeCache,
+  ) {}
 
   async execute(input: ImportPathsInput): Promise<ContentImportResponse> {
     const moves = await this.plan(input.orgId, input.sourceId, input.items, input.worktreeId);
     await this.apply(input.orgId, input.sourceId, moves, input.worktreeId);
+    this.treeCache.invalidateSource(input.sourceId);
     return {
       imported: moves.map(({ fromRel, toRel }) => ({ fromAbs: fromRel, toRel })),
     };

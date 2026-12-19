@@ -17,6 +17,7 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { unusedAccessToken } from '../addons/sources/addon-source.helpers.ts';
 import { markSiblingCloudCopiesRefreshRequired } from '../source/mark-cloud-siblings-refresh.ts';
+import { ContentTreeCache } from './content-tree-cache.ts';
 
 const WRITE_LEASE_TTL_MS = 60_000;
 
@@ -44,6 +45,7 @@ export class WriteFileUseCase {
     private readonly cloudSync: CloudSyncBackPort,
     private readonly writeLeases: SourceWriteLeasePort,
     private readonly addonBackends: AddonCloudBackendPort,
+    private readonly treeCache: ContentTreeCache,
     logger: Logger,
   ) {
     this.log = logger.child('write-file');
@@ -58,6 +60,7 @@ export class WriteFileUseCase {
       ifMatch: input.ifMatch,
       worktreeId: input.worktreeId,
     });
+    this.treeCache.invalidateOnWrite(input.orgId, input.sourceId, input.path, input.worktreeId);
     await this.maybeSyncCloud(input.orgId, input.sourceId, input.path);
     return { path: input.path, etag: result.etag };
   }

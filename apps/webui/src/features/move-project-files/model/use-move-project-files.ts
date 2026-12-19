@@ -2,8 +2,9 @@ import type { ProjectMoveItem } from '@harnesys/studio-shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
 import { rememberProjectMoves, useIdeStore } from '@/features/ide';
-import { moveProjectFiles, sourceFilesTreeQueryKey } from '@/shared/api/files';
+import { moveProjectFiles } from '@/shared/api/files';
 import { gitFileStatusQueryKey, gitStatusQueryKey } from '@/shared/api/git';
+import { refreshSourceTreeChanges } from '@/shared/api/source-tree-cache';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { normalizeProjectPath, remapProjectPath } from '@/shared/lib/project-path.ts';
@@ -91,7 +92,15 @@ export function useMoveProjectFiles(projectId: string, worktreeId?: string) {
           moves: moved,
         });
       }
-      void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
+      void refreshSourceTreeChanges(
+        qc,
+        projectId,
+        moved.flatMap((item) => [
+          { kind: 'delete' as const, path: item.from },
+          { kind: 'create' as const, path: item.to },
+        ]),
+        worktreeId ? { worktreeId } : undefined,
+      );
       void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
       void qc.invalidateQueries({ queryKey: gitStatusQueryKey(projectId) });
       void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'file-status'] });

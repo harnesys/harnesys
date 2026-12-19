@@ -5,8 +5,8 @@ import type { Agent } from '@/entities/agent';
 import { useProjects } from '@/entities/project';
 import { useThreadEvents } from '@/features/desk';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { listSourceFilesTree, sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
+import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
 import { isValidEntityRef } from '@/shared/lib/entity-kinds';
 export type FileOptionSource = 'upload' | 'attachment' | 'source';
 export interface FileOption {
@@ -31,10 +31,8 @@ export function useComposerFileOptions(
   const sourceNameById = new Map(projects.map((project) => [project.id, project.name]));
   const trees = useQueries({
     queries: sharedSourceIds.map((sourceId) => ({
-      queryKey: sourceFilesTreeQueryKey(sourceId),
-      queryFn: () => listSourceFilesTree(sourceId),
+      ...sourceFilesTreeQueryOptions(sourceId, { includeHidden: false }),
       enabled: Boolean(orgId),
-      staleTime: 60000,
     })),
   });
   const locations = useQueries({

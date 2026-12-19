@@ -89,13 +89,19 @@ export const checkoutGitStatusQueryKey = (sourceId: string, worktreeId: string) 
 export const checkoutGitFileStatusQueryKey = (sourceId: string, worktreeId: string) =>
   ['sources', sourceId, 'git', 'file-status', worktreeId] as const;
 
-export function invalidateGitQueries(qc: QueryClient, sourceId: string): void {
+export function invalidateGitQueries(
+  qc: QueryClient,
+  sourceId: string,
+  options?: { tree?: boolean },
+): void {
   const orgId = getActiveOrgId();
   for (const view of ['diff', 'log', 'show'] as const) {
     void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'git', view], exact: false });
   }
-  void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(sourceId), exact: false });
-  void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'worktrees'] });
+  if (options?.tree !== false) {
+    void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(sourceId), exact: false });
+    void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'worktrees'] });
+  }
   void qc.invalidateQueries({ queryKey: ['source-file-content', sourceId] });
   void qc.invalidateQueries({ queryKey: projectQueryKey });
   void qc.invalidateQueries({ queryKey: ['git-branches'] });

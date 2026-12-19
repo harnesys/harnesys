@@ -5,7 +5,6 @@ import { ApiError, apiJson } from './client';
 import {
   base64ToBytes,
   type ContentEntry,
-  type ContentTreeResponse,
   downloadContentEntry,
   duplicateContentPath,
   fetchContentBlob,
@@ -57,47 +56,12 @@ export function listSourceFiles(
   );
 }
 
-export function sourceFilesTreeQueryKey(
-  projectId: string,
-  includeHidden?: undefined,
-): readonly ['sources', string, 'files-tree'];
-export function sourceFilesTreeQueryKey(
-  projectId: string,
-  includeHidden: boolean,
-): readonly ['sources', string, 'files-tree', 'hidden' | 'visible'];
-export function sourceFilesTreeQueryKey(projectId: string, includeHidden?: boolean) {
-  return includeHidden === undefined
-    ? (['sources', projectId, 'files-tree'] as const)
-    : (['sources', projectId, 'files-tree', includeHidden ? 'hidden' : 'visible'] as const);
-}
-
-export async function listSourceFilesTree(
-  projectId: string,
-  options?: {
-    includeHidden?: boolean;
-    worktreeId?: string;
-  },
-): Promise<ProjectFileEntry[]> {
-  const orgId = requireOrgId();
-  let tree: ContentTreeResponse;
-  try {
-    tree = await listContentTree(orgId, projectId, '', {
-      worktreeId: options?.worktreeId,
-      includeIgnored: options?.includeHidden === true,
-    });
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
-      return [];
-    }
-    throw error;
-  }
-  return (
-    tree.entries
-      .filter((entry) => options?.includeHidden || !entry.name.startsWith('.'))
-      // The walk never recurses into ignored dirs, so their children must lazy-load.
-      .map((entry) => toEntry(entry, entry.type === 'dir' && entry.ignored === true))
-  );
-}
+export {
+  listSourceDirectory,
+  listSourceFilesTree,
+  sourceFilesTreeQueryKey,
+  worktreeFilesTreeQueryKey,
+} from './source-files-tree';
 
 export async function createProjectFile(
   projectId: string,

@@ -1,5 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useProjects } from '@/entities/project';
 import {
   canDropInto,
   collapseToRoots,
@@ -8,6 +8,8 @@ import {
   sameMoveScope,
   setMoveDrag,
 } from '@/features/move-project-files';
+import { projectQueryKey } from '@/shared/api/project-base';
+import type { BridgedProject } from '@/shared/api/projects';
 import { setFileRefDrag } from '@/shared/lib/file-ref-drag';
 import { useFileSelectionStore } from '../model/file-selection.store';
 
@@ -69,7 +71,7 @@ export function useFileRowDrag({
   onMoveInto: (targetDir: string, paths: string[]) => void;
 }) {
   const [dropState, setDropState] = useState<DropState>(null);
-  const projects = useProjects().data ?? [];
+  const queryClient = useQueryClient();
   const handleDragStart = (event: React.DragEvent<HTMLElement>) => {
     const selection = useFileSelectionStore.getState();
     const active =
@@ -81,6 +83,7 @@ export function useFileRowDrag({
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData(MOVE_DRAG_MIME, roots.join('\n'));
     event.dataTransfer.setData('text/plain', fullPath);
+    const projects = queryClient.getQueryData<BridgedProject[]>(projectQueryKey) ?? [];
     const sourceName = projects.find((project) => project.id === projectId)?.name;
     setFileRefDrag(event.dataTransfer, {
       sourceId: projectId,

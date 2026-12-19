@@ -37,6 +37,7 @@ import { AssistantChatToggle } from '@/widgets/assistant-chat';
 import { normalizeShares, useAccordionStore } from '../model/accordion.store';
 import { useSectionSignals } from '../model/section-signals';
 import { useSectionDnd } from '../model/use-section-dnd';
+import { useSourceTreePrefetch } from '../model/use-source-tree-prefetch';
 import { AccordionSection } from './accordion-section';
 import { sectionParts } from './section-parts';
 import { SectionRail } from './section-rail';
@@ -113,6 +114,7 @@ export function ProjectSidebar({
       );
   const projectQuery = useProjects();
   const projectIds = (projectQuery.data ?? []).map((project) => project.id);
+  useSourceTreePrefetch();
   const agentScopeIds = orgId ? [...projectIds, orgId] : projectIds;
   const archivedIssueIds = new Set(
     useIssueStore(

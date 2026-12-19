@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { addonViewersQuery } from '@/shared/api/addon-viewers';
 
@@ -15,17 +16,20 @@ function extensionOf(name: string): string {
 export function useAddonFileIcon(): (name: string) => string | undefined {
   const orgId = getActiveOrgId();
   const query = useQuery({ ...addonViewersQuery(orgId ?? ''), enabled: Boolean(orgId) });
-  const byExtension = new Map<string, string>();
-  for (const viewer of query.data?.viewers ?? []) {
-    if (viewer.icon === undefined) {
-      continue;
+  const viewers = query.data?.viewers;
+  return useMemo(() => {
+    const byExtension = new Map<string, string>();
+    for (const viewer of viewers ?? []) {
+      if (viewer.icon === undefined) {
+        continue;
+      }
+      for (const extension of viewer.extensions) {
+        byExtension.set(extension.toLowerCase(), viewer.icon);
+      }
     }
-    for (const extension of viewer.extensions) {
-      byExtension.set(extension.toLowerCase(), viewer.icon);
-    }
-  }
-  return (name: string) => {
-    const extension = extensionOf(name);
-    return extension === '' ? undefined : byExtension.get(extension);
-  };
+    return (name: string) => {
+      const extension = extensionOf(name);
+      return extension === '' ? undefined : byExtension.get(extension);
+    };
+  }, [viewers]);
 }

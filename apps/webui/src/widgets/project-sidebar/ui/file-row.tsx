@@ -1,5 +1,6 @@
 import type { GitFileStatus, GitFileStatusMap, ProjectFileEntry } from '@harnesys/studio-shared';
 import { ChevronRightIcon } from 'lucide-react';
+import { memo } from 'react';
 import { useOpenNewTerminal } from '@/features/ide';
 import { isStagedStatus } from '@/features/source-control';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
@@ -8,7 +9,6 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui
 import { IconRef } from '@/shared/ui/icon';
 import { FileTypeIcon, FolderTypeIcon } from '@/shared/ui/icons';
 import { SIDEBAR_FILE_ROW_HEIGHT, SidebarRow } from '@/shared/ui/sidebar-row';
-import { useAddonFileIcon } from '../model/addon-file-icon';
 import { useFileSelectionStore } from '../model/file-selection.store';
 import { useEntryActions } from '../model/use-entry-actions';
 import type { FileRowMenuProps } from './file-row-actions';
@@ -128,7 +128,7 @@ function resolveGitDecoration({
   };
 }
 
-export function FileRow({
+export const FileRow = memo(function FileRow({
   entry,
   fullPath,
   depth,
@@ -148,6 +148,7 @@ export function FileRow({
   onMoveInto,
   onDelete,
   onPrefetch,
+  addonIcon,
 }: {
   entry: ProjectFileEntry;
   fullPath: string;
@@ -168,6 +169,7 @@ export function FileRow({
   onMoveInto: (targetDir: string, paths: string[]) => void;
   onDelete: (fullPath: string) => void;
   onPrefetch?: (fullPath: string) => void;
+  addonIcon?: string;
 }) {
   const isDir = entry.kind === 'dir';
   const selected = useFileSelectionStore(
@@ -186,8 +188,7 @@ export function FileRow({
   });
   const openNewTerminal = useOpenNewTerminal();
   const entryActions = useEntryActions(projectId, worktreeId);
-  const addonIconFor = useAddonFileIcon();
-  const addonIcon = isDir ? undefined : addonIconFor(entry.name);
+  const resolvedAddonIcon = isDir ? undefined : addonIcon;
   const { dropState, dragProps } = useFileRowDrag({
     projectId,
     worktreeId,
@@ -310,7 +311,7 @@ export function FileRow({
               isExpanded={isExpanded}
               selected={selected}
               git={git}
-              {...(addonIcon === undefined ? {} : { addonIcon })}
+              {...(resolvedAddonIcon === undefined ? {} : { addonIcon: resolvedAddonIcon })}
             />
           </SidebarRow>
         )}
@@ -320,4 +321,4 @@ export function FileRow({
       </ContextMenuContent>
     </ContextMenu>
   );
-}
+});

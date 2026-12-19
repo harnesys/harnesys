@@ -1,4 +1,5 @@
 import { Module } from '@harnesys/brix';
+import { ContentTreeCache } from './content-tree-cache.ts';
 import { CopyPathsUseCase } from './copy-paths.use-case.ts';
 import { DownloadPathUseCase } from './download-path.use-case.ts';
 import { DuplicatePathUseCase } from './duplicate-path.use-case.ts';
@@ -16,6 +17,7 @@ import { WriteFileUseCase } from './write-file.use-case.ts';
 
 @Module({
   providers: [
+    ContentTreeCache,
     ListTreeUseCase,
     ReadFileUseCase,
     WriteFileUseCase,

@@ -4,6 +4,7 @@ import { collapseToRoots } from '@/features/move-project-files';
 import { useGitActions } from '@/features/source-control';
 import { deleteProjectFile } from '@/shared/api/files';
 import { invalidateGitQueries } from '@/shared/api/git';
+import { refreshSourceTreeChanges } from '@/shared/api/source-tree-cache';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { toast } from '@/shared/ui/toast';
 import { useFileSelectionStore } from './file-selection.store';
@@ -21,7 +22,14 @@ export function useFilesHotkey(projectId: string) {
   );
 
   const invalidate = () => {
-    invalidateGitQueries(qc, projectId);
+    invalidateGitQueries(qc, projectId, { tree: false });
+  };
+  const refreshTreeAfterDelete = (roots: string[]) => {
+    void refreshSourceTreeChanges(
+      qc,
+      projectId,
+      roots.map((path) => ({ kind: 'delete' as const, path })),
+    );
   };
   const runDelete = (paths: string[]) => {
     const roots = collapseToRoots(paths);
@@ -34,10 +42,12 @@ export function useFilesHotkey(projectId: string) {
     void Promise.all(roots.map((path) => deleteProjectFile(projectId, path)))
       .then(() => {
         invalidate();
+        refreshTreeAfterDelete(roots);
         toast.add({ title: `Deleted ${roots.length}` });
       })
       .catch((err: unknown) => {
         invalidate();
+        refreshTreeAfterDelete(roots);
         toast.add({
           title: 'Delete failed',
           description: err instanceof Error ? err.message : 'Unknown error',

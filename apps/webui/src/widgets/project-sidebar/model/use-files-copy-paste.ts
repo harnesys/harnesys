@@ -10,6 +10,7 @@ import {
   writeProjectFileBytes,
 } from '@/shared/api/files';
 import { gitFileStatusQueryKey } from '@/shared/api/git';
+import { refreshSourceTreeChanges, type SourceTreeChange } from '@/shared/api/source-tree-cache';
 import { env } from '@/shared/config/env';
 import { isEditableTarget } from '@/shared/lib/keyboard/shortcut';
 import { joinProjectPath, projectDirname } from '@/shared/lib/project-path.ts';
@@ -35,8 +36,12 @@ function pasteTargetDir(qc: QueryClient, projectId: string): string {
   return entry.kind === 'dir' ? focus : projectDirname(focus);
 }
 
-function invalidateAfterPaste(qc: QueryClient, projectId: string): void {
-  void qc.invalidateQueries({ queryKey: sourceFilesTreeQueryKey(projectId) });
+function invalidateAfterPaste(
+  qc: QueryClient,
+  projectId: string,
+  changes: SourceTreeChange[],
+): void {
+  void refreshSourceTreeChanges(qc, projectId, changes);
   void qc.invalidateQueries({ queryKey: gitFileStatusQueryKey(projectId) });
   void qc.invalidateQueries({ queryKey: ['projects', projectId, 'git', 'status'] });
 }
@@ -56,7 +61,11 @@ function pasteInternalClipboard(qc: QueryClient, projectId: string, clipPaths: s
   }
   copyProjectFiles(projectId, items)
     .then((result) => {
-      invalidateAfterPaste(qc, projectId);
+      invalidateAfterPaste(
+        qc,
+        projectId,
+        result.copied.map((item) => ({ kind: 'create' as const, path: item.to })),
+      );
       toast.add({ title: `Pasted ${result.copied.length}` });
     })
     .catch(toastPasteError);
@@ -84,7 +93,11 @@ function pasteFromPasteboard(qc: QueryClient, projectId: string): void {
     }));
     importProjectFiles(projectId, items)
       .then((result) => {
-        invalidateAfterPaste(qc, projectId);
+        invalidateAfterPaste(
+          qc,
+          projectId,
+          result.imported.map((item) => ({ kind: 'create' as const, path: item.toRel })),
+        );
         toast.add({ title: `Pasted ${result.imported.length}` });
       })
       .catch(toastPasteError);
@@ -98,7 +111,7 @@ async function uploadPastedFiles(
   dir: string,
 ): Promise<void> {
   const skipped: string[] = [];
-  let pasted = 0;
+  const created: string[] = [];
   for (const file of files) {
     const path = joinProjectPath(dir, file.name);
     if (await projectEntryExists(projectId, path)) {
@@ -107,11 +120,15 @@ async function uploadPastedFiles(
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     await writeProjectFileBytes(projectId, { path, bytes });
-    pasted += 1;
+    created.push(path);
   }
-  if (pasted > 0) {
-    invalidateAfterPaste(qc, projectId);
-    toast.add({ title: `Pasted ${pasted}` });
+  if (created.length > 0) {
+    invalidateAfterPaste(
+      qc,
+      projectId,
+      created.map((path) => ({ kind: 'create' as const, path })),
+    );
+    toast.add({ title: `Pasted ${created.length}` });
   }
   if (skipped.length > 0) {
     toast.add({ title: 'Already exists', description: skipped.join(', ') });

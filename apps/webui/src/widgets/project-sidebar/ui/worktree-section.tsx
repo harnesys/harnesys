@@ -1,37 +1,35 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { useIdeStore, useOpenFile } from '@/features/ide';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useOpenFile } from '@/features/ide';
 import {
   buildMoveItems,
-  buildRenameItem,
   canDropInto,
-  isValidFileName,
   moveDrag,
   sameMoveScope,
   setMoveDrag,
-  useMoveProjectFiles,
 } from '@/features/move-project-files';
-import { createProjectFile, deleteProjectFile, listSourceFilesTree } from '@/shared/api/files';
 import {
   type RepositoryWorktree,
   repositoryWorktreesQueryKey,
 } from '@/shared/api/repository-worktrees';
+import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
 import { SIDEBAR_FILE_ROW_HEIGHT, SIDEBAR_ROW_INDENT, SidebarRow } from '@/shared/ui/sidebar-row';
 import { Spinner } from '@/shared/ui/spinner';
-import { toast } from '@/shared/ui/toast';
+import { useAddonFileIcon } from '../model/addon-file-icon';
 import { useExplorerExpandStore } from '../model/explorer-expand.store';
 import { useExplorerHiddenStore } from '../model/explorer-hidden.store';
 import { createLazyChildrenState, ensurePrunedChildren } from '../model/explorer-lazy-children';
 import { useFileSelectionStore } from '../model/file-selection.store';
 import { type FlatTreeRow, flattenFileTree, indexFileTree } from '../model/file-tree-index';
+import { useWorktreeFileActions, type WorktreeDraft } from '../model/use-worktree-file-actions';
 import { BranchFolderLabel } from './branch-folder-label';
 import { worktreeBranchKey } from './branch-keys';
-import { renderFileTreeRow } from './file-row-render';
+import { type FileTreeRowHandlers, renderFileTreeRow } from './file-row-render';
 import { FileTreeWindow } from './file-tree-window';
 import { InlineCreateInput } from './inline-create-input';
-
+import { WorktreeRootMenu, WorktreeRootMenuItems } from './worktree-root-menu';
 import { worktreeFilesTreeQueryKey } from './worktree-tree-key';
 
 export function WorktreeSection({
@@ -50,151 +48,116 @@ export function WorktreeSection({
   const openFile = useOpenFile();
   const qc = useQueryClient();
   const showHidden = useExplorerHiddenStore((store) => store.showHidden);
+  const addonIconFor = useAddonFileIcon();
   const branchKey = worktreeBranchKey(worktree.id);
   const expanded = useExplorerExpandStore((s) =>
     Boolean(s.branches[projectId]?.includes(branchKey)),
   );
   const toggleBranch = useExplorerExpandStore((s) => s.toggleBranch);
   const [dirs, setDirs] = useState<string[]>([]);
-  const [draft, setDraft] = useState<{ kind: 'file' | 'dir'; parentPath: string } | null>(null);
+  const [draft, setDraft] = useState<WorktreeDraft | null>(null);
   const [renamePath, setRenamePath] = useState<string | null>(null);
   const treeKey = worktreeFilesTreeQueryKey(projectId, worktree.id, showHidden);
   const treeQuery = useQuery({
-    queryKey: treeKey,
-    queryFn: () =>
-      listSourceFilesTree(projectId, { includeHidden: showHidden, worktreeId: worktree.id }),
+    ...sourceFilesTreeQueryOptions(projectId, {
+      includeHidden: showHidden,
+      worktreeId: worktree.id,
+    }),
     enabled: expanded,
-    staleTime: 30000,
   });
   const selectionProjectId = useFileSelectionStore((s) => s.projectId);
   const selectionScope = useFileSelectionStore((s) => s.scopeWorktreeId);
   const setVisiblePaths = useFileSelectionStore((s) => s.setVisiblePaths);
-  const moveMutation = useMoveProjectFiles(projectId, worktree.id);
   const lazyState = useRef(createLazyChildrenState());
-  const treeIndex = indexFileTree(treeQuery.data ?? []);
-  const expandedDirs = new Set(dirs);
-  const rows = flattenFileTree({
-    index: treeIndex,
-    showHidden,
-    expandedDirs,
-    depthOffset: depthOffset + 1,
-    createDraft: draft,
-  });
+  const treeIndex = useMemo(() => indexFileTree(treeQuery.data ?? []), [treeQuery.data]);
+  const expandedDirs = useMemo(() => new Set(dirs), [dirs]);
+  const rows = useMemo(
+    () =>
+      flattenFileTree({
+        index: treeIndex,
+        showHidden,
+        expandedDirs,
+        depthOffset: depthOffset + 1,
+        createDraft: draft,
+      }),
+    [treeIndex, showHidden, expandedDirs, depthOffset, draft],
+  );
+  const visiblePaths = useMemo(
+    () => rows.filter((row) => row.kind === 'entry').map((row) => row.fullPath),
+    [rows],
+  );
   const rootLabel = worktree.branch;
   const rootTitle = `${sourceName} · ${worktree.branch} · ${worktree.path}`;
   const [rootDrop, setRootDrop] = useState<'valid' | 'invalid' | null>(null);
-
   useEffect(() => {
     if (selectionProjectId !== projectId || selectionScope !== worktree.id) {
       return;
     }
-    setVisiblePaths(rows.filter((row) => row.kind === 'entry').map((row) => row.fullPath));
-  }, [rows, selectionProjectId, selectionScope, projectId, worktree.id, setVisiblePaths]);
-
-  const invalidateTree = () => {
+    setVisiblePaths(visiblePaths);
+  }, [visiblePaths, selectionProjectId, selectionScope, projectId, worktree.id, setVisiblePaths]);
+  const invalidateTree = useCallback(() => {
     void qc.invalidateQueries({ queryKey: worktreeFilesTreeQueryKey(projectId, worktree.id) });
     void qc.invalidateQueries({ queryKey: repositoryWorktreesQueryKey(orgId, projectId) });
-  };
-
-  const ensureLazyChildren = (dirPath: string) => {
-    ensurePrunedChildren({
-      qc,
-      treeKey,
+  }, [qc, projectId, worktree.id, orgId]);
+  const ensureLazyChildren = useCallback(
+    (dirPath: string) => {
+      ensurePrunedChildren({
+        qc,
+        treeKey,
+        projectId,
+        dirPath,
+        state: lazyState.current,
+        worktreeId: worktree.id,
+      });
+    },
+    [qc, treeKey, projectId, worktree.id],
+  );
+  const toggleDir = useCallback(
+    (dirPath: string) => {
+      setDirs((prev) =>
+        prev.includes(dirPath) ? prev.filter((p) => p !== dirPath) : [...prev, dirPath],
+      );
+      if (!expandedDirs.has(dirPath)) {
+        ensureLazyChildren(dirPath);
+      }
+    },
+    [expandedDirs, ensureLazyChildren],
+  );
+  const handleSelect = useCallback(
+    (path: string) => {
+      const store = useFileSelectionStore.getState();
+      if (store.projectId !== projectId || store.scopeWorktreeId !== worktree.id) {
+        store.setScope(projectId, worktree.id);
+      }
+      store.setFilesActive(true);
+      store.selectSingle(path);
+    },
+    [projectId, worktree.id],
+  );
+  const handleOpen = useCallback(
+    (path: string) => {
+      openFile({
+        source: 'project',
+        projectId,
+        path,
+        worktreeId: worktree.id,
+        worktreeBranch: worktree.branch,
+      });
+    },
+    [openFile, projectId, worktree.id, worktree.branch],
+  );
+  const { finishCreate, handleDelete, handleMoveInto, handleRenameFinish, moveFiles } =
+    useWorktreeFileActions({
       projectId,
-      dirPath,
-      state: lazyState.current,
-      worktreeId: worktree.id,
-    });
-  };
-  const toggleDir = (dirPath: string) => {
-    setDirs((prev) =>
-      prev.includes(dirPath) ? prev.filter((p) => p !== dirPath) : [...prev, dirPath],
-    );
-    if (!expandedDirs.has(dirPath)) {
-      ensureLazyChildren(dirPath);
-    }
-  };
-
-  const handleSelect = (path: string) => {
-    const store = useFileSelectionStore.getState();
-    if (store.projectId !== projectId || store.scopeWorktreeId !== worktree.id) {
-      store.setScope(projectId, worktree.id);
-    }
-    store.setFilesActive(true);
-    store.selectSingle(path);
-  };
-
-  const handleOpen = (path: string) => {
-    openFile({
-      source: 'project',
-      projectId,
-      path,
       worktreeId: worktree.id,
       worktreeBranch: worktree.branch,
+      draft,
+      setDraft,
+      setRenamePath,
     });
-  };
-
-  const finishCreate = (name: string) => {
-    if (!draft || !name.trim()) {
-      setDraft(null);
-      return;
-    }
-    const relPath = draft.parentPath ? `${draft.parentPath}/${name.trim()}` : name.trim();
-    createProjectFile(projectId, { path: relPath, kind: draft.kind, worktreeId: worktree.id })
-      .then(() => {
-        if (draft.kind === 'file') {
-          openFile({
-            source: 'project',
-            projectId,
-            path: relPath,
-            worktreeId: worktree.id,
-            worktreeBranch: worktree.branch,
-          });
-        }
-        invalidateTree();
-      })
-      .catch((error: unknown) => {
-        toast.add({
-          title: 'Create failed',
-          description: error instanceof Error ? error.message : undefined,
-        });
-      });
-    setDraft(null);
-  };
-
-  const handleDelete = (path: string) => {
-    useIdeStore.getState().closeByEntity(projectId, 'file', path, worktree.id);
-    deleteProjectFile(projectId, path, worktree.id)
-      .then(() => invalidateTree())
-      .catch((error: unknown) => {
-        toast.add({
-          title: 'Delete failed',
-          description: error instanceof Error ? error.message : undefined,
-        });
-      });
-  };
-
-  const handleRenameFinish = (path: string, name: string) => {
-    setRenamePath(null);
-    const trimmed = name.trim();
-    if (!trimmed || trimmed === path.split('/').pop()) {
-      return;
-    }
-    if (!isValidFileName(trimmed)) {
-      toast.add({ title: 'Invalid file name', description: trimmed });
-      return;
-    }
-    moveMutation.mutate([buildRenameItem(path, trimmed)]);
-  };
-
-  const handleMoveInto = (targetDir: string, paths: string[]) => {
-    const items = buildMoveItems(paths, targetDir);
-    if (items.length === 0 || !canDropInto(paths, targetDir)) {
-      return;
-    }
-    moveMutation.mutate(items);
-  };
-
+  const handleStartCreate = useCallback((kind: 'file' | 'dir', parentPath: string) => {
+    setDraft({ kind, parentPath });
+  }, []);
   const handleRootPointerDown = (event: React.PointerEvent) => {
     if (event.button !== 0) {
       return;
@@ -216,7 +179,6 @@ export function WorktreeSection({
       toggleBranch(projectId, branchKey);
     }
   };
-
   const handleRootDragOver = (event: React.DragEvent) => {
     const drag = moveDrag();
     if (!drag || !sameMoveScope(drag, projectId, worktree.id)) {
@@ -232,13 +194,11 @@ export function WorktreeSection({
     event.dataTransfer.dropEffect = 'move';
     setRootDrop('valid');
   };
-
   const handleRootDragLeave = (event: React.DragEvent) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       setRootDrop(null);
     }
   };
-
   const handleRootDrop = (event: React.DragEvent) => {
     setRootDrop(null);
     const drag = moveDrag();
@@ -248,32 +208,50 @@ export function WorktreeSection({
     event.preventDefault();
     event.stopPropagation();
     setMoveDrag(null);
-    const items = buildMoveItems(drag.paths, '');
-    if (items.length > 0) {
-      moveMutation.mutate(items);
+    const moved = buildMoveItems(drag.paths, '');
+    if (moved.length > 0) {
+      moveFiles(moved);
     }
   };
-
-  const rowHandlers = {
-    projectId,
-    worktreeId: worktree.id,
-    expandedDirs,
-    renamePath,
-    onToggle: toggleDir,
-    onSelect: handleSelect,
-    onOpen: handleOpen,
-    onStartCreate: (kind: 'file' | 'dir', parentPath: string) => {
-      setDraft({ kind, parentPath });
-    },
-    onStartRename: setRenamePath,
-    onRenameFinish: handleRenameFinish,
-    onMoveInto: handleMoveInto,
-    onDelete: handleDelete,
-    onCreateFinish: finishCreate,
-    onPrefetch: ensureLazyChildren,
-  };
-  const renderRow = (row: FlatTreeRow) => renderFileTreeRow(row, rowHandlers);
-
+  const rowHandlers = useMemo<FileTreeRowHandlers>(
+    () => ({
+      projectId,
+      worktreeId: worktree.id,
+      expandedDirs,
+      renamePath,
+      resolveAddonIcon: addonIconFor,
+      onToggle: toggleDir,
+      onSelect: handleSelect,
+      onOpen: handleOpen,
+      onStartCreate: handleStartCreate,
+      onStartRename: setRenamePath,
+      onRenameFinish: handleRenameFinish,
+      onMoveInto: handleMoveInto,
+      onDelete: handleDelete,
+      onCreateFinish: finishCreate,
+      onPrefetch: ensureLazyChildren,
+    }),
+    [
+      projectId,
+      worktree.id,
+      expandedDirs,
+      renamePath,
+      addonIconFor,
+      toggleDir,
+      handleSelect,
+      handleOpen,
+      handleStartCreate,
+      handleRenameFinish,
+      handleMoveInto,
+      handleDelete,
+      finishCreate,
+      ensureLazyChildren,
+    ],
+  );
+  const renderRow = useCallback(
+    (row: FlatTreeRow) => renderFileTreeRow(row, rowHandlers),
+    [rowHandlers],
+  );
   return (
     <div
       className="opacity-70 group-data-[collapsible=icon]:hidden"
@@ -346,7 +324,6 @@ export function WorktreeSection({
           ) : null}
           <FileTreeWindow
             rows={rows}
-            rowHeight={SIDEBAR_FILE_ROW_HEIGHT}
             renderRow={renderRow}
             testId={`explorer-rows-${worktree.id}`}
           />
@@ -366,5 +343,3 @@ export function WorktreeSection({
     </div>
   );
 }
-
-import { WorktreeRootMenu, WorktreeRootMenuItems } from './worktree-root-menu';

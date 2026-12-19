@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@harnesys/brix';
 import type { ContentCopyResponse, ContentMoveItem } from '@harnesys/contracts';
 import { OrgContentPort } from '../../domain/content/org-content.port.ts';
+import { ContentTreeCache } from './content-tree-cache.ts';
 import { planRelMoves, type ResolvedRelMove } from './path-plan.ts';
 
 export interface CopyPathsInput {
@@ -12,7 +13,10 @@ export interface CopyPathsInput {
 
 @Injectable()
 export class CopyPathsUseCase {
-  constructor(private readonly content: OrgContentPort) {}
+  constructor(
+    private readonly content: OrgContentPort,
+    private readonly treeCache: ContentTreeCache,
+  ) {}
 
   async execute(input: CopyPathsInput): Promise<ContentCopyResponse> {
     const moves = await planRelMoves({
@@ -24,6 +28,7 @@ export class CopyPathsUseCase {
       worktreeId: input.worktreeId,
     });
     await this.apply(input.orgId, input.sourceId, moves, input.worktreeId);
+    this.treeCache.invalidateSource(input.sourceId);
     return { copied: moves.map(({ fromRel, toRel }) => ({ from: fromRel, to: toRel })) };
   }
 

@@ -23,6 +23,7 @@ export interface FileTreeRowHandlers {
   onDelete: (fullPath: string) => void;
   onCreateFinish: (name: string) => void;
   onPrefetch?: (fullPath: string) => void;
+  resolveAddonIcon?: (name: string) => string | undefined;
 }
 
 export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): React.ReactNode {
@@ -75,6 +76,7 @@ export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): Rea
       onMoveInto={h.onMoveInto}
       onDelete={h.onDelete}
       onPrefetch={h.onPrefetch}
+      addonIcon={h.resolveAddonIcon?.(entry.name)}
     />
   );
 }

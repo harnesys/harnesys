@@ -4,6 +4,8 @@ import {
   duplicateProjectEntry,
   revealProjectEntry,
 } from '@/shared/api/files';
+import { invalidateGitQueries } from '@/shared/api/git';
+import { refreshSourceTreeChanges } from '@/shared/api/source-tree-cache';
 import { toast } from '@/shared/ui/toast';
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -12,14 +14,17 @@ function errorMessage(error: unknown, fallback: string): string {
 
 export function useEntryActions(projectId: string, worktreeId?: string) {
   const queryClient = useQueryClient();
-  const invalidateTree = () => {
-    void queryClient.invalidateQueries({ queryKey: ['sources', projectId] });
-  };
   return {
     duplicate: (path: string) => {
       duplicateProjectEntry(projectId, path, worktreeId)
-        .then(() => {
-          invalidateTree();
+        .then((result) => {
+          void refreshSourceTreeChanges(
+            queryClient,
+            projectId,
+            [{ kind: 'create', path: result.path }],
+            worktreeId ? { worktreeId } : undefined,
+          );
+          invalidateGitQueries(queryClient, projectId, { tree: false });
           toast.add({ title: 'Duplicated' });
         })
         .catch((error: unknown) => {
