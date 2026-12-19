@@ -1,5 +1,6 @@
 import type { BoardStatus } from '@harnesys/studio-shared';
-import { Columns3Icon } from 'lucide-react';
+import { Columns3Icon, WorkflowIcon } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { Switch } from '@/shared/ui/switch';
@@ -40,11 +41,14 @@ export function BoardColumnsPopover({
   statuses,
   hiddenStatuses,
   onPatch,
+  onManage,
 }: {
   statuses: BoardStatus[];
   hiddenStatuses: string[];
   onPatch: (hiddenStatuses: string[]) => void;
+  onManage?: () => void;
 }) {
+  const [open, setOpen] = useState(false);
   const toggle = (key: string) => {
     onPatch(
       hiddenStatuses.includes(key)
@@ -53,7 +57,7 @@ export function BoardColumnsPopover({
     );
   };
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <Button variant="outline" size="sm" className="gap-1.5">
@@ -67,7 +71,7 @@ export function BoardColumnsPopover({
           </Button>
         }
       />
-      <PopoverContent align="end" sideOffset={4} className="w-56 p-1">
+      <PopoverContent align="end" sideOffset={4} className="w-60 p-1">
         {sortedStatuses(statuses).map((status: BoardStatus) => (
           <ColumnRow
             key={status.key}
@@ -76,6 +80,23 @@ export function BoardColumnsPopover({
             onToggle={() => toggle(status.key)}
           />
         ))}
+        {onManage === undefined ? null : (
+          <>
+            <div className="my-1 border-t" />
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-muted-foreground text-xs outline-hidden transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent"
+              data-testid="issue-columns-manage"
+              onClick={() => {
+                setOpen(false);
+                onManage();
+              }}
+            >
+              <WorkflowIcon aria-hidden="true" className="size-3.5" />
+              Manage columns in Automation flow
+            </button>
+          </>
+        )}
       </PopoverContent>
     </Popover>
   );

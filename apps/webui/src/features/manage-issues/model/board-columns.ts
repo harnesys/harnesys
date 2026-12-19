@@ -15,6 +15,12 @@ export const STATUS_CATEGORY_LABELS: Record<StatusCategory, string> = {
   cancelled: 'Cancelled',
 };
 
+export const STATUS_CATEGORY_OPTIONS: { value: StatusCategory; label: string }[] =
+  STATUS_CATEGORIES.map((value) => ({
+    value,
+    label: STATUS_CATEGORY_LABELS[value],
+  }));
+
 export interface BoardCategoryCount {
   category: StatusCategory;
   count: number;

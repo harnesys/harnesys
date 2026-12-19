@@ -10,9 +10,9 @@ import { RuleRow } from './board-rule-row';
 
 function overviewIntro(mode: BoardFlowMode): string {
   if (mode === 'flow') {
-    return 'Cards move on settle through these edges. A ready pipeline has no warnings and every started column covers all four outcomes and its verdict branches. Click a column or an edge to edit its rules.';
+    return 'Cards move on settle through these edges. Click a column to edit its name, category, entry point, run limit, board order or rules; click an edge to edit its rule. Use Add column on the canvas to grow the board.';
   }
-  return 'No settle edge carries set_status: cards move only by hand (issue_move). Declare run_settled edges to automate the flow.';
+  return 'No settle edge carries set_status: cards move only by hand (issue_move). Declare run_settled edges to automate the flow. Columns are still edited by clicking them.';
 }
 
 export function Overview({ flow, context }: { flow: BoardFlow; context: RuleEditorContext }) {

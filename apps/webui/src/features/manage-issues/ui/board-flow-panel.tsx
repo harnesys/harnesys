@@ -12,6 +12,7 @@ import type { BoardFlowIssue, BoardFlowSelection } from '../model/board-flow';
 import { warningFixDraft } from '../model/board-flow-warning-fixes';
 import { useBoardFlowPanelWidth } from '../model/use-board-flow-panel-width';
 import { useBoardRuleEditor } from '../model/use-board-rule-editor';
+import { useBoardStatusEditor } from '../model/use-board-status-editor';
 import { BoardFlowDryRun } from './board-flow-dry-run';
 import { EdgeDetails } from './board-flow-edge-details';
 import { NodeDetails } from './board-flow-node-details';
@@ -52,6 +53,7 @@ function panelTitle(nodeKey: string | null, editingRule: boolean): string {
 export function BoardFlowPanel(props: BoardFlowPanelProps) {
   const { flow, selection, rules, onSelect, orgId, boardId } = props;
   const ruleEditor = useBoardRuleEditor({ orgId, boardId });
+  const statusEditor = useBoardStatusEditor({ orgId, boardId });
   const panel = useBoardFlowPanelWidth();
   const applyWarningFix = (warning: BoardFlowWarning) => {
     const draft = warningFixDraft({
@@ -76,6 +78,7 @@ export function BoardFlowPanel(props: BoardFlowPanelProps) {
     defaultProfileId: profilesQuery.data?.defaultProfileId ?? LOCAL_EXECUTION_PROFILE_ID,
     ordered: [...rules].sort((left, right) => left.position - right.position),
     editor: ruleEditor,
+    statusEditor,
     onSelect,
     onWarning: props.onWarning,
     onWarningFix: applyWarningFix,
@@ -93,6 +96,7 @@ export function BoardFlowPanel(props: BoardFlowPanelProps) {
   if (node !== undefined) {
     body = (
       <NodeDetails
+        key={node.statusKey}
         node={node}
         flow={flow}
         rules={rules}

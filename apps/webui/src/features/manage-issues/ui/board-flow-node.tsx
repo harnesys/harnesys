@@ -60,6 +60,7 @@ export function BoardFlowNodeView({ data, selected }: NodeProps<BoardFlowCanvasN
         focused && 'ring-2 ring-amber-500/70',
       )}
       data-testid={`board-flow-node-${flowNode.statusKey}`}
+      title="Click to edit column settings and rules"
     >
       {targetHandles.map((handle) => (
         <Handle

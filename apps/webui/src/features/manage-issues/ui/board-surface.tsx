@@ -44,11 +44,14 @@ import { BoardSortPopover } from './board-sort-popover';
 import { IssueDrawer } from './issue-drawer';
 import { BoardRoadmap } from './roadmap/board-roadmap';
 
-function reportMissingEntryStatus(): void {
+function reportMissingEntryStatus(boardId: string): void {
   toast.add({
-    title: 'No entry status',
-    description: 'Mark a status as entry in board settings before creating issues.',
+    title: 'No entry column',
+    description: 'Open Automation flow and turn on Entry for a column before creating issues.',
     type: 'error',
+    data: {
+      onClick: () => useIssueViewStore.getState().patch(boardId, { mode: 'flow' }),
+    },
   });
 }
 
@@ -97,7 +100,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
   const colorClass = entityColorTintClass(board.color ?? null);
   const createEpicChild = (epic: EpicOption): void => {
     if (!entryStatus) {
-      reportMissingEntryStatus();
+      reportMissingEntryStatus(boardId);
       return;
     }
     void startCreateIssue(orgId, {
@@ -214,6 +217,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               onPatch={(hiddenStatuses) =>
                 useIssueViewStore.getState().patch(boardId, { hiddenStatuses })
               }
+              onManage={() => setViewMode('flow')}
             />
             <BoardFilterPopover
               orgId={orgId}
@@ -240,7 +244,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
                 data-testid="issue-create-open"
                 onClick={() => {
                   if (!entryStatus) {
-                    reportMissingEntryStatus();
+                    reportMissingEntryStatus(boardId);
                     return;
                   }
                   void startCreateIssue(orgId, {

@@ -7,6 +7,7 @@ import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { defaultSettleOutcomes, settleDraft } from '../model/board-settle-draft';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
+import { ColumnSettings } from './board-flow-column-settings';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
 import { ScriptStepsSection } from './board-flow-scripts';
 import { RuleRow } from './board-rule-row';
@@ -15,10 +16,6 @@ function runCapText(node: BoardFlowNode): string {
   return node.maxRunsPerStatus === null
     ? 'board default'
     : `${node.maxRunsPerStatus} runs per card`;
-}
-
-function concurrencyText(node: BoardFlowNode): string {
-  return node.maxConcurrentRuns === null ? 'board default' : String(node.maxConcurrentRuns);
 }
 
 export function NodeDetails({
@@ -34,6 +31,7 @@ export function NodeDetails({
   context: RuleEditorContext;
   cardCounts: Record<string, number>;
 }) {
+  const status = context.statuses.find((entry) => entry.key === node.statusKey);
   const nodeWarnings = flow.warnings.filter((warning) =>
     warningTouchesStatus(warning, node.statusKey),
   );
@@ -102,15 +100,8 @@ export function NodeDetails({
   };
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex flex-col gap-0.5">
-        <span className="font-medium text-foreground text-sm">{node.label}</span>
-        <span className="font-mono text-[10px] text-muted-foreground">{node.statusKey}</span>
-      </div>
+      <ColumnSettings node={node} status={status} context={context} cardCounts={cardCounts} />
       <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px]">
-        <span className="text-muted-foreground">Category</span>
-        <span className="text-foreground">{node.category}</span>
-        <span className="text-muted-foreground">Entry column</span>
-        <span className="text-foreground">{node.entry ? 'yes' : 'no'}</span>
         <span className="text-muted-foreground">Executor</span>
         <span className="text-foreground">
           {node.assignTarget === null
@@ -119,10 +110,6 @@ export function NodeDetails({
         </span>
         <span className="text-muted-foreground">Column run cap</span>
         <span className="text-foreground">{runCapText(node)}</span>
-        <span className="text-muted-foreground">Concurrency limit</span>
-        <span className="text-foreground">{concurrencyText(node)}</span>
-        <span className="text-muted-foreground">Cards here</span>
-        <span className="text-foreground">{cardCounts[node.statusKey] ?? 0}</span>
       </div>
       {node.category === 'started' ? (
         <div className="flex flex-col gap-1.5 border-t pt-2">

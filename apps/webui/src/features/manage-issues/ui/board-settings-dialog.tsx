@@ -1,11 +1,9 @@
 import type { UpdateIssueBoardBody } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { Columns3Icon, TagIcon, WorkflowIcon } from 'lucide-react';
+import { TagIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { ActorPicker, type ActorPickerEntry, actorPickerGroups } from '@/entities/actor';
-import { useAgentStore } from '@/entities/agent';
-import { useIssueBoardStore, useIssueLabelStore } from '@/entities/issue';
+import { useIssueBoardStore } from '@/entities/issue';
 import {
   composePrefillFromBoard,
   openComposeTeamPresetDialog,
@@ -15,6 +13,7 @@ import { exportIssueBoardDocument, orgActorsQuery, orgDepartmentsQuery } from '@
 import { downloadJson } from '@/shared/lib/download-json';
 import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { alert, type DialogComponentProps, dialog } from '@/shared/services/overlay';
+import { Button } from '@/shared/ui/button';
 import { ColorPicker } from '@/shared/ui/color-picker';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { IconPicker } from '@/shared/ui/icon-picker';
@@ -24,10 +23,9 @@ import { toast } from '@/shared/ui/toast';
 import { BOARD_ICON_SUGGESTIONS, DEFAULT_BOARD_ICON } from '../model/board-icons';
 import { deleteIssueBoardCascade, updateIssueBoardRecord } from '../model/boards';
 import { errorMessage } from '../model/issue-errors';
+import { useIssueViewStore } from '../model/issue-view.store';
 import { BoardDangerZone } from './board-danger-zone';
-import { BoardRulesEditor } from './board-rules-editor';
 import { BoardSettingsFooter } from './board-settings-footer';
-import { BoardStatusesEditor } from './board-statuses-editor';
 import { LabelsManager } from './label-editor/labels-manager';
 
 export type BoardSettingsResult = 'saved' | 'created' | 'archived' | 'removed';
@@ -50,7 +48,8 @@ export function openBoardSettingsDialog(orgId: string, boardId: string) {
 export function openBoardCreateSettingsDialog(orgId: string, boardId: string) {
   return dialog.open(BoardSettingsDialog, {
     title: 'New board',
-    description: 'Name the board and set up its columns, color and automation.',
+    description:
+      'Name the board and choose its color, unit and visibility. Columns and automation are set up in Automation flow.',
     data: { orgId, boardId, mode: 'create' },
     layoutKey: 'board-create',
     className: 'w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] sm:w-full sm:max-w-lg',
@@ -65,10 +64,6 @@ export function BoardSettingsDialog({
   const boardId = data?.boardId ?? '';
   const creating = data?.mode === 'create';
   const board = useIssueBoardStore((state) => state.boardById(boardId));
-  const agents = useAgentStore(
-    useShallow((state) => state.items.filter((agent) => agent.orgId === orgId)),
-  );
-  const labels = useIssueLabelStore((state) => state.items);
   const actorsQuery = useQuery(orgActorsQuery(orgId));
   const departmentsQuery = useQuery(orgDepartmentsQuery(orgId));
 
@@ -296,7 +291,8 @@ export function BoardSettingsDialog({
             onChange={(event) => setMaxConcurrentRuns(event.target.value)}
           />
           <p className="text-muted-foreground text-xs">
-            Applies to runs started on cards on this board. Blank means unlimited.
+            Applies to runs started on cards on this board. Blank means unlimited. Per-column limits
+            and automation live in Automation flow.
           </p>
           {concurrentRunsInvalid ? (
             <FieldError>Enter a whole number of 1 or more</FieldError>
@@ -312,34 +308,32 @@ export function BoardSettingsDialog({
           </p>
           <LabelsManager orgId={orgId} />
         </div>
-        <div className="space-y-2 border-t pt-4">
-          <h4 className="flex items-center gap-2 font-medium text-sm">
-            <Columns3Icon className="size-4 text-muted-foreground" />
-            Statuses
-          </h4>
-          <p className="text-muted-foreground text-xs">
-            Columns of this board. Exactly one status is the entry point for new issues. Deleting a
-            status with live issues asks where to move them. Concurrent runs caps how many runs
-            started on cards in a column run at once; blank means unlimited.
-          </p>
-          {board.statuses.length > 0 ? (
-            <BoardStatusesEditor orgId={orgId} boardId={board.id} statuses={board.statuses} />
-          ) : null}
-        </div>
-        <div className="space-y-2 border-t pt-4">
-          <h4 className="flex items-center gap-2 font-medium text-sm">
-            <WorkflowIcon className="size-4 text-muted-foreground" />
-            Automation rules
-          </h4>
-          <BoardRulesEditor
-            orgId={orgId}
-            boardId={board.id}
-            rules={board.rules}
-            statuses={board.statuses}
-            agents={agents}
-            labels={labels}
-          />
-        </div>
+        {creating ? null : (
+          <div className="space-y-2 border-t pt-4">
+            <h4 className="flex items-center gap-2 font-medium text-sm">
+              <WorkflowIcon className="size-4 text-muted-foreground" />
+              Columns and automation
+            </h4>
+            <p className="text-muted-foreground text-xs">
+              Create and edit columns, set the entry column, per-column run limits, settle edges and
+              automation rules on the Automation flow canvas.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              data-testid="board-settings-open-flow"
+              onClick={() => {
+                useIssueViewStore.getState().patch(board.id, { mode: 'flow' });
+                onResolve?.();
+              }}
+            >
+              <WorkflowIcon aria-hidden="true" className="size-3.5" />
+              Open Automation flow
+            </Button>
+          </div>
+        )}
         {creating ? null : (
           <BoardDangerZone orgId={orgId} board={board} onArchived={() => onResolve?.('archived')} />
         )}

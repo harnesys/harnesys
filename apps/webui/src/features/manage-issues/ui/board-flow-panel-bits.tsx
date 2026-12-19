@@ -13,6 +13,7 @@ import { Button } from '@/shared/ui/button';
 import type { BoardFlowSelection } from '../model/board-flow';
 import { warningTitle } from '../model/board-flow-warning-copy';
 import type { useBoardRuleEditor } from '../model/use-board-rule-editor';
+import type { useBoardStatusEditor } from '../model/use-board-status-editor';
 
 export interface RuleEditorContext {
   orgId: string;
@@ -25,6 +26,7 @@ export interface RuleEditorContext {
   defaultProfileId: string;
   ordered: BoardRule[];
   editor: ReturnType<typeof useBoardRuleEditor>;
+  statusEditor: ReturnType<typeof useBoardStatusEditor>;
   onSelect: (selection: BoardFlowSelection | null) => void;
   onWarning: (warning: BoardFlowWarning) => void;
   onWarningFix: (warning: BoardFlowWarning) => void;

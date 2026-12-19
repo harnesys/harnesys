@@ -11,7 +11,7 @@ import {
   ReactFlow,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { useIsMobile } from '@/shared/lib/use-mobile';
@@ -29,6 +29,8 @@ import {
   resolveWarningFocus,
 } from '../model/board-flow-focus';
 import { savedBoardFlowPositions, useBoardFlowLayoutStore } from '../model/board-flow-layout.store';
+import { useBoardFlowColumnCreate } from '../model/use-board-flow-column-create';
+import { BoardFlowAddColumn } from './board-flow-add-column';
 import { positionsOf, toCanvasEdges, toCanvasNodes } from './board-flow-canvas-layout';
 import { type BoardFlowCanvasEdge, BoardFlowEdgeView } from './board-flow-edge';
 import { type BoardFlowCanvasNode, BoardFlowNodeView } from './board-flow-node';
@@ -221,6 +223,28 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
   for (const issue of issues) {
     cardCounts[issue.statusKey] = (cardCounts[issue.statusKey] ?? 0) + 1;
   }
+  const focusColumn = useCallback(
+    (key: string) => {
+      requestAnimationFrame(() => {
+        void instance?.fitView({
+          nodes: [{ id: key }],
+          duration: 450,
+          padding: 0.8,
+          maxZoom: 1.15,
+        });
+      });
+    },
+    [instance],
+  );
+  const { createColumn } = useBoardFlowColumnCreate({
+    orgId,
+    boardId,
+    statuses,
+    nodes: nodes.map((node) => ({ id: node.id, position: node.position })),
+    selection,
+    onSelect: handleSelect,
+    onCreatedNode: focusColumn,
+  });
   const handleNodesChange = (changes: NodeChange<BoardFlowCanvasNode>[]) => {
     setNodes((current) => applyNodeChanges(changes, current));
   };
@@ -246,6 +270,24 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
     requestAnimationFrame(() => {
       void instance?.fitView({ padding: 0.2 });
     });
+  };
+  const panelProps = {
+    orgId,
+    boardId,
+    flow,
+    selection,
+    rules: props.rules,
+    issues,
+    statuses,
+    agents: props.agents,
+    actors,
+    departments,
+    labels: props.labels,
+    cardCounts,
+    onSelect: handleSelect,
+    onWarning: focusWarning,
+    onRuleFocus: focusRule,
+    onPreviewRules: highlightRules,
   };
   return (
     <div className="flex min-h-0 flex-1" data-testid="board-flow">
@@ -279,6 +321,9 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
             proOptions={{ hideAttribution: true }}
           >
             <Background gap={16} size={1} />
+            <Panel position="top-left">
+              <BoardFlowAddColumn onCreate={(draft) => createColumn(draft)} />
+            </Panel>
             <Panel position="top-right">
               <BoardFlowToolbar
                 refreshing={props.refreshing}
@@ -299,47 +344,11 @@ export function BoardFlowCanvas(props: FlowCanvasProps) {
             className="gap-0 p-0"
             style={{ width: '100vw', maxWidth: '100vw' }}
           >
-            <BoardFlowPanel
-              orgId={orgId}
-              boardId={boardId}
-              flow={flow}
-              selection={selection}
-              rules={props.rules}
-              issues={issues}
-              statuses={statuses}
-              agents={props.agents}
-              actors={actors}
-              departments={departments}
-              labels={props.labels}
-              cardCounts={cardCounts}
-              onSelect={handleSelect}
-              onWarning={focusWarning}
-              onRuleFocus={focusRule}
-              onPreviewRules={highlightRules}
-              embedded
-              onClose={() => setPanelOpen(false)}
-            />
+            <BoardFlowPanel {...panelProps} embedded onClose={() => setPanelOpen(false)} />
           </SheetContent>
         </Sheet>
       ) : (
-        <BoardFlowPanel
-          orgId={orgId}
-          boardId={boardId}
-          flow={flow}
-          selection={selection}
-          rules={props.rules}
-          issues={issues}
-          statuses={statuses}
-          agents={props.agents}
-          actors={actors}
-          departments={departments}
-          labels={props.labels}
-          cardCounts={cardCounts}
-          onSelect={handleSelect}
-          onWarning={focusWarning}
-          onRuleFocus={focusRule}
-          onPreviewRules={highlightRules}
-        />
+        <BoardFlowPanel {...panelProps} />
       )}
     </div>
   );
