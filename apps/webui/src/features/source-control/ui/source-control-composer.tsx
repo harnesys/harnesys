@@ -103,7 +103,7 @@ export function SourceControlComposer({
           )}
         </Button>
       </div>
-      <div className="flex min-w-0 items-center gap-1 px-2 pt-1 pb-1.5">
+      <div className="flex min-w-0 items-center gap-1 pl-1 pt-1 pb-1.5">
         <label
           htmlFor={amendId}
           className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground"
@@ -126,8 +126,6 @@ export function SourceControlComposer({
         <Button
           type="button"
           variant="secondary"
-          size="xs"
-          className="h-5 shrink-0 px-1.5 text-[11px]"
           disabled={commitDisabled}
           onClick={onCommit}
           title="Commit (⌘↵)"
@@ -139,8 +137,6 @@ export function SourceControlComposer({
         <Button
           type="button"
           variant="secondary"
-          size="xs"
-          className="h-5 shrink-0 px-1.5 text-[11px]"
           disabled={commitDisabled || !canPush}
           onClick={onCommitPush}
           title={!canPush ? 'No remote configured' : 'Commit and push to remote'}
