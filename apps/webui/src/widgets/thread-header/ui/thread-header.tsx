@@ -1,4 +1,6 @@
 import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   BellIcon,
   BellOffIcon,
   CogIcon,
@@ -15,7 +17,7 @@ import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, useThreadStore, viewerMutedIn } from '@/entities/thread';
 import { refreshThread, useDeskStore, useThreadWaiting } from '@/features/desk';
-import { mutateThread } from '@/features/manage-thread-members';
+import { mutateThread, useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useRunPhase } from '@/features/send-message';
 import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread';
 import { updateThreadReadState } from '@/shared/api';
@@ -54,6 +56,8 @@ export function ThreadHeader({
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const [refreshing, setRefreshing] = useState(false);
   const deleteThread = useThreadDeleteAction();
+  const toggleArchive = useThreadArchiveAction();
+  const archived = (thread.archivedAt ?? null) !== null;
   const status = threadHeaderStatus({
     phase,
     waiting,
@@ -120,65 +124,79 @@ export function ThreadHeader({
               Eval
             </Badge>
           ) : null}
+          {archived ? (
+            <Badge
+              variant="outline"
+              className="text-muted-foreground"
+              data-testid="thread-archived-badge"
+            >
+              Archived
+            </Badge>
+          ) : null}
         </span>
       }
       subtitle={subtitle}
       actions={
-        <>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Thread actions"
-                  aria-label="Thread actions"
-                  data-testid="thread-header-menu"
-                />
-              }
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Thread actions"
+                aria-label="Thread actions"
+                data-testid="thread-header-menu"
+              />
+            }
+          >
+            <MoreHorizontalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem onClick={openSettings} data-testid="thread-settings-open">
+              <CogIcon className="size-3.5" />
+              Thread settings
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={copyLink} data-testid="thread-copy-link">
+              <LinkIcon className="size-3.5" />
+              Copy link
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={refreshing} onClick={refresh} data-testid="thread-refresh">
+              <RefreshCwIcon className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              {refreshing ? 'Refreshing…' : 'Refresh'}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              data-testid={archived ? 'thread-restore' : 'thread-archive'}
+              onClick={() => toggleArchive(thread)}
             >
-              <MoreHorizontalIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={openSettings} data-testid="thread-settings-open">
-                <CogIcon className="size-3.5" />
-                Thread settings
+              {archived ? (
+                <ArchiveRestoreIcon className="size-3.5" />
+              ) : (
+                <ArchiveIcon className="size-3.5" />
+              )}
+              {archived ? 'Restore thread' : 'Archive thread'}
+            </DropdownMenuItem>
+            {isConversation ? (
+              <DropdownMenuItem onClick={toggleMute} data-testid="thread-mute">
+                {muted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
+                {muted ? 'Unmute conversation' : 'Mute conversation'}
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={copyLink} data-testid="thread-copy-link">
-                <LinkIcon className="size-3.5" />
-                Copy link
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={refreshing}
-                onClick={refresh}
-                data-testid="thread-refresh"
-              >
-                <RefreshCwIcon className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                {refreshing ? 'Refreshing…' : 'Refresh'}
-              </DropdownMenuItem>
-              {isConversation ? (
-                <DropdownMenuItem onClick={toggleMute} data-testid="thread-mute">
-                  {muted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
-                  {muted ? 'Unmute conversation' : 'Mute conversation'}
+            ) : null}
+            {canDelete ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  data-testid="thread-delete-open"
+                  onClick={() => deleteThread(thread)}
+                >
+                  <Trash2Icon className="size-3.5" />
+                  Delete thread…
                 </DropdownMenuItem>
-              ) : null}
-              {canDelete ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    data-testid="thread-delete-open"
-                    onClick={() => deleteThread(thread)}
-                  >
-                    <Trash2Icon className="size-3.5" />
-                    Delete thread…
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
+              </>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
       }
     />
   );

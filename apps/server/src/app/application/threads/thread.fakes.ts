@@ -33,6 +33,7 @@ export function memoryThread(
     inheritedEventCount: 0,
     metadata: {},
     runProfileId: null,
+    archivedAt: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,

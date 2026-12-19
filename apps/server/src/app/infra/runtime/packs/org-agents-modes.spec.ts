@@ -181,6 +181,7 @@ function threadOf(metadata: Record<string, unknown>): ThreadRecord {
     metadata,
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: now,
     updatedAt: now,
   };

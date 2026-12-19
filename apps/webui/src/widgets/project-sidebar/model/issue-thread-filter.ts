@@ -43,6 +43,9 @@ export function createIssueThreadFilter(input: IssueThreadFilterInput): IssueThr
     boards: input.boards,
   });
   const matches = (thread: Thread): boolean => {
+    if (!input.state.showArchived && (thread.archivedAt ?? null) !== null) {
+      return false;
+    }
     const issue = issueOf(thread);
     if (issue === null) {
       return thread.issueId == null;

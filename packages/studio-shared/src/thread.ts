@@ -92,6 +92,7 @@ export interface ThreadRecord {
   mutedAt: string | null;
   unread: boolean;
   pinned: boolean;
+  archivedAt: string | null;
   runMode?: string;
   runProfileId: string | null;
   workspaceRef: WorkspaceRef | null;
@@ -132,6 +133,7 @@ export type ThreadSummary = Pick<
   | 'mutedAt'
   | 'unread'
   | 'pinned'
+  | 'archivedAt'
   | 'runMode'
   | 'runProfileId'
   | 'workspaceRef'

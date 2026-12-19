@@ -44,6 +44,7 @@ import { RetryRunUseCase } from './retry-run.use-case.ts';
 import { RunCancellationService } from './run-cancellation.service.ts';
 import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
 import { SendThreadRunUseCase } from './send-thread-run.use-case.ts';
+import { SetThreadArchiveUseCase } from './set-thread-archive.use-case.ts';
 import { StreamRunEventsUseCase } from './stream-run-events.use-case.ts';
 import { SyncThreadEventsUseCase } from './sync-thread-events.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -99,6 +100,7 @@ const useCases = [
   UpdateThreadIssueUseCase,
   UpdateThreadMetaUseCase,
   UpdateThreadPolicyUseCase,
+  SetThreadArchiveUseCase,
   AddThreadAgentUseCase,
   RemoveThreadAgentUseCase,
   AddThreadMemberUseCase,
@@ -149,6 +151,7 @@ const useCases = [
   exports: [
     ...useCases,
     ThreadCreationService,
+    ThreadSummaryAssembler,
     ThreadWorkspaceService,
     ThreadBroadcastNotifier,
     ThreadMentionNotifier,

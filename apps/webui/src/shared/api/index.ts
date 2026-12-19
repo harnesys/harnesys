@@ -274,6 +274,7 @@ export {
 } from './thread-history';
 export {
   deleteThreadUserEvent,
+  setThreadArchived,
   undoThreadCompact,
 } from './thread-mutations';
 export {

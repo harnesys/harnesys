@@ -268,6 +268,7 @@ function threadRecord(runMode: string | null): ThreadRecord {
     metadata: runMode === null ? {} : { runMode },
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };

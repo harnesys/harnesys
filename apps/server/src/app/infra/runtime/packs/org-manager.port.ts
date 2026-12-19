@@ -61,7 +61,9 @@ export class OrgManagerPort extends ManagerObservationPort {
 
   async pulse(scope: CapabilityScope): Promise<ManagerPulse> {
     const agents = await this.deps.agents.list(scope.orgId);
-    const threads = await this.deps.threads.listByOrg(scope.orgId);
+    const threads = (await this.deps.threads.listByOrg(scope.orgId)).filter(
+      (thread) => (thread.archivedAt ?? null) === null,
+    );
     const agentIdByThread = new Map<string, string>();
     const rosters = await loadThreadRosters(
       { members: this.deps.threadMembers, actors: this.deps.actors },

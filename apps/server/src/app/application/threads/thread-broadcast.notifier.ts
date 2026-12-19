@@ -78,6 +78,7 @@ function toBroadcast(summary: ThreadSummary): ThreadBroadcast {
     createdAt: summary.createdAt,
     updatedAt: summary.updatedAt,
     pinned: summary.pinned,
+    archivedAt: summary.archivedAt,
     runMode: summary.runMode,
     runProfileId: summary.runProfileId,
     workspaceRef: summary.workspaceRef,

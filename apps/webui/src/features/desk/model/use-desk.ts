@@ -33,7 +33,11 @@ export function useAgentsInProjects(orgIds: string[]) {
   );
 }
 export function useAgentThreads(agentId: string | null) {
-  return useThreadStore(useShallow((state) => (agentId ? state.forAgent(agentId) : [])));
+  return useThreadStore(
+    useShallow((state) =>
+      agentId ? state.forAgent(agentId).filter((item) => (item.archivedAt ?? null) === null) : [],
+    ),
+  );
 }
 export function useThreadEvents(threadId: string | null) {
   return useSessionStore((state) => {
@@ -55,6 +59,7 @@ export function useWaitingThreads(orgIds: string[]) {
       items.filter(
         (item) =>
           orgIds.includes(item.orgId ?? '') &&
+          (item.archivedAt ?? null) === null &&
           (item.activeRun?.status === 'waiting' ||
             item.activeRun?.status === 'needs_input' ||
             isWaiting(state.events[item.id] ?? [])),
@@ -68,6 +73,7 @@ export function useErroredThreads(orgIds: string[]) {
       state.items.filter(
         (item) =>
           orgIds.includes(item.orgId ?? '') &&
+          (item.archivedAt ?? null) === null &&
           item.lastError !== null &&
           item.lastError !== undefined,
       ),

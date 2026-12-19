@@ -185,6 +185,7 @@ export function threadRecord(runMode: string | undefined): ThreadRecord {
     metadata: runMode === undefined ? {} : { runMode },
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: now,
     updatedAt: now,
   };

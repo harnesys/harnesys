@@ -37,6 +37,7 @@ function thread(workspaceRef: WorkspaceRef | null): ThreadRecord {
     metadata: {},
     runProfileId: null,
     workspaceRef,
+    archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
   };

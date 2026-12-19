@@ -129,6 +129,7 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
           issue_id: rec.issueId ?? null,
           run_profile_id: rec.runProfileId ?? null,
           workspace_ref: workspaceRef === null ? null : JSON.stringify(workspaceRef),
+          archived_at: rec.archivedAt ?? null,
           created_at: rec.createdAt,
           updated_at: rec.updatedAt,
         })

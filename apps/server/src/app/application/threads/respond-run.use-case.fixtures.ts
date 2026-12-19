@@ -26,6 +26,7 @@ export function makeThread(): ThreadRecord {
     metadata: {},
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };

@@ -61,9 +61,13 @@ export function toStudioRecord(record: ThreadPublic): ThreadRecord {
   };
 }
 
-export function listThreads(orgId: string): Promise<ThreadSummary[]> {
+export function listThreads(
+  orgId: string,
+  options: { includeArchived?: boolean } = {},
+): Promise<ThreadSummary[]> {
   const resolved = getActiveOrgId() ?? orgId;
-  return apiJson<ListThreadsResponse>(threadsBase(resolved)).then((res) =>
+  const query = options.includeArchived ? '?includeArchived=true' : '';
+  return apiJson<ListThreadsResponse>(`${threadsBase(resolved)}${query}`).then((res) =>
     res.items.map(toStudioSummary),
   );
 }

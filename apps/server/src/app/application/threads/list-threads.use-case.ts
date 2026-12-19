@@ -22,6 +22,7 @@ import { type RunAttributionNames, toThreadSummary, unreadOf } from './thread.he
 export interface ListThreadsRequest {
   orgId: string;
   principal: Principal;
+  includeArchived?: boolean;
 }
 
 interface ThreadListSnapshot {
@@ -58,7 +59,9 @@ export class ListThreadsUseCase {
     const actorById = new Map(allActors.map((actor) => [actor.id, actor] as const));
     const capabilities = request.principal.kind === 'user' ? request.principal.capabilities : [];
     const snapshot = await this.transactions.runInTransaction(request.orgId, async () => {
-      const rows = await this.threads.listByOrg(request.orgId);
+      const rows = (await this.threads.listByOrg(request.orgId)).filter((thread) =>
+        request.includeArchived === true ? true : (thread.archivedAt ?? null) === null,
+      );
       const threadIds = rows.map((thread) => thread.id);
       const memberRows = await this.members.listByThreads(request.orgId, threadIds);
       const memberMap = new Map<string, ThreadMemberRecord[]>();

@@ -22,6 +22,7 @@ interface AllSectionState {
   toggleSearchOpen: () => void;
   kindOrder: AllThreadKind[];
   hiddenKinds: AllThreadKind[];
+  showArchived: boolean;
   collapsedKinds: AllThreadKind[];
   expandedAgents: string[];
   expandedIssues: string[];
@@ -31,6 +32,7 @@ interface AllSectionState {
   toggleView: (view: AllView) => void;
   setQuery: (query: string) => void;
   toggleKindHidden: (kind: AllThreadKind) => void;
+  toggleShowArchived: () => void;
   toggleKindCollapsed: (kind: AllThreadKind) => void;
   toggleAgentExpanded: (key: string) => void;
   toggleIssueExpanded: (key: string) => void;
@@ -45,6 +47,7 @@ const FILTER_DEFAULTS = {
   unitScopes: [ALL_SCOPE_ORG],
   views: ['all'] as AllView[],
   query: '',
+  showArchived: false,
 };
 
 const SECTION_DEFAULTS = {
@@ -121,6 +124,7 @@ export const useAllSection = create<AllSectionState>()(
             ? state.hiddenKinds.filter((item) => item !== kind)
             : [...state.hiddenKinds, kind],
         })),
+      toggleShowArchived: () => set((state) => ({ showArchived: !state.showArchived })),
       toggleKindCollapsed: (kind) =>
         set((state) => ({
           collapsedKinds: state.collapsedKinds.includes(kind)
@@ -166,7 +170,7 @@ export const useAllSection = create<AllSectionState>()(
     }),
     {
       name: ALL_SECTION_STORAGE_KEY,
-      version: 11,
+      version: 12,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<AllSectionState> & {
           unitScope?: string;
@@ -203,6 +207,7 @@ export const useAllSection = create<AllSectionState>()(
           flatSort: state.flatSort ?? 'time',
           expandedIssues: state.expandedIssues ?? [],
           expandedAgents: state.expandedAgents ?? [],
+          showArchived: state.showArchived === true,
         } as AllSectionState;
       },
       partialize: (state) => ({
@@ -211,6 +216,7 @@ export const useAllSection = create<AllSectionState>()(
         query: state.query,
         kindOrder: state.kindOrder,
         hiddenKinds: state.hiddenKinds,
+        showArchived: state.showArchived,
         collapsedKinds: state.collapsedKinds,
         expandedAgents: state.expandedAgents,
         expandedIssues: state.expandedIssues,

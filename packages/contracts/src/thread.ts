@@ -91,6 +91,7 @@ export const ThreadSummarySchema = z.object({
   mutedAt: z.string().nullable(),
   unread: z.boolean(),
   pinned: z.boolean(),
+  archivedAt: z.string().min(1).nullable().default(null),
   runMode: z.string().optional(),
   runProfileId: z.string().nullable(),
   workspaceRef: WorkspaceRefSchema.nullable(),
@@ -316,6 +317,11 @@ export const ThreadWorkspacePathResponseSchema = z.object({
   path: z.string().min(1).nullable(),
 });
 export type ThreadWorkspacePathResponse = z.infer<typeof ThreadWorkspacePathResponseSchema>;
+
+export const ListThreadsQuerySchema = z.object({
+  includeArchived: z.enum(['true', 'false']).optional(),
+});
+export type ListThreadsQuery = z.infer<typeof ListThreadsQuerySchema>;
 
 export const ListThreadsResponseSchema = z.object({
   items: z.array(ThreadSummarySchema),

@@ -11,6 +11,7 @@ export interface ThreadPatchUpdates {
   issue_id?: string | null;
   run_profile_id?: string | null;
   workspace_ref?: string | null;
+  archived_at?: string | null;
   updated_at: string;
 }
 
@@ -42,6 +43,9 @@ export function threadPatchUpdates(patch: ThreadPatch): ThreadPatchUpdates {
   }
   if (patch.workspaceRef !== undefined) {
     updates.workspace_ref = patch.workspaceRef === null ? null : JSON.stringify(patch.workspaceRef);
+  }
+  if (patch.archivedAt !== undefined) {
+    updates.archived_at = patch.archivedAt;
   }
   return updates;
 }

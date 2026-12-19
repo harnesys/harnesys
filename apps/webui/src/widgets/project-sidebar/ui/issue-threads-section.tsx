@@ -1,13 +1,14 @@
 import type { IssueBoardRecord } from '@harnesys/studio-shared';
+import { useQuery } from '@tanstack/react-query';
 import { FilterIcon, MessageSquareIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { type Department, useDepartmentStore } from '@/entities/department';
 import { useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
-import { type Thread, useThreadStore } from '@/entities/thread';
-import { useWaitingThreads } from '@/features/desk';
+import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
+import { deskThreadsQuery, useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { useAllSection } from '../model/all-section.store';
@@ -46,7 +47,7 @@ export function IssueThreadsSection({
 }: IssueThreadsSectionProps) {
   const orgId = useOrgId() ?? '';
   const issues = useIssueStore((state) => state.items);
-  const threads = useThreadStore(
+  const storedThreads = useThreadStore(
     useShallow((state) =>
       orgId
         ? state.items.filter(
@@ -81,6 +82,22 @@ export function IssueThreadsSection({
   const reset = useIssueThreadsFilter((state) => state.reset);
   const query = useSectionSearchStore((state) => state.queries.issues);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
+  const archivedThreadsQuery = useQuery({
+    ...deskThreadsQuery(orgId, true),
+    enabled: Boolean(orgId) && showArchived,
+  });
+  const threads = useMemo(() => {
+    if (!showArchived) {
+      return storedThreads;
+    }
+    const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
+    for (const summary of archivedThreadsQuery.data ?? []) {
+      if (!byId.has(summary.id) && summary.kind === 'issue' && summary.issueId != null) {
+        byId.set(summary.id, toClientThread(summary));
+      }
+    }
+    return [...byId.values()];
+  }, [archivedThreadsQuery.data, showArchived, storedThreads]);
   if (boards.length === 0) {
     return null;
   }

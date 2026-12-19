@@ -321,6 +321,7 @@ export function toThreadSummary(input: ThreadSummaryInput): ThreadSummary {
     mutedAt: input.mutedAt ?? null,
     unread: input.unread,
     pinned: pinnedOf(thread),
+    archivedAt: thread.archivedAt ?? null,
     icon: iconOf(thread),
     color: colorOf(thread),
     runMode: runModeOf(thread),

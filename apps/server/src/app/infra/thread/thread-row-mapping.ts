@@ -24,6 +24,7 @@ export function toThread(row: Selectable<ThreadsTable>): ThreadRecord {
     issueId: row.issue_id ?? null,
     runProfileId: row.run_profile_id ?? null,
     workspaceRef: parseWorkspaceRef(row.workspace_ref),
+    archivedAt: row.archived_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

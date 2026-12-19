@@ -32,6 +32,7 @@ export interface Thread {
   mutedAt?: string | null;
   unread: boolean;
   pinned?: boolean;
+  archivedAt?: string | null;
   runMode?: string;
   runProfileId?: string | null;
   workspaceRef: WorkspaceRef | null;

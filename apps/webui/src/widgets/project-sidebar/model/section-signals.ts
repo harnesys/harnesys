@@ -36,7 +36,11 @@ export function useSectionSignals(): SectionSignals {
   const projectIds = (useProjects().data ?? []).map((project) => project.id);
   const scopeIds = orgId ? [...projectIds, orgId] : projectIds;
   const threads = useThreadStore(
-    useShallow((state) => state.items.filter((item) => scopeIds.includes(item.orgId ?? ''))),
+    useShallow((state) =>
+      state.items.filter(
+        (item) => scopeIds.includes(item.orgId ?? '') && (item.archivedAt ?? null) === null,
+      ),
+    ),
   );
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
   const waiting = useWaitingThreads(scopeIds);

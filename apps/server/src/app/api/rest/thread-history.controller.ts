@@ -10,11 +10,19 @@ import { ThreadHistoryQuerySchema } from '@harnesys/contracts';
 import { GetRunSubtreeUseCase } from '../../application/threads/get-run-subtree.use-case.ts';
 import { GetThreadHistoryUseCase } from '../../application/threads/get-thread-history.use-case.ts';
 import { GetThreadSummaryUseCase } from '../../application/threads/get-thread-summary.use-case.ts';
+import {
+  GetThreadWorkspacePathUseCase,
+  type ThreadWorkspacePath,
+} from '../../application/threads/get-thread-workspace-path.use-case.ts';
 import { ListRunArtifactsUseCase } from '../../application/threads/list-run-artifacts.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
+import {
+  type ThreadWorkspacePathQuery,
+  ThreadWorkspacePathQuerySchema,
+} from './thread-workspace-path-query.schema.ts';
 
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/threads')
@@ -24,6 +32,7 @@ export class ThreadHistoryController {
     private readonly getThreadSummary: GetThreadSummaryUseCase,
     private readonly getRunSubtree: GetRunSubtreeUseCase,
     private readonly listRunArtifacts: ListRunArtifactsUseCase,
+    private readonly getThreadWorkspacePath: GetThreadWorkspacePathUseCase,
   ) {}
 
   @Get(':threadId/history')
@@ -44,6 +53,15 @@ export class ThreadHistoryController {
       ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
       principal,
     });
+  }
+
+  @Get(':threadId/workspace-path')
+  workspacePath(
+    @Param('orgId') orgId: string,
+    @Param('threadId') threadId: string,
+    @Query(ThreadWorkspacePathQuerySchema) query: ThreadWorkspacePathQuery,
+  ): Promise<ThreadWorkspacePath> {
+    return this.getThreadWorkspacePath.execute({ orgId, threadId, hostId: query.hostId });
   }
 
   @Get(':threadId/summary')

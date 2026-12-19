@@ -39,7 +39,8 @@ export function issueThreadsView(input: IssueThreadsViewInput): IssueThreadsView
     return (
       issue !== undefined &&
       (filter.boardId === null || issue.boardId === filter.boardId) &&
-      (input.state.showArchived || issue.archivedAt === null)
+      (input.state.showArchived ||
+        ((thread.archivedAt ?? null) === null && issue.archivedAt === null))
     );
   });
   const filtered = scoped.filter(filter.matches);

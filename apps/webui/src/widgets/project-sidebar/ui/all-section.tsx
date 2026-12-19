@@ -1,13 +1,14 @@
+import { useQuery } from '@tanstack/react-query';
 import { FilterIcon, MessageSquareIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
-import { type Thread, useThreadStore } from '@/entities/thread';
+import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
-import { useWaitingThreads } from '@/features/desk';
+import { deskThreadsQuery, useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { useAllSection } from '../model/all-section.store';
 import {
@@ -38,7 +39,7 @@ interface AllSectionProps {
 
 export function AllSection({ activeThreadId, onSelectDone, loading = false }: AllSectionProps) {
   const orgId = useOrgId() ?? '';
-  const threads = useThreadStore(
+  const storedThreads = useThreadStore(
     useShallow((state) => (orgId ? state.items.filter((item) => item.orgId === orgId) : [])),
   );
   const agents = useAgentStore(
@@ -64,6 +65,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const query = useAllSection((state) => state.query);
   const kindOrder = useAllSection((state) => state.kindOrder);
   const hiddenKinds = useAllSection((state) => state.hiddenKinds);
+  const showArchived = useAllSection((state) => state.showArchived);
   const collapsedKinds = useAllSection((state) => state.collapsedKinds);
   const expandedAgents = useAllSection((state) => state.expandedAgents);
   const expandedIssues = useAllSection((state) => state.expandedIssues);
@@ -84,6 +86,22 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const resetFilters = useAllSection((state) => state.resetFilters);
   const resetSections = useAllSection((state) => state.resetSections);
   const startChat = useStartChat();
+  const archivedThreadsQuery = useQuery({
+    ...deskThreadsQuery(orgId, true),
+    enabled: Boolean(orgId) && showArchived,
+  });
+  const threads = useMemo(() => {
+    if (!showArchived) {
+      return storedThreads;
+    }
+    const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
+    for (const summary of archivedThreadsQuery.data ?? []) {
+      if (!byId.has(summary.id)) {
+        byId.set(summary.id, toClientThread(summary));
+      }
+    }
+    return [...byId.values()];
+  }, [archivedThreadsQuery.data, showArchived, storedThreads]);
   const agentById = new Map(agents.map((agent) => [agent.id, agent]));
   const departmentById = new Map(departments.map((department) => [department.id, department]));
   const issueById = new Map(issues.map((issue) => [issue.id, issue]));
@@ -116,6 +134,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     query,
     kindOrder,
     hiddenKinds,
+    showArchived,
     isActive,
     displayModes,
     flatSort,

@@ -171,6 +171,7 @@ function threadRecord(orgId: string, id: string, now: string): ThreadRecord {
     metadata: {},
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: now,
     updatedAt: now,
   };

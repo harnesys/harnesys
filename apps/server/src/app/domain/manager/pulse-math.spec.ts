@@ -56,6 +56,7 @@ function threadOf(id: string, overrides: Partial<ThreadRecord> = {}): ThreadReco
     updatedAt: NOW,
     ...overrides,
     workspaceRef: overrides.workspaceRef ?? null,
+    archivedAt: overrides.archivedAt ?? null,
   };
 }
 

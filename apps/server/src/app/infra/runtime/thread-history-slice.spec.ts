@@ -68,6 +68,7 @@ function threadRecord(policy: ThreadPolicy, kind: ThreadKind): ThreadRecord {
     metadata: {},
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: now,
     updatedAt: now,
   };

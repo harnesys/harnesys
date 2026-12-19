@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CheckIcon, LogOutIcon, Trash2Icon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, LogOutIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
@@ -24,6 +24,7 @@ import { IconPicker } from '@/shared/ui/icon-picker';
 import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
+import { useThreadArchiveAction } from '../model/thread-archive';
 import { THREAD_ICON_SUGGESTIONS } from '../model/thread-icons';
 import { mutateThread } from '../model/thread-members-mutation';
 import { DownloadThreadDiagnostics } from './download-thread-diagnostics';
@@ -68,6 +69,7 @@ export function ThreadSettingsPanel({ thread, className }: { thread: Thread; cla
       {isGroup && hasAgentMember ? <MentionGatingField thread={thread} /> : null}
       {isConversation ? <MuteField thread={thread} /> : null}
       <DownloadThreadDiagnostics thread={thread} />
+      <ArchiveThreadButton thread={thread} />
       {isConversation && !isDirect ? <LeaveThreadButton thread={thread} /> : null}
       {canDelete ? <DeleteThreadButton thread={thread} isGroup={isGroup} /> : null}
     </div>
@@ -252,6 +254,24 @@ function LeaveThreadButton({ thread }: { thread: Thread }) {
     >
       <LogOutIcon className="size-3" />
       Leave conversation
+    </Button>
+  );
+}
+
+function ArchiveThreadButton({ thread }: { thread: Thread }) {
+  const toggleArchive = useThreadArchiveAction();
+  const archived = (thread.archivedAt ?? null) !== null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="w-full"
+      data-testid="thread-settings-archive"
+      onClick={() => toggleArchive(thread)}
+    >
+      {archived ? <ArchiveRestoreIcon className="size-3" /> : <ArchiveIcon className="size-3" />}
+      {archived ? 'Restore thread' : 'Archive thread'}
     </Button>
   );
 }

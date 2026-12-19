@@ -34,10 +34,12 @@ export function deskDepartmentsQuery(scopeId: string) {
   return orgDepartmentsQuery(scopeId);
 }
 
-export function deskThreadsQuery(scopeId: string) {
+export function deskThreadsQuery(scopeId: string, includeArchived = false) {
   return queryOptions({
-    queryKey: deskQueryKey('threads', scopeId),
-    queryFn: () => listThreads(scopeId),
+    queryKey: includeArchived
+      ? [...deskQueryKey('threads', scopeId), 'archived']
+      : deskQueryKey('threads', scopeId),
+    queryFn: () => listThreads(scopeId, { includeArchived }),
     enabled: Boolean(scopeId),
   });
 }

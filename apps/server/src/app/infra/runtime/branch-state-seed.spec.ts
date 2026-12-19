@@ -140,6 +140,7 @@ function threadRecord(): ThreadRecord {
     metadata: {},
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: now,
     updatedAt: now,
   };

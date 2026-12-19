@@ -124,10 +124,14 @@ export function ProjectSidebar({
     ),
   );
   const inboxThreads = useWaitingThreads(agentScopeIds).filter(
-    (thread) => !thread.issueId || !archivedIssueIds.has(thread.issueId),
+    (thread) =>
+      (thread.archivedAt ?? null) === null &&
+      (!thread.issueId || !archivedIssueIds.has(thread.issueId)),
   );
   const errorThreads = useErroredThreads(agentScopeIds).filter(
-    (thread) => !thread.issueId || !archivedIssueIds.has(thread.issueId),
+    (thread) =>
+      (thread.archivedAt ?? null) === null &&
+      (!thread.issueId || !archivedIssueIds.has(thread.issueId)),
   );
   const agents = useAgentsInProjects(agentScopeIds);
   const deskPending = !useDeskReady(orgId, SIDEBAR_DESK_SLICES);

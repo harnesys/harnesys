@@ -18,6 +18,7 @@ export interface ThreadRecord {
   issueId?: string | null;
   runProfileId: string | null;
   workspaceRef: WorkspaceRef | null;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -31,6 +32,7 @@ export type ThreadInsert = Omit<
   | 'workspaceRef'
   | 'visibility'
   | 'dmKey'
+  | 'archivedAt'
 > &
   Partial<
     Pick<
@@ -42,6 +44,7 @@ export type ThreadInsert = Omit<
       | 'workspaceRef'
       | 'visibility'
       | 'dmKey'
+      | 'archivedAt'
     >
   >;
 
@@ -55,6 +58,7 @@ export function toThreadRecord(rec: ThreadInsert): ThreadRecord {
     lastThreadSeq: rec.lastThreadSeq ?? 0,
     conversationCount: rec.conversationCount ?? 0,
     workspaceRef: rec.workspaceRef ?? null,
+    archivedAt: rec.archivedAt ?? null,
   };
 }
 
@@ -129,6 +133,7 @@ export type ThreadPatch = Partial<{
   issueId: string | null;
   runProfileId: string | null;
   workspaceRef: WorkspaceRef | null;
+  archivedAt: string | null;
 }>;
 
 export interface ThreadAgentRecord {

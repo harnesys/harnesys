@@ -1,9 +1,11 @@
 import type { ThreadMemberRef } from '@harnesys/studio-shared';
-import { BellOffIcon, HashIcon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, BellOffIcon, HashIcon, Trash2Icon } from 'lucide-react';
 import { useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, threadMembersOfKind, viewerMutedIn } from '@/entities/thread';
 import { useThreadWaiting } from '@/features/desk';
+import { useThreadArchiveAction } from '@/features/manage-thread-members';
+import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
@@ -47,6 +49,10 @@ export function ConversationRow({
   showAgentName = false,
 }: ConversationRowProps) {
   const { openThread } = useStudioNavigation();
+  const toggleArchive = useThreadArchiveAction();
+  const deleteThread = useThreadDeleteAction();
+  const archived = (thread.archivedAt ?? null) !== null;
+  const canDelete = archived && canDeleteThread(thread);
   const agentName = useAgentStore((state) => {
     if (!showAgentName) {
       return null;
@@ -100,6 +106,8 @@ export function ConversationRow({
       testId={`conversation-${thread.id}`}
       selected={selected}
       unread={unread}
+      archived={archived}
+      dataAttributes={{ 'data-archived': archived ? 'true' : 'false' }}
       leading={
         <span className={cn('inline-flex shrink-0', dimmedAvatar && 'opacity-60')}>
           <ConversationLeading thread={thread} member={member} title={title} />
@@ -114,6 +122,45 @@ export function ConversationRow({
       pinned={thread.pinned}
       metaRight={metaRight}
       tags={tags}
+      titleClassName={canDelete ? 'group-hover/sidebar-card:pr-11' : undefined}
+      actions={
+        <>
+          <button
+            type="button"
+            className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
+            title={archived ? 'Restore thread' : 'Archive thread'}
+            aria-label={archived ? 'Restore thread' : 'Archive thread'}
+            data-testid={
+              archived ? `conversation-restore-${thread.id}` : `conversation-archive-${thread.id}`
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleArchive(thread);
+            }}
+          >
+            {archived ? (
+              <ArchiveRestoreIcon className="size-3" />
+            ) : (
+              <ArchiveIcon className="size-3" />
+            )}
+          </button>
+          {canDelete ? (
+            <button
+              type="button"
+              className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-destructive"
+              title="Delete thread"
+              aria-label="Delete thread"
+              data-testid={`conversation-delete-${thread.id}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                deleteThread(thread, { navigate: selected });
+              }}
+            >
+              <Trash2Icon className="size-3" />
+            </button>
+          ) : null}
+        </>
+      }
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'copy';

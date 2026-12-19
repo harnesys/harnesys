@@ -103,6 +103,9 @@ describe('ThreadRepositoryAdapter', () => {
     expect(workspace.workspaceRef).toEqual(workspaceRef);
 
     expect((await patch({ visibility: 'members' })).visibility).toBe('members');
+    const archivedAt = '2026-02-01T00:00:00.000Z';
+    expect((await patch({ archivedAt })).archivedAt).toBe(archivedAt);
+    expect((await patch({ archivedAt: null })).archivedAt).toBeNull();
     expect(await repo.findById(ORG_1, 'thread-patch')).toMatchObject({
       title: 'renamed',
       kind: 'group',
@@ -110,6 +113,7 @@ describe('ThreadRepositoryAdapter', () => {
       autoReplyAgentId: AGENT_A,
       issueId: ISSUE_ID,
       runProfileId: 'profile-1',
+      archivedAt: null,
     });
   });
 

@@ -142,6 +142,7 @@ export interface AllThreadsViewInput {
   query: string;
   kindOrder: readonly AllThreadKind[];
   hiddenKinds: readonly AllThreadKind[];
+  showArchived: boolean;
   isActive: (thread: Thread) => boolean;
   displayModes: Readonly<DisplayModes>;
   flatSort: AllFlatSort;
@@ -165,6 +166,9 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
       return false;
     }
     if (!matchesScopes(thread, input.unitScopes, input.departmentsOf, input.viewerActorId)) {
+      return false;
+    }
+    if (!input.showArchived && (thread.archivedAt ?? null) !== null) {
       return false;
     }
     if (!matchesQuery(thread, input.query)) {

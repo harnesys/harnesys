@@ -1,3 +1,4 @@
+export { useThreadArchiveAction } from './model/thread-archive';
 export {
   type HistoryAnchorInput,
   mutateThread,

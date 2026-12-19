@@ -273,6 +273,7 @@ export function buildStack(): Stack {
     metadata: {},
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: now,
     updatedAt: now,
   };

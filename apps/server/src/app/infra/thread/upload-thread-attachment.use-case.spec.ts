@@ -153,6 +153,7 @@ function threadStub(threadId: string, _agentId: string): ThreadRepositoryPort {
     metadata: {},
     runProfileId: null,
     workspaceRef: null,
+    archivedAt: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   });
@@ -198,6 +199,7 @@ describe('UploadThreadAttachmentUseCase', () => {
       metadata: {},
       runProfileId: null,
       workspaceRef: null,
+      archivedAt: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });

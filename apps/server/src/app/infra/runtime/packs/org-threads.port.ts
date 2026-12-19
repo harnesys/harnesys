@@ -61,11 +61,10 @@ export class OrgThreadsPort implements ThreadsPort {
   constructor(private readonly deps: OrgThreadsPortDeps) {}
 
   async list(scope: CapabilityScope): Promise<ThreadSummary[]> {
-    return await summariesOf(
-      this.deps,
-      scope.orgId,
-      await this.deps.threads.listByOrg(scope.orgId),
+    const rows = (await this.deps.threads.listByOrg(scope.orgId)).filter(
+      (thread) => (thread.archivedAt ?? null) === null,
     );
+    return await summariesOf(this.deps, scope.orgId, rows);
   }
 
   async addAgent(
