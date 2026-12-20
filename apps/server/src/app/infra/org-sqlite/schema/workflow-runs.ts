@@ -29,6 +29,7 @@ export const workflowStepsTable = sqliteTable(
     errorJson: text('error_json'),
     startedAt: text('started_at'),
     settledAt: text('settled_at'),
+    pendingIdempotencyKey: text('pending_idempotency_key'),
   },
   (table) => ({
     runPathUnique: uniqueIndex('workflow_steps_run_path_unique').on(table.runId, table.pathKey),

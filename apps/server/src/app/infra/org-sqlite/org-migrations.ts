@@ -141,6 +141,10 @@ import {
   applyWorkflowsMigration,
   WORKFLOWS_MIGRATION_VERSION,
 } from './org-migrations.workflows.ts';
+import {
+  applyWorkflowStepsPendingIdempotencyMigration,
+  WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION_VERSION,
+} from './org-migrations.workflows-steps-pending-idempotency.ts';
 import { applyActorsMigration } from './org-sql-actors.ts';
 
 const ACTORS_MIGRATION_VERSION = '0042_actors';
@@ -313,6 +317,10 @@ const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: WORKFLOWS_MIGRATION_VERSION,
     run: applyWorkflowsMigration,
+  },
+  {
+    version: WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION_VERSION,
+    run: applyWorkflowStepsPendingIdempotencyMigration,
   },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(

@@ -130,6 +130,7 @@ describePostgres('Workflows schema on Postgres', () => {
         current_attempt: 1,
         input_hash: 'input-hash',
         started_at: WAVE1_ROUNDTRIP_NOW,
+        pending_idempotency_key: 'step-idem-1',
       })
       .execute();
     await db
@@ -190,6 +191,7 @@ describePostgres('Workflows schema on Postgres', () => {
       status: 'running',
       current_attempt: 1,
       artifact_refs_json: '[]',
+      pending_idempotency_key: 'step-idem-1',
     });
     const attempt = await db
       .selectFrom('workflow_step_attempts')

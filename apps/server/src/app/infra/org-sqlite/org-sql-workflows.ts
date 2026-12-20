@@ -123,13 +123,31 @@ CREATE TABLE IF NOT EXISTS workflow_steps (
   artifact_refs_json TEXT NOT NULL DEFAULT '[]',
   error_json TEXT,
   started_at TEXT,
-  settled_at TEXT
+  settled_at TEXT,
+  pending_idempotency_key TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS workflow_steps_run_path_unique
   ON workflow_steps(run_id, path_key);
 CREATE INDEX IF NOT EXISTS workflow_steps_org_run_idx
   ON workflow_steps(org_id, run_id);
 `;
+
+export function migrateWorkflowStepsPendingIdempotencyColumn(
+  exec: (sql: string) => void,
+  all?: (sql: string) => Array<{ name?: string }>,
+): void {
+  if (!all) {
+    return;
+  }
+  const columns = all('PRAGMA table_info(workflow_steps)');
+  if (columns.length === 0) {
+    return;
+  }
+  if (columns.some((column) => column.name === 'pending_idempotency_key')) {
+    return;
+  }
+  exec('ALTER TABLE workflow_steps ADD COLUMN pending_idempotency_key TEXT');
+}
 
 export const CREATE_WORKFLOW_STEP_ATTEMPTS_SQL = `
 CREATE TABLE IF NOT EXISTS workflow_step_attempts (

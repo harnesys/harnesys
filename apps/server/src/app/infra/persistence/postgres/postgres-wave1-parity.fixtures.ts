@@ -40,6 +40,7 @@ export const WAVE1_VERSIONS = [
   '0089_archive',
   '0090_archive_orphan_eval_threads',
   '0091_workflows',
+  '0092_workflow_steps_pending_idempotency',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {

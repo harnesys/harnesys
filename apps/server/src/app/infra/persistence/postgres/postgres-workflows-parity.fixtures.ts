@@ -90,6 +90,7 @@ export const WORKFLOW_PARITY_TABLES: Record<string, readonly string[]> = {
     'error_json',
     'started_at',
     'settled_at',
+    'pending_idempotency_key',
   ],
   workflow_step_attempts: [
     'id',
