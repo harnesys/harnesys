@@ -22,6 +22,7 @@ const ORG_PACK_NAMES: readonly string[] = [
   'skills',
   'sources',
   'signals',
+  'workflows',
 ];
 
 const HOST_WIRED_PACKS: ReadonlySet<string> = new Set([
@@ -48,6 +49,7 @@ const HOST_WIRED_PACKS: ReadonlySet<string> = new Set([
   'skills',
   'sources',
   'signals',
+  'workflows',
 ]);
 
 export function orgPackNames(): string[] {

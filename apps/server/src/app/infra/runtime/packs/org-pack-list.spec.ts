@@ -41,6 +41,7 @@ describe('org pack single source', () => {
       'sources',
       'threads',
       'web',
+      'workflows',
     ]);
     expect(wireOrgPackNames({}).sort()).toEqual([
       'agents',

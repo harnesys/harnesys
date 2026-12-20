@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
 import { OrgSettingsSchema } from '@harnesys/contracts';
-import type { AutomationAdminPort, DirectoryPort, McpManagePort, OrgAdminPort } from 'harnesys';
+import type {
+  AutomationAdminPort,
+  DirectoryPort,
+  McpManagePort,
+  OrgAdminPort,
+  WorkflowsPackPort,
+} from 'harnesys';
 import { SignalStorePort, SignalWakePort } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { memoryAgent } from '../../../application/threads/agent.fakes.ts';
@@ -15,6 +21,7 @@ import { SqlitePersistenceProvider } from '../../persistence/sqlite/sqlite-persi
 import { directTransactions } from '../../persistence/transaction/org-transaction.fixture.ts';
 import { ModelCatalog } from '../model-catalog.ts';
 import { setAgentDeletionService } from './agent-deletion-tools.holder.ts';
+import { setWorkflowToolsDeps } from './workflows/org-workflows-pack.holder.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgManagerDeps } from './org-manager.port.ts';
@@ -123,7 +130,12 @@ function packNamesOf(deps: WireOrgPacksDeps): string[] {
 
 describe('wireOrgPacks', () => {
   test('full deps register exactly the host-wired pack set', () => {
-    expect(packNamesOf(fullDeps())).toEqual(orgPackNames().filter((name) => isHostWired(name)));
+    setWorkflowToolsDeps({} as WorkflowsPackPort);
+    try {
+      expect(packNamesOf(fullDeps())).toEqual(orgPackNames().filter((name) => isHostWired(name)));
+    } finally {
+      setWorkflowToolsDeps(undefined);
+    }
   });
 
   test('postgres deps register memory packs and omit manager and knowledge packs', () => {

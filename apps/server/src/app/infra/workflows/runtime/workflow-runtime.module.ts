@@ -60,16 +60,10 @@ import {
 } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowEventRepositoryPort } from '../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
-import {
-  NoopWorkflowIssueActors,
-  WorkflowIssueActorsPort,
-} from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
+import { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
-import {
-  NoopWorkflowRunSettlementHook,
-  WorkflowRunSettlementHookPort,
-} from '../../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
+import { WorkflowRunSettlementHookPort } from '../../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
 import { WorkflowRuntimeEventsPort } from '../../../domain/workflow/run/workflow-runtime-events.port.ts';
 import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import {
@@ -81,7 +75,10 @@ import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflo
 import { WorkflowScriptExecutorPort, WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
 import { IdentitySqliteModule } from '../../identity-sqlite/identity-sqlite.module.ts';
+import { WorkflowIssueBridgeModule } from '../../issues/workflow-issue-bridge.module.ts';
+import { WorkflowDefinitionReaderAdapter } from '../../runtime/packs/workflows/workflow-definition-reader.adapter.ts';
 import { RuntimeModule } from '../../runtime/runtime.module.ts';
+import { WorkflowDefinitionsInfraModule } from '../definitions/workflow-definitions.module.ts';
 import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent-step-runner.ts';
 import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
 import { EventBusWorkflowWaitAdapter } from './event-bus-workflow-wait.adapter.ts';
@@ -97,11 +94,7 @@ import {
   InProcessWorkflowRuntimeEvents,
 } from './memory/index.ts';
 import { OrgSettingsWorkflowRuntimeSettings } from './org-settings.runtime-settings.adapter.ts';
-import {
-  UnavailableWorkflowDefinitionReader,
-  UnavailableWorkflowIssueOperations,
-  UnavailableWorkflowVersionWriter,
-} from './unavailable-workflow-adapters.ts';
+import { UnavailableWorkflowVersionWriter } from './unavailable-workflow-adapters.ts';
 import { WorkflowAgentStepAdapter } from './workflow-agent-step.adapter.ts';
 import { createWorkflowExpressionPort } from './workflow-expression.adapter.ts';
 import { DefaultWorkflowScriptPlacementAdapter } from './workflow-workspace.placement.ts';
@@ -117,6 +110,8 @@ import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-p
     FleetUseCaseModule,
     NotificationsUseCaseModule,
     RuntimeModule,
+    WorkflowDefinitionsInfraModule,
+    WorkflowIssueBridgeModule,
   ],
   providers: [
     { provide: MemoryWorkflowStore, useFactory: () => new MemoryWorkflowStore() },
@@ -156,20 +151,11 @@ import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-p
     { provide: WorkflowRuntimeSettingsPort, useClass: OrgSettingsWorkflowRuntimeSettings },
     {
       provide: WorkflowDefinitionReaderPort,
-      useFactory: () => new UnavailableWorkflowDefinitionReader(),
+      useClass: WorkflowDefinitionReaderAdapter,
     },
     {
       provide: WorkflowVersionWriterPort,
       useFactory: () => new UnavailableWorkflowVersionWriter(),
-    },
-    {
-      provide: WORKFLOW_ISSUE_OPERATIONS,
-      useFactory: () => new UnavailableWorkflowIssueOperations(),
-    },
-    { provide: WorkflowIssueActorsPort, useFactory: () => new NoopWorkflowIssueActors() },
-    {
-      provide: WorkflowRunSettlementHookPort,
-      useFactory: () => new NoopWorkflowRunSettlementHook(),
     },
     { provide: WorkflowArtifactStorePort, useClass: HostFsWorkflowArtifactStore },
     { provide: WorkflowWaitEventPort, useClass: EventBusWorkflowWaitAdapter },

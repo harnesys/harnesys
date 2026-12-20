@@ -23,6 +23,7 @@ import {
   sourcesCapability,
   threadsCapability,
   webCapability,
+  workflowsCapability,
 } from 'harnesys';
 import { lspCapability } from 'harnesys/lsp';
 import { skillsCapability } from 'harnesys/skills';
@@ -69,4 +70,5 @@ export const CORE_PACKS: readonly CorePackEntry[] = [
   { name: 'knowledge-memory', register: () => stubRegistration(knowledgeMemoryCapability) },
   { name: 'skills', register: () => stubRegistration(skillsCapability) },
   { name: 'sources', register: () => stubRegistration(sourcesCapability) },
+  { name: 'workflows', register: () => stubRegistration(workflowsCapability) },
 ];

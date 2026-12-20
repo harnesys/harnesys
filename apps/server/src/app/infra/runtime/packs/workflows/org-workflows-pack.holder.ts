@@ -2,7 +2,7 @@ import type { WorkflowsPackPort } from 'harnesys';
 
 let current: WorkflowsPackPort | undefined;
 
-export function setWorkflowToolsDeps(port: WorkflowsPackPort): void {
+export function setWorkflowToolsDeps(port: WorkflowsPackPort | undefined): void {
   current = port;
 }
 

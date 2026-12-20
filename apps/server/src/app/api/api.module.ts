@@ -93,6 +93,7 @@ import { ReleaseModule } from '../infra/release/release.module.ts';
 import { RunAdmissionModule } from '../infra/run-admission/run-admission.module.ts';
 import { AgentDeletionToolsModule } from '../infra/runtime/packs/agent-deletion-tools.module.ts';
 import { RuntimeModule } from '../infra/runtime/runtime.module.ts';
+import { OrgWorkflowsToolsModule } from '../infra/runtime/packs/workflows/org-workflows-tools.module.ts';
 import { SkillsModule } from '../infra/skills/skills.module.ts';
 import { CloudSyncBackModule } from '../infra/source/drivers/cloud/cloud-sync-back.module.ts';
 import { SourceWatchModule } from '../infra/source/source-watch.module.ts';
@@ -204,6 +205,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     WorkflowDefinitionsInfraModule,
     WorkflowDefinitionsUseCaseModule,
     WorkflowRuntimeModule,
+    OrgWorkflowsToolsModule,
     PresenceModule,
   ],
   controllers: API_CONTROLLERS,

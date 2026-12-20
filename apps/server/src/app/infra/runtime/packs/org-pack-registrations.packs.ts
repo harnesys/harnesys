@@ -9,12 +9,14 @@ import {
   signalsCapability,
   skillsCapability,
   sourcesCapability,
+  workflowsCapability,
 } from 'harnesys';
 import { OrgDashboardsPackPort } from './org-dashboards.pack.port.ts';
 import { OrgManagerPort } from './org-manager.port.ts';
 import type { WireOrgPackContext } from './org-pack-registrations.ts';
 import { OrgSkillsPackPort } from './org-skills.pack.port.ts';
 import { OrgSourcesPort } from './org-sources.pack.port.ts';
+import { workflowToolsDeps } from './workflows/org-workflows-pack.holder.ts';
 
 export function directoryRegistration(ctx: WireOrgPackContext) {
   const directory = ctx.deps.directory;
@@ -115,6 +117,17 @@ export function mcpRegistration(ctx: WireOrgPackContext) {
   }
   return registerPack(mcpCapability, {
     ports: { mcp: ctx.deps.mcpManage },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function workflowsRegistration(ctx: WireOrgPackContext) {
+  const workflows = workflowToolsDeps();
+  if (!workflows) {
+    return undefined;
+  }
+  return registerPack(workflowsCapability, {
+    ports: { workflows },
     resolveScope: ctx.liveScope,
   });
 }

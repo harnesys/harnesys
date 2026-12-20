@@ -1,4 +1,5 @@
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
+import { workflowToolsDeps } from './workflows/org-workflows-pack.holder.ts';
 import type { WireOrgPackFilter } from './wire-org-packs.ts';
 
 const MEMORY_PACK_NAMES: ReadonlySet<string> = new Set(['pin-memory', 'semantic-memory']);
@@ -38,6 +39,8 @@ function packDependencySatisfied(packName: string, deps: WireOrgPackFilter): boo
       return deps.lsp !== undefined;
     case 'decision':
       return deps.secrets !== undefined;
+    case 'workflows':
+      return workflowToolsDeps() !== undefined;
     default:
       return hasDbDeps(packName, deps);
   }

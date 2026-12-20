@@ -37,6 +37,7 @@ import {
   signalsRegistration,
   skillsRegistration,
   sourcesRegistration,
+  workflowsRegistration,
 } from './org-pack-registrations.packs.ts';
 
 import { sshHostGateOf } from './ssh-host-gate.ts';
@@ -109,6 +110,8 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
       return skillsRegistration(ctx);
     case 'sources':
       return sourcesRegistration(ctx);
+    case 'workflows':
+      return workflowsRegistration(ctx);
     default:
       return undefined;
   }
