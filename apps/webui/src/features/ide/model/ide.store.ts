@@ -29,8 +29,8 @@ import {
   previewUrlTabUpdate,
   workspaceFromPersisted,
 } from './ide-persist';
+import { type PreviewTabOptions, previewTabFromOptions } from './ide-preview-tab';
 import { normalizeIdeFilePath, tabIdFor } from './ide-tab-id';
-import { isValidPreviewPort } from './preview-port';
 
 export { firstGroupOfLayout, type IdeSplitNode, lastGroupOfLayout } from './ide-tree';
 export type IdeTabKind =
@@ -42,6 +42,8 @@ export type IdeTabKind =
   | 'board'
   | 'dashboard'
   | 'eval'
+  | 'workflows'
+  | 'workflow'
   | 'preview'
   | 'git-history';
 export interface IdeTab {
@@ -56,6 +58,8 @@ export interface IdeTab {
   boardId?: string;
   dashboardId?: string;
   benchId?: string;
+  workflowId?: string;
+  workflowRunId?: string;
   target?: FileRef;
   path?: string;
   worktreeId?: string;
@@ -67,38 +71,6 @@ export interface IdeTab {
   previewUrl?: string;
 }
 export type { IdeGroup, IdeSplitOrientation, IdeSplitSide, IdeWorkspaceState } from './ide-layout';
-
-export interface PreviewTabOptions {
-  key?: string;
-  port?: number;
-  path?: string;
-  title?: string;
-  url?: string;
-}
-
-function previewTabFromOptions(id: string, projectId: string, options?: PreviewTabOptions): IdeTab {
-  const previewTitle = options?.title?.trim();
-  const rawUrl = options?.url?.trim();
-  const previewUrl = normalizePreviewUrl(rawUrl);
-  if (rawUrl) {
-    return {
-      id,
-      kind: 'preview',
-      projectId,
-      ...(previewUrl ? { previewUrl } : {}),
-      ...(options?.path !== undefined ? { previewPath: normalizePreviewPath(options.path) } : {}),
-      ...(previewTitle ? { previewTitle } : {}),
-    };
-  }
-  return {
-    id,
-    kind: 'preview',
-    projectId,
-    previewPath: normalizePreviewPath(options?.path),
-    ...(isValidPreviewPort(options?.port) ? { previewPort: options.port } : {}),
-    ...(previewTitle ? { previewTitle } : {}),
-  };
-}
 
 export interface OpenAttachmentInput {
   issueId: string;
@@ -124,6 +96,8 @@ type IdeStore = IdeState & {
   openBoard: (projectId: string, boardId: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
   openEval: (projectId: string, benchId: string) => void;
+  openWorkflows: (projectId: string) => void;
+  openWorkflow: (projectId: string, workflowId: string, options?: { runId?: string }) => void;
   openTerminal: (projectId: string, sessionId: string) => void;
   openPreview: (projectId: string, options?: PreviewTabOptions) => void;
   openGitHistory: (projectId: string) => void;
@@ -214,6 +188,24 @@ export const useIdeStore = create<IdeStore>((set) => ({
       const tab: IdeTab = { id, kind: 'eval', projectId, benchId };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
+  openWorkflows: (projectId) =>
+    set((state) => {
+      const id = tabIdFor('workflows', projectId, 'library');
+      const tab: IdeTab = { id, kind: 'workflows', projectId };
+      return withWs(state, upsertTabState(state.workspace, tab));
+    }),
+  openWorkflow: (projectId, workflowId, options) =>
+    set((state) => {
+      const id = tabIdFor('workflow', projectId, workflowId);
+      const tab: IdeTab = {
+        id,
+        kind: 'workflow',
+        projectId,
+        workflowId,
+        ...(options?.runId ? { workflowRunId: options.runId } : {}),
+      };
+      return withWs(state, upsertTabState(state.workspace, tab));
+    }),
   openTerminal: (projectId, sessionId) =>
     set((state) => {
       const id = tabIdFor('terminal', projectId, sessionId);
@@ -228,7 +220,13 @@ export const useIdeStore = create<IdeStore>((set) => ({
   openPreview: (projectId, options) =>
     set((state) => {
       const id = tabIdFor('preview', projectId, options?.key ?? randomUUID());
-      const tab = previewTabFromOptions(id, projectId, options);
+      const tab = previewTabFromOptions(
+        id,
+        projectId,
+        options,
+        normalizePreviewPath,
+        normalizePreviewUrl,
+      );
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   openGitHistory: (projectId) =>

@@ -12,6 +12,7 @@ import {
 import { useInboxUnread } from '@/features/manage-inbox';
 import { gitDirtyFileCount, useGitChanges } from '@/features/source-control';
 import { evalBenchesQuery } from '@/shared/api/eval-bench';
+import { workflowRunsQuery } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import type { SidebarSectionId } from '../ui/sections-meta';
 
@@ -49,6 +50,7 @@ export function useSectionSignals(): SectionSignals {
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
   const gitChanges = useGitChanges();
   const evalBenches = useQuery(evalBenchesQuery(orgId ?? '')).data?.items ?? [];
+  const workflowRuns = useQuery(workflowRunsQuery(orgId ?? '')).data ?? [];
 
   const running = new Set(runningIds);
   const isLive = (thread: Thread) =>
@@ -125,6 +127,14 @@ export function useSectionSignals(): SectionSignals {
       live: evalBenches.some((bench) => bench.status === 'running'),
       attention: 0,
       critical: false,
+    },
+    workflows: {
+      live: workflowRuns.some((run) => run.status === 'running' || run.status === 'queued'),
+      attention: workflowRuns.filter(
+        (run) =>
+          run.status === 'waiting' || run.status === 'waiting_capacity' || run.status === 'paused',
+      ).length,
+      critical: workflowRuns.some((run) => run.status === 'failed'),
     },
     terminal: {
       live: terminals.length > exitedTerminals,

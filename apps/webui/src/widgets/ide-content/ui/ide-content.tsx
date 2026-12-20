@@ -34,6 +34,16 @@ const EvalBenchSurface = lazy(() =>
     default: module.EvalBenchSurface,
   })),
 );
+const WorkflowsLibrarySurface = lazy(() =>
+  import('@/features/workflows/library').then((module) => ({
+    default: module.WorkflowsLibrarySurface,
+  })),
+);
+const WorkflowDetailSurface = lazy(() =>
+  import('@/features/workflows/editor').then((module) => ({
+    default: module.WorkflowDetailSurface,
+  })),
+);
 
 function SurfaceFallback() {
   return (
@@ -300,6 +310,24 @@ export function IdeTabContent({
     return (
       <Suspense fallback={<SurfaceFallback />}>
         <EvalBenchSurface orgId={orgId ?? tab.projectId} benchId={tab.benchId} />
+      </Suspense>
+    );
+  }
+  if (tab.kind === 'workflows') {
+    return (
+      <Suspense fallback={<SurfaceFallback />}>
+        <WorkflowsLibrarySurface orgId={orgId ?? tab.projectId} />
+      </Suspense>
+    );
+  }
+  if (tab.kind === 'workflow' && tab.workflowId) {
+    return (
+      <Suspense fallback={<SurfaceFallback />}>
+        <WorkflowDetailSurface
+          orgId={orgId ?? tab.projectId}
+          workflowId={tab.workflowId}
+          runId={tab.workflowRunId}
+        />
       </Suspense>
     );
   }

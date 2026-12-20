@@ -46,17 +46,37 @@ export function upsertTabState(ws: IdeWorkspaceState, tab: IdeTab): IdeWorkspace
   if (existing) {
     const agentChanged =
       tab.kind === 'thread' && existing.kind === 'thread' && existing.agentId !== tab.agentId;
-    const patched = agentChanged
-      ? {
-          ...ws,
-          tabs: ws.tabs.map((t) => (t.id === tab.id ? { ...t, agentId: tab.agentId } : t)),
-        }
-      : ws;
+    const workflowChanged =
+      tab.kind === 'workflow' &&
+      existing.kind === 'workflow' &&
+      (existing.workflowId !== tab.workflowId || existing.workflowRunId !== tab.workflowRunId);
+    let patched = ws;
+    if (agentChanged) {
+      patched = {
+        ...ws,
+        tabs: ws.tabs.map((t) => (t.id === tab.id ? { ...t, agentId: tab.agentId } : t)),
+      };
+    } else if (workflowChanged && tab.kind === 'workflow') {
+      patched = {
+        ...ws,
+        tabs: ws.tabs.map((t) =>
+          t.id === tab.id
+            ? {
+                ...t,
+                workflowId: tab.workflowId,
+                ...(tab.workflowRunId === undefined
+                  ? { workflowRunId: undefined }
+                  : { workflowRunId: tab.workflowRunId }),
+              }
+            : t,
+        ),
+      };
+    }
     const activated = withActiveTabState(patched, tab.id);
     if (activated) {
       return activated;
     }
-    return agentChanged ? patched : null;
+    return agentChanged || workflowChanged ? patched : null;
   }
   const target = findGroup(ws, ws.activeGroupId ?? '') ?? ws.groups[0];
   if (!target) {

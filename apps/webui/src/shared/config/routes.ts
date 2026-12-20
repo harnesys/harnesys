@@ -16,6 +16,9 @@ export type StudioFocusKind =
   | 'eval'
   | 'evals'
   | 'eval-new'
+  | 'workflows'
+  | 'workflow'
+  | 'workflow-run'
   | 'attachment'
   | 'git-history';
 
@@ -32,6 +35,9 @@ export type StudioFocus =
   | { kind: 'eval'; projectId: string; benchId: string }
   | { kind: 'evals'; projectId: string }
   | { kind: 'eval-new'; projectId: string }
+  | { kind: 'workflows'; projectId: string }
+  | { kind: 'workflow'; projectId: string; workflowId: string }
+  | { kind: 'workflow-run'; projectId: string; workflowId: string; runId: string }
   | { kind: 'attachment'; projectId: string; issueId: string; attachmentId: string }
   | { kind: 'git-history'; projectId: string };
 
@@ -85,6 +91,11 @@ export const studioPath = {
   gitHistory: (orgId: string, projectId: string) => `/o/${orgId}/${projectId}/git-history`,
   board: (orgId: string, boardId: string) => `/o/${orgId}/board/${boardId}`,
   dashboard: (orgId: string, dashboardId: string) => `/o/${orgId}/dashboard/${dashboardId}`,
+  workflows: (orgId: string) => `/o/${orgId}/workflows`,
+  workflow: (orgId: string, workflowId: string) =>
+    `/o/${orgId}/workflows/${encodeURIComponent(workflowId)}`,
+  workflowRun: (orgId: string, workflowId: string, runId: string) =>
+    `/o/${orgId}/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(runId)}`,
   attachment: (orgId: string, projectId: string, issueId: string, attachmentId: string) =>
     projectId === orgId
       ? `/o/${orgId}/attachment/${issueId}/${attachmentId}`

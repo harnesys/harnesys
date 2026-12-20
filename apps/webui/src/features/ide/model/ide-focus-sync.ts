@@ -28,6 +28,9 @@ export function syncIdeFocus({ focus, projectId, org, navigate }: FocusSyncArgs)
     board: syncBoardFocus,
     dashboard: syncDashboardFocus,
     eval: syncEvalFocus,
+    workflows: syncWorkflowsFocus,
+    workflow: syncWorkflowFocus,
+    'workflow-run': syncWorkflowRunFocus,
     thread: syncThreadFocus,
   };
   handlers[focus.kind]?.({ focus, projectId, org, navigate });
@@ -121,6 +124,30 @@ function syncEvalFocus({ focus, projectId }: FocusSyncArgs): void {
   const ide = useIdeStore.getState();
   ide.openEval(projectId, focus.benchId);
   ide.setActive(tabIdFor('eval', projectId, focus.benchId));
+}
+function syncWorkflowsFocus({ focus, projectId }: FocusSyncArgs): void {
+  if (focus.kind !== 'workflows') {
+    return;
+  }
+  const ide = useIdeStore.getState();
+  ide.openWorkflows(projectId);
+  ide.setActive(tabIdFor('workflows', projectId, 'library'));
+}
+function syncWorkflowFocus({ focus, projectId }: FocusSyncArgs): void {
+  if (focus.kind !== 'workflow') {
+    return;
+  }
+  const ide = useIdeStore.getState();
+  ide.openWorkflow(projectId, focus.workflowId);
+  ide.setActive(tabIdFor('workflow', projectId, focus.workflowId));
+}
+function syncWorkflowRunFocus({ focus, projectId }: FocusSyncArgs): void {
+  if (focus.kind !== 'workflow-run') {
+    return;
+  }
+  const ide = useIdeStore.getState();
+  ide.openWorkflow(projectId, focus.workflowId, { runId: focus.runId });
+  ide.setActive(tabIdFor('workflow', projectId, focus.workflowId));
 }
 function syncThreadFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'thread') {

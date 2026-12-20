@@ -14,6 +14,7 @@ const DEFAULT_QUERIES: SearchQueries = {
   projects: '',
   dashboards: '',
   evals: '',
+  workflows: '',
   git: '',
   terminal: '',
 };
@@ -31,6 +32,7 @@ const DEFAULT_OPEN: Record<SidebarSearchSection, boolean> = {
   projects: false,
   dashboards: false,
   evals: false,
+  workflows: false,
   git: false,
   terminal: false,
 };

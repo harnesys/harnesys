@@ -8,6 +8,7 @@ import {
   MessagesSquareIcon,
   SquareKanbanIcon,
   SquareTerminalIcon,
+  WorkflowIcon,
   ZapIcon,
 } from 'lucide-react';
 export type SidebarSectionId =
@@ -17,6 +18,7 @@ export type SidebarSectionId =
   | 'projects'
   | 'dashboards'
   | 'evals'
+  | 'workflows'
   | 'automations'
   | 'git'
   | 'terminal';
@@ -33,6 +35,7 @@ export const SECTION_META: Record<
   projects: { label: 'Sources', icon: FolderIcon },
   dashboards: { label: 'Dashboards', icon: LayoutDashboardIcon },
   evals: { label: 'Evals', icon: FlaskConicalIcon },
+  workflows: { label: 'Workflows', icon: WorkflowIcon },
   automations: { label: 'Automations', icon: ZapIcon },
   git: { label: 'Git', icon: GitBranchIcon },
   terminal: { label: 'Terminal', icon: SquareTerminalIcon },
