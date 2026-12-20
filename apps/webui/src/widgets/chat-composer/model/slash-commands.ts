@@ -1,7 +1,10 @@
 import { compactThread } from '@/features/compact-thread';
+import { useIdeStore } from '@/features/ide';
 import { openWorkflowFromChat } from '@/features/workflows/library';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { studioPath } from '@/shared/config/routes';
 import type { EntityKind } from '@/shared/lib/entity-kinds';
+import { toast } from '@/shared/ui/toast';
 export interface SlashCommandContext {
   threadId: string;
 }
@@ -80,7 +83,18 @@ export const SLASH_COMMANDS: SlashCommand[] = [
         if (!run) {
           return undefined;
         }
-        return `Workflow run started: ${run.id.slice(0, 8)}…`;
+        const href = studioPath.workflowRun(orgId, run.definitionId, run.id);
+        const open = () => {
+          useIdeStore.getState().openWorkflow(orgId, run.definitionId, { runId: run.id });
+          window.location.assign(href);
+        };
+        toast.add({
+          title: 'Workflow run started',
+          description: `${run.definitionName ?? 'Workflow'} · run ${run.id.slice(0, 8)}…`,
+          actionProps: { children: 'Open run', onClick: open },
+          data: { onClick: open },
+        });
+        return undefined;
       },
     },
   },

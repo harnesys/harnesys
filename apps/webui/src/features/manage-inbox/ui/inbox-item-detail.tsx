@@ -139,7 +139,7 @@ export function InboxItemDetail({
         }
       />
       <div className="mt-5 flex flex-col gap-5">
-        <WorkflowHumanTaskHost item={item} />
+        <WorkflowHumanTaskHost orgId={orgId} item={item} />
         {item.text.trim() ? (
           <Markdown
             text={item.text}
