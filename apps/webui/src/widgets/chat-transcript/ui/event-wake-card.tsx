@@ -11,6 +11,7 @@ import {
   ZapIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useOrgId } from '@/shared/config/location';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
@@ -29,6 +30,7 @@ import {
   visibleEventFields,
 } from './event-facts';
 import { FeedNotice, type FeedNoticeTone } from './feed-notice';
+import { WorkflowRunThreadCard } from './workflow-run-thread-card';
 
 const KIND_TONE: Record<ThreadEventKind, FeedNoticeTone> = {
   issue: 'live',
@@ -37,6 +39,7 @@ const KIND_TONE: Record<ThreadEventKind, FeedNoticeTone> = {
   schedule: 'violet',
   webhook: 'success',
   approval: 'info',
+  workflow: 'violet',
 };
 const KIND_ICON: Record<ThreadEventKind, LucideIcon> = {
   issue: SquareKanbanIcon,
@@ -45,6 +48,7 @@ const KIND_ICON: Record<ThreadEventKind, LucideIcon> = {
   schedule: CalendarClockIcon,
   webhook: WebhookIcon,
   approval: ShieldCheckIcon,
+  workflow: WorkflowIcon,
 };
 const KIND_LABEL: Record<ThreadEventKind, string> = {
   issue: 'Issue',
@@ -53,9 +57,73 @@ const KIND_LABEL: Record<ThreadEventKind, string> = {
   schedule: 'Schedule',
   webhook: 'Webhook',
   approval: 'Approval',
+  workflow: 'Workflow',
 };
 
 export function EventWakeCard({
+  view,
+  threadId,
+  actions,
+}: {
+  view: ThreadEventView;
+  threadId?: string;
+  actions?: ReactNode;
+}) {
+  if (view.kind === 'workflow') {
+    return <WorkflowEventCard view={view} threadId={threadId} actions={actions} />;
+  }
+  return <GenericEventWakeCard view={view} threadId={threadId} actions={actions} />;
+}
+
+function WorkflowEventCard({
+  view,
+  threadId,
+  actions,
+}: {
+  view: ThreadEventView;
+  threadId?: string;
+  actions?: ReactNode;
+}) {
+  const orgId = useOrgId();
+  const workflowId = view.source.trim();
+  const runId = view.code.trim();
+  if (!orgId || !workflowId || !runId) {
+    return <GenericEventWakeCard view={view} threadId={threadId} actions={actions} />;
+  }
+  const failed = view.status.toLowerCase() === 'failed';
+  const KindIcon = KIND_ICON.workflow;
+  return (
+    <div
+      className="flex w-full max-w-[min(100%,40rem)] flex-col gap-1.5"
+      data-testid="workflow-run-thread-card"
+      data-workflow-id={workflowId}
+      data-run-id={runId}
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[11px] text-muted-foreground leading-4">
+        <KindIcon
+          className={cn('size-3 shrink-0', failed ? 'text-destructive' : 'text-muted-foreground')}
+        />
+        <span className="font-medium">{KIND_LABEL.workflow}</span>
+        {view.at ? (
+          <>
+            <span className="text-border">·</span>
+            <EventTime at={view.at} />
+          </>
+        ) : null}
+      </div>
+      <WorkflowRunThreadCard
+        orgId={orgId}
+        workflowId={workflowId}
+        runId={runId}
+        workflowName={view.badge.trim() || view.title.trim() || undefined}
+        className="w-full"
+      />
+      {actions}
+    </div>
+  );
+}
+
+function GenericEventWakeCard({
   view,
   threadId,
   actions,

@@ -5,16 +5,16 @@ import { studioPath } from '@/shared/config/routes';
 import { cn } from '@/shared/lib/utils';
 
 /**
- * Seam for the workflow run thread card.
+ * Workflow run card rendered inside a chat thread.
  *
- * The shared thread-event contract has no workflow event kind yet. When FC adds
- * `kind: 'workflow'` to `ThreadEventKind`/`THREAD_EVENT_KINDS` in
- * `@harnesys/studio-shared` with `code = runId`, `source = workflowId`,
- * optional `badge = workflow name` and `status`, SR-RUN emits
- * `threadEventText({ kind: 'workflow', source: workflowId, code: runId, ... })`
- * into the origin thread. Render this component from
- * `widgets/chat-transcript/ui/event-wake-card.tsx` (or `user-segment.tsx` when
- * `view.kind === 'workflow'`) using those parsed fields.
+ * The shared thread-event contract (`@harnesys/studio-shared`) exposes
+ * `kind: 'workflow'` with `source = workflowId`, `code = runId`,
+ * `badge`/`title = workflow name`, `status` (run status at emit time) and
+ * Workflow/Run fields. SR-RUN writes that event into the origin thread when a
+ * workflow is launched from chat. `EventWakeCard` renders this component for
+ * those events; the live run status, controls and human form come from
+ * `WorkflowRunCard`'s per-run query/SSE subscription rather than from the
+ * thread event itself.
  */
 export interface WorkflowRunThreadCardProps {
   orgId: string;
