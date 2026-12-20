@@ -1,4 +1,9 @@
-import type { IssueWorkflowRunPublic, IssuePublic } from '@harnesys/contracts';
+import type {
+  IssueWorkflowRunPublic,
+  IssuePublic,
+  ScriptCommentMode,
+  StartIssueWorkflowRunBody,
+} from '@harnesys/contracts';
 
 export type ParsedWorkflowArgs =
   | { ok: true; value: Record<string, unknown> }
@@ -18,6 +23,28 @@ export function parseWorkflowArgs(text: string): ParsedWorkflowArgs {
   } catch {
     return { ok: false, error: 'Arguments must be valid JSON.' };
   }
+}
+
+export interface ConfirmedWorkflowRunBodyInput {
+  workflowId: string;
+  versionId?: string;
+  inputs: Record<string, unknown>;
+  idempotencyKey: string;
+  comment: ScriptCommentMode;
+}
+
+/** Card starts always send explicit confirmation after the UI confirm step. */
+export function confirmedIssueWorkflowRunBody(
+  input: ConfirmedWorkflowRunBodyInput,
+): StartIssueWorkflowRunBody {
+  return {
+    workflowId: input.workflowId,
+    ...(input.versionId === undefined ? {} : { versionId: input.versionId }),
+    inputs: input.inputs,
+    idempotencyKey: input.idempotencyKey,
+    comment: input.comment,
+    confirm: true,
+  };
 }
 
 export interface IssueWorkflowSnapshotPreview {

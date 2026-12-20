@@ -9,7 +9,9 @@ import type {
 import { BoardWorkflowRunService } from '../../application/issues/board-workflow-run.service.ts';
 import { BoardWorkflowRunSettlementHandler } from '../../application/issues/board-workflow-run-settlement-handler.ts';
 import { BoardWorkflowSettleBus } from '../../application/issues/board-workflow-settle-bus.ts';
+import { agentState } from '../../application/workflows/runs/workflow-runtime.fakes.ts';
 import {
+  AGENT_ID,
   endNode,
   edge,
   makeSpec,
@@ -96,6 +98,12 @@ function s10Spec(): WorkflowSpec {
     nodes: [
       startNode(),
       {
+        id: 'agent',
+        type: 'agent',
+        agentId: AGENT_ID,
+        prompt: 'Inspect {{ inputs.issue.title }}',
+      },
+      {
         id: 'decide',
         type: 'transform',
         code: [
@@ -110,7 +118,7 @@ function s10Spec(): WorkflowSpec {
         summary: '{{ steps.decide.output.summary }}',
       }),
     ],
-    edges: [edge('start', 'decide'), edge('decide', 'end')],
+    edges: [edge('start', 'agent'), edge('agent', 'decide'), edge('decide', 'end')],
   });
 }
 
@@ -168,6 +176,13 @@ describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook',
 
   async function harness() {
     const runtime = createRuntimeHarness();
+    runtime.agents.add(runtime.orgId, AGENT_ID, 'Worker');
+    runtime.agentSteps.onStart = (request) =>
+      agentState('completed', {
+        threadId: `thread-${request.workflowRunId}`,
+        runId: `run-${request.workflowRunId}`,
+        output: { ok: true },
+      });
     const version = runtime.registerWorkflow(WORKFLOW_ID, s10Spec(), {
       versionId: WORKFLOW_VERSION_ID,
       versionNumber: 1,
@@ -223,7 +238,7 @@ describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook',
     return { runtime, service, hook, issue, bus };
   }
 
-  test('board rule run starts a real SR-RUN run, settles the board row and returns the verdict', async () => {
+  test('board rule run without confirmation fails with confirmation_required and records the error on the card', async () => {
     const h = await harness();
     const started = await h.service.schedule({
       orgId: ORG_ID,
@@ -244,22 +259,42 @@ describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook',
       sourceToken: 's10-rule',
     });
     expect(started).toHaveLength(1);
-    const runId = started[0]?.runId ?? '';
-    expect(runId.length).toBeGreaterThan(0);
-    await h.runtime.driveUntil(async () => (await h.runtime.run(runId)).status === 'completed');
-
-    const settled = await runs.findByRunId(ORG_ID, runId);
-    expect(settled).toMatchObject({
+    expect(started[0]).toMatchObject({
       step: 'audit',
       workflowId: WORKFLOW_ID,
-      workflowVersionId: WORKFLOW_VERSION_ID,
-      status: 'completed',
-      outcome: 'completed',
-      verdict: 'pass',
-      result: { verdict: 'pass', summary: 'Fix the bug' },
+      status: 'failed',
+      outcome: 'failed',
     });
-    expect(settled?.runId).toBe(runId);
-    expect(settled?.error).toBeNull();
+    expect(started[0]?.error).toContain('confirmation_required');
+    expect(started[0]?.error).toContain('requires explicit confirmation');
+    expect(
+      await h.runtime.runs.findByIdempotencyKey(ORG_ID, 's10-rule:rule-1:audit'),
+    ).toBeUndefined();
+    expect(await h.service.hasActiveGate(ORG_ID, 'issue-1')).toBe(false);
+    const rows = await runs.listByIssue(ORG_ID, 'issue-1');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.error).toContain('confirmation_required');
+  });
+
+  test('card start without confirm rejects with confirmation_required and does not launch a run', async () => {
+    const h = await harness();
+    await expect(
+      h.service.startCard({
+        orgId: ORG_ID,
+        issue: h.issue,
+        workflowVersionId: WORKFLOW_VERSION_ID,
+        workflowVersion: 1,
+        workflowName: 'Issue audit',
+        initiator: null,
+        body: {
+          workflowId: WORKFLOW_ID,
+          inputs: { args: { verdict: 'pass' } },
+          comment: 'always',
+          idempotencyKey: 's10-card-unconfirmed',
+        },
+      }),
+    ).rejects.toMatchObject({ errorCode: 'confirmation_required', status: 409 });
+    expect(await runs.listByIssue(ORG_ID, 'issue-1')).toHaveLength(0);
   });
 
   test('card start launches a real SR-RUN run with issue snapshot + inputs and settles it', async () => {
@@ -276,6 +311,7 @@ describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook',
         inputs: { args: { verdict: 'pass' } },
         comment: 'always',
         idempotencyKey: 's10-card-key',
+        confirm: true,
       },
     });
     await h.runtime.driveUntil(

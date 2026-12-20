@@ -1,7 +1,6 @@
 import type {
   IssuePublic,
   IssueWorkflowRunPublic,
-  StartIssueWorkflowRunBody,
   WorkflowDefinition,
   WorkflowVersion,
 } from '@harnesys/contracts';
@@ -17,11 +16,13 @@ import {
 } from '@/shared/api';
 import { formatFullDate } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
+import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import {
+  confirmedIssueWorkflowRunBody,
   issueWorkflowSnapshotPreview,
   parseWorkflowArgs,
   workflowRunMeta,
@@ -75,6 +76,11 @@ function versionLabel(version: WorkflowVersion): string {
   return `v${version.versionNumber} · ${published}`;
 }
 
+function workflowVersionLabel(versions: readonly WorkflowVersion[], versionId: string): string {
+  const version = versions.find((entry) => entry.id === versionId);
+  return version === undefined ? 'selected version' : versionLabel(version);
+}
+
 function workflowLabel(workflow: WorkflowDefinition): string {
   const active = workflow.activeVersion?.versionNumber ?? workflow.latestVersionNumber;
   return active === undefined || active === null
@@ -122,13 +128,27 @@ function RunWorkflowForm({
     setSubmitting(true);
     setError(null);
     try {
-      const body: StartIssueWorkflowRunBody = {
+      const selected = published.find((workflow) => workflow.id === workflowId);
+      const selectedVersion =
+        versionId === ''
+          ? 'active published version'
+          : workflowVersionLabel(publishedVersions, versionId);
+      const confirmed = await alert.confirm({
+        title: 'Run workflow?',
+        description: `Start "${selected?.name ?? workflowId}" (${selectedVersion}) on "${issue.title}". The workflow may run agents and scripts with this card's snapshot.`,
+        confirmText: 'Run workflow',
+        testId: 'issue-workflow-run-confirm',
+      });
+      if (!confirmed) {
+        return;
+      }
+      const body = confirmedIssueWorkflowRunBody({
         workflowId,
         ...(versionId === '' ? {} : { versionId }),
         inputs: parsed.value,
         idempotencyKey,
         comment: 'always',
-      };
+      });
       await startIssueWorkflowRun(orgId, issue.id, body);
       setArgsText('');
       setVersionId('');

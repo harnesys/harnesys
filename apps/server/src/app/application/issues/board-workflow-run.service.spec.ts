@@ -419,6 +419,7 @@ describe('BoardWorkflowRunService', () => {
         inputs: { topic: 'x' },
         comment: 'always',
         idempotencyKey: 'card-key',
+        confirm: true,
       },
     });
     expect(result.run.id).toBe(RUN_ID);
@@ -427,8 +428,28 @@ describe('BoardWorkflowRunService', () => {
       idempotencyKey: 'card-key',
       inputs: { topic: 'x', issue: { id: 'issue-1' } },
       originRef: { issueId: 'issue-1', boardId: 'board-1' },
+      confirm: true,
     });
     expect(result.issueRun).toMatchObject({ step: 'card', ruleId: null, phase: 'effect' });
+  });
+
+  test('card start omits confirm when the caller did not send one', async () => {
+    const h = harness();
+    await h.service.startCard({
+      orgId: ORG,
+      issue: h.getIssue(),
+      workflowVersionId: VERSION_ID,
+      workflowVersion: 2,
+      workflowName: 'Audit',
+      initiator: null,
+      body: {
+        workflowId: WORKFLOW_ID,
+        inputs: {},
+        comment: 'always',
+        idempotencyKey: 'card-key-unconfirmed',
+      },
+    });
+    expect('confirm' in (h.start.starts[0] ?? {})).toBe(false);
   });
 });
 
