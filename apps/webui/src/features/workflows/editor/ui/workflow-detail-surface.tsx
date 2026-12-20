@@ -118,7 +118,15 @@ export function WorkflowDetailSurface({
       queryClient.setQueryData(workflowQueryKey(orgId, workflowId), next);
       void queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) });
       void queryClient.invalidateQueries({ queryKey: workflowVersionsQueryKey(orgId, workflowId) });
-      setEditorSpec((current) => (current === null ? current : { ...current, dirty: false }));
+      setEditorSpec((current) =>
+        current === null
+          ? current
+          : {
+              spec: current.spec,
+              key: definitionSpecKey(next, draftVersionQuery.data?.contentHash),
+              dirty: false,
+            },
+      );
       toast.add({ title: 'Draft saved', type: 'success' });
     },
     onError: (error) => {
@@ -143,7 +151,15 @@ export function WorkflowDetailSurface({
       queryClient.setQueryData(workflowQueryKey(orgId, workflowId), response.definition);
       void queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) });
       void queryClient.invalidateQueries({ queryKey: workflowVersionsQueryKey(orgId, workflowId) });
-      setEditorSpec((current) => (current === null ? current : { ...current, dirty: false }));
+      setEditorSpec((current) =>
+        current === null
+          ? current
+          : {
+              spec: current.spec,
+              key: definitionSpecKey(response.definition, draftVersionQuery.data?.contentHash),
+              dirty: false,
+            },
+      );
       toast.add({
         title: `Published v${response.version.versionNumber}`,
         type: 'success',
@@ -351,6 +367,18 @@ export function WorkflowDetailSurface({
       </span>
     </div>
   );
+}
+
+function definitionSpecKey(
+  definition: WorkflowDefinition,
+  draftVersionHash: string | undefined,
+): string {
+  const hash =
+    definition.draft?.contentHash ??
+    draftVersionHash ??
+    definition.activeVersion?.contentHash ??
+    definition.updatedAt;
+  return `${definition.id}:${hash}`;
 }
 
 function resolveInitialSpec(
