@@ -74,7 +74,7 @@ export function WorkflowNodeInspector({
     ...spec.phases.map((phase) => ({ value: phase.id, label: phase.title })),
   ];
   return (
-    <div className="flex min-h-0 flex-col" data-testid="workflow-node-inspector">
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-node-inspector">
       <div className="flex shrink-0 items-center gap-1.5 border-border border-b px-2.5 py-1.5">
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-xs">{workflowNodeLabel(node)}</p>
@@ -105,7 +105,10 @@ export function WorkflowNodeInspector({
           <Trash2Icon />
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2"
+        data-testid="workflow-node-inspector-scroll"
+      >
         <div className="flex flex-col gap-2.5">
           {issues.length > 0 ? (
             <div className="flex flex-col gap-0.5 rounded-md bg-destructive/10 px-2 py-1.5 text-[10px] text-destructive">
