@@ -2,7 +2,8 @@
 
 Bundled templates are JSON assets in `apps/server/assets/workflows/<slug>.json`, each
 `{ name?, description?, tags?, spec }`. `workflow_templates_list` returns them with
-`source: "bundled"`; `workflow_template_instantiate` copies one into a draft definition.
+`source: "bundled"` and id `bundled:<slug>`; `workflow_template_instantiate` copies one (by that
+exact id) into a draft definition.
 
 **Placeholder agent ids.** Templates ship with deterministic placeholder UUIDs so every spec is
 contract-valid without org-specific ids. Map them to real agents from `agents_list` with
@@ -23,7 +24,7 @@ Instantiate with a real mapping:
 
 ```json
 {
-  "templateId": "audit-and-verify",
+  "templateId": "bundled:audit-and-verify",
   "name": "Audit src for null bugs",
   "specOverride": { "...": "copy of the template spec from workflow_templates_list with agentIds replaced" }
 }
@@ -33,19 +34,19 @@ You can read the exact spec with `workflow_templates_list` and pass a modified c
 `specOverride` (validate it with `workflow_validate` first). `workflow_template_instantiate` creates
 a **draft**; call `workflow_validate` then `workflow_publish` before `workflow_run`.
 
-## Bundled slugs
+## Bundled templates
 
-| Slug | Scenario | Inputs (required) | Outputs |
+| Template id | Scenario | Inputs (required) | Outputs |
 |---|---|---|---|
-| `audit-and-verify` | S1: discover candidates → foreach assessor + independent verifier → transform filters false positives → report | `target`, `focus` (`concurrency?` 1..64) | `summary`, `confirmed[]`, `dropped` |
-| `fix-until-check` | S2: loop fix agent + check script (error-edge normalizes failed command), branch pass/fail, bounded by `maxRounds`/20 | `goal`, `checkCommand`, `maxRounds?` 1..20 | `passed`, `rounds`, `summary` |
-| `parallel-files-worktree` | S3: foreach files with `workspace:{kind:"worktree-per-item"}` + bounded concurrency + work/verify agents + aggregate transform + summary | `files[]` (≤400), `task`, `concurrency?` 1..64 | `summary`, `results[]`, `processed` |
-| `review-changes` | S4: foreach changed file review with structured findings → transform dedupe/rank by severity → summary | `files[]` (≤500), `context?` | `summary`, `ranked[]`, `count` |
-| `research-cross-check` | S5: foreach source claims → transform marks cited/unverified (errors as data) → verifier cross-check → cited report with `unverifiedCount` | `question`, `sources[]` (≤64) | `report`, `claims[]`, `unverifiedCount` |
-| `flaky-test-hunt` | S6: loop test script rounds until canonical failure set empty or rounds exhausted; branch stable/unstable; report | `testCommand`, `rounds?` 1..20 | `stable`, `roundsRun`, `failedTests[]`, `summary` |
-| `deep-research` | Plan subquestions → foreach investigator + verifier → flatten transform → cited report | `topic`, `depth?` 1..5, `maxSubquestions?` 1..50 | `report`, `citations[]`, `unverified[]` |
-| `human-approval-gate` | Durable `human` approval step (24h timeout, `onTimeout:"cancel"`, initiator assignee) → branch approved/denied → end; unexpected decision fails | `title`, `summary` | `decision` (`approved`\|`denied`) |
-| `pipeline-script-gate` | Plan → implement → script gate (`onError:error-edge`) → branch pass → report / default → typed `script_failed` | `task`, `gateCommand` | `summary`, `gateDetails` |
+| `bundled:audit-and-verify` | S1: discover candidates → foreach assessor + independent verifier → transform filters false positives → report | `target`, `focus` (`concurrency?` 1..64) | `summary`, `confirmed[]`, `dropped` |
+| `bundled:fix-until-check` | S2: loop fix agent + check script (error-edge normalizes failed command), branch pass/fail, bounded by `maxRounds`/20 | `goal`, `checkCommand`, `maxRounds?` 1..20 | `passed`, `rounds`, `summary` |
+| `bundled:parallel-files-worktree` | S3: foreach files with `workspace:{kind:"worktree-per-item"}` + bounded concurrency + work/verify agents + aggregate transform + summary | `files[]` (≤400), `task`, `concurrency?` 1..64 | `summary`, `results[]`, `processed` |
+| `bundled:review-changes` | S4: foreach changed file review with structured findings → transform dedupe/rank by severity → summary | `files[]` (≤500), `context?` | `summary`, `ranked[]`, `count` |
+| `bundled:research-cross-check` | S5: foreach source claims → transform marks cited/unverified (errors as data) → verifier cross-check → cited report with `unverifiedCount` | `question`, `sources[]` (≤64) | `report`, `claims[]`, `unverifiedCount` |
+| `bundled:flaky-test-hunt` | S6: loop test script rounds until canonical failure set empty or rounds exhausted; branch stable/unstable; report | `testCommand`, `rounds?` 1..20 | `stable`, `roundsRun`, `failedTests[]`, `summary` |
+| `bundled:deep-research` | Plan subquestions → foreach investigator + verifier → flatten transform → cited report | `topic`, `depth?` 1..5, `maxSubquestions?` 1..50 | `report`, `citations[]`, `unverified[]` |
+| `bundled:human-approval-gate` | Durable `human` approval step (24h timeout, `onTimeout:"cancel"`, initiator assignee) → branch approved/denied → end; unexpected decision fails | `title`, `summary` | `decision` (`approved`\|`denied`) |
+| `bundled:pipeline-script-gate` | Plan → implement → script gate (`onError:error-edge`) → branch pass → report / default → typed `script_failed` | `task`, `gateCommand` | `summary`, `gateDetails` |
 
 Notes:
 - `checkCommand`/`testCommand`/`gateCommand` scripts receive the workflow JSON stdin and must print

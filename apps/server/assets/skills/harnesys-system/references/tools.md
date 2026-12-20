@@ -193,7 +193,7 @@ this pack, delegation, `agents` group, `ask_user`, `map` and `wait` removed by
 | `workflow_events` | Read the durable `workflow_events` journal in seq order (`fromSeq`, `limit` 1..500) with `nextFromSeq`. |
 | `workflow_control` | `pause`/`resume`/`stop`/`cancel`/`soft-stop` or `retry` a run (retry accepts stepPathKey/input/idempotencyKey; effects are never auto-retried). |
 | `workflow_step_retry` | Retry one step by `runId` + `stepPathKey` (input?, idempotencyKey?, restart?, reason?); returns `{ step, run }`. |
-| `workflow_templates_list` | List bundled/org templates with id, source, tags and spec; bundled ids include audit-and-verify, fix-until-check, parallel-files-worktree, review-changes, research-cross-check, flaky-test-hunt, deep-research, human-approval-gate, pipeline-script-gate. |
+| `workflow_templates_list` | List bundled/org templates with id, source, tags and spec; bundled ids are prefixed `bundled:` and include `bundled:audit-and-verify`, `bundled:fix-until-check`, `bundled:parallel-files-worktree`, `bundled:review-changes`, `bundled:research-cross-check`, `bundled:flaky-test-hunt`, `bundled:deep-research`, `bundled:human-approval-gate`, `bundled:pipeline-script-gate`. |
 | `workflow_template_instantiate` | Create a draft definition from a template with optional name/slug/description/tags and `specOverride` (map placeholder agentIds). |
 | `workflow_export` | Export a definition with versions/dependencies as a portable `WorkflowExportDocument` (no secrets). |
 | `workflow_import` | Import a `WorkflowExportDocument` with optional `agentMapping`, `overwrite`; validates embedded specs before writing. |
