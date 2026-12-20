@@ -5,7 +5,7 @@ import { cn } from '@/shared/lib/utils';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
 import { workflowRunLabel, workflowRunMeta } from '../model/workflow-library';
 
-export interface WorkflowRunsListProps {
+export interface WorkflowRunsCompactListProps {
   runs: readonly WorkflowRun[];
   onOpen: (run: WorkflowRun) => void;
   showWorkflowName?: boolean;
@@ -16,7 +16,7 @@ export interface WorkflowRunsListProps {
   className?: string;
 }
 
-export function WorkflowRunsList({
+export function WorkflowRunsCompactList({
   runs,
   onOpen,
   showWorkflowName = true,
@@ -25,7 +25,7 @@ export function WorkflowRunsList({
   emptyHint = 'Start a run from a workflow page or the composer.',
   testId = 'workflow-runs-list',
   className,
-}: WorkflowRunsListProps) {
+}: WorkflowRunsCompactListProps) {
   return (
     <VirtualList
       items={runs}

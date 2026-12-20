@@ -17,6 +17,6 @@ export {
   openWorkflowTemplateDialog,
 } from './ui/workflow-dialogs';
 export { openWorkflowFromChat } from './ui/workflow-picker-dialog';
-export type { WorkflowRunsListProps } from './ui/workflow-runs-list';
-export { WorkflowRunsList } from './ui/workflow-runs-list';
+export type { WorkflowRunsCompactListProps } from './ui/workflow-runs-list';
+export { WorkflowRunsCompactList } from './ui/workflow-runs-list';
 export { WorkflowsLibrarySurface } from './ui/workflows-library-surface';

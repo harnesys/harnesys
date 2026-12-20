@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import type { WorkflowHumanTask } from '@harnesys/contracts';
 import {
   inboxItemHasSubject,
+  pickWorkflowHumanTask,
+  workflowHumanTaskIdFromItem,
   workflowIdFromNotificationFields,
   workflowRunSubjectHref,
 } from './inbox-navigation';
@@ -63,5 +66,79 @@ describe('inbox navigation helpers', () => {
     expect(inboxItemHasSubject({ kind: 'system', sourceKind: 'system', sourceId: 'x' })).toBe(
       false,
     );
+  });
+});
+
+const TASK_ID = '22222222-2222-4222-8222-222222222222';
+const RUN_ID = '33333333-3333-4333-8333-333333333333';
+
+function humanTask(overrides: Partial<WorkflowHumanTask> = {}): WorkflowHumanTask {
+  return {
+    id: TASK_ID,
+    orgId: 'org-1',
+    runId: RUN_ID,
+    stepId: 'step-1',
+    kind: 'approval',
+    payload: { title: 'Approve deploy', allowAttachments: false },
+    status: 'pending',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('workflow human task inbox helpers', () => {
+  test('extracts task id from explicit task field or href', () => {
+    expect(
+      workflowHumanTaskIdFromItem({
+        sourceKind: 'workflow_run',
+        sourceId: RUN_ID,
+        fields: [{ label: 'Human task', value: TASK_ID }],
+      }),
+    ).toBe(TASK_ID);
+    expect(
+      workflowHumanTaskIdFromItem({
+        sourceKind: 'workflow_run',
+        sourceId: RUN_ID,
+        fields: [
+          { label: 'Open', value: 'task', href: `/o/org-1/workflow-human-tasks/${TASK_ID}` },
+        ],
+      }),
+    ).toBe(TASK_ID);
+    expect(
+      workflowHumanTaskIdFromItem({
+        sourceKind: 'workflow_run',
+        sourceId: RUN_ID,
+        fields: [{ label: 'Workflow', value: WORKFLOW_ID }],
+      }),
+    ).toBeNull();
+  });
+
+  test('picks task by id, run id, title or single candidate', () => {
+    const item = {
+      id: 'notification:1',
+      title: 'Approve deploy',
+      sourceKind: 'workflow_run',
+      sourceId: RUN_ID,
+      fields: [],
+    };
+    expect(pickWorkflowHumanTask([humanTask()], item)?.id).toBe(TASK_ID);
+    expect(
+      pickWorkflowHumanTask([humanTask({ id: 'other', runId: 'other-run' }), humanTask()], item)
+        ?.id,
+    ).toBe(TASK_ID);
+    expect(
+      pickWorkflowHumanTask(
+        [
+          humanTask({
+            id: 'other',
+            payload: { title: 'Other', allowAttachments: false },
+            status: 'answered',
+          }),
+          humanTask(),
+        ],
+        item,
+      )?.id,
+    ).toBe(TASK_ID);
+    expect(pickWorkflowHumanTask([], item)).toBeNull();
   });
 });

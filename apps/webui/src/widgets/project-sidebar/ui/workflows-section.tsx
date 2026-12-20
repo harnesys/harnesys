@@ -10,7 +10,7 @@ import {
   openWorkflowCreateDialog,
   openWorkflowImportDialog,
   useWorkflowRunsWatch,
-  WorkflowRunsList,
+  WorkflowRunsCompactList,
   workflowDefinitionMeta,
 } from '@/features/workflows/library';
 import { listWorkflowRuns, workflowRunsQueryKey, workflowsQuery } from '@/shared/api/workflows';
@@ -233,7 +233,7 @@ function RunsContent({
     return <SectionSearchEmpty onClear={onClear} testId="workflow-runs-search-empty" />;
   }
   return (
-    <WorkflowRunsList
+    <WorkflowRunsCompactList
       runs={runs}
       height={240}
       showWorkflowName={false}

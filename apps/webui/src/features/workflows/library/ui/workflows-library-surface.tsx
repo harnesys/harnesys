@@ -1,14 +1,11 @@
-import {
-  WORKFLOW_RUN_STATUSES,
-  type WorkflowDefinition,
-  type WorkflowRunStatus,
-} from '@harnesys/contracts';
+import type { WorkflowDefinition } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { PlusIcon, SearchIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
-import { listWorkflowRuns, workflowRunsQueryKey, workflowsQuery } from '@/shared/api/workflows';
+import { WorkflowRunsList } from '@/features/workflows/runs';
+import { workflowsQuery } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { Button } from '@/shared/ui/button';
@@ -24,30 +21,19 @@ import {
 } from '@/shared/ui/select';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
-import { toast } from '@/shared/ui/toast';
-import { useWorkflowRunsWatch } from '../model/use-workflow-runs-watch';
 import {
   filterWorkflowDefinitions,
-  filterWorkflowRuns,
   workflowDefinitionMeta,
   workflowTags,
 } from '../model/workflow-library';
 import { openWorkflowCreateDialog, openWorkflowImportDialog } from './workflow-dialogs';
-import { WorkflowRunsList } from './workflow-runs-list';
 
 export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
-  useWorkflowRunsWatch(orgId);
   const navigate = useNavigate();
   const [tab, setTab] = useState<'definitions' | 'runs'>('definitions');
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('__all__');
-  const [runStatus, setRunStatus] = useState<WorkflowRunStatus | 'all'>('all');
   const definitionsQuery = useQuery(workflowsQuery(orgId));
-  const runsQuery = useQuery({
-    queryKey: [...workflowRunsQueryKey(orgId), 'library'],
-    queryFn: () => listWorkflowRuns(orgId, { limit: 100 }),
-    enabled: Boolean(orgId) && tab === 'runs',
-  });
   const definitions = definitionsQuery.data ?? [];
   const tags = workflowTags(definitions);
   const visibleDefinitions = filterWorkflowDefinitions(
@@ -55,11 +41,6 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
     query,
     tag === '__all__' ? null : tag,
   );
-  const allRuns = runsQuery.data ?? [];
-  const visibleRuns = filterWorkflowRuns(allRuns, {
-    query: tab === 'runs' ? query : '',
-    status: runStatus,
-  });
   const openWorkflow = (definition: WorkflowDefinition) => {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
@@ -113,39 +94,17 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
       </div>
     );
   }
-  let runsContent: ReactNode;
-  if (runsQuery.isPending) {
-    runsContent = (
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-14 w-full" />
-      </div>
-    );
-  } else if (runsQuery.isError) {
-    runsContent = (
-      <p className="text-destructive text-sm" data-testid="workflows-runs-error">
-        {runsQuery.error instanceof Error
-          ? runsQuery.error.message
-          : 'Could not load workflow runs'}
-      </p>
-    );
-  } else {
-    runsContent = (
-      <WorkflowRunsList
-        runs={visibleRuns}
-        height={440}
-        testId="workflows-library-runs"
-        onOpen={(run) => {
-          if (!run.definitionId) {
-            toast.add({ title: 'Run has no workflow', type: 'error' });
-            return;
-          }
-          useIdeStore.getState().openWorkflow(orgId, run.definitionId, { runId: run.id });
-          void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id));
-        }}
-      />
-    );
-  }
+  const runsContent = (
+    <WorkflowRunsList
+      orgId={orgId}
+      height={440}
+      testId="workflows-library-runs"
+      onOpen={(run) => {
+        useIdeStore.getState().openWorkflow(orgId, run.definitionId, { runId: run.id });
+        void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id));
+      }}
+    />
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflows-library">
       <PageHeader
@@ -155,7 +114,7 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
           </PageHeaderIcon>
         }
         title="Workflows"
-        subtitle={`${definitions.length} definitions · ${allRuns.length} recent runs`}
+        subtitle={`${definitions.length} definitions`}
         actions={
           <>
             <Button
@@ -173,19 +132,19 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
         }
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-52 flex-1">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              placeholder="Search workflows and runs"
-              className="h-8 pl-8"
-              aria-label="Search workflows"
-              onChange={(event) => setQuery(event.target.value)}
-              data-testid="workflows-search"
-            />
-          </div>
-          {tab === 'definitions' ? (
+        {tab === 'definitions' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-52 flex-1">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                placeholder="Search workflows"
+                className="h-8 pl-8"
+                aria-label="Search workflows"
+                onChange={(event) => setQuery(event.target.value)}
+                data-testid="workflows-search"
+              />
+            </div>
             <Select
               items={[
                 { value: '__all__', label: 'All tags' },
@@ -216,42 +175,8 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
                 </SelectGroup>
               </SelectContent>
             </Select>
-          ) : (
-            <Select
-              items={[
-                { value: 'all', label: 'All statuses' },
-                ...WORKFLOW_RUN_STATUSES.map((status) => ({
-                  value: status,
-                  label: status.replaceAll('_', ' '),
-                })),
-              ]}
-              value={runStatus}
-              onValueChange={(next) => {
-                if (typeof next === 'string') {
-                  setRunStatus(next as WorkflowRunStatus | 'all');
-                }
-              }}
-            >
-              <SelectTrigger
-                className="w-44"
-                aria-label="Filter runs by status"
-                data-testid="workflows-run-status-filter"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">All statuses</SelectItem>
-                  {WORKFLOW_RUN_STATUSES.map((status) => (
-                    <SelectItem key={status} value={status}>
-                      {status.replaceAll('_', ' ')}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          )}
-        </div>
+          </div>
+        ) : null}
         <Tabs
           value={tab}
           onValueChange={(next) => setTab(next === 'runs' ? 'runs' : 'definitions')}
