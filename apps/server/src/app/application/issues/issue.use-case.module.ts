@@ -15,6 +15,7 @@ import { BoardScriptSettleBus } from './board-script-settle-bus.ts';
 import { BoardScriptSettledCoordinator } from './board-script-settled.coordinator.ts';
 import { BoardWorkflowRecoveryService } from './board-workflow-recovery.service.ts';
 import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { BoardWorkflowRunSettlementHandler } from './board-workflow-run-settlement-handler.ts';
 import { BoardWorkflowSettleBus } from './board-workflow-settle-bus.ts';
 import { BoardWorkflowSettledCoordinator } from './board-workflow-settled.coordinator.ts';
 import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
@@ -136,6 +137,7 @@ const useCases = [
     BoardScriptRecoveryService,
     BoardWorkflowSettleBus,
     BoardWorkflowRunService,
+    BoardWorkflowRunSettlementHandler,
     BoardWorkflowSettledCoordinator,
     BoardWorkflowRecoveryService,
     { provide: WorkflowIssueOperationsPort, useClass: WorkflowIssueOperationsAdapter },
@@ -147,6 +149,7 @@ const useCases = [
     IssueAssignmentDispatchService,
     BoardScriptRunService,
     BoardWorkflowRunService,
+    BoardWorkflowRunSettlementHandler,
     WorkflowIssueOperationsPort,
     ...useCases,
   ],

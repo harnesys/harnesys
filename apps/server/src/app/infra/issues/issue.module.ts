@@ -32,7 +32,7 @@ import { IssueEventsAdapter } from './issue-events.adapter.ts';
 import { IssueRepositoryAdapter } from './issue-repository.adapter.ts';
 import { IssueScriptRunRepositoryAdapter } from './issue-script-run-repository.adapter.ts';
 import { IssueWorkflowRunRepositoryAdapter } from './issue-workflow-run-repository.adapter.ts';
-import { UnconfiguredWorkflowBoardStartAdapter } from './workflow-board-ports.unconfigured.ts';
+import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
 import { WorkflowBoardTransferImportAdapter } from './workflow-board-transfer-import.adapter.ts';
 import { WorkflowDefinitionLookupAdapter } from './workflow-definition-lookup.adapter.ts';
 import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
@@ -55,8 +55,7 @@ import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
     { provide: IssueScriptRunRepositoryPort, useClass: IssueScriptRunRepositoryAdapter },
     { provide: IssueWorkflowRunRepositoryPort, useClass: IssueWorkflowRunRepositoryAdapter },
     { provide: WorkflowDefinitionLookupPort, useClass: WorkflowDefinitionLookupAdapter },
-    // SR-RUN has not landed yet: replaced by the SR-RUN start adapter in the SR-RUN integration step.
-    { provide: WorkflowBoardStartPort, useClass: UnconfiguredWorkflowBoardStartAdapter },
+    { provide: WorkflowBoardStartPort, useClass: WorkflowBoardStartAdapter },
     { provide: WorkflowBoardTransferImportPort, useClass: WorkflowBoardTransferImportAdapter },
   ],
   exports: [
