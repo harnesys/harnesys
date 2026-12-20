@@ -6,6 +6,7 @@ import {
   inboxRecipientKindOf,
   parseFilterRows,
   type SubscriptionFiltersState,
+  subscriptionAutomationOf,
   subscriptionEventsSummary,
   subscriptionNotifyReadiness,
 } from './subscription.ts';
@@ -161,5 +162,24 @@ describe('subscription notify readiness', () => {
       updatedAt: '2026-01-01T00:00:00.000Z',
     } as never;
     expect(subscriptionEventsSummary(instance)).toBe('—');
+  });
+
+  test('subscriptionAutomationOf reads workflow targets with targetKind workflow', () => {
+    const instance = {
+      instanceId: 'i2',
+      addonId: 'platform',
+      triggerId: 'subscription',
+      label: 'Workflow watch',
+      config: { events: 'platform:issues:*' },
+      instructions: '',
+      target: { kind: 'workflow', workflowId: 'wf-1', args: { repo: 'acme/api' } },
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    } as never;
+    const mapped = subscriptionAutomationOf(instance, 'org-1');
+    expect(mapped.targetKind).toBe('workflow');
+    expect(mapped.threadId).toBeNull();
+    expect(mapped.targetAgentId).toBeNull();
   });
 });

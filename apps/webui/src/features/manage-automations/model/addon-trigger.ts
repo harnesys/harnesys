@@ -7,6 +7,7 @@ import type {
   AddonTriggerNotifyTargetBody,
   AddonTriggerScriptTargetBody,
   AddonTriggerThreadTargetBody,
+  AddonTriggerWorkflowTargetBody,
 } from '@/shared/api/addon-trigger-targets';
 import { archiveOrgAddonTrigger, restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
 import {
@@ -27,7 +28,7 @@ export interface AddonTriggerDialogData {
 
 export type AddonTriggerDialogResult = { deleted: true } | { deleted: false };
 
-export type AddonTriggerTargetKind = 'thread' | 'script' | 'notify';
+export type AddonTriggerTargetKind = 'thread' | 'script' | 'notify' | 'workflow';
 
 export interface AddonTriggerDraft {
   label: string;
@@ -40,6 +41,9 @@ export interface AddonTriggerDraft {
   instructions: string;
   channel: string;
   recipient: Record<string, FieldValue>;
+  workflowId: string;
+  workflowVersion: string;
+  workflowArgs: string;
   enabled: boolean;
   once: boolean;
   config: Record<string, FieldValue>;
@@ -53,7 +57,8 @@ export interface AddonTriggerBody {
   target:
     | AddonTriggerThreadTargetBody
     | AddonTriggerScriptTargetBody
-    | AddonTriggerNotifyTargetBody;
+    | AddonTriggerNotifyTargetBody
+    | AddonTriggerWorkflowTargetBody;
   enabled: boolean;
   once: boolean;
 }
@@ -78,10 +83,12 @@ export function useAddonTriggerActions(
     ]);
   };
   const save = async (body: AddonTriggerBody) => {
+    // AddonTriggerUpsertBody in shared/api/addons.ts gains the workflow target in INT's snippet.
+    const upsert = body as Parameters<typeof createOrgAddonTrigger>[2];
     if (automation) {
-      await patchOrgAddonTrigger(orgId, addonId, automation.id, body);
+      await patchOrgAddonTrigger(orgId, addonId, automation.id, upsert);
     } else {
-      await createOrgAddonTrigger(orgId, addonId, body);
+      await createOrgAddonTrigger(orgId, addonId, upsert);
     }
     await invalidate();
   };
