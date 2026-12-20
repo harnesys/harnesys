@@ -1,0 +1,158 @@
+import type { WorkflowGraph, WorkflowNode } from '@harnesys/contracts';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import {
+  buildWorkflowCanvas,
+  isWorkflowBodyContainer,
+  layoutWorkflowGraph,
+  type WorkflowCanvasEdgeOverlay,
+  WorkflowFlowCanvas,
+  type WorkflowNodeOverlay,
+  workflowNodeLabel,
+} from '@/features/workflows/common';
+import { moveRovingNodeId, type RunRovingKey } from '../model/run-drill';
+import { RunGraphNodeList } from './run-graph-node-list';
+
+export const RUN_GRAPH_DIRECT_NODE_LIMIT = 150;
+
+const ROVING_KEYS: ReadonlySet<string> = new Set([
+  'ArrowDown',
+  'ArrowUp',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+]);
+
+export interface RunGraphViewProps {
+  graph: WorkflowGraph;
+  scopeKey: string;
+  overlays: Readonly<Record<string, WorkflowNodeOverlay>>;
+  edgeOverlays: Readonly<Record<string, WorkflowCanvasEdgeOverlay>>;
+  selectedNodeId: string | null;
+  onSelectNode: (nodeId: string | null) => void;
+  onDrillNode: (nodeId: string) => void;
+  onExitDrill: () => void;
+  canExitDrill: boolean;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  return target.closest('input, textarea, select, button, a, [contenteditable="true"]') !== null;
+}
+
+function isDrillable(node: WorkflowNode): boolean {
+  return isWorkflowBodyContainer(node);
+}
+
+export function RunGraphView({
+  graph,
+  scopeKey,
+  overlays,
+  edgeOverlays,
+  selectedNodeId,
+  onSelectNode,
+  onDrillNode,
+  onExitDrill,
+  canExitDrill,
+}: RunGraphViewProps) {
+  const nodeIds = graph.nodes.map((node) => node.id);
+  const selectedNode = graph.nodes.find((node) => node.id === selectedNodeId) ?? null;
+  const directRender = graph.nodes.length <= RUN_GRAPH_DIRECT_NODE_LIMIT;
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (isEditableTarget(event.target)) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (canExitDrill) {
+        event.preventDefault();
+        onExitDrill();
+      }
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (selectedNode !== null && isDrillable(selectedNode)) {
+        event.preventDefault();
+        onDrillNode(selectedNode.id);
+      }
+      return;
+    }
+    if (!ROVING_KEYS.has(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    const next = moveRovingNodeId(selectedNodeId, event.key as RunRovingKey, nodeIds);
+    if (next !== null) {
+      onSelectNode(next);
+    }
+  };
+
+  let content: ReactNode;
+  if (directRender) {
+    const layout = layoutWorkflowGraph(graph, { useSavedPositions: true });
+    const canvas = buildWorkflowCanvas({
+      graph,
+      rankdir: layout.rankdir,
+      positions: layout.positions,
+      overlays,
+      edgeOverlays,
+    });
+    const flowNodes = canvas.nodes.map((node) => ({
+      ...node,
+      selected: node.id === selectedNodeId,
+    }));
+    content = (
+      <WorkflowFlowCanvas
+        key={scopeKey}
+        nodes={flowNodes}
+        edges={canvas.edges}
+        readOnly
+        fitView
+        testId="run-graph-canvas"
+        onNodeClick={(node) => onSelectNode(node.id)}
+        onNodeDoubleClick={(node) => {
+          if (isDrillable(node.data.node)) {
+            onDrillNode(node.id);
+          }
+        }}
+        onPaneClick={() => onSelectNode(null)}
+      />
+    );
+  } else {
+    content = (
+      <RunGraphNodeList
+        graph={graph}
+        overlays={overlays}
+        selectedNodeId={selectedNodeId}
+        onSelect={(nodeId) => onSelectNode(nodeId)}
+        onDrill={(nodeId) => {
+          const node = graph.nodes.find((entry) => entry.id === nodeId);
+          if (node !== undefined && isDrillable(node)) {
+            onDrillNode(nodeId);
+          }
+        }}
+      />
+    );
+  }
+
+  return (
+    <div
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
+      tabIndex={0}
+      role="tree"
+      aria-label="Workflow run graph"
+      data-testid="run-graph-keyboard"
+      data-focused-node={selectedNodeId ?? ''}
+      onKeyDown={handleKeyDown}
+    >
+      {content}
+      <p className="sr-only" aria-live="polite" data-testid="run-graph-live">
+        {selectedNode === null
+          ? 'No node selected'
+          : `Focused node ${workflowNodeLabel(selectedNode)} (${selectedNode.type})`}
+      </p>
+    </div>
+  );
+}

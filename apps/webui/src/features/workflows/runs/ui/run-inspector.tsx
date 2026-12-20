@@ -1,0 +1,325 @@
+import type {
+  WorkflowArtifact,
+  WorkflowEvent,
+  WorkflowHumanTask,
+  WorkflowNode,
+  WorkflowRun,
+  WorkflowStep,
+} from '@harnesys/contracts';
+import { ArrowDownRightIcon, LockIcon } from 'lucide-react';
+import {
+  WorkflowKeyValue,
+  WorkflowKeyValueList,
+  type WorkflowNodeOverlay,
+  WorkflowPanelSection,
+  WorkflowStatusOverlay,
+  WorkflowStepStatusBadge,
+  workflowNodeAppearance,
+  workflowNodeLabel,
+} from '@/features/workflows/common';
+import { Button } from '@/shared/ui/button';
+import { ErrorNotice } from '@/shared/ui/error-notice';
+import {
+  formatCacheTokens,
+  formatRunDuration,
+  formatRunDurationBetween,
+  formatTimestamp,
+  formatTokenCount,
+  formatUsageCostLine,
+  formatWorkflowUsd,
+  sumAttemptUsage,
+} from '../model/run-format';
+import { humanTasksForStep, pendingHumanTasks } from '../model/run-human';
+import type { RunForeachItem } from '../model/run-items';
+import type { RunNodeMatch } from '../model/run-overlays';
+import { RunAttemptList } from './run-attempt-list';
+import { EventsSection } from './run-inspector-events';
+import { ArtifactsSection, DefinitionSection, ItemInspector } from './run-inspector-sections';
+import { RunJsonBlock } from './run-json-block';
+import { RunStepActions } from './run-step-actions';
+import type { UseRunActionsResult } from './use-run-actions';
+import { WorkflowHumanForm } from './workflow-human-form';
+
+export interface RunInspectorProps {
+  run: WorkflowRun | null;
+  node: WorkflowNode | null;
+  overlay?: WorkflowNodeOverlay;
+  match?: RunNodeMatch;
+  steps: readonly WorkflowStep[];
+  selectedItem: RunForeachItem | null;
+  artifacts: readonly WorkflowArtifact[];
+  humanTasks: readonly WorkflowHumanTask[];
+  events: readonly WorkflowEvent[];
+  actions: UseRunActionsResult;
+  onDrill: ((nodeId: string) => void) | null;
+  onSelectNode: (nodeId: string) => void;
+  now: number;
+}
+
+function pickRepresentativeStep(steps: readonly WorkflowStep[]): WorkflowStep | null {
+  if (steps.length === 0) {
+    return null;
+  }
+  const priority = ['running', 'failed', 'indeterminate', 'waiting', 'waiting_capacity', 'queued'];
+  for (const status of priority) {
+    const match = steps.find((step) => step.status === status);
+    if (match !== undefined) {
+      return match;
+    }
+  }
+  return steps[0] ?? null;
+}
+
+function OverviewSection({
+  match,
+  matchedSteps,
+  representative,
+  overlay,
+  now,
+}: {
+  match: RunNodeMatch | undefined;
+  matchedSteps: readonly WorkflowStep[];
+  representative: WorkflowStep | null;
+  overlay: WorkflowNodeOverlay | undefined;
+  now: number;
+}) {
+  return (
+    <div data-testid="run-inspector-overview">
+      <WorkflowPanelSection title="Overview">
+        <WorkflowKeyValueList>
+          <WorkflowKeyValue label="Status">
+            {overlay?.status === undefined ? (
+              '—'
+            ) : (
+              <WorkflowStepStatusBadge status={overlay.status} />
+            )}
+          </WorkflowKeyValue>
+          <WorkflowKeyValue label="Path" mono>
+            {matchedSteps.length === 0
+              ? (match?.instances[0]?.pathKey ?? '—')
+              : matchedSteps.map((step) => step.pathKey).join(', ')}
+          </WorkflowKeyValue>
+          <WorkflowKeyValue label="Attempt">
+            {representative === null ? '—' : String(representative.currentAttempt)}
+          </WorkflowKeyValue>
+          <WorkflowKeyValue label="Started">
+            {formatTimestamp(representative?.startedAt)}
+          </WorkflowKeyValue>
+          <WorkflowKeyValue label="Settled">
+            {formatTimestamp(representative?.settledAt)}
+          </WorkflowKeyValue>
+          <WorkflowKeyValue label="Duration">
+            {representative === null
+              ? formatRunDuration(overlay?.durationMs)
+              : formatRunDurationBetween(representative.startedAt, representative.settledAt, now)}
+          </WorkflowKeyValue>
+          {overlay?.locked === true ? (
+            <WorkflowKeyValue label="Locked">
+              <span className="inline-flex items-center gap-1 text-xs">
+                <LockIcon aria-hidden="true" className="size-3" />
+                {overlay.lockedReason ?? 'Locked for amendments'}
+              </span>
+            </WorkflowKeyValue>
+          ) : null}
+        </WorkflowKeyValueList>
+      </WorkflowPanelSection>
+    </div>
+  );
+}
+
+function ErrorSection({
+  step,
+  overlay,
+}: {
+  step: WorkflowStep | null;
+  overlay: WorkflowNodeOverlay | undefined;
+}) {
+  if (step?.error === null || step?.error === undefined) {
+    if (overlay?.errorMessage === undefined) {
+      return null;
+    }
+    return (
+      <div data-testid="run-inspector-error">
+        <WorkflowPanelSection title="Error">
+          <ErrorNotice title="Step failed" message={overlay.errorMessage} />
+        </WorkflowPanelSection>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="run-inspector-error">
+      <WorkflowPanelSection title="Error">
+        <ErrorNotice title={step.error.code} message={step.error.message} testId="run-step-error" />
+        {step.error.details === undefined ? null : (
+          <RunJsonBlock value={step.error.details} testId="run-step-error-details" />
+        )}
+      </WorkflowPanelSection>
+    </div>
+  );
+}
+
+export function RunInspector(props: RunInspectorProps) {
+  const {
+    run,
+    node,
+    overlay,
+    match,
+    steps,
+    selectedItem,
+    artifacts,
+    humanTasks,
+    events,
+    actions,
+    onDrill,
+    onSelectNode,
+    now,
+  } = props;
+  if (node === null) {
+    if (selectedItem !== null) {
+      return <ItemInspector item={selectedItem} steps={steps} onSelectNode={onSelectNode} />;
+    }
+    return (
+      <aside
+        className="flex h-full min-h-0 w-full flex-col border-border border-l bg-background p-4"
+        data-testid="run-inspector"
+      >
+        <p className="text-muted-foreground text-xs" data-testid="run-inspector-empty">
+          Select a node on the graph or an item in the list to inspect its prompt, input, attempts
+          and results.
+        </p>
+      </aside>
+    );
+  }
+  const matchedSteps = match?.steps ?? [];
+  const representative = pickRepresentativeStep(matchedSteps);
+  const appearance = workflowNodeAppearance(node.type);
+  const Icon = appearance.icon;
+  const stepTasks = matchedSteps.flatMap((step) => humanTasksForStep(humanTasks, step));
+  const pendingTasks = pendingHumanTasks(stepTasks);
+  const stepArtifacts = artifacts.filter((artifact) =>
+    matchedSteps.some((step) => artifact.stepId === step.id || artifact.pathKey === step.pathKey),
+  );
+  const attempts = matchedSteps.flatMap((step) => step.attempts ?? []);
+  const attemptUsage = sumAttemptUsage(attempts);
+  const aggregateNote =
+    matchedSteps.length > 1
+      ? `Aggregated across ${matchedSteps.length} item instances. Select an item to inspect one instance.`
+      : null;
+  return (
+    <aside
+      className="flex h-full min-h-0 w-full flex-col overflow-y-auto border-border border-l bg-background"
+      aria-label="Step inspector"
+      data-testid="run-inspector"
+    >
+      <div
+        className="flex shrink-0 flex-col gap-2 border-border border-b p-4"
+        data-testid="run-inspector-header"
+      >
+        <div className="flex min-w-0 items-start gap-2">
+          <span
+            className={`flex size-7 shrink-0 items-center justify-center rounded-md ${appearance.iconWrap}`}
+          >
+            <Icon aria-hidden="true" className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium text-sm">{workflowNodeLabel(node)}</p>
+            <p className="truncate font-mono text-[11px] text-muted-foreground">
+              {node.type}:{node.id}
+            </p>
+          </div>
+          {overlay?.status === undefined ? null : (
+            <WorkflowStepStatusBadge status={overlay.status} />
+          )}
+        </div>
+        {overlay === undefined ? null : <WorkflowStatusOverlay overlay={overlay} />}
+        {aggregateNote === null ? null : (
+          <p className="rounded bg-muted px-2 py-1 text-[11px] text-muted-foreground">
+            {aggregateNote}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onDrill === null ? null : (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              data-testid="run-step-drill"
+              onClick={() => onDrill(node.id)}
+            >
+              <ArrowDownRightIcon aria-hidden="true" className="size-3" />
+              Open container
+            </Button>
+          )}
+          <RunStepActions step={representative} node={node} actions={actions} />
+        </div>
+      </div>
+      <OverviewSection
+        match={match}
+        matchedSteps={matchedSteps}
+        representative={representative}
+        overlay={overlay}
+        now={now}
+      />
+      <DefinitionSection node={node} />
+      <div data-testid="run-inspector-input">
+        <WorkflowPanelSection title="Input">
+          <RunJsonBlock
+            value={representative?.input}
+            emptyLabel="No input recorded yet."
+            testId="run-step-input"
+          />
+        </WorkflowPanelSection>
+      </div>
+      <div data-testid="run-inspector-result">
+        <WorkflowPanelSection title="Result">
+          <RunJsonBlock
+            value={representative?.output ?? undefined}
+            emptyLabel="No result yet."
+            testId="run-step-output"
+          />
+        </WorkflowPanelSection>
+      </div>
+      <ErrorSection step={representative} overlay={overlay} />
+      {stepTasks.length === 0 ? null : (
+        <div data-testid="run-inspector-human">
+          <WorkflowPanelSection title="Human input" count={pendingTasks.length}>
+            <div className="flex flex-col gap-2">
+              {stepTasks.map((task) => (
+                <WorkflowHumanForm
+                  key={task.id}
+                  orgId={task.orgId}
+                  task={task}
+                  testId={
+                    task.status === 'pending' ? 'workflow-human-form' : `run-human-${task.id}`
+                  }
+                />
+              ))}
+            </div>
+          </WorkflowPanelSection>
+        </div>
+      )}
+      <ArtifactsSection artifacts={stepArtifacts} />
+      <div data-testid="run-inspector-cost">
+        <WorkflowPanelSection title="Cost & usage">
+          <WorkflowKeyValueList>
+            <WorkflowKeyValue label="Run usage">{formatUsageCostLine(run)}</WorkflowKeyValue>
+            <WorkflowKeyValue label="Step attempts" mono>
+              {attempts.length === 0
+                ? 'No attempts yet'
+                : `${attempts.length} · ${formatWorkflowUsd(attemptUsage.costUsd)} · ${formatTokenCount(attemptUsage.tokens)} tokens`}
+            </WorkflowKeyValue>
+            <WorkflowKeyValue label="Cache" mono>
+              {formatCacheTokens(attemptUsage.cacheReadTokens, attemptUsage.cacheWriteTokens)}
+            </WorkflowKeyValue>
+          </WorkflowKeyValueList>
+        </WorkflowPanelSection>
+      </div>
+      <div data-testid="run-inspector-attempts">
+        <WorkflowPanelSection title="Attempts" count={attempts.length}>
+          <RunAttemptList attempts={attempts} now={now} />
+        </WorkflowPanelSection>
+      </div>
+      <EventsSection events={events} step={representative} nodeId={node.id} />
+    </aside>
+  );
+}
