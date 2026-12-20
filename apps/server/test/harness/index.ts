@@ -6,6 +6,10 @@ import { Brix, type BrixApp } from '@harnesys/brix';
 import { AppModule } from '../../src/app/app.module.ts';
 import { InitOwnerUseCase } from '../../src/app/application/identity/init-owner.use-case.ts';
 import { OwnerAlreadyInitializedException } from '../../src/app/domain/identity/identity.error.ts';
+import { HostFsLayoutPort } from '../../src/app/domain/machine/host-fs-layout.port.ts';
+import { SkillsTierCachePort } from '../../src/app/domain/skills/skills-tier-cache.port.ts';
+import { seedSystemSkills } from '../../src/app/infra/skills/system-skills-seed.ts';
+import { APP_VERSION, bundledAssetsRoot } from '../../src/const.ts';
 import { type AppConfig, AppConfigSchema } from '../../src/config.schema.ts';
 import {
   type StubModelReply,
@@ -34,6 +38,8 @@ export interface TestServerOptions {
   storage?: { mode?: string; databaseUrl?: string };
   owner?: Partial<TestOwnerCredentials>;
   keepHome?: boolean;
+  /** Seed bundled system skills into the test home, like `main.ts` does. Defaults to true. */
+  seedSystemSkills?: boolean;
 }
 
 export interface AuthSession {
@@ -57,6 +63,8 @@ export interface StubProviderOptions {
   providerName?: string;
   modelName?: string;
   reply?: StubModelReply;
+  /** Context window stored in model metadata. Defaults to 128000 so agent steps can run. */
+  contextLength?: number;
 }
 
 export interface StubProviderInstallation {
@@ -184,6 +192,15 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
   });
   try {
     await app.init();
+    if (options.seedSystemSkills !== false) {
+      const layout = app.container.resolve<HostFsLayoutPort>(HostFsLayoutPort);
+      seedSystemSkills({
+        bundledRoot: bundledAssetsRoot(),
+        targetDir: layout.systemSkillsDir(),
+        appVersion: APP_VERSION,
+      });
+      app.container.resolve<SkillsTierCachePort>(SkillsTierCachePort).invalidate();
+    }
     try {
       await app.container.resolve<InitOwnerUseCase>(InitOwnerUseCase).execute({
         login: owner.login,
@@ -319,7 +336,11 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       {
         method: 'POST',
         headers,
-        body: { name: modelName, kind: 'chat' },
+        body: {
+          name: modelName,
+          kind: 'chat',
+          metadata: { context_length: providerOptions.contextLength ?? 128000 },
+        },
       },
     );
     return {

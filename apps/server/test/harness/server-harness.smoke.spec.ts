@@ -88,5 +88,28 @@ describe('server test harness', () => {
       { headers: orgHeaders(auth, org.orgId) },
     );
     expect(providers.map((provider) => provider.id)).toContain(installed.providerId);
+
+    const detail = await server.api<{
+      models: Array<{ id: string; contextWindow?: number }>;
+    }>(`/orgs/${org.orgId}/providers/${installed.providerId}`, {
+      headers: orgHeaders(auth, org.orgId),
+    });
+    const installedModel = detail.models.find((model) => model.id === installed.modelId);
+    expect(installedModel?.contextWindow).toBe(128000);
+  });
+
+  test('seeds bundled system skills into the harness home', async () => {
+    const auth = await server.login();
+    const org = await server.createOrg(auth, 'Skills Org');
+    const listed = await server.api<{
+      skills: Array<{ name: string; origin: { kind: string } }>;
+    }>(`/orgs/${org.orgId}/skills`, {
+      headers: orgHeaders(auth, org.orgId),
+    });
+    const systemSkills = listed.skills
+      .filter((skill) => skill.origin.kind === 'system')
+      .map((skill) => skill.name);
+    expect(systemSkills).toContain('harnesys-system');
+    expect(systemSkills).toContain('workflow-authoring');
   });
 });
