@@ -1,24 +1,31 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{
-    AppHandle, Emitter, Manager, RunEvent, Theme, UserAttentionType, WebviewUrl,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalSize, RunEvent, Theme, UserAttentionType,
+    WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 
 const DEFAULT_HOST_PORT: u16 = 47474;
 const ASSISTANT_WINDOW_PREFIX: &str = "assistant-";
+const MAIN_WINDOW_STATE_FILE: &str = "window-state.json";
+const MIN_WINDOW_WIDTH: f64 = 320.0;
+const MIN_WINDOW_HEIGHT: f64 = 240.0;
+const MAX_WINDOW_DIMENSION: f64 = 100_000.0;
+const WINDOW_STATE_SAVE_DEBOUNCE: Duration = Duration::from_millis(250);
 
 /// Dev runs point the desktop shell at the dev host (`DEV_SERVER_PORT`) via
 /// `SERVER_PORT`; packaged builds keep the default loopback port.
@@ -130,6 +137,14 @@ struct AgentTarget {
     agent_id: String,
 }
 
+/// Logical (DPI-independent) inner size of the main window, persisted in
+/// `window-state.json` under the app config directory.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct WindowSize {
+    width: f64,
+    height: f64,
+}
+
 #[derive(Default)]
 struct DesktopState {
     orgs: Mutex<Vec<AgentMenuOrg>>,
@@ -137,6 +152,240 @@ struct DesktopState {
     menu_targets: Mutex<HashMap<String, AgentTarget>>,
     /// Window label -> (org, agent) for every assistant window we created.
     window_targets: Mutex<HashMap<String, AgentTarget>>,
+    window_state_path: Mutex<Option<PathBuf>>,
+    window_state_wake: Mutex<Option<Sender<()>>>,
+    last_window_size: Mutex<Option<WindowSize>>,
+}
+
+static WINDOW_STATE_WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn sanitize_window_size(size: WindowSize) -> Option<WindowSize> {
+    if !size.width.is_finite() || !size.height.is_finite() {
+        return None;
+    }
+    if size.width <= 0.0 || size.height <= 0.0 {
+        return None;
+    }
+    Some(WindowSize {
+        width: size.width.clamp(MIN_WINDOW_WIDTH, MAX_WINDOW_DIMENSION),
+        height: size.height.clamp(MIN_WINDOW_HEIGHT, MAX_WINDOW_DIMENSION),
+    })
+}
+
+fn clamp_window_size_to_bounds(
+    size: WindowSize,
+    max_width: Option<f64>,
+    max_height: Option<f64>,
+) -> WindowSize {
+    let width = match max_width.filter(|value| value.is_finite() && *value > 0.0) {
+        Some(max) => size.width.min(max.max(MIN_WINDOW_WIDTH)),
+        None => size.width,
+    };
+    let height = match max_height.filter(|value| value.is_finite() && *value > 0.0) {
+        Some(max) => size.height.min(max.max(MIN_WINDOW_HEIGHT)),
+        None => size.height,
+    };
+    WindowSize { width, height }
+}
+
+fn read_window_size(path: &Path) -> Option<WindowSize> {
+    let raw = fs::read_to_string(path).ok()?;
+    let parsed: WindowSize = serde_json::from_str(&raw).ok()?;
+    sanitize_window_size(parsed)
+}
+
+fn write_window_size(path: &Path, size: WindowSize) -> std::io::Result<()> {
+    let lock = WINDOW_STATE_WRITE_LOCK.get_or_init(|| Mutex::new(()));
+    let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let data = serde_json::to_vec(&size).map_err(std::io::Error::other)?;
+    let temp_path = path.with_extension("json.tmp");
+    fs::write(&temp_path, data)?;
+    fs::rename(&temp_path, path)
+}
+
+fn logical_size_from_physical(
+    physical: PhysicalSize<u32>,
+    scale_factor: f64,
+    minimized: bool,
+    maximized: bool,
+    fullscreen: bool,
+) -> Option<WindowSize> {
+    if minimized || maximized || fullscreen {
+        return None;
+    }
+    if physical.width == 0 || physical.height == 0 {
+        return None;
+    }
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return None;
+    }
+    sanitize_window_size(WindowSize {
+        width: physical.width as f64 / scale_factor,
+        height: physical.height as f64 / scale_factor,
+    })
+}
+
+fn webview_window_size(window: &tauri::WebviewWindow) -> Option<WindowSize> {
+    let physical = window.inner_size().ok()?;
+    let scale_factor = window.scale_factor().ok()?;
+    logical_size_from_physical(
+        physical,
+        scale_factor,
+        window.is_minimized().unwrap_or(false),
+        window.is_maximized().unwrap_or(false),
+        window.is_fullscreen().unwrap_or(false),
+    )
+}
+
+fn native_window_size<R: tauri::Runtime>(window: &tauri::Window<R>) -> Option<WindowSize> {
+    let physical = window.inner_size().ok()?;
+    let scale_factor = window.scale_factor().ok()?;
+    logical_size_from_physical(
+        physical,
+        scale_factor,
+        window.is_minimized().unwrap_or(false),
+        window.is_maximized().unwrap_or(false),
+        window.is_fullscreen().unwrap_or(false),
+    )
+}
+
+fn spawn_window_state_worker(app: AppHandle, path: PathBuf, rx: mpsc::Receiver<()>) {
+    std::thread::spawn(move || loop {
+        if rx.recv().is_err() {
+            break;
+        }
+        loop {
+            match rx.recv_timeout(WINDOW_STATE_SAVE_DEBOUNCE) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    if let Some(size) = *app
+                        .state::<DesktopState>()
+                        .last_window_size
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    {
+                        let _ = write_window_size(&path, size);
+                    }
+                    return;
+                }
+            }
+        }
+        let latest = *app
+            .state::<DesktopState>()
+            .last_window_size
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(size) = latest {
+            let _ = write_window_size(&path, size);
+        }
+    });
+}
+
+fn record_main_window_size(app: &AppHandle, size: Option<WindowSize>) {
+    let Some(size) = size else {
+        return;
+    };
+    let state = app.state::<DesktopState>();
+    *state
+        .last_window_size
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(size);
+    let wake = state
+        .window_state_wake
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .cloned();
+    if let Some(tx) = wake {
+        let _ = tx.send(());
+    }
+}
+
+fn flush_main_window_size(app: &AppHandle) {
+    let live = app
+        .get_webview_window("main")
+        .and_then(|window| webview_window_size(&window));
+    let state = app.state::<DesktopState>();
+    if let Some(size) = live {
+        *state
+            .last_window_size
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(size);
+    }
+    let size = *state
+        .last_window_size
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let path = state
+        .window_state_path
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    if let (Some(size), Some(path)) = (size, path) {
+        let _ = write_window_size(&path, size);
+    }
+}
+
+fn restore_main_window_size(path: &Path, window: &tauri::WebviewWindow) {
+    let Some(saved) = read_window_size(path) else {
+        return;
+    };
+    let bounds = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .or_else(|| {
+            window
+                .available_monitors()
+                .ok()
+                .and_then(|monitors| monitors.into_iter().next())
+        })
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let work_area = monitor.work_area();
+            (
+                work_area.size.width as f64 / scale,
+                work_area.size.height as f64 / scale,
+            )
+        });
+    let (max_width, max_height) = match bounds {
+        Some((width, height)) => (Some(width), Some(height)),
+        None => (None, None),
+    };
+    let size = clamp_window_size_to_bounds(saved, max_width, max_height);
+    if window
+        .set_size(LogicalSize::new(size.width, size.height))
+        .is_ok()
+    {
+        let _ = window.center();
+    }
+}
+
+fn init_window_state(app: &AppHandle) {
+    let Ok(config_dir) = app.path().app_config_dir() else {
+        return;
+    };
+    let path = config_dir.join(MAIN_WINDOW_STATE_FILE);
+    app.state::<DesktopState>()
+        .window_state_path
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .replace(path.clone());
+    if let Some(window) = app.get_webview_window("main") {
+        restore_main_window_size(&path, &window);
+    }
+    let (tx, rx) = mpsc::channel();
+    app.state::<DesktopState>()
+        .window_state_wake
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .replace(tx);
+    spawn_window_state_worker(app.clone(), path, rx);
 }
 
 /// Bundled skills/presets live in the resource dir for packaged builds
@@ -619,9 +868,23 @@ pub fn run() {
             open_agent_in_main,
         ])
         .on_window_event(|window, event| match event {
+            WindowEvent::Resized(size) => {
+                if window.label() == "main" {
+                    let size = logical_size_from_physical(
+                        *size,
+                        window.scale_factor().unwrap_or(0.0),
+                        window.is_minimized().unwrap_or(false),
+                        window.is_maximized().unwrap_or(false),
+                        window.is_fullscreen().unwrap_or(false),
+                    );
+                    record_main_window_size(window.app_handle(), size);
+                }
+            }
             WindowEvent::CloseRequested { api, .. } => {
                 if window.label() == "main" {
                     api.prevent_close();
+                    let app = window.app_handle();
+                    record_main_window_size(app, native_window_size(window));
                     let _ = window.hide();
                 }
             }
@@ -644,6 +907,7 @@ pub fn run() {
             let start_minimized = std::env::args().any(|arg| arg == "--minimized");
             app.manage(HostProcess(Mutex::new(None)));
             app.manage(DesktopState::default());
+            init_window_state(&handle);
             build_tray(&handle)?;
 
             if !start_minimized {
@@ -684,10 +948,124 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show_main(app),
             RunEvent::Exit => {
+                flush_main_window_size(app);
                 if let Some(child) = app.state::<HostProcess>().0.lock().unwrap().take() {
                     let _ = child.kill();
                 }
             }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_state_dir(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "harnesys-window-state-{name}-{}-{nanos}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn sanitize_rejects_invalid_sizes_and_clamps_to_minimum() {
+        assert!(sanitize_window_size(WindowSize {
+            width: f64::NAN,
+            height: 800.0,
+        })
+        .is_none());
+        assert!(sanitize_window_size(WindowSize {
+            width: 1280.0,
+            height: f64::INFINITY,
+        })
+        .is_none());
+        assert!(sanitize_window_size(WindowSize {
+            width: 0.0,
+            height: 800.0,
+        })
+        .is_none());
+        assert!(sanitize_window_size(WindowSize {
+            width: 1280.0,
+            height: -1.0,
+        })
+        .is_none());
+        assert_eq!(
+            sanitize_window_size(WindowSize {
+                width: 100.0,
+                height: 100.0,
+            }),
+            Some(WindowSize {
+                width: MIN_WINDOW_WIDTH,
+                height: MIN_WINDOW_HEIGHT,
+            })
+        );
+    }
+
+    #[test]
+    fn clamp_fits_saved_size_into_monitor_bounds() {
+        let size = WindowSize {
+            width: 2600.0,
+            height: 1600.0,
+        };
+        assert_eq!(
+            clamp_window_size_to_bounds(size, Some(1440.0), Some(900.0)),
+            WindowSize {
+                width: 1440.0,
+                height: 900.0,
+            }
+        );
+        assert_eq!(clamp_window_size_to_bounds(size, None, None), size);
+        assert_eq!(
+            clamp_window_size_to_bounds(size, Some(200.0), Some(100.0)),
+            WindowSize {
+                width: MIN_WINDOW_WIDTH,
+                height: MIN_WINDOW_HEIGHT,
+            }
+        );
+    }
+
+    #[test]
+    fn logical_size_ignores_transient_window_states() {
+        let physical = PhysicalSize::new(2560, 1600);
+        assert_eq!(
+            logical_size_from_physical(physical, 2.0, false, false, false),
+            Some(WindowSize {
+                width: 1280.0,
+                height: 800.0,
+            })
+        );
+        assert!(logical_size_from_physical(physical, 2.0, true, false, false).is_none());
+        assert!(logical_size_from_physical(physical, 2.0, false, true, false).is_none());
+        assert!(logical_size_from_physical(physical, 2.0, false, false, true).is_none());
+        assert!(logical_size_from_physical(physical, 0.0, false, false, false).is_none());
+        assert!(
+            logical_size_from_physical(PhysicalSize::new(0, 0), 2.0, false, false, false).is_none()
+        );
+    }
+
+    #[test]
+    fn state_file_roundtrip_and_invalid_content_fallback() {
+        let dir = temp_state_dir("roundtrip");
+        let path = dir.join(MAIN_WINDOW_STATE_FILE);
+        let size = WindowSize {
+            width: 1512.0,
+            height: 944.0,
+        };
+        write_window_size(&path, size).unwrap();
+        assert_eq!(read_window_size(&path), Some(size));
+
+        fs::write(&path, b"{not json").unwrap();
+        assert_eq!(read_window_size(&path), None);
+
+        fs::write(&path, br#"{"width":0,"height":800}"#).unwrap();
+        assert_eq!(read_window_size(&path), None);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
