@@ -13,6 +13,8 @@ import {
   type RunSettledTrigger,
   SCRIPT_SETTLED_OUTCOMES,
   type ScriptSettledTrigger,
+  WORKFLOW_SETTLED_OUTCOMES,
+  type WorkflowSettledTrigger,
 } from '../model/rule-scripts';
 import {
   DEFAULT_RUN_SETTLED_OUTCOMES,
@@ -26,6 +28,7 @@ const EVENT_ITEMS = [
   { value: 'issue_created', label: 'Issue created' },
   { value: 'run_settled', label: 'A run settles' },
   { value: 'script_settled', label: 'A script step settles' },
+  { value: 'workflow_settled', label: 'A workflow step settles' },
 ];
 
 const VERDICT_MODE_ITEMS = [
@@ -35,12 +38,21 @@ const VERDICT_MODE_ITEMS = [
 ];
 
 type VerdictMode = 'any' | 'verdicts' | 'noVerdict';
-type SettledTrigger = RunSettledTrigger | ScriptSettledTrigger;
+type SettledTrigger = RunSettledTrigger | ScriptSettledTrigger | WorkflowSettledTrigger;
 
 function withoutStatusKey(trigger: SettledTrigger): SettledTrigger {
   if (trigger.type === 'run_settled') {
     return {
       type: 'run_settled',
+      outcomes: trigger.outcomes,
+      ...(trigger.verdicts !== undefined ? { verdicts: trigger.verdicts } : {}),
+      ...(trigger.noVerdict === true ? { noVerdict: true } : {}),
+    };
+  }
+  if (trigger.type === 'workflow_settled') {
+    return {
+      type: 'workflow_settled',
+      step: trigger.step,
       outcomes: trigger.outcomes,
       ...(trigger.verdicts !== undefined ? { verdicts: trigger.verdicts } : {}),
       ...(trigger.noVerdict === true ? { noVerdict: true } : {}),
@@ -66,6 +78,21 @@ function withVerdictMode(trigger: SettledTrigger, mode: VerdictMode): SettledTri
   if (trigger.type === 'run_settled') {
     const base: RunSettledTrigger = {
       type: 'run_settled',
+      outcomes: trigger.outcomes,
+      ...(trigger.statusKey !== undefined ? { statusKey: trigger.statusKey } : {}),
+    };
+    if (mode === 'noVerdict') {
+      return { ...base, noVerdict: true };
+    }
+    if (mode === 'verdicts') {
+      return { ...base, verdicts: trigger.verdicts ?? ['approved'] };
+    }
+    return base;
+  }
+  if (trigger.type === 'workflow_settled') {
+    const base: WorkflowSettledTrigger = {
+      type: 'workflow_settled',
+      step: trigger.step,
       outcomes: trigger.outcomes,
       ...(trigger.statusKey !== undefined ? { statusKey: trigger.statusKey } : {}),
     };
@@ -176,6 +203,14 @@ export function TriggerEditor({
                   outcomes: [...SCRIPT_SETTLED_OUTCOMES],
                 },
               });
+            } else if (value === 'workflow_settled') {
+              onPatch({
+                trigger: {
+                  type: 'workflow_settled',
+                  step: 'check',
+                  outcomes: [...WORKFLOW_SETTLED_OUTCOMES],
+                },
+              });
             } else if (statusItems[0]) {
               onPatch({
                 trigger: { type: 'status_entered', statusKey: statusItems[0].key },
@@ -214,7 +249,9 @@ export function TriggerEditor({
             </SelectContent>
           </Select>
         ) : null}
-        {trigger.type === 'run_settled' || trigger.type === 'script_settled' ? (
+        {trigger.type === 'run_settled' ||
+        trigger.type === 'script_settled' ||
+        trigger.type === 'workflow_settled' ? (
           <Select
             items={statusItemsWithGlobal}
             value={trigger.statusKey ?? '__any__'}
@@ -263,6 +300,23 @@ export function TriggerEditor({
             ruleId={rule.id}
             outcomes={trigger.outcomes}
             options={SCRIPT_SETTLED_OUTCOMES}
+            labelFor={runSettledOutcomeLabel}
+            onChange={(outcomes) => onPatch({ trigger: { ...trigger, outcomes } })}
+          />
+          <VerdictControls trigger={trigger} onPatch={onPatch} />
+        </div>
+      ) : null}
+      {trigger.type === 'workflow_settled' ? (
+        <div className="flex flex-col gap-2">
+          <ScriptStepInput
+            step={trigger.step}
+            label="Workflow step"
+            onCommit={(step) => onPatch({ trigger: { ...trigger, step } })}
+          />
+          <OutcomesField
+            ruleId={rule.id}
+            outcomes={trigger.outcomes}
+            options={WORKFLOW_SETTLED_OUTCOMES}
             labelFor={runSettledOutcomeLabel}
             onChange={(outcomes) => onPatch({ trigger: { ...trigger, outcomes } })}
           />

@@ -308,6 +308,64 @@ object is a `board_rule_save` argument; `boardId` is omitted for width.
 }
 ```
 
+## Workflow steps
+
+A `run_workflow` rule action starts a published workflow from a card, and a `workflow_settled`
+trigger branches on its result. Workflows stay an independent entity; the board keeps only this
+thin adapter, its rules, guards, run cap, queue and attempts semantics.
+
+- **Action.** `{ type: "run_workflow", step, workflowId, workflowVersion?, args?, verdicts?, phase?, comment? }`:
+  - `step` is a lowercase slug shared with `workflow_settled` triggers and unique per rule; a rule
+    cannot declare the same step for both `run_script` and `run_workflow`.
+  - `workflowId` and the optional `workflowVersion` must reference a published workflow version at
+    save time; when `workflowVersion` is omitted the active published version at fire time is
+    recorded in `issue_workflow_runs`.
+  - `args` is an optional JSON object. Workflow inputs are always `{ issue, args }` with the issue
+    snapshot (`id`, board/status, title/description, labels, assignee, workspace/source fields).
+  - `verdicts` lists up to 20 tokens; the workflow result must expose a top-level matching `verdict`
+    when the outcome is `completed`, otherwise the settlement is treated as `failed` with a
+    diagnostic. `workflow_settled` triggers may filter on `verdicts` or `noVerdict: true`.
+  - `phase` is `gate` (default) or `effect`; `comment` is `always` (default), `on_failure` or
+    `never`. Gate blocks dispatch in the waiting column until settlement; effect is detached.
+- **Settlement and durability.** Outcomes map terminal workflow run states to the board vocabulary:
+  `completed` -> `completed`, failed/closed indeterminate -> `failed`, `cancelled` -> `cancelled`,
+  deadline/timeout -> `timeout`; waiting statuses are not outcomes. Settlement is idempotent, records
+  `matchedRuleId`/`handledAt`, and a completed gate without a matching branch re-reconciles the card;
+  failed, timeout and cancelled gates without a branch leave it blocked with
+  `workflow gate <step> <outcome> has no matching workflow_settled branch; fix the rule or move the
+  card`. Running gates report `workflow gate <step> is waiting to run in <status>; ...` / `still
+  running in <status>; ...` / `awaiting its workflow_settled branch; ...`. The same script/workflow
+  gate recognition applies to rule fire, reconcile, preview, redispatch, nudge, assign and edit.
+  Row storage is `issue_workflow_runs` with snapshot/refs, idempotency key and one active gate step
+  per card and step. Unlike detached scripts, workflow runs are durable: graceful shutdown and
+  restart keep the workflow run alive, pending rows are not lost and running rows are reconciled
+  against the workflow runtime. Moving the card out of the column cancels an active gate and drops
+  stale results; archiving/deleting cancels active workflow steps for the card.
+- **Triggers.** `{ type: "workflow_settled", step, outcomes, statusKey?, verdicts?, noVerdict? }`
+  accepts `completed | failed | timeout | cancelled`, optional `statusKey` pinning the waiting
+  column and mutually exclusive `verdicts`/`noVerdict`, mirroring `script_settled`.
+- **API and UI.** `issue_get` returns top-level `workflowRuns` (limit 20) matching `scriptRuns`;
+  `issue_list` and `IssuePublic` are not extended. `POST /api/orgs/:orgId/issues/:issueId/workflow-runs`
+  starts a workflow from a card (`Run workflow` in the drawer: published workflow/version, JSON
+  arguments, issue snapshot preview, related runs/results). `board_rule_save preview` returns
+  `workflows` and synthetic `workflow_settled` events on the same engine; `board_flow_get` includes
+  `workflows` (`step`, `ruleId`, `enabled`, `phase`, `workflowId`, `workflowVersion`,
+  `workflowName?`, `verdicts`, `statusKey`, `branches`) and only for new constructs warns
+  `workflow-dead-ref`, `workflow-duplicate-step`, `workflow-missing-branch` - old boards keep the
+  exact same warnings. The rule/flow UI exposes the new trigger/action, workflow branches and
+  warning copy/fixes.
+- **Transfer v2.** A board without workflow constructs exports exactly the v1 document. A board with
+  `run_workflow`/`workflow_settled` exports v2 (`BOARD_TRANSFER_VERSION_V2`) with embedded snapshots
+  of the referenced published workflow versions; import reads v1 and v2, remaps `workflowId` through
+  `mapping.workflows` (`existing` with optional `versionId`, or `create` from the snapshot) and
+  reports missing workflow/agent references as import diagnostics. `ImportIssueBoardBodySchema`
+  accepts optional `workflows`.
+- **Workflow issue operations.** Workflow `issueOp` steps (`create`, `createMany`, `get`, `update`,
+  `move`, `comment`, `attach`, `assign`, `wait`, `notify`) go through the existing issue use-cases
+  via the `WorkflowIssueOperations` port: one writer, the usual permissions/audit checks, and
+  idempotency keys for creates and notifications. `wait` polls card closure/finish state for
+  `all`/`any` with a timeout.
+
 ## Handoff
 
 A move by the card's own active run is a self-handoff:
@@ -614,7 +672,7 @@ moves it out.
 `board_flow_get({ boardId })` is read-only: it projects the board list (`listBoards`) on every call
 and stores nothing. An unknown board is refused with a pointer to `issue_board_list`; an archived
 board is refused until `board_archive` with `archived=false` restores it. The response carries
-`boardId`, `maxConcurrentRuns` (the board concurrency limit, `null` when unset) and five fields.
+`boardId`, `maxConcurrentRuns` (the board concurrency limit, `null` when unset) and six fields.
 
 - `mode`: `flow` when `declaresSettledTransitions` holds — at least one enabled `run_settled` rule
   carries `set_status`, so the platform moves the card on settle — otherwise `manual`. A board with
@@ -635,9 +693,12 @@ board is refused until `board_archive` with `archived=false` restores it. The re
   `command`, `verdicts`, `statusKey` (`null` when no `script_settled` trigger pins the step) and
   `branches` (the `script_settled` rules matching the step, with `ruleId`, `enabled`, `outcomes`,
   `verdicts|null`, `noVerdict`, `fromStatusKey`, `toStatusKey`, `assignTarget`).
+- `workflows`: every `run_workflow` action with its step, rule, phase, workflow reference,
+  verdicts, source/waiting column and matching `workflow_settled` branches.
 - `warnings`: `dead-ref`, `global-edge`, `ambiguous-edge`, `dead-end`, `missing-executor`,
   `missing-outcome`, `conflicting-assign`, `unbounded-cycle`, `script-dead-ref`,
-  `script-duplicate-step`, `script-missing-branch`; the graph warnings are emitted only in `flow`
+  `script-duplicate-step`, `script-missing-branch`, and only for new workflow constructs
+  `workflow-dead-ref`, `workflow-duplicate-step`, `workflow-missing-branch`; the graph warnings are emitted only in `flow`
   mode while the script warnings are emitted on every board, each with `kind`, an actionable
   `message` and its subject (`statusKey`, `ruleId`/`ruleIds`, `missingOutcomes`, `missingStatusKeys`,
   `targetStatusKeys`, `toStatusKey`, `statusKeys`, `step`). `script-dead-ref` is a `script_settled`

@@ -30,7 +30,7 @@ function selectionForWarning(input: {
   }
   if (ruleIds[0] !== undefined) {
     const rule = rules.find((entry) => entry.id === ruleIds[0]);
-    if (rule?.trigger.type === 'script_settled') {
+    if (rule?.trigger.type === 'script_settled' || rule?.trigger.type === 'workflow_settled') {
       const statusKey = rule.trigger.statusKey;
       if (statusKey !== undefined && flow.nodes.some((node) => node.statusKey === statusKey)) {
         return { kind: 'node', id: statusKey };
@@ -84,6 +84,25 @@ function scriptStatusKeys(flow: BoardFlow, ruleIds: string[]): string[] {
       }
     }
   }
+  for (const workflow of flow.workflows ?? []) {
+    const touchesRule =
+      ruleSet.has(workflow.ruleId) ||
+      workflow.branches.some((branch) => ruleSet.has(branch.ruleId));
+    if (!touchesRule) {
+      continue;
+    }
+    if (workflow.statusKey !== null) {
+      statusKeys.add(workflow.statusKey);
+    }
+    for (const branch of workflow.branches) {
+      if (branch.fromStatusKey !== null) {
+        statusKeys.add(branch.fromStatusKey);
+      }
+      if (branch.toStatusKey !== null) {
+        statusKeys.add(branch.toStatusKey);
+      }
+    }
+  }
   return [...statusKeys].filter((key) => flow.nodes.some((node) => node.statusKey === key));
 }
 
@@ -123,7 +142,7 @@ export function resolveRuleFocus(flow: BoardFlow, rule: BoardRule): FlowFocus {
     }
     return { selection: null, ruleIds: [], statusKeys: [], fitIds: [] };
   }
-  if (rule.trigger.type === 'script_settled') {
+  if (rule.trigger.type === 'script_settled' || rule.trigger.type === 'workflow_settled') {
     const statusKeys = new Set<string>(scriptStatusKeys(flow, [rule.id]));
     const triggerStatusKey = rule.trigger.statusKey;
     if (

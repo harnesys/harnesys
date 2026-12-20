@@ -1,4 +1,9 @@
-import type { IssueFireTrailEntry, IssuePublic, IssueScriptRunPublic } from '@harnesys/contracts';
+import type {
+  IssueFireTrailEntry,
+  IssuePublic,
+  IssueScriptRunPublic,
+  IssueWorkflowRunPublic,
+} from '@harnesys/contracts';
 import type { BoardStatus, IssueRecord } from '@harnesys/studio-shared';
 import { ISSUE_TYPES, type IssueType } from '@harnesys/studio-shared';
 import type { Agent } from '@/entities/agent';
@@ -27,6 +32,7 @@ import { IssueLabelField } from './issue-label-input';
 import { IssueRedispatchButton } from './issue-redispatch-button';
 import { IssueScriptRuns } from './issue-script-runs';
 import { IssueThreadField } from './issue-thread-field';
+import { IssueWorkflowRuns } from './issue-workflow-runs';
 
 export type MetadataBoardOption = Pick<
   IssueBoardRecord,
@@ -39,6 +45,7 @@ export interface MetadataPanelProps {
   issue: IssueRecord;
   publicIssue: IssuePublic | null;
   scriptRuns?: IssueScriptRunPublic[];
+  workflowRuns?: IssueWorkflowRunPublic[];
   agents: Agent[];
   boards: MetadataBoardOption[];
   statuses: BoardStatus[];
@@ -81,6 +88,7 @@ export function IssueMetadataPanel({
   issue,
   publicIssue,
   scriptRuns = [],
+  workflowRuns = [],
   agents,
   boards,
   statuses,
@@ -330,6 +338,16 @@ export function IssueMetadataPanel({
           />
         </MetaField>
       ) : null}
+
+      <MetaField title="Workflow runs">
+        <IssueWorkflowRuns
+          orgId={orgId}
+          issue={publicIssue}
+          runs={workflowRuns}
+          readOnly={readOnly}
+          onChanged={onDetailReload}
+        />
+      </MetaField>
 
       {fireTrail.length > 0 ? (
         <MetaField title="Fires">

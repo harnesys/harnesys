@@ -16,6 +16,7 @@ const ACTION_TYPE_ITEMS = [
   { value: 'unassign', label: 'Clear assignee' },
   { value: 'notify', label: 'Notify' },
   { value: 'run_script', label: 'Run script' },
+  { value: 'run_workflow', label: 'Run workflow' },
   { value: 'stop', label: 'Stop here' },
 ];
 
@@ -128,6 +129,16 @@ export function switchActionType(
         shell: 'bash',
         timeoutS: 30,
       },
+      verdicts: [],
+      phase: 'gate',
+      comment: 'always',
+    };
+  }
+  if (type === 'run_workflow') {
+    return {
+      type: 'run_workflow',
+      step: 'workflow',
+      workflowId: '00000000-0000-4000-8000-000000000000',
       verdicts: [],
       phase: 'gate',
       comment: 'always',

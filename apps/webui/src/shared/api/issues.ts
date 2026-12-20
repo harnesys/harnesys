@@ -15,6 +15,7 @@ import type {
   IssuePublic,
   IssueVerdict,
   ListIssueBoardsResponse,
+  WorkflowOutcome,
   ListIssuesResponse,
   PreviewBoardRulesResponse,
   RedispatchIssueBody,
@@ -172,6 +173,9 @@ export interface PreviewBoardRulesInput {
   statusKey?: string;
   outcome?: RunSettledOutcome;
   verdict?: IssueVerdict;
+  workflowOutcome?: WorkflowOutcome;
+  workflowVerdict?: IssueVerdict;
+  workflowStep?: string;
 }
 
 export async function previewBoardRules(

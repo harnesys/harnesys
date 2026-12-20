@@ -2,7 +2,11 @@ import type { BoardFlow, BoardFlowNode, BoardRule } from '@harnesys/contracts';
 import { PlusIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { scriptTouchesStatus, warningTouchesStatus } from '../model/board-flow';
+import {
+  scriptTouchesStatus,
+  warningTouchesStatus,
+  workflowTouchesStatus,
+} from '../model/board-flow';
 import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { defaultSettleOutcomes, settleDraft } from '../model/board-settle-draft';
 import { assignTargetLabel } from '../model/rule-targets';
@@ -10,6 +14,7 @@ import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { ColumnSettings } from './board-flow-column-settings';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
 import { ScriptStepsSection } from './board-flow-scripts';
+import { WorkflowStepsSection } from './board-flow-workflows';
 import { RuleRow } from './board-rule-row';
 
 function runCapText(node: BoardFlowNode): string {
@@ -59,6 +64,9 @@ export function NodeDetails({
     .sort((left, right) => left.position - right.position);
   const nodeScripts = (flow.scripts ?? []).filter((script) =>
     scriptTouchesStatus(script, node.statusKey),
+  );
+  const nodeWorkflows = (flow.workflows ?? []).filter((workflow) =>
+    workflowTouchesStatus(workflow, node.statusKey),
   );
   const columnRules = context.ordered.filter(
     (rule) => rule.trigger.type === 'status_entered' && rule.trigger.statusKey === node.statusKey,
@@ -184,6 +192,7 @@ export function NodeDetails({
         </div>
       ) : null}
       <ScriptStepsSection scripts={nodeScripts} context={context} />
+      <WorkflowStepsSection workflows={nodeWorkflows} context={context} />
       {scriptSettleRules.length > 0 ? (
         <div className="flex flex-col gap-1.5 border-t pt-2">
           <SectionTitle>Script settle rules ({scriptSettleRules.length})</SectionTitle>

@@ -2,6 +2,7 @@ import type {
   BoardFlowEdge,
   BoardFlowScript,
   BoardFlowWarning,
+  BoardFlowWorkflow,
   RuleAttemptsOp,
   RuleAttemptsScope,
 } from '@harnesys/contracts';
@@ -103,6 +104,22 @@ export function scriptTouchesRule(script: BoardFlowScript, ruleId: string): bool
     return true;
   }
   return script.branches.some((branch) => branch.ruleId === ruleId);
+}
+
+export function workflowTouchesStatus(workflow: BoardFlowWorkflow, statusKey: string): boolean {
+  if (workflow.statusKey === statusKey) {
+    return true;
+  }
+  return workflow.branches.some(
+    (branch) => branch.fromStatusKey === statusKey || branch.toStatusKey === statusKey,
+  );
+}
+
+export function workflowTouchesRule(workflow: BoardFlowWorkflow, ruleId: string): boolean {
+  if (workflow.ruleId === ruleId) {
+    return true;
+  }
+  return workflow.branches.some((branch) => branch.ruleId === ruleId);
 }
 
 export function edgeTone(edge: BoardFlowEdge): BoardFlowEdgeTone {

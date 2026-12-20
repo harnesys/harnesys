@@ -32,6 +32,7 @@ export function RulePreviewSummary({
     ids.map((id) => labels.find((item) => item.id === id)?.title ?? 'label').join(', ');
   const matched = preview.matchedRuleIds.length;
   const scripts = preview.scripts ?? [];
+  const workflows = preview.workflows ?? [];
   return (
     <div
       className="mt-2 space-y-1.5 rounded-md border bg-background p-2.5"
@@ -72,6 +73,25 @@ export function RulePreviewSummary({
             <code className="break-all rounded bg-muted/40 px-1.5 py-0.5 font-mono text-[10px]">
               {script.command}
             </code>
+          </span>
+        </ResultRow>
+      ))}
+      {workflows.map((workflow, index) => (
+        <ResultRow key={`${workflow.ruleId}-${workflow.step}-${index}`} label="Workflow">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="font-medium font-mono">{workflow.step}</span>
+            <span className="rounded bg-muted px-1.5 py-0 text-[10px] text-muted-foreground uppercase">
+              {workflow.phase === 'effect' ? 'Side effect' : 'Gate'}
+            </span>
+            <span className="font-mono text-[10px]">
+              {workflow.workflowName ?? workflow.workflowId}
+              {workflow.workflowVersion == null ? '' : ` v${workflow.workflowVersion}`}
+            </span>
+            <span className="text-[10px] text-muted-foreground">
+              {workflow.verdicts.length > 0
+                ? `verdicts: ${workflow.verdicts.join(', ')}`
+                : 'no verdict tokens'}
+            </span>
           </span>
         </ResultRow>
       ))}

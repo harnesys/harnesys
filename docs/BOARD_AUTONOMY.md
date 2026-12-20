@@ -65,6 +65,33 @@ Priority: `done` → `running` → `status-not-started` → `cap-reached` → `w
 - `issue_export` takes `boardId`, `from`/`to` (card creation window), optional `statusKey`, paginated in SQL.
 - The board has a third projection, Diagram: one canvas of the board's cards as nodes — status color and label, title, assignee, a badge for warning/attention reasons (`cap-reached`, `blocked-by-guard`, `waiting-blockers`, …), a subtle running marker and a red blocked marker — with dependency edges between cards. Solid arrows are `blocks` (blocker → blocked card, laid out left to right), dashed edges are `relates`, dotted edges are `duplicate`. The graph is board-scoped: a `blocks` row pointing at a card outside the board is not drawn and never marks the card blocked, and a blocker counts as open unless its status category is finished or cancelled or the card is closed or archived. Clicking a card opens its reason, next step, cap and the executed-run route with time and cost; a footer counts cards, blocked cards and links, and finished or cancelled cards without links are hidden so the canvas shows current work. A card whose latest settled run ended `failed` or `budget-exhausted` is highlighted, with the stop reason in the tooltip, on the board and in the graph, so a broken run is visible without opening the card. Event rules and watchdog policies stay in the side panel, dispatch rules stay on status columns in board settings. It reads the same stores as Board and List and keeps no state of its own.
 
+## Workflow adapter (`run_workflow` / `workflow_settled`)
+
+- Rules can run a published workflow from a card (`run_workflow` with `step`, `workflowId`,
+  optional `workflowVersion`/`args`/`verdicts`, `phase: gate|effect`, `comment`) and branch on the
+  durable workflow result through `workflow_settled` (`step`, `outcomes: completed|failed|timeout|cancelled`,
+  optional `statusKey`, `verdicts` or `noVerdict`). Workflow definitions, versions, runs, steps and
+  events remain a separate entity; boards get only the action, trigger, `issue_workflow_runs` rows
+  and a thin `WorkflowIssueOperations` adapter over existing issue use-cases.
+- Gate semantics match `run_script`: a running/unhandled gate blocks every dispatch path with a
+  `workflow gate ...` `blockedReason`; an explicit override may bypass a settled failed gate but not
+  a running or unhandled one. A completed gate with no branch re-reconciles the card; failure,
+  timeout or cancellation without a branch blocks it. Moving the card out of the column cancels the
+  active gate and drops stale results; archive/delete cancels active workflows for the card.
+- Workflows are durable: graceful shutdown and restart keep the run alive, pending rows are not
+  lost, and running rows are reconciled with the workflow runtime. Settlement is idempotent and
+  records `matchedRuleId`/`handledAt`. `issue_get` exposes `workflowRuns` (limit 20) at top level;
+  `issue_list` and `IssuePublic` are unchanged.
+- Rule validation checks published workflow/version existence through the workflow lookup port,
+  workflow step uniqueness, action verdicts vs `outputSchema` and the existing comment modes. The
+  flow projection/UI and preview gain workflow branches, actions, `workflows` section and the three
+  new warning kinds only for new constructs; old boards keep their warnings and behavior.
+- Card `Run workflow` and rule-started workflows send `{ issue, args }` inputs (card starts merge
+  user inputs plus `issue`) and go through `WorkflowIssueOperations` with the initiator identity;
+  `issueOp` creates and notifications carry idempotency keys. Transfer exports v1 for boards without
+  workflow constructs and v2 with embedded published workflow snapshots when workflows are present;
+  v1/v2 import remap workflow references and report missing snapshots/mappings as diagnostics.
+
 ## Behavior changes to note on upgrade
 
 - `run_settled` rules must list outcomes; the UI editor exposes the selector.

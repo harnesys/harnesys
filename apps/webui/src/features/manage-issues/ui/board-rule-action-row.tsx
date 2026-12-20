@@ -18,6 +18,7 @@ import { sortedStatuses } from '../model/board-columns';
 import { switchActionType } from './board-rule-action-add';
 import { AgentSelect } from './board-rule-agent-select';
 import { RunScriptControls } from './board-rule-script-controls';
+import { RunWorkflowControls } from './board-rule-workflow-controls';
 import { AssignTargetEditor, NotifyTargetsEditor } from './board-rule-target-editor';
 import { LabelPickerPopover, RuleLabelTriggerLabel } from './label-editor/label-picker';
 
@@ -33,6 +34,7 @@ const ACTION_TYPE_ITEMS = [
   { value: 'unassign', label: 'Clear assignee' },
   { value: 'notify', label: 'Notify' },
   { value: 'run_script', label: 'Run script' },
+  { value: 'run_workflow', label: 'Run workflow' },
   { value: 'stop', label: 'Stop here' },
 ];
 
@@ -207,6 +209,9 @@ export function ActionRow({
         ) : null}
         {action.type === 'run_script' ? (
           <RunScriptControls action={action} onPatch={onPatch} />
+        ) : null}
+        {action.type === 'run_workflow' ? (
+          <RunWorkflowControls action={action} orgId={orgId} onPatch={onPatch} />
         ) : null}
       </div>
     </div>
