@@ -134,6 +134,8 @@ export type SessionEvent = SessionEventScope &
         systemChars: number;
         notesChars: number;
         notesErrors: string[];
+        promptCacheKey?: string;
+        toolSetDigest?: string;
         plan?: RequestPlan;
         seq?: number;
         runId?: string;
@@ -146,6 +148,7 @@ export type SessionEvent = SessionEventScope &
         resumeAt?: number;
         message: string;
         code?: string;
+        issues?: Array<Record<string, unknown>>;
         seq?: number;
         runId?: string;
       }

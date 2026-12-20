@@ -25,12 +25,12 @@ const SCOPE: CapabilityScope = {
   threadId: 'thread-1',
 };
 
-function thread(id: string, orgId = 'org-1'): ThreadRecord {
+function thread(id: string, orgId = 'org-1', kind: ThreadRecord['kind'] = 'chat'): ThreadRecord {
   return {
     id,
     orgId,
     title: id,
-    kind: 'chat',
+    kind,
     visibility: 'org',
     dmKey: null,
     autoReplyAgentId: null,
@@ -236,5 +236,43 @@ describe('OrgThreadsPort tail', () => {
     const { port, tail } = setup();
     await port.tail(SCOPE, { limit: 10 });
     expect(tail.calls).toEqual([{ orgId: 'org-1', threadId: 'thread-1', limit: 10 }]);
+  });
+});
+
+describe('OrgThreadsPort hidden workflow threads', () => {
+  test('hidden workflow threads are excluded from lists, search hits and direct lookup', async () => {
+    const { port, episodes } = setup();
+    const threads = new MemoryThreads();
+    threads.rows = [
+      thread('thread-1'),
+      thread('thread-hidden', 'org-1', 'workflow' as ThreadRecord['kind']),
+    ];
+    const threadMembers = new MemoryThreadMembers();
+    const actors = new MemoryActorStore();
+    const agents = new MemoryAgents();
+    agents.rows = [agent('agent-1')];
+    addAgentMember(threadMembers, actors, 'org-1', 'thread-1', 'agent-1');
+    const events = new FakeEvents();
+    episodes.hits = [
+      { threadId: 'thread-hidden', threadSeq: 1, role: 'assistant', text: 'secret' },
+      { threadId: 'thread-1', threadSeq: 2, role: 'assistant', text: 'visible' },
+    ];
+    const hiddenPort = new OrgThreadsPort({
+      threads,
+      threadMembers,
+      actors,
+      agents,
+      events,
+      episodic: episodes,
+      tail: new FakeTail(),
+    });
+    const listed = await hiddenPort.list(SCOPE);
+    expect(listed.map((item) => item.id)).toEqual(['thread-1']);
+    const searched = await hiddenPort.search(SCOPE, { query: 'secret', scope: 'org' });
+    expect(searched.hits.map((hit) => hit.threadId)).toEqual(['thread-1']);
+    await expect(hiddenPort.history(SCOPE, { threadId: 'thread-hidden' })).rejects.toThrow(
+      'thread not found: thread-hidden',
+    );
+    void port;
   });
 });

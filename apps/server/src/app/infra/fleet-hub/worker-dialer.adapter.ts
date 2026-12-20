@@ -42,12 +42,14 @@ import {
 } from './worker-dialer.sync.ts';
 import type { WorkerSocket } from './worker-dialer.util.ts';
 import { WorkerWorkExecutor } from './worker-work-executor.ts';
+import { WorkerScriptRunRegistry } from './worker-script-runner.ts';
 
 @Injectable()
 export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private readonly sessions = new Map<string, DialerSession>();
+  private readonly scripts: WorkerScriptRunRegistry;
 
   constructor(
     private readonly identities: NodeIdentityStore,
@@ -67,6 +69,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     logger: Logger,
   ) {
     this.log = logger.child('worker-dialer');
+    this.scripts = new WorkerScriptRunRegistry(pendingEvents);
   }
 
   onModuleInit(): void {
@@ -94,6 +97,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       this.heartbeatTimer = null;
     }
     for (const session of this.sessions.values()) {
+      this.scripts.cancelOrg(session.identity.orgId);
       teardownDialerSession(session, 'stopped', (s) => this.clearSessionTimers(s));
     }
     this.sessions.clear();
@@ -280,6 +284,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       log: this.log,
       contentHandler: this.contentHandler,
       workExecutor: this.workExecutor,
+      scripts: this.scripts,
       pendingEvents: this.pendingEvents,
       layout: this.layout,
       store: this.store,
@@ -291,6 +296,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
   }
 
   private dropSession(orgId: string): void {
+    this.scripts.cancelOrg(orgId);
     const session = this.sessions.get(orgId);
     if (!session) {
       return;

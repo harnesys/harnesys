@@ -18,6 +18,11 @@ import {
 } from './fleet-worker.source-frames.ts';
 import { readDockerAvailable, readProxyResult } from './fleet-worker.ws-readers.ts';
 import { acknowledgeQueuedRunPlace, readRunPlaceAck } from './run-place-queue.ts';
+import type { WorkflowScriptRunPort } from '../../domain/fleet/workflow-script-run.port.ts';
+import {
+  handleWorkflowScriptRunEvent,
+  isWorkflowScriptEventFrame,
+} from './fleet-worker.workflow-script-frames.ts';
 
 export interface FrameLink {
   get(): { orgId: string; nodeId: string } | null;
@@ -36,6 +41,7 @@ interface FrameHandlers {
   buildSnapshot: BuildOrgExecutionSnapshotUseCase;
   snapshotAcks: NodeSnapshotAckPort;
   commands: NodeCommandQueuePort;
+  scriptRuns: WorkflowScriptRunPort;
 }
 
 interface HandleFrameInput extends FrameHandlers {
@@ -80,6 +86,12 @@ export async function handleFrame(input: HandleFrameInput): Promise<void> {
     return;
   }
   if (frame.kind === 'RUN_EVENT') {
+    if (isWorkflowScriptEventFrame(frame)) {
+      void handleWorkflowScriptRunEvent(frame, ws, link, input.scriptRuns).catch(() =>
+        ws.close(1011, 'workflow script event failed'),
+      );
+      return;
+    }
     void handleRunEvent(frame, ws, link, input.ingest).catch(() =>
       ws.close(1011, 'run event failed'),
     );

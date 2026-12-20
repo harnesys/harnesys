@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { driverMechanism, imageCapabilities, resolveApiBaseUrl } from './driver-capabilities.ts';
+import {
+  driverMechanism,
+  imageCapabilities,
+  resolveApiBaseUrl,
+  structuredOutputFallbackChain,
+  structuredOutputMechanism,
+} from './driver-capabilities.ts';
 
 describe('driver capabilities', () => {
   test('sdk and oai cells resolve their mechanism', () => {
@@ -55,5 +61,24 @@ describe('driver capabilities', () => {
     expect(resolveApiBaseUrl('mistral', undefined)).toBe('https://api.mistral.ai/v1');
     expect(resolveApiBaseUrl('openai', undefined)).toBeUndefined();
     expect(resolveApiBaseUrl('nonexistent', undefined)).toBeUndefined();
+  });
+});
+
+describe('structured output capabilities', () => {
+  test('maps drivers to native schema, JSON mode and tool-call fallback', () => {
+    expect(structuredOutputMechanism('openai')).toBe('json-schema');
+    expect(structuredOutputMechanism('anthropic')).toBe('json-schema');
+    expect(structuredOutputMechanism('ollama')).toBe('json');
+    expect(structuredOutputMechanism('unknown-driver')).toBe('tool-call');
+  });
+
+  test('fallback chain only downgrades from the driver mechanism', () => {
+    expect(structuredOutputFallbackChain('openai')).toEqual([
+      'json-schema',
+      'json',
+      'tool-call',
+    ]);
+    expect(structuredOutputFallbackChain('ollama')).toEqual(['json', 'tool-call']);
+    expect(structuredOutputFallbackChain('unknown-driver')).toEqual(['tool-call']);
   });
 });

@@ -112,3 +112,26 @@ test('cancel tolerates an executor that terminalizes the run first', async () =>
   );
   expect(cancelled).toHaveLength(1);
 });
+
+test('retrying a failed root run also records a root retry marker', async () => {
+  const events = new InMemoryRunEventStore();
+  const lifecycle = new InMemoryRunLifecycleStore(events);
+  const runId = crypto.randomUUID();
+  await lifecycle.create({
+    runId,
+    threadId: crypto.randomUUID(),
+    agentId: 'agent-1',
+    agentName: 'Agent',
+  });
+  await lifecycle.claim(runId, 'instance-1', 60_000);
+  await lifecycle.transition(runId, 1, {
+    from: 'running',
+    to: 'failed',
+    events: [{ type: 'run.failed', message: 'boom' }],
+  });
+  await retryThreadRun(depsOf(lifecycle), runId);
+  expect((await lifecycle.get(runId))?.status).toBe('queued');
+  const resumed = (await events.listByRun(runId)).filter((event) => event.type === 'run.resumed');
+  expect(resumed).toHaveLength(1);
+  expect(resumed[0]).toMatchObject({ message: 'run retried by user' });
+});

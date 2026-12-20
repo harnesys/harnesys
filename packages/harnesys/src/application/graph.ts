@@ -18,7 +18,7 @@ import type {
   ToolCallFixed,
 } from '../domain/agent-definition.ts';
 import type { Attachment, AttachmentKind } from '../domain/attachment.ts';
-import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
+import { AskUserInterrupt, codedRunError, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { quoteBlockText } from '../domain/message-quote.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
@@ -125,6 +125,20 @@ import {
   resolveHookCtx,
 } from './hooks/emit-hook.ts';
 import { isContextOverflowError, type LlmResult, runLlmGenerate } from './llm.ts';
+import {
+  DEFAULT_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS,
+  MAX_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS,
+  repairPromptFor,
+} from './llm-schema.ts';
+import {
+  DEFAULT_STALL_WINDOW_MS,
+  ModelPhaseWatchdog,
+  ModelStalledError,
+  StallRestartBudget,
+  type StallReason,
+  stallMaxRestartsOf,
+  stallWindowMsOf,
+} from './llm-stall-watchdog.ts';
 import {
   budgetNote,
   type LlmNote,
@@ -525,6 +539,10 @@ export interface GraphOpts {
   delegatedApprovals?: DelegatedApprovalPort;
   runtime?: RuntimePromptInfo;
   modelGate?: ModelGatePorts;
+  stallWatchdog?: {
+    windowMs?: number;
+    maxRestarts?: number;
+  };
 }
 function graphSlots(
   opts: GraphOpts,
@@ -657,7 +675,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     throw Object.assign(new Error('missing start'), { code: 'start_count' });
   }
   let cur = startId;
-  const isResumable = loaded?.status === 'needs_input' || loaded?.status === 'running';
+  const isResumable =
+    loaded?.status === 'needs_input' || loaded?.status === 'running' || loaded?.status === 'waiting';
   if (isResumable && loaded?.cursor) {
     const curAny = loaded.cursor as {
       currentNodeId?: string;
@@ -1451,155 +1470,276 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       let usedModelId = '';
       let startedAt = 0;
       let overflowRecovered = false;
-      for (let attempt = 0; attempt < bindingsToTry.length; attempt++) {
+      const repairRaw =
+        nodeModelRef?.generation?.structuredOutputRepairAttempts ??
+        agent.generation?.structuredOutputRepairAttempts;
+      const repairLimit =
+        typeof repairRaw === 'number' && Number.isFinite(repairRaw) && repairRaw >= 0
+          ? Math.min(MAX_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS, Math.floor(repairRaw))
+          : DEFAULT_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS;
+      const stallWindowMs =
+        stallWindowMsOf(opts.stallWatchdog?.windowMs) ??
+        stallWindowMsOf(nodeModelRef?.generation?.stallTimeoutMs) ??
+        stallWindowMsOf(agent.generation?.stallTimeoutMs) ??
+        DEFAULT_STALL_WINDOW_MS;
+      const stallMaxRestarts = stallMaxRestartsOf(
+        opts.stallWatchdog?.maxRestarts ??
+          nodeModelRef?.generation?.stallMaxRestarts ??
+          agent.generation?.stallMaxRestarts,
+      );
+      const stallBudget = new StallRestartBudget(stallMaxRestarts);
+      let repairAttempts = 0;
+      let repairMessages: unknown[] | undefined;
+      bindingsLoop: for (let attempt = 0; attempt < bindingsToTry.length; attempt++) {
         const currentBinding = bindingsToTry[attempt];
         if (!currentBinding) {
           continue;
         }
-        try {
-          await commit('running', 'model.requested', 'recorded');
-          usedModel = currentBinding.model.name;
-          usedModelId = currentBinding.model.id ?? '';
-          startedAt = Date.now();
-          const notes: LlmNote[] = [];
-          if (opts.channelFacts) {
-            notes.push({ tag: 'channel', text: opts.channelFacts });
-          }
-          const wrap = wrapDue();
-          const left = budgetLeftForPrompt();
-          if (left) {
-            notes.push(
-              budgetNote(left, wrap, opts.sandbox === true ? 'parent' : 'own', {
-                policy: opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error'),
-                extendDefaultPct: agent.budget?.extendDefaultPct ?? DEFAULT_EXTEND_PERCENT,
-              }),
-            );
-          } else if (wrap) {
-            notes.push(budgetNote({}, true, opts.sandbox === true ? 'parent' : 'own'));
-          }
-          if (hooks) {
-            for (const eff of hooks.bus.drainDeferred()) {
-              if (eff.kind === 'context') {
-                hookNotes.push({ tag: 'hooks', text: eff.text });
+        for (;;) {
+          res = undefined;
+          let stallReason: StallReason | undefined;
+          try {
+            await commit('running', 'model.requested', 'recorded', {
+              ...(repairAttempts > 0 ? { repairAttempt: repairAttempts } : {}),
+            });
+            usedModel = currentBinding.model.name;
+            usedModelId = currentBinding.model.id ?? '';
+            startedAt = Date.now();
+            const notes: LlmNote[] = [];
+            if (opts.channelFacts) {
+              notes.push({ tag: 'channel', text: opts.channelFacts });
+            }
+            const wrap = wrapDue();
+            const left = budgetLeftForPrompt();
+            if (left) {
+              notes.push(
+                budgetNote(left, wrap, opts.sandbox === true ? 'parent' : 'own', {
+                  policy: opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error'),
+                  extendDefaultPct: agent.budget?.extendDefaultPct ?? DEFAULT_EXTEND_PERCENT,
+                }),
+              );
+            } else if (wrap) {
+              notes.push(budgetNote({}, true, opts.sandbox === true ? 'parent' : 'own'));
+            }
+            if (hooks) {
+              for (const eff of hooks.bus.drainDeferred()) {
+                if (eff.kind === 'context') {
+                  hookNotes.push({ tag: 'hooks', text: eff.text });
+                }
               }
             }
-          }
-          notes.push(...hookNotes);
-          if (compactionNote) {
-            notes.push(compactionNote);
-          }
-          if (loopGuard.streak >= NUDGE_AFTER_IDENTICAL_CALLS) {
-            notes.push(loopNote(loopGuard.tool, loopGuard.streak));
-          }
-          const notesErrors: string[] = [];
-          if (opts.notes?.length || capabilityNotes.length > 0 || caps.enabled.length > 0) {
-            const noteCtx: LlmNoteContext = {
-              agentId: agent.id,
-              runId,
-              sessionId: opts.state.sessionId,
-              nodeId: cur,
-              steps,
-              state: st,
-              permissions: opts.permissions,
-              userText: typeof input === 'string' ? input : undefined,
-            };
-            for (const provider of [...(opts.notes ?? []), ...capabilityNotes]) {
-              try {
-                notes.push(...(await provider(noteCtx)));
-              } catch (e) {
-                notesErrors.push(`${cur}: ${e instanceof Error ? e.message : String(e)}`);
-              }
+            notes.push(...hookNotes);
+            if (compactionNote) {
+              notes.push(compactionNote);
             }
-            for (const c of caps.enabled) {
-              for (const provider of c.notes) {
+            if (loopGuard.streak >= NUDGE_AFTER_IDENTICAL_CALLS) {
+              notes.push(loopNote(loopGuard.tool, loopGuard.streak));
+            }
+            const notesErrors: string[] = [];
+            if (opts.notes?.length || capabilityNotes.length > 0 || caps.enabled.length > 0) {
+              const noteCtx: LlmNoteContext = {
+                agentId: agent.id,
+                runId,
+                sessionId: opts.state.sessionId,
+                nodeId: cur,
+                steps,
+                state: st,
+                permissions: opts.permissions,
+                userText: typeof input === 'string' ? input : undefined,
+              };
+              for (const provider of [...(opts.notes ?? []), ...capabilityNotes]) {
                 try {
                   notes.push(...(await provider(noteCtx)));
                 } catch (e) {
                   notesErrors.push(`${cur}: ${e instanceof Error ? e.message : String(e)}`);
                 }
               }
-            }
-          }
-          const stream = runLlmGenerate(
-            {
-              type: 'llm:generate',
-              prompt: ln.prompt,
-              messages: ln.messages,
-              tools: wrap ? [] : ln.tools,
-              model: ln.model as never,
-              output: ln.output,
-            },
-            {
-              agent: agent,
-              state: st,
-              input,
-              output,
-              modelBinding: currentBinding,
-              toolRegistry: toolRegistry,
-              signal: opts.signal ?? new AbortController().signal,
-              notes,
-              notesErrors,
-              packOutputs: caps.enabled,
-              skills: opts.skills,
-              paths: opts.paths,
-              permissions: opts.permissions,
-              hooks,
-              steps,
-              sessionId: opts.state.sessionId,
-              runId,
-              channelNote: opts.channelNote,
-              contextNote: opts.contextNote,
-              contextEntries: opts.contextEntries,
-              runtime: opts.runtime,
-              fileAccess: opts.fileAccess,
-              excludedMediaPaths,
-              modelGate: opts.modelGate,
-            },
-          );
-          for await (const event of stream) {
-            if (PASSTHROUGH_MODEL_EVENTS.has(event.type)) {
-              yield {
-                ...mkEv(ctx(), event.type),
-                metadata: event.data as Record<string, unknown>,
-                agentId: agent.id,
-              };
-            } else if (event.type === 'model.chunk') {
-              await commit(
-                'running',
-                'model.chunk',
-                'recorded',
-                event.data as Record<string, unknown>,
-              );
-            } else if (event.type === 'model.completed') {
-              res = event.data as LlmResult;
-            }
-          }
-          if (res) {
-            lastError = undefined;
-            break;
-          }
-        } catch (err) {
-          lastError = err;
-          if (!overflowRecovered && overflowCompactionEnabled && isContextOverflowError(err)) {
-            overflowRecovered = true;
-            const attempt0 = attempt;
-            attempt = -1;
-            let compacted = false;
-            for await (const ev of drainCompaction(
-              runForcedCompaction(compactionCtx(currentBinding, nodeModelRef?.generation)),
-            )) {
-              if (ev.type === 'compaction.completed') {
-                compacted = true;
+              for (const c of caps.enabled) {
+                for (const provider of c.notes) {
+                  try {
+                    notes.push(...(await provider(noteCtx)));
+                  } catch (e) {
+                    notesErrors.push(`${cur}: ${e instanceof Error ? e.message : String(e)}`);
+                  }
+                }
               }
-              yield ev;
             }
-            if (compacted) {
-              lastError = undefined;
-              usedModel = '';
-              usedModelId = '';
+            const attemptAbort = new AbortController();
+            const onParentAbort = (): void => attemptAbort.abort(opts.signal?.reason);
+            if (opts.signal?.aborted) {
+              attemptAbort.abort(opts.signal.reason);
+            } else {
+              opts.signal?.addEventListener('abort', onParentAbort, { once: true });
+            }
+            const watchdog = new ModelPhaseWatchdog({
+              windowMs: stallWindowMs,
+              onStall: (reason) => {
+                stallReason = reason;
+                attemptAbort.abort(codedRunError('model_stalled', `model ${reason}`));
+              },
+            });
+            const stream = runLlmGenerate(
+              {
+                type: 'llm:generate',
+                prompt: ln.prompt,
+                messages: ln.messages,
+                tools: wrap ? [] : ln.tools,
+                model: ln.model as never,
+                output: ln.output,
+              },
+              {
+                agent: agent,
+                state: st,
+                input,
+                output,
+                modelBinding: currentBinding,
+                toolRegistry: toolRegistry,
+                signal: attemptAbort.signal,
+                notes,
+                notesErrors,
+                packOutputs: caps.enabled,
+                skills: opts.skills,
+                paths: opts.paths,
+                permissions: opts.permissions,
+                hooks,
+                steps,
+                sessionId: opts.state.sessionId,
+                runId,
+                channelNote: opts.channelNote,
+                contextNote: opts.contextNote,
+                contextEntries: opts.contextEntries,
+                runtime: opts.runtime,
+                fileAccess: opts.fileAccess,
+                excludedMediaPaths,
+                modelGate: opts.modelGate,
+                ...(repairMessages === undefined ? {} : { repairMessages }),
+                onModelActivity: (event) => {
+                  if (event.phase === 'start') {
+                    watchdog.start();
+                  } else if (event.phase === 'chunk') {
+                    watchdog.activity(event.hasOutput === true);
+                  } else {
+                    watchdog.stop();
+                  }
+                },
+              },
+            );
+            try {
+              for await (const event of stream) {
+                if (PASSTHROUGH_MODEL_EVENTS.has(event.type)) {
+                  yield {
+                    ...mkEv(ctx(), event.type),
+                    metadata: event.data as Record<string, unknown>,
+                    agentId: agent.id,
+                  };
+                } else if (event.type === 'model.chunk') {
+                  await commit(
+                    'running',
+                    'model.chunk',
+                    'recorded',
+                    event.data as Record<string, unknown>,
+                  );
+                } else if (event.type === 'model.completed') {
+                  res = event.data as LlmResult;
+                }
+              }
+            } finally {
+              watchdog.stop();
+              opts.signal?.removeEventListener('abort', onParentAbort);
+            }
+            if (opts.signal?.aborted) {
+              throw codedRunError('cancelled', 'run cancelled');
+            }
+            if (!res) {
+              stallReason = 'abandoned';
+              throw codedRunError(
+                'model_abandoned',
+                'model stream ended without a completed result',
+              );
+            }
+            if (ln.output !== undefined && res.structuredError !== undefined) {
+              if (repairAttempts >= repairLimit) {
+                throw codedRunError(
+                  'structured_output_invalid',
+                  `structured output invalid after ${repairAttempts} repair attempt(s): ${res.structuredError}`,
+                );
+              }
+              repairAttempts += 1;
+              const rawText =
+                typeof res.structuredRaw === 'string'
+                  ? res.structuredRaw
+                  : (res.text ??
+                    (res.structuredRaw === undefined
+                      ? ''
+                      : JSON.stringify(res.structuredRaw)));
+              repairMessages = [
+                {
+                  role: 'user',
+                  content: repairPromptFor({
+                    schema: ln.output,
+                    rawText,
+                    issues: res.structuredIssues ?? [],
+                  }),
+                },
+              ];
+              yield await commit('running', 'model.retry', 'recorded', {
+                attempt: repairAttempts,
+                maxRetries: repairLimit,
+                delayMs: 0,
+                message: `structured output invalid (${repairAttempts}/${repairLimit}): ${res.structuredError}`,
+                code: 'structured_output_invalid',
+                ...(res.structuredIssues === undefined
+                  ? {}
+                  : { issues: res.structuredIssues }),
+              });
+              steps += 1;
               continue;
             }
-            attempt = attempt0;
+            lastError = undefined;
+            break bindingsLoop;
+          } catch (err) {
+            if (stallReason !== undefined && !opts.signal?.aborted) {
+              const next = stallBudget.next();
+              if (next === null) {
+                lastError = new ModelStalledError(
+                  stallReason,
+                  stallBudget.restarts,
+                  stallWindowMs,
+                );
+                break;
+              }
+              yield await commit('running', 'model.retry', 'recorded', {
+                attempt: next + 1,
+                maxRetries: stallMaxRestarts,
+                delayMs: 0,
+                message: `model ${stallReason}; restart ${next + 1}/${stallMaxRestarts}`,
+                code: 'model_stalled',
+                stallReason,
+                restart: next + 1,
+              });
+              continue;
+            }
+            lastError = err;
+            if (!overflowRecovered && overflowCompactionEnabled && isContextOverflowError(err)) {
+              overflowRecovered = true;
+              let compacted = false;
+              for await (const ev of drainCompaction(
+                runForcedCompaction(compactionCtx(currentBinding, nodeModelRef?.generation)),
+              )) {
+                if (ev.type === 'compaction.completed') {
+                  compacted = true;
+                }
+                yield ev;
+              }
+              if (compacted) {
+                lastError = undefined;
+                usedModel = '';
+                usedModelId = '';
+                attempt = -1;
+                continue bindingsLoop;
+              }
+            }
+            break;
           }
         }
       }

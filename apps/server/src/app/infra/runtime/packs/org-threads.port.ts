@@ -31,6 +31,7 @@ import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts'
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
+import { isHiddenThreadKind } from '../../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
 import { OrgThreadsAuthoring } from './org-threads-authoring.ts';
@@ -62,7 +63,7 @@ export class OrgThreadsPort implements ThreadsPort {
 
   async list(scope: CapabilityScope): Promise<ThreadSummary[]> {
     const rows = (await this.deps.threads.listByOrg(scope.orgId)).filter(
-      (thread) => (thread.archivedAt ?? null) === null,
+      (thread) => !isHiddenThreadKind(thread.kind) && (thread.archivedAt ?? null) === null,
     );
     return await summariesOf(this.deps, scope.orgId, rows);
   }
@@ -98,10 +99,12 @@ export class OrgThreadsPort implements ThreadsPort {
     threadId: string,
     input: ThreadUpdateInput,
   ): Promise<ThreadSummary> {
+    await this.threadInOrg(scope, threadId);
     return await this.authoringOf().update(scope, threadId, input);
   }
 
   async remove(scope: CapabilityScope, threadId: string): Promise<void> {
+    await this.threadInOrg(scope, threadId);
     await this.authoringOf().remove(scope, threadId);
   }
 
@@ -127,7 +130,7 @@ export class OrgThreadsPort implements ThreadsPort {
 
   private async assertGroupMember(scope: CapabilityScope, threadId: string): Promise<void> {
     const thread = await this.deps.threads.findById(scope.orgId, threadId);
-    if (thread === undefined) {
+    if (thread === undefined || isHiddenThreadKind(thread.kind)) {
       throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
     }
     if (thread.kind !== 'group') {
@@ -178,7 +181,7 @@ export class OrgThreadsPort implements ThreadsPort {
     input: ThreadWakeInput,
   ): Promise<ThreadWakeResult> {
     const thread = await this.deps.threads.findById(scope.orgId, threadId);
-    if (thread === undefined) {
+    if (thread === undefined || isHiddenThreadKind(thread.kind)) {
       throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
     }
     if (thread.kind === 'group') {
@@ -268,15 +271,24 @@ export class OrgThreadsPort implements ThreadsPort {
       limit,
       conversationalOnly: true,
     });
+    const hidden = new Set<string>();
+    const hitThreadIds = [...new Set(hits.map((hit) => hit.threadId))];
+    for (const id of hitThreadIds) {
+      const thread = await this.deps.threads.findById(scope.orgId, id);
+      if (thread !== undefined && isHiddenThreadKind(thread.kind)) {
+        hidden.add(id);
+      }
+    }
+    const visibleHits = hits.filter((hit) => !hidden.has(hit.threadId));
     return {
-      hits: hits.map((hit) => ({
+      hits: visibleHits.map((hit) => ({
         threadId: hit.threadId,
         threadSeq: hit.threadSeq ?? 0,
         role: hit.role ?? 'assistant',
         ...(hit.author !== undefined ? { author: hit.author } : {}),
         text: snippetText(hit.text, query.query),
       })),
-      hasMore: hits.length >= limit,
+      hasMore: visibleHits.length >= limit,
     };
   }
 
@@ -285,7 +297,8 @@ export class OrgThreadsPort implements ThreadsPort {
     explicitThreadId: string | undefined,
   ): Promise<string> {
     const threadId = explicitThreadId ?? scope.threadId;
-    if ((await this.deps.threads.findById(scope.orgId, threadId)) === undefined) {
+    const thread = await this.deps.threads.findById(scope.orgId, threadId);
+    if (thread === undefined || isHiddenThreadKind(thread.kind)) {
       throw new Error(`thread not found: ${threadId}`);
     }
     return threadId;

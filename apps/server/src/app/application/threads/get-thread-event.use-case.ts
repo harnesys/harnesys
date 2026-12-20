@@ -2,6 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import type { SessionEvent } from 'harnesys';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
+import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -27,7 +28,7 @@ export class GetThreadEventUseCase {
 
   async execute(request: GetThreadEventRequest): Promise<GetThreadEventResponse> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
-    if (!thread) {
+    if (!thread || isHiddenThreadKind(thread.kind)) {
       throw new ThreadNotFoundException(request.threadId);
     }
     await this.access.assertRead(request.orgId, thread, request.principal);

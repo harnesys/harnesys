@@ -118,3 +118,45 @@ export function resolveApiBaseUrl(driver: string, apiUrl: string | undefined): s
   }
   return DRIVER_API_BASE_URLS[driver];
 }
+
+export type StructuredOutputMechanism = 'json-schema' | 'json' | 'tool-call';
+
+const STRUCTURED_OUTPUT_MECHANISMS: Record<string, StructuredOutputMechanism> = {
+  openai: 'json-schema',
+  'openai-compatible': 'json-schema',
+  anthropic: 'json-schema',
+  google: 'json-schema',
+  deepseek: 'json-schema',
+  xai: 'json-schema',
+  mistral: 'json-schema',
+  alibaba: 'json-schema',
+  qwen: 'json-schema',
+  moonshot: 'json-schema',
+  kimi: 'json-schema',
+  minimax: 'json-schema',
+  openrouter: 'json-schema',
+  groq: 'json-schema',
+  together: 'json-schema',
+  cerebras: 'json-schema',
+  nvidia: 'json-schema',
+  zai: 'json-schema',
+  xiaomi: 'json-schema',
+  ollama: 'json',
+  'ollama-cloud': 'json',
+};
+
+/** How a driver accepts structured JSON output when the model call has a schema. */
+export function structuredOutputMechanism(driver: string): StructuredOutputMechanism {
+  return STRUCTURED_OUTPUT_MECHANISMS[driver] ?? 'tool-call';
+}
+
+/** Ordered fallback chain: native schema -> JSON mode -> forced tool call. */
+export function structuredOutputFallbackChain(
+  driver: string,
+  preferred?: StructuredOutputMechanism,
+): StructuredOutputMechanism[] {
+  const first = preferred ?? structuredOutputMechanism(driver);
+  const order: StructuredOutputMechanism[] = ['json-schema', 'json', 'tool-call'];
+  const index = order.indexOf(first);
+  return index <= 0 ? order : order.slice(index);
+}

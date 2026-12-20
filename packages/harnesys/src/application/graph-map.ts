@@ -262,7 +262,7 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     maxTokensPerItem,
   } = args;
   const child = parent.state.child(workerId);
-  const runId = crypto.randomUUID();
+  const runId = workerId;
   let terminalEventSeen = false;
   const failChild = (error: { code: string; message: string }): void => {
     if (terminalEventSeen) {
@@ -312,10 +312,12 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     input: mapItemInput(index, item, instruction),
     inputRecorded: true,
     state: child,
+    runId: workerId,
     permissions: parent.permissions,
     paths: parent.paths,
     process: parent.process,
     models: parent.models,
+    ...(parent.modelGate !== undefined ? { modelGate: parent.modelGate } : {}),
     fileAccess: parent.fileAccess,
     toolRegistry: new Map(),
     plan: workerPlan,

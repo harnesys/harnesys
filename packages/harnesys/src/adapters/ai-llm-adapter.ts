@@ -1,14 +1,26 @@
-import { streamText } from 'ai';
+import { jsonSchema, Output, streamText, tool } from 'ai';
 import type { RequestPlan } from '../application/llm-request-plan.ts';
 import type { AgentGenerationSettings, RawRequestMode } from '../domain/agent-definition.ts';
+import {
+  structuredOutputFallbackChain,
+  type StructuredOutputMechanism,
+} from '../domain/driver-capabilities.ts';
 import type { ModelGatePorts } from '../ports/model-concurrency.ts';
 import type { ModelBinding } from '../ports/models.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { cacheBreakpointDrivers, withCacheBreakpoints } from './ai-llm-cache.ts';
-import { type StreamChunk, toAiTools } from './ai-llm-chunks.ts';
+import {
+  STRUCTURED_OUTPUT_TOOL_NAME,
+  type StreamChunk,
+  toAiTools,
+} from './ai-llm-chunks.ts';
 import { completedChunk, persistCallRawRequest } from './ai-llm-complete.ts';
 import { toModelMessages } from './ai-llm-messages.ts';
-import { type NormalizeReport, normalizeToolSequence } from './ai-llm-normalize.ts';
+import {
+  hoistEmbeddedSchemaDefs,
+  type NormalizeReport,
+  normalizeToolSequence,
+} from './ai-llm-normalize.ts';
 import { buildProvider, effortStreamOptions } from './ai-llm-provider.ts';
 import { acquireLease, type QuotaLease, usageTokensOf } from './ai-llm-quota.ts';
 import { abortableSleep, driverErrorStatus, retryChunk, retryPlan } from './ai-llm-retry.ts';
@@ -34,6 +46,11 @@ export interface CallModelOptions {
   signalOrRegistry: AbortSignal | Map<string, ToolDefinition> | undefined;
   maybeSignal?: AbortSignal;
   outputSchema?: Record<string, unknown>;
+  structuredMode?: StructuredOutputMechanism;
+  onModelActivity?: (event: {
+    phase: 'start' | 'chunk' | 'end';
+    hasOutput?: boolean;
+  }) => void;
   settings?: CallModelSettings;
   sessionId?: string;
   rawRequestDir?: string;
@@ -154,10 +171,48 @@ function testDriverChunks(names: string[]): StreamChunk[] {
   }
   return [{ type: 'completed', finishReason: 'stop', text: 'hello' }];
 }
+function applyStructuredOutput(
+  streamConfig: Record<string, unknown>,
+  options: CallModelOptions,
+  aiTools: Record<string, unknown> | undefined,
+  mode: StructuredOutputMechanism | undefined,
+): void {
+  const schema = options.outputSchema;
+  if (!schema || mode === undefined) {
+    return;
+  }
+  const hoisted = hoistEmbeddedSchemaDefs(schema) as never;
+  if (mode === 'json-schema') {
+    streamConfig.output = Output.object({ schema: jsonSchema(hoisted) });
+    return;
+  }
+  if (mode === 'tool-call') {
+    if (aiTools === undefined) {
+      const structured = tool({
+        description: 'Return the final structured result that matches the required JSON Schema.',
+        inputSchema: jsonSchema(hoisted),
+      });
+      streamConfig.tools = { [STRUCTURED_OUTPUT_TOOL_NAME]: structured } as never;
+      streamConfig.toolChoice = {
+        type: 'tool',
+        toolName: STRUCTURED_OUTPUT_TOOL_NAME,
+      };
+      return;
+    }
+    // A forced structured tool would pre-empt the regular tool loop; JSON mode is the
+    // safe fallback when tools are present.
+  }
+  streamConfig.output = Output.json({});
+}
 function buildStreamConfig(
   options: CallModelOptions,
   context: CallContext,
-): { config: Record<string, unknown>; normalization?: NormalizeReport } {
+  structuredMode?: StructuredOutputMechanism,
+): {
+  config: Record<string, unknown>;
+  normalization?: NormalizeReport;
+  structuredMode?: StructuredOutputMechanism;
+} {
   const driver = options.binding.driver as string;
   const provider = buildProvider(options.binding, options.sessionId);
   const model = provider(options.binding.model.name) as never;
@@ -193,13 +248,56 @@ function buildStreamConfig(
       options.binding.model.top_provider?.max_completion_tokens,
     ),
   });
-  if (options.outputSchema) {
-    streamConfig.response_format = {
-      type: 'json_schema',
-      schema: options.outputSchema,
-    };
+  if (options.outputSchema && structuredMode !== undefined) {
+    applyStructuredOutput(streamConfig, options, aiTools, structuredMode);
   }
-  return { config: streamConfig, normalization: report };
+  return { config: streamConfig, normalization: report, structuredMode };
+}
+function initialStructuredMode(
+  options: CallModelOptions,
+  context: CallContext,
+): StructuredOutputMechanism | undefined {
+  if (!options.outputSchema) {
+    return undefined;
+  }
+  const chain = structuredOutputFallbackChain(
+    options.binding.driver as string,
+    options.structuredMode,
+  );
+  const preferred = chain[0];
+  if (preferred === 'tool-call' && context.names.length > 0) {
+    return 'json';
+  }
+  return preferred;
+}
+function nextStructuredMode(
+  current: StructuredOutputMechanism | undefined,
+  options: CallModelOptions,
+  context: CallContext,
+): StructuredOutputMechanism | undefined {
+  if (current === undefined || !options.outputSchema) {
+    return undefined;
+  }
+  const chain = structuredOutputFallbackChain(options.binding.driver as string, current);
+  const next = chain[1];
+  if (next === undefined) {
+    return undefined;
+  }
+  if (next === 'tool-call' && context.names.length > 0) {
+    return 'json';
+  }
+  return next;
+}
+function isStructuredFormatError(err: unknown): boolean {
+  const message =
+    err instanceof Error
+      ? err.message
+      : err && typeof err === 'object'
+        ? String((err as { message?: unknown }).message ?? '')
+        : String(err);
+  return /response_format|json_schema|json schema|structured output|structured_outputs|responseFormat|toolChoice/i.test(
+    message,
+  );
 }
 function normalizeDriverStatus(err: unknown): unknown {
   const status = driverErrorStatus(err);
@@ -276,7 +374,9 @@ export async function* callModel(options: CallModelOptions): AsyncGenerator<Stre
     }
     return;
   }
-  const { config: streamConfig, normalization } = buildStreamConfig(options, context);
+  let structuredMode = initialStructuredMode(options, context);
+  let built = buildStreamConfig(options, context, structuredMode);
+  let streamConfig = built.config;
   const idleMs = streamIdleTimeoutMs(options.settings?.generation);
   const attemptLimit = options.settings?.generation?.providerRetryAttempts;
   let completedUsage: number | undefined;
@@ -303,19 +403,56 @@ export async function* callModel(options: CallModelOptions): AsyncGenerator<Stre
       internal = new AbortController();
       try {
         streamConfig.abortSignal = internal.signal;
+        options.onModelActivity?.({ phase: 'start' });
         const result = (await streamText(streamConfig as never)) as never;
         const parts = (result as { stream: AsyncIterable<Record<string, unknown>> }).stream;
-        const partContext: PartContext = { registry: context.registry, state };
-        yield* consumeParts(idleGuard(parts, idleMs, internal), partContext);
-        await persistCallRawRequest(options, result, driver, context.names, normalization);
+        const partContext: PartContext = {
+          registry: context.registry,
+          state,
+          ...(options.outputSchema ? { structuredToolName: STRUCTURED_OUTPUT_TOOL_NAME } : {}),
+        };
+        for await (const chunk of consumeParts(idleGuard(parts, idleMs, internal), partContext)) {
+          options.onModelActivity?.({
+            phase: 'chunk',
+            hasOutput:
+              chunk.type === 'delta' ||
+              chunk.type === 'reasoning-delta' ||
+              chunk.type === 'tool-call' ||
+              chunk.type === 'tool-input-start' ||
+              chunk.type === 'tool-input-delta',
+          });
+          yield chunk;
+        }
+        await persistCallRawRequest(options, result, driver, context.names, built.normalization);
         if (state.chunkBuffer) {
           yield { type: 'chunk', text: state.chunkBuffer, chunkId: crypto.randomUUID() };
         }
-        const completion = await completedChunk(result, state);
+        const completion = await completedChunk(
+          result,
+          state,
+          options.outputSchema === undefined
+            ? 'none'
+            : streamConfig.output !== undefined
+              ? 'output'
+              : 'tool',
+        );
+        options.onModelActivity?.({ phase: 'end' });
         completedUsage = usageTokensOf(completion.usage);
         yield completion;
         return;
       } catch (err) {
+        options.onModelActivity?.({ phase: 'end' });
+        if (isStructuredFormatError(err)) {
+          const nextMode = nextStructuredMode(structuredMode, options, context);
+          if (nextMode !== undefined) {
+            structuredMode = nextMode;
+            built = buildStreamConfig(options, context, structuredMode);
+            streamConfig = built.config;
+            state = emptyStreamState();
+            attempt -= 1;
+            continue;
+          }
+        }
         const retry = streamErrorChunk(err, context, state, attempt, {
           alreadyReplayed,
           attemptLimit,

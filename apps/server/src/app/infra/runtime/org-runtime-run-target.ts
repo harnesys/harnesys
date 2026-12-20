@@ -47,6 +47,8 @@ import { resolveRunSourceRefs } from './org-runtime-source-refs.ts';
 import { prepareTarget, runtimeOptionsOf, type TargetCache } from './prepare-org-target.ts';
 import { runRuntimePromptInfo } from './runtime-prompt.ts';
 import { preparedWorkspacePathsOf, resolveProcessTarget } from './workspace-target.ts';
+import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
+import { WORKFLOW_STEP_TOOL_POLICY } from '../../domain/thread/thread-policy.ts';
 
 export interface RunTargetResolverContext {
   deps: OrgRuntimeDeps;
@@ -119,6 +121,9 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       mode: prepared.mode,
       modeSource: prepared.modeSource,
       permissions: prepared.permissions,
+      ...(isHiddenThreadKind(prepared.thread.kind)
+        ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY }
+        : {}),
       makeLoadSkill: () => plugin.makeLoadSkill(skills),
       makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
       discoverTool: makeDiscoverTool(ctx),

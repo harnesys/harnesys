@@ -32,6 +32,71 @@ export function isWorkCancelCommand(
   );
 }
 
+export function isWorkScriptRunCommand(value: unknown): value is {
+  type: 'WORK_SCRIPT_RUN';
+  scriptId: string;
+  command: string;
+  args?: string[];
+  shell?: 'bash' | 'zsh' | 'sh' | 'powershell';
+  cwd: string;
+  env?: Record<string, string>;
+  stdin?: string;
+  timeoutMs?: number;
+  captureLimitChars?: number;
+} {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    record.type === 'WORK_SCRIPT_RUN' &&
+    typeof record.scriptId === 'string' &&
+    record.scriptId.length > 0 &&
+    typeof record.command === 'string' &&
+    record.command.length > 0 &&
+    typeof record.cwd === 'string' &&
+    record.cwd.length > 0 &&
+    (record.args === undefined ||
+      (Array.isArray(record.args) && record.args.every((item) => typeof item === 'string'))) &&
+    (record.shell === undefined ||
+      record.shell === 'bash' ||
+      record.shell === 'zsh' ||
+      record.shell === 'sh' ||
+      record.shell === 'powershell') &&
+    (record.env === undefined ||
+      (record.env !== null &&
+        typeof record.env === 'object' &&
+        !Array.isArray(record.env) &&
+        Object.values(record.env as Record<string, unknown>).every((v) => typeof v === 'string'))) &&
+    (record.stdin === undefined || typeof record.stdin === 'string') &&
+    (record.timeoutMs === undefined ||
+      (typeof record.timeoutMs === 'number' &&
+        Number.isFinite(record.timeoutMs) &&
+        record.timeoutMs > 0)) &&
+    (record.captureLimitChars === undefined ||
+      (typeof record.captureLimitChars === 'number' &&
+        Number.isInteger(record.captureLimitChars) &&
+        record.captureLimitChars > 0))
+  );
+}
+
+export function isWorkScriptCancelCommand(value: unknown): value is {
+  type: 'WORK_SCRIPT_CANCEL';
+  scriptId: string;
+  reason?: string;
+} {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    record.type === 'WORK_SCRIPT_CANCEL' &&
+    typeof record.scriptId === 'string' &&
+    record.scriptId.length > 0 &&
+    (record.reason === undefined || typeof record.reason === 'string')
+  );
+}
+
 export function isWorkAskResumeCommand(value: unknown): value is {
   type: 'WORK_ASK_RESUME';
   runId: string;

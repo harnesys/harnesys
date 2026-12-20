@@ -258,12 +258,20 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
       systemChars: num(m?.systemChars) ?? 0,
       notesChars: num(m?.notesChars) ?? 0,
       notesErrors: errs.filter((x): x is string => typeof x === 'string'),
+      ...(typeof m?.promptCacheKey === 'string' ? { promptCacheKey: m.promptCacheKey } : {}),
+      ...(typeof m?.toolSetDigest === 'string' ? { toolSetDigest: m.toolSetDigest } : {}),
       ...(plan ? { plan } : {}),
     };
   }
   if (t === 'model.retry') {
     const m = ev.metadata as Record<string, unknown> | undefined;
     const delayMs = num(m?.delayMs) ?? 0;
+    const issues = Array.isArray(m?.issues)
+      ? m.issues.filter(
+          (item): item is Record<string, unknown> =>
+            item !== null && typeof item === 'object' && !Array.isArray(item),
+        )
+      : undefined;
     return {
       type: 'model.retry',
       attempt: num(m?.attempt) ?? 1,
@@ -271,6 +279,8 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
       delayMs,
       resumeAt: Date.now() + delayMs,
       message: typeof m?.message === 'string' ? m.message : 'model retry',
+      ...(typeof m?.code === 'string' ? { code: m.code } : {}),
+      ...(issues !== undefined && issues.length > 0 ? { issues } : {}),
     };
   }
   if (t === 'model.throttle') {
@@ -563,27 +573,36 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
     if (!spawnId) {
       return null;
     }
-    if (t === 'agent.failed') {
-      return {
-        type: 'agent.failed',
-        agentId,
-        spawnId,
-        code: typeof m?.code === 'string' ? m.code : undefined,
-        message: typeof m?.message === 'string' ? m.message : undefined,
-      };
-    }
+    const agentName = typeof m?.agentName === 'string' ? m.agentName : undefined;
     if (t === 'agent.spawned') {
       const workspace = workspaceRefOf(m?.workspace);
+      const quotaSteps = num(m?.quotaSteps);
       return {
         type: 'agent.spawned',
         agentId,
-        ...(typeof m?.agentName === 'string' ? { agentName: m.agentName } : {}),
+        ...(agentName !== undefined ? { agentName } : {}),
         spawnId,
         ...(m?.taskInput !== undefined ? { taskInput: m.taskInput } : {}),
+        ...(quotaSteps === undefined ? {} : { quotaSteps }),
         ...(workspace === undefined ? {} : { workspace }),
       };
     }
-    return { type: t, agentId, spawnId };
+    if (t === 'agent.completed') {
+      return {
+        type: 'agent.completed',
+        agentId,
+        spawnId,
+        ...(agentName !== undefined ? { agentName } : {}),
+      };
+    }
+    return {
+      type: 'agent.failed',
+      agentId,
+      spawnId,
+      ...(agentName !== undefined ? { agentName } : {}),
+      ...(typeof m?.code === 'string' ? { code: m.code } : {}),
+      ...(typeof m?.message === 'string' ? { message: m.message } : {}),
+    };
   }
   return null;
 }
