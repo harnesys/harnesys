@@ -238,7 +238,7 @@ describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook',
     return { runtime, service, hook, issue, bus };
   }
 
-  test('board rule run without confirmation fails with confirmation_required and records the error on the card', async () => {
+  test('board rule run is implicitly confirmed and starts and settles a preflight-confirmed workflow', async () => {
     const h = await harness();
     const started = await h.service.schedule({
       orgId: ORG_ID,
@@ -260,20 +260,76 @@ describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook',
     });
     expect(started).toHaveLength(1);
     expect(started[0]).toMatchObject({
+      ruleId: 'rule-1',
+      step: 'audit',
+      workflowId: WORKFLOW_ID,
+      phase: 'gate',
+      status: 'running',
+      outcome: null,
+    });
+    const run = await h.runtime.runs.findByIdempotencyKey(
+      ORG_ID,
+      's10-rule:rule-1:audit',
+    );
+    expect(run).toMatchObject({ origin: 'board_rule' });
+    await h.runtime.driveUntil(
+      async () => (await h.runtime.run(run!.id)).status === 'completed',
+    );
+    await h.runtime.driveUntil(
+      async () => (await runs.findByRunId(ORG_ID, run!.id))?.status === 'completed',
+    );
+    const settled = await runs.findByRunId(ORG_ID, run!.id);
+    expect(settled).toMatchObject({
+      ruleId: 'rule-1',
+      step: 'audit',
+      workflowId: WORKFLOW_ID,
+      phase: 'gate',
+      status: 'completed',
+      outcome: 'completed',
+      verdict: 'pass',
+      result: { verdict: 'pass', summary: 'Fix the bug' },
+    });
+    expect(await h.service.hasActiveGate(ORG_ID, 'issue-1')).toBe(false);
+  });
+
+  test('board rule run with workflows disabled fails with policy_denied and records the error on the card', async () => {
+    const h = await harness();
+    h.runtime.settings.set({ workflowsEnabled: false });
+    const started = await h.service.schedule({
+      orgId: ORG_ID,
+      issue: h.issue,
+      board: { id: 'board-1', name: 'Board' },
+      requests: [
+        {
+          ruleId: 'rule-1',
+          step: 'audit',
+          workflowId: WORKFLOW_ID,
+          workflowVersion: 1,
+          args: { verdict: 'pass' },
+          verdicts: ['pass', 'reject'],
+          phase: 'gate',
+          comment: 'always',
+        },
+      ],
+      sourceToken: 's10-rule-disabled',
+    });
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({
+      ruleId: 'rule-1',
       step: 'audit',
       workflowId: WORKFLOW_ID,
       status: 'failed',
       outcome: 'failed',
     });
-    expect(started[0]?.error).toContain('confirmation_required');
-    expect(started[0]?.error).toContain('requires explicit confirmation');
+    expect(started[0]?.error).toContain('policy_denied');
+    expect(started[0]?.error).toContain('workflows are disabled');
     expect(
-      await h.runtime.runs.findByIdempotencyKey(ORG_ID, 's10-rule:rule-1:audit'),
+      await h.runtime.runs.findByIdempotencyKey(ORG_ID, 's10-rule-disabled:rule-1:audit'),
     ).toBeUndefined();
     expect(await h.service.hasActiveGate(ORG_ID, 'issue-1')).toBe(false);
     const rows = await runs.listByIssue(ORG_ID, 'issue-1');
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.error).toContain('confirmation_required');
+    expect(rows[0]?.error).toContain('policy_denied');
   });
 
   test('card start without confirm rejects with confirmation_required and does not launch a run', async () => {

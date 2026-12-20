@@ -289,6 +289,7 @@ describe('BoardWorkflowRunService', () => {
       origin: 'board_rule',
       workflowVersionId: VERSION_ID,
       idempotencyKey: `src:${RULE_ID}:audit`,
+      confirm: true,
     });
     expect(h.start.starts[0]?.inputs).toMatchObject({
       issue: { id: 'issue-1', statusKey: 'review', title: 'Fix' },
