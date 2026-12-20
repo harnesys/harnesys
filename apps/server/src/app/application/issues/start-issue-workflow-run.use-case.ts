@@ -11,7 +11,7 @@ import {
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import type { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
+import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { BoardWorkflowRunService } from './board-workflow-run.service.ts';

@@ -33,7 +33,7 @@ import {
 } from './board-transfer-mapper.ts';
 import { toBoardPublic } from './issue-mappers.ts';
 import { resolveLabelColor } from './label-color.ts';
-import type {
+import {
   WorkflowBoardTransferImportPort,
   WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';

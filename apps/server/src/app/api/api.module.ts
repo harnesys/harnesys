@@ -99,6 +99,7 @@ import { SourceWatchModule } from '../infra/source/source-watch.module.ts';
 import { TerminalModule } from '../infra/terminal/terminal.module.ts';
 import { UsageModule } from '../infra/usage/usage.module.ts';
 import { WorkflowDefinitionsInfraModule } from '../infra/workflows/definitions/workflow-definitions.module.ts';
+import { WorkflowRuntimeModule } from '../infra/workflows/runtime/workflow-runtime.module.ts';
 import { API_CONTROLLERS } from './api.controllers.ts';
 import { SessionGuard } from './guards/session.guard.ts';
 @Module({
@@ -202,6 +203,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     NotificationsUseCaseModule,
     WorkflowDefinitionsInfraModule,
     WorkflowDefinitionsUseCaseModule,
+    WorkflowRuntimeModule,
     PresenceModule,
   ],
   controllers: API_CONTROLLERS,

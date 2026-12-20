@@ -13,7 +13,7 @@ import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.po
 import { loadEditableBoard } from './board-guards.ts';
 import { parseBoardRuleInput, validateBoardRuleReferences } from './board-rule-validation.ts';
 import { toBoardPublic } from './issue-mappers.ts';
-import type { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
+import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 
 export interface SaveBoardRuleRequest {
   orgId: string;

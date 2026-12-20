@@ -25,7 +25,7 @@ import {
 } from './board-transfer-mapper.ts';
 import {
   toWorkflowTransferSnapshot,
-  type WorkflowDefinitionLookupPort,
+  WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';
 import { IssueExportValidationException } from '../../domain/issue/issue-export.error.ts';
 import { toRulePublic } from './issue-mappers.ts';

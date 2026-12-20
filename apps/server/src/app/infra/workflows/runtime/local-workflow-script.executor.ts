@@ -3,12 +3,12 @@ import type { WorkflowWorkspaceRef } from '@harnesys/contracts';
 import { runShellProcess } from 'harnesys';
 import { WorkflowScriptRunPort } from '../../../domain/fleet/workflow-script-run.port.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import type {
+import {
+  type WorkflowScriptRunInput,
+  type WorkflowScriptRunOutcome,
+  WorkflowScriptExecutorPort,
   WorkflowScriptPlacementPort,
-  WorkflowScriptRunInput,
-  WorkflowScriptRunOutcome,
 } from '../../../domain/workflow/run/workflow-script.port.ts';
-import { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 
 const CAPTURE_LIMIT_CHARS = 1_000_000;
 const REMOTE_WAIT_GRACE_MS = 5_000;

@@ -30,7 +30,7 @@ import {
   resolveFire,
 } from '../../domain/issue/resolve-fire.ts';
 import type { RuleEvent } from '../../domain/issue/rule-engine.types.ts';
-import type { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
+import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 import { type RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';

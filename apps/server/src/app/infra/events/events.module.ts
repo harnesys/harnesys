@@ -14,6 +14,7 @@ import { EventCatalogAdapter } from './event-catalog.adapter.ts';
 import { InProcessEventBus } from './host-event-bus.adapter.ts';
 import { IssueEventsBridge } from './issue-events-bridge.ts';
 import { ThreadRunEventsBridge } from './thread-run-events-bridge.ts';
+import { WorkflowEventsBridge } from './workflow-events.bridge.ts';
 
 @Module({
   global: true,
@@ -33,6 +34,7 @@ import { ThreadRunEventsBridge } from './thread-run-events-bridge.ts';
     IssueEventsBridge,
     ApprovalEventsBridge,
     SourceWatchBusBridge,
+    WorkflowEventsBridge,
   ],
   exports: [EventBusPort, EventCatalogPort],
 })

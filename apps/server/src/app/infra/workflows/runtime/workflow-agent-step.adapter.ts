@@ -7,9 +7,9 @@ import {
   type WorkflowAgentStepStartRequest,
   type WorkflowAgentStepState,
 } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
-import type {
+import {
+  type WorkflowAgentStepStartRequest as RtStartRequest,
   WorkflowAgentStepRunner,
-  WorkflowAgentStepStartRequest as RtStartRequest,
 } from '../agent-step-runner.ts';
 
 function outputSchemaRecord(

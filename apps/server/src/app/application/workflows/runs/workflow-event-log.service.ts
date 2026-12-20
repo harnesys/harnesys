@@ -2,7 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import type { WorkflowEventType } from '@harnesys/contracts';
 import type { WorkflowEventRecord, WorkflowHumanTaskRecord, WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import type { WorkflowEventRepositoryPort } from '../../../domain/workflow/run/workflow-event-repository.port.ts';
+import { WorkflowEventRepositoryPort } from '../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowRuntimeEventsPort } from '../../../domain/workflow/run/workflow-runtime-events.port.ts';
 
 @Injectable()

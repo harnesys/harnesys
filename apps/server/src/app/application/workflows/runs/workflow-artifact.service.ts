@@ -1,7 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { WorkflowArtifactRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
-import type { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
+import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';

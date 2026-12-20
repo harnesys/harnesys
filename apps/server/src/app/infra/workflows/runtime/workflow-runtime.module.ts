@@ -119,7 +119,7 @@ import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-p
     RuntimeModule,
   ],
   providers: [
-    MemoryWorkflowStore,
+    { provide: MemoryWorkflowStore, useFactory: () => new MemoryWorkflowStore() },
     {
       provide: WorkflowRunRepositoryPort,
       useFactory: (store: MemoryWorkflowStore) => new MemoryWorkflowRunRepository(store),

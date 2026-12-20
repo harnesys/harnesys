@@ -49,7 +49,7 @@ import { StartWorkflowRunUseCase } from '../../application/workflows/runs/start-
 import type { Principal } from '../../domain/identity/principal.ts';
 import { WorkflowRunNotFoundException } from '../../domain/workflow/run/workflow-run.errors.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../domain/workflow/run/workflow-human-task-repository.port.ts';
-import type { WorkflowEventRepositoryPort } from '../../domain/workflow/run/workflow-event-repository.port.ts';
+import { WorkflowEventRepositoryPort } from '../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowRuntimeEventsPort } from '../../domain/workflow/run/workflow-runtime-events.port.ts';
 import { WorkflowRunRepositoryPort } from '../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowStepRepositoryPort } from '../../domain/workflow/run/workflow-step-repository.port.ts';
