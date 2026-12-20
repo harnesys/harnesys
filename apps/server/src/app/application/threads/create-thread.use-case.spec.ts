@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { CreateThreadBody } from '@harnesys/contracts';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
@@ -185,7 +186,8 @@ describe('CreateThreadUseCase public kinds', () => {
       await useCase.execute({
         orgId: ORG,
         principal: PRINCIPAL,
-        body: { kind: 'workflow', agentId: AGENT_ID },
+        // Deliberately bypass the public contract type to verify the runtime guard.
+        body: { kind: 'workflow' as unknown as CreateThreadBody['kind'], agentId: AGENT_ID },
       });
     } catch (error) {
       caught = error;

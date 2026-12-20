@@ -69,7 +69,11 @@ describe('POST /threads create kinds', () => {
     const controller = controllerWith(useCase);
     let caught: unknown;
     try {
-      await controller.create(ORG, PRINCIPAL, { kind: 'workflow', title: 'hidden' });
+      // Deliberately bypass the public contract type to verify the runtime guard.
+      await controller.create(ORG, PRINCIPAL, {
+        kind: 'workflow' as unknown as CreateThreadBody['kind'],
+        title: 'hidden',
+      });
     } catch (error) {
       caught = error;
     }
@@ -87,7 +91,11 @@ describe('POST /threads create kinds', () => {
       await useCase.execute({
         orgId: ORG,
         principal: PRINCIPAL,
-        body: { kind: 'workflow', parentThreadId: crypto.randomUUID(), forkAt: '0' },
+        body: {
+          kind: 'workflow' as unknown as CreateThreadBody['kind'],
+          parentThreadId: crypto.randomUUID(),
+          forkAt: '0',
+        },
       });
     } catch (error) {
       caught = error;
