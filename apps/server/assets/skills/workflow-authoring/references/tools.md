@@ -136,10 +136,11 @@ agents_list (agent ids) ─┘                                       │
 ### `workflow_templates_list`
 - Input: `{ query?, tag? }`.
 - Returns `{ items: WorkflowTemplate[] }`: `{ id, source: "bundled"|"org", name, description, tags,
-  spec, createdBy?, createdAt?, updatedAt? }`. Bundled ids: `audit-and-verify`, `fix-until-check`,
-  `parallel-files-worktree`, `review-changes`, `research-cross-check`, `flaky-test-hunt`,
-  `deep-research`, `human-approval-gate`, `pipeline-script-gate`. Template specs use placeholder
-  agent ids `11111111-1111-4111-8111-111111111101..108`.
+  spec, createdBy?, createdAt?, updatedAt? }`. Bundled ids are prefixed with `bundled:`:
+  `bundled:audit-and-verify`, `bundled:fix-until-check`, `bundled:parallel-files-worktree`,
+  `bundled:review-changes`, `bundled:research-cross-check`, `bundled:flaky-test-hunt`,
+  `bundled:deep-research`, `bundled:human-approval-gate`, `bundled:pipeline-script-gate`. Template
+  specs use placeholder agent ids `11111111-1111-4111-8111-111111111101..108`.
 
 ### `workflow_template_instantiate`
 - Input: `{ templateId, name?, slug?, description?, tags?, specOverride? }`.
