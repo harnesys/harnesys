@@ -1,0 +1,440 @@
+{
+  "name": "Audit and verify findings",
+  "description": "Discover candidate defects in a target, verify each candidate independently in a fan-out, drop false positives in a transform, then summarize confirmed findings. Replace the placeholder agentIds (11111111-1111-4111-8111-111111111101 auditor, ...102 verifier) before running.",
+  "tags": [
+    "audit",
+    "verify",
+    "fan-out",
+    "s1"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Audit and verify findings",
+      "description": "Discover candidates, fan out independent verification, filter false positives, report confirmed findings.",
+      "tags": [
+        "audit",
+        "verify",
+        "fan-out"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "Files, glob or area to audit."
+        },
+        "focus": {
+          "type": "string",
+          "description": "Defect class or review focus."
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        }
+      },
+      "required": [
+        "target",
+        "focus"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "confirmed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "confidence": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "file",
+              "summary",
+              "severity",
+              "confidence"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "dropped": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "summary",
+        "confirmed",
+        "dropped"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "discover",
+        "title": "Discover"
+      },
+      {
+        "id": "verify",
+        "title": "Verify"
+      },
+      {
+        "id": "report",
+        "title": "Report"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "discover",
+          "type": "agent",
+          "phase": "discover",
+          "label": "Discover candidate defects",
+          "agentId": "11111111-1111-4111-8111-111111111101",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "claim": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "file",
+                    "claim",
+                    "severity"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "candidates"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Audit \"{{ inputs.target }}\" for {{ inputs.focus }}.\nReturn ONLY JSON matching {\"candidates\":[{\"id\":\"unique-id\",\"file\":\"...\",\"claim\":\"...\",\"severity\":\"low|medium|high\"}]}. List every candidate defect you find; each id must be unique."
+        },
+        {
+          "id": "fan",
+          "type": "foreach",
+          "phase": "verify",
+          "label": "Verify each candidate",
+          "items": "steps.discover.output.candidates",
+          "itemKey": "item.id",
+          "concurrency": "inputs.concurrency",
+          "maxItems": 200,
+          "errorMode": "collect-errors",
+          "body": {
+            "nodes": [
+              {
+                "id": "body-start",
+                "type": "start"
+              },
+              {
+                "id": "scan",
+                "type": "agent",
+                "label": "Assess candidate",
+                "agentId": "11111111-1111-4111-8111-111111111101",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "finding": {
+                      "type": "boolean"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "finding",
+                    "file",
+                    "summary",
+                    "severity",
+                    "confidence"
+                  ],
+                  "additionalProperties": false
+                },
+                "prompt": "Candidate {{ item.id }} in {{ item.file }} (claimed severity {{ item.severity }}): {{ item.claim }}\nFocus: {{ inputs.focus }}.\nReturn ONLY JSON {\"finding\":true|false,\"file\":\"...\",\"summary\":\"...\",\"severity\":\"low|medium|high\",\"confidence\":0.0-1.0}."
+              },
+              {
+                "id": "verify",
+                "type": "agent",
+                "label": "Independently verify candidate",
+                "agentId": "11111111-1111-4111-8111-111111111102",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "verified": {
+                      "type": "boolean"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "verified",
+                    "file",
+                    "summary",
+                    "severity",
+                    "confidence",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                },
+                "prompt": "Independently verify this candidate for {{ item.file }}.\nCandidate: {{ item.claim }}\nAssessor output: {{ steps.scan.output }}\nReturn ONLY JSON {\"verified\":true|false,\"file\":\"...\",\"summary\":\"...\",\"severity\":\"low|medium|high\",\"confidence\":0.0-1.0,\"reason\":\"...\"}."
+              },
+              {
+                "id": "body-end",
+                "type": "end",
+                "output": {
+                  "file": "{{ item.file }}",
+                  "scan": "{{ steps.scan.output }}",
+                  "verification": "{{ steps.verify.output }}"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "b1",
+                "from": "body-start",
+                "fromHandle": "out",
+                "to": "scan"
+              },
+              {
+                "id": "b2",
+                "from": "scan",
+                "fromHandle": "out",
+                "to": "verify"
+              },
+              {
+                "id": "b3",
+                "from": "verify",
+                "fromHandle": "out",
+                "to": "body-end"
+              }
+            ]
+          }
+        },
+        {
+          "id": "filter",
+          "type": "transform",
+          "phase": "verify",
+          "label": "Filter false positives",
+          "code": "const raw = ctx.steps.fan.output;\nconst rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.values) ? raw.values : []);\nconst confirmed = [];\nlet dropped = 0;\nfor (const row of rows) {\n  if (!row || !row.scan || row.scan.finding !== true) {\n    dropped += 1;\n    continue;\n  }\n  if (row.verification && row.verification.verified === true) {\n    confirmed.push({\n      file: row.verification.file || row.file,\n      summary: row.verification.summary,\n      severity: row.verification.severity,\n      confidence: row.verification.confidence,\n    });\n  } else {\n    dropped += 1;\n  }\n}\nreturn { confirmed, dropped };"
+        },
+        {
+          "id": "report",
+          "type": "agent",
+          "phase": "report",
+          "label": "Report confirmed findings",
+          "agentId": "11111111-1111-4111-8111-111111111101",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string"
+              },
+              "confirmed": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "confidence": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "summary",
+                    "severity",
+                    "confidence"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "dropped": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "summary",
+              "confirmed",
+              "dropped"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Produce the final audit report for \"{{ inputs.target }}\" (focus: {{ inputs.focus }}).\nConfirmed verified findings: {{ steps.filter.output }}\nReturn ONLY JSON {\"summary\":\"...\",\"confirmed\":[...],\"dropped\":<number>} preserving the confirmed list and dropped count from the input."
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "agent_failed",
+          "message": "Audit workflow failed while processing {{ inputs.target }}"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "summary": "{{ steps.report.output.summary }}",
+            "confirmed": "{{ steps.report.output.confirmed }}",
+            "dropped": "{{ steps.report.output.dropped }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "discover"
+        },
+        {
+          "id": "e2",
+          "from": "discover",
+          "fromHandle": "out",
+          "to": "fan"
+        },
+        {
+          "id": "e3",
+          "from": "discover",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e4",
+          "from": "fan",
+          "fromHandle": "done",
+          "to": "filter"
+        },
+        {
+          "id": "e5",
+          "from": "fan",
+          "fromHandle": "empty",
+          "to": "filter"
+        },
+        {
+          "id": "e6",
+          "from": "fan",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e7",
+          "from": "filter",
+          "fromHandle": "out",
+          "to": "report"
+        },
+        {
+          "id": "e8",
+          "from": "filter",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e9",
+          "from": "report",
+          "fromHandle": "out",
+          "to": "done"
+        },
+        {
+          "id": "e10",
+          "from": "report",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

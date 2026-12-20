@@ -1,0 +1,224 @@
+# WorkflowSpec reference (`schemaVersion: 1`)
+
+Source of truth: `packages/contracts/src/workflows-*.ts` (Zod → JSON Schema).
+All ids (node ids, phase ids, branch case ids, parallel branch ids) are lowercase slugs matching
+`^[a-z0-9][a-z0-9_-]{0,48}$`; slugs for definitions match `^[a-z0-9][a-z0-9-]{0,63}$`.
+`pathKey` values (for retries/events) are built by the runtime, e.g. `root/agent:verify`,
+`root/foreach:audit[12]/agent:verify`, `root/loop:fix[3]/agent:work`, `root/parallel:fan/branch:left/...`.
+
+## Top level
+
+| Field | Required | Contract |
+|---|---|---|
+| `schemaVersion` | default `1` | literal `1` |
+| `meta.name` | yes | 1..160 chars; `meta.description?` ≤4000; `meta.tags?` ≤50 strings; `meta.icon?`, `meta.color?` |
+| `inputs` | default `{}` | JSON Schema (draft 2020-12) for run inputs; used for the argument form and preflight validation |
+| `outputs` | default `{}` | JSON Schema for the run output; a top-level `verdict` token may be part of outputs (board `workflow_settled`/`run_workflow` verdicts) |
+| `phases` | default `[]` | ≤50 `{ id, title }`; every `node.phase` must name one |
+| `graph` | yes | `{ nodes (≥2), edges, layout? }` — exactly one `start`, at least one `end` |
+| `budget` | optional | `{ maxAgentCalls? 1..1000, maxSteps? 1..1_000_000, maxTokens? ≥1, maxCostUsd? ≥0, deadlineMs? 1..30d, onExhaustion? ask\|error\|close (default error) }` |
+
+`layout` is presentation only: `{ nodes: { [nodeId]: { x: number, y: number } } }`; changing it does
+not change execution hashes.
+
+## Graph rules
+
+- Unique node ids and edge ids within each graph/body.
+- Edges: `{ id, from, fromHandle, to, label? }`. One outgoing edge per `from` + `fromHandle`
+  (`edge_ambiguous` otherwise). `to` may not be the `start` node.
+- No cycles between nodes of one graph (`graph_cycle`); repeated execution is only a `loop` body.
+- Every non-terminal node needs an outgoing edge (`node_dead_end`); every node must be reachable from
+  `start` (`unreachable_node`). `fail` is terminal like `end`.
+- Step references are checked statically: `steps.<id>.output` is allowed only from nodes that run
+  before the current node on every path (dominators), plus outer steps inside a container. Sibling
+  parallel branches cannot reference each other; forward/self references and dynamic `steps[x]` are
+  rejected.
+- Warnings (not blocking `valid:true`, but fix before running): `branch_no_default` when a branch
+  node has no `default` edge.
+- Limits: 1000 nodes per graph, 4096 nodes total across nested graphs, graph nesting 16, subflow
+  depth 8, phases 50, branch cases 32, parallel branches 64, foreach `maxItems` ≤4096, loop
+  `maxIterations` ≤1000, `maxAgentCalls` 1000.
+
+## Node base fields (all nodes except where noted)
+
+`id`, `phase?`, `label?` (≤160), `retry?`, `timeoutMs?` (1..30 days), `onError?` (`fail` |
+`error-edge`), `worktreePolicy?` (`keep` | `cleanup-on-success`).
+
+`retry`: `{ maxAttempts 1..20 (default 1), backoffMs 0..3_600_000 (default 0), backoffMultiplier
+1..10 (default 1), maxBackoffMs?, retryOn? subset of ["failed","timeout","stalled","invalid-output"] }`.
+`indeterminate` failures are never auto-retried.
+
+## Handles
+
+| Node | Handles |
+|---|---|
+| `start` | `out` |
+| `end`, `fail` | none (terminal) |
+| `branch` | `case:<caseId>` for each case, and `default` |
+| `foreach` | `done`, `empty`, `error` |
+| `loop` | `done`, `exhausted`, `error` |
+| `parallel` | `done`, `error` |
+| every other node | `out`, `error` |
+
+On failure after retries: if an `error` edge exists (or `onError` routes to it) execution continues
+there; otherwise the run fails with the node's error.
+
+## Nodes
+
+### `start` / `end` / `fail` / `note`
+- `start`: entry; exactly one per graph/body; no incoming edges.
+- `end`: `output?: Record<string, string>` of template values (`"{{ steps.id.output.field }}"`);
+  whole-template bindings keep raw JSON types (arrays/objects/numbers), mixed templates interpolate
+  strings.
+- `fail`: `{ code: WorkflowErrorCode | slug, message: template, details? }` — controlled typed failure.
+- `note`: `{ text: template, level?: "info" | "warning" }` — progress note; handle `out`/`error`.
+
+### `agent`
+`prompt` (template, 1..100k), `agentId` (UUID from `agents_list`), optional `outputSchema` (JSON
+Schema, draft 2020-12), `workspace` (`{kind:"inherit"|"thread"}`, `{kind:"source", sourceId, subpath?}`,
+`{kind:"worktree", sourceId, worktreeId, subpath?}`, `{kind:"folder", path, hostId?}`,
+`{kind:"issue"}`, `{kind:"worktree-per-item"}`), `model?`, `effort?`, `tools?` (≤200 names, within
+agent capabilities), `budget?` (same shape as workflow budget), `permissions?` (`{ allow?: string[],
+deny?: string[] }` — only narrows or grants explicitly), `stallMs?` (1_000..3_600_000).
+Each agent step is a root run in a hidden workflow thread (`threads.kind='workflow'`). Its
+permissions are the intersection of the initiator/agent/definition policies. The workflow tool
+policy removes workflow/orchestration/delegation packs, the `agents` group, `ask_user`, `map` and
+`wait` from agent steps; human input only comes from `human` nodes. Output is validated locally
+against `outputSchema`; invalid output is repaired up to **5** attempts (`schema_repair_exhausted`),
+never silently accepted. Stall watchdog restarts up to **5** times.
+
+### `script`
+`command` (template), `args?` (≤64, templates), `shell?` (`bash` default | `zsh` | `sh` |
+`powershell`), `env?` (keys `^[A-Z_][A-Z0-9_]*$`), `cwd?`, `workspace?`, `inputSchema?`,
+`outputSchema?`, `timeoutS?` (1..3600, default 60), `verdict?` (boolean). JSON stdin/stdout, exit
+code, cancellation. On a remote/fleet workspace it runs through the worker script command; if the
+placement cannot resolve a host the step fails before an attempt with `workspace_unavailable`.
+Use it for deterministic checks/gates; declare `outputSchema` when output is parsed.
+
+### `transform`
+`code` (JS function body, 1..100k), `when?` (expression), `seed?` (int), `inputSchema?`,
+`outputSchema?`, `limits?` (`timeoutMs` default 5000 max 60000, `memoryMb` default 64 max 512,
+`maxInputBytes`/`maxOutputBytes` default 1 MiB max 16 MiB).
+Runs in the QuickJS-WASM sandbox: no fs/network/process/env/import, whitelisted pure builtins,
+deterministic `now`/`nowIso`/`random()`; the function body receives one argument `ctx` (copy of the
+expression context: `ctx.inputs`, `ctx.steps.<id>.output`, `ctx.item`, `ctx.index`, `ctx.items`,
+`ctx.iteration`) and must `return` a JSON value. Use it for map/filter/reduce/dedupe/rank/format —
+never for I/O or side effects.
+
+### `branch`
+`cases: [{ id, when, label? }]` (1..32, unique ids), optional `default: { label? }`.
+`when` is a pure JS expression evaluated in order; first truthy wins -> `case:<id>`; otherwise
+`default` (add a `default` edge; unmatched without default fails with `branch_no_match`).
+Example: `steps.route.output.approved === true`, `inputs.count > 2 && !inputs.dryRun`.
+
+### `parallel`
+`branches: [{ id, label?, graph }]` (1..64, unique ids), `errorMode?` (`fail-fast` default |
+`collect-null` | `collect-errors`). Branches run concurrently and join at `done`; branch results keep
+declaration order in an object keyed by branch id (`collect-errors` returns `{ values, errors }`).
+Each branch is a full graph with its own `start`/`end`.
+
+### `foreach`
+`items` (expression returning the array — e.g. `inputs.files` or `steps.discover.output.candidates`),
+`itemKey?` (expression over `item`/`index`/`items`), `concurrency?` (number 1..256 or expression;
+default 2, clamped to org limits), `body` (graph), `maxItems?` (1..4096, default 4096), `errorMode?`
+(`fail-fast` default | `collect-null` | `collect-errors`), `streaming?` (default false),
+`workspace?` (include `{ kind: "worktree-per-item" }` to give each item its own worktree/branch —
+result `{ sourceId, worktreeId, branch, path, policy, warning? }`, policy via `worktreePolicy`).
+Inside the body: `item`, `index`, `items` are in scope for templates and expressions. Results are
+collected in deterministic item order: `fail-fast` -> array of outputs (first failure fails the
+container); `collect-null` -> array with `null` for failed items; `collect-errors` -> `{ values,
+errors }`. Handles: `done` (items processed), `empty` (empty array), `error` (fail-fast failure).
+Default fan-out is bounded by the 4096 item limit and the 1000 agent-call run limit; keep `maxItems`
+realistic so preflight does not flag `limit_max_agent_calls`.
+
+### `loop`
+`body` (graph), `until?` and/or `while?` (expressions; at least one is required by schema),
+`maxIterations` (1..1000), `errorMode?`. `iteration` is in scope (0-based) in the body and in
+conditions; loop conditions may reference body step outputs (`steps.<id>.output`).
+- `while` is checked before each iteration (false -> `done`).
+- `until` is checked after each iteration (true -> `done`).
+- Reaching `maxIterations` routes to `exhausted`; body failure routes to `error` (or fails with
+  `fail-fast`). Always connect `done`, `exhausted` and (where relevant) `error`; no graph cycles
+  outside loop bodies.
+
+### `subflow`
+`workflowId` (UUID of a published workflow), optional `versionId` (pins a version; omitted resolves
+the active published version at start), `inputs` (record of templates). Depth limit 8; cancellation
+cascades to child runs; failures follow the step `onError`/`error` handle. The child workflow's
+input/output schemas validate the boundary.
+
+### `human`
+`kind` (`approval` | `form` | `question`), `title` (template, ≤200), `prompt?` (template, ≤20k),
+`schema?` (JSON Schema; required for `form`, defines the form fields), `options?` (1..50 strings;
+required for `question`), `allowAttachments?` (default false), `assignee?` (`actorIds?`,
+`orgRoles?`, `issueAssignee?`, `issueAuthor?`, `initiator?`), `onTimeout?` (`fail` default |
+`cancel`); use node `timeoutMs` for the deadline. Durable pause on `workflow_human_tasks` (status
+`pending|answered|expired|cancelled`), not run-scoped approvals. Inbox/thread card + notification;
+the response is stored and the step continues. Approvals return `{ decision: "approved"|"denied",
+note? }`, forms `{ kind:"form", values }`, questions `{ kind:"question", answer }`; inspect them in
+`workflow_status.humanTasks` (answered/cancelled/expired included). Answer via the UI/human API —
+workflow tools do not respond to human tasks.
+
+### `wait`
+`waitFor`: `{ kind: "timer", durationMs }` (1..7 days) or `{ kind: "event", eventName, filter? }`
+(wait for a platform/add-on event with optional payload filter). Durable timer/event wait with
+optional node `timeoutMs` (`wait_timeout`). Prefer `wait` events over agent polling.
+
+### `issueOp`
+`operation`: `create | createMany | get | update | move | comment | attach | assign | wait | notify`;
+`input`: record of templates matching the operation's contract in
+`packages/contracts/src/workflows-issue-ops.ts`. Runs through the single issue-writer port with
+permissions/approval/audit; `wait` supports mode `all|any` and `until closed|finished`; `notify`
+targets actor/org-role/issue-assignee/issue-author/initiator.
+
+### `notify`
+`title` (template), `text` (template), `targets` (1..50 of `{kind:"actor",actorId}` |
+`{kind:"org-role",role}` | `{kind:"issue-assignee"}` | `{kind:"issue-author"}` |
+`{kind:"initiator"}`; default initiator). Sends inbox notifications via the notification service.
+
+## Data, templates and expressions
+
+Whole run context: `inputs`, `steps.<nodeId>.output`, `item`, `index`, `items` (inside foreach),
+`iteration` (inside loop), plus deterministic `now`, `nowIso`, `random()`.
+
+- **Templates** (`{{ ... }}`) are data-only substitution, checked statically. Allowed inside:
+  `agent.prompt`, `script.command/args/env/cwd`, `subflow.inputs`, `human.title/prompt`, `notify.title/text`,
+  `note.text`, `fail.message`, `end.output`, `issueOp.input`. A whole-value template
+  (`"{{ steps.x.output }}"`) preserves the raw JSON type; mixed templates stringify.
+  No expressions inside `{{ }}` — `{{ inputs.a + 1 }}` is rejected.
+- **Expressions** are pure JS evaluated in the sandbox with the same globals: `when` (transform/branch),
+  `until`/`while` (loop), `items`, `concurrency` (when a string), `itemKey`. Use `===`, `&&`/`||`,
+  comparisons, array methods; no I/O, no global state. `now`, `nowIso` and `random()` are
+  deterministic/seeded per step; do not use `Date.now()`/`Math.random()` expectations.
+- **JSON Schemas** (`inputs`, `outputs`, `outputSchema`, `inputSchema`, form schema) must be JSON
+  Schema draft 2020-12. Validated: Ajv compile, keyword types, contradictions (`min > max`,
+  `required` keys absent from `properties` while `additionalProperties:false`, duplicate enum,
+  `const` not in enum), depth and size limits. Keep object schemas strict with
+  `additionalProperties: false` and list all required keys in `properties`.
+- **References**: never reference a step that is not guaranteed to have executed before this node
+  on every path (`step_reference_not_preceding`); use container output (`steps.<foreachId>.output`)
+  to pass aggregated results to later nodes. `item`/`index`/`items` are unavailable outside a
+  foreach body; `iteration` outside a loop body/condition.
+
+## Workspaces
+
+`workspace` (agent/script/foreach) accepts:
+- `{ "kind": "inherit" }` — inherit the run/thread workspace.
+- `{ "kind": "thread" }` — the thread workspace.
+- `{ "kind": "source", "sourceId": "...", "subpath"?: "..." }` — source root (or its subtree).
+- `{ "kind": "worktree", "sourceId": "...", "worktreeId": "...", "subpath"?: "..." }` — a worktree.
+- `{ "kind": "folder", "path": "/abs/dir", "hostId"?: "..." }` — a folder on a host.
+- `{ "kind": "issue" }` — resolve from the issue snapshot when started from an issue.
+- `{ "kind": "worktree-per-item" }` — foreach isolation: one worktree/branch per item.
+
+`worktreePolicy`: `keep` (default) or `cleanup-on-success` (deletes clean, unpushed worktrees on
+success only; warnings are reported in the result). `merge` is not part of the initial contract.
+
+## Capabilities and effects
+
+Compiled capabilities (`WorkflowVersion.capabilities`) collect `agents: [{ agentId, nodeIds }]`,
+`tools`, `usesScripts`, `usesIssueOps`, `usesNotify`, `usesHuman`, `usesWorktrees`, `usesSubflows`,
+`subflowWorkflowIds`. Preflight (`preflightWorkflow`) estimates steps/agent calls/cost ranges from
+the spec + inputs, lists agents/scripts, and warns about dynamic/large fan-out, unknown cost, invalid
+inputs and limit overflow. Effect nodes: `agent`, `script`, `issueOp`, `notify`; a failure with
+unknown effect outcome becomes `indeterminate` and requires an explicit retry with an idempotency key.

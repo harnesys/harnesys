@@ -45,6 +45,17 @@ export class Wave1RoundTripHarness {
   async close(): Promise<void> {
     const db = this.session.kysely;
     for (const table of [
+      'issue_workflow_runs',
+      'workflow_events',
+      'workflow_artifacts',
+      'workflow_human_tasks',
+      'workflow_step_attempts',
+      'workflow_steps',
+      'workflow_run_amendments',
+      'workflow_runs',
+      'workflow_versions',
+      'workflow_definitions',
+      'workflow_templates',
       'thread_message_queue',
       'thread_read_states',
       'thread_members',

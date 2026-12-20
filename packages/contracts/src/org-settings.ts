@@ -136,6 +136,7 @@ const GeneralSettingsShape = {
   defaultModelId: z.string(),
   skillsSourceAutoLoad: z.boolean(),
   maxConcurrentRuns: z.number().int().positive().nullable(),
+  orgDailyBudgetUsd: z.number().finite().nonnegative().nullable(),
   timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }),
 };
 
@@ -143,6 +144,7 @@ export const GeneralSettingsSchema = z.object({
   defaultModelId: GeneralSettingsShape.defaultModelId.default(''),
   skillsSourceAutoLoad: GeneralSettingsShape.skillsSourceAutoLoad.default(true),
   maxConcurrentRuns: GeneralSettingsShape.maxConcurrentRuns.default(null),
+  orgDailyBudgetUsd: GeneralSettingsShape.orgDailyBudgetUsd.default(null),
   timezone: GeneralSettingsShape.timezone.default('UTC'),
 });
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
@@ -185,6 +187,7 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
       defaultModelId: settings.defaultModelId,
       skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
       maxConcurrentRuns: settings.maxConcurrentRuns,
+      orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
       timezone: settings.timezone,
     },
     browser: settings.browser,
@@ -218,6 +221,10 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
         patch.maxConcurrentRuns === undefined
           ? categories.general.maxConcurrentRuns
           : patch.maxConcurrentRuns,
+      orgDailyBudgetUsd:
+        patch.orgDailyBudgetUsd === undefined
+          ? categories.general.orgDailyBudgetUsd
+          : patch.orgDailyBudgetUsd,
       timezone: patch.timezone ?? categories.general.timezone,
     },
     browser: { ...categories.browser, ...patch.browser },

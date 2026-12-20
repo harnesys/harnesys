@@ -37,6 +37,7 @@ const CAPABILITIES: Record<string, PackCapability> = {
   'knowledge-memory': runtime.knowledgeMemoryCapability,
   skills: skillsCapability,
   sources: runtime.sourcesCapability,
+  workflows: runtime.workflowsCapability,
 };
 
 const NUMBER_WORDS = [

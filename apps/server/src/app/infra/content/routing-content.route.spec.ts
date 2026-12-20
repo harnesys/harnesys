@@ -79,6 +79,7 @@ describe('findSourceForContentRoute', () => {
     runtime: {
       skillsSourceAutoLoad: true,
       maxConcurrentRuns: null,
+      orgDailyBudgetUsd: null,
       timezone: 'UTC',
       browser: { defaultEngine: 'auto' },
       webSearch: { provider: 'duckduckgo', searxngUrl: '', maxResults: 8 },

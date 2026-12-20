@@ -1,0 +1,380 @@
+{
+  "name": "Deep research pipeline",
+  "description": "Plan subquestions, fan out investigator + verifier agents per subquestion, flatten verified findings in a transform, then write a cited report. Replace placeholder agents 11111111-1111-4111-8111-111111111105 (researcher), ...102 (verifier), ...106 (synthesizer).",
+  "tags": [
+    "research",
+    "multi-pass",
+    "fan-out"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Deep research pipeline",
+      "description": "Plan, investigate in parallel, verify findings and write a cited report.",
+      "tags": [
+        "research",
+        "multi-pass",
+        "fan-out"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "description": "Research topic."
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "maxSubquestions": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "string"
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unverified": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "report",
+        "citations",
+        "unverified"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "plan",
+        "title": "Plan"
+      },
+      {
+        "id": "research",
+        "title": "Investigate"
+      },
+      {
+        "id": "write",
+        "title": "Write"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "plan",
+          "type": "agent",
+          "phase": "plan",
+          "label": "Plan subquestions",
+          "agentId": "11111111-1111-4111-8111-111111111105",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "subquestions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 50
+              },
+              "queries": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "subquestions"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Research topic: {{ inputs.topic }}\nDepth: {{ inputs.depth }}. Break the topic into at most {{ inputs.maxSubquestions }} independent subquestions. Return ONLY JSON {\"subquestions\":[\"...\"],\"queries\":[\"...\"]}."
+        },
+        {
+          "id": "fan",
+          "type": "foreach",
+          "phase": "research",
+          "label": "Investigate subquestions",
+          "items": "steps.plan.output.subquestions",
+          "itemKey": "index",
+          "concurrency": 4,
+          "maxItems": 50,
+          "errorMode": "collect-errors",
+          "body": {
+            "nodes": [
+              {
+                "id": "body-start",
+                "type": "start"
+              },
+              {
+                "id": "investigate",
+                "type": "agent",
+                "label": "Investigate subquestion",
+                "agentId": "11111111-1111-4111-8111-111111111105",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "subquestion": {
+                      "type": "string"
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "statement": {
+                            "type": "string"
+                          },
+                          "evidence": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "statement",
+                          "evidence",
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "subquestion",
+                    "findings"
+                  ],
+                  "additionalProperties": false
+                },
+                "prompt": "Topic: {{ inputs.topic }}\nSubquestion: {{ item }}\nFind evidence and cite sources. Return ONLY JSON {\"subquestion\":\"...\",\"findings\":[{\"statement\":\"...\",\"evidence\":\"...\",\"source\":\"...\"}]}."
+              },
+              {
+                "id": "verify",
+                "type": "agent",
+                "label": "Verify subquestion findings",
+                "agentId": "11111111-1111-4111-8111-111111111102",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "subquestion": {
+                      "type": "string"
+                    },
+                    "verified": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "statement": {
+                            "type": "string"
+                          },
+                          "evidence": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "statement",
+                          "evidence",
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unverified": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "subquestion",
+                    "verified",
+                    "unverified"
+                  ],
+                  "additionalProperties": false
+                },
+                "prompt": "Verify findings for subquestion \"{{ item }}\".\nFindings: {{ steps.investigate.output }}\nReturn ONLY JSON {\"subquestion\":\"...\",\"verified\":[{\"statement\":\"...\",\"evidence\":\"...\",\"source\":\"...\"}],\"unverified\":[\"...\"]}."
+              },
+              {
+                "id": "body-end",
+                "type": "end",
+                "output": {
+                  "result": "{{ steps.verify.output }}"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "b1",
+                "from": "body-start",
+                "fromHandle": "out",
+                "to": "investigate"
+              },
+              {
+                "id": "b2",
+                "from": "investigate",
+                "fromHandle": "out",
+                "to": "verify"
+              },
+              {
+                "id": "b3",
+                "from": "verify",
+                "fromHandle": "out",
+                "to": "body-end"
+              }
+            ]
+          }
+        },
+        {
+          "id": "flatten",
+          "type": "transform",
+          "phase": "write",
+          "label": "Flatten verified findings",
+          "code": "const raw = ctx.steps.fan.output;\nconst rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.values) ? raw.values : []);\nconst verified = [];\nconst unverified = [];\nfor (const row of rows) {\n  const result = row && row.result ? row.result : row;\n  if (!result) continue;\n  if (Array.isArray(result.verified)) verified.push(...result.verified);\n  if (Array.isArray(result.unverified)) unverified.push(...result.unverified);\n}\nreturn { verified, unverified, subquestions: rows.length };"
+        },
+        {
+          "id": "write",
+          "type": "agent",
+          "phase": "write",
+          "label": "Write final deep research report",
+          "agentId": "11111111-1111-4111-8111-111111111106",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "report": {
+                "type": "string"
+              },
+              "citations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unverified": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "report",
+              "citations",
+              "unverified"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Topic: {{ inputs.topic }}\nVerified findings: {{ steps.flatten.output }}\nWrite a report citing every verified source and listing unresolved questions under unverified. Return ONLY JSON {\"report\":\"...\",\"citations\":[\"...\"],\"unverified\":[\"...\"]}."
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "agent_failed",
+          "message": "Deep research failed for topic {{ inputs.topic }}"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "report": "{{ steps.write.output.report }}",
+            "citations": "{{ steps.write.output.citations }}",
+            "unverified": "{{ steps.write.output.unverified }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "plan"
+        },
+        {
+          "id": "e2",
+          "from": "plan",
+          "fromHandle": "out",
+          "to": "fan"
+        },
+        {
+          "id": "e3",
+          "from": "plan",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e4",
+          "from": "fan",
+          "fromHandle": "done",
+          "to": "flatten"
+        },
+        {
+          "id": "e5",
+          "from": "fan",
+          "fromHandle": "empty",
+          "to": "flatten"
+        },
+        {
+          "id": "e6",
+          "from": "fan",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e7",
+          "from": "flatten",
+          "fromHandle": "out",
+          "to": "write"
+        },
+        {
+          "id": "e8",
+          "from": "flatten",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e9",
+          "from": "write",
+          "fromHandle": "out",
+          "to": "done"
+        },
+        {
+          "id": "e10",
+          "from": "write",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

@@ -120,6 +120,7 @@ import { ThreadsController } from './rest/threads.controller.ts';
 import { ToolchainController } from './rest/toolchain.controller.ts';
 import { UsageController } from './rest/usage.controller.ts';
 import { VaultController } from './rest/vault.controller.ts';
+import { WorkflowsController } from './rest/workflows.controller.ts';
 import { WorkspaceController } from './rest/workspace.controller.ts';
 
 export const API_CONTROLLERS = [
@@ -166,6 +167,7 @@ export const API_CONTROLLERS = [
   KnowledgeController,
   KnowledgeOrgController,
   VaultController,
+  WorkflowsController,
   WorkspaceController,
   AgentsController,
   ActorsController,

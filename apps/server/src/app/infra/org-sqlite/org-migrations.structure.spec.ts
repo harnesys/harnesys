@@ -216,6 +216,7 @@ describe('0043_structure migration', () => {
         { version: '0088_board_scripts_settlement' },
         { version: '0089_archive' },
         { version: '0090_archive_orphan_eval_threads' },
+        { version: '0091_workflows' },
       ]);
     } finally {
       sqlite.close();

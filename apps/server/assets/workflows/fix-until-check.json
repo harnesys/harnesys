@@ -1,0 +1,329 @@
+{
+  "name": "Fix until check passes",
+  "description": "Loop: an agent fixes, a script check runs, and a branch reports pass/fail after the check passes or maxRounds is reached (exhausted handle reports failure). Uses placeholder agents 11111111-1111-4111-8111-111111111103 (fixer) and ...106 (reporter).",
+  "tags": [
+    "loop",
+    "check",
+    "fix",
+    "s2"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Fix until check passes",
+      "description": "Repeated fix/check rounds bounded by maxRounds with a pass/fail branch.",
+      "tags": [
+        "loop",
+        "fix",
+        "check"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": "string",
+          "description": "What to fix."
+        },
+        "checkCommand": {
+          "type": "string",
+          "description": "Shell check command; exits 0 and prints JSON {\"passed\":true|false,\"details\":\"...\"} (exit 0 with passed=false also continues the loop)."
+        },
+        "maxRounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "goal",
+        "checkCommand"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "rounds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "passed",
+        "rounds",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "fix",
+        "title": "Fix and check"
+      },
+      {
+        "id": "decide",
+        "title": "Report"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "fix_loop",
+          "type": "loop",
+          "phase": "fix",
+          "label": "Fix until check passes",
+          "maxIterations": 20,
+          "until": "steps.track.output.passed || iteration + 1 >= inputs.maxRounds",
+          "errorMode": "fail-fast",
+          "body": {
+            "nodes": [
+              {
+                "id": "body-start",
+                "type": "start"
+              },
+              {
+                "id": "fix",
+                "type": "agent",
+                "label": "Apply fix round",
+                "agentId": "11111111-1111-4111-8111-111111111103",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "summary": {
+                      "type": "string"
+                    },
+                    "changedFiles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "approach": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "summary",
+                    "changedFiles",
+                    "approach"
+                  ],
+                  "additionalProperties": false
+                },
+                "prompt": "Goal: {{ inputs.goal }}\nRound {{ iteration }}.\nCheck command: {{ inputs.checkCommand }}\nMake the smallest change that moves the goal forward. Return ONLY JSON {\"summary\":\"...\",\"changedFiles\":[\"...\"],\"approach\":\"...\"}."
+              },
+              {
+                "id": "check",
+                "type": "script",
+                "label": "Run check command",
+                "command": "{{ inputs.checkCommand }}",
+                "shell": "bash",
+                "timeoutS": 300,
+                "onError": "error-edge",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "passed": {
+                      "type": "boolean"
+                    },
+                    "details": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "passed"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "id": "track",
+                "type": "transform",
+                "label": "Normalize check result",
+                "code": "const out = ctx.steps.check.output || {};\nreturn { passed: out.passed === true, details: typeof out.details === 'string' ? out.details : '' };",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "passed": {
+                      "type": "boolean"
+                    },
+                    "details": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "passed",
+                    "details"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "id": "body-end",
+                "type": "end",
+                "output": {
+                  "passed": "{{ steps.track.output.passed }}",
+                  "details": "{{ steps.track.output.details }}",
+                  "round": "{{ iteration }}",
+                  "summary": "{{ steps.fix.output.summary }}"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "b1",
+                "from": "body-start",
+                "fromHandle": "out",
+                "to": "fix"
+              },
+              {
+                "id": "b2",
+                "from": "fix",
+                "fromHandle": "out",
+                "to": "check"
+              },
+              {
+                "id": "b3",
+                "from": "check",
+                "fromHandle": "out",
+                "to": "track"
+              },
+              {
+                "id": "b4",
+                "from": "check",
+                "fromHandle": "error",
+                "to": "track"
+              },
+              {
+                "id": "b5",
+                "from": "track",
+                "fromHandle": "out",
+                "to": "body-end"
+              }
+            ]
+          }
+        },
+        {
+          "id": "after",
+          "type": "branch",
+          "phase": "decide",
+          "label": "Check outcome",
+          "cases": [
+            {
+              "id": "passed",
+              "when": "steps.fix_loop.output.passed === true",
+              "label": "Check passed"
+            }
+          ],
+          "default": {
+            "label": "Not fixed within maxRounds"
+          }
+        },
+        {
+          "id": "report",
+          "type": "agent",
+          "phase": "decide",
+          "label": "Report result",
+          "agentId": "11111111-1111-4111-8111-111111111106",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "passed": {
+                "type": "boolean"
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "passed",
+              "rounds",
+              "summary"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Goal: {{ inputs.goal }}\nLoop result: {{ steps.fix_loop.output }}\nReturn ONLY JSON {\"passed\":true|false,\"rounds\":<integer>,\"summary\":\"...\"} describing whether the check passed and what changed."
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "agent_failed",
+          "message": "Fix-until-check workflow failed for {{ inputs.goal }}"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "passed": "{{ steps.report.output.passed }}",
+            "rounds": "{{ steps.report.output.rounds }}",
+            "summary": "{{ steps.report.output.summary }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "fix_loop"
+        },
+        {
+          "id": "e2",
+          "from": "fix_loop",
+          "fromHandle": "done",
+          "to": "after"
+        },
+        {
+          "id": "e3",
+          "from": "fix_loop",
+          "fromHandle": "exhausted",
+          "to": "after"
+        },
+        {
+          "id": "e4",
+          "from": "fix_loop",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e5",
+          "from": "after",
+          "fromHandle": "case:passed",
+          "to": "report"
+        },
+        {
+          "id": "e6",
+          "from": "after",
+          "fromHandle": "default",
+          "to": "report"
+        },
+        {
+          "id": "e7",
+          "from": "report",
+          "fromHandle": "out",
+          "to": "done"
+        },
+        {
+          "id": "e8",
+          "from": "report",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

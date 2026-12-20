@@ -1,0 +1,160 @@
+{
+  "name": "Human approval gate",
+  "description": "Pause on a durable human approval step with a 24-hour timeout and route approved and denied decisions honestly; no placeholder agents needed.",
+  "tags": [
+    "human",
+    "approval",
+    "gate"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Human approval gate",
+      "description": "Durable human approval step with timeout and explicit approved/denied routing.",
+      "tags": [
+        "human",
+        "approval",
+        "gate"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Approval title shown in the inbox/task card."
+        },
+        "summary": {
+          "type": "string",
+          "description": "What the approver is approving."
+        }
+      },
+      "required": [
+        "title",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "denied"
+          ]
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "gate",
+        "title": "Human gate"
+      },
+      {
+        "id": "decide",
+        "title": "Route decision"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "gate",
+          "type": "human",
+          "phase": "gate",
+          "label": "Approval gate",
+          "kind": "approval",
+          "title": "{{ inputs.title }}",
+          "prompt": "{{ inputs.summary }}",
+          "assignee": {
+            "initiator": true
+          },
+          "allowAttachments": true,
+          "timeoutMs": 86400000,
+          "onTimeout": "cancel"
+        },
+        {
+          "id": "route",
+          "type": "branch",
+          "phase": "decide",
+          "label": "Route human decision",
+          "cases": [
+            {
+              "id": "approved",
+              "when": "steps.gate.output.decision === 'approved'",
+              "label": "Approved"
+            },
+            {
+              "id": "denied",
+              "when": "steps.gate.output.decision === 'denied'",
+              "label": "Denied"
+            }
+          ],
+          "default": {
+            "label": "Unexpected decision"
+          }
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "internal_error",
+          "message": "Unexpected human decision for {{ inputs.title }}"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "decision": "{{ steps.gate.output.decision }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "gate"
+        },
+        {
+          "id": "e2",
+          "from": "gate",
+          "fromHandle": "out",
+          "to": "route"
+        },
+        {
+          "id": "e3",
+          "from": "gate",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e4",
+          "from": "route",
+          "fromHandle": "case:approved",
+          "to": "done"
+        },
+        {
+          "id": "e5",
+          "from": "route",
+          "fromHandle": "case:denied",
+          "to": "done"
+        },
+        {
+          "id": "e6",
+          "from": "route",
+          "fromHandle": "default",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,180 @@
+import {
+  ControlWorkflowRunBodySchema,
+  RetryWorkflowRunBodySchema,
+  RetryWorkflowStepBodySchema,
+  StartWorkflowRunBodySchema,
+  type StartWorkflowRunBody,
+  WorkflowIdempotencyKeySchema,
+  WorkflowPathKeySchema,
+} from '@harnesys/contracts';
+import { z } from 'zod';
+import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { runWorkflowGuard } from './errors.ts';
+import type { WorkflowToolsDeps } from './definition-tools.ts';
+import {
+  CONTROL_WORKFLOW_ACTIONS,
+  CONTROL_WORKFLOW_INPUT,
+  EVENTS_WORKFLOW_INPUT,
+  RUN_WORKFLOW_INPUT,
+  STATUS_WORKFLOW_INPUT,
+  STEP_RETRY_WORKFLOW_INPUT,
+} from './schemas.ts';
+import { invalidWorkflowInput } from './tool-input.ts';
+
+const RUN_ID_INPUT = z.object({ runId: z.string().uuid() });
+
+const EVENTS_INPUT = RUN_ID_INPUT.extend({
+  fromSeq: z.number().int().min(0).optional(),
+  limit: z.number().int().min(1).max(500).optional(),
+});
+
+const CONTROL_INPUT = RUN_ID_INPUT.extend({
+  action: z.enum(CONTROL_WORKFLOW_ACTIONS),
+  reason: z.string().trim().min(1).max(500).optional(),
+  stepPathKey: WorkflowPathKeySchema.optional(),
+  input: z.unknown().optional(),
+  idempotencyKey: WorkflowIdempotencyKeySchema.optional(),
+});
+
+const STEP_RETRY_TARGET_INPUT = RUN_ID_INPUT.extend({
+  stepPathKey: WorkflowPathKeySchema,
+});
+
+const RUN_INPUT = StartWorkflowRunBodySchema.omit({ origin: true, originRef: true }).strict();
+
+export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[] {
+  return [
+    tool('workflow_run', {
+      group: 'workflows',
+      description:
+        'Start a workflow run asynchronously from this thread. Input { workflowId, versionId?, inputs?, budget?, idempotencyKey?, confirm? }: versionId pins an immutable version, omitted runs the active published version (fails with version_not_published until workflow_publish); inputs must satisfy the workflow inputSchema from workflow_get; budget caps agent calls/steps/tokens/cost/deadline with onExhaustion ask|error|close; origin and originRef are set by the host to this thread. Returns { run } immediately; it does not wait for completion — observe with workflow_status(runId) and workflow_events(runId), steer with workflow_control and workflow_step_retry. Pass idempotencyKey when retrying the call to avoid duplicate runs. Pass confirm=true only after the user confirmed a preflight-driven run (agent/script/budget thresholds or org policy); otherwise the call is refused with policy_denied or confirmation_required. Errors: workflow_not_found, version_not_published (call workflow_publish first), workflow_input_invalid (inputs do not match inputSchema), limit_max_items, limit_max_agent_calls, limit_max_concurrent_agents, budget_max_*, policy_denied. Example: { "workflowId": "<uuid>", "inputs": { "target": "src" }, "idempotencyKey": "audit-src-1" }.',
+      input: RUN_WORKFLOW_INPUT,
+      sideEffect: 'write',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const parsed = RUN_INPUT.safeParse(raw ?? {});
+          if (!parsed.success) {
+            return invalidWorkflowInput('workflow_run', parsed.error.issues);
+          }
+          const body: StartWorkflowRunBody = {
+            ...parsed.data,
+            origin: 'thread',
+            originRef: { threadId: scope.threadId },
+          };
+          return await deps.port.startRun(scope, body);
+        }),
+    }),
+    tool('workflow_status', {
+      group: 'workflows',
+      description:
+        'Read one workflow run in full: { run, steps, humanTasks, amendments, artifacts }. run carries status (queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|timeout), outcome, verdict (optional top-level business result token), inputs, outputs, usage { usd, tokens, steps, agentCalls, cacheReadTokens, cacheWriteTokens }, budget, stopReason, errorCode/error, waitingReason and timestamps. steps carry nodeId, nodeType, pathKey, status (queued|running|waiting|waiting_capacity|ok|failed|skipped|cancelled|indeterminate), currentAttempt, inputHash, output, artifactRefs, error and attempts[] (attempt, status, error/stallReason, childRunId/childThreadId/childWorkflowRunId/scriptRunId/humanTaskId, costUsd, tokens, durationMs). humanTasks lists durable human gates (approval/form/question) with status pending|answered|expired|cancelled and response when answered; answer them from the Inbox/run UI or human-task API, not with workflow tools. Use step pathKey values for workflow_step_retry / workflow_events. Errors: workflow_run_not_found, workflow_input_invalid.',
+      input: STATUS_WORKFLOW_INPUT,
+      sideEffect: 'read',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const parsed = RUN_ID_INPUT.safeParse(raw ?? {});
+          if (!parsed.success) {
+            return invalidWorkflowInput('workflow_status', parsed.error.issues);
+          }
+          return await deps.port.getRun(deps.resolveScope(), parsed.data.runId);
+        }),
+    }),
+    tool('workflow_events', {
+      group: 'workflows',
+      description:
+        'Read the durable event journal (workflow_events) of one run in seq order. Input { runId, fromSeq?, limit? }: fromSeq returns events with seq > fromSeq (omit or 0 for the beginning; pass the previous nextFromSeq to continue without gaps); limit is 1..500 (default 100). Returns { runId, events, latestSeq, nextFromSeq } where each event is { id, runId, seq, type, payload, createdAt }. Event types: run.queued/started/status/paused/resumed/stopped/recovered/settled/error, step.queued/started/waiting/succeeded/failed/skipped/cancelled/indeterminate, attempt.started/succeeded/failed/retrying, human.requested/responded/expired/cancelled, artifact.created, amendment.created. Use for debugging what happened or why a step failed; current state is workflow_status. Errors: workflow_run_not_found, workflow_input_invalid.',
+      input: EVENTS_WORKFLOW_INPUT,
+      sideEffect: 'read',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const parsed = EVENTS_INPUT.safeParse(raw ?? {});
+          if (!parsed.success) {
+            return invalidWorkflowInput('workflow_events', parsed.error.issues);
+          }
+          const { runId, fromSeq, limit } = parsed.data;
+          return await deps.port.listRunEvents(deps.resolveScope(), runId, {
+            ...(fromSeq === undefined ? {} : { fromSeq }),
+            ...(limit === undefined ? {} : { limit }),
+          });
+        }),
+    }),
+    tool('workflow_control', {
+      group: 'workflows',
+      description:
+        'Steer a workflow run with action pause|resume|stop|cancel|soft-stop|retry. pause stops scheduling new steps while active steps reach a safe point; resume continues a paused/waiting run; stop and cancel cascade-cancel steps/scripts/agent runs (stop = normal user stop, cancel = explicit cancellation, soft-stop = stop after current steps); retry starts a new attempt for failed/indeterminate/cancelled work of the run (optional stepPathKey narrows to one step, optional input replaces the input, idempotencyKey is required by policy for effectful/indeterminate work — effects are never auto-retried). reason is recorded in the journal (1..500 chars). stepPathKey/input/idempotencyKey are accepted only with action "retry" and rejected for other actions. Returns { run }. Read workflow_status first; action must fit the current status (e.g. no pause on a terminal run). Errors: workflow_run_not_found, workflow_invalid_state, workflow_conflict (concurrent control/amendment), workflow_idempotency_required, policy_denied, workflow_input_invalid.',
+      input: CONTROL_WORKFLOW_INPUT,
+      sideEffect: 'write',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const parsed = CONTROL_INPUT.safeParse(raw ?? {});
+          if (!parsed.success) {
+            return invalidWorkflowInput('workflow_control', parsed.error.issues);
+          }
+          const input = parsed.data;
+          if (input.action === 'retry') {
+            const body = RetryWorkflowRunBodySchema.safeParse({
+              ...(input.stepPathKey === undefined ? {} : { stepPathKey: input.stepPathKey }),
+              ...(input.input === undefined ? {} : { input: input.input }),
+              ...(input.idempotencyKey === undefined
+                ? {}
+                : { idempotencyKey: input.idempotencyKey }),
+              ...(input.reason === undefined ? {} : { reason: input.reason }),
+            });
+            if (!body.success) {
+              return invalidWorkflowInput('workflow_control', body.error.issues);
+            }
+            return await deps.port.retryRun(scope, input.runId, body.data);
+          }
+          if (
+            input.stepPathKey !== undefined ||
+            input.input !== undefined ||
+            input.idempotencyKey !== undefined
+          ) {
+            return {
+              error:
+                'workflow_input_invalid: stepPathKey, input and idempotencyKey are only valid with action "retry"',
+              code: 'workflow_input_invalid',
+              action: 'Remove those fields or use action "retry".',
+            };
+          }
+          const body = ControlWorkflowRunBodySchema.safeParse({
+            action: input.action,
+            ...(input.reason === undefined ? {} : { reason: input.reason }),
+          });
+          if (!body.success) {
+            return invalidWorkflowInput('workflow_control', body.error.issues);
+          }
+          return await deps.port.controlRun(scope, input.runId, body.data);
+        }),
+    }),
+    tool('workflow_step_retry', {
+      group: 'workflows',
+      description:
+        'Retry one workflow step by runId and stepPathKey (pathKey from workflow_status steps[], e.g. root/agent:verify or root/foreach:audit[12]/agent:verify). Input: runId, stepPathKey, optional input (replacement step input; omit to reuse the recorded input), idempotencyKey (explicit key required by policy for effectful/indeterminate steps; effects are never auto-retried), restart (true restarts a live agent attempt as a new attempt while keeping the journal), reason (1..500 chars). Completed steps before it are not rerun; changed input invalidates the step and its descendants. Returns { step, run }. Errors: workflow_run_not_found, workflow_step_not_found (read steps in workflow_status for exact pathKey), workflow_step_not_retryable (step is not failed/indeterminate/cancelled or is already running), workflow_idempotency_required, workflow_conflict, policy_denied, workflow_input_invalid.',
+      input: STEP_RETRY_WORKFLOW_INPUT,
+      sideEffect: 'write',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const target = STEP_RETRY_TARGET_INPUT.safeParse(raw ?? {});
+          if (!target.success) {
+            return invalidWorkflowInput('workflow_step_retry', target.error.issues);
+          }
+          const rest = { ...((raw ?? {}) as Record<string, unknown>) };
+          delete rest.runId;
+          delete rest.stepPathKey;
+          const body = RetryWorkflowStepBodySchema.safeParse(rest);
+          if (!body.success) {
+            return invalidWorkflowInput('workflow_step_retry', body.error.issues);
+          }
+          return await deps.port.retryStep(
+            deps.resolveScope(),
+            target.data.runId,
+            target.data.stepPathKey,
+            body.data,
+          );
+        }),
+    }),
+  ];
+}

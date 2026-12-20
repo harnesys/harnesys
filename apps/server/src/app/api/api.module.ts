@@ -51,6 +51,7 @@ import { ToolchainUseCaseModule } from '../application/toolchain/toolchain.use-c
 import { UsageUseCaseModule } from '../application/usage/usage.use-case.module.ts';
 import { BrowserUseCaseModule } from '../application/use-cases/browser/browser.use-case.module.ts';
 import { VaultUseCaseModule } from '../application/vault/vault.use-case.module.ts';
+import { WorkflowDefinitionsUseCaseModule } from '../application/workflows/definitions/workflow-definitions.use-case.module.ts';
 import { ActorModule } from '../infra/actor/actor.module.ts';
 import { AddonWiringModule } from '../infra/addons/wiring/addons-wiring.module.ts';
 import { AgentChangeModule } from '../infra/agent/agent-change.module.ts';
@@ -97,6 +98,7 @@ import { CloudSyncBackModule } from '../infra/source/drivers/cloud/cloud-sync-ba
 import { SourceWatchModule } from '../infra/source/source-watch.module.ts';
 import { TerminalModule } from '../infra/terminal/terminal.module.ts';
 import { UsageModule } from '../infra/usage/usage.module.ts';
+import { WorkflowDefinitionsInfraModule } from '../infra/workflows/definitions/workflow-definitions.module.ts';
 import { API_CONTROLLERS } from './api.controllers.ts';
 import { SessionGuard } from './guards/session.guard.ts';
 @Module({
@@ -198,6 +200,8 @@ import { SessionGuard } from './guards/session.guard.ts';
     AddonWiringModule,
     NotificationsInfraModule,
     NotificationsUseCaseModule,
+    WorkflowDefinitionsInfraModule,
+    WorkflowDefinitionsUseCaseModule,
     PresenceModule,
   ],
   controllers: API_CONTROLLERS,

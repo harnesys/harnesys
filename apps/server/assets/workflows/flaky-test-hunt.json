@@ -1,0 +1,287 @@
+{
+  "name": "Flaky test hunt",
+  "description": "Run a test command in bounded loop rounds until the failing test set is empty/stable or rounds are exhausted, then branch and report remaining failures. Replace placeholder agent 11111111-1111-4111-8111-111111111106 (reporter).",
+  "tags": [
+    "flaky",
+    "loop",
+    "tests",
+    "s6"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Flaky test hunt",
+      "description": "Repeat test runs in a loop to measure flaky failure sets and stabilize.",
+      "tags": [
+        "flaky",
+        "loop",
+        "tests"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "testCommand": {
+          "type": "string",
+          "description": "Shell command that runs the tests and prints JSON {\"failedTests\":[\"...\"]} on stdout."
+        },
+        "rounds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "testCommand"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "stable": {
+          "type": "boolean"
+        },
+        "roundsRun": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failedTests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stable",
+        "roundsRun",
+        "failedTests",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "measure",
+        "title": "Measure rounds"
+      },
+      {
+        "id": "report",
+        "title": "Report"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "hunt",
+          "type": "loop",
+          "phase": "measure",
+          "label": "Run rounds until stable",
+          "maxIterations": 20,
+          "until": "steps.canonical.output.stable || iteration + 1 >= inputs.rounds",
+          "errorMode": "fail-fast",
+          "body": {
+            "nodes": [
+              {
+                "id": "body-start",
+                "type": "start"
+              },
+              {
+                "id": "run_tests",
+                "type": "script",
+                "label": "Run test command",
+                "command": "{{ inputs.testCommand }}",
+                "shell": "bash",
+                "timeoutS": 600,
+                "onError": "error-edge",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "failedTests": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "failedTests"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "id": "canonical",
+                "type": "transform",
+                "label": "Canonicalize failure set",
+                "code": "const out = ctx.steps.run_tests.output || {};\nconst list = Array.isArray(out.failedTests) ? out.failedTests.filter((x) => typeof x === 'string') : [];\nconst unique = Array.from(new Set(list)).sort();\nreturn { failedTests: unique, count: unique.length, stable: unique.length === 0 };"
+              },
+              {
+                "id": "body-end",
+                "type": "end",
+                "output": {
+                  "failedTests": "{{ steps.canonical.output.failedTests }}",
+                  "count": "{{ steps.canonical.output.count }}",
+                  "stable": "{{ steps.canonical.output.stable }}",
+                  "round": "{{ iteration }}"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "b1",
+                "from": "body-start",
+                "fromHandle": "out",
+                "to": "run_tests"
+              },
+              {
+                "id": "b2",
+                "from": "run_tests",
+                "fromHandle": "out",
+                "to": "canonical"
+              },
+              {
+                "id": "b3",
+                "from": "run_tests",
+                "fromHandle": "error",
+                "to": "canonical"
+              },
+              {
+                "id": "b4",
+                "from": "canonical",
+                "fromHandle": "out",
+                "to": "body-end"
+              }
+            ]
+          }
+        },
+        {
+          "id": "after",
+          "type": "branch",
+          "phase": "report",
+          "label": "Stability outcome",
+          "cases": [
+            {
+              "id": "stable",
+              "when": "steps.hunt.output.stable === true",
+              "label": "Stable"
+            }
+          ],
+          "default": {
+            "label": "Still unstable"
+          }
+        },
+        {
+          "id": "report",
+          "type": "agent",
+          "phase": "report",
+          "label": "Report flaky test result",
+          "agentId": "11111111-1111-4111-8111-111111111106",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "stable": {
+                "type": "boolean"
+              },
+              "roundsRun": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failedTests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "stable",
+              "roundsRun",
+              "failedTests",
+              "summary"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Test command: {{ inputs.testCommand }}\nLoop result: {{ steps.hunt.output }}\nReport whether the failing set is stable (empty) within {{ inputs.rounds }} rounds and list remaining failures. Return ONLY JSON {\"stable\":true|false,\"roundsRun\":<integer>,\"failedTests\":[\"...\"],\"summary\":\"...\"}."
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "script_failed",
+          "message": "Flaky test hunt failed while running {{ inputs.testCommand }}"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "stable": "{{ steps.report.output.stable }}",
+            "roundsRun": "{{ steps.report.output.roundsRun }}",
+            "failedTests": "{{ steps.report.output.failedTests }}",
+            "summary": "{{ steps.report.output.summary }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "hunt"
+        },
+        {
+          "id": "e2",
+          "from": "hunt",
+          "fromHandle": "done",
+          "to": "after"
+        },
+        {
+          "id": "e3",
+          "from": "hunt",
+          "fromHandle": "exhausted",
+          "to": "after"
+        },
+        {
+          "id": "e4",
+          "from": "hunt",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e5",
+          "from": "after",
+          "fromHandle": "case:stable",
+          "to": "report"
+        },
+        {
+          "id": "e6",
+          "from": "after",
+          "fromHandle": "default",
+          "to": "report"
+        },
+        {
+          "id": "e7",
+          "from": "report",
+          "fromHandle": "out",
+          "to": "done"
+        },
+        {
+          "id": "e8",
+          "from": "report",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}
