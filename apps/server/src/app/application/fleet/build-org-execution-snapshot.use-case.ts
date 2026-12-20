@@ -130,6 +130,8 @@ export class BuildOrgExecutionSnapshotUseCase {
         browser: settings.browser,
         webSearch: settings.webSearch,
         orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
+        workflowAgentConcurrency: settings.workflowAgentConcurrency,
+        workflowsEnabled: settings.workflowsEnabled,
       },
     });
     const { revision, bumped } = await this.revisions.sync(orgId, contentHash);
@@ -151,6 +153,8 @@ export class BuildOrgExecutionSnapshotUseCase {
         browser: settings.browser,
         webSearch: settings.webSearch,
         orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
+        workflowAgentConcurrency: settings.workflowAgentConcurrency,
+        workflowsEnabled: settings.workflowsEnabled,
       },
     });
     if (bumped) {

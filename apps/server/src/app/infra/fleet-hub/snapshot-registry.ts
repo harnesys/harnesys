@@ -298,6 +298,8 @@ export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSe
     browser: snapshot.runtime.browser,
     webSearch: snapshot.runtime.webSearch,
     orgDailyBudgetUsd: snapshot.runtime.orgDailyBudgetUsd,
+    workflowAgentConcurrency: snapshot.runtime.workflowAgentConcurrency,
+    workflowsEnabled: snapshot.runtime.workflowsEnabled,
     toolchain: OrgSettingsSchema.parse({}).toolchain,
     delivery: OrgSettingsSchema.parse({}).delivery,
     vcs: OrgSettingsSchema.parse({}).vcs,

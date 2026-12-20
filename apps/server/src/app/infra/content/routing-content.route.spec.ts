@@ -80,6 +80,8 @@ describe('findSourceForContentRoute', () => {
       skillsSourceAutoLoad: true,
       maxConcurrentRuns: null,
       orgDailyBudgetUsd: null,
+      workflowAgentConcurrency: 16,
+      workflowsEnabled: true,
       timezone: 'UTC',
       browser: { defaultEngine: 'auto' },
       webSearch: { provider: 'duckduckgo', searxngUrl: '', maxResults: 8 },
