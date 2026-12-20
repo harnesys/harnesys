@@ -132,6 +132,7 @@ export abstract class WorkflowBoardTransferImportPort {
     snapshot: BoardTransferWorkflowSnapshot;
     slug?: string;
     name?: string;
+    actorUserId?: string | null;
   }): Promise<{ workflowId: string; versionId: string; versionNumber: number }>;
 }
 

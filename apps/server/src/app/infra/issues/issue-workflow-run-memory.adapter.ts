@@ -1,22 +1,11 @@
 import { Injectable } from '@harnesys/brix';
-import type {
-  IssueWorkflowRun,
-  IssueWorkflowRunInsert,
-  IssueWorkflowRunSettle,
+import {
+  ActiveIssueWorkflowStepConflict,
+  type IssueWorkflowRun,
+  type IssueWorkflowRunInsert,
+  type IssueWorkflowRunSettle,
 } from '../../domain/issue/issue-workflow-run.ts';
 import { IssueWorkflowRunRepositoryPort } from '../../domain/issue/issue-workflow-run-repository.port.ts';
-
-class ActiveWorkflowStepConflict extends Error {
-  constructor(
-    readonly orgId: string,
-    readonly issueId: string,
-    readonly step: string,
-  ) {
-    super(
-      `issue workflow step "${step}" is already running on issue ${issueId} in org ${orgId}`,
-    );
-  }
-}
 
 /**
  * In-memory repository used by tests and as a fallback before the `issue_workflow_runs`
@@ -34,10 +23,12 @@ export class IssueWorkflowRunMemoryAdapter extends IssueWorkflowRunRepositoryPor
         continue;
       }
       if (row.idempotencyKey === rec.idempotencyKey) {
-        return row;
+        throw new Error(
+          `issue workflow run with idempotency key ${rec.idempotencyKey} already exists`,
+        );
       }
       if (row.status === 'running' && row.issueId === rec.issueId && row.step === rec.step) {
-        throw new ActiveWorkflowStepConflict(rec.orgId, rec.issueId, rec.step);
+        throw new ActiveIssueWorkflowStepConflict(rec.orgId, rec.issueId, rec.step);
       }
     }
     const row: IssueWorkflowRun = {

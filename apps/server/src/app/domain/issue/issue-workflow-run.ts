@@ -65,6 +65,19 @@ export interface IssueWorkflowRunSettle {
   updatedAt: string;
 }
 
+export class ActiveIssueWorkflowStepConflict extends Error {
+  constructor(
+    readonly orgId: string,
+    readonly issueId: string,
+    readonly step: string,
+  ) {
+    super(
+      `issue workflow step "${step}" is already running on issue ${issueId} in org ${orgId}`,
+    );
+    this.name = 'ActiveIssueWorkflowStepConflict';
+  }
+}
+
 const STATUSES = new Set<IssueWorkflowRunStatus>([
   'running',
   'completed',

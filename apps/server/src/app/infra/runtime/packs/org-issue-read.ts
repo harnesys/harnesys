@@ -6,7 +6,6 @@ import type {
   IssueSourceSummary,
 } from 'harnesys';
 import { issueSourceSummaryOf } from 'harnesys';
-import type { IssueWorkflowRunPublic } from '@harnesys/contracts';
 import type { OrgIssueDeps } from './org-issue.deps.ts';
 import { filterIssueList, issueListRequest } from './org-issue-list.ts';
 import type { SourceHostNamesView } from './org-issue-scope.ts';
@@ -93,5 +92,5 @@ export async function getIssueForTool(
     lastEscalation: res.lastEscalation ?? null,
     scriptRuns: res.scriptRuns ?? [],
     ...(res.workflowRuns === undefined ? {} : { workflowRuns: res.workflowRuns }),
-  } as IssueDetail & { workflowRuns?: IssueWorkflowRunPublic[] };
+  };
 }

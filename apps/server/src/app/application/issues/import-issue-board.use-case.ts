@@ -101,7 +101,11 @@ export class ImportIssueBoardUseCase {
     const { orgId } = request;
     const definition = request.body.board;
     const resolvedLabels = await this.resolveLabels(orgId, request.body);
-    const resolvedWorkflows = await this.resolveWorkflows(orgId, request.body);
+    const resolvedWorkflows = await this.resolveWorkflows(
+      orgId,
+      request.body,
+      request.actorUserId ?? null,
+    );
     const rules = remapBoardRules({
       rules: definition.rules,
       references: definition.references,
@@ -207,6 +211,7 @@ export class ImportIssueBoardUseCase {
   private async resolveWorkflows(
     orgId: string,
     body: ImportIssueBoardBody,
+    actorUserId: string | null,
   ): Promise<{
     refs: Map<string, RemappedWorkflowRef>;
     names: Map<string, string>;
@@ -239,6 +244,7 @@ export class ImportIssueBoardUseCase {
       const imported = await this.workflowImport.importSnapshot({
         orgId,
         snapshot,
+        actorUserId,
         ...(mapping?.mode === 'create' && mapping.slug !== undefined ? { slug: mapping.slug } : {}),
         ...(mapping?.mode === 'create' && mapping.name !== undefined ? { name: mapping.name } : {}),
       });
