@@ -129,6 +129,7 @@ export class BuildOrgExecutionSnapshotUseCase {
         timezone: settings.timezone,
         browser: settings.browser,
         webSearch: settings.webSearch,
+        orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
       },
     });
     const { revision, bumped } = await this.revisions.sync(orgId, contentHash);
@@ -149,6 +150,7 @@ export class BuildOrgExecutionSnapshotUseCase {
         timezone: settings.timezone,
         browser: settings.browser,
         webSearch: settings.webSearch,
+        orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
       },
     });
     if (bumped) {

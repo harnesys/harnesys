@@ -13,7 +13,7 @@ export class OrgDailyBudgetAdapter extends OrgDailyBudgetLimitPort {
   }
 
   override async limitUsd(orgId: string): Promise<number | null> {
-    const settings = (await this.settings.load(orgId)) as unknown as Record<string, unknown>;
+    const settings = await this.settings.load(orgId);
     const raw = settings.orgDailyBudgetUsd;
     return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null;
   }

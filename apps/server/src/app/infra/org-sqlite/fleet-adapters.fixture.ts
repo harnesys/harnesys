@@ -75,6 +75,7 @@ export function snapshotAt(revision: number): OrgExecutionSnapshot {
     runtime: {
       skillsSourceAutoLoad: true,
       maxConcurrentRuns: null,
+      orgDailyBudgetUsd: null,
       timezone: 'UTC',
       browser: { defaultEngine: 'auto' },
       webSearch: {
