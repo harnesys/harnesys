@@ -49,6 +49,50 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
         .deleteFrom('issue_script_runs')
         .where('org_id', 'in', createdOrgIds)
         .execute();
+      await session.kysely
+        .deleteFrom('issue_workflow_runs')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_events')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_artifacts')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_human_tasks')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_step_attempts')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_steps')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_run_amendments')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_runs')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_versions')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_definitions')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
+      await session.kysely
+        .deleteFrom('workflow_templates')
+        .where('org_id', 'in', createdOrgIds)
+        .execute();
       await session.kysely.deleteFrom('threads').where('org_id', 'in', createdOrgIds).execute();
     }
     await provider.onModuleDestroy();
@@ -159,6 +203,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0088_board_scripts_settlement',
       '0089_archive',
       '0090_archive_orphan_eval_threads',
+      '0091_workflows',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -166,7 +211,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
     const second = await sql<{ version: string; applied_at: Date }>`
       SELECT version, applied_at FROM org_schema_migrations ORDER BY version
     `.execute(secondSession.kysely);
-    expect(second.rows).toHaveLength(92);
+    expect(second.rows).toHaveLength(93);
     expect(second.rows[0]?.applied_at.toISOString()).toBe(first.rows[0]?.applied_at.toISOString());
     await secondProvider.onModuleDestroy();
   });
@@ -201,6 +246,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'issue_attachments',
           'issue_executions',
           'issue_script_runs',
+          'issue_workflow_runs',
           'node_commands',
           'node_snapshot_acks',
           'worker_org_operation_receipts',
@@ -270,7 +316,17 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'eval_suites',
           'eval_trial_artifacts',
           'eval_trials',
-          'eval_variants'
+          'eval_variants',
+          'workflow_artifacts',
+          'workflow_definitions',
+          'workflow_events',
+          'workflow_human_tasks',
+          'workflow_run_amendments',
+          'workflow_runs',
+          'workflow_step_attempts',
+          'workflow_steps',
+          'workflow_templates',
+          'workflow_versions'
         )
       ORDER BY table_name
     `.execute(session.kysely);
@@ -324,6 +380,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'issue_executions',
       'issue_labels',
       'issue_script_runs',
+      'issue_workflow_runs',
       'issues',
       'knowledge_chunks',
       'knowledge_files',
@@ -370,6 +427,16 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'thread_plans',
       'threads',
       'worker_org_operation_receipts',
+      'workflow_artifacts',
+      'workflow_definitions',
+      'workflow_events',
+      'workflow_human_tasks',
+      'workflow_run_amendments',
+      'workflow_runs',
+      'workflow_step_attempts',
+      'workflow_steps',
+      'workflow_templates',
+      'workflow_versions',
     ]);
 
     const indexes = await sql<{ indexname: string }>`
@@ -485,11 +552,36 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
           'eval_promotions_org_variant_idx',
           'eval_scorecards_org_created_idx',
           'eval_scorecards_org_agent_idx',
-          'eval_scorecards_org_variant_hash_idx'
+          'eval_scorecards_org_variant_hash_idx',
+          'workflow_definitions_org_slug_unique',
+          'workflow_definitions_org_updated_idx',
+          'workflow_versions_definition_version_unique',
+          'workflow_versions_org_definition_idx',
+          'workflow_templates_org_updated_idx',
+          'workflow_runs_org_idempotency_key_unique',
+          'workflow_runs_org_status_idx',
+          'workflow_runs_org_definition_idx',
+          'workflow_runs_org_created_idx',
+          'workflow_runs_parent_idx',
+          'workflow_runs_lease_idx',
+          'workflow_steps_run_path_unique',
+          'workflow_steps_org_run_idx',
+          'workflow_step_attempts_step_attempt_unique',
+          'workflow_step_attempts_org_step_idx',
+          'workflow_run_amendments_org_run_idx',
+          'workflow_human_tasks_org_status_idx',
+          'workflow_human_tasks_run_step_idx',
+          'workflow_artifacts_org_run_idx',
+          'workflow_events_run_seq_unique',
+          'issue_workflow_runs_org_idempotency_key_unique',
+          'issue_workflow_runs_active_step_unique',
+          'issue_workflow_runs_issue_idx',
+          'issue_workflow_runs_workflow_idx',
+          'issue_workflow_runs_unhandled_idx'
         )
       ORDER BY indexname
     `.execute(session.kysely);
-    expect(indexes.rows).toHaveLength(109);
+    expect(indexes.rows).toHaveLength(134);
   });
 
   test('inserts and reads a thread, run, and event with org_id', async () => {

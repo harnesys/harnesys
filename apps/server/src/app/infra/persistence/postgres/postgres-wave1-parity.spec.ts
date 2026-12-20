@@ -55,12 +55,17 @@ import {
 } from '../../org-sqlite/org-sql-owners.ts';
 import { CREATE_RUN_ADMISSION_LEASES_SQL } from '../../org-sqlite/org-sql-run-admission.ts';
 import { CREATE_THREAD_MESSAGE_QUEUE_SQL } from '../../org-sqlite/org-sql-thread-message-queue.ts';
+import { CREATE_WORKFLOWS_SQL } from '../../org-sqlite/org-sql-workflows.ts';
 import { ORG_SCHEMA_MIGRATIONS } from './postgres-migrations.ts';
 import {
   WAVE1_ADDED_COLUMNS,
   WAVE1_NEW_TABLES,
   WAVE1_VERSIONS,
 } from './postgres-wave1-parity.fixtures.ts';
+import {
+  WORKFLOW_PARITY_INDEXES,
+  WORKFLOW_PARITY_TABLES,
+} from './postgres-workflows-parity.fixtures.ts';
 
 const SQLITE_DDL = [
   CREATE_ACTORS_SQL,
@@ -105,6 +110,7 @@ const SQLITE_DDL = [
   CREATE_EVAL_TRIAL_ARTIFACTS_SQL,
   CREATE_EVAL_PROMOTIONS_SQL,
   CREATE_EVAL_SCORECARDS_SQL,
+  CREATE_WORKFLOWS_SQL,
 ].join('\n');
 
 const POSTGRES_DDL = ORG_SCHEMA_MIGRATIONS.flatMap((migration) => migration.statements).join('\n');
@@ -243,6 +249,7 @@ const EVAL_AND_SCRIPT_TABLES = new Set([
   'eval_promotions',
   'eval_scorecards',
   'issue_script_runs',
+  ...Object.keys(WORKFLOW_PARITY_TABLES),
 ]);
 
 const EVAL_AND_SCRIPT_INDEXES = [
@@ -267,10 +274,11 @@ const EVAL_AND_SCRIPT_INDEXES = [
   'issue_script_runs_idempotency_key_unique',
   'issue_script_runs_active_step_unique',
   'issue_script_runs_unhandled_idx',
+  ...WORKFLOW_PARITY_INDEXES,
 ];
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0078 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0091 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
 
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);
@@ -302,7 +310,7 @@ describe('Wave 1 SQLite/Postgres schema parity', () => {
     }
   });
 
-  test('Eval Lab and board script indexes match between SQLite and Postgres', () => {
+  test('Eval Lab, board script and workflow indexes match between SQLite and Postgres', () => {
     const select = (definitions: readonly IndexDefinition[]) =>
       definitions
         .filter((definition) => EVAL_AND_SCRIPT_TABLES.has(definition.table))

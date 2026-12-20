@@ -44,6 +44,7 @@ import { ORG_STRUCTURE_MIGRATIONS } from './postgres-structure-migrations.ts';
 import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
 import { ORG_THREADS_MIGRATIONS } from './postgres-threads-migrations.ts';
 import { ORG_USAGE_MIGRATIONS } from './postgres-usage-migrations.ts';
+import { ORG_WORKFLOWS_MIGRATION } from './postgres-workflows-migration.ts';
 
 export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ...ORG_CORE_MIGRATIONS,
@@ -89,6 +90,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_ISSUE_SCRIPTS_SETTLEMENT_MIGRATION,
   ORG_ARCHIVE_MIGRATION,
   ORG_ARCHIVE_ORPHAN_EVAL_MIGRATION,
+  ORG_WORKFLOWS_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(
