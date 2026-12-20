@@ -290,6 +290,7 @@ export {
   packsForTools,
 } from './src/application/tools-to-packs.ts';
 export { validateStructural } from './src/application/validate.ts';
+export * from './src/application/workflows/index.ts';
 export { isSandboxError, SandboxError, type SandboxErrorInit } from './src/application/workflow-sandbox/errors.ts';
 export { evaluateExpression, evaluateTransform } from './src/application/workflow-sandbox/evaluate.ts';
 export {
