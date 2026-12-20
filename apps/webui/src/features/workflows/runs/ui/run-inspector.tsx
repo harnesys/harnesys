@@ -182,7 +182,7 @@ export function RunInspector(props: RunInspectorProps) {
     }
     return (
       <aside
-        className="flex h-full min-h-0 w-full flex-col border-border border-l bg-background p-4"
+        className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto border-border border-l bg-background p-4"
         data-testid="run-inspector"
       >
         <p className="text-muted-foreground text-xs" data-testid="run-inspector-empty">
@@ -209,7 +209,7 @@ export function RunInspector(props: RunInspectorProps) {
       : null;
   return (
     <aside
-      className="flex h-full min-h-0 w-full flex-col overflow-y-auto border-border border-l bg-background"
+      className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-border border-l bg-background"
       aria-label="Step inspector"
       data-testid="run-inspector"
     >
@@ -255,73 +255,79 @@ export function RunInspector(props: RunInspectorProps) {
           <RunStepActions step={representative} node={node} actions={actions} />
         </div>
       </div>
-      <OverviewSection
-        match={match}
-        matchedSteps={matchedSteps}
-        representative={representative}
-        overlay={overlay}
-        now={now}
-      />
-      <DefinitionSection node={node} />
-      <div data-testid="run-inspector-input">
-        <WorkflowPanelSection title="Input">
-          <RunJsonBlock
-            value={representative?.input}
-            emptyLabel="No input recorded yet."
-            testId="run-step-input"
-          />
-        </WorkflowPanelSection>
-      </div>
-      <div data-testid="run-inspector-result">
-        <WorkflowPanelSection title="Result">
-          <RunJsonBlock
-            value={representative?.output ?? undefined}
-            emptyLabel="No result yet."
-            testId="run-step-output"
-          />
-        </WorkflowPanelSection>
-      </div>
-      <ErrorSection step={representative} overlay={overlay} />
-      {stepTasks.length === 0 ? null : (
-        <div data-testid="run-inspector-human">
-          <WorkflowPanelSection title="Human input" count={pendingTasks.length}>
-            <div className="flex flex-col gap-2">
-              {stepTasks.map((task) => (
-                <WorkflowHumanForm
-                  key={task.id}
-                  orgId={task.orgId}
-                  task={task}
-                  testId={
-                    task.status === 'pending' ? 'workflow-human-form' : `run-human-${task.id}`
-                  }
-                />
-              ))}
-            </div>
+      <section
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        aria-label="Step details"
+        data-testid="run-inspector-scroll"
+      >
+        <OverviewSection
+          match={match}
+          matchedSteps={matchedSteps}
+          representative={representative}
+          overlay={overlay}
+          now={now}
+        />
+        <DefinitionSection node={node} />
+        <div data-testid="run-inspector-input">
+          <WorkflowPanelSection title="Input">
+            <RunJsonBlock
+              value={representative?.input}
+              emptyLabel="No input recorded yet."
+              testId="run-step-input"
+            />
           </WorkflowPanelSection>
         </div>
-      )}
-      <ArtifactsSection orgId={orgId} artifacts={stepArtifacts} />
-      <div data-testid="run-inspector-cost">
-        <WorkflowPanelSection title="Cost & usage">
-          <WorkflowKeyValueList>
-            <WorkflowKeyValue label="Run usage">{formatUsageCostLine(run)}</WorkflowKeyValue>
-            <WorkflowKeyValue label="Step attempts" mono>
-              {attempts.length === 0
-                ? 'No attempts yet'
-                : `${attempts.length} · ${formatWorkflowUsd(attemptUsage.costUsd)} · ${formatTokenCount(attemptUsage.tokens)} tokens`}
-            </WorkflowKeyValue>
-            <WorkflowKeyValue label="Cache" mono>
-              {formatCacheTokens(attemptUsage.cacheReadTokens, attemptUsage.cacheWriteTokens)}
-            </WorkflowKeyValue>
-          </WorkflowKeyValueList>
-        </WorkflowPanelSection>
-      </div>
-      <div data-testid="run-inspector-attempts">
-        <WorkflowPanelSection title="Attempts" count={attempts.length}>
-          <RunAttemptList attempts={attempts} now={now} />
-        </WorkflowPanelSection>
-      </div>
-      <EventsSection events={events} step={representative} nodeId={node.id} />
+        <div data-testid="run-inspector-result">
+          <WorkflowPanelSection title="Result">
+            <RunJsonBlock
+              value={representative?.output ?? undefined}
+              emptyLabel="No result yet."
+              testId="run-step-output"
+            />
+          </WorkflowPanelSection>
+        </div>
+        <ErrorSection step={representative} overlay={overlay} />
+        {stepTasks.length === 0 ? null : (
+          <div data-testid="run-inspector-human">
+            <WorkflowPanelSection title="Human input" count={pendingTasks.length}>
+              <div className="flex flex-col gap-2">
+                {stepTasks.map((task) => (
+                  <WorkflowHumanForm
+                    key={task.id}
+                    orgId={task.orgId}
+                    task={task}
+                    testId={
+                      task.status === 'pending' ? 'workflow-human-form' : `run-human-${task.id}`
+                    }
+                  />
+                ))}
+              </div>
+            </WorkflowPanelSection>
+          </div>
+        )}
+        <ArtifactsSection orgId={orgId} artifacts={stepArtifacts} />
+        <div data-testid="run-inspector-cost">
+          <WorkflowPanelSection title="Cost & usage">
+            <WorkflowKeyValueList>
+              <WorkflowKeyValue label="Run usage">{formatUsageCostLine(run)}</WorkflowKeyValue>
+              <WorkflowKeyValue label="Step attempts" mono>
+                {attempts.length === 0
+                  ? 'No attempts yet'
+                  : `${attempts.length} · ${formatWorkflowUsd(attemptUsage.costUsd)} · ${formatTokenCount(attemptUsage.tokens)} tokens`}
+              </WorkflowKeyValue>
+              <WorkflowKeyValue label="Cache" mono>
+                {formatCacheTokens(attemptUsage.cacheReadTokens, attemptUsage.cacheWriteTokens)}
+              </WorkflowKeyValue>
+            </WorkflowKeyValueList>
+          </WorkflowPanelSection>
+        </div>
+        <div data-testid="run-inspector-attempts">
+          <WorkflowPanelSection title="Attempts" count={attempts.length}>
+            <RunAttemptList attempts={attempts} now={now} />
+          </WorkflowPanelSection>
+        </div>
+        <EventsSection events={events} step={representative} nodeId={node.id} />
+      </section>
     </aside>
   );
 }
