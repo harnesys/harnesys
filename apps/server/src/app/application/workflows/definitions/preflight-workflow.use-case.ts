@@ -12,10 +12,10 @@ import {
   WorkflowValidation,
   WorkflowVersionNotFound,
 } from '../../../domain/workflow/definition/workflow-definition.error.ts';
-import type { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { collectWorkflowSubflowRefs } from '../../../domain/workflow/definition/workflow-export.ts';
 import { buildWorkflowPreflight } from '../../../domain/workflow/definition/workflow-preflight.ts';
-import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import {
   assertValidWorkflowSpec,
   latestVersionOf,

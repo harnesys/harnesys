@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import { type ValidateWorkflowResponse, ValidateWorkflowResponseSchema } from '@harnesys/contracts';
-import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 
 export interface ValidateWorkflowRequest {
   orgId: string;

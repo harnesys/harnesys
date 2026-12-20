@@ -1,10 +1,10 @@
 import { Injectable } from '@harnesys/brix';
 import type { CreateWorkflowTemplateBody, WorkflowTemplate } from '@harnesys/contracts';
-import type { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
+import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
-import type { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
-import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
-import type { WorkflowTemplateRepositoryPort } from '../../../domain/workflow/definition/workflow-template.repository.port.ts';
+import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
+import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { WorkflowTemplateRepositoryPort } from '../../../domain/workflow/definition/workflow-template.repository.port.ts';
 import { appendWorkflowAudit, assertValidWorkflowSpec } from '../definitions/workflow.helpers.ts';
 
 export interface CreateWorkflowTemplateRequest {

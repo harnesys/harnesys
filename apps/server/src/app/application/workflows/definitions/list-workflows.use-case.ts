@@ -1,9 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { ListWorkflowsQuery, WorkflowDefinition } from '@harnesys/contracts';
-import type {
-  WorkflowDefinitionListFilter,
-  WorkflowDefinitionRepositoryPort,
-} from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import type { WorkflowDefinitionListFilter } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 
 export interface ListWorkflowsRequest {
   orgId: string;

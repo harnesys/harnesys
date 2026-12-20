@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { WorkflowVersion } from '@harnesys/contracts';
-import type { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { requireWorkflowDefinition } from '../definitions/workflow.helpers.ts';
 
 export interface ListWorkflowVersionsRequest {

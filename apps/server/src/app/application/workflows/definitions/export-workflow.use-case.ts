@@ -9,7 +9,7 @@ import {
   type WorkflowVersion,
 } from '@harnesys/contracts';
 import { WorkflowConflict } from '../../../domain/workflow/definition/workflow-definition.error.ts';
-import type { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { collectWorkflowSubflowRefs } from '../../../domain/workflow/definition/workflow-export.ts';
 import { requireWorkflowDefinition } from './workflow.helpers.ts';
 

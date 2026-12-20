@@ -1,8 +1,8 @@
 import { Injectable } from '@harnesys/brix';
 import type { ListWorkflowTemplatesQuery, WorkflowTemplate } from '@harnesys/contracts';
 import {
-  type BundledWorkflowTemplatesPort,
-  type WorkflowTemplateRepositoryPort,
+  BundledWorkflowTemplatesPort,
+  WorkflowTemplateRepositoryPort,
 } from '../../../domain/workflow/definition/workflow-template.repository.port.ts';
 
 export interface ListWorkflowTemplatesRequest {

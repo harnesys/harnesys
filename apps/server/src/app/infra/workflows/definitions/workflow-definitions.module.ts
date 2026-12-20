@@ -1,28 +1,39 @@
 import { Module } from '@harnesys/brix';
 import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
-import { BundledWorkflowTemplatesPort } from '../../../domain/workflow/definition/workflow-template.repository.port.ts';
+import {
+  BundledWorkflowTemplatesPort,
+  WorkflowTemplateRepositoryPort,
+} from '../../../domain/workflow/definition/workflow-template.repository.port.ts';
 import { BundledWorkflowTemplatesLoader } from './bundled-workflow-templates.loader.ts';
+import { CoreWorkflowSpecValidator } from './core-workflow-spec.validator.ts';
 import { StructuralWorkflowSpecValidator } from './structural-workflow-spec.validator.ts';
 import { WorkflowActorAdapter } from './workflow-actor.adapter.ts';
+import { WorkflowDefinitionSqlAdapter } from './workflow-definition.sql.adapter.ts';
+import { WorkflowTemplateSqlAdapter } from './workflow-template.sql.adapter.ts';
 
-/**
- * Workflow definitions infrastructure.
- *
- * TODO(after G2): bind WorkflowDefinitionRepositoryPort and
- * WorkflowTemplateRepositoryPort to the SQL adapters generated from the
- * workflow_definitions/workflow_versions/workflow_templates tables.
- */
 @Module({
   global: true,
   providers: [
     StructuralWorkflowSpecValidator,
-    { provide: WorkflowSpecValidatorPort, useClass: StructuralWorkflowSpecValidator },
+    CoreWorkflowSpecValidator,
+    { provide: WorkflowSpecValidatorPort, useClass: CoreWorkflowSpecValidator },
     BundledWorkflowTemplatesLoader,
     { provide: BundledWorkflowTemplatesPort, useClass: BundledWorkflowTemplatesLoader },
     WorkflowActorAdapter,
     { provide: WorkflowActorRefPort, useClass: WorkflowActorAdapter },
+    WorkflowDefinitionSqlAdapter,
+    { provide: WorkflowDefinitionRepositoryPort, useClass: WorkflowDefinitionSqlAdapter },
+    WorkflowTemplateSqlAdapter,
+    { provide: WorkflowTemplateRepositoryPort, useClass: WorkflowTemplateSqlAdapter },
   ],
-  exports: [WorkflowSpecValidatorPort, BundledWorkflowTemplatesPort, WorkflowActorRefPort],
+  exports: [
+    WorkflowSpecValidatorPort,
+    BundledWorkflowTemplatesPort,
+    WorkflowActorRefPort,
+    WorkflowDefinitionRepositoryPort,
+    WorkflowTemplateRepositoryPort,
+  ],
 })
 export class WorkflowDefinitionsInfraModule {}

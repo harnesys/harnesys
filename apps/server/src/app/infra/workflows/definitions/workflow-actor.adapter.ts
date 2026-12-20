@@ -14,4 +14,9 @@ export class WorkflowActorAdapter extends WorkflowActorRefPort {
     const actor = await this.actors.findByRef(orgId, 'user', userId);
     return actor === null ? null : toActorRef(actor);
   }
+
+  async resolveActorRefById(orgId: string, actorId: string): Promise<ActorRef | null> {
+    const actor = await this.actors.findById(orgId, actorId);
+    return actor === null ? null : toActorRef(actor);
+  }
 }

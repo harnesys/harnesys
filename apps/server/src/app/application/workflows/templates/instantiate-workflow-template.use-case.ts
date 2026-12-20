@@ -4,15 +4,15 @@ import type {
   WorkflowDefinition,
   WorkflowTemplate,
 } from '@harnesys/contracts';
-import type { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
+import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
-import type { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
+import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
 import { WorkflowTemplateNotFound } from '../../../domain/workflow/definition/workflow-definition.error.ts';
-import type { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
-import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import {
-  type BundledWorkflowTemplatesPort,
-  type WorkflowTemplateRepositoryPort,
+  BundledWorkflowTemplatesPort,
+  WorkflowTemplateRepositoryPort,
 } from '../../../domain/workflow/definition/workflow-template.repository.port.ts';
 import { appendWorkflowAudit, createWorkflowDraft } from '../definitions/workflow.helpers.ts';
 

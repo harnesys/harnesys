@@ -8,23 +8,21 @@ import {
   WorkflowExportDocumentSchema,
   type WorkflowVersion,
 } from '@harnesys/contracts';
-import type { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
+import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
-import type { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
+import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
 import {
   WorkflowConflict,
   WorkflowValidation,
 } from '../../../domain/workflow/definition/workflow-definition.error.ts';
-import type {
-  CreateWorkflowVersionRecord,
-  WorkflowDefinitionRepositoryPort,
-} from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import type { CreateWorkflowVersionRecord } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import {
   buildWorkflowVersionContent,
   type WorkflowVersionContent,
 } from '../../../domain/workflow/definition/workflow-definition.ts';
 import { mapWorkflowSpecAgentIds } from '../../../domain/workflow/definition/workflow-export.ts';
-import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import { workflowIssuesFromZod } from '../../../domain/workflow/definition/workflow-validation.ts';
 import { appendWorkflowAudit, assertValidWorkflowSpec } from './workflow.helpers.ts';
 
