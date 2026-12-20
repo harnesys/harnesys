@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { AuthSession, TestServer } from '../../harness/index.ts';
-
-import { freshOrg, jsonRequest, startQaServer } from '../helpers.ts';
+import { expectError, freshOrg, jsonRequest, startQaServer } from '../helpers.ts';
+import { ThreadRepositoryPort } from '../../../src/app/domain/thread/thread-repository.port.ts';
 
 interface ThreadSummaryShape {
   id: string;
@@ -22,7 +22,7 @@ describe('hidden workflow threads acceptance', () => {
     await server.close();
   });
 
-  test('kind=workflow threads never leak into thread lists, search, or inbox', async () => {
+  test('public threads API rejects kind=workflow and internal workflow threads never leak', async () => {
     const org = await freshOrg(server, ownerAuth);
     const stub = await server.installStubModelProvider({
       orgId: org.orgId,
@@ -42,7 +42,7 @@ describe('hidden workflow threads acceptance', () => {
       body: { name: 'QA Chat Agent' },
     });
     expect(agent.status).toBe(201);
-    const agentId = (agent.body as { agent?: { id: string }; id?: string }).id ??
+    const agentId = (agent.body as { id?: string; agent?: { id: string } }).id ??
       (agent.body as { agent: { id: string } }).agent.id;
 
     const visible = await jsonRequest(server, `/orgs/${org.orgId}/threads`, {
@@ -53,13 +53,44 @@ describe('hidden workflow threads acceptance', () => {
     expect(visible.status).toBe(201);
     const visibleThread = (visible.body as { id: string }).id;
 
-    const hidden = await jsonRequest(server, `/orgs/${org.orgId}/threads`, {
+    // The public create path rejects the service-only workflow kind (Zod enum + use-case guard).
+    const rejected = await jsonRequest(server, `/orgs/${org.orgId}/threads`, {
       method: 'POST',
       headers: org.headers,
       body: { kind: 'workflow', title: 'Hidden workflow thread XYZ' },
     });
-    expect(hidden.status).toBe(201);
-    const hiddenThreadId = (hidden.body as { id: string }).id;
+    expectError(rejected, 400, 'VALIDATION_ERROR');
+    expect(rejected.text).toContain('kind');
+
+    // Workflow agent-step runners create hidden threads through the repository directly.
+    const threads = await server.app.container.resolve<ThreadRepositoryPort>(ThreadRepositoryPort);
+    const now = new Date().toISOString();
+    const hiddenThreadId = crypto.randomUUID();
+    await threads.insert({
+      id: hiddenThreadId,
+      orgId: org.orgId,
+      title: 'Hidden workflow thread XYZ',
+      kind: 'workflow',
+      visibility: 'org',
+      dmKey: null,
+      autoReplyAgentId: null,
+      policy: { version: 1 },
+      lastThreadSeq: 0,
+      conversationCount: 0,
+      parentThreadId: null,
+      forkAt: null,
+      inheritedEventCount: 0,
+      metadata: {},
+      runProfileId: null,
+      workspaceRef: null,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Sanity check: the hidden row exists in storage, visible only through the repository.
+    const stored = await threads.findById(org.orgId, hiddenThreadId);
+    expect(stored?.kind).toBe('workflow');
 
     for (const suffix of ['', '?includeArchived=true']) {
       const listed = await jsonRequest(server, `/orgs/${org.orgId}/threads${suffix}`, {
@@ -80,5 +111,13 @@ describe('hidden workflow threads acceptance', () => {
     expect(inbox.status).toBe(200);
     expect(JSON.stringify(inbox.body)).not.toContain('Hidden workflow thread XYZ');
     expect(JSON.stringify(inbox.body)).not.toContain(hiddenThreadId);
+
+    // Direct event reads on hidden threads behave as not-found (no existence leak).
+    const hiddenEvent = await jsonRequest(
+      server,
+      `/orgs/${org.orgId}/threads/${hiddenThreadId}/events/1`,
+      { headers: org.headers },
+    );
+    expect(hiddenEvent.status).toBe(404);
   });
 });

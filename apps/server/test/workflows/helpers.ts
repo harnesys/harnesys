@@ -496,52 +496,6 @@ export function expectError(
   return body;
 }
 
-export interface PendingRuntime {
-  pending: boolean;
-  message: string;
-}
-
-/**
- * The runtime definition reader is still a fallback (`UnavailableWorkflowDefinitionReader`)
- * until SR-DEF/SR-RUN adapters are wired in integration. This probe distinguishes a known
- * pending-wiring response from real validation failures so run acceptance tests can skip
- * with an explicit reason and activate immediately after the wiring lands.
- */
-export async function probeRuntime(
-  server: TestServer,
-  ownerAuth: AuthSession,
-): Promise<PendingRuntime> {
-  const org = await freshOrg(server, ownerAuth, `Runtime probe ${crypto.randomUUID().slice(0, 8)}`);
-  const created = await createPublishedWorkflow(server, org.headers, org.orgId, {
-    name: 'Runtime probe',
-    spec: minimalSpec('Runtime probe'),
-  });
-  const started = await jsonRequest(server, `/orgs/${org.orgId}/workflow-runs`, {
-    method: 'POST',
-    headers: org.headers,
-    body: { workflowId: created.definition.id, inputs: {}, origin: 'api' },
-  });
-  if (started.status === 201) {
-    const run = (started.body as { run?: { id?: string } }).run;
-    if (run?.id !== undefined) {
-      await jsonRequest(
-        server,
-        `/orgs/${org.orgId}/workflow-runs/${run.id}/control`,
-        { method: 'POST', headers: org.headers, body: { action: 'stop', reason: 'QA probe cleanup' } },
-      );
-    }
-    return { pending: false, message: 'workflow run API is wired' };
-  }
-  const body = started.body as Partial<ErrorBody> | undefined;
-  const message = typeof body?.message === 'string' ? body.message : started.text;
-  if (started.status === 400 && /not wired|is not configured/i.test(message)) {
-    return { pending: true, message };
-  }
-  throw new Error(
-    `Runtime probe failed unexpectedly with ${started.status}: ${started.text}`,
-  );
-}
-
 export async function waitForRunStatus(
   server: TestServer,
   headers: Record<string, string>,

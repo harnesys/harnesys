@@ -2,7 +2,6 @@ import { expect, test } from '../harness/fixtures.ts';
 import {
   createPublishedWorkflowViaApi,
   createWorkflowViaApi,
-  detectRuntimeWired,
   humanApprovalSpec,
   simpleSpec,
   waitForRunViaApi,
@@ -75,23 +74,15 @@ test.describe('Workflow acceptance S1/S7/S11 (UI)', () => {
     await expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
 
     await page.getByText('I confirm this run').click();
-    const wired = await detectRuntimeWired(api, e2eState);
     await page.getByTestId('workflow-run-arguments-submit').click();
 
-    if (wired) {
-      await expect(page).toHaveURL(new RegExp(`/o/${orgId}/workflows/${workflowId}/runs/[0-9a-f-]+$`), {
-        timeout: 15_000,
-      });
-      await expect(page.getByTestId('workflow-run-page')).toBeVisible();
-      await expect(page.getByTestId('workflow-run-header')).toBeVisible();
-      await expect(page.getByTestId('workflow-run-status')).toHaveAttribute('data-status', /.+/);
-      await expect(page.getByTestId('run-inspector')).toBeVisible();
-    } else {
-      // Runtime adapters are still pending in this integration snapshot; the dialog must
-      // surface a clear error instead of silently doing nothing.
-      await expect(page.getByTestId('workflow-run-error')).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByTestId('workflow-run-dialog')).toBeVisible();
-    }
+    await expect(page).toHaveURL(new RegExp(`/o/${orgId}/workflows/${workflowId}/runs/[0-9a-f-]+$`), {
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('workflow-run-page')).toBeVisible();
+    await expect(page.getByTestId('workflow-run-header')).toBeVisible();
+    await expect(page.getByTestId('workflow-run-status')).toHaveAttribute('data-status', /.+/);
+    await expect(page.getByTestId('run-inspector')).toBeVisible();
   });
 
   test('validation errors block publish and are shown on the graph issues panel', async ({
@@ -170,19 +161,21 @@ test.describe('Workflow acceptance S1/S7/S11 (UI)', () => {
     await expect(page.getByTestId(`workflow-row-${workflowId}`)).toBeVisible({ timeout: 15_000 });
   });
 
-  test('hidden workflow threads are not visible in the UI sidebar or screens', async ({
+  test('public threads API rejects kind=workflow and hidden threads are absent from UI surfaces', async ({
     authedPage: page,
     api,
     e2eState,
   }) => {
     const orgId = e2eState.orgId;
     const hiddenTitle = `Hidden workflow thread ${Date.now()}`;
-    const hidden = await api.request<{ id: string }>(`/orgs/${orgId}/threads`, {
-      method: 'POST',
-      orgId,
-      body: { kind: 'workflow', title: hiddenTitle },
-    });
-    expect(hidden.id.length).toBeGreaterThan(0);
+    // Hidden workflow threads are service-only; the public API must reject the kind.
+    await expect(
+      api.request(`/orgs/${orgId}/threads`, {
+        method: 'POST',
+        orgId,
+        body: { kind: 'workflow', title: hiddenTitle },
+      }),
+    ).rejects.toThrow(/failed \(400\)/);
 
     await page.goto(`/o/${orgId}/workflows`);
     await expect(page.getByTestId('workflows-library')).toBeVisible({ timeout: 15_000 });
@@ -198,11 +191,6 @@ test.describe('Workflow acceptance S1/S7/S11 (UI)', () => {
     api,
     e2eState,
   }) => {
-    const wired = await detectRuntimeWired(api, e2eState);
-    test.skip(
-      !wired,
-      'Pending SR-DEF/SR-RUN wiring: workflow definition reader placeholder returns "not wired"',
-    );
     const orgId = e2eState.orgId;
     const { definition } = await createPublishedWorkflowViaApi(api, e2eState, {
       name: `Human inbox ${Date.now()}`,

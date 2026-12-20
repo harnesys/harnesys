@@ -13,6 +13,7 @@ import {
 import type { AuthSession, TestServer } from '../../harness/index.ts';
 import {
   AGENT_ID,
+  createPublishedWorkflow,
   createWorkflow,
   expectError,
   foreachSpec,
@@ -69,7 +70,7 @@ describe('workflow scale limits (pure CORE/SB)', () => {
     });
     expect(
       exceeded.warnings.some(
-        (warning) => warning.code === 'limit_max_agent_calls' && warning.severity === 'error',
+        (warning) => warning.code === 'agent_calls_exceed_limit' && warning.severity === 'error',
       ),
     ).toBe(true);
     expect(exceeded.limits.maxAgentCalls).toBe(WORKFLOW_MAX_AGENT_CALLS);
@@ -214,5 +215,21 @@ describe('workflow scale limits over HTTP', () => {
       spec: largeTransformSpec,
     });
     expect(created.definition.id).toBeDefined();
+
+    // Starting a run whose inputs push agent calls beyond the 1000 limit fails preflight.
+    const overAgents = await createPublishedWorkflow(server, org.headers, org.orgId, {
+      name: 'Run over agent limit',
+      spec: agentSpec,
+    });
+    const rejectedRun = await jsonRequest(server, `/orgs/${org.orgId}/workflow-runs`, {
+      method: 'POST',
+      headers: org.headers,
+      body: {
+        workflowId: overAgents.definition.id,
+        inputs: { items: Array.from({ length: 1001 }, (_, index) => index) },
+      },
+    });
+    const rejectedError = expectError(rejectedRun, 400, 'VALIDATION_ERROR');
+    expect(JSON.stringify(rejectedError.details)).toContain('agent_calls_exceed_limit');
   });
 });
