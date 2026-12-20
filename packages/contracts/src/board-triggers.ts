@@ -1,12 +1,18 @@
 import { z } from 'zod';
 import { BoardStatusKeySchema } from './board-keys.ts';
 import { IssueVerdictsSchema } from './issue-fields.ts';
+import {
+  WORKFLOW_OUTCOMES,
+  type WorkflowOutcome,
+  WorkflowOutcomeSchema,
+} from './workflows-status.ts';
 
 export const RULE_TRIGGER_TYPES = [
   'status_entered',
   'issue_created',
   'run_settled',
   'script_settled',
+  'workflow_settled',
 ] as const;
 export type RuleTriggerType = (typeof RULE_TRIGGER_TYPES)[number];
 
@@ -77,10 +83,34 @@ export const ScriptSettledTriggerSchema = z
   });
 export type ScriptSettledTrigger = z.infer<typeof ScriptSettledTriggerSchema>;
 
+export const WORKFLOW_SETTLED_OUTCOMES = WORKFLOW_OUTCOMES;
+export type WorkflowSettledOutcome = WorkflowOutcome;
+export const WorkflowSettledOutcomeSchema = WorkflowOutcomeSchema;
+export const WORKFLOW_SETTLED_OUTCOME_ERROR =
+  'workflow_settled rules must list the outcomes they react to: completed, failed, timeout, cancelled';
+
+export const WorkflowSettledTriggerSchema = z
+  .object({
+    type: z.literal('workflow_settled'),
+    step: ScriptStepKeySchema,
+    outcomes: z
+      .array(WorkflowSettledOutcomeSchema, { error: WORKFLOW_SETTLED_OUTCOME_ERROR })
+      .min(1, { message: WORKFLOW_SETTLED_OUTCOME_ERROR }),
+    statusKey: BoardStatusKeySchema.optional(),
+    verdicts: IssueVerdictsSchema.optional(),
+    noVerdict: z.boolean().optional(),
+  })
+  .refine((trigger) => trigger.verdicts === undefined || trigger.noVerdict !== true, {
+    message:
+      'workflow_settled rules match either a recorded verdict or the absence of one, not both: verdicts lists the recorded tokens to react to, noVerdict reacts to a workflow that recorded no verdict — drop one of them',
+  });
+export type WorkflowSettledTrigger = z.infer<typeof WorkflowSettledTriggerSchema>;
+
 export const RuleTriggerSchema = z.discriminatedUnion('type', [
   StatusEnteredTriggerSchema,
   IssueCreatedTriggerSchema,
   RunSettledTriggerSchema,
   ScriptSettledTriggerSchema,
+  WorkflowSettledTriggerSchema,
 ]);
 export type RuleTrigger = z.infer<typeof RuleTriggerSchema>;

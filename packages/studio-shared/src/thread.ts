@@ -10,7 +10,7 @@ import type {
 } from 'harnesys';
 
 export type { Event, RequestPlan, RequestSection, SessionEvent, SessionEventType, Snapshot };
-export const THREAD_KINDS = ['direct', 'chat', 'group', 'issue'] as const;
+export const THREAD_KINDS = ['direct', 'chat', 'group', 'issue', 'workflow'] as const;
 export type ThreadKind = (typeof THREAD_KINDS)[number];
 export type ThreadOrigin = 'user' | 'automation' | 'eval';
 export type ThreadVisibility = 'org' | 'members';

@@ -7,8 +7,17 @@ import {
 } from './actor.ts';
 import { RuleGuardSchema } from './board-guards.ts';
 import { BoardStatusKeySchema } from './board-keys.ts';
-import { RulePreviewScriptSchema, RunScriptActionSchema } from './board-scripts.ts';
-import { RuleTriggerSchema, RunSettledOutcomeSchema } from './board-triggers.ts';
+import {
+  RulePreviewScriptSchema,
+  RulePreviewWorkflowSchema,
+  RunScriptActionSchema,
+  RunWorkflowActionSchema,
+} from './board-scripts.ts';
+import {
+  RuleTriggerSchema,
+  RunSettledOutcomeSchema,
+  ScriptStepKeySchema,
+} from './board-triggers.ts';
 import { ExecutionProfileIdSchema } from './execution-profile.ts';
 import {
   IssueInactiveReasonSchema,
@@ -16,6 +25,7 @@ import {
   IssueTypeSchema,
   IssueVerdictSchema,
 } from './issue-fields.ts';
+import { WorkflowOutcomeSchema } from './workflows-status.ts';
 
 export * from './board-keys.ts';
 export * from './board-scripts.ts';
@@ -61,6 +71,7 @@ export const RULE_ACTION_TYPES = [
   'wake_agent',
   'redispatch',
   'run_script',
+  'run_workflow',
 ] as const;
 export type RuleActionType = (typeof RULE_ACTION_TYPES)[number];
 
@@ -207,6 +218,7 @@ export const RuleActionSchema = z.discriminatedUnion('type', [
   WakeAgentActionSchema,
   RedispatchActionSchema,
   RunScriptActionSchema,
+  RunWorkflowActionSchema,
 ]);
 export type RuleAction = z.infer<typeof RuleActionSchema>;
 
@@ -270,6 +282,7 @@ export const BoardRulePreviewSchema = RuleTraceSchema.extend({
   stopped: z.boolean(),
   dispatch: IssueDispatchPreviewSchema,
   scripts: z.array(RulePreviewScriptSchema).optional(),
+  workflows: z.array(RulePreviewWorkflowSchema).optional(),
 });
 export type BoardRulePreview = z.infer<typeof BoardRulePreviewSchema>;
 
@@ -283,6 +296,9 @@ export const PreviewBoardRulesBodySchema = IssuePreviewBodySchema.extend({
   issueId: z.string().uuid(),
   outcome: RunSettledOutcomeSchema.optional(),
   verdict: IssueVerdictSchema.optional(),
+  workflowOutcome: WorkflowOutcomeSchema.optional(),
+  workflowVerdict: IssueVerdictSchema.optional(),
+  workflowStep: ScriptStepKeySchema.optional(),
 });
 export type PreviewBoardRulesBody = z.infer<typeof PreviewBoardRulesBodySchema>;
 export const PreviewBoardRulesResponseSchema = z.object({ preview: BoardRulePreviewSchema });

@@ -16,6 +16,7 @@ export const NotificationKindSchema = z.enum([
   'structure',
   'agent',
   'approval',
+  'workflow',
 ]);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
@@ -27,6 +28,7 @@ export const NotificationSourceKindSchema = z.enum([
   'actor',
   'unit',
   'system',
+  'workflow_run',
 ]);
 export type NotificationSourceKind = z.infer<typeof NotificationSourceKindSchema>;
 
@@ -85,6 +87,7 @@ export const DEFAULT_PUSH_NOTIFICATION_KINDS = [
   'escalation',
   'agent',
   'approval',
+  'workflow',
 ] as const satisfies readonly NotificationKind[];
 
 export const UserNotificationChannelSchema = z.object({

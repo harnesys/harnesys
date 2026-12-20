@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ActorRefSchema, AssigneeKindSchema } from './actor.ts';
-import { RuleTraceSchema } from './boards.ts';
+import { RuleTraceSchema, ScriptPhaseSchema, WorkflowSettledOutcomeSchema } from './boards.ts';
 import { HexColorSchema } from './entity-colors.ts';
 import { IssueDispatchStateSchema } from './issue-assignment.ts';
 import * as issueFields from './issue-fields.ts';
@@ -92,6 +92,40 @@ export const IssueScriptRunPublicSchema = z.object({
   settledAt: z.string().nullable(),
 });
 export type IssueScriptRunPublic = z.infer<typeof IssueScriptRunPublicSchema>;
+
+export const ISSUE_WORKFLOW_RUN_STATUSES = [
+  'running',
+  'completed',
+  'failed',
+  'timeout',
+  'cancelled',
+] as const;
+export type IssueWorkflowRunStatus = (typeof ISSUE_WORKFLOW_RUN_STATUSES)[number];
+export const IssueWorkflowRunStatusSchema = z.enum(ISSUE_WORKFLOW_RUN_STATUSES);
+
+export const IssueWorkflowRunPublicSchema = z.object({
+  id: z.string().uuid(),
+  step: z.string().min(1),
+  ruleId: z.string().uuid().nullable(),
+  phase: ScriptPhaseSchema,
+  workflowId: z.string().uuid(),
+  workflowVersionId: z.string().uuid(),
+  workflowVersion: z.number().int().positive().nullable().optional(),
+  workflowName: z.string().min(1).optional(),
+  runId: z.string().uuid(),
+  requestedStatus: z.string().min(1),
+  status: IssueWorkflowRunStatusSchema,
+  outcome: WorkflowSettledOutcomeSchema.nullable(),
+  verdict: z.string().nullable(),
+  result: z.unknown().nullable(),
+  error: z.string().nullable().optional(),
+  matchedRuleId: z.string().uuid().nullable().optional(),
+  handledAt: z.string().min(1).nullable().optional(),
+  idempotencyKey: z.string().nullable().optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+export type IssueWorkflowRunPublic = z.infer<typeof IssueWorkflowRunPublicSchema>;
 
 export const IssueNudgeOutcomeSchema = z.enum([
   'fired',

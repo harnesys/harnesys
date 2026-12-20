@@ -5,7 +5,7 @@ import { OrgIdSchema } from './org-machine.ts';
 import { ThreadActiveRunSchema, ThreadLastErrorSchema } from './thread-runs.ts';
 import { WorkspaceRefSchema } from './workspace-ref.ts';
 
-export const ThreadKindSchema = z.enum(['direct', 'chat', 'group', 'issue']);
+export const ThreadKindSchema = z.enum(['direct', 'chat', 'group', 'issue', 'workflow']);
 export type ThreadKind = z.infer<typeof ThreadKindSchema>;
 
 export const ThreadOriginSchema = z.enum(['user', 'automation', 'eval']);
