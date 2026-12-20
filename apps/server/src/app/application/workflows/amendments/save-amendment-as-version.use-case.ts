@@ -1,14 +1,14 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
+import type { SaveAmendmentAsVersionResponse } from '@harnesys/contracts';
 import type { Principal } from '../../../domain/identity/principal.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
+import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
+import { WorkflowVersionWriterPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import {
   WorkflowAmendmentNotFoundException,
   WorkflowRunNotFoundException,
   WorkflowRunValidationException,
 } from '../../../domain/workflow/run/workflow-run.errors.ts';
-import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
-import {
-  WorkflowVersionWriterPort,
-} from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowActorResolver } from '../runs/workflow-actor.resolver.ts';
 import { WorkflowAuditService } from '../runs/workflow-audit.service.ts';
@@ -30,12 +30,11 @@ export class SaveAmendmentAsVersionUseCase {
     private readonly writer: WorkflowVersionWriterPort,
     private readonly actors: WorkflowActorResolver,
     private readonly audit?: WorkflowAuditService,
+    @Inject(WorkflowDefinitionEventsPort)
+    private readonly events?: WorkflowDefinitionEventsPort,
   ) {}
 
-  async execute(request: SaveAmendmentAsVersionRequest): Promise<{
-    versionId: string;
-    versionNumber?: number;
-  }> {
+  async execute(request: SaveAmendmentAsVersionRequest): Promise<SaveAmendmentAsVersionResponse> {
     const run = await this.runs.find(request.orgId, request.runId);
     if (run === undefined) {
       throw new WorkflowRunNotFoundException(request.runId);
@@ -78,6 +77,17 @@ export class SaveAmendmentAsVersionUseCase {
         result: 'ok',
       });
     }
+    this.events?.emit({
+      type: 'definition',
+      action: 'version_saved',
+      orgId: request.orgId,
+      workflowId: run.definitionId,
+      versionId: saved.versionId,
+      ...(saved.definition === undefined ? {} : { definition: saved.definition }),
+      ...(saved.version === undefined ? {} : { version: saved.version }),
+      ...(saved.versions === undefined ? {} : { versions: saved.versions }),
+      at: new Date().toISOString(),
+    });
     return saved;
   }
 }

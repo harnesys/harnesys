@@ -1,9 +1,10 @@
-import type { GetWorkflowRunResponse, WorkflowHumanTask } from '@harnesys/contracts';
+import type { WorkflowHumanTask } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon, SendIcon, XIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { WorkflowArgumentsForm } from '@/features/workflows/common';
-import { respondWorkflowHumanTask, workflowRunQueryKey } from '@/shared/api/workflows';
+import { applyWorkflowHumanTaskToRunCache } from '@/features/workflows/library/model/workflow-watch';
+import { respondWorkflowHumanTask } from '@/shared/api/workflows';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -114,21 +115,7 @@ export function WorkflowHumanForm({
   };
 
   const refreshAfterRespond = (updated: WorkflowHumanTask): void => {
-    queryClient.setQueryData<GetWorkflowRunResponse>(
-      workflowRunQueryKey(orgId, updated.runId),
-      (old) =>
-        old === undefined
-          ? old
-          : {
-              ...old,
-              humanTasks: old.humanTasks.map((entry) =>
-                entry.id === updated.id ? updated : entry,
-              ),
-            },
-    );
-    void queryClient.invalidateQueries({ queryKey: workflowRunQueryKey(orgId, updated.runId) });
-    void queryClient.invalidateQueries({ queryKey: ['workflow-human-tasks', orgId] });
-    void queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] });
+    applyWorkflowHumanTaskToRunCache(queryClient, orgId, updated.runId, updated);
   };
 
   const submitDraft = async (draft: HumanTaskDraft): Promise<void> => {

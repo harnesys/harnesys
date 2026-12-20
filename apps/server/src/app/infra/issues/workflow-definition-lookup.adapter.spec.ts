@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { BoardTransferWorkflowSnapshot } from '@harnesys/contracts';
 import { CreateWorkflowUseCase } from '../../application/workflows/definitions/create-workflow.use-case.ts';
-import { PublishWorkflowUseCase } from '../../application/workflows/versions/publish-workflow.use-case.ts';
 import { UpdateWorkflowUseCase } from '../../application/workflows/definitions/update-workflow.use-case.ts';
+import { RecordingWorkflowDefinitionEvents } from '../../application/workflows/definitions/workflow-test.fixtures.ts';
+import { PublishWorkflowUseCase } from '../../application/workflows/versions/publish-workflow.use-case.ts';
 import {
   createSqliteWorkflowStore,
   minimalSpec,
@@ -27,7 +28,12 @@ function useCases() {
   return {
     orgId: store.orgId,
     principal,
-    create: new CreateWorkflowUseCase(store.definitions, store.validator, store.actors, store.audit),
+    create: new CreateWorkflowUseCase(
+      store.definitions,
+      store.validator,
+      store.actors,
+      store.audit,
+    ),
     update: new UpdateWorkflowUseCase(store.definitions, store.validator, store.audit),
     publish: new PublishWorkflowUseCase(
       store.definitions,
@@ -64,7 +70,10 @@ describe('WorkflowDefinitionLookupAdapter on SQLite', () => {
     const first = await createPublished(ctx, 'Audit', 'audit');
     const lookup = new WorkflowDefinitionLookupAdapter(store.definitions);
 
-    const active = await lookup.resolvePublished({ orgId: ctx.orgId, workflowId: first.workflowId });
+    const active = await lookup.resolvePublished({
+      orgId: ctx.orgId,
+      workflowId: first.workflowId,
+    });
     expect(active).toMatchObject({
       workflowId: first.workflowId,
       versionId: first.versionId,
@@ -159,10 +168,12 @@ describe('WorkflowBoardTransferImportAdapter on SQLite', () => {
       contentHash: sourceVersion.contentHash,
       publishedAt: sourceVersion.publishedAt ?? sourceVersion.createdAt,
     };
+    const events = new RecordingWorkflowDefinitionEvents();
     const importer = new WorkflowBoardTransferImportAdapter(
       store.definitions,
       store.validator,
       store.actors,
+      events,
     );
     const imported = await importer.importSnapshot({
       orgId: ctx.orgId,
@@ -172,6 +183,18 @@ describe('WorkflowBoardTransferImportAdapter on SQLite', () => {
       actorUserId: 'user-1',
     });
     expect(imported.versionNumber).toBe(1);
+    expect(events.events).toHaveLength(1);
+    expect(events.events[0]).toMatchObject({
+      type: 'definition',
+      action: 'imported',
+      orgId: ctx.orgId,
+      workflowId: imported.workflowId,
+      versionId: imported.versionId,
+      at: expect.any(String),
+    });
+    expect(events.events[0]?.type === 'definition' ? events.events[0].definition?.id : null).toBe(
+      imported.workflowId,
+    );
     const definition = await store.definitions.getDefinition(ctx.orgId, imported.workflowId);
     expect(definition).toMatchObject({
       slug: 'imported-audit',
@@ -198,6 +221,7 @@ describe('WorkflowBoardTransferImportAdapter on SQLite', () => {
       slug: 'imported-audit',
     });
     expect(again).toEqual(imported);
+    expect(events.events).toHaveLength(1);
 
     const changed = await importer.importSnapshot({
       orgId: ctx.orgId,
@@ -207,6 +231,12 @@ describe('WorkflowBoardTransferImportAdapter on SQLite', () => {
     });
     expect(changed.workflowId).not.toBe(imported.workflowId);
     expect(changed.versionNumber).toBe(1);
+    expect(events.events).toHaveLength(2);
+    expect(events.events.at(-1)).toMatchObject({
+      action: 'imported',
+      workflowId: changed.workflowId,
+      versionId: changed.versionId,
+    });
     const changedDefinition = await store.definitions.getDefinition(ctx.orgId, changed.workflowId);
     expect(changedDefinition?.slug).toBe('imported-audit-2');
   });

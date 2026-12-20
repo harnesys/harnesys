@@ -1,5 +1,6 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
 import type { BoardTransferWorkflowSnapshot } from '@harnesys/contracts';
+import { WorkflowBoardTransferImportPort } from '../../domain/issue/workflow-board.port.ts';
 import { WorkflowActorRefPort } from '../../domain/workflow/definition/workflow-actor.port.ts';
 import {
   WorkflowConflict,
@@ -11,9 +12,9 @@ import {
   buildWorkflowVersionContent,
   resolveUniqueWorkflowSlug,
 } from '../../domain/workflow/definition/workflow-definition.ts';
+import { WorkflowDefinitionEventsPort } from '../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowSpecValidatorPort } from '../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import { normalizeWorkflowSpec } from '../../domain/workflow/definition/workflow-validation.ts';
-import { WorkflowBoardTransferImportPort } from '../../domain/issue/workflow-board.port.ts';
 
 @Injectable()
 export class WorkflowBoardTransferImportAdapter extends WorkflowBoardTransferImportPort {
@@ -21,6 +22,8 @@ export class WorkflowBoardTransferImportAdapter extends WorkflowBoardTransferImp
     private readonly repository: WorkflowDefinitionRepositoryPort,
     private readonly validator: WorkflowSpecValidatorPort,
     private readonly actors: WorkflowActorRefPort,
+    @Inject(WorkflowDefinitionEventsPort)
+    private readonly events?: WorkflowDefinitionEventsPort,
   ) {
     super();
   }
@@ -99,9 +102,22 @@ export class WorkflowBoardTransferImportAdapter extends WorkflowBoardTransferImp
         },
       });
       const version = created.activeVersion;
+      const resolvedVersionId = version?.id ?? versionId;
+      const versions = await this.repository.listVersions(input.orgId, created.id);
+      this.events?.emit({
+        type: 'definition',
+        action: 'imported',
+        orgId: input.orgId,
+        workflowId: created.id,
+        definition: created,
+        ...(version === undefined || version === null ? {} : { version }),
+        versions,
+        versionId: resolvedVersionId,
+        at: now,
+      });
       return {
         workflowId: created.id,
-        versionId: version?.id ?? versionId,
+        versionId: resolvedVersionId,
         versionNumber: version?.versionNumber ?? input.snapshot.versionNumber,
       };
     } catch (error) {

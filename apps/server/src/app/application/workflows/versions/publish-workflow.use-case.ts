@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
 import type { PublishWorkflowBody, WorkflowDefinition, WorkflowVersion } from '@harnesys/contracts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
@@ -6,6 +6,7 @@ import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workfl
 import { WorkflowConflict } from '../../../domain/workflow/definition/workflow-definition.error.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { buildWorkflowVersionContent } from '../../../domain/workflow/definition/workflow-definition.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import {
   appendWorkflowAudit,
@@ -37,6 +38,8 @@ export class PublishWorkflowUseCase {
     private readonly validator: WorkflowSpecValidatorPort,
     private readonly actors: WorkflowActorRefPort,
     private readonly audit: OrgAudit,
+    @Inject(WorkflowDefinitionEventsPort)
+    private readonly events?: WorkflowDefinitionEventsPort,
   ) {}
 
   async execute(
@@ -59,6 +62,16 @@ export class PublishWorkflowUseCase {
       actorId: request.principal.userId,
       action: 'workflow_published',
       resource: request.workflowId,
+      at: now,
+    });
+    this.events?.emit({
+      type: 'definition',
+      action: 'published',
+      orgId: request.orgId,
+      workflowId: request.workflowId,
+      definition: published.definition,
+      version: published.version,
+      versionId: published.version.id,
       at: now,
     });
     return published;

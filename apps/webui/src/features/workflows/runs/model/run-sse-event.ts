@@ -154,14 +154,14 @@ function applyRunEvent(
     return;
   }
   if (working.run === null) {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
     return;
   }
   const result = applyRunFields(working.run, type, payload, createdAt);
   if (result.changed) {
     working.run = result.run;
   } else {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
   }
 }
 
@@ -225,7 +225,7 @@ function applyHumanEvent(
     working.humanTasks.set(taskId, updated);
     return;
   }
-  effects.push({ kind: 'refetch' });
+  effects.push({ kind: 'sync' });
 }
 
 function applyArtifactEvent(
@@ -235,7 +235,7 @@ function applyArtifactEvent(
 ): void {
   const parsed = WorkflowArtifactSchema.safeParse(payload.artifact ?? payload);
   if (!parsed.success) {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
     return;
   }
   const index = working.artifacts.findIndex((artifact) => artifact.id === parsed.data.id);
@@ -255,7 +255,7 @@ function applyAmendmentEvent(
 ): void {
   const parsed = WorkflowAmendmentSchema.safeParse(payload.amendment ?? payload);
   if (!parsed.success) {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
     return;
   }
   if (!working.amendments.some((amendment) => amendment.id === parsed.data.id)) {
@@ -307,6 +307,6 @@ export function applyWorkflowEvent(
   working.events = [...working.events, event].slice(-200);
   const payload = asRecord(event.payload) ?? {};
   if (!dispatchByEventType(working, event, payload, effects)) {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
   }
 }

@@ -5,12 +5,7 @@ import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import { WorkflowRunsList } from '@/features/workflows/runs';
-import {
-  deleteWorkflow,
-  workflowQueryKey,
-  workflowsQuery,
-  workflowsQueryKey,
-} from '@/shared/api/workflows';
+import { deleteWorkflow, workflowsQuery } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { alert } from '@/shared/services/overlay';
@@ -28,11 +23,13 @@ import {
 } from '@/shared/ui/select';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { useWorkflowsWatch } from '../model/use-workflows-watch';
 import {
   filterWorkflowDefinitions,
   workflowDefinitionMeta,
   workflowTags,
 } from '../model/workflow-library';
+import { applyWorkflowDeletedMutation } from '../model/workflow-watch';
 import { openWorkflowCreateDialog, openWorkflowImportDialog } from './workflow-dialogs';
 
 export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
@@ -40,6 +37,7 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   const [tab, setTab] = useState<'definitions' | 'runs'>('definitions');
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('__all__');
+  useWorkflowsWatch(orgId);
   const queryClient = useQueryClient();
   const definitionsQuery = useQuery(workflowsQuery(orgId));
   const definitions = (definitionsQuery.data ?? []).filter(
@@ -48,11 +46,7 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   const deleteMutation = useMutation({
     mutationFn: (definition: WorkflowDefinition) => deleteWorkflow(orgId, definition.id),
     onSuccess: (_result, definition) => {
-      queryClient.setQueryData<WorkflowDefinition[]>(workflowsQueryKey(orgId), (items) =>
-        items?.filter((item) => item.id !== definition.id),
-      );
-      queryClient.removeQueries({ queryKey: workflowQueryKey(orgId, definition.id) });
-      void queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) });
+      applyWorkflowDeletedMutation(queryClient, orgId, definition.id);
       toast.add({ title: `Deleted ${definition.name}`, type: 'success' });
     },
     onError: (error) => {

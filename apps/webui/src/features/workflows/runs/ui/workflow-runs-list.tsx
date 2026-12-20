@@ -6,8 +6,9 @@ import {
 } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCwIcon, SearchIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { VirtualList, WorkflowRunStatusBadge } from '@/features/workflows/common';
+import { applyWorkflowRunsWatchFrame } from '@/features/workflows/library/model/workflow-watch';
 import { watchWorkflowRuns, workflowRunsQuery } from '@/shared/api/workflows';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -67,31 +68,17 @@ export function WorkflowRunsList({
   const [status, setStatus] = useState<RunListStatusFilter>('all');
   const [origin, setOrigin] = useState<RunListOriginFilter>('all');
   const [sort, setSort] = useState<RunListSort>('newest');
-  const invalidationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!orgId) {
       return;
     }
-    const unsubscribe = watchWorkflowRuns(orgId, (frame) => {
+    return watchWorkflowRuns(orgId, (frame) => {
       if (workflowId !== undefined && frame.workflowId !== workflowId) {
         return;
       }
-      if (invalidationTimer.current !== null) {
-        clearTimeout(invalidationTimer.current);
-      }
-      invalidationTimer.current = setTimeout(() => {
-        invalidationTimer.current = null;
-        void queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] });
-      }, 150);
+      applyWorkflowRunsWatchFrame(queryClient, orgId, frame);
     });
-    return () => {
-      unsubscribe();
-      if (invalidationTimer.current !== null) {
-        clearTimeout(invalidationTimer.current);
-        invalidationTimer.current = null;
-      }
-    };
   }, [orgId, workflowId, queryClient]);
 
   if (errorStatusOf(query.error) === 403) {

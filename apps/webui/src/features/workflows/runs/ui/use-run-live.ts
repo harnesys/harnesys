@@ -5,11 +5,11 @@ import {
 } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { syncWorkflowRunDetailCache } from '@/features/workflows/library/model/workflow-watch';
 import {
   getWorkflowRunEventsStream,
   streamWorkflowRunEvents,
   workflowRunQuery,
-  workflowRunQueryKey,
 } from '@/shared/api/workflows';
 import { errorStatusOf } from '../model/run-controls';
 import {
@@ -182,13 +182,13 @@ export function useRunLive(options: UseRunLiveOptions): UseRunLiveResult {
         );
       });
 
-    const applyEffects = (effects: readonly RunSseEffect[]): void => {
+    const applyEffects = (effects: readonly RunSseEffect[], state: RunStreamState): void => {
       let needsReconnect = false;
       for (const effect of effects) {
-        if (effect.kind === 'refetch') {
-          void queryClient.invalidateQueries({ queryKey: workflowRunQueryKey(orgId, runId) });
+        if (effect.kind === 'sync') {
+          syncWorkflowRunDetailCache(queryClient, orgId, runId, state);
         } else if (effect.kind === 'settled') {
-          void queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] });
+          syncWorkflowRunDetailCache(queryClient, orgId, runId, state);
         } else if (effect.kind === 'reconnect') {
           needsReconnect = true;
         }
@@ -208,7 +208,8 @@ export function useRunLive(options: UseRunLiveOptions): UseRunLiveResult {
       const result = applyRunSseBatch(stateRef.current, frames);
       stateRef.current = result.state;
       setState(result.state);
-      applyEffects(result.effects);
+      syncWorkflowRunDetailCache(queryClient, orgId, runId, result.state);
+      applyEffects(result.effects, result.state);
     };
 
     const enqueue = (frame: WorkflowRunSseFrame): void => {

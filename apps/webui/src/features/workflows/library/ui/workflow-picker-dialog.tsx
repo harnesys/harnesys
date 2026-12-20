@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { SearchIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
 import { openWorkflowRunDialog } from '@/features/workflows/editor/ui/workflow-run-dialog';
-import { listWorkflows, listWorkflowVersions } from '@/shared/api/workflows';
+import { listWorkflowVersions, workflowsQuery } from '@/shared/api/workflows';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
 import { Input } from '@/shared/ui/input';
@@ -20,12 +20,8 @@ function WorkflowPickerDialog({
 }: DialogComponentProps<WorkflowDefinition | null, PickerData>) {
   const orgId = data?.orgId ?? '';
   const [query, setQuery] = useState('');
-  const workflowsQuery = useQuery({
-    queryKey: ['workflows', orgId, 'picker'],
-    queryFn: () => listWorkflows(orgId),
-    enabled: Boolean(orgId),
-  });
-  const items = filterWorkflowDefinitions(workflowsQuery.data ?? [], query);
+  const workflowsResult = useQuery({ ...workflowsQuery(orgId), enabled: Boolean(orgId) });
+  const items = filterWorkflowDefinitions(workflowsResult.data ?? [], query);
   return (
     <div className="flex max-h-[60vh] min-h-0 flex-col gap-2" data-testid="workflow-picker">
       <div className="relative">
@@ -40,8 +36,8 @@ function WorkflowPickerDialog({
         />
       </div>
       <PickerBody
-        loading={workflowsQuery.isPending}
-        error={workflowsQuery.error}
+        loading={workflowsResult.isPending}
+        error={workflowsResult.error}
         items={items}
         hasQuery={query.trim().length > 0}
         onPick={(definition) => onResolve?.(definition)}

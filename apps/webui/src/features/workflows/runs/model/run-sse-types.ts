@@ -26,7 +26,7 @@ export interface RunStreamState {
 }
 
 export type RunSseEffect =
-  | { kind: 'refetch' }
+  | { kind: 'sync' }
   | { kind: 'reconnect'; fromSeq: number }
   | { kind: 'settled'; status: WorkflowTerminalRunStatus; outcome: WorkflowOutcome };
 

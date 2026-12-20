@@ -16,6 +16,7 @@ import {
   ContractsWorkflowSpecValidator,
   minimalSpec,
   RecordingOrgAudit,
+  RecordingWorkflowDefinitionEvents,
   StubBundledTemplates,
   StubWorkflowActors,
   TEST_ORG_ID,
@@ -35,6 +36,7 @@ function setup() {
   const validator = new ContractsWorkflowSpecValidator();
   const actors = new StubWorkflowActors();
   const audit = new RecordingOrgAudit();
+  const events = new RecordingWorkflowDefinitionEvents();
   const orgTemplates = new InMemoryWorkflowTemplateRepository();
   const bundled = new StubBundledTemplates([
     testTemplate('bundled:audit', 'bundled', 'Audit'),
@@ -45,9 +47,16 @@ function setup() {
     validator,
     actors,
     audit,
+    events,
     orgTemplates,
     bundled,
-    createTemplate: new CreateWorkflowTemplateUseCase(orgTemplates, validator, actors, audit),
+    createTemplate: new CreateWorkflowTemplateUseCase(
+      orgTemplates,
+      validator,
+      actors,
+      audit,
+      events,
+    ),
     listTemplates: new ListWorkflowTemplatesUseCase(orgTemplates, bundled),
     instantiate: new InstantiateWorkflowTemplateUseCase(
       repository,
@@ -56,6 +65,7 @@ function setup() {
       validator,
       actors,
       audit,
+      events,
     ),
   };
 }
@@ -76,6 +86,16 @@ describe('workflow template use-cases', () => {
     expect(created.source).toBe('org');
     expect(created.createdBy?.id).toBe(`actor-${TEST_USER_ID}`);
     expect(ctx.audit.rows.at(-1)?.action).toBe('workflow_template_created');
+    expect(ctx.events.events).toEqual([
+      {
+        type: 'template',
+        action: 'template_created',
+        orgId: TEST_ORG_ID,
+        templateId: created.id,
+        template: created,
+        at: expect.any(String),
+      },
+    ]);
 
     const all = await ctx.listTemplates.execute({ orgId: TEST_ORG_ID, query: {} });
     expect(all.map((template) => template.id)).toEqual([
@@ -93,6 +113,7 @@ describe('workflow template use-cases', () => {
       query: { tag: 'audit' },
     });
     expect(byTag.map((template) => template.id)).toEqual(['bundled:audit', created.id]);
+    const eventsBeforeErrors = ctx.events.events.length;
     await expect(
       ctx.createTemplate.execute({
         orgId: TEST_ORG_ID,
@@ -105,6 +126,7 @@ describe('workflow template use-cases', () => {
         },
       }),
     ).rejects.toThrow(WorkflowValidation);
+    expect(ctx.events.events).toHaveLength(eventsBeforeErrors);
   });
 
   test('instantiate creates a draft workflow from bundled or org template', async () => {
@@ -120,6 +142,16 @@ describe('workflow template use-cases', () => {
     expect(instantiated.status).toBe('draft');
     expect(instantiated.draft?.spec).toEqual(minimalSpec('Audit'));
     expect(ctx.audit.rows.at(-1)?.action).toBe('workflow_instantiated_from_template');
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      type: 'definition',
+      action: 'instantiated',
+      orgId: TEST_ORG_ID,
+      workflowId: instantiated.id,
+      definition: instantiated,
+      version: instantiated.draft,
+      versionId: instantiated.draft?.id,
+      at: instantiated.updatedAt,
+    });
 
     const orgTemplate = await ctx.createTemplate.execute({
       orgId: TEST_ORG_ID,
@@ -144,6 +176,7 @@ describe('workflow template use-cases', () => {
     expect(overridden.tags).toEqual(['override']);
     expect(overridden.draft?.capabilities.agents).toHaveLength(1);
 
+    const eventsBeforeErrors = ctx.events.events.length;
     await expect(
       ctx.instantiate.execute({
         orgId: TEST_ORG_ID,
@@ -168,5 +201,6 @@ describe('workflow template use-cases', () => {
         body: {},
       }),
     ).rejects.toThrow(WorkflowTemplateNotFound);
+    expect(ctx.events.events).toHaveLength(eventsBeforeErrors);
   });
 });

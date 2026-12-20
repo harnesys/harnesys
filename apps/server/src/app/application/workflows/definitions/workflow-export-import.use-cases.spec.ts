@@ -17,6 +17,7 @@ import {
   ContractsWorkflowSpecValidator,
   minimalSpec,
   RecordingOrgAudit,
+  RecordingWorkflowDefinitionEvents,
   StubWorkflowActors,
   subflowSpec,
   TEST_AGENT_ID,
@@ -37,16 +38,18 @@ function setup() {
   const validator = new ContractsWorkflowSpecValidator();
   const actors = new StubWorkflowActors();
   const audit = new RecordingOrgAudit();
+  const events = new RecordingWorkflowDefinitionEvents();
   return {
     repository,
     validator,
     actors,
     audit,
-    create: new CreateWorkflowUseCase(repository, validator, actors, audit),
-    update: new UpdateWorkflowUseCase(repository, validator, audit),
-    publish: new PublishWorkflowUseCase(repository, validator, actors, audit),
+    events,
+    create: new CreateWorkflowUseCase(repository, validator, actors, audit, events),
+    update: new UpdateWorkflowUseCase(repository, validator, audit, events),
+    publish: new PublishWorkflowUseCase(repository, validator, actors, audit, events),
     exporter: new ExportWorkflowUseCase(repository),
-    importer: new ImportWorkflowUseCase(repository, validator, actors, audit),
+    importer: new ImportWorkflowUseCase(repository, validator, actors, audit, events),
   };
 }
 
@@ -120,6 +123,7 @@ describe('workflow export/import use-cases', () => {
       agentSpec(TEST_AGENT_ID),
     );
     const document = await ctx.exporter.execute({ orgId: TEST_ORG_ID, workflowId: sourceId });
+    const eventsBeforeImport = ctx.events.events.length;
     const imported = await ctx.importer.execute({
       orgId: TEST_ORG_ID,
       principal,
@@ -140,6 +144,18 @@ describe('workflow export/import use-cases', () => {
     expect(imported.activeVersion?.contentHash).not.toBe(document.versions[0]?.contentHash);
     expect(imported.createdBy?.id).toBe(`actor-${TEST_USER_ID}`);
     expect(ctx.audit.rows.at(-1)?.action).toBe('workflow_imported');
+    expect(ctx.events.events.slice(eventsBeforeImport)).toEqual([
+      {
+        type: 'definition',
+        action: 'imported',
+        orgId: TEST_ORG_ID,
+        workflowId: imported.id,
+        definition: imported,
+        versions: await ctx.repository.listVersions(TEST_ORG_ID, imported.id),
+        versionId: imported.activeVersionId ?? undefined,
+        at: expect.any(String),
+      },
+    ]);
   });
 
   test('import conflicts on slug unless overwrite replaces existing definition', async () => {
@@ -151,6 +167,7 @@ describe('workflow export/import use-cases', () => {
       principal,
       body: { document, slug: 'copy' },
     });
+    const eventsBeforeConflict = ctx.events.events.length;
     await expect(
       ctx.importer.execute({
         orgId: TEST_ORG_ID,
@@ -158,6 +175,7 @@ describe('workflow export/import use-cases', () => {
         body: { document, slug: 'copy' },
       }),
     ).rejects.toThrow(WorkflowConflict);
+    expect(ctx.events.events).toHaveLength(eventsBeforeConflict);
     const replaced = await ctx.importer.execute({
       orgId: TEST_ORG_ID,
       principal,
@@ -166,6 +184,10 @@ describe('workflow export/import use-cases', () => {
     expect(replaced.id).toBe(first.id);
     expect(replaced.name).toBe('Replaced');
     expect(replaced.versionCount).toBe(first.versionCount);
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      action: 'imported',
+      workflowId: first.id,
+    });
   });
 
   test('import keeps draft-only workflows as draft and validates mappings', async () => {

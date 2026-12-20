@@ -1,7 +1,8 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
 import type { WorkflowDefinition } from '@harnesys/contracts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { appendWorkflowAudit, requireWorkflowDefinition } from './workflow.helpers.ts';
 
@@ -21,6 +22,8 @@ export class DeleteWorkflowUseCase {
   constructor(
     private readonly repository: WorkflowDefinitionRepositoryPort,
     private readonly audit: OrgAudit,
+    @Inject(WorkflowDefinitionEventsPort)
+    private readonly events?: WorkflowDefinitionEventsPort,
   ) {}
 
   async execute(request: DeleteWorkflowRequest): Promise<WorkflowDefinition> {
@@ -43,6 +46,13 @@ export class DeleteWorkflowUseCase {
       actorId: request.principal.userId,
       action: 'workflow_archived',
       resource: request.workflowId,
+      at: now,
+    });
+    this.events?.emit({
+      type: 'definition',
+      action: 'deleted',
+      orgId: request.orgId,
+      workflowId: request.workflowId,
       at: now,
     });
     return definition;

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ActorRef, WorkflowExportDocument, WorkflowSpec } from '@harnesys/contracts';
-import { WorkflowPackError, type CapabilityScope } from 'harnesys';
+import { type CapabilityScope, WorkflowPackError } from 'harnesys';
 import { ControlWorkflowRunUseCase } from '../../../../application/workflows/control/control-workflow-run.use-case.ts';
 import { RetryWorkflowRunUseCase } from '../../../../application/workflows/control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../../../../application/workflows/control/retry-workflow-step.use-case.ts';
@@ -15,6 +15,7 @@ import { InMemoryWorkflowTemplateRepository } from '../../../../application/work
 import { ListWorkflowsUseCase } from '../../../../application/workflows/definitions/list-workflows.use-case.ts';
 import { UpdateWorkflowUseCase } from '../../../../application/workflows/definitions/update-workflow.use-case.ts';
 import {
+  RecordingWorkflowDefinitionEvents,
   StubBundledTemplates,
   testTemplate,
 } from '../../../../application/workflows/definitions/workflow-test.fixtures.ts';
@@ -91,9 +92,7 @@ function fakeActorDirectory(): ActorDirectoryPort {
     listAll: async () => [owner, agent],
     listUnitsByActorIds: async () => [],
     listAgentOwners: async (_orgId: string, agentIds: readonly string[]) =>
-      agentIds.includes(AGENT_ID)
-        ? [{ agentId: AGENT_ID, ownerActorId: owner.id, owner }]
-        : [],
+      agentIds.includes(AGENT_ID) ? [{ agentId: AGENT_ID, ownerActorId: owner.id, owner }] : [],
     create: async () => owner,
     update: async () => owner,
     markSeen: async () => undefined,
@@ -107,6 +106,7 @@ interface TestContext {
   repository: WorkflowDefinitionSqlAdapter;
   archive: WorkflowDefinitionArchiveSqlAdapter;
   audit: RecordingAudit;
+  events: RecordingWorkflowDefinitionEvents;
   validator: CoreWorkflowSpecValidator;
   port: OrgWorkflowsPackPort;
   reader: WorkflowDefinitionReaderAdapter;
@@ -124,6 +124,7 @@ function setup(): TestContext {
   const archive = new WorkflowDefinitionArchiveSqlAdapter(provider, transactions);
   const validator = new CoreWorkflowSpecValidator();
   const audit = new RecordingAudit();
+  const events = new RecordingWorkflowDefinitionEvents();
   const orgTemplates = new InMemoryWorkflowTemplateRepository();
   const bundled = new StubBundledTemplates([
     testTemplate('bundled:audit', 'bundled', 'Bundled Audit', ['audit']),
@@ -134,11 +135,11 @@ function setup(): TestContext {
     list: new ListWorkflowsUseCase(repository),
     get: new GetWorkflowUseCase(repository),
     getVersion: new GetWorkflowVersionUseCase(repository),
-    create: new CreateWorkflowUseCase(repository, validator, actors, audit),
-    update: new UpdateWorkflowUseCase(repository, validator, audit),
-    publish: new PublishWorkflowUseCase(repository, validator, actors, audit),
+    create: new CreateWorkflowUseCase(repository, validator, actors, audit, events),
+    update: new UpdateWorkflowUseCase(repository, validator, audit, events),
+    publish: new PublishWorkflowUseCase(repository, validator, actors, audit, events),
     export: new ExportWorkflowUseCase(repository),
-    import: new ImportWorkflowUseCase(repository, validator, actors, audit),
+    import: new ImportWorkflowUseCase(repository, validator, actors, audit, events),
   };
   const templates = {
     list: new ListWorkflowTemplatesUseCase(orgTemplates, bundled),
@@ -149,6 +150,7 @@ function setup(): TestContext {
       validator,
       actors,
       audit,
+      events,
     ),
   };
   const port = new OrgWorkflowsPackPort({
@@ -166,6 +168,7 @@ function setup(): TestContext {
     },
     actors: fakeActorDirectory(),
     audit,
+    events,
   });
   const reader = new WorkflowDefinitionReaderAdapter(repository);
   return {
@@ -174,6 +177,7 @@ function setup(): TestContext {
     repository,
     archive,
     audit,
+    events,
     validator,
     port,
     reader,
@@ -314,22 +318,37 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
   });
 
   test('archive hides from default list, blocks update/publish/run and restores by version state', async () => {
-    const archived = await ctx.port.setWorkflowArchived(SCOPE, (await createPublished()).workflowId, true);
+    const published = await createPublished();
+    const archived = await ctx.port.setWorkflowArchived(SCOPE, published.workflowId, true);
     expect(archived.definition.status).toBe('archived');
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      type: 'definition',
+      action: 'archived',
+      orgId: ORG_ID,
+      workflowId: published.workflowId,
+    });
     expect((await ctx.port.listWorkflows(SCOPE, {})).items).toHaveLength(0);
     expect((await ctx.port.listWorkflows(SCOPE, { status: 'archived' })).items).toHaveLength(1);
-    await expect(ctx.port.updateWorkflow(SCOPE, archived.definition.id, { name: 'Nope' })).rejects.toMatchObject({
+    await expect(
+      ctx.port.updateWorkflow(SCOPE, archived.definition.id, { name: 'Nope' }),
+    ).rejects.toMatchObject({
       code: 'workflow_archived',
     });
-    await expect(ctx.port.publishWorkflow(SCOPE, archived.definition.id, {})).rejects.toMatchObject({
-      code: 'workflow_archived',
-    });
+    await expect(ctx.port.publishWorkflow(SCOPE, archived.definition.id, {})).rejects.toMatchObject(
+      {
+        code: 'workflow_archived',
+      },
+    );
     await expect(
       ctx.port.startRun(SCOPE, { workflowId: archived.definition.id, inputs: {} }),
     ).rejects.toMatchObject({ code: 'workflow_archived' });
 
     const restored = await ctx.port.setWorkflowArchived(SCOPE, archived.definition.id, false);
     expect(restored.definition.status).toBe('active');
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      action: 'restored',
+      workflowId: archived.definition.id,
+    });
 
     const draftOnly = await ctx.port.createWorkflow(SCOPE, {
       name: 'Draft only',
@@ -341,9 +360,11 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
     const restoredDraft = await ctx.port.setWorkflowArchived(SCOPE, draftOnly.definition.id, false);
     expect(restoredDraft.definition.status).toBe('draft');
 
+    const eventsBeforeIdempotent = ctx.events.events.length;
     const idempotent = await ctx.port.setWorkflowArchived(SCOPE, draftOnly.definition.id, false);
     expect(idempotent.definition.status).toBe('draft');
     expect(ctx.audit.rows.filter((row) => row.action === 'workflow_archived').length).toBe(2);
+    expect(ctx.events.events).toHaveLength(eventsBeforeIdempotent);
   });
 
   test('templates list and instantiate work, with template errors mapped', async () => {
@@ -372,9 +393,9 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
     });
     expect(fromOrg.definition.slug).toBe('org-flow');
 
-    await expect(
-      ctx.port.instantiateTemplate(SCOPE, 'bundled:missing', {}),
-    ).rejects.toMatchObject({ code: 'workflow_template_not_found' });
+    await expect(ctx.port.instantiateTemplate(SCOPE, 'bundled:missing', {})).rejects.toMatchObject({
+      code: 'workflow_template_not_found',
+    });
     await expect(
       ctx.port.instantiateTemplate(SCOPE, 'bundled:audit', { slug: 'org-flow' }),
     ).rejects.toMatchObject({ code: 'workflow_slug_taken' });
@@ -402,13 +423,14 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
       ...document,
       versions: [],
     } as unknown as WorkflowExportDocument;
-    const invalid = await ctx.port.importWorkflow(SCOPE, { document: brokenDocument }).catch(
-      (error: unknown) => error,
-    );
+    const invalid = await ctx.port
+      .importWorkflow(SCOPE, { document: brokenDocument })
+      .catch((error: unknown) => error);
     expect(invalid).toBeInstanceOf(WorkflowPackError);
     expect((invalid as WorkflowPackError).code).toBe('workflow_import_invalid');
-    const issues = ((invalid as WorkflowPackError).details as { issues?: Array<{ action?: string }> })
-      .issues;
+    const issues = (
+      (invalid as WorkflowPackError).details as { issues?: Array<{ action?: string }> }
+    ).issues;
     expect(issues?.length).toBeGreaterThan(0);
     expect(issues?.every((issue) => typeof issue.action === 'string')).toBe(true);
   });
@@ -524,9 +546,9 @@ describe('OrgWorkflowsPackPort runs and control', () => {
     expect(Array.isArray(details.scripts)).toBe(true);
     expect(Array.isArray(details.warnings)).toBe(true);
 
-    await expect(
-      ctx.port.startRun(SCOPE, { ...body, confirm: false }),
-    ).rejects.toMatchObject({ code: 'confirmation_required' });
+    await expect(ctx.port.startRun(SCOPE, { ...body, confirm: false })).rejects.toMatchObject({
+      code: 'confirmation_required',
+    });
     const runsBeforeConfirm = await ctx.runtime.listRuns.execute({
       orgId: ORG_ID,
       query: { limit: 50 },
@@ -608,9 +630,9 @@ describe('OrgWorkflowsPackPort runs and control', () => {
     await expect(
       ctx.port.controlRun(SCOPE, started.runId, { action: 'pause' }),
     ).rejects.toMatchObject({ code: 'workflow_invalid_state' });
-    await expect(
-      ctx.port.getRun(SCOPE, crypto.randomUUID()),
-    ).rejects.toMatchObject({ code: 'workflow_run_not_found' });
+    await expect(ctx.port.getRun(SCOPE, crypto.randomUUID())).rejects.toMatchObject({
+      code: 'workflow_run_not_found',
+    });
   });
 
   test('retryStep requires idempotencyKey for indeterminate steps and retries with one', async () => {
@@ -697,14 +719,18 @@ describe('WorkflowDefinitionReaderAdapter', () => {
     const active = await ctx.reader.resolvePublishedVersion(ORG_ID, published.workflowId);
     expect(active?.versionId).toBe(published.versionId);
     expect(active?.spec).toEqual(published.spec);
-    expect(await ctx.reader.resolveVersion(ORG_ID, published.workflowId, published.versionId)).toBeDefined();
+    expect(
+      await ctx.reader.resolveVersion(ORG_ID, published.workflowId, published.versionId),
+    ).toBeDefined();
 
     const draftOnly = await ctx.port.createWorkflow(SCOPE, {
       name: 'Draft only',
       slug: 'draft-only',
       spec: minimalSpec('Draft'),
     });
-    expect(await ctx.reader.resolvePublishedVersion(ORG_ID, draftOnly.definition.id)).toBeUndefined();
+    expect(
+      await ctx.reader.resolvePublishedVersion(ORG_ID, draftOnly.definition.id),
+    ).toBeUndefined();
     const draftVersionId = draftOnly.definition.draftVersionId;
     expect(draftVersionId).toBeDefined();
     if (draftVersionId !== undefined && draftVersionId !== null) {
@@ -726,7 +752,11 @@ describe('WorkflowDefinitionReaderAdapter', () => {
 
     await ctx.port.setWorkflowArchived(SCOPE, published.workflowId, true);
     expect(await ctx.reader.resolvePublishedVersion(ORG_ID, published.workflowId)).toBeUndefined();
-    expect(await ctx.reader.resolveVersion(ORG_ID, published.workflowId, published.versionId)).toBeDefined();
-    expect((await ctx.reader.findDefinition(ORG_ID, published.workflowId))?.status).toBe('archived');
+    expect(
+      await ctx.reader.resolveVersion(ORG_ID, published.workflowId, published.versionId),
+    ).toBeDefined();
+    expect((await ctx.reader.findDefinition(ORG_ID, published.workflowId))?.status).toBe(
+      'archived',
+    );
   });
 });

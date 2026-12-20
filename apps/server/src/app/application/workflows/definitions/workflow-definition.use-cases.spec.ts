@@ -22,6 +22,7 @@ import {
   ContractsWorkflowSpecValidator,
   minimalSpec,
   RecordingOrgAudit,
+  RecordingWorkflowDefinitionEvents,
   StubWorkflowActors,
   TEST_AGENT_ID,
   TEST_ORG_ID,
@@ -40,19 +41,21 @@ function setup() {
   const validator = new ContractsWorkflowSpecValidator();
   const actors = new StubWorkflowActors();
   const audit = new RecordingOrgAudit();
+  const events = new RecordingWorkflowDefinitionEvents();
   return {
     repository,
     validator,
     actors,
     audit,
-    create: new CreateWorkflowUseCase(repository, validator, actors, audit),
+    events,
+    create: new CreateWorkflowUseCase(repository, validator, actors, audit, events),
     get: new GetWorkflowUseCase(repository),
     list: new ListWorkflowsUseCase(repository),
-    update: new UpdateWorkflowUseCase(repository, validator, audit),
-    delete: new DeleteWorkflowUseCase(repository, audit),
+    update: new UpdateWorkflowUseCase(repository, validator, audit, events),
+    delete: new DeleteWorkflowUseCase(repository, audit, events),
     listVersions: new ListWorkflowVersionsUseCase(repository),
     getVersion: new GetWorkflowVersionUseCase(repository),
-    publish: new PublishWorkflowUseCase(repository, validator, actors, audit),
+    publish: new PublishWorkflowUseCase(repository, validator, actors, audit, events),
     validate: new ValidateWorkflowUseCase(validator),
   };
 }
@@ -98,6 +101,17 @@ describe('workflow definition use-cases', () => {
       { agentId: TEST_AGENT_ID, nodeIds: ['ask'] },
     ]);
     expect(ctx.audit.rows.map((row) => row.action)).toEqual(['workflow_created']);
+    expect(ctx.events.events).toEqual([
+      {
+        type: 'definition',
+        action: 'created',
+        orgId: TEST_ORG_ID,
+        workflowId: definition.id,
+        definition,
+        versionId: definition.draft?.id,
+        at: definition.updatedAt,
+      },
+    ]);
 
     const second = await ctx.create.execute({
       orgId: TEST_ORG_ID,
@@ -105,6 +119,7 @@ describe('workflow definition use-cases', () => {
       body: { name: 'Audit Files', spec: minimalSpec() },
     });
     expect(second.slug).toBe('audit-files-2');
+    expect(ctx.events.events.map((event) => event.action)).toEqual(['created', 'created']);
   });
 
   test('explicit slug conflicts and invalid specs are rejected', async () => {
@@ -121,6 +136,7 @@ describe('workflow definition use-cases', () => {
         body: { name: 'Other', slug: 'audit', spec: minimalSpec() },
       }),
     ).rejects.toThrow(WorkflowConflict);
+    expect(ctx.events.events).toHaveLength(1);
     await expect(
       ctx.create.execute({
         orgId: TEST_ORG_ID,
@@ -133,6 +149,7 @@ describe('workflow definition use-cases', () => {
         },
       }),
     ).rejects.toThrow(WorkflowValidation);
+    expect(ctx.events.events).toHaveLength(1);
   });
 
   test('update edits the draft in place and creates a new draft after publish', async () => {
@@ -153,6 +170,14 @@ describe('workflow definition use-cases', () => {
     expect(updated.versionCount).toBe(1);
     expect(updated.draft?.id).toBe(firstVersionId);
     expect(updated.draft?.capabilities.agents).toHaveLength(1);
+    const unchanged = await ctx.update.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      principal,
+      body: {},
+    });
+    expect(unchanged.id).toBe(created.id);
+    expect(ctx.events.events.map((event) => event.action)).toEqual(['created', 'updated']);
 
     const published = await ctx.publish.execute({
       orgId: TEST_ORG_ID,
@@ -166,6 +191,15 @@ describe('workflow definition use-cases', () => {
     expect(published.definition.status).toBe('active');
     expect(published.definition.activeVersionId).toBe(firstVersionId);
     expect(published.definition.draftVersionId).toBeNull();
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      type: 'definition',
+      action: 'published',
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      versionId: firstVersionId,
+      definition: published.definition,
+      version: published.version,
+    });
 
     const edited = await ctx.update.execute({
       orgId: TEST_ORG_ID,
@@ -178,6 +212,14 @@ describe('workflow definition use-cases', () => {
     expect(edited.activeVersion?.id).toBe(firstVersionId);
     expect(edited.activeVersion?.spec).toEqual(agentSpec());
     expect(edited.draft?.spec).toEqual(minimalSpec());
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      type: 'definition',
+      action: 'updated',
+      workflowId: created.id,
+      versionId: edited.draft?.id,
+      definition: edited,
+      version: edited.draft,
+    });
   });
 
   test('publish without draft requires a spec and publishes new immutable versions', async () => {
@@ -193,6 +235,7 @@ describe('workflow definition use-cases', () => {
       principal,
       body: {},
     });
+    const eventsBeforeConflict = ctx.events.events.length;
     await expect(
       ctx.publish.execute({
         orgId: TEST_ORG_ID,
@@ -201,6 +244,7 @@ describe('workflow definition use-cases', () => {
         body: {},
       }),
     ).rejects.toThrow(WorkflowConflict);
+    expect(ctx.events.events).toHaveLength(eventsBeforeConflict);
 
     const rolledBack = await ctx.publish.execute({
       orgId: TEST_ORG_ID,
@@ -209,6 +253,11 @@ describe('workflow definition use-cases', () => {
       body: { spec: agentSpec(), changeNote: 'rollback as new version' },
     });
     expect(rolledBack.version.versionNumber).toBe(2);
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      action: 'published',
+      workflowId: created.id,
+      versionId: rolledBack.version.id,
+    });
     expect(rolledBack.version.changeNote).toBe('rollback as new version');
     const versions = await ctx.listVersions.execute({
       orgId: TEST_ORG_ID,
@@ -252,6 +301,7 @@ describe('workflow definition use-cases', () => {
       principal,
       body: { name: 'Audit', spec: minimalSpec() },
     });
+    const eventsBeforeErrors = ctx.events.events.length;
 
     let createError: unknown;
     try {
@@ -290,6 +340,7 @@ describe('workflow definition use-cases', () => {
       publishError = error;
     }
     validationIssuesOf(publishError);
+    expect(ctx.events.events).toHaveLength(eventsBeforeErrors);
   });
 
   test('delete archives a definition idempotently and keeps versions', async () => {
@@ -312,12 +363,21 @@ describe('workflow definition use-cases', () => {
         (item) => item.id,
       ),
     ).toEqual([created.id]);
+    expect(ctx.events.events.at(-1)).toEqual({
+      type: 'definition',
+      action: 'deleted',
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      at: archived.updatedAt,
+    });
+    const eventsAfterDelete = ctx.events.events.length;
     await ctx.delete.execute({
       orgId: TEST_ORG_ID,
       workflowId: created.id,
       principal,
     });
     expect(ctx.audit.rows.filter((row) => row.action === 'workflow_archived')).toHaveLength(1);
+    expect(ctx.events.events).toHaveLength(eventsAfterDelete);
   });
 
   test('list/get/version lookups and not found errors', async () => {

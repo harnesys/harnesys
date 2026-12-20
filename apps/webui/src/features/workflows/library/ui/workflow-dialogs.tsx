@@ -5,7 +5,7 @@ import {
   type WorkflowSpec,
   type WorkflowTemplate,
 } from '@harnesys/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { parseJsonText } from '@/features/workflows/common';
 import {
@@ -32,6 +32,10 @@ import {
 } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
 import { defaultWorkflowSpec } from '../../editor/model/workflow-catalog';
+import {
+  applyWorkflowDefinitionMutation,
+  applyWorkflowTemplateMutation,
+} from '../model/workflow-watch';
 
 const NEW_DIALOG_CLASS = 'sm:max-w-lg';
 
@@ -74,6 +78,7 @@ function WorkflowCreateDialog({
   onResolve,
 }: DialogComponentProps<WorkflowDefinition | null, { orgId: string }>) {
   const orgId = data?.orgId ?? '';
+  const queryClient = useQueryClient();
   const templatesQuery = useQuery({
     queryKey: [...workflowTemplatesQueryKey(orgId), 'list'],
     queryFn: () => listWorkflowTemplates(orgId),
@@ -100,6 +105,7 @@ function WorkflowCreateDialog({
         ...(description.trim().length > 0 ? { description: description.trim() } : {}),
         spec,
       });
+      applyWorkflowDefinitionMutation(queryClient, orgId, definition, { action: 'created' });
       onResolve?.(definition);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not create workflow');
@@ -191,6 +197,7 @@ function WorkflowImportDialog({
   onResolve,
 }: DialogComponentProps<WorkflowDefinition | null, { orgId: string }>) {
   const orgId = data?.orgId ?? '';
+  const queryClient = useQueryClient();
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -211,6 +218,7 @@ function WorkflowImportDialog({
     setError(null);
     try {
       const definition = await importWorkflow(orgId, { document: documentResult.data });
+      applyWorkflowDefinitionMutation(queryClient, orgId, definition, { action: 'imported' });
       onResolve?.(definition);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not import workflow');
@@ -273,6 +281,7 @@ function WorkflowTemplateDialog({
   { orgId: string; spec: WorkflowSpec; defaultName: string }
 >) {
   const orgId = data?.orgId ?? '';
+  const queryClient = useQueryClient();
   const [name, setName] = useState(data?.defaultName ?? '');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
@@ -297,6 +306,7 @@ function WorkflowTemplateDialog({
     };
     try {
       const template = await createWorkflowTemplate(orgId, body);
+      applyWorkflowTemplateMutation(queryClient, orgId, template);
       onResolve?.(template);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save template');
