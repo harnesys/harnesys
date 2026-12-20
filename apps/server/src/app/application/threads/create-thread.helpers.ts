@@ -3,6 +3,7 @@ import { ActorDeparted, ActorNotFound } from '../../domain/actor/actor.error.ts'
 import type { ActorRecord } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
+import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
 import {
   ThreadMemberInvalid,
   ThreadValidationException,
@@ -51,6 +52,21 @@ export async function resolveMemberActors(
   return out;
 }
 
+/**
+ * Rejects service-only thread kinds (currently hidden `workflow` threads,
+ * created by the workflow agent step runner through the repository directly).
+ * Public create paths must never persist them, even when a request body parses
+ * against the contract's `ThreadKind` union.
+ */
+export function assertPublicThreadKind(kind: ThreadKind): ThreadKind {
+  if (isHiddenThreadKind(kind)) {
+    throw new ThreadValidationException(
+      `thread kind "${kind}" is internal and cannot be created through the threads API`,
+    );
+  }
+  return kind;
+}
+
 export function validateThreadKind(input: {
   kind: ThreadKind;
   agent: AgentRecord | null;
@@ -59,6 +75,7 @@ export function validateThreadKind(input: {
   creator: ActorRecord | null;
   memberActors: ActorRecord[];
 }): ThreadKind {
+  assertPublicThreadKind(input.kind);
   const { kind, issueId } = input;
   if (kind === 'issue' && issueId === null) {
     throw new ThreadValidationException('issue threads require issueId');
