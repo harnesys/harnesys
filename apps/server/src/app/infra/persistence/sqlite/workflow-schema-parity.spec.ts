@@ -124,7 +124,19 @@ describe('workflow Kysely/Drizzle/SQLite parity', () => {
         input_json: '{}',
         artifact_refs_json: '[]',
         output_json: null,
+        pending_idempotency_key: null,
       });
+
+      db.update(schema.workflowStepsTable)
+        .set({ pendingIdempotencyKey: 'idem-step-1' })
+        .where(eq(schema.workflowStepsTable.id, 'step-1'))
+        .run();
+      const stepWithPendingKey = await kysely
+        .selectFrom('workflow_steps')
+        .select(['pending_idempotency_key'])
+        .where('id', '=', 'step-1')
+        .executeTakeFirstOrThrow();
+      expect(stepWithPendingKey.pending_idempotency_key).toBe('idem-step-1');
 
       const drizzleRun = db
         .select()
@@ -141,6 +153,7 @@ describe('workflow Kysely/Drizzle/SQLite parity', () => {
         .get();
       expect(drizzleStep?.pathKey).toBe('root/agent:a');
       expect(drizzleStep?.artifactRefsJson).toBe('[]');
+      expect(drizzleStep?.pendingIdempotencyKey).toBe('idem-step-1');
 
       const event = await kysely
         .insertInto('workflow_events')

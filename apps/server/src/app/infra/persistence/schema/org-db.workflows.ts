@@ -95,6 +95,7 @@ export interface WorkflowStepsTable {
   error_json: string | null;
   started_at: string | null;
   settled_at: string | null;
+  pending_idempotency_key: string | null;
 }
 
 export interface WorkflowStepAttemptsTable {

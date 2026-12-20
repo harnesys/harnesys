@@ -67,6 +67,7 @@ describe('org migration ledger', () => {
         { version: '0089_archive' },
         { version: '0090_archive_orphan_eval_threads' },
         { version: '0091_workflows' },
+        { version: '0092_workflow_steps_pending_idempotency' },
       ]);
     } finally {
       sqlite.close();

@@ -76,7 +76,7 @@ describe('0087_board_scripts', () => {
   test('is followed by the settlement migration as the last SQLite version', () => {
     expect(ISSUE_SCRIPTS_MIGRATION_VERSION).toBe('0087_board_scripts');
     expect(ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION).toBe('0088_board_scripts_settlement');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0091_workflows');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0092_workflow_steps_pending_idempotency');
   });
 
   test('creates issue_script_runs with indexes on an empty database and is idempotent', () => {

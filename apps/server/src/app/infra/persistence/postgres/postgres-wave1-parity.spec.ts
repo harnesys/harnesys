@@ -278,7 +278,7 @@ const EVAL_AND_SCRIPT_INDEXES = [
 ];
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0091 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0092 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
 
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);
