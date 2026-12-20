@@ -169,6 +169,9 @@ export class InMemoryWorkflowDefinitionRepository extends WorkflowDefinitionRepo
     if (input.tags !== undefined) {
       record.definition.tags = input.tags;
     }
+    if (input.status !== undefined) {
+      record.definition.status = input.status;
+    }
     record.definition.updatedAt = input.updatedAt;
     return this.enrich(record);
   }

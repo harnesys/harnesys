@@ -14,6 +14,7 @@ export {
 } from './model/workflow-library';
 export {
   applyWorkflowDefinitionMutation,
+  applyWorkflowDeletedMutation,
   applyWorkflowHumanTaskToRunCache,
   applyWorkflowRunsWatchFrame,
   applyWorkflowRunUpdate,

@@ -1,16 +1,18 @@
 import type { WorkflowDefinition } from '@harnesys/contracts';
-import { useQuery } from '@tanstack/react-query';
-import { PlusIcon, SearchIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PlusIcon, SearchIcon, Trash2Icon, UploadIcon, WorkflowIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import { WorkflowRunsList } from '@/features/workflows/runs';
-import { workflowsQuery } from '@/shared/api/workflows';
+import { deleteWorkflow, workflowsQuery } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
 import { relativeTimeText } from '@/shared/lib/relative-time';
+import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
+import { toast } from '@/shared/ui/toast';
 import {
   Select,
   SelectContent,
@@ -27,6 +29,7 @@ import {
   workflowDefinitionMeta,
   workflowTags,
 } from '../model/workflow-library';
+import { applyWorkflowDeletedMutation } from '../model/workflow-watch';
 import { openWorkflowCreateDialog, openWorkflowImportDialog } from './workflow-dialogs';
 
 export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
@@ -35,8 +38,39 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('__all__');
   useWorkflowsWatch(orgId);
+  const queryClient = useQueryClient();
   const definitionsQuery = useQuery(workflowsQuery(orgId));
-  const definitions = definitionsQuery.data ?? [];
+  const definitions = (definitionsQuery.data ?? []).filter(
+    (definition) => definition.status !== 'archived',
+  );
+  const deleteMutation = useMutation({
+    mutationFn: (definition: WorkflowDefinition) => deleteWorkflow(orgId, definition.id),
+    onSuccess: (_result, definition) => {
+      applyWorkflowDeletedMutation(queryClient, orgId, definition.id);
+      toast.add({ title: `Deleted ${definition.name}`, type: 'success' });
+    },
+    onError: (error) => {
+      toast.add({
+        title: 'Could not delete workflow',
+        description: error instanceof Error ? error.message : 'try again',
+        type: 'error',
+      });
+    },
+  });
+  const deleteDefinition = async (definition: WorkflowDefinition) => {
+    const confirmed = await alert.confirm({
+      title: `Delete ${definition.name}?`,
+      description:
+        'The workflow is removed from the list and cannot start new runs. Existing runs and version history are kept.',
+      confirmText: 'Delete workflow',
+      variant: 'destructive',
+      testId: 'workflow-delete-dialog',
+    });
+    if (!confirmed) {
+      return;
+    }
+    deleteMutation.mutate(definition);
+  };
   const tags = workflowTags(definitions);
   const visibleDefinitions = filterWorkflowDefinitions(
     definitions,
@@ -90,7 +124,9 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
           <DefinitionRow
             key={definition.id}
             definition={definition}
+            deleting={deleteMutation.isPending}
             onOpen={() => openWorkflow(definition)}
+            onDelete={() => void deleteDefinition(definition)}
           />
         ))}
       </div>
@@ -205,44 +241,62 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
 
 function DefinitionRow({
   definition,
+  deleting,
   onOpen,
+  onDelete,
 }: {
   definition: WorkflowDefinition;
+  deleting: boolean;
   onOpen: () => void;
+  onDelete: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-testid={`workflow-definition-row-${definition.id}`}
-      className="flex min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/40"
-    >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
-        <WorkflowIcon className="size-4" aria-hidden="true" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium text-sm">{definition.name}</span>
-          <span className="font-mono text-[10px] text-muted-foreground">{definition.slug}</span>
+    <div className="flex min-w-0 items-center gap-2 rounded-lg border bg-card pr-1.5 transition-colors hover:bg-muted/40">
+      <button
+        type="button"
+        onClick={onOpen}
+        data-testid={`workflow-definition-row-${definition.id}`}
+        className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
+          <WorkflowIcon className="size-4" aria-hidden="true" />
         </span>
-        <span className="truncate text-muted-foreground text-xs">
-          {definition.description || workflowDefinitionMeta(definition)}
-        </span>
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        {definition.activeVersionId ? (
-          <span className="rounded bg-status-ok/15 px-1.5 py-0.5 text-[10px] text-status-ok">
-            active
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-medium text-sm">{definition.name}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">{definition.slug}</span>
           </span>
-        ) : (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-            draft
+          <span className="truncate text-muted-foreground text-xs">
+            {definition.description || workflowDefinitionMeta(definition)}
           </span>
-        )}
-        <span className="font-mono text-[10px] text-muted-foreground">
-          {relativeTimeText(definition.updatedAt)}
-        </span>
-      </div>
-    </button>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {definition.activeVersionId ? (
+            <span className="rounded bg-status-ok/15 px-1.5 py-0.5 text-[10px] text-status-ok">
+              active
+            </span>
+          ) : (
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              draft
+            </span>
+          )}
+          <span className="font-mono text-[10px] text-muted-foreground">
+            {relativeTimeText(definition.updatedAt)}
+          </span>
+        </div>
+      </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        disabled={deleting}
+        aria-label={`Delete ${definition.name}`}
+        data-testid={`workflow-delete-${definition.id}`}
+        className="text-muted-foreground hover:text-destructive"
+        onClick={onDelete}
+      >
+        <Trash2Icon className="size-3.5" />
+      </Button>
+    </div>
   );
 }

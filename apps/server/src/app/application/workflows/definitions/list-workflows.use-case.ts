@@ -18,6 +18,9 @@ export class ListWorkflowsUseCase {
       ...(request.query.tag === undefined ? {} : { tag: request.query.tag }),
       ...(request.query.status === undefined ? {} : { status: request.query.status }),
     };
-    return await this.repository.listDefinitions(request.orgId, filter);
+    const items = await this.repository.listDefinitions(request.orgId, filter);
+    return request.query.status === undefined
+      ? items.filter((item) => item.status !== 'archived')
+      : items;
   }
 }

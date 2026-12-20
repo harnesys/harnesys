@@ -251,6 +251,21 @@ export function applyWorkflowDefinitionMutation(
   });
 }
 
+export function applyWorkflowDeletedMutation(
+  queryClient: QueryClient,
+  orgId: string,
+  workflowId: string,
+  updatedAt: string = new Date().toISOString(),
+): void {
+  applyWorkflowsWatchFrame(queryClient, orgId, {
+    orgId,
+    kind: 'definition',
+    action: 'deleted',
+    workflowId,
+    updatedAt,
+  });
+}
+
 export function applyWorkflowTemplateMutation(
   queryClient: QueryClient,
   orgId: string,

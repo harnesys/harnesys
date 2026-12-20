@@ -29,6 +29,9 @@ export function filterWorkflowDefinitions(
 ): WorkflowDefinition[] {
   const needle = query.trim().toLowerCase();
   return definitions.filter((definition) => {
+    if (definition.status === 'archived') {
+      return false;
+    }
     if (tag !== undefined && tag !== null && tag.length > 0 && !definition.tags.includes(tag)) {
       return false;
     }

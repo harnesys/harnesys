@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -48,6 +49,7 @@ import {
   WorkflowPreflightBodySchema,
 } from '@harnesys/contracts';
 import { CreateWorkflowUseCase } from '../../application/workflows/definitions/create-workflow.use-case.ts';
+import { DeleteWorkflowUseCase } from '../../application/workflows/definitions/delete-workflow.use-case.ts';
 import { ExportWorkflowUseCase } from '../../application/workflows/definitions/export-workflow.use-case.ts';
 import { GetWorkflowUseCase } from '../../application/workflows/definitions/get-workflow.use-case.ts';
 import { ImportWorkflowUseCase } from '../../application/workflows/definitions/import-workflow.use-case.ts';
@@ -74,6 +76,7 @@ export class WorkflowsController {
     private readonly getWorkflow: GetWorkflowUseCase,
     private readonly createWorkflow: CreateWorkflowUseCase,
     private readonly updateWorkflow: UpdateWorkflowUseCase,
+    private readonly deleteWorkflow: DeleteWorkflowUseCase,
     private readonly listWorkflowVersions: ListWorkflowVersionsUseCase,
     private readonly getWorkflowVersion: GetWorkflowVersionUseCase,
     private readonly publishWorkflow: PublishWorkflowUseCase,
@@ -239,5 +242,16 @@ export class WorkflowsController {
       body,
     });
     return { definition };
+  }
+
+  @UseGuards(DeskWriteGuard)
+  @Delete(':workflowId')
+  @HttpCode(204)
+  async remove(
+    @Param('orgId') orgId: string,
+    @Param('workflowId') workflowId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<void> {
+    await this.deleteWorkflow.execute({ orgId, workflowId, principal });
   }
 }

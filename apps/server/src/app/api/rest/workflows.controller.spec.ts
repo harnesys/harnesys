@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { CreateWorkflowUseCase } from '../../application/workflows/definitions/create-workflow.use-case.ts';
+import { DeleteWorkflowUseCase } from '../../application/workflows/definitions/delete-workflow.use-case.ts';
 import { ExportWorkflowUseCase } from '../../application/workflows/definitions/export-workflow.use-case.ts';
 import { GetWorkflowUseCase } from '../../application/workflows/definitions/get-workflow.use-case.ts';
 import { ImportWorkflowUseCase } from '../../application/workflows/definitions/import-workflow.use-case.ts';
@@ -48,6 +49,7 @@ function setup() {
     new GetWorkflowUseCase(repository),
     new CreateWorkflowUseCase(repository, validator, actors, audit),
     new UpdateWorkflowUseCase(repository, validator, audit),
+    new DeleteWorkflowUseCase(repository, audit),
     new ListWorkflowVersionsUseCase(repository),
     new GetWorkflowVersionUseCase(repository),
     new PublishWorkflowUseCase(repository, validator, actors, audit),
@@ -131,6 +133,21 @@ describe('WorkflowsController', () => {
     });
     expect(imported.definition.slug).toBe('audit-copy');
     expect(imported.definition.activeVersionId).not.toBeNull();
+  });
+
+  test('delete archives the definition and is idempotent', async () => {
+    const { controller } = setup();
+    const created = await controller.create(TEST_ORG_ID, principal, {
+      name: 'Audit',
+      spec: minimalSpec(),
+    });
+    await controller.remove(TEST_ORG_ID, created.definition.id, principal);
+    const archived = await controller.get(TEST_ORG_ID, created.definition.id);
+    expect(archived.definition.status).toBe('archived');
+    await controller.remove(TEST_ORG_ID, created.definition.id, principal);
+    expect((await controller.get(TEST_ORG_ID, created.definition.id)).definition.status).toBe(
+      'archived',
+    );
   });
 
   test('templates list, create and instantiate responses', async () => {

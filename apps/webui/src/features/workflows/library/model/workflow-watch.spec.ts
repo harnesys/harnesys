@@ -24,6 +24,7 @@ import {
 } from '@/shared/api/workflows';
 import {
   applyWorkflowDefinitionMutation,
+  applyWorkflowDeletedMutation,
   applyWorkflowHumanTaskToRunCache,
   applyWorkflowRunsWatchFrame,
   applyWorkflowsWatchFrame,
@@ -362,6 +363,28 @@ describe('workflow watch cache updates', () => {
 
     expect(queryClient.getQueryData<WorkflowRun[]>(runningFilter)).toEqual([]);
     expect(queryClient.getQueryData<WorkflowRun[]>(allFilter)?.[0]?.status).toBe('completed');
+  });
+
+  test('delete mutation helper removes definition caches directly without refetching', () => {
+    const { queryClient, counters } = guardedClient();
+    const current = definition();
+    queryClient.setQueryData(workflowsQueryKey(ORG_ID), [current]);
+    queryClient.setQueryData(workflowQueryKey(ORG_ID, WORKFLOW_ID), current);
+    queryClient.setQueryData(workflowVersionsQueryKey(ORG_ID, WORKFLOW_ID), [version()]);
+
+    applyWorkflowDeletedMutation(
+      queryClient,
+      ORG_ID,
+      WORKFLOW_ID,
+      '2026-01-01T00:00:03.000Z',
+    );
+
+    expect(queryClient.getQueryData<WorkflowDefinition[]>(workflowsQueryKey(ORG_ID))).toEqual([]);
+    expect(queryClient.getQueryData(workflowQueryKey(ORG_ID, WORKFLOW_ID))).toBeUndefined();
+    expect(
+      queryClient.getQueryData(workflowVersionsQueryKey(ORG_ID, WORKFLOW_ID)),
+    ).toBeUndefined();
+    expect(counters).toEqual({ invalidations: 0, fetches: 0 });
   });
 
   test('dialog-style mutation helpers insert mutation responses into caches directly', () => {
