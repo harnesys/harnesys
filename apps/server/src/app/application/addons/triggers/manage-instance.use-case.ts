@@ -41,6 +41,10 @@ import { TriggerInstanceLifecycleService } from './trigger-instance-lifecycle.se
 import { TriggerRuntimeSync } from './trigger-runtime-sync.ts';
 import type { TriggerTargetUnion } from './trigger-target.schema.ts';
 import { type TriggerTargetHealth, triggerTargetHealth } from './trigger-target-health.ts';
+import {
+  UnavailableWorkflowTriggerStartAdapter,
+  WorkflowTriggerStartPort,
+} from './workflow-target.ts';
 
 @Injectable()
 export class ManageTriggerInstanceUseCase {
@@ -60,6 +64,7 @@ export class ManageTriggerInstanceUseCase {
     private readonly createThread: ThreadCreationService,
     private readonly runtime: TriggerRuntimeSync,
     private readonly lifecycle: TriggerInstanceLifecycleService,
+    private readonly workflow: WorkflowTriggerStartPort = new UnavailableWorkflowTriggerStartAdapter(),
   ) {}
 
   async create(input: CreateTriggerInstanceInput): Promise<TriggerInstanceCreateResult> {
@@ -341,6 +346,7 @@ export class ManageTriggerInstanceUseCase {
         channels: this.channelCatalog,
         notificationTargets: this.notificationTargets,
         workspace: this.triggerWorkspace,
+        workflow: this.workflow,
       },
       orgId,
       target,

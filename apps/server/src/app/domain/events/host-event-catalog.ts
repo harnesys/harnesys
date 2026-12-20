@@ -3,6 +3,14 @@ import {
   AssigneeKindSchema,
   IssuePrioritySchema,
   IssueVerdictSchema,
+  WORKFLOW_PLATFORM_EVENT_HUMAN_REQUESTED,
+  WORKFLOW_PLATFORM_EVENT_HUMAN_RESPONDED,
+  WORKFLOW_PLATFORM_EVENT_RUN_SETTLED,
+  WORKFLOW_PLATFORM_EVENT_RUN_STARTED,
+  WorkflowHumanRequestedPayloadSchema,
+  WorkflowHumanRespondedPayloadSchema,
+  WorkflowRunSettledPayloadSchema,
+  WorkflowRunStartedPayloadSchema,
 } from '@harnesys/contracts';
 import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
@@ -314,6 +322,34 @@ export const HOST_EVENT_CATALOG: readonly HostEventDefinition[] = [
   approvalEvent('platform:approvals:requested', 'Approval requested'),
   approvalEvent('platform:approvals:decided', 'Approval decided'),
   approvalEvent('platform:approvals:cancelled', 'Approval cancelled'),
+  {
+    name: WORKFLOW_PLATFORM_EVENT_RUN_STARTED,
+    title: 'Workflow run started',
+    version: 1,
+    payload: WorkflowRunStartedPayloadSchema,
+    dedup: { fields: ['runId'] },
+  },
+  {
+    name: WORKFLOW_PLATFORM_EVENT_RUN_SETTLED,
+    title: 'Workflow run settled',
+    version: 1,
+    payload: WorkflowRunSettledPayloadSchema,
+    dedup: { fields: ['runId'] },
+  },
+  {
+    name: WORKFLOW_PLATFORM_EVENT_HUMAN_REQUESTED,
+    title: 'Workflow human requested',
+    version: 1,
+    payload: WorkflowHumanRequestedPayloadSchema,
+    dedup: { fields: ['taskId'] },
+  },
+  {
+    name: WORKFLOW_PLATFORM_EVENT_HUMAN_RESPONDED,
+    title: 'Workflow human responded',
+    version: 1,
+    payload: WorkflowHumanRespondedPayloadSchema,
+    dedup: { fields: ['taskId'] },
+  },
   {
     name: 'platform:sources:changed',
     version: 1,
