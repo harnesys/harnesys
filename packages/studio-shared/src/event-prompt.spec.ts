@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { BACKGROUND_AGENT_ORIGIN } from './background-report.ts';
 import { isIssueWakeText, threadWakeView } from './event-legacy.ts';
-import { parseThreadEventText, threadEventText } from './event-prompt.ts';
+import { parseThreadEventText, THREAD_EVENT_KINDS, threadEventText } from './event-prompt.ts';
 import { WEBHOOK_HUMAN_ORIGIN } from './webhook-prompt.ts';
+
+const WORKFLOW_ID = '11111111-1111-4111-8111-111111111111';
+const WORKFLOW_RUN_ID = '22222222-2222-4222-8222-222222222222';
 
 describe('thread event prompt', () => {
   test('round-trips every section', () => {
@@ -127,5 +130,56 @@ describe('thread event prompt', () => {
     expect(isIssueWakeText('<issue id="id-1" status="NEW">\nx\n</issue>')).toBe(true);
     expect(isIssueWakeText('plain text')).toBe(false);
     expect(isIssueWakeText(undefined)).toBe(false);
+  });
+
+  test('round-trips the workflow wake event with UUID source/code and workflow metadata', () => {
+    expect(THREAD_EVENT_KINDS).toContain('workflow');
+    const text = threadEventText({
+      kind: 'workflow',
+      source: WORKFLOW_ID,
+      code: WORKFLOW_RUN_ID,
+      badge: 'Release & audit <main>',
+      status: 'waiting_capacity',
+      at: '2026-12-21T10:00:00.000Z',
+      title: 'Release & audit <main>',
+      fields: [
+        { label: 'Workflow', value: 'Release & audit <main>' },
+        { label: 'Run', value: WORKFLOW_RUN_ID },
+      ],
+      body: '',
+    });
+    expect(text).toContain(
+      `<event kind="workflow" source="${WORKFLOW_ID}" code="${WORKFLOW_RUN_ID}" status="waiting_capacity" badge="Release &amp; audit &lt;main&gt;" at="2026-12-21T10:00:00.000Z">`,
+    );
+    const view = parseThreadEventText(text);
+    expect(view).not.toBeNull();
+    expect(view).toMatchObject({
+      kind: 'workflow',
+      source: WORKFLOW_ID,
+      code: WORKFLOW_RUN_ID,
+      badge: 'Release & audit <main>',
+      status: 'waiting_capacity',
+      at: '2026-12-21T10:00:00.000Z',
+      title: 'Release & audit <main>',
+      fields: [
+        { label: 'Workflow', value: 'Release & audit <main>' },
+        { label: 'Run', value: WORKFLOW_RUN_ID },
+      ],
+      body: '',
+      instructions: '',
+      notes: [],
+    });
+    expect(threadWakeView(text)).toEqual(view);
+    expect(isIssueWakeText(text)).toBe(false);
+  });
+
+  test('rejects invalid workflow event blocks and unknown kinds', () => {
+    expect(THREAD_EVENT_KINDS).not.toContain('workflowx');
+    expect(
+      parseThreadEventText('<event kind="workflowx" source="x" code="y">\n</event>'),
+    ).toBeNull();
+    expect(parseThreadEventText('<event kind="workflow" source="unterminated">')).toBeNull();
+    expect(parseThreadEventText('<event source="x" code="y">\n</event>')).toBeNull();
+    expect(parseThreadEventText('<workflow id="x">\n</workflow>')).toBeNull();
   });
 });
