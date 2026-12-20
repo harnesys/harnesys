@@ -37,7 +37,7 @@ export function RunForeachItemsPanel({
   const actualIndexes = filtered.map((item) => item.index);
   return (
     <aside
-      className="flex w-64 shrink-0 flex-col border-border border-r bg-background/60"
+      className="flex min-h-0 w-64 shrink-0 flex-col border-border border-r bg-background/60"
       aria-label={`${title} items`}
       data-testid="run-foreach-items-panel"
     >

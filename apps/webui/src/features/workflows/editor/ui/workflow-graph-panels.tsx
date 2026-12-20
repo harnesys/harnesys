@@ -32,33 +32,35 @@ export function EdgeInspector({
           Close
         </Button>
       </div>
-      <div className="flex flex-col gap-2.5 px-2.5 py-2">
-        <p className="break-all font-mono text-[10px] text-muted-foreground">
-          {from}:{fromHandle} → {to}
-        </p>
-        <p className="font-mono text-[9px] text-muted-foreground">{edgeId}</p>
-        <TextInspectorField
-          id="wf-edge-label"
-          label="Label"
-          value={label ?? ''}
-          placeholder="Default handle label"
-          onChange={(value) => {
-            if (!readOnly) {
-              onChangeLabel(value.length === 0 ? undefined : value);
-            }
-          }}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit text-destructive"
-          disabled={readOnly}
-          onClick={onDelete}
-          data-testid="workflow-edge-delete"
-        >
-          Remove edge
-        </Button>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2">
+        <div className="flex flex-col gap-2.5">
+          <p className="break-all font-mono text-[10px] text-muted-foreground">
+            {from}:{fromHandle} → {to}
+          </p>
+          <p className="font-mono text-[9px] text-muted-foreground">{edgeId}</p>
+          <TextInspectorField
+            id="wf-edge-label"
+            label="Label"
+            value={label ?? ''}
+            placeholder="Default handle label"
+            onChange={(value) => {
+              if (!readOnly) {
+                onChangeLabel(value.length === 0 ? undefined : value);
+              }
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit text-destructive"
+            disabled={readOnly}
+            onClick={onDelete}
+            data-testid="workflow-edge-delete"
+          >
+            Remove edge
+          </Button>
+        </div>
       </div>
     </div>
   );
