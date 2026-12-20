@@ -32,6 +32,10 @@ import {
   type WorkflowRuntimeSettings,
   WorkflowRuntimeSettingsPort,
 } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
+import {
+  WorkflowThreadEventPort,
+  type WorkflowRunStartedThreadEventInput,
+} from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 
 export class ManualClock extends WorkflowClockPort {
   private value: number;
@@ -85,6 +89,14 @@ export class StaticSettings extends WorkflowRuntimeSettingsPort {
 
   override async load(): Promise<WorkflowRuntimeSettings> {
     return this.settings;
+  }
+}
+
+export class RecordingWorkflowThreadEventPort extends WorkflowThreadEventPort {
+  calls: WorkflowRunStartedThreadEventInput[] = [];
+
+  override async recordRunStarted(input: WorkflowRunStartedThreadEventInput): Promise<void> {
+    this.calls.push(input);
   }
 }
 

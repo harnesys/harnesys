@@ -26,6 +26,7 @@ export class OrgSettingsWorkflowRuntimeSettings extends WorkflowRuntimeSettingsP
     );
     return {
       workflowAgentConcurrency: concurrency,
+      workflowsEnabled: settings.workflowsEnabled,
       artifactThresholdBytes: DEFAULT_WORKFLOW_RUNTIME_SETTINGS.artifactThresholdBytes,
       artifactRetention: DEFAULT_WORKFLOW_RUNTIME_SETTINGS.artifactRetention,
     };

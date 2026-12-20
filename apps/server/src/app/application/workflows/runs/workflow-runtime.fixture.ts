@@ -20,6 +20,7 @@ import {
   FakeVersionWriter,
   FakeWaitEvents,
   RecordingSettlementHook,
+  RecordingWorkflowThreadEventPort,
   StaticSettings,
   fakeIssueOperations,
   nullLogger,
@@ -73,6 +74,7 @@ export function createRuntimeHarness(options: {
   const definitions = new FakeDefinitions();
   const versionWriter = new FakeVersionWriter();
   const settings = new StaticSettings();
+  const threadEvents = new RecordingWorkflowThreadEventPort();
   const kicker = new WorkflowRunKicker();
   const events = new WorkflowEventLogService(eventRepo, runtimeEvents, clock);
   const agents = new FakeAgents();
@@ -98,7 +100,16 @@ export function createRuntimeHarness(options: {
     clock,
     logger,
   );
-  const launcher = new WorkflowRunLauncher(definitions, runs, events, kicker, settings, clock);
+  const launcher = new WorkflowRunLauncher(
+    definitions,
+    runs,
+    events,
+    kicker,
+    settings,
+    clock,
+    threadEvents,
+    logger,
+  );
   const plans = new WorkflowPlanLoader(definitions, amendments);
   const canceller = new WorkflowRunCanceller(
     runs,
@@ -205,6 +216,7 @@ export function createRuntimeHarness(options: {
     amendments,
     versionWriter,
     actorsResolver,
+    auditService,
   );
   const listHumanTasks = new ListWorkflowHumanTasksUseCase(humanTaskRepo, runs, definitions);
   const respondHumanTask = new RespondWorkflowHumanTaskUseCase(
@@ -243,6 +255,7 @@ export function createRuntimeHarness(options: {
     userId: USER_ID,
     actor,
     actorRef,
+    actorsResolver,
     clock,
     logger,
     store,
@@ -258,6 +271,7 @@ export function createRuntimeHarness(options: {
     definitions,
     versionWriter,
     settings,
+    threadEvents,
     kicker,
     events,
     agents,
@@ -304,22 +318,26 @@ export function createRuntimeHarness(options: {
     async start(workflowId: string, inputs: Record<string, unknown> = {}, options: {
       idempotencyKey?: string;
       origin?: import('@harnesys/contracts').WorkflowRunOrigin;
+      originRef?: import('@harnesys/contracts').WorkflowRunOriginRef;
       budget?: import('@harnesys/contracts').WorkflowBudget;
       versionId?: string;
       parentRunId?: string;
       parentStepPath?: string;
+      confirm?: boolean;
     } = {}) {
       return await launcher.launch({
         orgId: ORG_ID,
         workflowId,
         inputs,
         origin: options.origin ?? 'api',
+        ...(options.originRef === undefined ? {} : { originRef: options.originRef }),
         initiator: actorRef,
         ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
         ...(options.budget === undefined ? {} : { budget: options.budget }),
         ...(options.versionId === undefined ? {} : { versionId: options.versionId }),
         ...(options.parentRunId === undefined ? {} : { parentRunId: options.parentRunId }),
         ...(options.parentStepPath === undefined ? {} : { parentStepPath: options.parentStepPath }),
+        confirm: options.confirm ?? true,
       });
     },
     async run(runId: string) {

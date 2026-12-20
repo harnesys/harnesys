@@ -185,7 +185,7 @@ export function runPatchValues(patch: WorkflowRunPatch): Updateable<WorkflowRuns
   return values;
 }
 
-export function decodeStepError(raw: string | null): {
+function decodeLegacyStepError(raw: string | null): {
   error: WorkflowRunError | null;
   pendingIdempotencyKey: string | null;
 } {
@@ -206,21 +206,33 @@ export function decodeStepError(raw: string | null): {
   return { error: (parseJsonColumn(raw) as WorkflowRunError | null) ?? null, pendingIdempotencyKey: null };
 }
 
-export function encodeStepError(
-  error: WorkflowRunError | null,
-  pendingIdempotencyKey: string | null,
-): string | null {
-  if (pendingIdempotencyKey !== null) {
-    return encodeJson({
-      [PENDING_KEY_ENVELOPE]: pendingIdempotencyKey,
-      ...(error === null ? {} : { error }),
-    });
+/**
+ * Reads the step error and its pending idempotency key. New rows keep the key in
+ * `workflow_steps.pending_idempotency_key`; rows written before DB migration 0092
+ * still carry the `$pendingIdempotencyKey` envelope inside `error_json`, which is
+ * accepted here as a read-only fallback.
+ */
+export function decodeStepError(
+  raw: string | null,
+  columnPendingIdempotencyKey: string | null = null,
+): {
+  error: WorkflowRunError | null;
+  pendingIdempotencyKey: string | null;
+} {
+  const legacy = decodeLegacyStepError(raw);
+  if (columnPendingIdempotencyKey !== null) {
+    return { error: legacy.error, pendingIdempotencyKey: columnPendingIdempotencyKey };
   }
+  return legacy;
+}
+
+/** Normalized `error_json` never carries the legacy `$pendingIdempotencyKey` envelope. */
+export function encodeStepError(error: WorkflowRunError | null): string | null {
   return error === null ? null : encodeJson(error);
 }
 
 export function stepFromRow(row: WorkflowStepRow): WorkflowStepRecord {
-  const decoded = decodeStepError(row.error_json);
+  const decoded = decodeStepError(row.error_json, row.pending_idempotency_key ?? null);
   const output = row.output_json === null ? undefined : parseJsonColumn(row.output_json);
   const input = parseJsonColumn(row.input_json);
   const refs = parseJsonColumn(row.artifact_refs_json);
@@ -260,7 +272,7 @@ export function stepInsertValues(
     input_json: encodeJson(record.input),
     output_json: encodeNullableJson(record.output),
     artifact_refs_json: encodeJson(record.artifactRefs),
-    error_json: encodeStepError(record.error, record.pendingIdempotencyKey ?? null),
+    error_json: encodeStepError(record.error),
     started_at: record.startedAt,
     settled_at: record.settledAt,
     pending_idempotency_key: record.pendingIdempotencyKey ?? null,
@@ -271,7 +283,7 @@ export function stepPatchValues(
   current: WorkflowStepRow,
   patch: WorkflowStepPatch,
 ): Updateable<WorkflowStepsTable> {
-  const decoded = decodeStepError(current.error_json);
+  const decoded = decodeStepError(current.error_json, current.pending_idempotency_key ?? null);
   const error = 'error' in patch ? (patch.error ?? null) : decoded.error;
   const pending =
     'pendingIdempotencyKey' in patch
@@ -289,7 +301,8 @@ export function stepPatchValues(
     values.artifact_refs_json = encodeJson(patch.artifactRefs);
   }
   if ('error' in patch || 'pendingIdempotencyKey' in patch) {
-    values.error_json = encodeStepError(error, pending);
+    values.error_json = encodeStepError(error);
+    values.pending_idempotency_key = pending;
   }
   if ('startedAt' in patch) values.started_at = patch.startedAt ?? null;
   if ('settledAt' in patch) values.settled_at = patch.settledAt ?? null;

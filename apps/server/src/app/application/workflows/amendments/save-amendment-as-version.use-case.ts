@@ -1,4 +1,5 @@
 import { Injectable } from '@harnesys/brix';
+import type { Principal } from '../../../domain/identity/principal.ts';
 import {
   WorkflowAmendmentNotFoundException,
   WorkflowRunNotFoundException,
@@ -10,12 +11,14 @@ import {
 } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowActorResolver } from '../runs/workflow-actor.resolver.ts';
+import { WorkflowAuditService } from '../runs/workflow-audit.service.ts';
 
 export interface SaveAmendmentAsVersionRequest {
   orgId: string;
   runId: string;
   amendmentId: string;
-  actorId: string;
+  actorId?: string;
+  principal?: Principal;
   changeNote?: string;
 }
 
@@ -26,6 +29,7 @@ export class SaveAmendmentAsVersionUseCase {
     private readonly amendments: WorkflowAmendmentRepositoryPort,
     private readonly writer: WorkflowVersionWriterPort,
     private readonly actors: WorkflowActorResolver,
+    private readonly audit?: WorkflowAuditService,
   ) {}
 
   async execute(request: SaveAmendmentAsVersionRequest): Promise<{
@@ -45,8 +49,18 @@ export class SaveAmendmentAsVersionUseCase {
         amendmentId: amendment.id,
       });
     }
-    const actor = await this.actors.refOfActor(request.orgId, request.actorId);
-    return await this.writer.saveDraftVersion({
+    const actor =
+      request.principal?.kind === 'user'
+        ? await this.actors.refOfUser(request.orgId, request.principal.userId)
+        : request.actorId === undefined
+          ? null
+          : await this.actors.refOfActor(request.orgId, request.actorId);
+    if (request.principal === undefined && request.actorId === undefined) {
+      throw new WorkflowRunValidationException('actorId or principal is required', {
+        amendmentId: amendment.id,
+      });
+    }
+    const saved = await this.writer.saveDraftVersion({
       orgId: request.orgId,
       workflowId: run.definitionId,
       spec: amendment.derivedSpec,
@@ -55,5 +69,15 @@ export class SaveAmendmentAsVersionUseCase {
       actor,
       ...(request.changeNote === undefined ? {} : { changeNote: request.changeNote }),
     });
+    if (this.audit !== undefined) {
+      await this.audit.record({
+        orgId: request.orgId,
+        actor,
+        action: 'workflow_amendment_saved_as_version',
+        resource: `workflow:${run.definitionId}:version:${saved.versionId}`,
+        result: 'ok',
+      });
+    }
+    return saved;
   }
 }

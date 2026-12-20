@@ -12,6 +12,7 @@ import {
   makeRunRecord,
   makeStepRecord,
 } from './workflow-runtime.sql.test-fixtures.ts';
+import { stepFromRow } from './workflow-sql.mapping.ts';
 
 let store: SqliteWorkflowRuntimeStore;
 let workflowId = '';
@@ -105,6 +106,61 @@ describe('workflow SQL repositories on SQLite', () => {
     expect(await store.steps.countActiveAgentAttempts(store.orgId)).toBe(1);
     const runningAttempts = await store.steps.listRunningAttempts(store.orgId);
     expect(runningAttempts.map((item) => item.id)).toEqual([busyAttempt.id]);
+  });
+
+  test('pending idempotency key is stored in its column with normalized error_json and legacy envelope fallback', async () => {
+    const run = await store.runs.insert(makeRun({ status: 'running', startedAt: NOW }));
+    const step = await store.steps.insert(
+      makeStep(run.id, {
+        pathKey: 'root/script:work',
+        nodeId: 'work',
+        nodeType: 'script',
+        pendingIdempotencyKey: 'insert-key',
+        error: { code: 'script_failed', message: 'boom' },
+      }),
+      store.orgId,
+    );
+    const session = await store.provider.openOrg(store.orgId);
+    const readRaw = async () =>
+      await session.kyselyReader
+        .selectFrom('workflow_steps')
+        .selectAll()
+        .where('id', '=', step.id)
+        .executeTakeFirstOrThrow();
+    const insertedRaw = await readRaw();
+    expect(insertedRaw.pending_idempotency_key).toBe('insert-key');
+    expect(JSON.parse(insertedRaw.error_json ?? 'null')).toEqual({
+      code: 'script_failed',
+      message: 'boom',
+    });
+    expect(insertedRaw.error_json).not.toContain('$pendingIdempotencyKey');
+
+    await store.steps.updateById(
+      step.id,
+      {
+        pendingIdempotencyKey: 'update-key',
+        error: { code: 'script_failed', message: 'retry' },
+      },
+      store.orgId,
+    );
+    const updatedRaw = await readRaw();
+    expect(updatedRaw.pending_idempotency_key).toBe('update-key');
+    expect(JSON.parse(updatedRaw.error_json ?? 'null')).toEqual({
+      code: 'script_failed',
+      message: 'retry',
+    });
+    expect(updatedRaw.error_json).not.toContain('$pendingIdempotencyKey');
+
+    const legacy = stepFromRow({
+      ...updatedRaw,
+      pending_idempotency_key: null,
+      error_json: JSON.stringify({
+        $pendingIdempotencyKey: 'legacy-key',
+        error: { code: 'agent_failed', message: 'legacy' },
+      }),
+    });
+    expect(legacy.pendingIdempotencyKey).toBe('legacy-key');
+    expect(legacy.error).toEqual({ code: 'agent_failed', message: 'legacy' });
   });
 
   test('events, amendments, human tasks and artifacts persist with actor refs', async () => {

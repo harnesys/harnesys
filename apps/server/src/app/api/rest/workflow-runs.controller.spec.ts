@@ -1,0 +1,124 @@
+import { describe, expect, test } from 'bun:test';
+import { validateWorkflowSpec } from 'harnesys';
+import type { WorkflowSpec } from '@harnesys/contracts';
+import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
+import {
+  WORKFLOW_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+} from '../../application/workflows/runs/workflow-spec.fixtures.ts';
+import { WorkflowRunsController } from './workflow-runs.controller.ts';
+
+function specWithCode(code: string): WorkflowSpec {
+  return makeSpec({
+    inputs: { type: 'object' },
+    nodes: [
+      startNode(),
+      { id: 'compute', type: 'transform', code },
+      endNode('end', { value: '{{ steps.compute.output.value }}' }),
+    ],
+    edges: [edge('start', 'compute'), edge('compute', 'end')],
+  });
+}
+
+function normalized(spec: unknown): WorkflowSpec {
+  const result = validateWorkflowSpec(spec);
+  if (!result.valid || result.spec === undefined) {
+    throw new Error(`invalid test spec: ${JSON.stringify(result.issues)}`);
+  }
+  return result.spec;
+}
+
+function controllerFor(h: ReturnType<typeof createRuntimeHarness>): WorkflowRunsController {
+  return new WorkflowRunsController(
+    h.startRun,
+    h.listRuns,
+    h.getRun,
+    h.controlRun,
+    h.retryRun,
+    h.retryStep,
+    h.createAmendment,
+    h.listAmendments,
+    h.saveAmendmentAsVersion,
+    h.runs,
+    h.steps,
+    h.humanTaskRepo,
+    h.eventRepo,
+    h.runtimeEvents,
+    h.logger,
+  );
+}
+
+describe('WorkflowRunsController', () => {
+  test('save-as-version route resolves the principal, forwards changeNote and audits', async () => {
+    const h = createRuntimeHarness();
+    h.registerWorkflow(WORKFLOW_ID, specWithCode('return { value: 1 };'));
+    const run = await h.start(WORKFLOW_ID, {});
+    const principal = {
+      kind: 'user' as const,
+      userId: h.userId,
+      capabilities: ['desk.write'],
+      orgId: h.orgId,
+    };
+    const amendment = await h.createAmendment.execute({
+      orgId: h.orgId,
+      runId: run.id,
+      principal,
+      body: {
+        baseVersionId: run.versionId,
+        derivedSpec: normalized(specWithCode('return { value: 2 };')),
+        patch: [{ op: 'replace', path: '/graph/nodes/1/code', value: 'return { value: 2 };' }],
+      },
+    });
+    const controller = controllerFor(h);
+    const saved = await controller.saveAmendmentAsVersionRoute(
+      h.orgId,
+      run.id,
+      amendment.amendment.id,
+      principal,
+      { changeNote: '  keep v2  ' },
+    );
+    expect(saved).toEqual({
+      versionId: '00000000-0000-4000-8000-000000000099',
+      versionNumber: 2,
+    });
+    expect(h.versionWriter.calls).toHaveLength(1);
+    expect(h.versionWriter.calls[0]).toMatchObject({
+      orgId: h.orgId,
+      workflowId: WORKFLOW_ID,
+      sourceRunId: run.id,
+      amendmentId: amendment.amendment.id,
+      changeNote: '  keep v2  ',
+      actor: h.actorRef,
+    });
+    expect(h.audit.rows).toContainEqual(
+      expect.objectContaining({
+        action: 'workflow_amendment_saved_as_version',
+        resource: `workflow:${WORKFLOW_ID}:version:00000000-0000-4000-8000-000000000099`,
+        actorId: h.actorRef.id,
+        result: 'ok',
+      }),
+    );
+
+    await expect(
+      controller.saveAmendmentAsVersionRoute(
+        h.orgId,
+        run.id,
+        crypto.randomUUID(),
+        principal,
+        {},
+      ),
+    ).rejects.toMatchObject({ errorCode: 'ENTITY_NOT_FOUND' });
+    await expect(
+      controller.saveAmendmentAsVersionRoute(
+        h.orgId,
+        crypto.randomUUID(),
+        amendment.amendment.id,
+        principal,
+        {},
+      ),
+    ).rejects.toMatchObject({ errorCode: 'ENTITY_NOT_FOUND' });
+  });
+});

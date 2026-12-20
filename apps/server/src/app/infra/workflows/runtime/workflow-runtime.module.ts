@@ -67,6 +67,7 @@ import { WorkflowScriptExecutorPort, WorkflowScriptPlacementPort } from '../../.
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
 import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
+import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { IdentitySqliteModule } from '../../identity-sqlite/identity-sqlite.module.ts';
 import { WorkflowIssueBridgeModule } from '../../issues/workflow-issue-bridge.module.ts';
 import { PersistenceModule } from '../../persistence/persistence.module.ts';
@@ -140,6 +141,7 @@ import { WORKFLOW_RUNTIME_INFRA_PROVIDERS } from './workflow-runtime.providers.t
     WorkflowIssueActorsPort,
     WorkflowRunSettlementHookPort,
     WorkflowArtifactStorePort,
+    WorkflowThreadEventPort,
     WorkflowWaitEventPort,
     WorkflowWorkspaceResolverPort,
     WorkflowScriptPlacementPort,

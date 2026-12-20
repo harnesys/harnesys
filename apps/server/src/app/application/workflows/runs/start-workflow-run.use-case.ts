@@ -34,6 +34,7 @@ export class StartWorkflowRunUseCase {
         ? {}
         : { idempotencyKey: request.body.idempotencyKey }),
       ...(request.body.budget === undefined ? {} : { budget: request.body.budget }),
+      ...(request.body.confirm === undefined ? {} : { confirm: request.body.confirm }),
       initiator,
     });
     return { run: toWorkflowRunPublic(record) };

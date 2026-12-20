@@ -48,6 +48,9 @@ import { WorkflowScriptExecutorPort, WorkflowScriptPlacementPort } from '../../.
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
 import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
+import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
+import { ThreadEventsPort } from '../../../domain/thread/thread-events.port.ts';
+import { LocalWorkflowThreadEventAdapter } from './local-workflow-thread-event.adapter.ts';
 import { WorkflowRunKicker } from '../../../application/workflows/runs/workflow-run-kicker.ts';
 import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
 import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent-step-runner.ts';
@@ -128,6 +131,16 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
     inject: [WorkflowDefinitionRepositoryPort, WorkflowSpecValidatorPort],
   },
   { provide: WorkflowArtifactStorePort, useClass: HostFsWorkflowArtifactStore },
+  {
+    provide: WorkflowThreadEventPort,
+    useFactory: (
+      threads: ThreadRepositoryPort,
+      transactions: OrgTransactionPort,
+      persistence: PersistenceProvider,
+      threadEvents: ThreadEventsPort,
+    ) => new LocalWorkflowThreadEventAdapter(threads, transactions, persistence, threadEvents),
+    inject: [ThreadRepositoryPort, OrgTransactionPort, PersistenceProvider, ThreadEventsPort],
+  },
   { provide: WorkflowWaitEventPort, useClass: EventBusWorkflowWaitAdapter },
   {
     provide: WorkflowWorkspaceResolverAdapter,
