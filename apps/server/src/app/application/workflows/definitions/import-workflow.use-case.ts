@@ -1,0 +1,198 @@
+import { Injectable } from '@harnesys/brix';
+import {
+  type ActorRef,
+  type ImportWorkflowBody,
+  type WorkflowDefinition,
+  type WorkflowDefinitionStatus,
+  type WorkflowExportDocument,
+  WorkflowExportDocumentSchema,
+  type WorkflowVersion,
+} from '@harnesys/contracts';
+import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
+import type { UserPrincipal } from '../../../domain/identity/principal.ts';
+import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
+import {
+  WorkflowConflict,
+  WorkflowValidation,
+} from '../../../domain/workflow/definition/workflow-definition.error.ts';
+import type { CreateWorkflowVersionRecord } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import {
+  buildWorkflowVersionContent,
+  type WorkflowVersionContent,
+} from '../../../domain/workflow/definition/workflow-definition.ts';
+import { mapWorkflowSpecAgentIds } from '../../../domain/workflow/definition/workflow-export.ts';
+import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { workflowIssuesFromZod } from '../../../domain/workflow/definition/workflow-validation.ts';
+import { appendWorkflowAudit, assertValidWorkflowSpec } from './workflow.helpers.ts';
+
+export interface ImportWorkflowRequest {
+  orgId: string;
+  principal: UserPrincipal;
+  body: ImportWorkflowBody;
+}
+
+@Injectable()
+export class ImportWorkflowUseCase {
+  constructor(
+    private readonly repository: WorkflowDefinitionRepositoryPort,
+    private readonly validator: WorkflowSpecValidatorPort,
+    private readonly actors: WorkflowActorRefPort,
+    private readonly audit: OrgAudit,
+  ) {}
+
+  async execute(request: ImportWorkflowRequest): Promise<WorkflowDefinition> {
+    const document = parseDocument(request.body.document);
+    const now = new Date().toISOString();
+    const actor = await this.actors.resolveUserActorRef(request.orgId, request.principal.userId);
+    const mapped = await this.mapVersions(request, document.versions, actor, now);
+    const requestedSlug = request.body.slug ?? document.definition.slug;
+    const existing = await this.repository.findDefinitionBySlug(request.orgId, requestedSlug);
+    if (existing !== null && request.body.overwrite !== true) {
+      throw new WorkflowConflict('slug_conflict', {
+        slug: requestedSlug,
+        workflowId: existing.id,
+      });
+    }
+    const definitionId = existing?.id ?? crypto.randomUUID();
+    const createdAt = existing?.createdAt ?? now;
+    const name = request.body.name?.trim() ?? document.definition.name;
+    const activeVersionId = pickActiveVersionId(
+      document.definition.activeVersionId,
+      mapped.idMap,
+      mapped.versions,
+    );
+    const status = pickDefinitionStatus(document.definition.status, activeVersionId);
+    const definition = await this.repository.importDefinition(request.orgId, {
+      ...(existing === null ? {} : { overwriteDefinitionId: existing.id }),
+      definition: {
+        id: definitionId,
+        slug: requestedSlug,
+        name,
+        description: document.definition.description,
+        tags: document.definition.tags,
+        status,
+        activeVersionId,
+        createdBy: actor,
+        createdAt,
+        updatedAt: now,
+      },
+      versions: mapped.versions,
+    });
+    await appendWorkflowAudit(this.audit, {
+      orgId: request.orgId,
+      actorId: request.principal.userId,
+      action: 'workflow_imported',
+      resource: definition.id,
+      at: now,
+    });
+    return definition;
+  }
+
+  private async mapVersions(
+    request: ImportWorkflowRequest,
+    versions: readonly WorkflowVersion[],
+    actor: ActorRef | null,
+    now: string,
+  ): Promise<{ versions: CreateWorkflowVersionRecord[]; idMap: Map<string, string> }> {
+    const sorted = [...versions].sort((left, right) => left.versionNumber - right.versionNumber);
+    ensureUniqueVersionNumbers(sorted);
+    const mapping = request.body.agentMapping ?? {};
+    const records: CreateWorkflowVersionRecord[] = [];
+    const idMap = new Map<string, string>();
+    for (const version of sorted) {
+      const mappedSpec = mapWorkflowSpecAgentIds(version.spec, mapping);
+      const parsedSpec = await assertValidWorkflowSpec(this.validator, mappedSpec);
+      const content = buildWorkflowVersionContent(parsedSpec);
+      const id = crypto.randomUUID();
+      idMap.set(version.id, id);
+      records.push(versionRecord(version, id, content, now, actor));
+    }
+    return { versions: records, idMap };
+  }
+}
+
+function parseDocument(document: WorkflowExportDocument) {
+  const parsed = WorkflowExportDocumentSchema.safeParse(document);
+  if (!parsed.success) {
+    throw new WorkflowValidation('export_document_invalid', {
+      issues: workflowIssuesFromZod(parsed.error),
+    });
+  }
+  for (const version of parsed.data.versions) {
+    if (version.definitionId !== parsed.data.definition.id) {
+      throw new WorkflowValidation('version_definition_mismatch', {
+        versionId: version.id,
+      });
+    }
+  }
+  return parsed.data;
+}
+
+function ensureUniqueVersionNumbers(versions: readonly WorkflowVersion[]): void {
+  const seen = new Set<number>();
+  for (const version of versions) {
+    if (seen.has(version.versionNumber)) {
+      throw new WorkflowValidation('duplicate_version_number', {
+        versionNumber: version.versionNumber,
+      });
+    }
+    seen.add(version.versionNumber);
+  }
+}
+
+function versionRecord(
+  version: WorkflowVersion,
+  id: string,
+  content: WorkflowVersionContent,
+  now: string,
+  actor: ActorRef | null,
+): CreateWorkflowVersionRecord {
+  const published = version.status === 'published';
+  return {
+    id,
+    versionNumber: version.versionNumber,
+    status: version.status,
+    ...content,
+    ...(version.changeNote === undefined ? {} : { changeNote: version.changeNote }),
+    publishedAt: published ? (version.publishedAt ?? now) : null,
+    publishedBy: published ? (version.publishedBy ?? actor) : null,
+    createdAt: version.createdAt.length > 0 ? version.createdAt : now,
+  };
+}
+
+function pickActiveVersionId(
+  originalActiveId: string | null,
+  idMap: Map<string, string>,
+  versions: readonly CreateWorkflowVersionRecord[],
+): string | null {
+  if (originalActiveId !== null) {
+    const mappedId = idMap.get(originalActiveId);
+    if (mappedId !== undefined) {
+      const mapped = versions.find(
+        (version) => version.id === mappedId && version.status === 'published',
+      );
+      if (mapped !== undefined) {
+        return mapped.id;
+      }
+    }
+  }
+  return pickLatestPublishedId(versions);
+}
+
+function pickLatestPublishedId(versions: readonly CreateWorkflowVersionRecord[]): string | null {
+  const published = versions
+    .filter((version) => version.status === 'published')
+    .sort((left, right) => right.versionNumber - left.versionNumber);
+  return published[0]?.id ?? null;
+}
+
+function pickDefinitionStatus(
+  original: WorkflowDefinitionStatus,
+  activeVersionId: string | null,
+): WorkflowDefinitionStatus {
+  if (activeVersionId === null) {
+    return 'draft';
+  }
+  return original === 'archived' ? 'archived' : 'active';
+}
