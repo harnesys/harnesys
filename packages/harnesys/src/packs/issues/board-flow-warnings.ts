@@ -9,6 +9,7 @@ import type {
 import { unboundedCycleWarnings } from './board-flow-cycles.ts';
 import { assignTargetOf, type FlowEdgeSource, setStatusTargets } from './board-flow-edges.ts';
 import { scriptWarnings } from './board-flow-script-warnings.ts';
+import { workflowWarnings } from './board-flow-workflow-warnings.ts';
 
 interface SharedOutcomeGroup {
   fromStatusKey: string | null;
@@ -323,5 +324,6 @@ export function boardFlowWarnings(input: {
     ...nodeWarnings(input.nodes),
     ...conflictingAssignWarnings(input.nodes, input.rules),
     ...scriptWarnings(input.rules),
+    ...workflowWarnings(input.rules),
   ];
 }

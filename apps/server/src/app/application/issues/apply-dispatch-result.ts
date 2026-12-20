@@ -38,7 +38,10 @@ export async function applyDispatchResult(
   context: DispatchResultContext,
   result: DispatchIssueExecutionResult,
 ): Promise<void> {
-  if (result.kind === 'blocked' && result.blockedBy === 'script') {
+  if (
+    result.kind === 'blocked' &&
+    (result.blockedBy === 'script' || result.blockedBy === 'workflow')
+  ) {
     await persistScriptGateBlock({
       ports: context.ports,
       orgId: context.orgId,

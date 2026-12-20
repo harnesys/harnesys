@@ -1,4 +1,10 @@
-import { type BoardTransferDocument, BoardTransferDocumentSchema } from '@harnesys/contracts';
+import {
+  type BoardTransferDocument,
+  BoardTransferDocumentSchema,
+  type BoardTransferWorkflowSnapshot,
+  BOARD_TRANSFER_VERSION_V2,
+  type ImportIssueBoardBody,
+} from '@harnesys/contracts';
 import { exportIssueBoardDocument } from '@/shared/api';
 import { downloadJson } from '@/shared/lib/download-json';
 
@@ -18,6 +24,31 @@ export function parseBoardTransferFile(text: string): BoardTransferDocument {
     );
   }
   return parsed.data;
+}
+
+export function boardTransferVersion(document: BoardTransferDocument): 1 | 2 {
+  return document.version;
+}
+
+export function boardTransferWorkflows(
+  document: BoardTransferDocument,
+): BoardTransferWorkflowSnapshot[] {
+  return document.version === BOARD_TRANSFER_VERSION_V2 ? document.workflows : [];
+}
+
+/** Shapes one parsed export (v1 or v2) into the import request body. */
+export function boardTransferImportBody(
+  document: BoardTransferDocument,
+  mapping: ImportIssueBoardBody['mapping'],
+  name?: string,
+): ImportIssueBoardBody {
+  const workflows = boardTransferWorkflows(document);
+  return {
+    board: document.board,
+    ...(workflows.length > 0 ? { workflows } : {}),
+    ...(name === undefined ? {} : { name }),
+    mapping,
+  };
 }
 
 export async function downloadBoardExportFile(

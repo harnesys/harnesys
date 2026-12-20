@@ -1,12 +1,17 @@
 import type { BoardFlow, BoardFlowEdge, BoardRule } from '@harnesys/contracts';
 import { ArrowLeftIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
-import { scriptTouchesRule, warningTouchesRule } from '../model/board-flow';
+import {
+  scriptTouchesRule,
+  warningTouchesRule,
+  workflowTouchesRule,
+} from '../model/board-flow';
 import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { type RuleEditorContext, SectionTitle, WarningRow } from './board-flow-panel-bits';
 import { ScriptStepsSection } from './board-flow-scripts';
+import { WorkflowStepsSection } from './board-flow-workflows';
 import { RuleRow } from './board-rule-row';
 
 function edgeBranchText(edge: BoardFlowEdge): string {
@@ -51,6 +56,9 @@ export function EdgeDetails({
   const relatedWarnings = flow.warnings.filter((warning) => warningTouchesRule(warning, rule.id));
   const relatedScripts = (flow.scripts ?? []).filter((script) =>
     scriptTouchesRule(script, rule.id),
+  );
+  const relatedWorkflows = (flow.workflows ?? []).filter((workflow) =>
+    workflowTouchesRule(workflow, rule.id),
   );
   const index = context.ordered.indexOf(rule);
   return (
@@ -107,6 +115,7 @@ export function EdgeDetails({
         onMove={(delta) => context.editor.moveRule(context.ordered, context.ordered, rule, delta)}
       />
       <ScriptStepsSection scripts={relatedScripts} context={context} />
+      <WorkflowStepsSection workflows={relatedWorkflows} context={context} />
       {relatedWarnings.length > 0 ? (
         <div className="flex flex-col gap-1.5 border-t pt-2">
           <SectionTitle>Warnings</SectionTitle>

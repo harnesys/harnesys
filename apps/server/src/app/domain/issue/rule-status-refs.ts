@@ -24,7 +24,8 @@ export function unknownRuleStatusRef(
   const trigger =
     rule.trigger.type === 'status_entered' ||
     rule.trigger.type === 'run_settled' ||
-    rule.trigger.type === 'script_settled'
+    rule.trigger.type === 'script_settled' ||
+    rule.trigger.type === 'workflow_settled'
       ? rule.trigger
       : null;
   if (trigger?.statusKey !== undefined && !statusKeys.has(trigger.statusKey)) {

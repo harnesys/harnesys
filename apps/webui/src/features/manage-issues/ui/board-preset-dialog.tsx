@@ -14,7 +14,7 @@ import { softTint } from '@/shared/lib/color';
 import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { toast } from '@/shared/ui/toast';
 import { resolveBoardIcon } from '../model/board-icons';
-import { parseBoardTransferFile } from '../model/board-transfer';
+import { boardTransferWorkflows, parseBoardTransferFile } from '../model/board-transfer';
 
 const TEMPLATE_KEYS = Object.keys(BOARD_TEMPLATES) as BoardTemplateKey[];
 
@@ -58,12 +58,23 @@ export function BoardPresetDialog({
       return;
     }
     setImporting(false);
-    await startImport(document.board, file.name);
+    await startImport(
+      document.board,
+      file.name,
+      boardTransferWorkflows(document),
+    );
   };
 
-  const startImport = async (board: BoardPresetBody, sourceLabel: string): Promise<void> => {
+  const startImport = async (
+    board: BoardPresetBody,
+    sourceLabel: string,
+    workflows: ReturnType<typeof boardTransferWorkflows> = [],
+  ): Promise<void> => {
     onResolve?.();
-    const created = await openBoardImportDialog(orgId, board, { sourceLabel });
+    const created = await openBoardImportDialog(orgId, board, {
+      sourceLabel,
+      ...(workflows.length > 0 ? { workflows } : {}),
+    });
     if (created) {
       openBoard(created.id);
     }

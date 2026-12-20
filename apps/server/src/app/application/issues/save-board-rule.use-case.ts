@@ -13,6 +13,7 @@ import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.po
 import { loadEditableBoard } from './board-guards.ts';
 import { parseBoardRuleInput, validateBoardRuleReferences } from './board-rule-validation.ts';
 import { toBoardPublic } from './issue-mappers.ts';
+import type { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 
 export interface SaveBoardRuleRequest {
   orgId: string;
@@ -34,6 +35,7 @@ export class SaveBoardRuleUseCase {
     private readonly departments: DepartmentRegistryPort,
     private readonly profiles: ExecutionProfilePort,
     private readonly events: IssueEventsPort,
+    private readonly workflows?: WorkflowDefinitionLookupPort,
   ) {}
 
   async execute(request: SaveBoardRuleRequest): Promise<GetIssueBoardResponse> {
@@ -54,6 +56,7 @@ export class SaveBoardRuleUseCase {
         actors: this.actors,
         departments: this.departments,
         profiles: this.profiles,
+        ...(this.workflows === undefined ? {} : { workflows: this.workflows }),
       },
       orgId,
       new Set(board.statuses.map((status) => status.key)),

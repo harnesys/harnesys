@@ -166,6 +166,7 @@ export function BoardFlowPanel(props: BoardFlowPanelProps) {
         <span>
           {flow.nodes.length} columns · {flow.edges.length} edges
           {(flow.scripts?.length ?? 0) > 0 ? ` · ${flow.scripts?.length} scripts` : ''}
+          {(flow.workflows?.length ?? 0) > 0 ? ` · ${flow.workflows?.length} workflows` : ''}
         </span>
         {flow.warnings.length > 0 ? (
           <span className="rounded bg-amber-500/10 px-1.5 py-0 text-amber-700 dark:text-amber-400">

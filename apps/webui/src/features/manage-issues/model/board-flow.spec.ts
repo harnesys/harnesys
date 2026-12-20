@@ -1,10 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import type { BoardFlowEdge, BoardFlowScript, BoardFlowWarning } from '@harnesys/contracts';
+import { warningTitle } from './board-flow-warning-copy';
+import type {
+  BoardFlowEdge,
+  BoardFlowScript,
+  BoardFlowWarning,
+  BoardFlowWorkflow,
+} from '@harnesys/contracts';
 import {
   edgeKey,
   edgeLabel,
   scriptTouchesRule,
   scriptTouchesStatus,
+  workflowTouchesRule,
+  workflowTouchesStatus,
   warningRuleIds,
   warningStatusKeys,
   warningTouchesRule,
@@ -132,5 +140,63 @@ describe('board flow script ownership', () => {
     expect(scriptTouchesRule(script, 'rule-script')).toBe(true);
     expect(scriptTouchesRule(script, 'rule-branch')).toBe(true);
     expect(scriptTouchesRule(script, 'rule-other')).toBe(false);
+  });
+});
+
+
+describe('board flow workflow ownership', () => {
+  const workflow: BoardFlowWorkflow = {
+    step: 'audit',
+    ruleId: 'rule-workflow',
+    enabled: true,
+    phase: 'gate',
+    workflowId: '99999999-9999-4999-8999-999999999999',
+    workflowVersion: 2,
+    workflowName: 'Audit',
+    verdicts: ['pass'],
+    statusKey: 'review',
+    branches: [
+      {
+        ruleId: 'rule-branch',
+        enabled: true,
+        outcomes: ['failed', 'timeout'],
+        verdicts: null,
+        noVerdict: true,
+        fromStatusKey: 'review',
+        toStatusKey: 'done',
+        assignTarget: null,
+      },
+    ],
+  };
+
+  test('workflow steps touch their own status, branch statuses and rule ids', () => {
+    expect(workflowTouchesStatus(workflow, 'review')).toBe(true);
+    expect(workflowTouchesStatus(workflow, 'done')).toBe(true);
+    expect(workflowTouchesStatus(workflow, 'todo')).toBe(false);
+    expect(workflowTouchesRule(workflow, 'rule-workflow')).toBe(true);
+    expect(workflowTouchesRule(workflow, 'rule-branch')).toBe(true);
+    expect(workflowTouchesRule(workflow, 'rule-other')).toBe(false);
+  });
+
+  test('workflow warning copy has titles for all new warning kinds', () => {
+    const warnings: BoardFlowWarning[] = [
+      {
+        kind: 'workflow-dead-ref',
+        message: 'x',
+        ruleId: 'a',
+        step: 'audit',
+        workflowId: '99999999-9999-4999-8999-999999999999',
+      },
+      {
+        kind: 'workflow-duplicate-step',
+        message: 'x',
+        step: 'audit',
+        ruleIds: ['a', 'b'],
+      },
+      { kind: 'workflow-missing-branch', message: 'x', ruleId: 'a', step: 'audit' },
+    ];
+    for (const warning of warnings) {
+      expect(warningTitle(warning)).toContain('workflow');
+    }
   });
 });

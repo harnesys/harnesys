@@ -25,9 +25,18 @@ import type { IssueLabelInsert, IssueLabelRecord } from '../../domain/issue/labe
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { parseBoardRuleInput, validateBoardRuleReferences } from './board-rule-validation.ts';
-import { collectBoardRuleReferenceIds, remapBoardRules } from './board-transfer-mapper.ts';
+import {
+  collectBoardRuleReferenceIds,
+  collectBoardRuleWorkflowIds,
+  remapBoardRules,
+  type RemappedWorkflowRef,
+} from './board-transfer-mapper.ts';
 import { toBoardPublic } from './issue-mappers.ts';
 import { resolveLabelColor } from './label-color.ts';
+import type {
+  WorkflowBoardTransferImportPort,
+  WorkflowDefinitionLookupPort,
+} from '../../domain/issue/workflow-board.port.ts';
 
 export interface ImportIssueBoardRequest {
   orgId: string;
@@ -62,6 +71,8 @@ export class ImportIssueBoardUseCase {
     private readonly profiles: ExecutionProfilePort,
     private readonly events: IssueEventsPort,
     private readonly transactions: OrgTransactionPort,
+    private readonly workflows?: WorkflowDefinitionLookupPort,
+    private readonly workflowImport?: WorkflowBoardTransferImportPort,
   ) {}
 
   async execute(request: ImportIssueBoardRequest): Promise<ImportIssueBoardResponse> {
@@ -90,11 +101,18 @@ export class ImportIssueBoardUseCase {
     const { orgId } = request;
     const definition = request.body.board;
     const resolvedLabels = await this.resolveLabels(orgId, request.body);
+    const resolvedWorkflows = await this.resolveWorkflows(
+      orgId,
+      request.body,
+      request.actorUserId ?? null,
+    );
     const rules = remapBoardRules({
       rules: definition.rules,
       references: definition.references,
       mapping: request.body.mapping,
       labelIds: resolvedLabels.ids,
+      workflows: resolvedWorkflows.refs,
+      workflowNames: resolvedWorkflows.names,
     });
     for (const label of resolvedLabels.toCreate) {
       await this.labels.insert(label);
@@ -122,6 +140,7 @@ export class ImportIssueBoardUseCase {
       actors: this.actors,
       departments: this.departments,
       profiles: this.profiles,
+      ...(this.workflows === undefined ? {} : { workflows: this.workflows }),
     };
     for (const rule of rules) {
       await validateBoardRuleReferences(ports, orgId, statusKeys, parseBoardRuleInput(rule));
@@ -187,6 +206,92 @@ export class ImportIssueBoardUseCase {
       }
     }
     this.events.emit(orgId, { type: 'board', board });
+  }
+
+  private async resolveWorkflows(
+    orgId: string,
+    body: ImportIssueBoardBody,
+    actorUserId: string | null,
+  ): Promise<{
+    refs: Map<string, RemappedWorkflowRef>;
+    names: Map<string, string>;
+  }> {
+    const ids = collectBoardRuleWorkflowIds(body.board.rules);
+    const refs = new Map<string, RemappedWorkflowRef>();
+    const names = new Map<string, string>();
+    if (ids.length === 0) {
+      return { refs, names };
+    }
+    const snapshots = new Map((body.workflows ?? []).map((entry) => [entry.id, entry]));
+    for (const sourceId of ids) {
+      const snapshot = snapshots.get(sourceId);
+      names.set(sourceId, snapshot?.name ?? sourceId);
+      const mapping = body.mapping.workflows?.[sourceId];
+      if (mapping?.mode === 'existing') {
+        refs.set(sourceId, await this.resolveExistingWorkflow(orgId, sourceId, mapping));
+        continue;
+      }
+      if (snapshot === undefined) {
+        throw new BoardImportValidationException(
+          `workflow "${sourceId}" has no mapping and the export has no embedded snapshot — map it to an existing workflow before importing`,
+        );
+      }
+      if (this.workflowImport === undefined) {
+        throw new BoardImportValidationException(
+          `workflow "${snapshot.name}" cannot be created because workflow import is not configured — map it to an existing workflow before importing`,
+        );
+      }
+      const imported = await this.workflowImport.importSnapshot({
+        orgId,
+        snapshot,
+        actorUserId,
+        ...(mapping?.mode === 'create' && mapping.slug !== undefined ? { slug: mapping.slug } : {}),
+        ...(mapping?.mode === 'create' && mapping.name !== undefined ? { name: mapping.name } : {}),
+      });
+      refs.set(sourceId, {
+        workflowId: imported.workflowId,
+        versionNumber: imported.versionNumber,
+      });
+    }
+    return { refs, names };
+  }
+
+  private async resolveExistingWorkflow(
+    orgId: string,
+    sourceId: string,
+    mapping: { mode: 'existing'; workflowId: string; versionId?: string },
+  ): Promise<RemappedWorkflowRef> {
+    if (this.workflows === undefined) {
+      throw new BoardImportValidationException(
+        `workflow "${sourceId}" maps to an existing workflow, but workflow lookup is not configured`,
+      );
+    }
+    if (mapping.versionId !== undefined) {
+      const version = await this.workflows.resolvePublishedVersion?.({
+        orgId,
+        workflowId: mapping.workflowId,
+        versionId: mapping.versionId,
+      });
+      if (version === undefined) {
+        throw new BoardImportValidationException(
+          `workflow "${sourceId}" maps to an unknown or unpublished version: ${mapping.versionId}`,
+        );
+      }
+      return { workflowId: mapping.workflowId, versionNumber: version.versionNumber };
+    }
+    const active = await this.workflows.resolvePublished({
+      orgId,
+      workflowId: mapping.workflowId,
+    });
+    if (active === undefined) {
+      const exists = await this.workflows.workflowExists?.(orgId, mapping.workflowId);
+      throw new BoardImportValidationException(
+        exists === false
+          ? `workflow "${sourceId}" maps to an unknown workflow: ${mapping.workflowId}`
+          : `workflow "${sourceId}" maps to workflow ${mapping.workflowId} which has no published version; publish it before importing`,
+      );
+    }
+    return { workflowId: mapping.workflowId };
   }
 
   private async resolveLabels(orgId: string, body: ImportIssueBoardBody): Promise<ResolvedLabels> {

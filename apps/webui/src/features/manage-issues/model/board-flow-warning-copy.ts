@@ -24,5 +24,11 @@ export function warningTitle(warning: BoardFlowWarning): string {
       return 'Duplicate script step';
     case 'script-missing-branch':
       return 'Missing script branch';
+    case 'workflow-dead-ref':
+      return 'Missing workflow step';
+    case 'workflow-duplicate-step':
+      return 'Duplicate workflow step';
+    case 'workflow-missing-branch':
+      return 'Missing workflow branch';
   }
 }

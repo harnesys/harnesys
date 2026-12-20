@@ -31,6 +31,8 @@ import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-
 import { AssignmentService } from './assignment.service.ts';
 import { scriptGateBlockReason } from './board-script-gate-rules.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { workflowGateBlockReason } from './board-workflow-gate-rules.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
@@ -81,6 +83,7 @@ export class RedispatchIssueUseCase {
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('redispatch-issue');
   }
@@ -99,9 +102,13 @@ export class RedispatchIssueUseCase {
     if (active) {
       throw new IssueExecutionActiveException(issue.id, active.id, active.runId);
     }
-    const gateReason = await scriptGateBlockReason(this.scripts, orgId, issue, {
-      allowSettledFailure: true,
-    });
+    const gateReason =
+      (await scriptGateBlockReason(this.scripts, orgId, issue, {
+        allowSettledFailure: true,
+      })) ??
+      (await workflowGateBlockReason(this.workflows, orgId, issue, {
+        allowSettledFailure: true,
+      }));
     if (gateReason !== null) {
       const blocked = await this.issues.update(orgId, issue.id, {
         blockedReason: gateReason,
@@ -155,6 +162,7 @@ export class RedispatchIssueUseCase {
       explicit: true,
       journal: this.journal,
       scripts: this.scripts,
+      workflows: this.workflows,
       executions: this.executions,
       fire: this.fire,
       issues: this.issues,

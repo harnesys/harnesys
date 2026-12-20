@@ -13,6 +13,11 @@ import { BoardScriptRecoveryService } from './board-script-recovery.service.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
 import { BoardScriptSettleBus } from './board-script-settle-bus.ts';
 import { BoardScriptSettledCoordinator } from './board-script-settled.coordinator.ts';
+import { BoardWorkflowRecoveryService } from './board-workflow-recovery.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { BoardWorkflowSettleBus } from './board-workflow-settle-bus.ts';
+import { BoardWorkflowSettledCoordinator } from './board-workflow-settled.coordinator.ts';
+import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from './create-issue-label.use-case.ts';
@@ -60,6 +65,7 @@ import { UpdateIssueBoardUseCase } from './update-issue-board.use-case.ts';
 import { UpdateIssueLabelUseCase } from './update-issue-label.use-case.ts';
 import { UpdateIssueStatusUseCase } from './update-issue-status.use-case.ts';
 import { UploadIssueAttachmentUseCase } from './upload-issue-attachment.use-case.ts';
+import { WorkflowIssueOperationsAdapter, WorkflowIssueOperationsPort } from '../../infra/issues/workflow-issue-operations.adapter.ts';
 
 const useCases = [
   CreateIssueBoardUseCase,
@@ -109,6 +115,7 @@ const useCases = [
   AssignIssueUseCase,
   UnassignIssueUseCase,
   ListIssueAssignmentsUseCase,
+  StartIssueWorkflowRunUseCase,
 ];
 
 @Module({
@@ -127,9 +134,21 @@ const useCases = [
     BoardScriptRunService,
     BoardScriptSettledCoordinator,
     BoardScriptRecoveryService,
+    BoardWorkflowSettleBus,
+    BoardWorkflowRunService,
+    BoardWorkflowSettledCoordinator,
+    BoardWorkflowRecoveryService,
+    { provide: WorkflowIssueOperationsPort, useClass: WorkflowIssueOperationsAdapter },
     { provide: IssueFirePort, useClass: IssueFireBinding },
     ...useCases,
   ],
-  exports: [IssueFirePort, IssueAssignmentDispatchService, BoardScriptRunService, ...useCases],
+  exports: [
+    IssueFirePort,
+    IssueAssignmentDispatchService,
+    BoardScriptRunService,
+    BoardWorkflowRunService,
+    WorkflowIssueOperationsPort,
+    ...useCases,
+  ],
 })
 export class IssueUseCaseModule {}

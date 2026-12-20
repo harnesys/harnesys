@@ -31,6 +31,8 @@ import { assignmentTargetFromInput } from './assignment-input.ts';
 import { autoCreateIssueWorktree } from './auto-create-issue-worktree.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
 import { scheduleResolvedScripts } from './board-script-schedule.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { scheduleResolvedWorkflows } from './board-workflow-schedule.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
@@ -90,6 +92,7 @@ export class UpdateIssueStatusUseCase {
     private readonly journal: IssueExecutionJournalPort,
     logger: Logger,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('update-issue-status');
   }
@@ -183,6 +186,7 @@ export class UpdateIssueStatusUseCase {
         log: this.log,
         ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
         ...(this.scripts === undefined ? {} : { scripts: this.scripts }),
+        ...(this.workflows === undefined ? {} : { workflows: this.workflows }),
       },
       {
         orgId,
@@ -218,6 +222,11 @@ export class UpdateIssueStatusUseCase {
         reason: `card moved from ${issue.statusKey} to ${finalIssue.statusKey}`,
         discard: true,
       });
+      await this.workflows?.cancelForIssue(orgId, issue.id, {
+        phase: 'gate',
+        reason: `card moved from ${issue.statusKey} to ${finalIssue.statusKey}`,
+        discard: true,
+      });
     }
     this.events.emit(orgId, {
       type: 'issue',
@@ -237,6 +246,14 @@ export class UpdateIssueStatusUseCase {
     }
     await scheduleResolvedScripts({
       scripts: this.scripts,
+      orgId,
+      issue: finalIssue,
+      board,
+      resolved,
+      log: this.log,
+    });
+    await scheduleResolvedWorkflows({
+      workflows: this.workflows,
       orgId,
       issue: finalIssue,
       board,

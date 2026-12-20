@@ -9,6 +9,7 @@ import type {
   IssueLastRun,
   IssuePublic,
   IssueScriptRunPublic,
+  IssueWorkflowRunPublic,
   IssueWorktreeRef,
 } from '@harnesys/contracts';
 import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
@@ -21,6 +22,7 @@ import type {
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
 import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-journal.port.ts';
 import type { IssueScriptRun } from '../../domain/issue/issue-script-run.ts';
+import type { IssueWorkflowRun } from '../../domain/issue/issue-workflow-run.ts';
 import type { IssueLabelRecord } from '../../domain/issue/label.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 
@@ -226,5 +228,31 @@ export function toScriptRunPublic(run: IssueScriptRun): IssueScriptRunPublic {
     createdAt: run.createdAt,
     startedAt: run.startedAt,
     settledAt: run.settledAt,
+  };
+}
+
+
+export function toWorkflowRunPublic(run: IssueWorkflowRun): IssueWorkflowRunPublic {
+  return {
+    id: run.id,
+    step: run.step,
+    ruleId: run.ruleId,
+    phase: run.phase,
+    workflowId: run.workflowId,
+    workflowVersionId: run.workflowVersionId,
+    ...(run.workflowVersion === null ? {} : { workflowVersion: run.workflowVersion }),
+    ...(run.workflowName === null ? {} : { workflowName: run.workflowName }),
+    runId: run.runId,
+    requestedStatus: run.requestedStatus,
+    status: run.status,
+    outcome: run.outcome,
+    verdict: run.verdict,
+    result: run.result,
+    ...(run.error === null ? {} : { error: run.error }),
+    matchedRuleId: run.matchedRuleId,
+    handledAt: run.handledAt,
+    idempotencyKey: run.idempotencyKey,
+    createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
   };
 }

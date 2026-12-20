@@ -25,10 +25,12 @@ import type {
   IssueNudgeResponse,
   IssuePublic,
   IssueRouteResponse,
+  WorkflowRun,
   ListIssueCommentsResponse,
   ListIssuesQuery,
   ListIssuesResponse,
   RepositoryWorktree,
+  StartIssueWorkflowRunBody,
   UpdateIssueBody,
   UpdateIssueStatusBody,
   UpdateIssueStatusResponse,
@@ -42,6 +44,7 @@ import {
   CreateIssueWorktreeBodySchema,
   IssueNextQuerySchema,
   ListIssuesQuerySchema,
+  StartIssueWorkflowRunBodySchema,
   UpdateIssueBodySchema,
   UpdateIssueStatusBodySchema,
 } from '@harnesys/contracts';
@@ -61,6 +64,7 @@ import { ListIssuesUseCase } from '../../application/issues/list-issues.use-case
 import { NudgeIssueUseCase } from '../../application/issues/nudge-issue.use-case.ts';
 import { RemoveIssueDependencyUseCase } from '../../application/issues/remove-issue-dependency.use-case.ts';
 import { SetIssueArchiveUseCase } from '../../application/issues/set-issue-archive.use-case.ts';
+import { StartIssueWorkflowRunUseCase } from '../../application/issues/start-issue-workflow-run.use-case.ts';
 import { UpdateIssueUseCase } from '../../application/issues/update-issue.use-case.ts';
 import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-status.use-case.ts';
 import { UploadIssueAttachmentUseCase } from '../../application/issues/upload-issue-attachment.use-case.ts';
@@ -94,6 +98,7 @@ export class IssuesController {
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     private readonly nudgeIssue: NudgeIssueUseCase,
     private readonly issueRoute: IssueRouteUseCase,
+    private readonly startIssueWorkflowRun: StartIssueWorkflowRunUseCase,
   ) {}
 
   @Get()
@@ -205,6 +210,18 @@ export class IssuesController {
     @SessionPrincipal() principal: Principal,
   ): Promise<IssueNudgeResponse> {
     return this.nudgeIssue.execute({ orgId, issueId, principal });
+  }
+
+  @UseGuards(DeskWriteGuard)
+  @Post(':issueId/workflow-runs')
+  @HttpCode(201)
+  startWorkflowRun(
+    @Param('orgId') orgId: string,
+    @Param('issueId') issueId: string,
+    @SessionPrincipal() principal: Principal,
+    @Body(StartIssueWorkflowRunBodySchema) body: StartIssueWorkflowRunBody,
+  ): Promise<{ run: WorkflowRun }> {
+    return this.startIssueWorkflowRun.execute({ orgId, issueId, principal, body });
   }
 
   @UseGuards(DeskWriteGuard)

@@ -24,6 +24,7 @@ import type {
   IssuePublic,
   IssueScriptRunPublic,
   IssueVerdict,
+  IssueWorkflowRunPublic,
   IssueVerdictResult,
   RuleAction,
   RuleCondition,
@@ -173,6 +174,7 @@ export interface IssueDetail {
   escalation: IssueEscalationWatch | null;
   lastEscalation: EscalationEventPublic | null;
   scriptRuns: IssueScriptRunPublic[];
+  workflowRuns?: IssueWorkflowRunPublic[];
 }
 export interface IssueSourceSummary {
   name: string;

@@ -15,6 +15,7 @@ import { IssueFirePort } from '../../domain/issue/issue-fire.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.ts';
 import type { IssueScriptRun } from '../../domain/issue/issue-script-run.ts';
+import type { IssueWorkflowRun } from '../../domain/issue/issue-workflow-run.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import {
   applyLabelMutations,
@@ -30,8 +31,11 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { isStaleScriptCancellation } from './board-script-gate-rules.ts';
+import { isStaleWorkflowCancellation } from './board-workflow-gate-rules.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
 import { scheduleResolvedScripts } from './board-script-schedule.ts';
+import { scheduleResolvedWorkflows } from './board-workflow-schedule.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { cancelSettledGateOnMove, resolveSettledGateBlock } from './board-script-settle-gate.ts';
 import type { BoardScriptSettleRoute } from './board-script-settle-route.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
@@ -82,6 +86,7 @@ export class RunSettledRulesUseCase {
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('run-settled-rules');
   }
@@ -211,6 +216,78 @@ export class RunSettledRulesUseCase {
     return { kind: 'matched', matchedRuleIds: resolved.matchedRuleIds };
   }
 
+  /**
+   * Routes a settled board workflow step through the same settle machinery as an
+   * agent/script run. Returns the route so the coordinator can continue an unhandled
+   * completed gate, block an unhandled failure or ignore a stale result.
+   */
+  async handleWorkflowSettled(
+    orgId: string,
+    run: IssueWorkflowRun,
+    options: { onMatched?: (ruleId: string | null) => Promise<void> | void } = {},
+  ): Promise<BoardScriptSettleRoute> {
+    const issue = await this.issues.findById(orgId, run.issueId);
+    if (!issue || issue.archivedAt !== null) {
+      return { kind: 'stale' };
+    }
+    if (isStaleWorkflowCancellation(run)) {
+      return { kind: 'stale' };
+    }
+    if (issue.statusKey !== run.requestedStatus) {
+      this.log.info(
+        {
+          orgId,
+          issueId: issue.id,
+          step: run.step,
+          statusKey: issue.statusKey,
+          requestedStatus: run.requestedStatus,
+        },
+        'card left the workflow step column: no rule evaluated',
+      );
+      return { kind: 'stale' };
+    }
+    const board = await this.boards.findById(orgId, issue.boardId);
+    if (!board) {
+      return { kind: 'stale' };
+    }
+    const isClosed = issueClosedChecker({
+      orgId,
+      issues: this.issues,
+      boards: this.boards,
+    });
+    const openBlockers = await hasOpenBlockersAsync(
+      await this.dependencies.listAll(orgId),
+      issue.id,
+      isClosed,
+    );
+    const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
+    const resolved = resolveFire({
+      rules: board.rules,
+      event: {
+        type: 'workflow_settled',
+        outcome: run.outcome ?? 'failed',
+        step: run.step,
+        statusKey: run.requestedStatus,
+        ...(run.verdict === null ? {} : { verdict: run.verdict }),
+      },
+      issue: toEngineIssue(issue, openBlockers, attempts),
+      refs: await engineRefs({
+        board,
+        labels: this.labels,
+        snapshot: await this.ruleDirectory.snapshot(orgId),
+        orgId,
+      }),
+      explicitAssignee: null,
+      hasOpenBlockers: openBlockers,
+    });
+    if (resolved.matchedRuleIds.length === 0) {
+      return { kind: 'none' };
+    }
+    await options.onMatched?.(resolved.matchedRuleIds[0] ?? null);
+    await this.applyResolvedSettled(orgId, issue, board, resolved, `workflow:${run.id}`);
+    return { kind: 'matched', matchedRuleIds: resolved.matchedRuleIds };
+  }
+
   private async applyResolvedSettled(
     orgId: string,
     issue: IssueRecord,
@@ -222,6 +299,7 @@ export class RunSettledRulesUseCase {
     const finalStatusKey = closedCard ? issue.statusKey : resolved.finalStatusKey;
     const { gateRequested, nextBlockedReason } = await resolveSettledGateBlock({
       scripts: this.scripts,
+      workflows: this.workflows,
       orgId,
       issue,
       resolved,
@@ -264,7 +342,14 @@ export class RunSettledRulesUseCase {
         ...(nextBlockedReason === undefined ? {} : { blockedReason: nextBlockedReason }),
       },
     );
-    await cancelSettledGateOnMove(this.scripts, orgId, issue.id, issue.statusKey, finalStatusKey);
+    await cancelSettledGateOnMove(
+      this.scripts,
+      orgId,
+      issue.id,
+      issue.statusKey,
+      finalStatusKey,
+      this.workflows,
+    );
     if (
       !closedCard &&
       !gateRequested &&
@@ -309,6 +394,15 @@ export class RunSettledRulesUseCase {
       sourceToken,
       log: this.log,
     });
+    await scheduleResolvedWorkflows({
+      workflows: this.workflows,
+      orgId,
+      issue: finalIssue,
+      board,
+      resolved,
+      sourceToken,
+      log: this.log,
+    });
   }
 
   private redispatchDeps() {
@@ -328,6 +422,7 @@ export class RunSettledRulesUseCase {
       createIssueWorktree: this.createIssueWorktree,
       log: this.log,
       scripts: this.scripts,
+      workflows: this.workflows,
     };
   }
 }

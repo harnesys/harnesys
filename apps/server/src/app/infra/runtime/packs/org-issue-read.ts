@@ -91,5 +91,6 @@ export async function getIssueForTool(
     escalation: res.escalation ?? null,
     lastEscalation: res.lastEscalation ?? null,
     scriptRuns: res.scriptRuns ?? [],
+    ...(res.workflowRuns === undefined ? {} : { workflowRuns: res.workflowRuns }),
   };
 }

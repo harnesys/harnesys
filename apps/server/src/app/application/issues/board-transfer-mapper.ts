@@ -21,6 +21,23 @@ export interface BoardRuleReferenceIds {
   executionProfiles: string[];
 }
 
+export function collectBoardRuleWorkflowIds(rules: readonly BoardRuleInput[]): string[] {
+  const ids = new Set<string>();
+  for (const rule of rules) {
+    for (const action of rule.actions) {
+      if (action.type === 'run_workflow') {
+        ids.add(action.workflowId);
+      }
+    }
+  }
+  return [...ids].sort();
+}
+
+export interface RemappedWorkflowRef {
+  workflowId: string;
+  versionNumber?: number;
+}
+
 interface ReferenceSets {
   actors: Set<string>;
   agents: Set<string>;
@@ -126,6 +143,8 @@ interface RemapContext {
   labelTitles: Map<string, string>;
   departmentNames: Map<string, string>;
   profileNames: Map<string, string>;
+  workflows: ReadonlyMap<string, RemappedWorkflowRef>;
+  workflowNames: ReadonlyMap<string, string>;
 }
 
 export function remapBoardRules(input: {
@@ -133,10 +152,14 @@ export function remapBoardRules(input: {
   references: BoardTransferReferences;
   mapping: BoardImportMapping;
   labelIds: ReadonlyMap<string, string>;
+  workflows?: ReadonlyMap<string, RemappedWorkflowRef>;
+  workflowNames?: ReadonlyMap<string, string>;
 }): BoardRuleInput[] {
   const context: RemapContext = {
     mapping: input.mapping,
     labelIds: input.labelIds,
+    workflows: input.workflows ?? new Map(),
+    workflowNames: input.workflowNames ?? new Map(),
     actorNames: new Map(input.references.actors.map((ref) => [ref.id, ref.displayName])),
     agentNames: new Map(input.references.agents.map((ref) => [ref.id, ref.name])),
     labelTitles: new Map(input.references.labels.map((ref) => [ref.id, ref.title])),
@@ -271,7 +294,30 @@ function mapAction(
   if (action.type === 'redispatch' && action.agentId !== undefined) {
     return { ...action, agentId: mapAgent(context, rule, index, action.agentId) };
   }
+  if (action.type === 'run_workflow') {
+    return mapRunWorkflowAction(context, rule, index, action);
+  }
   return action;
+}
+
+function mapRunWorkflowAction(
+  context: RemapContext,
+  rule: BoardRuleInput,
+  index: number,
+  action: Extract<RuleAction, { type: 'run_workflow' }>,
+): RuleAction {
+  const target = context.workflows.get(action.workflowId);
+  if (target === undefined) {
+    return fail(
+      `Rule ${ruleName(rule, index)} references workflow "${context.workflowNames.get(action.workflowId) ?? action.workflowId}" — map it to an existing workflow or import an export with embedded workflow snapshots before importing`,
+    );
+  }
+  const { workflowVersion: _sourceVersion, ...rest } = action;
+  return {
+    ...rest,
+    workflowId: target.workflowId,
+    ...(target.versionNumber === undefined ? {} : { workflowVersion: target.versionNumber }),
+  };
 }
 
 function mapAssignTarget(

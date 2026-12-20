@@ -7,6 +7,7 @@ import {
   type BoardStatus,
   type IssueVerdict,
   IssueVerdictSchema,
+  type WorkflowOutcome,
   RUN_SETTLED_OUTCOMES,
   type RunSettledOutcome,
 } from '@harnesys/contracts';
@@ -21,6 +22,7 @@ import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import type { BoardFlowIssue, BoardFlowSelection } from '../model/board-flow';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
+import { WORKFLOW_SETTLED_OUTCOMES } from '../model/rule-scripts';
 import { RulePreviewSummary } from './rule-preview-summary';
 
 function selectedRuleOf(
@@ -37,17 +39,32 @@ function previewInputFor(input: {
   issueId: string;
   node: BoardFlowNode | undefined;
   edge: BoardFlowEdge | undefined;
-  outcome: RunSettledOutcome;
+  outcome: RunSettledOutcome | WorkflowOutcome;
   verdict: IssueVerdict | undefined;
+  workflow: boolean;
+  workflowStep: string | undefined;
 }): PreviewBoardRulesInput {
-  const { issueId, node, edge, outcome, verdict } = input;
+  const { issueId, node, edge, outcome, verdict, workflow, workflowStep } = input;
   if (node !== undefined) {
     return { issueId, statusKey: node.statusKey };
   }
-  return {
+  const base = {
     issueId,
     ...(edge?.fromStatusKey != null ? { statusKey: edge.fromStatusKey } : {}),
-    outcome,
+  };
+  if (workflow && workflowStep !== undefined) {
+    const workflowOutcome: WorkflowOutcome =
+      outcome === 'budget-exhausted' ? 'failed' : (outcome as WorkflowOutcome);
+    return {
+      ...base,
+      workflowOutcome,
+      workflowStep,
+      ...(verdict !== undefined ? { workflowVerdict: verdict } : {}),
+    };
+  }
+  return {
+    ...base,
+    outcome: outcome as RunSettledOutcome,
     ...(verdict !== undefined ? { verdict } : {}),
   };
 }
@@ -172,7 +189,7 @@ export function BoardFlowDryRun({
 }) {
   const [open, setOpen] = useState(false);
   const [issueId, setIssueId] = useState('');
-  const [outcome, setOutcome] = useState<RunSettledOutcome>('completed');
+  const [outcome, setOutcome] = useState<RunSettledOutcome | WorkflowOutcome>('completed');
   const [verdict, setVerdict] = useState('');
   const ordered = [...rules].sort((left, right) => left.position - right.position);
   const selectedRule = selectedRuleOf(selection, ordered);
@@ -191,10 +208,21 @@ export function BoardFlowDryRun({
   const verdictValue: IssueVerdict | undefined = parsedVerdict?.success
     ? parsedVerdict.data
     : undefined;
+  const selectedWorkflow =
+    selectedRule?.trigger.type === 'workflow_settled' ? selectedRule.trigger : undefined;
+  const outcomeOptions = selectedWorkflow ? WORKFLOW_SETTLED_OUTCOMES : RUN_SETTLED_OUTCOMES;
   const payload =
     issueId === '' || verdictInvalid
       ? null
-      : previewInputFor({ issueId, node, edge, outcome, verdict: verdictValue });
+      : previewInputFor({
+          issueId,
+          node,
+          edge,
+          outcome,
+          verdict: verdictValue,
+          workflow: selectedWorkflow !== undefined,
+          workflowStep: selectedWorkflow?.step,
+        });
   const previewQuery = usePreview({ orgId, boardId, rules, payload });
   const issueOptions = issues
     .filter((issue) => issue.archivedAt == null)
@@ -253,18 +281,20 @@ export function BoardFlowDryRun({
           {node !== undefined ? null : (
             <div className="flex items-center gap-1.5">
               <Select
-                items={RUN_SETTLED_OUTCOMES.map((value) => ({
+                items={outcomeOptions.map((value) => ({
                   value,
                   label: runSettledOutcomeLabel(value),
                 }))}
                 value={outcome}
-                onValueChange={(value) => setOutcome(String(value) as RunSettledOutcome)}
+                onValueChange={(value) =>
+                  setOutcome(String(value) as RunSettledOutcome | WorkflowOutcome)
+                }
               >
                 <SelectTrigger size="sm" className="w-36 shrink-0 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {RUN_SETTLED_OUTCOMES.map((value) => (
+                  {outcomeOptions.map((value) => (
                     <SelectItem key={value} value={value}>
                       {runSettledOutcomeLabel(value)}
                     </SelectItem>

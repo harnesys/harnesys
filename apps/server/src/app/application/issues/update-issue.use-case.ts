@@ -35,6 +35,7 @@ import { persistScriptGateBlock } from './apply-dispatch-result.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveIssueDates } from './issue-date-input.ts';
@@ -82,6 +83,7 @@ export class UpdateIssueUseCase {
     logger: Logger,
     private readonly contentProxy?: FleetContentProxyPort,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('update-issue');
   }
@@ -261,8 +263,12 @@ export class UpdateIssueUseCase {
       logger: this.log,
       ...(this.contentProxy ? { contentProxy: this.contentProxy } : {}),
       scripts: this.scripts,
+      workflows: this.workflows,
     });
-    if (result.kind === 'blocked' && result.blockedBy === 'script') {
+    if (
+      result.kind === 'blocked' &&
+      (result.blockedBy === 'script' || result.blockedBy === 'workflow')
+    ) {
       await persistScriptGateBlock({
         ports: { issues: this.issues, events: this.events },
         orgId,

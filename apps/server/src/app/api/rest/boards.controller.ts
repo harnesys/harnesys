@@ -230,6 +230,9 @@ export class BoardsController {
       ...(body.assigneeAgentId !== undefined ? { assigneeAgentId: body.assigneeAgentId } : {}),
       ...(body.outcome !== undefined ? { outcome: body.outcome } : {}),
       ...(body.verdict !== undefined ? { verdict: body.verdict } : {}),
+      ...(body.workflowOutcome !== undefined ? { workflowOutcome: body.workflowOutcome } : {}),
+      ...(body.workflowVerdict !== undefined ? { workflowVerdict: body.workflowVerdict } : {}),
+      ...(body.workflowStep !== undefined ? { workflowStep: body.workflowStep } : {}),
     });
   }
 

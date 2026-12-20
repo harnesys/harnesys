@@ -6,6 +6,7 @@ import type {
   IssueVerdict,
   PreviewBoardRulesResponse,
   RunSettledOutcome,
+  WorkflowOutcome,
 } from '@harnesys/contracts';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
@@ -29,6 +30,7 @@ import {
   resolveFire,
 } from '../../domain/issue/resolve-fire.ts';
 import type { RuleEvent } from '../../domain/issue/rule-engine.types.ts';
+import type { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 import { type RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
@@ -39,6 +41,8 @@ import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { scriptGateBlockReason } from './board-script-gate-rules.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { workflowGateBlockReason } from './board-workflow-gate-rules.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { evaluateIssueDispatch, previewIssueDispatch } from './dispatch-issue-evaluation.ts';
 import { effectiveMaxRunsPerStatus } from './dispatch-run-cap.ts';
 import { resolveGuardSuppression } from './issue-guard-suppression.ts';
@@ -66,6 +70,9 @@ export interface PreviewBoardRulesRequest {
   actorAgentId?: string | null;
   outcome?: RunSettledOutcome;
   verdict?: IssueVerdict;
+  workflowOutcome?: WorkflowOutcome;
+  workflowVerdict?: IssueVerdict;
+  workflowStep?: string;
   rule?: BoardRuleInput;
   ruleId?: string;
 }
@@ -88,6 +95,8 @@ export class PreviewBoardRulesUseCase {
     private readonly materializations: SourceMaterializationPort,
     private readonly contentProxy: FleetContentProxyPort,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
+    private readonly workflowDefinitions?: WorkflowDefinitionLookupPort,
   ) {}
 
   async execute(request: PreviewBoardRulesRequest): Promise<PreviewBoardRulesResponse> {
@@ -99,7 +108,9 @@ export class PreviewBoardRulesUseCase {
     const board = await this.loadBoard(orgId, request.boardId ?? issue.boardId, issue);
     const ruleTrigger = request.rule?.trigger;
     const ruleStatusKey =
-      ruleTrigger?.type === 'status_entered' || ruleTrigger?.type === 'script_settled'
+      ruleTrigger?.type === 'status_entered' ||
+      ruleTrigger?.type === 'script_settled' ||
+      ruleTrigger?.type === 'workflow_settled'
         ? ruleTrigger.statusKey
         : undefined;
     const targetStatusKey = request.statusKey ?? ruleStatusKey ?? issue.statusKey;
@@ -178,8 +189,51 @@ export class PreviewBoardRulesUseCase {
           verdicts: run.verdicts ?? [],
           phase: run.phase,
         })),
+        ...(resolved.workflowRuns.length === 0
+          ? {}
+          : { workflows: await this.previewWorkflows(orgId, resolved) }),
       },
     };
+  }
+
+  private async previewWorkflows(
+    orgId: string,
+    resolved: ResolvedFire,
+  ): Promise<
+    Array<{
+      ruleId: string;
+      step: string;
+      workflowId: string;
+      workflowVersion: number | null;
+      workflowName?: string;
+      phase: 'gate' | 'effect';
+      verdicts: string[];
+    }>
+  > {
+    return await Promise.all(
+      resolved.workflowRuns.map(async (run) => {
+        let workflowName: string | undefined;
+        try {
+          const version = await this.workflowDefinitions?.resolvePublished({
+            orgId,
+            workflowId: run.workflowId,
+            ...(run.workflowVersion === undefined ? {} : { versionNumber: run.workflowVersion }),
+          });
+          workflowName = version?.name;
+        } catch {
+          workflowName = undefined;
+        }
+        return {
+          ruleId: run.ruleId,
+          step: run.step,
+          workflowId: run.workflowId,
+          workflowVersion: run.workflowVersion ?? null,
+          ...(workflowName === undefined ? {} : { workflowName }),
+          phase: run.phase,
+          verdicts: run.verdicts ?? [],
+        };
+      }),
+    );
   }
 
   private async loadBoard(
@@ -235,13 +289,18 @@ export class PreviewBoardRulesUseCase {
       return 'none';
     }
     if (
-      this.scripts !== undefined &&
       resolved.finalStatusKey === issue.statusKey &&
-      (await scriptGateBlockReason(this.scripts, orgId, issue)) !== null
+      ((this.scripts !== undefined &&
+        (await scriptGateBlockReason(this.scripts, orgId, issue)) !== null) ||
+        (this.workflows !== undefined &&
+          (await workflowGateBlockReason(this.workflows, orgId, issue)) !== null))
     ) {
       return 'blocked';
     }
-    if (resolved.scriptRuns.some((run) => run.phase === 'gate')) {
+    if (
+      resolved.scriptRuns.some((run) => run.phase === 'gate') ||
+      resolved.workflowRuns.some((run) => run.phase === 'gate')
+    ) {
       return 'waiting';
     }
     if (assignment === null || assignment.actorKind !== 'agent' || assignment.agentId === null) {

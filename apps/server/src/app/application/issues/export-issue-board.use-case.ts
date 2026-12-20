@@ -2,10 +2,16 @@ import { Injectable } from '@harnesys/brix';
 import type {
   BoardRuleInput,
   BoardTransferDocument,
+  BoardTransferDocumentV1,
+  BoardTransferDocumentV2,
   BoardTransferExecutionProfileRef,
   BoardTransferReferences,
 } from '@harnesys/contracts';
-import { BOARD_TRANSFER_FORMAT, BOARD_TRANSFER_VERSION } from '@harnesys/contracts';
+import {
+  BOARD_TRANSFER_FORMAT,
+  BOARD_TRANSFER_VERSION,
+  BOARD_TRANSFER_VERSION_V2,
+} from '@harnesys/contracts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
@@ -13,7 +19,15 @@ import { ExecutionProfilePort } from '../../domain/execution-profile/execution-p
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { IssueBoardNotFoundException } from '../../domain/issue/issue.error.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { collectBoardRuleReferenceIds } from './board-transfer-mapper.ts';
+import {
+  collectBoardRuleReferenceIds,
+  collectBoardRuleWorkflowIds,
+} from './board-transfer-mapper.ts';
+import {
+  toWorkflowTransferSnapshot,
+  type WorkflowDefinitionLookupPort,
+} from '../../domain/issue/workflow-board.port.ts';
+import { IssueExportValidationException } from '../../domain/issue/issue-export.error.ts';
 import { toRulePublic } from './issue-mappers.ts';
 
 export interface ExportIssueBoardRequest {
@@ -30,6 +44,7 @@ export class ExportIssueBoardUseCase {
     private readonly labels: IssueLabelRepositoryPort,
     private readonly departments: DepartmentRegistryPort,
     private readonly profiles: ExecutionProfilePort,
+    private readonly workflows?: WorkflowDefinitionLookupPort,
   ) {}
 
   async execute(request: ExportIssueBoardRequest): Promise<BoardTransferDocument> {
@@ -42,9 +57,9 @@ export class ExportIssueBoardUseCase {
       return input;
     });
     const refs = await this.references(request.orgId, rules);
-    return {
-      format: BOARD_TRANSFER_FORMAT,
-      version: BOARD_TRANSFER_VERSION,
+    const workflowIds = collectBoardRuleWorkflowIds(rules);
+    const base = {
+      format: BOARD_TRANSFER_FORMAT as typeof BOARD_TRANSFER_FORMAT,
       exportedAt: new Date().toISOString(),
       board: {
         name: board.name,
@@ -58,6 +73,57 @@ export class ExportIssueBoardUseCase {
         references: refs,
       },
     };
+    if (workflowIds.length === 0) {
+      const doc: BoardTransferDocumentV1 = { ...base, version: BOARD_TRANSFER_VERSION };
+      return doc;
+    }
+    const snapshots = await this.workflowSnapshots(request.orgId, workflowIds, rules);
+    const doc: BoardTransferDocumentV2 = {
+      ...base,
+      version: BOARD_TRANSFER_VERSION_V2,
+      workflows: snapshots,
+    };
+    return doc;
+  }
+
+  private async workflowSnapshots(
+    orgId: string,
+    workflowIds: readonly string[],
+    rules: readonly BoardRuleInput[],
+  ) {
+    if (this.workflows === undefined) {
+      throw new IssueExportValidationException(
+        'board uses run_workflow actions but workflow lookup is not configured',
+      );
+    }
+    const snapshots = [];
+    for (const workflowId of workflowIds) {
+      const versions = new Set<number>();
+      for (const rule of rules) {
+        for (const action of rule.actions) {
+          if (
+            action.type === 'run_workflow' &&
+            action.workflowId === workflowId &&
+            action.workflowVersion !== undefined
+          ) {
+            versions.add(action.workflowVersion);
+          }
+        }
+      }
+      const pinned = versions.size === 1 ? [...versions][0] : undefined;
+      const resolved = await this.workflows.resolvePublished({
+        orgId,
+        workflowId,
+        ...(pinned === undefined ? {} : { versionNumber: pinned }),
+      });
+      if (resolved === undefined) {
+        throw new IssueExportValidationException(
+          `board references workflow ${workflowId} that is missing or not published; publish it or remove the run_workflow action before exporting`,
+        );
+      }
+      snapshots.push(toWorkflowTransferSnapshot(resolved));
+    }
+    return snapshots;
   }
 
   private async references(

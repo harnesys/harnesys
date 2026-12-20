@@ -12,6 +12,7 @@ import type {
   ScriptPhase,
   ScriptSettledOutcome,
   TriggerScript,
+  WorkflowSettledOutcome,
 } from '@harnesys/contracts';
 import type { BoardRuleRecord } from './board.ts';
 import type {
@@ -29,6 +30,13 @@ export type RuleEvent =
   | {
       type: 'script_settled';
       outcome: ScriptSettledOutcome;
+      step: string;
+      statusKey?: string;
+      verdict?: string;
+    }
+  | {
+      type: 'workflow_settled';
+      outcome: WorkflowSettledOutcome;
       step: string;
       statusKey?: string;
       verdict?: string;
@@ -61,6 +69,7 @@ export interface EngineState {
   wakes: EngineWake[];
   redispatches: EngineRedispatch[];
   scriptRuns: EngineScriptRun[];
+  workflowRuns: EngineWorkflowRun[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   visited: Set<string>;
@@ -126,6 +135,17 @@ export interface EngineScriptRun {
   comment: ScriptCommentMode;
 }
 
+export interface EngineWorkflowRun {
+  ruleId: string;
+  step: string;
+  workflowId: string;
+  workflowVersion: number | undefined;
+  args: Record<string, unknown> | undefined;
+  verdicts: string[];
+  phase: ScriptPhase;
+  comment: ScriptCommentMode;
+}
+
 export interface EngineWake {
   agentId: string;
 }
@@ -155,6 +175,7 @@ export interface EngineOutcome {
   wakes: EngineWake[];
   redispatches: EngineRedispatch[];
   scriptRuns: EngineScriptRun[];
+  workflowRuns: EngineWorkflowRun[];
   matchedRuleIds: string[];
   skippedRules: SkippedRule[];
   stop: EngineStop | null;

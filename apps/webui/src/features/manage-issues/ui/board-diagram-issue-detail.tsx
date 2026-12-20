@@ -23,6 +23,7 @@ import { useIssueDetail } from '../model/use-issue-detail';
 import { IssueRouteSection } from './board-diagram-issue-route';
 import { IssueReasonBadge } from './board-diagram-reason-badge';
 import { IssueScriptRuns } from './issue-drawer/issue-script-runs';
+import { IssueWorkflowRuns } from './issue-drawer/issue-workflow-runs';
 
 const OUTCOME_TEXT: Record<RunSettledOutcome, string> = {
   completed: 'completed',
@@ -79,6 +80,7 @@ export function BoardDiagramIssueDetail({
       agents={agents}
       actors={actors}
       departments={departments}
+      onChanged={reload}
     />
   );
 }
@@ -89,7 +91,12 @@ function IssueDetailBody({
   agents,
   actors,
   departments,
-}: IssueDetailContext & { detail: GetIssueResponse; orgId: string }) {
+  onChanged,
+}: IssueDetailContext & {
+  detail: GetIssueResponse;
+  orgId: string;
+  onChanged: () => void;
+}) {
   const issue = detail.issue;
   const board = useIssueBoardStore((state) => state.boardById(issue.boardId));
   const labels = useIssueLabelStore((state) => state.items);
@@ -152,6 +159,14 @@ function IssueDetailBody({
         ) : (
           <EmptyHint text="No script steps have run on this card." />
         )}
+      </DetailSection>
+      <DetailSection title="Workflows">
+        <IssueWorkflowRuns
+          orgId={orgId}
+          issue={detail.issue}
+          runs={detail.workflowRuns ?? []}
+          onChanged={onChanged}
+        />
       </DetailSection>
       <DetailSection title="Route">
         <IssueRouteSection orgId={orgId} issueId={issue.id} boardId={issue.boardId} />

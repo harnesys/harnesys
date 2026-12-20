@@ -20,6 +20,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyDispatchResult } from './apply-dispatch-result.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
+import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 
@@ -39,6 +40,7 @@ export interface RuleRedispatchDeps {
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   log: Logger;
   scripts?: BoardScriptRunService | undefined;
+  workflows?: BoardWorkflowRunService | undefined;
 }
 
 export async function runResolvedRedispatches(
@@ -125,6 +127,7 @@ async function runRuleRedispatch(
     explicit: true,
     ...(deps.journal !== undefined ? { journal: deps.journal } : {}),
     scripts: deps.scripts,
+    workflows: deps.workflows,
     executions: deps.executions,
     fire: deps.fire,
     issues: deps.issues,

@@ -82,6 +82,16 @@ function describeTrigger(trigger: RuleTrigger, statuses: BoardStatus[]): ReactNo
       </>
     );
   }
+  if (trigger.type === 'workflow_settled') {
+    const outcomes = trigger.outcomes
+      .map((outcome) => runSettledOutcomeLabel(outcome).toLowerCase())
+      .join(', ');
+    return (
+      <>
+        When workflow <Value>{trigger.step}</Value> settles <Muted>({outcomes})</Muted>
+      </>
+    );
+  }
   return (
     <>
       When entering <Value>{statusTitle(trigger.statusKey, statuses)}</Value>
@@ -207,6 +217,27 @@ export function describeAction(action: RuleAction, context: ActionContext): Reac
           <Muted>({action.phase === 'effect' ? 'side effect' : 'gate'})</Muted>
           {' — '}
           <code className="font-mono text-[11px]">{commandSummary(action.script.command)}</code>
+          {verdicts.length > 0 ? (
+            <>
+              {' · '}
+              <Muted>verdicts</Muted> <Value>{verdicts.join(', ')}</Value>
+            </>
+          ) : null}
+        </>
+      );
+    }
+    case 'run_workflow': {
+      const verdicts = action.verdicts ?? [];
+      const version = action.workflowVersion === undefined ? '' : ` v${action.workflowVersion}`;
+      return (
+        <>
+          Run workflow <Value>{action.step}</Value>{' '}
+          <Muted>({action.phase === 'effect' ? 'side effect' : 'gate'})</Muted>
+          {' — '}
+          <code className="font-mono text-[11px]">
+            {action.workflowId.slice(0, 8)}
+            {version}
+          </code>
           {verdicts.length > 0 ? (
             <>
               {' · '}

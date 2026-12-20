@@ -24,6 +24,8 @@ import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-
 import { applyDispatchResult, persistScriptGateBlock } from './apply-dispatch-result.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { workflowGateBlockReason } from './board-workflow-gate-rules.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { resolveGuardFailures } from './issue-guards.ts';
@@ -70,6 +72,7 @@ export class ReconcileIssueUseCase {
     logger: Logger,
     private readonly journal?: IssueExecutionJournalPort,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('reconcile-issue');
   }
@@ -175,7 +178,9 @@ export class ReconcileIssueUseCase {
     if (request.bypassScriptGate) {
       return false;
     }
-    const reason = await scriptGateBlocks(this.scripts, orgId, issue, started);
+    const reason =
+      (await scriptGateBlocks(this.scripts, orgId, issue, started)) ??
+      (started ? await workflowGateBlockReason(this.workflows, orgId, issue) : null);
     if (reason === null) {
       return false;
     }
@@ -217,6 +222,7 @@ export class ReconcileIssueUseCase {
     }
     try {
       const scripts = bypassScriptGate ? undefined : this.scripts;
+      const workflows = bypassScriptGate ? undefined : this.workflows;
       const result = await dispatchIssueExecution({
         orgId,
         issue: current.issue,
@@ -231,6 +237,7 @@ export class ReconcileIssueUseCase {
         profileId: effective.profileId,
         ...(this.journal !== undefined ? { journal: this.journal } : {}),
         scripts,
+        workflows,
         onReserved: async () => {
           await this.transactions.runInTransaction(
             orgId,

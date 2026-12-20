@@ -17,6 +17,7 @@ import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execu
 import { RuleValidationException } from '../../domain/issue/board.error.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { unknownRuleStatusRef } from '../../domain/issue/rule-status-refs.ts';
+import type { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 
 export interface BoardRuleValidationPorts {
   labels: IssueLabelRepositoryPort;
@@ -24,6 +25,7 @@ export interface BoardRuleValidationPorts {
   actors: ActorDirectoryPort;
   departments: DepartmentRegistryPort;
   profiles: ExecutionProfilePort;
+  workflows?: WorkflowDefinitionLookupPort | undefined;
 }
 
 interface RuleValidationContext {
@@ -53,6 +55,7 @@ export async function validateBoardRuleReferences(
   };
   validateStatusRefs(statusKeys, input);
   validateRunScriptSteps(input.actions);
+  validateWorkflowSteps(input.actions);
   await validateConditions(ports.labels, orgId, input.conditions);
   await validateActions(ports, context, input.actions);
 }
@@ -66,6 +69,29 @@ function validateRunScriptSteps(actions: RuleAction[]): void {
     if (steps.has(action.step)) {
       throw new RuleValidationException(
         `rule declares run_script step "${action.step}" more than once; each step runs at most once per rule — rename one of the run_script actions or combine them`,
+      );
+    }
+    steps.add(action.step);
+  }
+}
+
+function validateWorkflowSteps(actions: RuleAction[]): void {
+  const steps = new Set<string>();
+  const scriptSteps = new Set<string>(
+    actions.flatMap((action) => (action.type === 'run_script' ? [action.step] : [])),
+  );
+  for (const action of actions) {
+    if (action.type !== 'run_workflow') {
+      continue;
+    }
+    if (steps.has(action.step)) {
+      throw new RuleValidationException(
+        `rule declares run_workflow step "${action.step}" more than once; each step runs at most once per rule — rename one of the run_workflow actions or combine them`,
+      );
+    }
+    if (scriptSteps.has(action.step)) {
+      throw new RuleValidationException(
+        `rule declares step "${action.step}" for both run_script and run_workflow; rename one step`,
       );
     }
     steps.add(action.step);
@@ -125,6 +151,10 @@ async function validateAction(
   }
   if (action.type === 'redispatch') {
     await validateRedispatchAction(ports, context, action);
+    return;
+  }
+  if (action.type === 'run_workflow') {
+    await validateRunWorkflowAction(ports, context, action);
     return;
   }
   if (
@@ -245,3 +275,116 @@ function describeRuleInputIssues(issues: z.core.$ZodIssue[]): string {
 
 const LABEL_ID_HINT =
   '; labelId must be a label id from label_list (or a label created with label_create), exact label titles work in issue_update but rules take ids';
+
+
+async function validateRunWorkflowAction(
+  ports: BoardRuleValidationPorts,
+  context: RuleValidationContext,
+  action: Extract<RuleAction, { type: 'run_workflow' }>,
+): Promise<void> {
+  if (ports.workflows === undefined) {
+    throw new RuleValidationException(
+      `run_workflow action step "${action.step}" cannot be validated: workflow lookup is not configured`,
+    );
+  }
+  if (action.workflowVersion !== undefined && action.workflowVersion < 1) {
+    throw new RuleValidationException(
+      `run_workflow action step "${action.step}" needs a positive workflowVersion`,
+    );
+  }
+  const version = await ports.workflows.resolvePublished({
+    orgId: context.orgId,
+    workflowId: action.workflowId,
+    ...(action.workflowVersion === undefined ? {} : { versionNumber: action.workflowVersion }),
+  });
+  if (version === undefined) {
+    const exists =
+      ports.workflows.workflowExists === undefined
+        ? false
+        : await ports.workflows.workflowExists(context.orgId, action.workflowId);
+    if (!exists) {
+      throw new RuleValidationException(
+        `unknown rule workflow: ${action.workflowId}; create or publish the workflow before saving a run_workflow action`,
+      );
+    }
+    if (action.workflowVersion !== undefined) {
+      throw new RuleValidationException(
+        `workflow ${action.workflowId} version ${action.workflowVersion} is not published; publish that version or pick a published one`,
+      );
+    }
+    throw new RuleValidationException(
+      `workflow ${action.workflowId} has no published version; publish the workflow before saving a run_workflow action`,
+    );
+  }
+  validateWorkflowVerdictCompatibility(action, version);
+}
+
+function validateWorkflowVerdictCompatibility(
+  action: Extract<RuleAction, { type: 'run_workflow' }>,
+  version: { workflowId: string; name: string; outputSchema?: unknown },
+): void {
+  const verdicts = action.verdicts ?? [];
+  if (verdicts.length === 0) {
+    return;
+  }
+  const schema = version.outputSchema;
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
+    return;
+  }
+  const objectSchema = schema as {
+    type?: unknown;
+    properties?: Record<string, unknown>;
+    additionalProperties?: unknown;
+  };
+  if (objectSchema.type !== undefined && objectSchema.type !== 'object') {
+    throw new RuleValidationException(
+      `run_workflow step "${action.step}" declares verdicts, but workflow "${version.name}" outputSchema is not an object schema; a verdict must be a top-level field`,
+    );
+  }
+  const properties = objectSchema.properties;
+  const verdictSchema = properties?.verdict;
+  if (verdictSchema === undefined) {
+    if (objectSchema.additionalProperties === false) {
+      throw new RuleValidationException(
+        `run_workflow step "${action.step}" declares verdicts, but workflow "${version.name}" outputSchema forbids an additional top-level verdict property; add verdict to outputSchema.properties or drop the action verdicts`,
+      );
+    }
+    return;
+  }
+  if (typeof verdictSchema !== 'object' || verdictSchema === null || Array.isArray(verdictSchema)) {
+    return;
+  }
+  const verdictField = verdictSchema as {
+    type?: unknown;
+    enum?: unknown;
+    const?: unknown;
+  };
+  if (verdictField.type !== undefined && verdictField.type !== 'string') {
+    throw new RuleValidationException(
+      `run_workflow step "${action.step}" declares verdicts, but workflow "${version.name}" outputSchema verdict is not a string`,
+    );
+  }
+  const allowed = allowedVerdicts(verdictField);
+  if (allowed === undefined) {
+    return;
+  }
+  const rejected = verdicts.filter((verdict) => !allowed.includes(verdict));
+  if (rejected.length > 0) {
+    throw new RuleValidationException(
+      `run_workflow step "${action.step}" declares verdicts not allowed by workflow "${version.name}" outputSchema: ${rejected.join(', ')} (outputSchema allows ${allowed.join(', ') || 'none'}); align the action verdicts with the workflow outputSchema`,
+    );
+  }
+}
+
+function allowedVerdicts(field: {
+  enum?: unknown;
+  const?: unknown;
+}): string[] | undefined {
+  if (typeof field.const === 'string') {
+    return [field.const];
+  }
+  if (Array.isArray(field.enum)) {
+    return field.enum.filter((entry): entry is string => typeof entry === 'string');
+  }
+  return undefined;
+}

@@ -1,4 +1,8 @@
-import type { BoardTransferBoard, IssueBoardPublic } from '@harnesys/contracts';
+import type {
+  BoardTransferBoard,
+  BoardTransferWorkflowSnapshot,
+  IssueBoardPublic,
+} from '@harnesys/contracts';
 import { BoardImportMappingSchema } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -31,19 +35,25 @@ export interface BoardImportDialogData {
   orgId: string;
   board: BoardTransferBoard;
   sourceLabel?: string;
+  workflows?: BoardTransferWorkflowSnapshot[];
 }
 
 export function openBoardImportDialog(
   orgId: string,
   board: BoardTransferBoard,
-  options: { sourceLabel?: string } = {},
+  options: { sourceLabel?: string; workflows?: BoardTransferWorkflowSnapshot[] } = {},
 ): Promise<IssueBoardPublic | null> {
   return dialog.open(BoardImportDialog, {
     title: 'Import board',
     description: options.sourceLabel
       ? `${options.sourceLabel} · map referenced people, agents, labels and units`
       : 'Map referenced people, agents, labels and units',
-    data: { orgId, board, ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}) },
+    data: {
+      orgId,
+      board,
+      ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}),
+      ...(options.workflows && options.workflows.length > 0 ? { workflows: options.workflows } : {}),
+    },
     layoutKey: 'board-import',
     className: 'sm:max-h-[80vh] sm:max-w-2xl',
     testId: 'board-import-dialog',
@@ -57,6 +67,7 @@ function BoardImportDialog({
   const queryClient = useQueryClient();
   const orgId = data?.orgId ?? '';
   const board = data?.board;
+  const workflows = data?.workflows;
   const upsertBoard = useIssueBoardStore((state) => state.upsert);
   const actorsQuery = useQuery({ ...orgActorsQuery(orgId), enabled: Boolean(orgId) });
   const departmentsQuery = useQuery({ ...orgDepartmentsQuery(orgId), enabled: Boolean(orgId) });
@@ -138,6 +149,7 @@ function BoardImportDialog({
     try {
       const created = await importIssueBoard(orgId, {
         board,
+        ...(workflows && workflows.length > 0 ? { workflows } : {}),
         name: name.trim(),
         mapping: parsedMapping.data,
       });
