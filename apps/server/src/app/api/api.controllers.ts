@@ -120,6 +120,7 @@ import { ThreadsController } from './rest/threads.controller.ts';
 import { ToolchainController } from './rest/toolchain.controller.ts';
 import { UsageController } from './rest/usage.controller.ts';
 import { VaultController } from './rest/vault.controller.ts';
+import { WorkflowArtifactsController } from './rest/workflow-artifacts.controller.ts';
 import { WorkflowHumanTasksController } from './rest/workflow-human.controller.ts';
 import { WorkflowsController } from './rest/workflows.controller.ts';
 import { WorkflowRunsController } from './rest/workflow-runs.controller.ts';
@@ -172,6 +173,7 @@ export const API_CONTROLLERS = [
   WorkflowsController,
   WorkflowRunsController,
   WorkflowHumanTasksController,
+  WorkflowArtifactsController,
   WorkspaceController,
   AgentsController,
   ActorsController,
