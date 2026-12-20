@@ -36,10 +36,12 @@ import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { useEvalsFilter } from '../model/evals-filter.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { EvalThreadsSection } from './eval-threads-section';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
+import { SidebarGroupHeader } from './sidebar-group-header';
 
 export function EvalsSectionActions() {
   const orgId = useOrgId() ?? '';
@@ -217,6 +219,8 @@ export function EvalsSection({
   const location = useLocation();
   const queryClient = useQueryClient();
   const showArchived = useEvalsFilter((state) => state.showArchived);
+  const benchesExpanded = useEvalsFilter((state) => state.benchesExpanded);
+  const toggleBenchesExpanded = useEvalsFilter((state) => state.toggleBenchesExpanded);
   const benchesQuery = useQuery({
     ...evalBenchesQuery(orgId, { includeArchived: showArchived }),
     enabled: Boolean(orgId),
@@ -224,7 +228,10 @@ export function EvalsSection({
   const query = useSectionSearchStore((state) => state.queries.evals);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const items = benchesQuery.data?.items ?? [];
-  const visible = items.filter((bench) => matchesSectionSearch(query, bench.title));
+  const activeItems = items.filter((bench) => (bench.archivedAt ?? null) === null);
+  const archivedItems = items.filter((bench) => (bench.archivedAt ?? null) !== null);
+  const visible = activeItems.filter((bench) => matchesSectionSearch(query, bench.title));
+  const visibleArchived = archivedItems.filter((bench) => matchesSectionSearch(query, bench.title));
   const toggleArchive = async (bench: EvalBenchSummary) => {
     const archived = (bench.archivedAt ?? null) !== null;
     try {
@@ -263,7 +270,7 @@ export function EvalsSection({
   } else {
     content = (
       <>
-        {visible.length === 0 ? (
+        {visible.length === 0 && visibleArchived.length === 0 ? (
           <SectionSearchEmpty onClear={() => setQuery('evals', '')} testId="evals-search-empty" />
         ) : null}
         {visible.map((bench) => (
@@ -286,7 +293,7 @@ export function EvalsSection({
   }
 
   return (
-    <div className="flex flex-col gap-0.5 pb-1">
+    <div className="flex flex-col gap-2 pb-1">
       <SectionSearch
         section="evals"
         value={query}
@@ -294,7 +301,38 @@ export function EvalsSection({
         label="Search evals"
         testId="evals-search"
       />
-      {content}
+      <div className="flex min-w-0 flex-col gap-0.5" data-testid="evals-benches-section">
+        <SidebarGroupHeader
+          expanded={benchesExpanded}
+          onToggle={toggleBenchesExpanded}
+          icon={<FlaskConicalIcon />}
+          label="Evals"
+          count={activeItems.length > 0 ? activeItems.length : undefined}
+          toggleTestId="evals-benches-toggle"
+        />
+        {benchesExpanded ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-0.5">{content}</div>
+            <ArchivedSidebarSection count={visibleArchived.length} testId="evals-archived-section">
+              {visibleArchived.map((bench) => (
+                <EvalBenchRow
+                  key={bench.id}
+                  bench={bench}
+                  selected={location.pathname === studioPath.eval(orgId, bench.id)}
+                  onToggleArchive={() => void toggleArchive(bench)}
+                  onOpen={() => {
+                    if (!orgId) {
+                      return;
+                    }
+                    void navigate(studioPath.eval(orgId, bench.id));
+                    onSelectDone();
+                  }}
+                />
+              ))}
+            </ArchivedSidebarSection>
+          </div>
+        ) : null}
+      </div>
       {benchesQuery.isSuccess && items.length > 0 ? (
         <EvalThreadsSection
           benches={items}

@@ -104,6 +104,7 @@ import { SourceWorktreesController } from './rest/source-worktrees.controller.ts
 import { SourcesController } from './rest/sources.controller.ts';
 import { TeamsController } from './rest/teams.controller.ts';
 import { OrgTerminalsController, TerminalsController } from './rest/terminals.controller.ts';
+import { ThreadArchiveController } from './rest/thread-archive.controller.ts';
 import { ThreadAttachmentsController } from './rest/thread-attachments.controller.ts';
 import { ThreadCompactController } from './rest/thread-compact.controller.ts';
 import { ThreadDeleteImpactController } from './rest/thread-delete-impact.controller.ts';
@@ -200,6 +201,7 @@ export const API_CONTROLLERS = [
   AddonViewersController,
   BrowserController,
   ThreadsController,
+  ThreadArchiveController,
   ThreadDeleteImpactController,
   ThreadMembersController,
   ThreadSyncController,

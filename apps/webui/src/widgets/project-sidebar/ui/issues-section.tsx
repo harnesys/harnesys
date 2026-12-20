@@ -24,6 +24,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { IssueThreadsSection } from './issue-threads-section';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
@@ -52,11 +53,16 @@ export function IssuesSection({
   const query = useSectionSearchStore((state) => state.queries.issues);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const sorted = [...boards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const visibleBoards = sorted.filter((board) => matchesSectionSearch(query, board.name));
+  const activeBoards = sorted.filter((board) => board.status !== 'archived');
+  const archivedBoards = sorted.filter((board) => board.status === 'archived');
+  const visibleBoards = activeBoards.filter((board) => matchesSectionSearch(query, board.name));
+  const visibleArchivedBoards = archivedBoards.filter((board) =>
+    matchesSectionSearch(query, board.name),
+  );
   const boardsExpanded = useIssueBoardsFold((state) => state.expanded);
   const toggleBoardsExpanded = useIssueBoardsFold((state) => state.toggleExpanded);
   return (
-    <div className="flex flex-col gap-0.5 pb-1">
+    <div className="flex flex-col gap-2 pb-1">
       <SectionSearch
         section="issues"
         value={query}
@@ -70,34 +76,58 @@ export function IssuesSection({
           onToggle={toggleBoardsExpanded}
           icon={<SquareKanbanIcon />}
           label="Boards"
-          count={sorted.length > 0 ? sorted.length : undefined}
+          count={activeBoards.length > 0 ? activeBoards.length : undefined}
           toggleTestId="issues-boards-toggle"
         />
         {boardsExpanded ? (
-          <div className="flex flex-col gap-0.5">
-            {visibleBoards.map((board) => (
-              <IssueBoardRow
-                key={board.id}
-                boardId={board.id}
-                name={board.name}
-                icon={board.icon}
-                color={board.color}
-                selected={activeBoardId === board.id}
-                onSelect={() => {
-                  openBoard(board.id);
-                  onSelectDone();
-                }}
-              />
-            ))}
-            {sorted.length === 0 ? (
-              <BoardsEmptyState loading={loading} onCreate={startCreation} />
-            ) : null}
-            {isSearchableQuery(query) && sorted.length > 0 && visibleBoards.length === 0 ? (
-              <SectionSearchEmpty
-                onClear={() => setQuery('issues', '')}
-                testId="issues-boards-search-empty"
-              />
-            ) : null}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-0.5">
+              {visibleBoards.map((board) => (
+                <IssueBoardRow
+                  key={board.id}
+                  boardId={board.id}
+                  name={board.name}
+                  icon={board.icon}
+                  color={board.color}
+                  selected={activeBoardId === board.id}
+                  onSelect={() => {
+                    openBoard(board.id);
+                    onSelectDone();
+                  }}
+                />
+              ))}
+              {sorted.length === 0 ? (
+                <BoardsEmptyState loading={loading} onCreate={startCreation} />
+              ) : null}
+              {isSearchableQuery(query) &&
+              activeBoards.length > 0 &&
+              visibleBoards.length === 0 &&
+              visibleArchivedBoards.length === 0 ? (
+                <SectionSearchEmpty
+                  onClear={() => setQuery('issues', '')}
+                  testId="issues-boards-search-empty"
+                />
+              ) : null}
+            </div>
+            <ArchivedSidebarSection
+              count={visibleArchivedBoards.length}
+              testId="issues-archived-section"
+            >
+              {visibleArchivedBoards.map((board) => (
+                <IssueBoardRow
+                  key={board.id}
+                  boardId={board.id}
+                  name={board.name}
+                  icon={board.icon}
+                  color={board.color}
+                  selected={activeBoardId === board.id}
+                  onSelect={() => {
+                    openBoard(board.id);
+                    onSelectDone();
+                  }}
+                />
+              ))}
+            </ArchivedSidebarSection>
           </div>
         ) : null}
       </div>

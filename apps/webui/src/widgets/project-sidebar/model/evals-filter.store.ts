@@ -4,22 +4,30 @@ import { EVALS_FILTER_STORAGE_KEY } from '@/shared/config/constants';
 
 interface EvalsFilterState {
   showArchived: boolean;
-  expanded: boolean;
+  benchesExpanded: boolean;
+  threadsExpanded: boolean;
   toggleShowArchived: () => void;
-  toggleExpanded: () => void;
+  toggleBenchesExpanded: () => void;
+  toggleThreadsExpanded: () => void;
 }
 
 export const useEvalsFilter = create<EvalsFilterState>()(
   persist(
     (set) => ({
       showArchived: false,
-      expanded: true,
+      benchesExpanded: true,
+      threadsExpanded: true,
       toggleShowArchived: () => set((state) => ({ showArchived: !state.showArchived })),
-      toggleExpanded: () => set((state) => ({ expanded: !state.expanded })),
+      toggleBenchesExpanded: () => set((state) => ({ benchesExpanded: !state.benchesExpanded })),
+      toggleThreadsExpanded: () => set((state) => ({ threadsExpanded: !state.threadsExpanded })),
     }),
     {
       name: EVALS_FILTER_STORAGE_KEY,
-      partialize: (state) => ({ showArchived: state.showArchived, expanded: state.expanded }),
+      partialize: (state) => ({
+        showArchived: state.showArchived,
+        benchesExpanded: state.benchesExpanded,
+        threadsExpanded: state.threadsExpanded,
+      }),
     },
   ),
 );

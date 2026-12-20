@@ -34,6 +34,7 @@ export function AllKindSection({
   onToggleAgent,
   onToggleIssue,
   activityOf,
+  scope = 'active',
 }: {
   group: AllKindGroup;
   collapsed: boolean;
@@ -49,7 +50,9 @@ export function AllKindSection({
   onToggleAgent: (key: string) => void;
   onToggleIssue: (key: string) => void;
   activityOf: (thread: Thread) => RowActivity | null;
+  scope?: 'active' | 'archived';
 }) {
+  const scopePrefix = scope === 'archived' ? 'archived:' : '';
   const Icon = ALL_KIND_ICONS[group.kind];
   const hasUnread = group.threads.some((thread) => thread.unread && thread.mutedAt == null);
   let content: ReactNode;
@@ -57,7 +60,7 @@ export function AllKindSection({
     content = null;
   } else if (group.evalGroups.length > 0) {
     content = group.evalGroups.map((evalGroup) => {
-      const key = `${group.kind}:${evalGroup.evalBenchId ?? evalGroup.evalBenchTitle ?? 'unknown'}`;
+      const key = `${scopePrefix}${group.kind}:${evalGroup.evalBenchId ?? evalGroup.evalBenchTitle ?? 'unknown'}`;
       return (
         <EvalFoldCard
           key={key}
@@ -78,7 +81,7 @@ export function AllKindSection({
       if (!issueGroup.issueId || !issue) {
         return issueGroup.threads.map((thread) => renderRow(thread));
       }
-      const key = `${group.kind}:${issue.id}`;
+      const key = `${scopePrefix}${group.kind}:${issue.id}`;
       return (
         <IssueFoldCard
           key={key}
@@ -104,7 +107,7 @@ export function AllKindSection({
       if (!agent) {
         return agentGroup.threads.map((thread) => renderRow(thread));
       }
-      const key = `${group.kind}:${agent.id}`;
+      const key = `${scopePrefix}${group.kind}:${agent.id}`;
       return (
         <AgentFoldCard
           key={key}
@@ -137,7 +140,9 @@ export function AllKindSection({
             {group.kind === 'issues' ? (
               <IssueThreadsFilterMenu allowCurrentBoard={false} testId="issues-kind-filter" />
             ) : null}
-            {isFoldableThreadKind(group.kind) ? <KindDisplayMenu kind={group.kind} /> : null}
+            {isFoldableThreadKind(group.kind) ? (
+              <KindDisplayMenu kind={group.kind} scope={scope} />
+            ) : null}
           </>
         }
       />

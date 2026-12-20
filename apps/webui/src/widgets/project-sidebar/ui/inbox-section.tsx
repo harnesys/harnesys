@@ -211,7 +211,7 @@ export function InboxSection({
   }
 
   return (
-    <div className="flex flex-col gap-0.5 pb-1" data-testid="inbox-section">
+    <div className="flex flex-col gap-2 pb-1" data-testid="inbox-section">
       <SectionSearch
         section="inbox"
         value={query}

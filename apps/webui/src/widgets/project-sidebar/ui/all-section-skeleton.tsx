@@ -39,7 +39,7 @@ const SKELETON_SECTIONS: readonly SkeletonSectionShape[] = [
 
 export function AllSectionSkeleton() {
   return (
-    <div className="flex flex-col gap-1 px-1" data-testid="all-loading">
+    <div className="flex flex-col gap-2 px-1" data-testid="all-loading">
       {SKELETON_SECTIONS.map((section) => (
         <div key={section.id} className="flex flex-col gap-0.5">
           <div className="flex items-center gap-1.5 px-2 py-1">

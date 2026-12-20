@@ -143,8 +143,10 @@ export interface AllThreadsViewInput {
   kindOrder: readonly AllThreadKind[];
   hiddenKinds: readonly AllThreadKind[];
   showArchived: boolean;
+  isArchived?: (thread: Thread) => boolean;
   isActive: (thread: Thread) => boolean;
   displayModes: Readonly<DisplayModes>;
+  archivedDisplayModes?: Readonly<DisplayModes>;
   flatSort: AllFlatSort;
   agentNameOf: (thread: Thread) => string | null;
   issueThreadVisible: (thread: Thread) => boolean;
@@ -152,7 +154,9 @@ export interface AllThreadsViewInput {
 
 export interface AllThreadsView {
   kindGroups: AllKindGroup[];
+  archivedKindGroups: AllKindGroup[];
   total: number;
+  archivedTotal: number;
 }
 
 export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
@@ -160,6 +164,7 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
   const allStates = input.views.length === 0 || input.views.includes('all');
   const showActive = allStates || input.views.includes('active');
   const showInactive = allStates || input.views.includes('inactive');
+  const isArchived = input.isArchived ?? ((thread: Thread) => (thread.archivedAt ?? null) !== null);
   const filtered = input.threads.filter((thread) => {
     const kind = allKindOf(thread);
     if (!visibleKinds.includes(kind)) {
@@ -168,7 +173,7 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
     if (!matchesScopes(thread, input.unitScopes, input.departmentsOf, input.viewerActorId)) {
       return false;
     }
-    if (!input.showArchived && (thread.archivedAt ?? null) !== null) {
+    if (!input.showArchived && isArchived(thread)) {
       return false;
     }
     if (!matchesQuery(thread, input.query)) {
@@ -180,25 +185,44 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
     const active = input.isActive(thread);
     return active ? showActive : showInactive;
   });
+  const activeThreads = filtered.filter((thread) => !isArchived(thread));
+  const archivedThreads = filtered.filter(isArchived);
+  const archivedModes = input.archivedDisplayModes ?? input.displayModes;
+  const kindGroups = buildKindGroups(activeThreads, visibleKinds, input, input.displayModes);
+  const archivedKindGroups = buildKindGroups(archivedThreads, visibleKinds, input, archivedModes);
+  return {
+    kindGroups,
+    archivedKindGroups,
+    total: activeThreads.length,
+    archivedTotal: archivedThreads.length,
+  };
+}
+
+function buildKindGroups(
+  threads: readonly Thread[],
+  visibleKinds: readonly AllThreadKind[],
+  input: AllThreadsViewInput,
+  displayModes: Readonly<DisplayModes>,
+): AllKindGroup[] {
   const kindGroups: AllKindGroup[] = [];
   for (const kind of visibleKinds) {
-    const group = filtered.filter((thread) => allKindOf(thread) === kind);
+    const group = threads.filter((thread) => allKindOf(thread) === kind);
     if (group.length > 0) {
-      const mode = displayModeForKind(kind, input.displayModes);
-      const threads =
+      const mode = displayModeForKind(kind, displayModes);
+      const ordered =
         mode === 'flat'
           ? sortFlatThreads(group, input.flatSort, input.agentNameOf)
           : sortThreadsByActivity(group, input.isActive);
       kindGroups.push({
         kind,
-        threads,
-        agentGroups: agentFolded(mode, kind) ? groupThreadsByAgent(threads) : [],
-        issueGroups: issueFolded(mode, kind) ? groupThreadsByIssue(threads) : [],
-        evalGroups: evalFolded(mode, kind) ? groupThreadsByEval(threads) : [],
+        threads: ordered,
+        agentGroups: agentFolded(mode, kind) ? groupThreadsByAgent(ordered) : [],
+        issueGroups: issueFolded(mode, kind) ? groupThreadsByIssue(ordered) : [],
+        evalGroups: evalFolded(mode, kind) ? groupThreadsByEval(ordered) : [],
       });
     }
   }
-  return { kindGroups, total: filtered.length };
+  return kindGroups;
 }
 
 function agentThreads(kind: AllThreadKind): boolean {

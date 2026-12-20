@@ -20,6 +20,7 @@ import { foldStats, threadActivity } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive } from '../model/thread-order';
 import { AgentFoldCard } from './agent-fold-card';
+import { ArchivedSidebarSection } from './archived-sidebar-section';
 import {
   type ConversationDepartment,
   ConversationRow,
@@ -122,7 +123,7 @@ export function IssueThreadsSection({
     showFinished,
     isActive,
   });
-  const { boardId, total, visible, finishedShown, hiddenFinished } = view;
+  const { boardId, total, visible, archivedVisible, finishedShown, hiddenFinished } = view;
   const hasUnread = visible.some((thread) => thread.unread && thread.mutedAt == null);
   const departmentById = new Map(departments.map((department) => [department.id, department]));
   const agentById = new Map(agents.map((agent) => [agent.id, agent]));
@@ -167,7 +168,7 @@ export function IssueThreadsSection({
         testId="issue-threads-empty"
       />
     );
-  } else if (visible.length === 0) {
+  } else if (visible.length === 0 && archivedVisible.length === 0) {
     listContent = (
       <div className="flex flex-col gap-0.5">
         <SidebarEmpty
@@ -251,8 +252,14 @@ export function IssueThreadsSection({
         }
       />
       {expanded ? (
-        <div className="flex flex-col gap-0.5" data-testid="issue-threads-list">
-          {listContent}
+        <div className="flex flex-col gap-2" data-testid="issue-threads-list">
+          <div className="flex flex-col gap-0.5">{listContent}</div>
+          <ArchivedSidebarSection
+            count={archivedVisible.length}
+            testId="issue-threads-archived-section"
+          >
+            {archivedVisible.map((thread) => renderRow(thread, { showAgentName: true }))}
+          </ArchivedSidebarSection>
           {hiddenFinished > 0 ? (
             <button
               type="button"

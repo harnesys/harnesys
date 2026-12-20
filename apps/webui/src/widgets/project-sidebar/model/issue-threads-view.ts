@@ -19,6 +19,7 @@ export interface IssueThreadsView {
   boardId: string | null;
   total: number;
   visible: Thread[];
+  archivedVisible: Thread[];
   finishedShown: number;
   hiddenFinished: number;
 }
@@ -44,21 +45,28 @@ export function issueThreadsView(input: IssueThreadsViewInput): IssueThreadsView
     );
   });
   const filtered = scoped.filter(filter.matches);
-  const finishedShown = filtered.filter((thread) => filter.finishedIds.has(thread.id)).length;
+  const issueById = new Map(input.issues.map((issue) => [issue.id, issue] as const));
+  const isArchived = (thread: Thread): boolean =>
+    (thread.archivedAt ?? null) !== null ||
+    (thread.issueId ? issueById.get(thread.issueId)?.archivedAt != null : false);
+  const activeFiltered = filtered.filter((thread) => !isArchived(thread));
+  const archivedFiltered = filtered.filter(isArchived);
+  const finishedShown = activeFiltered.filter((thread) => filter.finishedIds.has(thread.id)).length;
   const visible = input.showFinished
-    ? filtered
-    : filtered.filter(
+    ? activeFiltered
+    : activeFiltered.filter(
         (thread) => !filter.finishedIds.has(thread.id) || thread.id === input.activeThreadId,
       );
   const hiddenFinished = input.showFinished
     ? 0
-    : filtered.filter(
+    : activeFiltered.filter(
         (thread) => filter.finishedIds.has(thread.id) && thread.id !== input.activeThreadId,
       ).length;
   return {
     boardId: filter.boardId,
     total: scoped.length,
     visible: sortThreadsByActivity(visible, input.isActive),
+    archivedVisible: sortThreadsByActivity(archivedFiltered, input.isActive),
     finishedShown,
     hiddenFinished,
   };

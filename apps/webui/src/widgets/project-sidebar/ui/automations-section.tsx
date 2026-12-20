@@ -20,6 +20,7 @@ import { cn } from '@/shared/lib/utils';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 import { IconRef } from '@/shared/ui/icon';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
+import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { AutomationRow } from './automation-row';
 import { AutomationsFilterOptions } from './automations-filter-menu';
 import { SectionMenu } from './section-menu';
@@ -105,7 +106,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   const rows = [...automations, ...archived];
   const needle = query.trim().toLowerCase();
   const searchActive = needle.length > 0;
-  const visible = rows.filter((item) => {
+  const matches = (item: ClientAutomation) => {
     if (onlyActive && item.status !== 'active') {
       return false;
     }
@@ -113,10 +114,13 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
       return false;
     }
     return !searchActive || item.label.toLowerCase().includes(needle);
-  });
+  };
+  const visibleActive = automations.filter(matches);
+  const visibleArchived = archived.filter(matches);
+  const visible = [...visibleActive, ...visibleArchived];
   const noMatches = visible.length === 0 && rows.length > 0;
   const loadingArchived = rows.length === 0 && showArchived && archivedResult.isPending;
-  const groups = automationKindGroups(visible, kindByKey);
+  const groups = automationKindGroups(visibleActive, kindByKey);
   const clearFilters = () => {
     reset();
     setQuery('');
@@ -167,7 +171,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   };
 
   return (
-    <div className="flex flex-col gap-0.5 pb-1 group-data-[collapsible=icon]:items-center">
+    <div className="flex flex-col gap-2 pb-1 group-data-[collapsible=icon]:items-center">
       {searchOpen || isSearchableQuery(query) ? (
         <SectionSearchInput
           value={query}
@@ -213,6 +217,9 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
           </div>
         );
       })}
+      <ArchivedSidebarSection count={visibleArchived.length} testId="automations-archived-section">
+        {visibleArchived.map((item) => renderAutomation(item))}
+      </ArchivedSidebarSection>
       {noMatches ? (
         <p className="px-3 py-2 text-[11px] text-muted-foreground">
           {searchActive ? 'No automations match the search.' : 'No automations match the filters.'}

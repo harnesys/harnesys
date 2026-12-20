@@ -24,9 +24,11 @@ interface AllSectionState {
   hiddenKinds: AllThreadKind[];
   showArchived: boolean;
   collapsedKinds: AllThreadKind[];
+  archivedCollapsedKinds: AllThreadKind[];
   expandedAgents: string[];
   expandedIssues: string[];
   displayModes: DisplayModes;
+  archivedDisplayModes: DisplayModes;
   flatSort: AllFlatSort;
   toggleUnitScope: (scope: string) => void;
   toggleView: (view: AllView) => void;
@@ -34,9 +36,11 @@ interface AllSectionState {
   toggleKindHidden: (kind: AllThreadKind) => void;
   toggleShowArchived: () => void;
   toggleKindCollapsed: (kind: AllThreadKind) => void;
+  toggleArchivedKindCollapsed: (kind: AllThreadKind) => void;
   toggleAgentExpanded: (key: string) => void;
   toggleIssueExpanded: (key: string) => void;
   setDisplayMode: (kind: FoldableThreadKind, mode: ThreadsDisplayMode) => void;
+  setArchivedDisplayMode: (kind: FoldableThreadKind, mode: ThreadsDisplayMode) => void;
   setFlatSort: (sort: AllFlatSort) => void;
   reorderKind: (kind: AllThreadKind, target: AllThreadKind) => void;
   resetFilters: () => void;
@@ -54,9 +58,11 @@ const SECTION_DEFAULTS = {
   kindOrder: [...ALL_THREAD_KINDS],
   hiddenKinds: [] as AllThreadKind[],
   collapsedKinds: [] as AllThreadKind[],
+  archivedCollapsedKinds: [] as AllThreadKind[],
   expandedAgents: [] as string[],
   expandedIssues: [] as string[],
   displayModes: { ...DEFAULT_DISPLAY_MODES },
+  archivedDisplayModes: { ...DEFAULT_DISPLAY_MODES },
   flatSort: 'time' as AllFlatSort,
 };
 
@@ -131,6 +137,12 @@ export const useAllSection = create<AllSectionState>()(
             ? state.collapsedKinds.filter((item) => item !== kind)
             : [...state.collapsedKinds, kind],
         })),
+      toggleArchivedKindCollapsed: (kind) =>
+        set((state) => ({
+          archivedCollapsedKinds: state.archivedCollapsedKinds.includes(kind)
+            ? state.archivedCollapsedKinds.filter((item) => item !== kind)
+            : [...state.archivedCollapsedKinds, kind],
+        })),
       toggleAgentExpanded: (key) =>
         set((state) => ({
           expandedAgents: state.expandedAgents.includes(key)
@@ -145,6 +157,10 @@ export const useAllSection = create<AllSectionState>()(
         })),
       setDisplayMode: (kind, mode) =>
         set((state) => ({ displayModes: { ...state.displayModes, [kind]: mode } })),
+      setArchivedDisplayMode: (kind, mode) =>
+        set((state) => ({
+          archivedDisplayModes: { ...state.archivedDisplayModes, [kind]: mode },
+        })),
       setFlatSort: (sort) => set({ flatSort: sort }),
       reorderKind: (kind, target) =>
         set((state) => {
@@ -164,13 +180,15 @@ export const useAllSection = create<AllSectionState>()(
           kindOrder: [...SECTION_DEFAULTS.kindOrder],
           hiddenKinds: [],
           collapsedKinds: [],
+          archivedCollapsedKinds: [],
           expandedAgents: [],
           expandedIssues: [],
+          archivedDisplayModes: { ...DEFAULT_DISPLAY_MODES },
         }),
     }),
     {
       name: ALL_SECTION_STORAGE_KEY,
-      version: 12,
+      version: 14,
       migrate: (persisted) => {
         const state = (persisted ?? {}) as Partial<AllSectionState> & {
           unitScope?: string;
@@ -204,9 +222,13 @@ export const useAllSection = create<AllSectionState>()(
           views,
           kindOrder,
           displayModes: normalizeDisplayModes(state.displayModes, state.displayMode),
+          archivedDisplayModes: normalizeDisplayModes(state.archivedDisplayModes, undefined),
           flatSort: state.flatSort ?? 'time',
           expandedIssues: state.expandedIssues ?? [],
           expandedAgents: state.expandedAgents ?? [],
+          archivedCollapsedKinds: Array.isArray(state.archivedCollapsedKinds)
+            ? state.archivedCollapsedKinds
+            : [],
           showArchived: state.showArchived === true,
         } as AllSectionState;
       },
@@ -218,9 +240,11 @@ export const useAllSection = create<AllSectionState>()(
         hiddenKinds: state.hiddenKinds,
         showArchived: state.showArchived,
         collapsedKinds: state.collapsedKinds,
+        archivedCollapsedKinds: state.archivedCollapsedKinds,
         expandedAgents: state.expandedAgents,
         expandedIssues: state.expandedIssues,
         displayModes: state.displayModes,
+        archivedDisplayModes: state.archivedDisplayModes,
         flatSort: state.flatSort,
       }),
     },

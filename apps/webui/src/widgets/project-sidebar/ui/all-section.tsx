@@ -28,6 +28,7 @@ import { isThreadActive } from '../model/thread-order';
 import { AllKindSection } from './all-kind-section';
 import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
+import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { ConversationRow, type ConversationRowOptions } from './conversations-row';
 import { SidebarEmpty } from './sidebar-empty';
 
@@ -67,9 +68,11 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const hiddenKinds = useAllSection((state) => state.hiddenKinds);
   const showArchived = useAllSection((state) => state.showArchived);
   const collapsedKinds = useAllSection((state) => state.collapsedKinds);
+  const archivedCollapsedKinds = useAllSection((state) => state.archivedCollapsedKinds);
   const expandedAgents = useAllSection((state) => state.expandedAgents);
   const expandedIssues = useAllSection((state) => state.expandedIssues);
   const displayModes = useAllSection((state) => state.displayModes);
+  const archivedDisplayModes = useAllSection((state) => state.archivedDisplayModes);
   const flatSort = useAllSection((state) => state.flatSort);
   const issueFilterState = useIssueThreadsFilter(
     useShallow((state) => ({
@@ -81,6 +84,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   );
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
   const toggleKindCollapsed = useAllSection((state) => state.toggleKindCollapsed);
+  const toggleArchivedKindCollapsed = useAllSection((state) => state.toggleArchivedKindCollapsed);
   const toggleAgentExpanded = useAllSection((state) => state.toggleAgentExpanded);
   const toggleIssueExpanded = useAllSection((state) => state.toggleIssueExpanded);
   const resetFilters = useAllSection((state) => state.resetFilters);
@@ -125,6 +129,9 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   });
   const issueThreadVisible = (thread: Thread): boolean =>
     issueFilter.matches(thread) && (showFinished || !issueFilter.finishedIds.has(thread.id));
+  const isArchivedThread = (thread: Thread): boolean =>
+    (thread.archivedAt ?? null) !== null ||
+    (thread.issueId ? (issueById.get(thread.issueId)?.archivedAt ?? null) !== null : false);
   const view = allThreadsView({
     threads,
     viewerActorId,
@@ -135,8 +142,10 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     kindOrder,
     hiddenKinds,
     showArchived,
+    isArchived: isArchivedThread,
     isActive,
     displayModes,
+    archivedDisplayModes,
     flatSort,
     agentNameOf: (thread) => {
       const agentId = threadAgentId(thread);
@@ -156,13 +165,17 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       showAgentName={options.showAgentName}
     />
   );
-  const renderKind = (group: AllKindGroup) => (
+  const renderKind = (group: AllKindGroup, archived = false) => (
     <AllKindSection
       key={group.kind}
       group={group}
-      collapsed={collapsedKinds.includes(group.kind)}
-      mode={displayModeForKind(group.kind, displayModes)}
-      onToggle={() => toggleKindCollapsed(group.kind)}
+      collapsed={
+        archived ? archivedCollapsedKinds.includes(group.kind) : collapsedKinds.includes(group.kind)
+      }
+      mode={displayModeForKind(group.kind, archived ? archivedDisplayModes : displayModes)}
+      onToggle={() =>
+        archived ? toggleArchivedKindCollapsed(group.kind) : toggleKindCollapsed(group.kind)
+      }
       renderRow={renderRow}
       agentById={agentById}
       departmentById={departmentById}
@@ -173,6 +186,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       onToggleAgent={toggleAgentExpanded}
       onToggleIssue={toggleIssueExpanded}
       activityOf={activityOf}
+      scope={archived ? 'archived' : 'active'}
     />
   );
   const resetAll = () => {
@@ -195,7 +209,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
         />
       </div>
     );
-  } else if (view.total === 0) {
+  } else if (view.total + view.archivedTotal === 0) {
     content = (
       <div className="flex flex-col gap-0.5 px-1">
         <SidebarEmpty
@@ -215,10 +229,17 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       </div>
     );
   } else {
-    content = view.kindGroups.map(renderKind);
+    content = (
+      <>
+        {view.kindGroups.map((group) => renderKind(group))}
+        <ArchivedSidebarSection count={view.archivedTotal} testId="all-archived-section" nested>
+          {view.archivedKindGroups.map((group) => renderKind(group, true))}
+        </ArchivedSidebarSection>
+      </>
+    );
   }
   return (
-    <div className="flex flex-col gap-0.5 pb-1" data-testid="all-section">
+    <div className="flex flex-col gap-2 pb-1" data-testid="all-section">
       <AllSectionToolbar />
       {content}
     </div>

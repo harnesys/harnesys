@@ -16,6 +16,7 @@ import { useEvalsFilter } from '../model/evals-filter.store';
 import { foldStats, threadActivity } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive, sortThreadsByActivity } from '../model/thread-order';
+import { ArchivedSidebarSection } from './archived-sidebar-section';
 import {
   type ConversationDepartment,
   ConversationRow,
@@ -52,8 +53,8 @@ export function EvalThreadsSection({
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
   const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
   const showArchived = useEvalsFilter((state) => state.showArchived);
-  const expanded = useEvalsFilter((state) => state.expanded);
-  const toggleExpanded = useEvalsFilter((state) => state.toggleExpanded);
+  const expanded = useEvalsFilter((state) => state.threadsExpanded);
+  const toggleExpanded = useEvalsFilter((state) => state.toggleThreadsExpanded);
   const displayMode = useAllSection((state) => state.displayModes.evals);
   const expandedEvals = useAllSection((state) => state.expandedAgents);
   const toggleEvalExpanded = useAllSection((state) => state.toggleAgentExpanded);
@@ -85,7 +86,10 @@ export function EvalThreadsSection({
   );
   const isActive = (thread: Thread): boolean =>
     isThreadActive(thread, runningIds) || waitingIds.has(thread.id);
-  const visible = sortThreadsByActivity(matchingThreads, isActive);
+  const matchingActive = matchingThreads.filter((thread) => (thread.archivedAt ?? null) === null);
+  const matchingArchived = matchingThreads.filter((thread) => (thread.archivedAt ?? null) !== null);
+  const visible = sortThreadsByActivity(matchingActive, isActive);
+  const archivedVisible = sortThreadsByActivity(matchingArchived, isActive);
   const hasUnread = visible.some((thread) => thread.unread && thread.mutedAt == null);
   const departmentById = new Map(departments.map((department) => [department.id, department]));
   const departmentsOf = (thread: Thread): ConversationDepartment[] =>
@@ -157,8 +161,14 @@ export function EvalThreadsSection({
         actions={<KindDisplayMenu kind="evals" testId="eval-threads-display" />}
       />
       {expanded ? (
-        <div className="flex flex-col gap-0.5" data-testid="eval-threads-list">
-          {listContent}
+        <div className="flex flex-col gap-2" data-testid="eval-threads-list">
+          <div className="flex flex-col gap-0.5">{listContent}</div>
+          <ArchivedSidebarSection
+            count={archivedVisible.length}
+            testId="eval-threads-archived-section"
+          >
+            {archivedVisible.map((thread) => renderRow(thread, { showAgentName: true }))}
+          </ArchivedSidebarSection>
         </div>
       ) : null}
     </div>

@@ -18,13 +18,19 @@ import {
 
 export function KindDisplayMenu({
   kind,
-  testId = `all-display-mode-${kind}`,
+  scope = 'active',
+  testId = scope === 'archived' ? `archived-display-mode-${kind}` : `all-display-mode-${kind}`,
 }: {
   kind: FoldableThreadKind;
+  scope?: 'active' | 'archived';
   testId?: string;
 }) {
-  const mode = useAllSection((state) => state.displayModes[kind]);
-  const setDisplayMode = useAllSection((state) => state.setDisplayMode);
+  const mode = useAllSection((state) =>
+    scope === 'archived' ? state.archivedDisplayModes[kind] : state.displayModes[kind],
+  );
+  const setDisplayMode = useAllSection((state) =>
+    scope === 'archived' ? state.setArchivedDisplayMode : state.setDisplayMode,
+  );
   const options = DISPLAY_OPTIONS_BY_KIND[kind];
   const current = options.find((option) => option.id === mode);
   const label = `${ALL_KIND_LABELS[kind]} display: ${current?.label ?? mode}`;
