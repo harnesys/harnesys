@@ -250,6 +250,7 @@ async function startRun(input?: {
     origin: 'thread',
     originRef: { threadId: THREAD_ID },
     idempotencyKey: 'run-key-1',
+    confirm: true,
   });
   return {
     runId: started.run.id,
@@ -452,6 +453,7 @@ describe('OrgWorkflowsPackPort runs and control', () => {
       origin: 'thread',
       originRef: { threadId: THREAD_ID },
       idempotencyKey: 'run-key-1',
+      confirm: true,
     });
     expect(started.run.status).toBe('queued');
     expect(started.run.origin).toBe('thread');
@@ -485,6 +487,87 @@ describe('OrgWorkflowsPackPort runs and control', () => {
     await expect(
       ctx.port.startRun(SCOPE, { workflowId: draftOnly.definition.id, inputs: {} }),
     ).rejects.toMatchObject({ code: 'version_not_published' });
+  });
+
+  test('startRun requires confirm:true when preflight requires confirmation and forwards confirm', async () => {
+    const created = await createPublished('Audit', 'audit', agentSpec());
+    registerRuntimeWorkflow({
+      workflowId: created.workflowId,
+      versionId: created.versionId,
+      spec: created.spec,
+      name: 'Audit',
+    });
+    const body = {
+      workflowId: created.workflowId,
+      versionId: created.versionId,
+      inputs: {},
+      origin: 'thread' as const,
+      originRef: { threadId: THREAD_ID },
+      idempotencyKey: 'confirm-key-1',
+    };
+
+    const denied = await ctx.port.startRun(SCOPE, body).catch((error: unknown) => error);
+    expect(denied).toBeInstanceOf(WorkflowPackError);
+    const packError = denied as WorkflowPackError;
+    expect(packError.code).toBe('confirmation_required');
+    expect(packError.message).toContain('requires explicit confirmation');
+    expect(packError.action).toContain('confirm: true');
+    expect(packError.action).toContain('user');
+    expect(packError.details).toMatchObject({
+      code: 'confirmation_required',
+      workflowId: created.workflowId,
+      confirmationRequired: true,
+    });
+    const details = packError.details as Record<string, unknown>;
+    expect(details.steps).toBeDefined();
+    expect(details.agentCalls).toBeDefined();
+    expect(Array.isArray(details.scripts)).toBe(true);
+    expect(Array.isArray(details.warnings)).toBe(true);
+
+    await expect(
+      ctx.port.startRun(SCOPE, { ...body, confirm: false }),
+    ).rejects.toMatchObject({ code: 'confirmation_required' });
+    const runsBeforeConfirm = await ctx.runtime.listRuns.execute({
+      orgId: ORG_ID,
+      query: { limit: 50 },
+    });
+    expect(runsBeforeConfirm.items).toHaveLength(0);
+
+    const started = await ctx.port.startRun(SCOPE, { ...body, confirm: true });
+    expect(started.run.status).toBe('queued');
+    expect(started.run.definitionId).toBe(created.workflowId);
+  });
+
+  test('startRun maps workflowsEnabled=false to policy_denied', async () => {
+    const created = await createPublished('Audit', 'audit', agentSpec());
+    registerRuntimeWorkflow({
+      workflowId: created.workflowId,
+      versionId: created.versionId,
+      spec: created.spec,
+      name: 'Audit',
+    });
+    ctx.runtime.settings.set({ workflowsEnabled: false });
+
+    const denied = await ctx.port
+      .startRun(SCOPE, {
+        workflowId: created.workflowId,
+        versionId: created.versionId,
+        inputs: {},
+        origin: 'thread',
+        originRef: { threadId: THREAD_ID },
+        idempotencyKey: 'disabled-key-1',
+        confirm: true,
+      })
+      .catch((error: unknown) => error);
+    expect(denied).toBeInstanceOf(WorkflowPackError);
+    const packError = denied as WorkflowPackError;
+    expect(packError.code).toBe('policy_denied');
+    expect(packError.message).toContain('workflows are disabled');
+    expect(packError.details).toMatchObject({
+      code: 'policy_denied',
+      setting: 'workflowsEnabled',
+      workflowId: created.workflowId,
+    });
   });
 
   test('events paginate by seq and unknown runs return workflow_run_not_found', async () => {

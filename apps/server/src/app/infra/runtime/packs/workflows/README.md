@@ -38,10 +38,13 @@ contracts. Its tool handlers depend only on `WorkflowsPackPort` (exported from t
   `workflow_version_not_found`.
 - `updateWorkflow`/`publishWorkflow`/`startRun` reject archived definitions with
   `workflow_archived` (SR-DEF use-cases do not check archive state themselves).
-- `confirm`: `StartWorkflowRunBody`/the pack tool accept `confirm`, but SR-RUN's launcher/use-case
-  currently ignores it and there is no org workflow confirmation-policy service in integration yet.
-  Follow-up: enforce preflight confirmation/org policy in SR-RUN (or a shared policy port); the pack
-  error mapper already maps `policy_denied` and `confirmation_required`-style denials.
+- `confirm`: `startRun` forwards `body.confirm` to `WorkflowRunLauncher.launch`; SR-RUN's launcher
+  enforces preflight `confirmationRequired` (`WorkflowRunConfirmationRequiredException`, 409) and
+  org policy (`WorkflowRunPolicyDeniedException`, 403). The pack error mapper maps them to
+  `confirmation_required` (with details `confirmationRequired`, steps/agentCalls/scripts/warnings and
+  an action to ask the user then retry with `confirm: true`) and `policy_denied` respectively. There
+  is no org workflow confirmation-policy service in integration yet; if one is added it can plug
+  into the launcher without changing the pack adapter.
 - `workflow_events`: unknown run → `workflow_run_not_found`; returns `{ runId, events, latestSeq,
   nextFromSeq }` from `WorkflowEventRepositoryPort.listAfter/latestSeq` (`fromSeq` default 0,
   `limit` default 100, clamped 1..500).

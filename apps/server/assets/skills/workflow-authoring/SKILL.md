@@ -137,8 +137,13 @@ only when the task needs it:
 - **Respect limits:** up to 4096 items per foreach/parallel, 1000 agent calls per run, agent
   concurrency 1..256 (default 16, foreach default 2), loop iterations ≤ 1000, 1000 nodes per graph /
   4096 total, nesting 16, subflow depth 8, schema repair attempts 5, stall restarts 5.
-- **Run confirmation.** A run may require confirmation (preflight policy/thresholds). Pass
-  `confirm: true` to `workflow_run` only after the user confirmed; never loop-retry `policy_denied`.
+- **Run confirmation.** A run may require confirmation (preflight policy/thresholds). `workflow_run`
+  without `confirm: true` then fails with `confirmation_required` and `details` containing
+  `confirmationRequired: true`, `steps`, `agentCalls`, `scripts` and `warnings` (no run is created).
+  Show that plan to the user, ask for explicit confirmation, then retry `workflow_run` with
+  `confirm: true` and the same `idempotencyKey`. Never pass `confirm: true` on your own; never
+  loop-retry `policy_denied` (permissions or org settings such as disabled workflows — `confirm`
+  does not override it).
 - **Bundled templates use placeholder agent ids** (`11111111-1111-4111-8111-111111111101` …
   `...108`). Instantiate with `specOverride` that maps them to real agents from `agents_list`.
 
@@ -152,6 +157,7 @@ only when the task needs it:
 | `version_not_published` on run | Call `workflow_publish` first (or pass a published `versionId`). |
 | `workflow_invalid_state` on control | Read `workflow_status` first; only non-terminal runs can pause/resume, and a retry needs failed/indeterminate/cancelled work. |
 | `workflow_idempotency_required` | Pass `idempotencyKey` when retrying an indeterminate/effectful step or run. |
-| `confirmation_required` / `policy_denied` | Get explicit user confirmation, then retry `workflow_run` with `confirm: true` (or report the policy denial; do not loop). |
+| `confirmation_required` | Show `details` (`steps`, `agentCalls`, `scripts`, `warnings`) to the user, get explicit confirmation, then retry `workflow_run` with `confirm: true`. |
+| `policy_denied` | Report the permission/policy denial (e.g. workflows disabled); `confirm: true` does not override it; do not loop-retry. |
 | `agent_invalid_output` / `schema_repair_exhausted` | Tighten the node `outputSchema` / prompt ("Return ONLY JSON…"), then `workflow_step_retry` with the same output contract. |
 | `limit_max_agent_calls` / `limit_max_items` | Reduce fan-out `maxItems`, loop `maxIterations`, or batch the input; limits are named in the error. |

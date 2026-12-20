@@ -296,6 +296,7 @@ export class OrgWorkflowsPackPort implements WorkflowsPackPort {
         originRef,
         ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
         ...(input.budget === undefined ? {} : { budget: input.budget }),
+        ...(input.confirm === undefined ? {} : { confirm: input.confirm }),
         initiator,
       });
       return { run: toWorkflowRunPublic(record) };
