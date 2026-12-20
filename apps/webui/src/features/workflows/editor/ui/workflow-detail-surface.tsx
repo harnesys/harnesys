@@ -1,4 +1,4 @@
-import type { WorkflowDefinition, WorkflowSpec, WorkflowVersion } from '@harnesys/contracts';
+import type { WorkflowSpec } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlayIcon, SaveIcon, SendIcon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -31,17 +31,21 @@ import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
-import { defaultWorkflowSpec } from '../model/workflow-catalog';
 import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
 import { localWorkflowValidation, summarizeWorkflowValidation } from '../model/workflow-validation';
+import {
+  type DetailTab,
+  definitionSpecKey,
+  detailTabOf,
+  mergeVersionFallback,
+  resolveInitialSpec,
+} from './workflow-detail-helpers';
 import { WorkflowGraphEditor } from './workflow-graph-editor';
 import { openWorkflowPublishDialog, type WorkflowPublishData } from './workflow-publish-dialog';
 import { openWorkflowRunDialog } from './workflow-run-dialog';
 import { WorkflowRunHost } from './workflow-run-host';
 import { WorkflowRunsTab } from './workflow-runs-tab';
 import { WorkflowSettingsTab } from './workflow-settings-tab';
-
-type DetailTab = 'graph' | 'runs' | 'settings';
 
 export function WorkflowDetailSurface({
   orgId,
@@ -367,52 +371,4 @@ export function WorkflowDetailSurface({
       </span>
     </div>
   );
-}
-
-function definitionSpecKey(
-  definition: WorkflowDefinition,
-  draftVersionHash: string | undefined,
-): string {
-  const hash =
-    definition.draft?.contentHash ??
-    draftVersionHash ??
-    definition.activeVersion?.contentHash ??
-    definition.updatedAt;
-  return `${definition.id}:${hash}`;
-}
-
-function resolveInitialSpec(
-  definition: WorkflowDefinition | undefined,
-  draftVersion: WorkflowVersion | undefined,
-  workflowId: string,
-): WorkflowSpec | null {
-  if (definition === undefined) {
-    return null;
-  }
-  return (
-    definition.draft?.spec ??
-    draftVersion?.spec ??
-    definition.activeVersion?.spec ??
-    defaultWorkflowSpec(definition.name || workflowId)
-  );
-}
-
-function mergeVersionFallback(definition: WorkflowDefinition): WorkflowVersion[] {
-  if (definition.activeVersion) {
-    return [definition.activeVersion];
-  }
-  if (definition.draft) {
-    return [definition.draft];
-  }
-  return [];
-}
-
-function detailTabOf(value: string): DetailTab {
-  if (value === 'runs') {
-    return 'runs';
-  }
-  if (value === 'settings') {
-    return 'settings';
-  }
-  return 'graph';
 }
