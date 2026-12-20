@@ -13,6 +13,16 @@
  *   positions are preserved by default; pass `useSavedPositions: false` to re-layout.
  * - Canvas builders: `buildWorkflowCanvas`, `buildWorkflowCanvasNodes`,
  *   `buildWorkflowCanvasEdges` (pure graph + overlays → React Flow nodes/edges).
+ * - Inline subflows (single canvas, recursive): `buildWorkflowInlineModel` /
+ *   `buildWorkflowInlineCanvas` take a `WorkflowSubflowCatalog` (source specs + availability,
+ *   keyed by `workflowId` or `workflowId:versionId`), `collapsed` inline path ids, overlays
+ *   keyed by stable inline node ids (`sub/node`, nested `sub/inner/node`), optional edge
+ *   overlays, issues and `selectedNodeId`. `computeWorkflowInlineFocus` returns focused/dimmed
+ *   node+edge id sets (~0.25 opacity), `resolveWorkflowInlineSelection` /
+ *   `resolveWorkflowInlineEdgeSelection` expose read-only + open-subflow targets, and
+ *   `WorkflowFlowCanvas` accepts `actions` (`toggleInlineSubflow`, `openSubflow`) via
+ *   `WorkflowCanvasActions`. Expanded subflows render as group frames whose body nodes are
+ *   `readOnly`; live UI-RUN can reuse the same builder with step overlays/edge overlays.
  * - Statuses: `WORKFLOW_STEP_STATUS_VISUALS`, `WORKFLOW_RUN_STATUS_VISUALS`,
  *   `workflowStepStatusVisual`, `workflowRunStatusVisual`, `summarizeForeachStatuses`,
  *   `foreachProgressView`, `formatWorkflowDuration`, `workflowNodeOverlayFromStep`,
@@ -107,6 +117,50 @@ export type {
   WorkflowPoint,
   WorkflowRankdir,
 } from './model/graph-types';
+export type { WorkflowInlineCanvasResult } from './model/inline-subflow-canvas';
+export { buildWorkflowInlineCanvas } from './model/inline-subflow-canvas';
+export {
+  buildWorkflowInlineModel,
+  computeWorkflowInlineFocus,
+  resolveWorkflowInlineEdgeSelection,
+  resolveWorkflowInlineSelection,
+} from './model/inline-subflow-model';
+export {
+  countWorkflowGraphNodes,
+  resolveWorkflowSubflowSource,
+  subflowUnavailableMessage,
+  workflowInlineNodeId,
+  workflowInlinePathKey,
+  workflowInlineSourceKey,
+  workflowSubflowAvailabilityOf,
+} from './model/inline-subflow-sources';
+export type {
+  WorkflowInlineCanvasEdgeOverlay,
+  WorkflowInlineCanvasInput,
+  WorkflowInlineEdge,
+  WorkflowInlineEdgeSelection,
+  WorkflowInlineFocus,
+  WorkflowInlineFrame,
+  WorkflowInlineGroup,
+  WorkflowInlineInput,
+  WorkflowInlineMeta,
+  WorkflowInlineModel,
+  WorkflowInlineNode,
+  WorkflowInlineSelection,
+  WorkflowInlineSubflowAvailability,
+  WorkflowInlineSubflowInfo,
+  WorkflowInlineSubflowState,
+  WorkflowSubflowCatalog,
+  WorkflowSubflowSource,
+} from './model/inline-subflow-types';
+export {
+  WORKFLOW_INLINE_DIM_OPACITY,
+  WORKFLOW_INLINE_FRAME_PADDING,
+  WORKFLOW_INLINE_HEADER_HEIGHT,
+  WORKFLOW_INLINE_MAX_DEPTH,
+  WORKFLOW_INLINE_MIN_FRAME_HEIGHT,
+  WORKFLOW_INLINE_MIN_FRAME_WIDTH,
+} from './model/inline-subflow-types';
 export {
   cloneJsonValue,
   coerceJsonSchema,
@@ -220,6 +274,8 @@ export type { WorkflowArgumentsFormProps } from './ui/workflow-arguments-form';
 export { WorkflowArgumentsForm } from './ui/workflow-arguments-form';
 export type { WorkflowBreadcrumbsProps } from './ui/workflow-breadcrumbs';
 export { WorkflowBreadcrumbs } from './ui/workflow-breadcrumbs';
+export type { WorkflowCanvasActions } from './ui/workflow-canvas-context';
+export { useWorkflowCanvasActions } from './ui/workflow-canvas-context';
 export { WorkflowEdgeView } from './ui/workflow-edge';
 export {
   workflowEdgeDasharray,

@@ -34,6 +34,7 @@ import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import { useWorkflowSubflowCatalog } from '../model/use-workflow-subflow-catalog';
 import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
 import { localWorkflowValidation, summarizeWorkflowValidation } from '../model/workflow-validation';
 import {
@@ -106,6 +107,10 @@ export function WorkflowDetailSurface({
   }, [editorSpec, initialSpec, specKey]);
   const spec = editorSpec?.spec ?? initialSpec;
   const dirty = editorSpec?.dirty ?? false;
+  const definitions = (definitionsQuery.data ?? []).filter(
+    (item) => item.status !== 'archived',
+  );
+  const subflowCatalog = useWorkflowSubflowCatalog(orgId, spec, definitions);
   const debouncedSpec = useDebouncedValue(spec, 650);
   const validationQuery = useQuery({
     queryKey: ['workflow-validate', orgId, workflowId, JSON.stringify(debouncedSpec)],
@@ -312,9 +317,13 @@ export function WorkflowDetailSurface({
   const agents = (agentsQuery.data?.items ?? [])
     .filter((agent) => agent.orgId === orgId || agent.orgId === undefined)
     .map((agent) => ({ id: agent.id, name: agent.name }));
-  const workflowOptions = (definitionsQuery.data ?? [])
-    .filter((item) => item.id !== workflowId && item.status !== 'archived')
+  const workflowOptions = definitions
+    .filter((item) => item.id !== workflowId)
     .map((item) => ({ id: item.id, name: item.name }));
+  const openReferencedWorkflow = (targetWorkflowId: string) => {
+    useIdeStore.getState().openWorkflow(orgId, targetWorkflowId);
+    void navigate(studioPath.workflow(orgId, targetWorkflowId));
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-detail-surface">
       <PageHeader
@@ -386,11 +395,14 @@ export function WorkflowDetailSurface({
         <TabsContent value="graph" className="flex min-h-0 flex-1 flex-col">
           <WorkflowGraphEditor
             orgId={orgId}
+            workflowId={workflowId}
             spec={spec}
             onChange={updateSpec}
             issues={summary.canvasIssues}
             agents={agents}
             workflowOptions={workflowOptions}
+            subflowCatalog={subflowCatalog}
+            onOpenWorkflow={openReferencedWorkflow}
           />
         </TabsContent>
         <TabsContent value="runs" className="flex min-h-0 flex-1 flex-col">

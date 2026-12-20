@@ -5,6 +5,7 @@ import type {
   WorkflowStepStatus,
 } from '@harnesys/contracts';
 import type { Edge as FlowEdge, Node as FlowNode } from '@xyflow/react';
+import type { WorkflowInlineMeta } from './inline-subflow-types';
 
 export type WorkflowRankdir = 'LR' | 'TB';
 
@@ -43,6 +44,12 @@ export interface WorkflowNodeData {
   /** True when the node owns a nested graph that can be opened via drill-in. */
   drillable?: boolean;
   childCount?: number;
+  /** Read-only node (e.g. an inline subflow body node in the parent editor). */
+  readOnly?: boolean;
+  /** Inline subflow metadata when rendered on the single-canvas inline model. */
+  inline?: WorkflowInlineMeta;
+  /** Dimmed by focus mode (~0.25 opacity). */
+  dimmed?: boolean;
   [key: string]: unknown;
 }
 
@@ -57,6 +64,8 @@ export interface WorkflowEdgeData {
   active?: boolean;
   status?: WorkflowStepStatus;
   locked?: boolean;
+  /** Dimmed by inline focus mode. */
+  dimmed?: boolean;
   [key: string]: unknown;
 }
 

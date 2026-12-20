@@ -12,6 +12,31 @@ export {
   workflowTags,
   workflowVersionLabel,
 } from './model/workflow-library';
+export type {
+  WorkflowSubflowRef,
+  WorkflowTreeAvailability,
+  WorkflowTreeNode,
+  WorkflowTreeOptions,
+} from './model/workflow-tree';
+export {
+  buildWorkflowTree,
+  collectWorkflowSubflowRefs,
+  collectWorkflowTreeExpandableKeys,
+  countWorkflowTreeNodes,
+  filterWorkflowTree,
+  isSubflowNode,
+  isWorkflowTreeNodeExpanded,
+  missingWorkflowNodeLabel,
+  pruneWorkflowTreeCollapsedKeys,
+  resolveWorkflowTreeSpec,
+  toggleWorkflowTreeCollapsed,
+  WORKFLOW_TREE_MAX_DEPTH,
+  workflowTreeAvailability,
+} from './model/workflow-tree';
+export {
+  useWorkflowTreeExpand,
+  WORKFLOW_TREE_EXPAND_STORAGE_KEY,
+} from './model/workflow-tree-expand.store';
 export {
   applyWorkflowDefinitionMutation,
   applyWorkflowDeletedMutation,

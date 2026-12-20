@@ -14,6 +14,9 @@ export interface WorkflowGraphToolbarProps {
   rankdir: WorkflowRankdir;
   onRankdirChange: (rankdir: WorkflowRankdir) => void;
   onAutoLayout: () => void;
+  onFit?: () => void;
+  onExpandAll?: () => void;
+  onCollapseAll?: () => void;
   readOnly: boolean;
 }
 
@@ -25,6 +28,9 @@ export function WorkflowGraphToolbar({
   rankdir,
   onRankdirChange,
   onAutoLayout,
+  onFit,
+  onExpandAll,
+  onCollapseAll,
   readOnly,
 }: WorkflowGraphToolbarProps) {
   return (
@@ -37,6 +43,39 @@ export function WorkflowGraphToolbar({
       <div className="ml-auto flex items-center gap-1">
         {mode === 'canvas' ? (
           <>
+            {onExpandAll === undefined ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={onExpandAll}
+                data-testid="workflow-expand-all-subflows"
+              >
+                Expand all
+              </Button>
+            )}
+            {onCollapseAll === undefined ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={onCollapseAll}
+                data-testid="workflow-collapse-all-subflows"
+              >
+                Collapse all
+              </Button>
+            )}
+            {onFit === undefined ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={onFit}
+                data-testid="workflow-fit-view"
+              >
+                Fit
+              </Button>
+            )}
             <Button
               type="button"
               size="xs"

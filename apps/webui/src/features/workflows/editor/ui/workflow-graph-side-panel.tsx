@@ -1,4 +1,5 @@
 import type { WorkflowEdge, WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
+import type { ReactNode } from 'react';
 import {
   drillPathKey,
   type WorkflowCanvasIssueInput,
@@ -28,6 +29,8 @@ export interface WorkflowGraphSidePanelProps {
   onEdgeDelete: () => void;
   onSelectNode: (nodeId: string) => void;
   onClearSelection: () => void;
+  /** Replaces the regular panels for read-only inline child selections. */
+  inlineInspector?: ReactNode;
 }
 
 export function WorkflowGraphSidePanel({
@@ -48,7 +51,15 @@ export function WorkflowGraphSidePanel({
   onEdgeDelete,
   onSelectNode,
   onClearSelection,
+  inlineInspector,
 }: WorkflowGraphSidePanelProps) {
+  if (inlineInspector !== undefined) {
+    return (
+      <aside className="flex min-h-0 w-[300px] shrink-0 flex-col border-border border-l bg-background/60">
+        {inlineInspector}
+      </aside>
+    );
+  }
   const nodeIssues =
     selectedNode === null
       ? []

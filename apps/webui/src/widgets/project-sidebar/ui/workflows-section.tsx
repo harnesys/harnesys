@@ -1,17 +1,15 @@
 import type { WorkflowDefinition } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { LibraryIcon, PlayIcon, PlusIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
+import { LibraryIcon, PlayIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import {
-  filterWorkflowDefinitions,
   filterWorkflowRuns,
   openWorkflowCreateDialog,
   openWorkflowImportDialog,
   useWorkflowRunsWatch,
   WorkflowRunsCompactList,
-  workflowDefinitionMeta,
 } from '@/features/workflows/library';
 import { listWorkflowRuns, workflowRunsQueryKey, workflowsQuery } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
@@ -23,8 +21,8 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { useSectionSearchStore } from '../model/section-search.store';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
-import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
+import { WorkflowsDefinitionsList } from './workflows-definitions-list';
 
 export function WorkflowsSection({
   activeWorkflowId,
@@ -45,9 +43,10 @@ export function WorkflowsSection({
     enabled: Boolean(orgId) && mode === 'runs',
   });
   useWorkflowRunsWatch(orgId);
-  const definitions = definitionsQuery.data ?? [];
+  const definitions = (definitionsQuery.data ?? []).filter(
+    (definition) => definition.status !== 'archived',
+  );
   const runs = filterWorkflowRuns(runsQuery.data ?? [], { query });
-  const visible = filterWorkflowDefinitions(definitions, query);
   const openDefinition = (definition: WorkflowDefinition) => {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
@@ -82,11 +81,12 @@ export function WorkflowsSection({
         testId="workflows-search"
       />
       {mode === 'definitions' ? (
-        <DefinitionsList
+        <WorkflowsDefinitionsList
           loading={definitionsQuery.isPending}
           error={definitionsQuery.isError}
           total={definitions.length}
-          definitions={visible}
+          definitions={definitions}
+          query={query}
           activeWorkflowId={activeWorkflowId}
           onClear={() => setQuery('workflows', '')}
           onOpen={openDefinition}
@@ -128,68 +128,6 @@ function ModeButton({
     >
       {label}
     </Button>
-  );
-}
-
-function DefinitionsList({
-  loading,
-  error,
-  total,
-  definitions,
-  activeWorkflowId,
-  onClear,
-  onOpen,
-}: {
-  loading: boolean;
-  error: boolean;
-  total: number;
-  definitions: readonly WorkflowDefinition[];
-  activeWorkflowId: string | null;
-  onClear: () => void;
-  onOpen: (definition: WorkflowDefinition) => void;
-}) {
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-1 px-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
-  }
-  if (error) {
-    return <SidebarEmpty title="Failed to load workflows" testId="workflows-error" />;
-  }
-  if (total === 0) {
-    return (
-      <SidebarEmpty
-        title="No workflows yet"
-        hint="Build a graph with agents, scripts and branching."
-        icon={WorkflowIcon}
-        testId="workflows-empty"
-      />
-    );
-  }
-  if (definitions.length === 0) {
-    return <SectionSearchEmpty onClear={onClear} testId="workflows-search-empty" />;
-  }
-  return (
-    <>
-      {definitions.map((definition) => (
-        <SidebarCardRow
-          key={definition.id}
-          testId={`workflow-row-${definition.id}`}
-          selected={activeWorkflowId === definition.id}
-          leading={
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
-              <WorkflowIcon className="size-3.5" aria-hidden="true" />
-            </span>
-          }
-          title={definition.name}
-          meta={workflowDefinitionMeta(definition)}
-          onClick={() => onOpen(definition)}
-        />
-      ))}
-    </>
   );
 }
 

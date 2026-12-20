@@ -30,6 +30,11 @@ export {
 } from './model/workflow-editor-model';
 export type { WorkflowAgentOption, WorkflowOption } from './model/workflow-editor-types';
 export { updateWorkflowMeta, updateWorkflowSchema } from './model/workflow-spec-patch';
+export type { WorkflowSubflowVersionRequest } from './model/workflow-subflow-catalog';
+export {
+  buildWorkflowSubflowCatalog,
+  collectWorkflowSubflowVersionRequests,
+} from './model/workflow-subflow-catalog';
 export type { WorkflowValidationSummary } from './model/workflow-validation';
 export {
   localWorkflowValidation,

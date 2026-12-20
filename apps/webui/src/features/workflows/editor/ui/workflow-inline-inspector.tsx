@@ -1,0 +1,143 @@
+import { ExternalLinkIcon, LockIcon, XIcon } from 'lucide-react';
+import {
+  type WorkflowInlineEdgeSelection,
+  type WorkflowInlineSelection,
+  workflowNodeAppearance,
+} from '@/features/workflows/common';
+import { Button } from '@/shared/ui/button';
+
+export interface WorkflowInlineInspectorProps {
+  selection?: WorkflowInlineSelection;
+  edgeSelection?: WorkflowInlineEdgeSelection;
+  onOpenSubflow?: (workflowId: string, versionId?: string) => void;
+  onClose: () => void;
+}
+
+function openDisabled(
+  openWorkflowId: string | null,
+  selection: WorkflowInlineSelection | undefined,
+): boolean {
+  if (openWorkflowId === null) {
+    return true;
+  }
+  return selection?.node.subflow?.availability === 'missing';
+}
+
+export function WorkflowInlineInspector({
+  selection,
+  edgeSelection,
+  onOpenSubflow,
+  onClose,
+}: WorkflowInlineInspectorProps) {
+  const node = selection?.node;
+  const edge = edgeSelection?.edge;
+  const openWorkflowId = edgeSelection?.openWorkflowId ?? selection?.openWorkflowId ?? null;
+  const openVersionId = edgeSelection?.openVersionId ?? selection?.openVersionId;
+  const subflowName =
+    edgeSelection?.subflowName ?? selection?.subflowName ?? selection?.subflowId ?? 'subflow';
+  const appearance = node === undefined ? null : workflowNodeAppearance(node.node.type);
+  const title = node === undefined ? 'Subflow edge' : (node.node.label ?? node.node.id);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-inline-inspector">
+      <div className="flex shrink-0 items-center gap-1.5 border-border border-b px-2.5 py-1.5">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium text-xs">{title}</p>
+          <p className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
+            <LockIcon className="size-2.5" aria-hidden="true" />
+            read-only · {appearance === null ? 'edge' : appearance.label}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Close inspector"
+          onClick={onClose}
+        >
+          <XIcon />
+        </Button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2.5 text-xs">
+        <div className="rounded-lg border border-border/70 bg-muted/30 p-2.5 text-[11px] text-muted-foreground leading-relaxed">
+          This {node === undefined ? 'edge' : 'node'} belongs to the inline preview of{' '}
+          <span className="font-medium text-foreground">{subflowName}</span>. Editing the parent
+          definition is disabled; open the subflow to change its steps.
+        </div>
+        <dl className="flex flex-col gap-1.5">
+          {node === undefined ? (
+            <>
+              <InlineFact label="Edge" value={edge?.edge.id ?? ''} mono />
+              <InlineFact label="From" value={edge?.edge.from ?? ''} mono />
+              <InlineFact label="To" value={edge?.edge.to ?? ''} mono />
+              <InlineFact label="Handle" value={edge?.edge.fromHandle ?? ''} mono />
+              <InlineFact label="Path" value={edge?.id ?? ''} mono />
+            </>
+          ) : (
+            <>
+              <InlineFact label="Node" value={node.node.id} mono />
+              <InlineFact label="Type" value={appearance?.label ?? node.node.type} />
+              <InlineFact label="Path" value={node.id} mono />
+              {node.subflow?.workflowName === undefined ? null : (
+                <InlineFact label="Workflow" value={node.subflow.workflowName} />
+              )}
+              {node.subflow?.workflowId === undefined ? null : (
+                <InlineFact label="Workflow id" value={node.subflow.workflowId} mono />
+              )}
+              {node.subflow?.childNodeCount === undefined ? null : (
+                <InlineFact label="Nodes" value={String(node.subflow.childNodeCount)} />
+              )}
+              {node.subflow?.message === undefined ? null : (
+                <InlineFact label="Status" value={node.subflow.message} />
+              )}
+            </>
+          )}
+        </dl>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="w-full"
+          disabled={
+            openWorkflowId === null ||
+            onOpenSubflow === undefined ||
+            openDisabled(openWorkflowId, selection)
+          }
+          data-testid="workflow-inline-open-subflow"
+          onClick={() => {
+            if (openWorkflowId !== null) {
+              onOpenSubflow?.(openWorkflowId, openVersionId);
+            }
+          }}
+        >
+          <ExternalLinkIcon />
+          Open subflow
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function InlineFact({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      <dt className="w-20 shrink-0 text-[10px] text-muted-foreground leading-4">{label}</dt>
+      <dd
+        className={
+          mono
+            ? 'min-w-0 flex-1 break-all font-mono text-[10px] leading-4'
+            : 'min-w-0 flex-1 leading-4'
+        }
+      >
+        {value}
+      </dd>
+    </div>
+  );
+}
