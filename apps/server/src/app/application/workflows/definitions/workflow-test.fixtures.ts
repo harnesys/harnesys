@@ -98,17 +98,25 @@ export class ContractsWorkflowSpecValidator extends WorkflowSpecValidatorPort {
   }
 }
 
+function testActorRef(id: string, displayName: string): ActorRef {
+  return {
+    id,
+    kind: 'user',
+    displayName,
+    handle: 'test',
+    avatar: null,
+    color: null,
+    status: 'active',
+  };
+}
+
 export class StubWorkflowActors extends WorkflowActorRefPort {
   override async resolveUserActorRef(_orgId: string, userId: string): Promise<ActorRef | null> {
-    return {
-      id: `actor-${userId}`,
-      kind: 'user',
-      displayName: 'Test User',
-      handle: 'test',
-      avatar: null,
-      color: null,
-      status: 'active',
-    };
+    return testActorRef(`actor-${userId}`, 'Test User');
+  }
+
+  override async resolveActorRefById(_orgId: string, actorId: string): Promise<ActorRef | null> {
+    return testActorRef(actorId, 'Test User');
   }
 }
 
