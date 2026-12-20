@@ -392,6 +392,8 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
             },
             idempotencyKey,
             initiator: null,
+            // Board rules are owner-configured automation; preflight confirmation is implied.
+            confirm: true,
             comment: request.comment,
           });
         } catch (error) {

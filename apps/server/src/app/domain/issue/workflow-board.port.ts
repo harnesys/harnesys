@@ -71,6 +71,10 @@ export interface WorkflowBoardStartInput {
   idempotencyKey?: string;
   initiator: ActorRef | null;
   budget?: WorkflowBudget;
+  /**
+   * User confirmation for preflight-confirmed workflows. Card starts forward the card body;
+   * board rule starts are owner-configured automation and always pass `true`.
+   */
   confirm?: boolean;
   comment?: 'always' | 'on_failure' | 'never';
 }
