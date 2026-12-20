@@ -1,25 +1,28 @@
 import type {
   CreateWorkflowAmendmentBody,
   GetWorkflowRunResponse,
-  PublishWorkflowResponse,
   RetryWorkflowRunBody,
   RetryWorkflowStepResponse,
+  SaveAmendmentAsVersionResponse,
   WorkflowAmendment,
   WorkflowRun,
   WorkflowRunControlAction,
-  WorkflowSpec,
 } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   controlWorkflowRun,
   createWorkflowAmendment,
-  publishWorkflow,
   retryWorkflowRun,
   retryWorkflowStep,
+  saveAmendmentAsVersion,
+  workflowQueryKey,
   workflowRunQueryKey,
+  workflowsQueryKey,
+  workflowVersionsQueryKey,
 } from '@/shared/api/workflows';
 import { toast } from '@/shared/ui/toast';
+import { buildSaveAsVersionBody } from '../model/run-amendment-version';
 import {
   buildControlBody,
   buildRetryRunBody,
@@ -50,9 +53,9 @@ export interface UseRunActionsResult {
   ) => Promise<RetryWorkflowStepResponse | null>;
   createAmendment: (body: CreateWorkflowAmendmentBody) => Promise<WorkflowAmendment | null>;
   saveAsVersion: (
-    spec: WorkflowSpec,
+    amendmentId: string,
     changeNote?: string,
-  ) => Promise<PublishWorkflowResponse | null>;
+  ) => Promise<SaveAmendmentAsVersionResponse | null>;
 }
 
 const CONTROL_TOASTS: Record<WorkflowRunControlAction, string> = {
@@ -187,24 +190,24 @@ export function useRunActions(options: RunActionsOptions): UseRunActionsResult {
     );
 
   const saveAsVersion = (
-    spec: WorkflowSpec,
+    amendmentId: string,
     changeNote?: string,
-  ): Promise<PublishWorkflowResponse | null> =>
+  ): Promise<SaveAmendmentAsVersionResponse | null> =>
     runAction(
       'save-version',
-      () =>
-        publishWorkflow(orgId, workflowId, {
-          spec,
-          ...(changeNote !== undefined && changeNote.trim().length > 0
-            ? { changeNote: changeNote.trim() }
-            : {}),
-        }),
+      () => saveAmendmentAsVersion(orgId, runId, amendmentId, buildSaveAsVersionBody(changeNote)),
       async (response) => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: workflowVersionsQueryKey(orgId, workflowId) }),
+          queryClient.invalidateQueries({ queryKey: workflowQueryKey(orgId, workflowId) }),
+          queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) }),
+        ]);
         toast.add({
-          title: 'Published new version',
-          description: response.version.versionNumber
-            ? `Version ${response.version.versionNumber} · ${response.version.id.slice(0, 8)}…`
-            : response.version.id.slice(0, 8),
+          title: 'Saved as new version',
+          description:
+            response.versionNumber !== undefined
+              ? `Draft version ${response.versionNumber} · ${response.versionId.slice(0, 8)}…`
+              : `Draft version ${response.versionId.slice(0, 8)}…`,
         });
       },
     );

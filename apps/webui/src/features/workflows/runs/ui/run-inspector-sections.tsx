@@ -1,14 +1,23 @@
 import type { WorkflowArtifact, WorkflowNode, WorkflowStep } from '@harnesys/contracts';
+import { useState } from 'react';
 import {
   WorkflowKeyValue,
   WorkflowKeyValueList,
   WorkflowPanelSection,
   WorkflowStepStatusBadge,
 } from '@/features/workflows/common';
+import { loadWorkflowArtifactContent } from '@/shared/api/workflows';
 import { Button } from '@/shared/ui/button';
+import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
+import {
+  artifactDownloadName,
+  artifactLabel,
+  artifactMeta,
+  classifyArtifactError,
+} from '../model/run-artifacts';
 import type { RunForeachItem } from '../model/run-items';
-import { artifactHref, nodeDefinitionFacts } from './run-inspector-facts';
+import { nodeDefinitionFacts } from './run-inspector-facts';
 
 export function DefinitionSection({ node }: { node: WorkflowNode }) {
   const facts = nodeDefinitionFacts(node);
@@ -27,7 +36,70 @@ export function DefinitionSection({ node }: { node: WorkflowNode }) {
   );
 }
 
-export function ArtifactsSection({ artifacts }: { artifacts: readonly WorkflowArtifact[] }) {
+export function ArtifactsSection({
+  orgId,
+  artifacts,
+}: {
+  orgId: string;
+  artifacts: readonly WorkflowArtifact[];
+}) {
+  const [pending, setPending] = useState<string | null>(null);
+
+  const loadBlob = async (artifact: WorkflowArtifact): Promise<Blob | null> => {
+    try {
+      return await loadWorkflowArtifactContent(orgId, artifact.id);
+    } catch (error) {
+      const info = classifyArtifactError(error);
+      toast.add({ type: 'error', title: info.title, description: info.description });
+      return null;
+    }
+  };
+
+  const openArtifact = async (artifact: WorkflowArtifact): Promise<void> => {
+    setPending(`open:${artifact.id}`);
+    const popup = typeof window === 'undefined' ? null : window.open('', '_blank');
+    try {
+      const blob = await loadBlob(artifact);
+      if (blob === null) {
+        popup?.close();
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      if (popup === null) {
+        URL.revokeObjectURL(url);
+        toast.add({
+          type: 'error',
+          title: 'Could not open artifact',
+          description: 'Allow pop-ups for this site or download the artifact instead.',
+        });
+        return;
+      }
+      popup.opener = null;
+      popup.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const downloadArtifact = async (artifact: WorkflowArtifact): Promise<void> => {
+    setPending(`download:${artifact.id}`);
+    try {
+      const blob = await loadBlob(artifact);
+      if (blob === null) {
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = artifactDownloadName(artifact);
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setPending(null);
+    }
+  };
+
   return (
     <div data-testid="run-inspector-artifacts">
       <WorkflowPanelSection title="Artifacts" count={artifacts.length}>
@@ -36,15 +108,7 @@ export function ArtifactsSection({ artifacts }: { artifacts: readonly WorkflowAr
         ) : (
           <ul className="flex min-w-0 flex-col gap-1.5">
             {artifacts.map((artifact) => {
-              const href = artifactHref(artifact.storageRef);
-              const copy = async (): Promise<void> => {
-                try {
-                  await navigator.clipboard.writeText(artifact.storageRef);
-                  toast.add({ title: 'Artifact reference copied' });
-                } catch {
-                  toast.add({ type: 'error', title: 'Could not copy artifact reference' });
-                }
-              };
+              const busy = pending?.endsWith(`:${artifact.id}`) === true;
               return (
                 <li
                   key={artifact.id}
@@ -53,29 +117,35 @@ export function ArtifactsSection({ artifacts }: { artifacts: readonly WorkflowAr
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="min-w-0 flex-1 truncate font-medium">
-                      {artifact.name ?? artifact.id.slice(0, 8)}
+                      {artifactLabel(artifact)}
                     </span>
-                    {href === null ? (
-                      <Button type="button" size="xs" variant="ghost" onClick={() => void copy()}>
-                        Copy ref
-                      </Button>
-                    ) : (
-                      <a
-                        className="text-primary text-xs underline"
-                        href={href}
-                        target="_blank"
-                        rel="noreferrer"
-                        data-testid="run-artifact-link"
-                      >
-                        Open
-                      </a>
-                    )}
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled={busy}
+                      data-testid="run-artifact-link"
+                      onClick={() => void openArtifact(artifact)}
+                    >
+                      {busy ? <Spinner className="size-3" /> : null}
+                      Open
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={busy}
+                      data-testid="run-artifact-download"
+                      onClick={() => void downloadArtifact(artifact)}
+                    >
+                      Download
+                    </Button>
                   </div>
                   <span className="truncate font-mono text-[10px] text-muted-foreground">
                     {artifact.storageRef}
                   </span>
                   <span className="text-[10px] text-muted-foreground">
-                    {artifact.contentType} · {artifact.bytes} B · {artifact.retention}
+                    {artifactMeta(artifact)}
                   </span>
                 </li>
               );

@@ -1,4 +1,11 @@
-export type RunActionErrorKind = 'forbidden' | 'not_found' | 'conflict' | 'validation' | 'other';
+export type RunActionErrorKind =
+  | 'forbidden'
+  | 'policy_denied'
+  | 'not_found'
+  | 'conflict'
+  | 'confirmation_required'
+  | 'validation'
+  | 'other';
 
 export interface RunActionErrorInfo {
   kind: RunActionErrorKind;
@@ -18,6 +25,24 @@ function readErrorStatus(error: unknown): number | null {
   }
   const status = record.status;
   return typeof status === 'number' && Number.isInteger(status) ? status : null;
+}
+
+export function errorCodeOf(error: unknown): string | null {
+  const record = errorRecord(error);
+  if (record === null) {
+    return null;
+  }
+  if (typeof record.errorCode === 'string' && record.errorCode.length > 0) {
+    return record.errorCode;
+  }
+  const body = record.body;
+  if (body !== null && typeof body === 'object') {
+    const code = (body as Record<string, unknown>).errorCode;
+    if (typeof code === 'string' && code.length > 0) {
+      return code;
+    }
+  }
+  return null;
 }
 
 function readErrorMessage(error: unknown): string {
@@ -42,7 +67,19 @@ export function classifyRunActionError(
   fallbackTitle = 'Action failed',
 ): RunActionErrorInfo {
   const status = readErrorStatus(error);
+  const code = errorCodeOf(error);
   const message = readErrorMessage(error);
+  if (status === 403 && code === 'policy_denied') {
+    return {
+      kind: 'policy_denied',
+      status,
+      title: 'Policy denied',
+      description:
+        message.length > 0 && message !== 'Forbidden'
+          ? message
+          : 'Workflow policies do not allow this action.',
+    };
+  }
   if (status === 403) {
     return {
       kind: 'forbidden',
@@ -63,6 +100,17 @@ export function classifyRunActionError(
         message.length > 0 && message !== 'Not Found'
           ? message
           : 'The workflow run no longer exists.',
+    };
+  }
+  if (status === 409 && code === 'confirmation_required') {
+    return {
+      kind: 'confirmation_required',
+      status,
+      title: 'Confirmation required',
+      description:
+        message.length > 0
+          ? message
+          : 'This action requires explicit confirmation before it can run.',
     };
   }
   if (status === 409) {
@@ -89,4 +137,12 @@ export function isForbiddenError(error: unknown): boolean {
 
 export function isNotFoundError(error: unknown): boolean {
   return readErrorStatus(error) === 404;
+}
+
+export function isPolicyDeniedError(error: unknown): boolean {
+  return readErrorStatus(error) === 403 && errorCodeOf(error) === 'policy_denied';
+}
+
+export function isConfirmationRequiredError(error: unknown): boolean {
+  return readErrorStatus(error) === 409 && errorCodeOf(error) === 'confirmation_required';
 }

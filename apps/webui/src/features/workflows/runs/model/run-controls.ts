@@ -40,9 +40,12 @@ export type {
 } from './run-errors';
 export {
   classifyRunActionError,
+  errorCodeOf,
   errorStatusOf,
+  isConfirmationRequiredError,
   isForbiddenError,
   isNotFoundError,
+  isPolicyDeniedError,
 } from './run-errors';
 
 export type RetryRunAvailability = StepActionDescriptor;

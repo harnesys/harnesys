@@ -6,6 +6,9 @@ import {
   canAmendRun,
   classifyRunActionError,
   controlDescriptorFor,
+  errorCodeOf,
+  isConfirmationRequiredError,
+  isPolicyDeniedError,
   makeIdempotencyKey,
   retryRunAvailability,
   runControlDescriptors,
@@ -122,5 +125,35 @@ describe('run action error classification', () => {
 
     const network = classifyRunActionError(new Error('offline'));
     expect(network).toMatchObject({ kind: 'other', status: null, title: 'Action failed' });
+  });
+
+  test('classifies workflow policy_denied and confirmation_required error codes', () => {
+    const policyDenied = {
+      status: 403,
+      message: 'Workflow runs are disabled for this org',
+      body: { errorCode: 'policy_denied' },
+    };
+    expect(errorCodeOf(policyDenied)).toBe('policy_denied');
+    expect(isPolicyDeniedError(policyDenied)).toBe(true);
+    expect(classifyRunActionError(policyDenied)).toMatchObject({
+      kind: 'policy_denied',
+      title: 'Policy denied',
+      description: 'Workflow runs are disabled for this org',
+    });
+
+    const confirmation = {
+      status: 409,
+      message: 'Run requires confirmation',
+      body: { errorCode: 'confirmation_required' },
+    };
+    expect(isConfirmationRequiredError(confirmation)).toBe(true);
+    expect(classifyRunActionError(confirmation)).toMatchObject({
+      kind: 'confirmation_required',
+      title: 'Confirmation required',
+      description: 'Run requires confirmation',
+    });
+
+    const genericConflict = classifyRunActionError({ status: 409, message: 'Already settled' });
+    expect(genericConflict.kind).toBe('conflict');
   });
 });
