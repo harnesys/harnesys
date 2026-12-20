@@ -1,0 +1,212 @@
+import {
+  CreateWorkflowBodySchema,
+  type GetWorkflowResponse,
+  type ListWorkflowsQuery,
+  PublishWorkflowBodySchema,
+  UpdateWorkflowBodySchema,
+} from '@harnesys/contracts';
+import { z } from 'zod';
+import type { CapabilityScope } from '../../domain/pack.ts';
+import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { runWorkflowGuard } from './errors.ts';
+import type { WorkflowsPackPort } from './port.ts';
+import {
+  ARCHIVE_WORKFLOW_INPUT,
+  CREATE_WORKFLOW_INPUT,
+  GET_WORKFLOW_INPUT,
+  LIST_WORKFLOWS_INPUT,
+  PUBLISH_WORKFLOW_INPUT,
+  UPDATE_WORKFLOW_INPUT,
+  VALIDATE_WORKFLOW_INPUT,
+} from './schemas.ts';
+import { invalidWorkflowInput, validationFailedResult } from './tool-input.ts';
+import { validateWorkflowSpecWithActions } from './validation.ts';
+
+export interface WorkflowToolsDeps {
+  port: WorkflowsPackPort;
+  resolveScope: () => CapabilityScope;
+}
+
+interface WorkflowIdInput {
+  workflowId: string;
+  versionId?: string;
+}
+
+interface UpdateInput {
+  workflowId: string;
+  name?: string;
+  description?: string;
+  tags?: string[];
+  spec?: unknown;
+}
+
+interface PublishInput {
+  workflowId: string;
+  spec?: unknown;
+  changeNote?: string;
+}
+
+export function createWorkflowDefinitionTools(deps: WorkflowToolsDeps): ToolDefinition[] {
+  return [
+    tool('workflow_list', {
+      group: 'workflows',
+      description:
+        'List workflow definitions in this organization with optional filters: query (name/description substring), tag, status (draft|active|archived). Returns { items: WorkflowDefinition[] }; rows carry id, slug, name, description, tags, status, activeVersionId, draftVersionId, latestVersionNumber, versionCount, runCount, activeVersion?, draft? and timestamps. Live definitions are listed by default; archived ones only with status="archived". Use workflow_get for the full spec, workflow_templates_list for starter templates, workflow_run to start a published version. Errors: workflow_input_invalid (bad filter values).',
+      input: LIST_WORKFLOWS_INPUT,
+      sideEffect: 'read',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const query = (raw ?? {}) as ListWorkflowsQuery;
+          return await deps.port.listWorkflows(scope, query);
+        }),
+    }),
+    tool('workflow_get', {
+      group: 'workflows',
+      description:
+        'Read one workflow definition by id, including activeVersion and draft (full WorkflowSpec, inputSchema, outputSchema, capabilities, contentHash, version metadata). Pass versionId to also return that immutable version. Returns { definition, version? }. Use it before workflow_update/workflow_publish/workflow_run, and to inspect inputSchema before passing inputs. Errors: workflow_not_found (call workflow_list for exact ids), workflow_version_not_found, workflow_input_invalid.',
+      input: GET_WORKFLOW_INPUT,
+      sideEffect: 'read',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = (raw ?? {}) as WorkflowIdInput;
+          const response = await deps.port.getWorkflow(scope, input.workflowId);
+          if (input.versionId === undefined) {
+            return response;
+          }
+          const version = await deps.port.getWorkflowVersion(
+            scope,
+            input.workflowId,
+            input.versionId,
+          );
+          return {
+            definition: response.definition,
+            version: version.version,
+          } satisfies GetWorkflowResponse & { version: typeof version.version };
+        }),
+    }),
+    tool('workflow_create', {
+      group: 'workflows',
+      description:
+        'Create a workflow definition from a WorkflowSpec (schemaVersion 1). Input is CreateWorkflowBody: name (required), optional slug (lowercase a-z/0-9/-; derived from name when omitted), description, tags, and spec (required). The input schema is the contract WorkflowSpec: meta { name, description?, tags?, icon?, color? }, inputs/outputs JSON Schema (draft 2020-12), phases [{ id, title }], graph { nodes, edges, layout? }, optional budget. Graph rules: exactly one start node, at least one end node, unique node/edge ids, valid handles (out/error; branch case:<id>/default; foreach done/empty/error; loop done/exhausted/error; parallel done/error), no cycles outside loop bodies, every path ends. Step references use steps.<nodeId>.output and must point to a preceding dominating step; templates use only data references {{ inputs.x }}, {{ steps.<nodeId>.output.y }}, {{ item }}, {{ index }}, {{ items }}, {{ iteration }}; expressions belong in when/until/while/items/concurrency/itemKey. The spec is validated before writing: errors return { error: "workflow_validation_failed: ...", code, action, issues[] } with path/nodeId and an action for each issue. Always run workflow_validate first, fix every error and every branch_no_default warning. A new definition has no published version until workflow_publish. Example: { "name": "Audit files", "slug": "audit-files", "tags": ["audit"], "spec": { "schemaVersion": 1, "meta": { "name": "Audit files" }, "inputs": { "type": "object", "properties": { "target": { "type": "string" } }, "required": ["target"] }, "outputs": {}, "phases": [], "graph": { "nodes": [ ... ], "edges": [ ... ] } } }. Errors: workflow_validation_failed, workflow_slug_taken (call workflow_list and pick another slug), workflow_archived, workflow_input_invalid, policy_denied.',
+      input: CREATE_WORKFLOW_INPUT,
+      sideEffect: 'write',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = raw ?? {};
+          if (typeof input === 'object' && input !== null && 'spec' in input) {
+            const validation = validateWorkflowSpecWithActions(
+              (input as { spec?: unknown }).spec,
+            );
+            if (!validation.valid) {
+              return validationFailedResult(
+                'the workflow spec has errors; fix them before creating the definition',
+                validation.issues,
+              );
+            }
+          }
+          const parsed = CreateWorkflowBodySchema.safeParse(input);
+          if (!parsed.success) {
+            return invalidWorkflowInput('workflow_create', parsed.error.issues);
+          }
+          return await deps.port.createWorkflow(scope, parsed.data);
+        }),
+    }),
+    tool('workflow_update', {
+      group: 'workflows',
+      description:
+        'Update an existing workflow definition: workflowId plus at least one of name, description, tags or spec. Omitted fields keep their value; spec replaces the draft spec and is validated before writing (errors return workflow_validation_failed with issues[] and actions). Published versions stay immutable: editing the draft or publishing creates a new version; archive is separate (workflow_archive). Returns { definition }. Run workflow_validate on the new spec first. Errors: workflow_not_found, workflow_archived (restore with workflow_archive archived=false), workflow_validation_failed, workflow_input_invalid, policy_denied.',
+      input: UPDATE_WORKFLOW_INPUT,
+      sideEffect: 'write',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = (raw ?? {}) as UpdateInput;
+          const { workflowId, ...body } = input;
+          const id = z
+            .object({ workflowId: z.string().uuid() })
+            .safeParse({ workflowId });
+          if (!id.success) {
+            return invalidWorkflowInput('workflow_update', id.error.issues);
+          }
+          if (body.spec !== undefined) {
+            const validation = validateWorkflowSpecWithActions(body.spec);
+            if (!validation.valid) {
+              return validationFailedResult(
+                'the workflow spec has errors; fix them before updating the definition',
+                validation.issues,
+              );
+            }
+          }
+          const parsed = UpdateWorkflowBodySchema.safeParse(body);
+          if (!parsed.success) {
+            return invalidWorkflowInput('workflow_update', parsed.error.issues);
+          }
+          return await deps.port.updateWorkflow(scope, id.data.workflowId, parsed.data);
+        }),
+    }),
+    tool('workflow_validate', {
+      group: 'workflows',
+      description:
+        'Validate a candidate WorkflowSpec without saving anything. Input { spec } (any JSON; contract-shaped spec gets the richest diagnostics). Returns { valid: boolean, issues: WorkflowValidationIssue[] } where each issue has { path, code, message, severity: error|warning, nodeId?, action? }. Checks the contract schema, single start / end nodes, unique node/edge ids, handles, reachability, cycles only inside loop bodies, dominating step references, scope variables (item/index/items in foreach; iteration in loop), template syntax (data references only), JSON Schema draft 2020-12 + contradictions, and limits (fanout 4096, agent concurrency 1..256, agent calls 1000, loop iterations 1000, nodes 1000 per graph / 4096 total, nesting 16, subflow depth 8, phases). valid=true means no error-severity issues; warnings such as branch_no_default still need a fix before running. Run this before workflow_create/update/publish and fix every error plus branch_no_default. Codes include schema_invalid, duplicate_node_id, edge_endpoint_missing, edge_handle_invalid, edge_ambiguous, start_count, end_count, node_dead_end, graph_cycle, unreachable_node, step_reference_not_preceding, unknown_step_reference, scope_variable_unavailable, template_syntax, template_expression_invalid, limit_*, loop_missing_condition, unknown_phase, unknown_subflow_workflow, branch_no_default.',
+      input: VALIDATE_WORKFLOW_INPUT,
+      sideEffect: 'pure',
+      execute: (raw) =>
+        runWorkflowGuard(() => {
+          const input = (raw ?? {}) as { spec?: unknown };
+          return validateWorkflowSpecWithActions(input.spec);
+        }),
+    }),
+    tool('workflow_publish', {
+      group: 'workflows',
+      description:
+        'Publish a new immutable version and make it the active runnable version. Input { workflowId, spec?, changeNote? }: without spec the current draft spec is published; with spec the replacement is validated and published directly. Validation failures return workflow_validation_failed with issues[] (path/nodeId/action). Published versions never change; later edits create another version. Returns { definition, version }. Run workflow_validate first. Errors: workflow_not_found, workflow_validation_failed, workflow_version_conflict (a newer draft/version exists: re-read workflow_get and reapply the edit), workflow_archived (restore first), workflow_input_invalid, policy_denied.',
+      input: PUBLISH_WORKFLOW_INPUT,
+      sideEffect: 'write',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = (raw ?? {}) as PublishInput;
+          const { workflowId, ...body } = input;
+          if (typeof workflowId !== 'string' || workflowId.length === 0) {
+            return invalidWorkflowInput('workflow_publish', [
+              { path: ['workflowId'], message: 'workflowId is required', code: 'invalid_type' },
+            ]);
+          }
+          if (body.spec !== undefined) {
+            const validation = validateWorkflowSpecWithActions(body.spec);
+            if (!validation.valid) {
+              return validationFailedResult(
+                'the replacement spec has errors; fix them before publishing',
+                validation.issues,
+              );
+            }
+          }
+          const parsed = PublishWorkflowBodySchema.safeParse(body);
+          if (!parsed.success) {
+            return invalidWorkflowInput('workflow_publish', parsed.error.issues);
+          }
+          return await deps.port.publishWorkflow(scope, workflowId, parsed.data);
+        }),
+    }),
+    tool('workflow_archive', {
+      group: 'workflows',
+      description:
+        'Archive or restore a workflow definition: archived=true (default) hides it from live lists and blocks new runs without stopping runs already in flight; archived=false restores it. The lifecycle is reversible; existing versions and run history are kept. Returns { definition }. Errors: workflow_not_found, policy_denied.',
+      input: ARCHIVE_WORKFLOW_INPUT,
+      sideEffect: 'write',
+      execute: (raw) =>
+        runWorkflowGuard(async () => {
+          const scope = deps.resolveScope();
+          const input = (raw ?? {}) as { workflowId: string; archived?: boolean };
+          return await deps.port.setWorkflowArchived(
+            scope,
+            input.workflowId,
+            input.archived ?? true,
+          );
+        }),
+    }),
+  ];
+}
