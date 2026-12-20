@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { IssuePublic, IssueWorkflowRunPublic } from '@harnesys/contracts';
 import {
+  confirmedIssueWorkflowRunBody,
   issueWorkflowSnapshotPreview,
   parseWorkflowArgs,
   workflowRunMeta,
@@ -73,6 +74,39 @@ describe('issue workflow run model helpers', () => {
     expect(parseWorkflowArgs('{"strict":true}')).toEqual({ ok: true, value: { strict: true } });
     expect(parseWorkflowArgs('[]')).toEqual({ ok: false, error: 'Arguments must be a JSON object.' });
     expect(parseWorkflowArgs('{bad')).toEqual({ ok: false, error: 'Arguments must be valid JSON.' });
+  });
+
+  test('confirms card workflow starts and includes the selected version only when set', () => {
+    expect(
+      confirmedIssueWorkflowRunBody({
+        workflowId: 'wf-1',
+        inputs: { args: { strict: true } },
+        idempotencyKey: 'card-key',
+        comment: 'always',
+      }),
+    ).toEqual({
+      workflowId: 'wf-1',
+      inputs: { args: { strict: true } },
+      idempotencyKey: 'card-key',
+      comment: 'always',
+      confirm: true,
+    });
+    expect(
+      confirmedIssueWorkflowRunBody({
+        workflowId: 'wf-1',
+        versionId: 'version-1',
+        inputs: {},
+        idempotencyKey: 'card-key-2',
+        comment: 'never',
+      }),
+    ).toEqual({
+      workflowId: 'wf-1',
+      versionId: 'version-1',
+      inputs: {},
+      idempotencyKey: 'card-key-2',
+      comment: 'never',
+      confirm: true,
+    });
   });
 
   test('projects the issue snapshot preview', () => {

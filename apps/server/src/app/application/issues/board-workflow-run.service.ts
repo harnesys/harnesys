@@ -77,6 +77,29 @@ export interface CancelBoardWorkflowsInput {
 
 const CARD_STEP = 'card';
 
+function errorCodeOf(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) {
+    return null;
+  }
+  const details = 'details' in error ? (error as { details?: unknown }).details : undefined;
+  if (typeof details === 'object' && details !== null && 'code' in details) {
+    const code = (details as { code?: unknown }).code;
+    if (typeof code === 'string' && code.length > 0) {
+      return code;
+    }
+  }
+  const errorCode = 'errorCode' in error ? (error as { errorCode?: unknown }).errorCode : undefined;
+  return typeof errorCode === 'string' && errorCode.length > 0 ? errorCode : null;
+}
+
+function workflowStartFailureReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = errorCodeOf(error);
+  return code === null
+    ? `workflow start failed: ${message}`
+    : `workflow start failed (${code}): ${message}`;
+}
+
 @Injectable()
 export class BoardWorkflowRunService implements ModuleDestroyHook {
   private readonly logger: Logger;
@@ -378,7 +401,7 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
             board,
             request,
             sourceToken: token,
-            reason: `workflow start failed: ${error instanceof Error ? error.message : String(error)}`,
+            reason: workflowStartFailureReason(error),
           });
         }
         let row: IssueWorkflowRun;
