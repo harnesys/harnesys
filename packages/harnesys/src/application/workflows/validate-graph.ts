@@ -1,0 +1,344 @@
+import {
+  WORKFLOW_MAX_LOOP_ITERATIONS,
+  WORKFLOW_MAX_NODES_PER_GRAPH,
+  type WorkflowGraph,
+  type WorkflowNode,
+} from '@harnesys/contracts';
+import {
+  analyzeGraph,
+  collectGraphNodeIds,
+  type GraphScope,
+  type GraphValidationContext,
+  strictDominators,
+  unionSets,
+} from './graph-analysis.ts';
+import { validateJsonSchemaDefinition } from './json-schema.ts';
+import { addValidationIssue, type IssuePath } from './validation-utils.ts';
+import {
+  type ExpressionValidationScope,
+  validateExpressionField,
+  validateTemplateField,
+  validateTemplatesDeep,
+  type WorkflowDataVariable,
+} from './validate-expressions.ts';
+
+const NO_VARIABLES: ReadonlySet<WorkflowDataVariable> = new Set();
+
+function validateSchemasAtNode(
+  node: WorkflowNode,
+  nodePath: IssuePath,
+  ctx: GraphValidationContext,
+): void {
+  const fields: Array<[string, unknown]> = [];
+  if (node.type === 'agent' && node.outputSchema !== undefined) {
+    fields.push(['outputSchema', node.outputSchema]);
+  }
+  if (node.type === 'script' || node.type === 'transform') {
+    if (node.inputSchema !== undefined) {
+      fields.push(['inputSchema', node.inputSchema]);
+    }
+    if (node.outputSchema !== undefined) {
+      fields.push(['outputSchema', node.outputSchema]);
+    }
+  }
+  if (node.type === 'human' && node.schema !== undefined) {
+    fields.push(['schema', node.schema]);
+  }
+  for (const [field, schema] of fields) {
+    for (const issue of validateJsonSchemaDefinition(schema)) {
+      addValidationIssue(ctx.issues, {
+        path: [...nodePath, field, ...issue.path],
+        code: issue.code,
+        message: `node "${node.id}" ${field}: ${issue.message}`,
+        nodeId: node.id,
+      });
+    }
+  }
+}
+
+function validateNodeLimitsAndLinks(
+  node: WorkflowNode,
+  nodePath: IssuePath,
+  ctx: GraphValidationContext,
+): void {
+  if (node.phase !== undefined && !ctx.phaseIds.has(node.phase)) {
+    addValidationIssue(ctx.issues, {
+      path: [...nodePath, 'phase'],
+      code: 'unknown_phase',
+      message: `node "${node.id}" references unknown phase "${node.phase}"`,
+      nodeId: node.id,
+    });
+  }
+  if (node.type === 'foreach') {
+    if (node.maxItems > ctx.limits.fanoutMaxItems) {
+      addValidationIssue(ctx.issues, {
+        path: [...nodePath, 'maxItems'],
+        code: 'limit_max_items',
+        message: `foreach "${node.id}" maxItems (${node.maxItems}) exceeds fanout limit ${ctx.limits.fanoutMaxItems}; adjust fanoutMaxItems`,
+        nodeId: node.id,
+      });
+    }
+    if (typeof node.concurrency === 'number') {
+      if (
+        node.concurrency < ctx.limits.agentConcurrencyMin ||
+        node.concurrency > ctx.limits.agentConcurrencyMax
+      ) {
+        addValidationIssue(ctx.issues, {
+          path: [...nodePath, 'concurrency'],
+          code: 'limit_max_concurrency',
+          message: `foreach "${node.id}" concurrency (${node.concurrency}) is outside ${ctx.limits.agentConcurrencyMin}..${ctx.limits.agentConcurrencyMax}; adjust agentConcurrency limits`,
+          nodeId: node.id,
+        });
+      }
+    }
+  }
+  if (node.type === 'loop') {
+    if (node.until === undefined && node.while === undefined) {
+      addValidationIssue(ctx.issues, {
+        path: [...nodePath, 'until'],
+        code: 'loop_missing_condition',
+        message: `loop "${node.id}" needs at least one of until or while`,
+        nodeId: node.id,
+      });
+    }
+    if (node.maxIterations > WORKFLOW_MAX_LOOP_ITERATIONS) {
+      addValidationIssue(ctx.issues, {
+        path: [...nodePath, 'maxIterations'],
+        code: 'limit_loop_iterations',
+        message: `loop "${node.id}" maxIterations (${node.maxIterations}) exceeds ${WORKFLOW_MAX_LOOP_ITERATIONS}`,
+        nodeId: node.id,
+      });
+    }
+  }
+  if (node.type === 'subflow') {
+    if (ctx.subflowDepth + 1 > ctx.maxSubflowDepth) {
+      addValidationIssue(ctx.issues, {
+        path: nodePath,
+        code: 'subflow_depth_exceeded',
+        message: `subflow "${node.id}" exceeds subflow depth limit ${ctx.maxSubflowDepth}`,
+        nodeId: node.id,
+      });
+    }
+    if (ctx.knownWorkflowIds !== undefined && !ctx.knownWorkflowIds.has(node.workflowId)) {
+      addValidationIssue(ctx.issues, {
+        path: [...nodePath, 'workflowId'],
+        code: 'unknown_subflow_workflow',
+        message: `subflow "${node.id}" links to unknown workflow "${node.workflowId}"`,
+        nodeId: node.id,
+      });
+    }
+  }
+}
+
+function expressionScope(
+  node: WorkflowNode,
+  ctx: GraphValidationContext,
+  scope: GraphScope,
+  availableSteps?: ReadonlySet<string>,
+  variables?: ReadonlySet<WorkflowDataVariable>,
+): ExpressionValidationScope {
+  return {
+    availableSteps: availableSteps ?? scope.availableSteps,
+    allStepIds: ctx.allStepIds,
+    variables: variables ?? scope.variables,
+    nodeId: node.id,
+    issues: ctx.issues,
+  };
+}
+
+function validateNodeFields(
+  node: WorkflowNode,
+  nodePath: IssuePath,
+  scope: GraphScope,
+  ctx: GraphValidationContext,
+): void {
+  validateNodeLimitsAndLinks(node, nodePath, ctx);
+  validateSchemasAtNode(node, nodePath, ctx);
+  const base = expressionScope(node, ctx, scope);
+  switch (node.type) {
+    case 'start':
+      break;
+    case 'end':
+      if (node.output !== undefined) {
+        validateTemplatesDeep(node.output, base, [...nodePath, 'output'], 'output');
+      }
+      break;
+    case 'agent':
+      validateTemplateField(node.prompt, base, [...nodePath, 'prompt'], 'prompt');
+      break;
+    case 'script':
+      validateTemplateField(node.command, base, [...nodePath, 'command'], 'command');
+      if (node.args !== undefined) {
+        validateTemplatesDeep(node.args, base, [...nodePath, 'args'], 'args');
+      }
+      if (node.env !== undefined) {
+        validateTemplatesDeep(node.env, base, [...nodePath, 'env'], 'env');
+      }
+      if (node.cwd !== undefined) {
+        validateTemplateField(node.cwd, base, [...nodePath, 'cwd'], 'cwd');
+      }
+      break;
+    case 'transform':
+      if (node.when !== undefined) {
+        validateExpressionField(node.when, base, [...nodePath, 'when'], 'when');
+      }
+      break;
+    case 'branch':
+      for (const [index, entry] of node.cases.entries()) {
+        validateExpressionField(
+          entry.when,
+          base,
+          [...nodePath, 'cases', index, 'when'],
+          `cases[${index}].when`,
+        );
+      }
+      break;
+    case 'foreach': {
+      validateExpressionField(node.items, base, [...nodePath, 'items'], 'items');
+      if (typeof node.concurrency === 'string') {
+        validateExpressionField(
+          node.concurrency,
+          base,
+          [...nodePath, 'concurrency'],
+          'concurrency',
+        );
+      }
+      if (node.itemKey !== undefined) {
+        const vars = new Set(scope.variables);
+        vars.add('item');
+        vars.add('index');
+        vars.add('items');
+        validateExpressionField(
+          node.itemKey,
+          expressionScope(node, ctx, scope, undefined, vars),
+          [...nodePath, 'itemKey'],
+          'itemKey',
+        );
+      }
+      break;
+    }
+    case 'loop':
+    case 'parallel':
+    case 'wait':
+      break;
+    case 'subflow':
+      validateTemplatesDeep(node.inputs, base, [...nodePath, 'inputs'], 'inputs');
+      break;
+    case 'human':
+      validateTemplateField(node.title, base, [...nodePath, 'title'], 'title');
+      if (node.prompt !== undefined) {
+        validateTemplateField(node.prompt, base, [...nodePath, 'prompt'], 'prompt');
+      }
+      break;
+    case 'issueOp':
+      validateTemplatesDeep(node.input, base, [...nodePath, 'input'], 'input');
+      break;
+    case 'notify':
+      validateTemplateField(node.title, base, [...nodePath, 'title'], 'title');
+      validateTemplateField(node.text, base, [...nodePath, 'text'], 'text');
+      break;
+    case 'note':
+      validateTemplateField(node.text, base, [...nodePath, 'text'], 'text');
+      break;
+    case 'fail':
+      validateTemplateField(node.message, base, [...nodePath, 'message'], 'message');
+      break;
+  }
+}
+
+export function validateWorkflowGraph(
+  graph: WorkflowGraph,
+  graphPath: IssuePath,
+  inherited: GraphScope,
+  depth: number,
+  ctx: GraphValidationContext,
+): void {
+  if (depth > ctx.maxGraphNesting) {
+    addValidationIssue(ctx.issues, {
+      path: graphPath,
+      code: 'limit_graph_nesting',
+      message: `workflow graph nesting exceeds ${ctx.maxGraphNesting} levels`,
+    });
+    return;
+  }
+  if (graph.nodes.length > WORKFLOW_MAX_NODES_PER_GRAPH) {
+    addValidationIssue(ctx.issues, {
+      path: [...graphPath, 'nodes'],
+      code: 'limit_nodes',
+      message: `graph has more than ${WORKFLOW_MAX_NODES_PER_GRAPH} nodes`,
+    });
+  }
+  const analysis = analyzeGraph(graph, graphPath, ctx);
+  if (analysis === null) {
+    return;
+  }
+  for (const node of graph.nodes) {
+    const entry = analysis.byId.get(node.id);
+    if (entry === undefined) {
+      continue;
+    }
+    const nodePath: IssuePath = [...graphPath, 'nodes', entry.index];
+    const available = unionSets(inherited.availableSteps, strictDominators(analysis, node.id));
+    const scope: GraphScope = { availableSteps: available, variables: inherited.variables };
+    validateNodeFields(node, nodePath, scope, ctx);
+    if (node.type === 'foreach') {
+      const vars = unionSets(
+        inherited.variables,
+        new Set<WorkflowDataVariable>(['item', 'index', 'items']),
+      );
+      validateWorkflowGraph(
+        node.body,
+        [...nodePath, 'body'],
+        { availableSteps: available, variables: vars },
+        depth + 1,
+        ctx,
+      );
+    } else if (node.type === 'loop') {
+      const vars = unionSets(inherited.variables, new Set<WorkflowDataVariable>(['iteration']));
+      validateWorkflowGraph(
+        node.body,
+        [...nodePath, 'body'],
+        { availableSteps: available, variables: vars },
+        depth + 1,
+        ctx,
+      );
+      const conditionSteps = unionSets(available, new Set(collectGraphNodeIds(node.body)));
+      const conditionScope: ExpressionValidationScope = {
+        availableSteps: conditionSteps,
+        allStepIds: ctx.allStepIds,
+        variables: vars,
+        nodeId: node.id,
+        issues: ctx.issues,
+      };
+      if (node.until !== undefined) {
+        validateExpressionField(node.until, conditionScope, [...nodePath, 'until'], 'until');
+      }
+      if (node.while !== undefined) {
+        validateExpressionField(node.while, conditionScope, [...nodePath, 'while'], 'while');
+      }
+    } else if (node.type === 'parallel') {
+      for (const [branchIndex, branch] of node.branches.entries()) {
+        validateWorkflowGraph(
+          branch.graph,
+          [...nodePath, 'branches', branchIndex, 'graph'],
+          { availableSteps: available, variables: inherited.variables },
+          depth + 1,
+          ctx,
+        );
+      }
+    }
+  }
+}
+
+export function validateSpecGraph(
+  graph: WorkflowGraph,
+  ctx: GraphValidationContext,
+): void {
+  validateWorkflowGraph(
+    graph,
+    ['graph'],
+    { availableSteps: new Set(), variables: NO_VARIABLES },
+    0,
+    ctx,
+  );
+}
