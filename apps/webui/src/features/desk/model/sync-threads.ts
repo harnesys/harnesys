@@ -1,12 +1,16 @@
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { syncRunStateFromThread } from '@/features/send-message/model/sync-run-state';
 import { listThreads } from '@/shared/api';
+import { isHiddenWorkflowThread } from './waiting-state';
 
 export async function syncThreadsFromServer(orgId: string): Promise<void> {
   try {
     const summaries = await listThreads(orgId);
     const store = useThreadStore.getState();
     for (const summary of summaries) {
+      if (isHiddenWorkflowThread(summary)) {
+        continue;
+      }
       const next = toClientThread(summary);
       syncRunStateFromThread(next.id, next.activeRun ?? null);
       const current = store.byId(next.id);

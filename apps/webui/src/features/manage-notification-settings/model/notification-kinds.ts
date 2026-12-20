@@ -42,6 +42,11 @@ export const NOTIFICATION_KIND_OPTIONS: readonly NotificationKindOption[] = [
     label: 'System notices',
     description: 'Organization-wide notices and maintenance.',
   },
+  {
+    kind: 'workflow',
+    label: 'Workflows',
+    description: 'A workflow needs input, pauses, fails, or finishes.',
+  },
 ];
 
 export function toggleNotificationKind(

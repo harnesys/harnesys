@@ -1,6 +1,11 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { TERMINAL_EVENT_TYPES } from '@/entities/session';
 
+/** Hidden workflow step threads never surface in desk, inbox, search or pickers. */
+export function isHiddenWorkflowThread(thread: { kind: string }): boolean {
+  return thread.kind === 'workflow';
+}
+
 export function isWaiting(events: SessionEvent[]): boolean {
   const closedRunIds = new Set<string>();
   for (let i = events.length - 1; i >= 0; i--) {

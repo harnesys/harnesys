@@ -83,6 +83,9 @@ export function applyDeskEvent(event: DeskEvent, nav?: DeskEventNavigation): voi
       return;
     }
     case 'thread': {
+      if (event.thread.kind === 'workflow') {
+        return;
+      }
       const existing = useThreadStore.getState().byId(event.thread.id);
       const summary = broadcastSummary(event.thread, existing);
       const studio = {

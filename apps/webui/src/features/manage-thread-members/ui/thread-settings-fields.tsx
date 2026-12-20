@@ -18,6 +18,7 @@ export const DEFAULT_HISTORY_MODE_BY_KIND = {
   chat: 'full',
   group: 'last',
   issue: 'full',
+  workflow: 'none',
 } as const;
 
 const HISTORY_MODE_ITEMS: { value: ThreadHistoryMode; label: string }[] = [

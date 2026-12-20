@@ -41,7 +41,9 @@ interface AllSectionProps {
 export function AllSection({ activeThreadId, onSelectDone, loading = false }: AllSectionProps) {
   const orgId = useOrgId() ?? '';
   const storedThreads = useThreadStore(
-    useShallow((state) => (orgId ? state.items.filter((item) => item.orgId === orgId) : [])),
+    useShallow((state) =>
+      orgId ? state.items.filter((item) => item.orgId === orgId && item.kind !== 'workflow') : [],
+    ),
   );
   const agents = useAgentStore(
     useShallow((state) => (orgId ? state.items.filter((item) => item.orgId === orgId) : [])),
@@ -100,7 +102,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     }
     const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
     for (const summary of archivedThreadsQuery.data ?? []) {
-      if (!byId.has(summary.id)) {
+      if (summary.kind !== 'workflow' && !byId.has(summary.id)) {
         byId.set(summary.id, toClientThread(summary));
       }
     }

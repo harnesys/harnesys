@@ -11,7 +11,7 @@ import {
   useStudioLocation,
 } from '@/shared/config/location';
 import { useDeskStore } from './desk.store';
-import { isWaiting } from './waiting-state';
+import { isHiddenWorkflowThread, isWaiting } from './waiting-state';
 
 const EMPTY_EVENTS: SessionEvent[] = [];
 export function useDeskSelection() {
@@ -35,7 +35,11 @@ export function useAgentsInProjects(orgIds: string[]) {
 export function useAgentThreads(agentId: string | null) {
   return useThreadStore(
     useShallow((state) =>
-      agentId ? state.forAgent(agentId).filter((item) => (item.archivedAt ?? null) === null) : [],
+      agentId
+        ? state
+            .forAgent(agentId)
+            .filter((item) => !isHiddenWorkflowThread(item) && (item.archivedAt ?? null) === null)
+        : [],
     ),
   );
 }
@@ -58,6 +62,7 @@ export function useWaitingThreads(orgIds: string[]) {
     useShallow((state) =>
       items.filter(
         (item) =>
+          !isHiddenWorkflowThread(item) &&
           orgIds.includes(item.orgId ?? '') &&
           (item.archivedAt ?? null) === null &&
           (item.activeRun?.status === 'waiting' ||
@@ -72,6 +77,7 @@ export function useErroredThreads(orgIds: string[]) {
     useShallow((state) =>
       state.items.filter(
         (item) =>
+          !isHiddenWorkflowThread(item) &&
           orgIds.includes(item.orgId ?? '') &&
           (item.archivedAt ?? null) === null &&
           item.lastError !== null &&

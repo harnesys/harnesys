@@ -2,6 +2,7 @@ import { NOTIFICATION_PUSH_CHANNEL } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
+import { workflowRunSubjectHref } from '@/features/manage-inbox/model/inbox-navigation';
 import {
   isDesktopNotificationsEnabled,
   showDesktopNotification,
@@ -41,7 +42,10 @@ export function useNotificationsSync(orgId: string | null): void {
         void showDesktopNotification({
           title: frame.notification.title,
           body: frame.notification.text,
-          url: `/o/${orgId}/`,
+          url:
+            frame.notification.sourceKind === 'workflow_run'
+              ? (workflowRunSubjectHref(orgId, frame.notification) ?? `/o/${orgId}/`)
+              : `/o/${orgId}/`,
         });
       }
     });

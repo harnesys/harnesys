@@ -42,7 +42,11 @@ export function EvalThreadsSection({
   const orgId = useOrgId() ?? '';
   const storedThreads = useThreadStore(
     useShallow((state) =>
-      orgId ? state.items.filter((item) => item.orgId === orgId && item.origin === 'eval') : [],
+      orgId
+        ? state.items.filter(
+            (item) => item.orgId === orgId && item.origin === 'eval' && item.kind !== 'workflow',
+          )
+        : [],
     ),
   );
   const departments = useDepartmentStore(
@@ -70,7 +74,7 @@ export function EvalThreadsSection({
     }
     const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
     for (const summary of archivedThreadsQuery.data ?? []) {
-      if (!byId.has(summary.id) && summary.origin === 'eval') {
+      if (!byId.has(summary.id) && summary.origin === 'eval' && summary.kind !== 'workflow') {
         byId.set(summary.id, toClientThread(summary));
       }
     }
