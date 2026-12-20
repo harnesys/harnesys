@@ -28,6 +28,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
+import { toast } from '@/shared/ui/toast';
+import {
+  buildWorkflowStartBody,
+  classifyWorkflowStartError,
+  WORKFLOW_RUN_CONFIRM_REQUIRED_MESSAGE,
+  workflowRunRequiresConfirmation,
+} from '../model/workflow-run-launch';
 
 export interface WorkflowRunDialogData {
   orgId: string;
@@ -127,8 +134,12 @@ function WorkflowRunDialog({
     initialWorkflowInputs(schema),
   );
   const [confirmed, setConfirmed] = useState(false);
+  const [forceConfirmation, setForceConfirmation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<{
+    title: string;
+    description: string;
+  } | null>(null);
   const debouncedInputs = useDebouncedValue(inputs, 350);
   const preflight = useQuery({
     queryKey: [
@@ -151,25 +162,50 @@ function WorkflowRunDialog({
   if (!definition) {
     return null;
   }
-  const requiresConfirmation = preflight.data?.confirmationRequired ?? true;
+  const requiresConfirmation = workflowRunRequiresConfirmation(preflight.data, forceConfirmation);
+  const updateInputs = (nextInputs: Record<string, unknown>) => {
+    setInputs(nextInputs);
+    setConfirmed(false);
+    setSubmitError(null);
+  };
+  const updateVersion = (nextVersionId: string) => {
+    setVersionId(nextVersionId);
+    setConfirmed(false);
+    setSubmitError(null);
+  };
   const submit = async (nextInputs: Record<string, unknown>) => {
-    if (requiresConfirmation && !confirmed) {
-      setSubmitError('Confirm the run before starting.');
+    const decision = buildWorkflowStartBody({
+      workflowId: definition.id,
+      ...(versionId === 'active' ? {} : { versionId }),
+      inputs: nextInputs,
+      confirmed,
+      requiresConfirmation,
+    });
+    if (!decision.ok) {
+      setSubmitError({
+        title: 'Confirmation required',
+        description: decision.error || WORKFLOW_RUN_CONFIRM_REQUIRED_MESSAGE,
+      });
       return;
     }
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const run = await startWorkflowRun(orgId, {
-        workflowId: definition.id,
-        ...(versionId === 'active' ? {} : { versionId }),
-        inputs: nextInputs,
-        origin: 'ui',
-        confirm: true,
-      });
+      const run = await startWorkflowRun(orgId, decision.body);
       onResolve?.(run);
     } catch (caught) {
-      setSubmitError(caught instanceof Error ? caught.message : 'Could not start workflow run');
+      const info = classifyWorkflowStartError(caught);
+      setSubmitError({ title: info.title, description: info.description });
+      if (info.requiresReconfirmation) {
+        setForceConfirmation(true);
+        setConfirmed(false);
+        void preflight.refetch();
+      }
+      toast.add({
+        type: 'error',
+        title: info.title,
+        description: info.description,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -190,7 +226,7 @@ function WorkflowRunDialog({
             value={versionId}
             onValueChange={(next) => {
               if (typeof next === 'string') {
-                setVersionId(next);
+                updateVersion(next);
               }
             }}
           >
@@ -218,9 +254,8 @@ function WorkflowRunDialog({
           schema={schema}
           submitLabel="Start run"
           submitting={submitting}
-          submitError={submitError}
           testId="workflow-run-arguments"
-          onValuesChange={setInputs}
+          onValuesChange={updateInputs}
           onSubmit={submit}
         />
         {preflight.data ? <PreflightPreview preflight={preflight.data} /> : null}
@@ -229,6 +264,13 @@ function WorkflowRunDialog({
             Preflight preview is unavailable; the server still validates the run.
           </p>
         ) : null}
+        {submitError === null ? null : (
+          <ErrorNotice
+            title={submitError.title}
+            message={submitError.description}
+            testId="workflow-run-error"
+          />
+        )}
         {requiresConfirmation ? (
           <label className="flex items-start gap-2 text-xs" htmlFor="workflow-run-confirm">
             <Checkbox
@@ -240,9 +282,6 @@ function WorkflowRunDialog({
             <span>I confirm this run with the selected version, agents and scripts.</span>
           </label>
         ) : null}
-        {submitError === null ? null : (
-          <ErrorNotice title="Run failed" message={submitError} testId="workflow-run-error" />
-        )}
       </div>
       <DialogFooter>
         <Button variant="ghost" onClick={() => onResolve?.(null)}>
