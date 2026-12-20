@@ -3,6 +3,7 @@ import {
   type EvalBuiltinPresetDefinition,
 } from './builtin-preset-definition-helpers.ts';
 import { JUDGED_EVAL_PRESET_DEFINITIONS } from './builtin-preset-judged-definitions.ts';
+import { WORKFLOWS_EVAL_PRESET_DEFINITIONS } from './builtin-preset-workflows.ts';
 
 export type { EvalBuiltinPresetDefinition } from './builtin-preset-definition-helpers.ts';
 
@@ -266,4 +267,5 @@ export const BUILTIN_EVAL_PRESET_DEFINITIONS: readonly EvalBuiltinPresetDefiniti
   toolUse,
   structuredOutput,
   ...JUDGED_EVAL_PRESET_DEFINITIONS,
+  ...WORKFLOWS_EVAL_PRESET_DEFINITIONS,
 ];

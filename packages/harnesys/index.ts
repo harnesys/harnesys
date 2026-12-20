@@ -653,6 +653,21 @@ export { knownBackgroundAgentsText } from './src/packs/agents/run-control-tools.
 export type { AutomationsCapabilityPorts } from './src/packs/automations/index.ts';
 export { automationsCapability } from './src/packs/automations/index.ts';
 export type {
+  WorkflowsCapabilityPorts,
+  WorkflowRunEventsQuery,
+  WorkflowRunEventsResult,
+  WorkflowsPackPort,
+  WorkflowPackErrorInit,
+  WorkflowToolErrorResult,
+} from './src/packs/workflows/index.ts';
+export {
+  runWorkflowGuard,
+  validateWorkflowSpecWithActions,
+  workflowPackError,
+  WorkflowPackError,
+  workflowsCapability,
+} from './src/packs/workflows/index.ts';
+export type {
   AutomationPathUnavailable,
   AutomationWorkspacePort,
   AutomationWorkspaceView,

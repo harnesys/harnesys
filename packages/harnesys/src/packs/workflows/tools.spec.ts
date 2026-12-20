@@ -759,8 +759,8 @@ describe('template and transfer tools', () => {
       graph: {
         nodes: [
           { id: 'start', type: 'start' },
-          { id: 'a', type: 'note', text: 'a' },
-          { id: 'b', type: 'note', text: 'b' },
+          { id: 'a', type: 'note', text: 'a', level: 'info' },
+          { id: 'b', type: 'note', text: 'b', level: 'info' },
           { id: 'done', type: 'end' },
         ],
         edges: [

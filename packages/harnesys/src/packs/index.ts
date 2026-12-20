@@ -44,3 +44,18 @@ export {
   webCapability,
 } from './web/index.ts';
 export type { WebSearchPackSpec } from './web/search.ts';
+export type {
+  WorkflowsCapabilityPorts,
+  WorkflowRunEventsQuery,
+  WorkflowRunEventsResult,
+  WorkflowsPackPort,
+  WorkflowPackErrorInit,
+  WorkflowToolErrorResult,
+} from './workflows/index.ts';
+export {
+  runWorkflowGuard,
+  validateWorkflowSpecWithActions,
+  workflowPackError,
+  WorkflowPackError,
+  workflowsCapability,
+} from './workflows/index.ts';
