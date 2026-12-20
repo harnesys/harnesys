@@ -4,14 +4,32 @@ import type { NormalizeReport } from './ai-llm-normalize.ts';
 import type { StreamState } from './ai-llm-stream-parts.ts';
 import { persistRawRequestIfConfigured } from './raw-request-persist.ts';
 
-async function resolveStructured(result: unknown): Promise<unknown> {
+export type StructuredOutputSource = 'none' | 'output' | 'tool';
+
+async function resolveStructured(
+  result: unknown,
+  state: StreamState,
+  source: StructuredOutputSource,
+): Promise<unknown> {
+  if (source === 'none') {
+    return undefined;
+  }
+  if (source === 'tool') {
+    return state.structuredToolInput;
+  }
+  try {
+    const output = await (result as { output?: PromiseLike<unknown> }).output;
+    if (output !== undefined) {
+      return output;
+    }
+  } catch {}
   try {
     const object = await (result as { object?: PromiseLike<unknown> }).object;
     if (object !== undefined) {
       return object;
     }
   } catch {}
-  return undefined;
+  return state.structuredToolInput;
 }
 async function resolveUsage(result: unknown): Promise<unknown> {
   let usage: unknown = (globalThis as Record<string, unknown>).__harnesys_last_usage;
@@ -32,6 +50,7 @@ async function resolveUsage(result: unknown): Promise<unknown> {
 export async function completedChunk(
   result: unknown,
   state: StreamState,
+  structuredSource: StructuredOutputSource = 'none',
 ): Promise<Extract<StreamChunk, { type: 'completed' }>> {
   let finishReason = state.finishReason;
   if (finishReason === 'tool-calls' && state.toolCalls.length === 0) {
@@ -40,7 +59,7 @@ export async function completedChunk(
   if (state.toolCalls.length > 0 && finishReason !== 'tool-calls' && finishReason !== 'length') {
     finishReason = 'tool-calls';
   }
-  const structured = await resolveStructured(result);
+  const structured = await resolveStructured(result, state, structuredSource);
   const usage = await resolveUsage(result);
   return {
     type: 'completed',

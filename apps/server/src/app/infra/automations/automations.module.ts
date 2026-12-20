@@ -1,4 +1,8 @@
 import { Module } from '@harnesys/brix';
+import {
+  UnavailableWorkflowTriggerStartAdapter,
+  WorkflowTriggerStartPort,
+} from '../../application/addons/triggers/workflow-target.ts';
 import { AutomationActivityPort } from '../../domain/automations/automation-activity.port.ts';
 import { AutomationCatalogPort } from '../../domain/automations/automation-catalog.port.ts';
 import type { AutomationCatalogContributorPort } from '../../domain/automations/automation-catalog-contributor.port.ts';
@@ -21,7 +25,14 @@ import { CompositeAutomationCatalogAdapter } from './composite-automation-catalo
     { provide: AutomationCatalogPort, useClass: CompositeAutomationCatalogAdapter },
     { provide: AutomationEventsPort, useClass: AutomationEventsAdapter },
     { provide: AutomationActivityPort, useClass: AutomationActivityAdapter },
+    // SR-RUN/INT replaces this stub with the workflow runtime adapter when workflows merge.
+    { provide: WorkflowTriggerStartPort, useClass: UnavailableWorkflowTriggerStartAdapter },
   ],
-  exports: [AutomationCatalogPort, AutomationEventsPort, AutomationActivityPort],
+  exports: [
+    AutomationCatalogPort,
+    AutomationEventsPort,
+    AutomationActivityPort,
+    WorkflowTriggerStartPort,
+  ],
 })
 export class AutomationsModule {}

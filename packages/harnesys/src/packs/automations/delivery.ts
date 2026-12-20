@@ -2,10 +2,12 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type { AutomationInstance } from '../../ports/automation-admin.ts';
 
 export interface AutomationDelivery {
-  kind: 'thread' | 'notify' | 'script';
+  kind: 'thread' | 'notify' | 'script' | 'workflow';
   threadId?: string;
   agentId?: string;
   channel?: string;
+  workflowId?: string;
+  workflowVersion?: string;
   runsInThisThread?: boolean;
   runsThisAgent?: boolean;
   targetMissing?: boolean;
@@ -34,6 +36,16 @@ export function deliveryOf(
     return {
       kind: 'script',
       note: 'A script target runs without an agent; automation_fires journals each run and automation_script_runs shows its output.',
+    };
+  }
+  if (instance.targetKind === 'workflow') {
+    const workflowId = idOf(instance.target, 'workflowId');
+    const workflowVersion = idOf(instance.target, 'workflowVersion');
+    return {
+      kind: 'workflow',
+      ...(workflowId === null ? {} : { workflowId }),
+      ...(workflowVersion === null ? {} : { workflowVersion }),
+      note: 'A workflow target starts a workflow run without an agent in this chat; automation_fires journals each fire with the workflow runId.',
     };
   }
   const threadId = idOf(instance.target, 'threadId');

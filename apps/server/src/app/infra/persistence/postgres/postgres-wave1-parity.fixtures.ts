@@ -1,4 +1,5 @@
 import { EVAL_LAB_PARITY_TABLES } from './postgres-eval-lab-parity.fixtures.ts';
+import { WORKFLOW_PARITY_TABLES } from './postgres-workflows-parity.fixtures.ts';
 
 export const WAVE1_VERSIONS = [
   '0042_actors',
@@ -38,6 +39,7 @@ export const WAVE1_VERSIONS = [
   '0088_board_scripts_settlement',
   '0089_archive',
   '0090_archive_orphan_eval_threads',
+  '0091_workflows',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
@@ -292,6 +294,7 @@ export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
     'stats_json',
   ],
   ...EVAL_LAB_PARITY_TABLES,
+  ...WORKFLOW_PARITY_TABLES,
 };
 
 export const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {

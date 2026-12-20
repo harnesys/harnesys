@@ -25,3 +25,30 @@ describe('completedChunk finish reason', () => {
     expect(chunk.toolCalls).toHaveLength(1);
   });
 });
+
+describe('completedChunk structured output', () => {
+  test('reads the AI SDK 7 output promise', async () => {
+    const chunk = await completedChunk(
+      { output: Promise.resolve({ ok: true }) },
+      stateOf({}),
+      'output',
+    );
+    expect(chunk.structured).toEqual({ ok: true });
+  });
+
+  test('uses the synthetic structured tool input fallback', async () => {
+    const chunk = await completedChunk(
+      {},
+      stateOf({ structuredToolInput: { verdict: 'pass' } }),
+      'tool',
+    );
+    expect(chunk.structured).toEqual({ verdict: 'pass' });
+  });
+});
+
+describe('completedChunk without structured output', () => {
+  test('does not treat the default text output as structured', async () => {
+    const chunk = await completedChunk({ output: Promise.resolve('hello') }, stateOf({}));
+    expect(chunk.structured).toBeUndefined();
+  });
+});

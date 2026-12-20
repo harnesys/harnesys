@@ -23,3 +23,11 @@ export interface AddonTriggerNotifyTargetBody {
   channel: string;
   recipient: Record<string, string>;
 }
+
+/** Workflow run target: starts a workflow with optional pinned version and mapped inputs. */
+export interface AddonTriggerWorkflowTargetBody {
+  kind: 'workflow';
+  workflowId: string;
+  workflowVersion?: string;
+  args?: Record<string, unknown>;
+}

@@ -13,6 +13,7 @@ import {
   NOTIFY_FIELD_SCHEMAS,
   SCRIPTS_SCHEMA,
   TARGET_AGENT_RULE,
+  WORKFLOW_FIELD_SCHEMAS,
   WORKSPACE_SCHEMA,
 } from './schemas.ts';
 import { createScriptTools } from './script-tools.ts';
@@ -65,7 +66,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_list', {
       group: 'automations',
       description:
-        'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, once, archivedAt, instructions, config and target (thread, agent, workspace, scripts). Live instances by default; archived=true lists the archive instead. Each item carries delivery: where a fire goes; delivery.warning marks a target that is not this thread and this agent, or a wake thread that was deleted (the automation fires nothing).',
+        'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, once, archivedAt, instructions, config and target (thread, agent, workspace, scripts, workflowId, workflowVersion, args). Live instances by default; archived=true lists the archive instead. Each item carries delivery: where a fire goes (thread, script, notify or workflow); delivery.warning marks a target that is not this thread and this agent, or a wake thread that was deleted (the automation fires nothing).',
       input: {
         type: 'object',
         properties: {
@@ -124,7 +125,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     tool('automation_update', {
       group: 'automations',
       description:
-        'Update a trigger instance: label, config, instructions, enabled, once, or target fields (threadId/agentId/modeId/workspace/scripts). Without targetKind the target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. With targetKind (current | new | existing | script | notify) the target is replaced wholesale: "new" creates a dedicated chat thread for agentId (defaults to you); "script" runs scripts only with workspace and scripts; "notify" needs channel+recipient and removes the agent run. ' +
+        'Update a trigger instance: label, config, instructions, enabled, once, or target fields (threadId/agentId/modeId/workspace/scripts/workflowId/workflowVersion/args). Without targetKind the target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. With targetKind (current | new | existing | script | notify | workflow) the target is replaced wholesale: "new" creates a dedicated chat thread for agentId (defaults to you); "script" runs scripts only with workspace and scripts; "notify" needs channel+recipient and removes the agent run; "workflow" starts a workflow run with workflowId, optional workflowVersion and args (removes agent, thread, scripts and notify fields). ' +
         TARGET_AGENT_RULE,
       input: {
         type: 'object',
@@ -143,12 +144,12 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
             type: 'string',
             enum: [...AUTOMATION_UPDATE_TARGET_KINDS],
             description:
-              'Replace the whole target instead of patching fields: current = this chat and you; new = a dedicated chat thread created for agentId (defaults to you); existing = the threadId you pass, agentId (defaults to you) must already be a member; script = scripts only with workspace and scripts, no agent or thread; notify = channel+recipient, no agent run',
+              'Replace the whole target instead of patching fields: current = this chat and you; new = a dedicated chat thread created for agentId (defaults to you); existing = the threadId you pass, agentId (defaults to you) must already be a member; script = scripts only with workspace and scripts, no agent or thread; notify = channel+recipient, no agent run; workflow = start a workflow run with workflowId, optional workflowVersion and args, no agent or thread',
           },
           threadId: {
             type: 'string',
             description:
-              'Target thread: required with targetKind "existing", rejected with current/new/script/notify; without targetKind it moves the stored target to this thread',
+              'Target thread: required with targetKind "existing", rejected with current/new/script/notify/workflow; without targetKind it moves the stored target to this thread',
           },
           agentId: {
             type: 'string',
@@ -162,6 +163,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
           workspace: WORKSPACE_SCHEMA,
           scripts: SCRIPTS_SCHEMA,
           ...NOTIFY_FIELD_SCHEMAS,
+          ...WORKFLOW_FIELD_SCHEMAS,
         },
         required: ['instanceId'],
         additionalProperties: false,

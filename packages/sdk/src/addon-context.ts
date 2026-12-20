@@ -4,6 +4,7 @@ export type {
   AddonTriggerScriptTarget,
   AddonTriggerTarget,
   AddonTriggerThreadTarget,
+  AddonTriggerWorkflowTarget,
   AddonTriggerWorkspace,
 } from './addon-trigger-scripts.ts';
 

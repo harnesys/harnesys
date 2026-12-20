@@ -28,9 +28,19 @@ import { prepareFire } from './fire-prepare.ts';
 import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-script-context.ts';
 import { notifyTargetOf } from './fire-target.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
+import type { WorkflowTriggerTarget } from './trigger-target.schema.ts';
 import { FireWindowTracker, type TriggerLimits } from './trigger-limits.ts';
 import { TriggerOnceService } from './trigger-once.service.ts';
 import { TriggerScriptJobService } from './trigger-script-job.service.ts';
+import {
+  resolveWorkflowInputs,
+  UnavailableWorkflowTriggerStartAdapter,
+  type WorkflowTriggerFireContext,
+  WorkflowTriggerStartPort,
+  workflowTriggerIdempotencyKey,
+  workflowTriggerOriginOf,
+  workflowTriggerOriginRef,
+} from './workflow-target.ts';
 
 export interface FireTriggerInput {
   orgId: string;
@@ -68,6 +78,7 @@ export class FireTriggerUseCase {
     private readonly notificationTargets: NotificationTargetResolver,
     private readonly once: TriggerOnceService,
     @Inject(Logger) logger: Logger,
+    private readonly workflow: WorkflowTriggerStartPort = new UnavailableWorkflowTriggerStartAdapter(),
   ) {
     this.logger = logger.child('addons-fire-trigger');
   }
@@ -134,10 +145,54 @@ export class FireTriggerUseCase {
     if (prepared.kind === 'suppressed') {
       return await this.suppressed(resolved, prepared.reason);
     }
+    if (prepared.kind === 'workflow') {
+      return await this.fireWorkflow(resolved, instance, prepared.target, now);
+    }
     if (prepared.mode === 'always') {
       return await this.fireWithAgent(prepared.context);
     }
     return await this.fireScriptRun(prepared.context, prepared.mode);
+  }
+
+  private async fireWorkflow(
+    input: FireTriggerInput,
+    instance: TriggerInstanceRow,
+    target: WorkflowTriggerTarget,
+    now: number,
+  ): Promise<FireTriggerResult> {
+    const origin = workflowTriggerOriginOf(instance.addonId, instance.triggerId);
+    const trigger: WorkflowTriggerFireContext = {
+      addonId: input.addonId,
+      triggerId: instance.triggerId,
+      instanceId: input.instanceId,
+      label: instance.label,
+      runKey: input.runKey,
+      firedAt: new Date(now).toISOString(),
+      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.text === undefined ? {} : { text: input.text }),
+      ...(input.fields === undefined ? {} : { fields: input.fields }),
+      ...(input.payload === undefined ? {} : { payload: input.payload }),
+    };
+    const started = await this.workflow.start({
+      orgId: input.orgId,
+      workflowId: target.workflowId,
+      ...(target.workflowVersion === undefined
+        ? {}
+        : { workflowVersion: target.workflowVersion }),
+      inputs: resolveWorkflowInputs(target.args, trigger),
+      origin,
+      originRef: workflowTriggerOriginRef({
+        addonId: input.addonId,
+        triggerId: instance.triggerId,
+        instanceId: input.instanceId,
+        runKey: input.runKey,
+        origin,
+      }),
+      idempotencyKey: workflowTriggerIdempotencyKey(input.instanceId, input.runKey),
+      actorUserId: instance.createdByUserId,
+      trigger,
+    });
+    return await this.finish(input, 'fired', started.runId);
   }
 
   private async fireWithAgent(context: FireScriptContext): Promise<FireTriggerResult> {

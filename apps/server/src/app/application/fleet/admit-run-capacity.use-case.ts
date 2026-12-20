@@ -23,6 +23,7 @@ export interface AdmitRunCapacityInput {
   runId: string;
   agent: RunCapacityAgent;
   trigger: PlacementTrigger;
+  extraScopes?: readonly RunCapacityScope[];
 }
 
 interface BoardScope {
@@ -53,13 +54,16 @@ export class AdmitRunCapacityUseCase {
       agentId: input.agent.id,
       boardId: boardScope?.boardId ?? null,
       statusKey: boardScope?.statusKey ?? null,
-      scopes: capacityScopes({
-        orgId: input.orgId,
-        orgLabel: this.orgs.get(input.orgId)?.name ?? input.orgId,
-        orgLimit: settings.maxConcurrentRuns,
-        agent: input.agent,
-        boardScope,
-      }),
+      scopes: [
+        ...capacityScopes({
+          orgId: input.orgId,
+          orgLabel: this.orgs.get(input.orgId)?.name ?? input.orgId,
+          orgLimit: settings.maxConcurrentRuns,
+          agent: input.agent,
+          boardScope,
+        }),
+        ...(input.extraScopes ?? []),
+      ],
     });
   }
 

@@ -39,6 +39,12 @@ export interface AgentGenerationSettings {
   streamIdleTimeoutMs?: number;
   /** Provider retry attempts per transient error (min 1 = no retries, default 6). */
   providerRetryAttempts?: number;
+  /** No-activity window for the active model phase before a stall restart (ms). */
+  stallTimeoutMs?: number;
+  /** Maximum automatic restarts after a stalled/lost/abandoned model call (default 5). */
+  stallMaxRestarts?: number;
+  /** Structured-output schema repair attempts after an invalid response (default 5). */
+  structuredOutputRepairAttempts?: number;
   /** Local rate-limit override; set values replace the model's limits entirely. */
   modelLimits?: ModelRateLimits;
   /** Context-management tuning knobs. */

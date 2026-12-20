@@ -4,6 +4,7 @@ import {
   type NotifyTriggerTarget,
   type ScriptTriggerTarget,
   TriggerTargetUnionSchema,
+  type WorkflowTriggerTarget,
 } from './trigger-target.schema.ts';
 
 export interface FireTarget {
@@ -13,6 +14,9 @@ export interface FireTarget {
   modeId?: string;
   workspace?: WorkspaceRef;
   scripts?: unknown;
+  workflowId?: string;
+  workflowVersion?: string;
+  args?: Record<string, unknown>;
 }
 
 function parseTargetObject(instance: TriggerInstanceRow): Record<string, unknown> {
@@ -38,6 +42,11 @@ export function notifyTargetOf(instance: TriggerInstanceRow): NotifyTriggerTarge
 export function scriptTargetOf(instance: TriggerInstanceRow): ScriptTriggerTarget | null {
   const parsed = TriggerTargetUnionSchema.safeParse(parseTargetObject(instance));
   return parsed.success && parsed.data.kind === 'script' ? parsed.data : null;
+}
+
+export function workflowTargetOf(instance: TriggerInstanceRow): WorkflowTriggerTarget | null {
+  const parsed = TriggerTargetUnionSchema.safeParse(parseTargetObject(instance));
+  return parsed.success && parsed.data.kind === 'workflow' ? parsed.data : null;
 }
 
 export function fireScriptsOf(

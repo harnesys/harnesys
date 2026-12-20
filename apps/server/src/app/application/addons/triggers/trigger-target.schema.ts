@@ -1,5 +1,9 @@
 import { hasTriggerScripts, TriggerScriptsSchema, WorkspaceRefSchema } from '@harnesys/contracts';
 import { z } from 'zod';
+import {
+  WorkflowTriggerTargetSchema,
+  type WorkflowTriggerTarget,
+} from './workflow-target.ts';
 
 export const TriggerTargetSchema = z
   .object({
@@ -79,12 +83,14 @@ export const TriggerTargetUnionSchema = z.preprocess(
     TriggerTargetSchema,
     ScriptTriggerTargetSchema,
     NotifyTriggerTargetSchema,
+    WorkflowTriggerTargetSchema,
   ]),
 );
 
 export type TriggerTarget = z.infer<typeof TriggerTargetSchema>;
 export type ScriptTriggerTarget = z.infer<typeof ScriptTriggerTargetSchema>;
 export type NotifyTriggerTarget = z.infer<typeof NotifyTriggerTargetSchema>;
+export type { WorkflowTriggerTarget };
 export type TriggerTargetUnion = z.infer<typeof TriggerTargetUnionSchema>;
 
 export function scriptsIssueMessages(error: z.ZodError): string[] {

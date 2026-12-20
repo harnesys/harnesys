@@ -1,4 +1,5 @@
 export const DAILY_BUDGET_SCOPE = 'agent_day';
+export const DAILY_BUDGET_ORG_SCOPE = 'org_day';
 export const DAILY_BUDGET_FULL_PERCENT = 100;
 export const DEFAULT_ORG_TIMEZONE = 'UTC';
 

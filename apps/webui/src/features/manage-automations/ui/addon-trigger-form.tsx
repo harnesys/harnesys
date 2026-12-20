@@ -27,6 +27,8 @@ import {
   targetOf,
   threadBodyOf,
   triggerCanSave,
+  workflowBodyOf,
+  workflowDraftError,
 } from './addon-trigger-draft';
 import { AddonTriggerFooter } from './addon-trigger-footer';
 import {
@@ -68,6 +70,7 @@ export function AddonTriggerForm({
     addonId === PLATFORM_TRIGGER_OWNER && descriptor.kind === SUBSCRIPTION_TRIGGER_ID;
   const notify = supportsNotify && draft.targetKind === 'notify';
   const scriptOnly = draft.targetKind === 'script';
+  const workflowOnly = draft.targetKind === 'workflow';
   const standardScriptsAllowed = descriptor.standard?.scripts?.disabled !== true;
   const channels = useQuery({
     ...notificationChannelsQuery(orgId),
@@ -83,8 +86,10 @@ export function AddonTriggerForm({
   const missingConnection = connection ? connection.accountIds.length === 0 : false;
   const validation = buildValidator(fields)(draft.config, {});
   const scriptsError = validateTriggerScripts(draft.scripts, scriptOnly);
+  const workflowError = workflowOnly ? workflowDraftError(draft) : null;
   const instructionsMissing =
     !scriptOnly &&
+    !workflowOnly &&
     standard.instructions?.required === true &&
     draft.instructions.trim().length === 0;
   const canSave = triggerCanSave({
@@ -93,6 +98,7 @@ export function AddonTriggerForm({
     missingConnection,
     instructionsMissing,
     scriptsError,
+    workflowError,
     validation,
     notifyReady: notifyReadiness.ready,
   });
@@ -114,6 +120,11 @@ export function AddonTriggerForm({
       }
       if (scriptOnly) {
         await actions.save(scriptBodyOf(descriptor.kind, draft));
+        onResolve?.({ deleted: false });
+        return;
+      }
+      if (workflowOnly) {
+        await actions.save(workflowBodyOf(descriptor.kind, draft));
         onResolve?.({ deleted: false });
         return;
       }
@@ -196,7 +207,7 @@ export function AddonTriggerForm({
             }}
             draft={draft}
             agents={agents}
-            hideAgent={notify || scriptOnly}
+            hideAgent={notify || scriptOnly || workflowOnly}
             onLabel={(value) => update('label', value)}
             onAgent={(value) => {
               const agent = agents.find((entry) => entry.id === value);
@@ -214,12 +225,13 @@ export function AddonTriggerForm({
               draft={draft}
               supportsNotify={supportsNotify}
               supportsScript={standardScriptsAllowed}
+              supportsWorkflow
               channels={channelItems}
               currentThreadId={target.threadId}
               setDraft={setDraft}
             />
           )}
-          {standard.mode?.disabled || notify || scriptOnly ? null : (
+          {standard.mode?.disabled || notify || scriptOnly || workflowOnly ? null : (
             <ModeBlock
               standard={standard}
               modeItems={modeItems}
@@ -243,7 +255,7 @@ export function AddonTriggerForm({
               onOnce={(value) => update('once', value)}
             />
           ) : null}
-          {standard.instructions?.disabled || notify || scriptOnly ? null : (
+          {standard.instructions?.disabled || notify || scriptOnly || workflowOnly ? null : (
             <InstructionsBlock
               standard={standard}
               value={draft.instructions}
@@ -256,6 +268,7 @@ export function AddonTriggerForm({
             instanceId={automation?.id}
             standard={standard}
             notify={notify}
+            workflow={workflowOnly}
             scriptOnly={scriptOnly}
             scripts={draft.scripts}
             onChange={(scripts) => update('scripts', scripts)}
@@ -265,7 +278,8 @@ export function AddonTriggerForm({
             addonId={addonId}
             automation={automation}
             notify={notify}
-            scriptsError={notify ? null : scriptsError}
+            workflow={workflowOnly}
+            scriptsError={notify || workflowOnly ? null : scriptsError}
             validation={validation}
           />
         </FieldGroup>

@@ -14,6 +14,7 @@ import { PendingPlacementPort } from '../../domain/fleet/pending-placement.port.
 import { PromoteSessionStore } from '../../domain/fleet/promote-session.port.ts';
 import { SourceWriteLeasePort } from '../../domain/fleet/source-write-lease.port.ts';
 import { WorkerOrgOperationReceiptPort } from '../../domain/fleet/worker-org-operation-receipt.port.ts';
+import { WorkflowScriptRunPort } from '../../domain/fleet/workflow-script-run.port.ts';
 import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
 import { ConsumedTicketStore } from '../../domain/machine/consumed-ticket-store.port.ts';
 import { WorkerContentHandler } from '../content/worker-content.handler.ts';
@@ -35,6 +36,7 @@ import { FleetContentProxyAdapter } from './fleet-content-proxy.adapter.ts';
 import { FleetEventsAdapter } from './fleet-events.adapter.ts';
 import { FleetHubAdapter } from './fleet-hub.adapter.ts';
 import { PromoteSessionAdapter } from './promote-session.adapter.ts';
+import { WorkflowScriptRunHubAdapter } from './workflow-script-run.adapter.ts';
 
 @Module({
   global: true,
@@ -54,6 +56,7 @@ import { PromoteSessionAdapter } from './promote-session.adapter.ts';
     { provide: FleetContentProxyPort, useClass: FleetContentProxyAdapter },
     { provide: FleetEventsPort, useClass: FleetEventsAdapter },
     { provide: PromoteSessionStore, useClass: PromoteSessionAdapter },
+    { provide: WorkflowScriptRunPort, useClass: WorkflowScriptRunHubAdapter },
     { provide: TicketKeyStore, useClass: TicketKeyStoreAdapter },
     { provide: OrgAudit, useClass: OrgAuditAdapter },
     NodeTicketAccess,
@@ -75,6 +78,7 @@ import { PromoteSessionAdapter } from './promote-session.adapter.ts';
     FleetContentProxyPort,
     FleetEventsPort,
     PromoteSessionStore,
+    WorkflowScriptRunPort,
     TicketKeyStore,
     OrgAudit,
     NodeTicketAccess,

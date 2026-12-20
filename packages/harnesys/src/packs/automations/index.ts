@@ -46,7 +46,7 @@ export const automationsCapability = definePack<
       {
         name: 'automation_update',
         description:
-          'Update label, config, instructions, enabled state or target fields (workspace, scripts) of a trigger instance.',
+          'Update label, config, instructions, enabled state or target fields (workspace, scripts, workflow target) of a trigger instance.',
       },
       {
         name: 'automation_action',
@@ -102,7 +102,7 @@ export const automationsCapability = definePack<
     }),
     instructions:
       'Every add-on trigger is managed through the automation_* tools: list kinds with automation_kind_list, create with automation_create or automation_create_many, inspect with automation_get, edit with automation_update. once:true makes any trigger one-shot: after its first accepted fire it archives itself instead of firing again. Prefer automation_archive over automation_delete for a reversible, auditable stop; automation_list { archived: true } reads the archive, automation_unarchive restores, and automation_delete (confirm) is the permanent step, runnable manually or from a scheduled automation. ' +
-      'automation_create takes targetKind: current (this chat and you), new (a dedicated thread the host creates for agentId, defaults to you), existing (threadId whose members already include agentId) or notify (channel+recipient); the result delivery names the thread and agent, createdThread reports the thread a "new" target made, and readback gives the automation_fires/threads_tail calls to verify the fire. clientKey makes a create retry-safe: the same key returns the stored instance (deduplicated) instead of a second one. automation_kind_list also returns the org timezone that cron kinds evaluate in. ' +
+      'automation_create takes targetKind: current (this chat and you), new (a dedicated thread the host creates for agentId, defaults to you), existing (threadId whose members already include agentId), script (scripts only with workspace and pre script), notify (channel+recipient) or workflow (workflowId, optional workflowVersion and args inputs; starts a workflow run on each fire with no agent in this chat); the result delivery names the destination (thread and agent, notify channel, script job or workflow), createdThread reports the thread a "new" target made, and readback gives the automation_fires/threads_tail calls to verify the fire. clientKey makes a create retry-safe: the same key returns the stored instance (deduplicated) instead of a second one. automation_kind_list also returns the org timezone that cron kinds evaluate in. ' +
       'Platform event subscriptions skip the add-on: read the catalog with automation_events — pass name to get that entry with payload, the JSON Schema of the event payload, because filters are dot-paths into it; then call automation_create without addonId/kind with config { events: "comma-separated glob patterns", filters?: "JSON string" } and a thread target; automation_fires reads the per-fire journal (7 days) with outcome and reason, filterable by outcome and since. ' +
       'A trigger kind carries its own config fields; automation_kind_list returns them with type, required, options and help, so build config from that schema instead of guessing. ' +
       'Kind-specific operations (status, test, deliveries, rotate_secret, and any other) are declared as actions: discover them in automation_kind_list or automation_get and invoke them with automation_action. ' +

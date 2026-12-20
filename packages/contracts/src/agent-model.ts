@@ -33,6 +33,9 @@ export const AgentGenerationSettingsSchema = z
     contextWindowTokens: z.number().int().positive().optional(),
     streamIdleTimeoutMs: z.number().int().positive().optional(),
     providerRetryAttempts: z.number().int().min(1).optional(),
+    stallTimeoutMs: z.number().int().positive().optional(),
+    stallMaxRestarts: z.number().int().min(0).max(5).optional(),
+    structuredOutputRepairAttempts: z.number().int().min(0).max(5).optional(),
     modelLimits: AgentModelRateLimitsSchema.optional(),
     context: AgentContextSettingsSchema.optional(),
   })

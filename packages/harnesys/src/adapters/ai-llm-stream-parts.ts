@@ -1,6 +1,11 @@
 import { STREAM_CHUNK_SIZE } from '../constants.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
-import { canonicalToolName, type StreamChunk, toStreamError } from './ai-llm-chunks.ts';
+import {
+  canonicalToolName,
+  STRUCTURED_OUTPUT_TOOL_NAME,
+  type StreamChunk,
+  toStreamError,
+} from './ai-llm-chunks.ts';
 import { plainToolCallArgs } from './tool-call-args.ts';
 
 export interface ToolCallRecord {
@@ -17,10 +22,12 @@ export interface StreamState {
   finishReason: string;
   chunkBuffer: string;
   chunkCount: number;
+  structuredToolInput?: unknown;
 }
 export interface PartContext {
   registry: Map<string, ToolDefinition> | undefined;
   state: StreamState;
+  structuredToolName?: string;
 }
 export function emptyStreamState(): StreamState {
   return {
@@ -98,8 +105,14 @@ function handleToolCall(part: Record<string, unknown>, context: PartContext): St
     toolCallId?: string;
     id?: string;
   };
-  const name = canonicalToolName(String(tc.toolName ?? ''), context.registry);
+  const rawName = String(tc.toolName ?? '');
+  const name = canonicalToolName(rawName, context.registry);
   const args = plainToolCallArgs(tc.input ?? tc.args);
+  const structuredName = context.structuredToolName ?? STRUCTURED_OUTPUT_TOOL_NAME;
+  if (rawName === structuredName || name === structuredName) {
+    context.state.structuredToolInput = args;
+    return [];
+  }
   const id = String(tc.toolCallId ?? tc.id ?? '');
   context.state.toolCalls.push({ name, args, id });
   return [{ type: 'tool-call', name, args, id }];

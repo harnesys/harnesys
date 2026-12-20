@@ -1,0 +1,31 @@
+.workflow-flow .react-flow__attribution {
+  display: none;
+}
+
+.workflow-flow .react-flow__edge-path {
+  stroke-width: 1.4;
+  transition:
+    stroke 120ms ease,
+    stroke-width 120ms ease;
+}
+
+.workflow-flow .react-flow__edge:hover .react-flow__edge-path {
+  stroke-width: 2;
+}
+
+.workflow-flow .workflow-edge-active {
+  stroke-dasharray: 7 5;
+  animation: workflow-edge-dash 0.9s linear infinite;
+}
+
+@keyframes workflow-edge-dash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workflow-flow .workflow-edge-active {
+    animation: none;
+  }
+}

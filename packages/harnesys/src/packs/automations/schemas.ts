@@ -75,7 +75,33 @@ const TARGET_KIND_SCHEMA: JsonSchema = {
   type: 'string',
   enum: [...AUTOMATION_TARGET_KINDS],
   description:
-    'current = this chat and you; new = dedicated chat thread created for agentId (defaults to you), titled with the label; existing = the threadId you pass, agentId (defaults to you) must already be a member; script = scripts only, no agent or thread, requires workspace and scripts with a pre job script; notify = channel+recipient, no agent run',
+    'current = this chat and you; new = dedicated chat thread created for agentId (defaults to you), titled with the label; existing = the threadId you pass, agentId (defaults to you) must already be a member; script = scripts only, no agent or thread, requires workspace and scripts with a pre job script; notify = channel+recipient, no agent run; workflow = start a workflow run (workflowId, optional workflowVersion and args inputs), no agent or thread',
+};
+
+const WORKFLOW_ID_FIELD_SCHEMA: JsonSchema = {
+  type: 'string',
+  minLength: 1,
+  description:
+    'Workflow definition id to run (targetKind "workflow"); omit for thread/script/notify targets',
+};
+
+const WORKFLOW_VERSION_FIELD_SCHEMA: JsonSchema = {
+  type: 'string',
+  minLength: 1,
+  description:
+    'Optional pinned workflow version id (targetKind "workflow"); omit to run the active published version',
+};
+
+const WORKFLOW_ARGS_FIELD_SCHEMA: JsonSchema = {
+  type: 'object',
+  description:
+    'Workflow inputs object (targetKind "workflow"): keys are workflow input names; string values support {{payload.path}}, {{title}}, {{text}}, {{fields}} and {{runKey}} templates resolved from the fire',
+};
+
+export const WORKFLOW_FIELD_SCHEMAS = {
+  workflowId: WORKFLOW_ID_FIELD_SCHEMA,
+  workflowVersion: WORKFLOW_VERSION_FIELD_SCHEMA,
+  args: WORKFLOW_ARGS_FIELD_SCHEMA,
 };
 
 const CHANNEL_FIELD_SCHEMA: JsonSchema = {
@@ -148,6 +174,7 @@ export const CREATE_INPUT_SCHEMA: JsonSchema = {
         'Retry-safe idempotency key: repeating the create with the same key returns the stored instance (deduplicated: true) instead of a second one, including its dedicated thread',
     },
     ...NOTIFY_FIELD_SCHEMAS,
+    ...WORKFLOW_FIELD_SCHEMAS,
   },
   required: ['label', 'targetKind'],
   additionalProperties: false,

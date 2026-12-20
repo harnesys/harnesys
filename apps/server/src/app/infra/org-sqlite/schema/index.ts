@@ -178,6 +178,7 @@ export {
   type IssueScriptRunRow,
   issueScriptRunsTable,
 } from './issue-script-runs.ts';
+export * from './issue-workflow-runs.ts';
 export {
   type IssueInsertRow,
   type IssueRow,
@@ -345,3 +346,5 @@ export {
   type OrgTicketKeyRow,
   orgTicketKeysTable,
 } from './ticket-keys.ts';
+export * from './workflow-runs.ts';
+export * from './workflows.ts';

@@ -26,7 +26,13 @@ import { materializeMessageAttachments } from './fold-attachments.ts';
 import { resolveAgentModelRef, stateKeyOf } from './graph-helpers.ts';
 import { emitHook, type HookEmitCtx, hookBlockedReason } from './hooks/emit-hook.ts';
 import { assembleNotes, type LlmNote } from './llm-notes.ts';
+import { promptCacheKeyOf } from './llm-cache-key.ts';
 import { buildRequestPlan } from './llm-request-plan.ts';
+import {
+  parseJsonText,
+  type StructuredOutputIssue,
+  validateStructuredValue,
+} from './llm-schema.ts';
 import { effectiveSkillRegistry, type PackRunOutput } from './packs/pack-run.ts';
 import { resolvePromptGuidance } from './prompt-guidance.ts';
 import { formatSkillsCatalog } from './skills/skills-catalog.ts';
@@ -70,6 +76,11 @@ export interface LlmContext {
   fileAccess?: FileAccessPolicy;
   excludedMediaPaths?: Map<string, { reason: string; untilTurn: number }>;
   modelGate?: ModelGatePorts;
+  repairMessages?: unknown[];
+  onModelActivity?: (event: {
+    phase: 'start' | 'chunk' | 'end';
+    hasOutput?: boolean;
+  }) => void;
 }
 export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): string {
   if (!runtime) {
@@ -275,6 +286,9 @@ export interface LlmResult {
   files?: unknown[];
   usage?: unknown;
   outputReserved?: boolean;
+  structuredRaw?: unknown;
+  structuredError?: string;
+  structuredIssues?: StructuredOutputIssue[];
 }
 function ensureMessages(node: LlmNode, state: Record<string, unknown>, input: unknown): void {
   if (!node.messages) {
@@ -329,7 +343,7 @@ export async function* runLlmGenerate(
   const registry = ctx.toolRegistry;
   const resolved = node.tools ?? [...registry.keys()];
   const progressive = resolveProgressiveTools(resolved, registry, loadedToolsOf(ctx.state));
-  const toolNames = progressive.toolNames;
+  const toolNames = [...progressive.toolNames].sort((a, b) => a.localeCompare(b));
   const runtimeSection = formatRuntimeSection(ctx.runtime);
   const guidance = resolvePromptGuidance(toolNames, registry);
   const toolsSection = formatAvailableToolsSection(toolNames, registry);
@@ -343,6 +357,17 @@ export async function* runLlmGenerate(
     .map((output) => output.instructions)
     .filter((text) => text.length > 0)
     .join('\n\n');
+  const outputSchema =
+    node.output && typeof node.output === 'object'
+      ? (node.output as Record<string, unknown>)
+      : undefined;
+  const structuredSection = outputSchema
+    ? [
+        '[structured-output]',
+        'Return only a JSON value that matches this JSON Schema. Do not wrap it in prose or markdown fences.',
+        JSON.stringify(outputSchema),
+      ].join('\n')
+    : '';
   const instructions = [
     coreSection,
     prompt,
@@ -350,12 +375,22 @@ export async function* runLlmGenerate(
     ctx.contextNote,
     ctx.channelNote,
     skillsSection,
+    structuredSection,
     ...guidance.map((entry) => entry.text),
     runtimeSection,
     toolsSection,
   ]
     .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
     .join('\n\n');
+  const cacheKey = promptCacheKeyOf({
+    agentId: ctx.agent.id,
+    provider: ctx.modelBinding.driver,
+    model: ctx.modelBinding.name,
+    systemPrompt: instructions,
+    toolNames,
+    toolRegistry: registry,
+    ...(outputSchema === undefined ? {} : { outputSchema }),
+  });
   const allNotes = ctx.notes ? [...ctx.notes] : [];
   const deferredSummary = formatDeferredSummary(progressive.deferredPending, registry);
   if (deferredSummary.length > 0 && !(Array.isArray(node.tools) && node.tools.length === 0)) {
@@ -384,6 +419,10 @@ export async function* runLlmGenerate(
   );
   const inserts = withMedia.inserts;
   const requestMessages = buildRequestMessages(history, projected.prefix, tailText, inserts);
+  const callMessages =
+    ctx.repairMessages && ctx.repairMessages.length > 0
+      ? [...requestMessages, ...ctx.repairMessages]
+      : requestMessages;
   const plan = buildRequestPlan({
     coreSection,
     prompt,
@@ -399,7 +438,7 @@ export async function* runLlmGenerate(
     toolNames,
     toolRegistry: registry,
     notes: allNotes,
-    requestMessages,
+    requestMessages: callMessages,
   });
   yield {
     type: 'model.stats',
@@ -411,6 +450,8 @@ export async function* runLlmGenerate(
       notesErrors: ctx.notesErrors ?? [],
       materialized: withMedia.stats.materialized,
       failed: withMedia.stats.failed,
+      promptCacheKey: cacheKey.promptCacheKey,
+      toolSetDigest: cacheKey.toolSetDigest,
       plan,
     },
   };
@@ -428,7 +469,8 @@ export async function* runLlmGenerate(
     toolNames,
     signalOrRegistry: ctx.toolRegistry,
     maybeSignal: ctx.signal,
-    outputSchema: node.output as Record<string, unknown> | undefined,
+    outputSchema,
+    onModelActivity: ctx.onModelActivity,
     settings: {
       effort: modelRef?.effort,
       generation: {
@@ -455,8 +497,11 @@ export async function* runLlmGenerate(
     }
   }
   let lastChunk: StreamChunk | undefined;
-  const runMessages = requestMessages;
-  const retriedMessages = buildRequestMessages(history, projected.prefix, tailText, []);
+  const runMessages = callMessages;
+  const retriedMessages = [
+    ...buildRequestMessages(history, projected.prefix, tailText, []),
+    ...(ctx.repairMessages ?? []),
+  ];
   try {
     yield* drain(runMessages);
   } catch (error) {
@@ -495,6 +540,39 @@ export async function* runLlmGenerate(
       }
       structured = res.structured;
     }
+    let structuredRaw = structured;
+    if (structuredRaw === undefined && outputSchema && typeof res.text === 'string') {
+      const parsed = parseJsonText(res.text);
+      if (parsed.ok) {
+        structuredRaw = parsed.value;
+      }
+    }
+    let structuredError: string | undefined;
+    let structuredIssues: StructuredOutputIssue[] | undefined;
+    if (outputSchema) {
+      if (structuredRaw === undefined) {
+        structuredError = 'model returned no structured output';
+        structuredIssues = [
+          {
+            instancePath: '',
+            schemaPath: '#',
+            keyword: 'json',
+            message: structuredError,
+          },
+        ];
+      } else {
+        const validation = validateStructuredValue(outputSchema, structuredRaw);
+        if (!validation.ok) {
+          structuredError = validation.message ?? 'structured output did not match the schema';
+          structuredIssues = validation.issues;
+        } else {
+          structured = validation.value;
+        }
+      }
+      if (structuredError !== undefined) {
+        structured = undefined;
+      }
+    }
     const out: LlmResult = {
       finishReason: res.finishReason,
       text: res.text,
@@ -505,6 +583,8 @@ export async function* runLlmGenerate(
       files: res.files,
       usage: res.usage,
       outputReserved,
+      ...(structuredRaw !== undefined ? { structuredRaw } : {}),
+      ...(structuredError !== undefined ? { structuredError, structuredIssues } : {}),
     };
     if (structured && typeof structured === 'object' && structured !== null) {
       const rec = structured as Record<string, unknown>;

@@ -41,6 +41,7 @@ export {
 export type {
   CapabilitySet,
   CapabilitySource,
+  CapabilityToolPolicy,
   CapabilityUniverse,
   ExplainEntry,
   ExplainKind,
@@ -55,6 +56,7 @@ export {
   PACK_PREFIX,
   projectToolRegistry,
   resolveCapabilitySet,
+  WORKFLOW_STEP_TOOL_POLICY,
 } from './src/application/capability-set.ts';
 export type { CheckOptions } from './src/application/check.ts';
 export { check } from './src/application/check.ts';
@@ -120,7 +122,37 @@ export {
   projectCompacted,
   projectedForEstimate,
 } from './src/application/llm.ts';
+export type { PromptCacheKeyInput, PromptCacheKeyParts } from './src/application/llm-cache-key.ts';
+export { promptCacheKeyOf } from './src/application/llm-cache-key.ts';
 export type { LlmNote, LlmNoteContext, LlmNoteProvider } from './src/application/llm-notes.ts';
+export type {
+  StructuredOutputIssue,
+  StructuredOutputValidationResult,
+} from './src/application/llm-schema.ts';
+export {
+  DEFAULT_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS,
+  formatStructuredIssue,
+  formatStructuredIssues,
+  MAX_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS,
+  parseJsonText,
+  repairPromptFor,
+  validateOutputSchema,
+  validateStructuredOutput,
+  validateStructuredValue,
+} from './src/application/llm-schema.ts';
+export type {
+  StallReason,
+  StallWatchdogOptions,
+} from './src/application/llm-stall-watchdog.ts';
+export {
+  DEFAULT_STALL_MAX_RESTARTS,
+  DEFAULT_STALL_WINDOW_MS,
+  ModelPhaseWatchdog,
+  ModelStalledError,
+  StallRestartBudget,
+  stallMaxRestartsOf,
+  stallWindowMsOf,
+} from './src/application/llm-stall-watchdog.ts';
 export type { McpConnection, McpConnector } from './src/application/mcp/mcp-connector.port.ts';
 export type { MessageSource, SourcedMessage } from './src/application/message-source.ts';
 export {
@@ -258,6 +290,7 @@ export {
   packsForTools,
 } from './src/application/tools-to-packs.ts';
 export { validateStructural } from './src/application/validate.ts';
+export * from './src/application/workflows/index.ts';
 export { isSandboxError, SandboxError, type SandboxErrorInit } from './src/application/workflow-sandbox/errors.ts';
 export { evaluateExpression, evaluateTransform } from './src/application/workflow-sandbox/evaluate.ts';
 export {
@@ -404,11 +437,14 @@ export {
 export type {
   CapabilityMechanism,
   ImageParameterCapabilities,
+  StructuredOutputMechanism,
 } from './src/domain/driver-capabilities.ts';
 export {
   driverMechanism,
   imageCapabilities,
   resolveApiBaseUrl,
+  structuredOutputFallbackChain,
+  structuredOutputMechanism,
 } from './src/domain/driver-capabilities.ts';
 export type { Diagnostic } from './src/domain/errors.ts';
 export {

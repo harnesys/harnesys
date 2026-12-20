@@ -26,6 +26,8 @@ import { buildTriggerScripts } from '../trigger-script.fakes.ts';
 import { ManageTriggerInstanceUseCase } from './manage-instance.use-case.ts';
 import { TriggerInstanceLifecycleService } from './trigger-instance-lifecycle.service.ts';
 import { TriggerRuntimeSync } from './trigger-runtime-sync.ts';
+import { FakeWorkflowTriggerStartPort } from './workflow-target.fakes.ts';
+import type { WorkflowTriggerStartPort } from './workflow-target.ts';
 
 export const ACTOR = { kind: 'user' as const, id: 'admin' };
 export const ORG = 'org1';
@@ -94,6 +96,7 @@ export function build(
   enabled = true,
   descriptorExtra?: Record<string, unknown>,
   callsArg?: NoopCalls,
+  workflow: WorkflowTriggerStartPort = new FakeWorkflowTriggerStartPort(),
 ) {
   const { pkg } = testManifest({
     contributions: [
@@ -179,6 +182,7 @@ export function build(
       scriptJobs,
       automationEvents,
     ),
+    workflow,
   );
   return {
     useCase,
@@ -192,5 +196,6 @@ export function build(
     channelCatalog,
     targets,
     createThread,
+    workflow,
   };
 }

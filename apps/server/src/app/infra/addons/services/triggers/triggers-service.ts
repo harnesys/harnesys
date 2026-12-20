@@ -143,6 +143,16 @@ export class TriggersHostService implements HostServiceModule {
         scripts: parsed.data.scripts,
       };
     }
+    if (parsed.data.kind === 'workflow') {
+      return {
+        kind: 'workflow',
+        workflowId: parsed.data.workflowId,
+        ...(parsed.data.workflowVersion === undefined
+          ? {}
+          : { workflowVersion: parsed.data.workflowVersion }),
+        ...(parsed.data.args === undefined ? {} : { args: parsed.data.args }),
+      };
+    }
     const { kind: _kind, ...thread } = parsed.data;
     return thread;
   }
@@ -150,6 +160,14 @@ export class TriggersHostService implements HostServiceModule {
   private targetOf(target: TriggerTargetParams): Record<string, unknown> {
     if (target.kind === 'script') {
       return { kind: 'script', workspace: target.workspace, scripts: target.scripts };
+    }
+    if (target.kind === 'workflow') {
+      return {
+        kind: 'workflow',
+        workflowId: target.workflowId,
+        ...(target.workflowVersion === undefined ? {} : { workflowVersion: target.workflowVersion }),
+        ...(target.args === undefined ? {} : { args: target.args }),
+      };
     }
     return {
       ...(target.kind === undefined ? {} : { kind: target.kind }),
@@ -165,7 +183,7 @@ export class TriggersHostService implements HostServiceModule {
     row: TriggerInstanceRow,
     target: TriggerTargetParams,
   ): Record<string, unknown> {
-    if (target.kind === 'script') {
+    if (target.kind === 'script' || target.kind === 'workflow') {
       return this.targetOf(target);
     }
     const merged: Record<string, unknown> = { ...this.targetOf(target) };

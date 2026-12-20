@@ -117,6 +117,7 @@ function openAiCompatibleBundle(
     headers,
     name: binding.name,
     includeUsage: true,
+    supportsStructuredOutputs: true,
   } as never);
   return {
     chat: (modelId: string) => provider(modelId),

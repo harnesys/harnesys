@@ -120,6 +120,19 @@ export class UsageAdapter implements UsagePort {
     return Number(result?.total ?? 0);
   }
 
+  async sumOrgDayCostUsd(orgId: string, fromIso: string, toIso: string): Promise<number> {
+    const session = await this.provider.openOrg(orgId);
+    const result = await this.readerOf(orgId, session)
+      .selectFrom('usage')
+      .select(sql<number | string | null>`sum(usage.cost_usd)`.as('total'))
+      .where('org_id', '=', orgId)
+      .where('purpose', 'not like', 'guard.%')
+      .where('ts', '>=', fromIso)
+      .where('ts', '<', toIso)
+      .executeTakeFirst();
+    return Number(result?.total ?? 0);
+  }
+
   async runsReport(orgId: string, request: UsageRunsReportRequest): Promise<UsageRunsReport> {
     const from = request.from ?? new Date(Date.now() - 30 * DAY_MS).toISOString();
     const to = request.to ?? new Date().toISOString();

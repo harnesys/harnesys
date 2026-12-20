@@ -639,4 +639,27 @@ describe('background spawn calls', () => {
     expect(handle?.status).toBe('done');
     expect(handle?.toolUse).toEqual({ total: 1, used: [coreProbe.name], unused: [] });
   });
+
+  test('journals agent.completed with quotaSteps when a background child settles', async () => {
+    openGate();
+    const registry: BackgroundSpawnRegistry = createBackgroundSpawnRegistry();
+    const reports: BackgroundReportInput[] = [];
+    const journal: Event[] = [];
+    const state = new InMemoryRuntimeState('session-bg-completed');
+    await run(state, parentOf('spawn-bg-completed'), {
+      backgroundSpawns: registry,
+      backgroundReport: (input) => reports.push(input),
+      childJournal: (_spawnId, ev) => {
+        journal.push(ev);
+      },
+    });
+    closeGate();
+    await waitUntil(() => reports.length > 0);
+    const completed = journal.find((ev) => ev.type === 'agent.completed');
+    expect(completed?.metadata).toMatchObject({
+      spawnId: 'spawn-bg-completed',
+      agentId: 'child',
+      quotaSteps: 10,
+    });
+  });
 });

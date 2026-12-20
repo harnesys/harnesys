@@ -1,11 +1,11 @@
 import {
   type ThreadContextFile,
   type ThreadHistoryMode,
-  type ThreadKind,
   type ThreadPolicy,
   ThreadPolicySchema,
   type ThreadResponderMode,
 } from '@harnesys/contracts';
+import type { ServerThreadKind } from './thread.ts';
 
 export type { ThreadContextFile, ThreadHistoryMode, ThreadPolicy, ThreadResponderMode };
 export { ThreadPolicySchema };
@@ -31,11 +31,12 @@ export const DEFAULT_CONTEXT_FILES: readonly ThreadContextFile[] = [
   { path: 'AGENTS.md', enabled: true },
 ];
 
-export const DEFAULT_HISTORY_MODE_BY_KIND: Record<ThreadKind, ThreadHistoryMode> = {
+export const DEFAULT_HISTORY_MODE_BY_KIND: Record<ServerThreadKind, ThreadHistoryMode> = {
   direct: 'full',
   chat: 'full',
   group: 'last',
   issue: 'full',
+  workflow: 'none',
 };
 
 export function parseThreadPolicy(raw: string | null | undefined): ThreadPolicy {
@@ -54,7 +55,7 @@ export function parseThreadPolicy(raw: string | null | undefined): ThreadPolicy 
   }
 }
 
-export function historyModeOf(policy: ThreadPolicy, kind: ThreadKind): ThreadHistoryMode {
+export function historyModeOf(policy: ThreadPolicy, kind: ServerThreadKind): ThreadHistoryMode {
   return policy.historyMode ?? DEFAULT_HISTORY_MODE_BY_KIND[kind];
 }
 
@@ -142,6 +143,40 @@ export function normalizeContextFiles(raw: readonly ThreadContextFile[]): Normal
  * threads and 'auto' everywhere else. Existing rows are backfilled to an
  * explicit value by migration, so the kind default only affects new threads.
  */
-export function responderModeOf(policy: ThreadPolicy, kind: ThreadKind): ThreadResponderMode {
-  return policy.responderMode ?? (kind === 'group' ? 'mention' : 'auto');
+export function responderModeOf(policy: ThreadPolicy, kind: ServerThreadKind): ThreadResponderMode {
+  return policy.responderMode ?? (kind === 'group' || kind === 'workflow' ? 'mention' : 'auto');
 }
+
+/** Explicit workflow agent-step tool filter (never relies on applySandbox alone). */
+export const WORKFLOW_STEP_TOOL_POLICY = {
+  denyPacks: ['workflows', 'orchestration', 'delegation'],
+  denyGroups: ['agents'],
+  denyTools: [
+    'ask_user',
+    'map',
+    'wait',
+    'agents_spawn',
+    'agents_handoff',
+    'agents_status',
+    'agents_send',
+    'agents_stop',
+    'workflow_list',
+    'workflow_get',
+    'workflow_create',
+    'workflow_update',
+    'workflow_validate',
+    'workflow_publish',
+    'workflow_archive',
+    'workflow_run',
+    'workflow_status',
+    'workflow_events',
+    'workflow_control',
+    'workflow_step_retry',
+    'workflow_templates_list',
+    'workflow_template_instantiate',
+    'workflow_export',
+    'workflow_import',
+  ],
+  denyInteractive: true,
+  reason: 'workflow agent step policy',
+};

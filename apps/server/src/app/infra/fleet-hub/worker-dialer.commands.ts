@@ -24,6 +24,8 @@ import {
   isSourceWorktreeRemoveCommand,
   isWorkAskResumeCommand,
   isWorkCancelCommand,
+  isWorkScriptCancelCommand,
+  isWorkScriptRunCommand,
 } from './worker-dialer.guards.ts';
 import type { WorkerMaterializeDeps } from './worker-dialer.materialize.ts';
 import {
@@ -45,6 +47,7 @@ import {
   runSourceWorktreeRemove,
   type WorkerWorktreeDeps,
 } from './worker-dialer.worktree.ts';
+import type { WorkerScriptRunRegistry } from './worker-script-runner.ts';
 import type { WorkerWorkExecutor } from './worker-work-executor.ts';
 
 export interface WorkerCommandInput {
@@ -52,6 +55,7 @@ export interface WorkerCommandInput {
   log: Logger;
   contentHandler: WorkerContentHandler;
   workExecutor: WorkerWorkExecutor;
+  scripts: WorkerScriptRunRegistry;
   pendingEvents: PendingRunEventPort;
   layout: HostFsLayoutPort;
   store: OrgMachineStore;
@@ -114,6 +118,29 @@ function handleWorkCommand(input: WorkerCommandInput, command: unknown): boolean
   }
   if (isWorkCancelCommand(command)) {
     input.workExecutor.cancel(command.runId, command.reason);
+    return true;
+  }
+  if (isWorkScriptRunCommand(command)) {
+    const sendFrame = (payload: string) => {
+      try {
+        input.session.socket?.send(payload);
+      } catch {
+        // ignore: pending events replay after reconnect
+      }
+    };
+    void input.scripts
+      .run(command, {
+        orgId: input.session.identity.orgId,
+        nodeId: input.session.identity.nodeId,
+        sendFrame,
+      })
+      .catch((err: unknown) => {
+        input.log.warn({ err, scriptId: command.scriptId }, 'WORK_SCRIPT_RUN failed');
+      });
+    return true;
+  }
+  if (isWorkScriptCancelCommand(command)) {
+    input.scripts.cancel(input.session.identity.orgId, command.scriptId, command.reason);
     return true;
   }
   if (isWorkAskResumeCommand(command)) {
