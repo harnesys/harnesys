@@ -52,11 +52,11 @@ export interface ChatPreferences {
   detailedStats: boolean;
   chatFontSize: ChatFontSize;
   feedDetail: FeedDetailMode;
-  alwaysShowTools: boolean;
+  alwaysShowMessageActions: boolean;
   setDetailedStats: (enabled: boolean) => void;
   setChatFontSize: (size: ChatFontSize) => void;
   setFeedDetail: (mode: FeedDetailMode) => void;
-  setAlwaysShowTools: (always: boolean) => void;
+  setAlwaysShowMessageActions: (always: boolean) => void;
 }
 export const useChatPreferences = create<ChatPreferences>()(
   persist(
@@ -64,14 +64,14 @@ export const useChatPreferences = create<ChatPreferences>()(
       detailedStats: true,
       chatFontSize: DEFAULT_CHAT_FONT_SIZE,
       feedDetail: DEFAULT_FEED_DETAIL,
-      alwaysShowTools: true,
+      alwaysShowMessageActions: true,
       setDetailedStats: (detailedStats) => set({ detailedStats }),
       setChatFontSize: (chatFontSize) => {
         applyChatFont(chatFontSize);
         set({ chatFontSize });
       },
       setFeedDetail: (feedDetail) => set({ feedDetail }),
-      setAlwaysShowTools: (alwaysShowTools) => set({ alwaysShowTools }),
+      setAlwaysShowMessageActions: (alwaysShowMessageActions) => set({ alwaysShowMessageActions }),
     }),
     {
       name: CHAT_PREFERENCES_STORAGE_KEY,
@@ -92,7 +92,10 @@ export const useChatPreferences = create<ChatPreferences>()(
             : DEFAULT_CHAT_FONT_SIZE,
           feedDetail:
             storedFeedDetail ?? (prev.expandTools === true ? 'full' : DEFAULT_FEED_DETAIL),
-          alwaysShowTools: typeof prev.alwaysShowTools === 'boolean' ? prev.alwaysShowTools : true,
+          alwaysShowMessageActions:
+            typeof prev.alwaysShowMessageActions === 'boolean'
+              ? prev.alwaysShowMessageActions
+              : true,
         };
         return state as ChatPreferences;
       },

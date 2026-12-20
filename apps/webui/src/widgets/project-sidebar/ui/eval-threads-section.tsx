@@ -1,0 +1,166 @@
+import type { EvalBenchSummary } from '@harnesys/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { MessageSquareIcon } from 'lucide-react';
+import { type ReactNode, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { type Department, useDepartmentStore } from '@/entities/department';
+import { useSessionStore } from '@/entities/session';
+import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
+import { deskThreadsQuery, useWaitingThreads } from '@/features/desk';
+import { useOrgId } from '@/shared/config/location';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
+import { useAllSection } from '../model/all-section.store';
+import { groupThreadsByEval } from '../model/all-threads-view';
+import { threadDepartments, useActorDepartments } from '../model/department-lookup';
+import { useEvalsFilter } from '../model/evals-filter.store';
+import { foldStats, threadActivity } from '../model/row-status';
+import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { isThreadActive, sortThreadsByActivity } from '../model/thread-order';
+import {
+  type ConversationDepartment,
+  ConversationRow,
+  type ConversationRowOptions,
+} from './conversations-row';
+import { EvalFoldCard } from './eval-fold-card';
+import { KindDisplayMenu } from './kind-display-menu';
+import { SectionSearchEmpty } from './section-search';
+import { SidebarEmpty } from './sidebar-empty';
+import { SidebarGroupHeader } from './sidebar-group-header';
+
+interface EvalThreadsSectionProps {
+  benches: readonly EvalBenchSummary[];
+  activeThreadId: string | null;
+  onSelectDone: () => void;
+}
+
+export function EvalThreadsSection({
+  benches,
+  activeThreadId,
+  onSelectDone,
+}: EvalThreadsSectionProps) {
+  const orgId = useOrgId() ?? '';
+  const storedThreads = useThreadStore(
+    useShallow((state) =>
+      orgId ? state.items.filter((item) => item.orgId === orgId && item.origin === 'eval') : [],
+    ),
+  );
+  const departments = useDepartmentStore(
+    useShallow((state) => (orgId ? state.items.filter((item) => item.orgId === orgId) : [])),
+  );
+  const actorDepartments = useActorDepartments();
+  const viewerActorId = useThreadStore((state) => state.viewerActorId);
+  const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
+  const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
+  const showArchived = useEvalsFilter((state) => state.showArchived);
+  const expanded = useEvalsFilter((state) => state.expanded);
+  const toggleExpanded = useEvalsFilter((state) => state.toggleExpanded);
+  const displayMode = useAllSection((state) => state.displayModes.evals);
+  const expandedEvals = useAllSection((state) => state.expandedAgents);
+  const toggleEvalExpanded = useAllSection((state) => state.toggleAgentExpanded);
+  const query = useSectionSearchStore((state) => state.queries.evals);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
+  const archivedThreadsQuery = useQuery({
+    ...deskThreadsQuery(orgId, true),
+    enabled: Boolean(orgId) && showArchived,
+  });
+  const threads = useMemo(() => {
+    if (!showArchived) {
+      return storedThreads;
+    }
+    const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
+    for (const summary of archivedThreadsQuery.data ?? []) {
+      if (!byId.has(summary.id) && summary.origin === 'eval') {
+        byId.set(summary.id, toClientThread(summary));
+      }
+    }
+    return [...byId.values()];
+  }, [archivedThreadsQuery.data, showArchived, storedThreads]);
+  const benchById = new Map(benches.map((bench) => [bench.id, bench] as const));
+  const benchTitleOf = (thread: Thread): string | undefined =>
+    (thread.evalBenchId ? benchById.get(thread.evalBenchId)?.title : undefined) ??
+    thread.evalBenchTitle;
+  const searchActive = isSearchableQuery(query);
+  const matchingThreads = threads.filter((thread) =>
+    matchesSectionSearch(query, thread.title, benchTitleOf(thread)),
+  );
+  const isActive = (thread: Thread): boolean =>
+    isThreadActive(thread, runningIds) || waitingIds.has(thread.id);
+  const visible = sortThreadsByActivity(matchingThreads, isActive);
+  const hasUnread = visible.some((thread) => thread.unread && thread.mutedAt == null);
+  const departmentById = new Map(departments.map((department) => [department.id, department]));
+  const departmentsOf = (thread: Thread): ConversationDepartment[] =>
+    threadDepartments(thread, actorDepartments)
+      .map((id) => departmentById.get(id))
+      .filter((department): department is Department => department !== undefined)
+      .map((department) => ({ id: department.id, name: department.name }));
+  const activityOf = (thread: Thread) =>
+    threadActivity(thread, runningIds.includes(thread.id), waitingIds.has(thread.id));
+  const renderRow = (thread: Thread, options: ConversationRowOptions = {}) => (
+    <ConversationRow
+      key={thread.id}
+      thread={thread}
+      viewerActorId={viewerActorId}
+      selected={activeThreadId === thread.id}
+      onSelectDone={onSelectDone}
+      departments={departmentsOf(thread)}
+      dimmedAvatar={options.dimmedAvatar}
+      showAgentName={options.showAgentName}
+    />
+  );
+  let listContent: ReactNode;
+  if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
+    listContent = (
+      <SectionSearchEmpty
+        onClear={() => setQuery('evals', '')}
+        testId="eval-threads-search-empty"
+      />
+    );
+  } else if (threads.length === 0) {
+    listContent = (
+      <SidebarEmpty
+        title="No eval threads"
+        hint="A thread appears when an eval starts running."
+        testId="eval-threads-empty"
+      />
+    );
+  } else if (displayMode === 'flat') {
+    listContent = visible.map((thread) => renderRow(thread, { showAgentName: true }));
+  } else {
+    listContent = groupThreadsByEval(visible).map((group) => {
+      const bench = group.evalBenchId ? benchById.get(group.evalBenchId) : undefined;
+      const key = `evals:${group.evalBenchId ?? group.evalBenchTitle ?? 'unknown'}`;
+      return (
+        <EvalFoldCard
+          key={key}
+          evalBenchId={group.evalBenchId}
+          title={bench?.title ?? group.evalBenchTitle ?? 'Eval'}
+          stats={foldStats(group.threads.map(activityOf))}
+          unread={group.threads.some((thread) => thread.unread && thread.mutedAt == null)}
+          expanded={expandedEvals.includes(key)}
+          onToggle={() => toggleEvalExpanded(key)}
+        >
+          {group.threads.map((thread) => renderRow(thread, { showAgentName: true }))}
+        </EvalFoldCard>
+      );
+    });
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5" data-testid="eval-threads-section">
+      <SidebarGroupHeader
+        expanded={expanded}
+        onToggle={toggleExpanded}
+        icon={<MessageSquareIcon />}
+        label="Eval threads"
+        count={visible.length > 0 ? visible.length : undefined}
+        unread={hasUnread && !expanded}
+        toggleTestId="eval-threads-toggle"
+        actions={<KindDisplayMenu kind="evals" testId="eval-threads-display" />}
+      />
+      {expanded ? (
+        <div className="flex flex-col gap-0.5" data-testid="eval-threads-list">
+          {listContent}
+        </div>
+      ) : null}
+    </div>
+  );
+}

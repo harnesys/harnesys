@@ -1,7 +1,5 @@
 import { FileTextIcon, Link2Icon, ShieldAlertIcon, WebhookIcon } from 'lucide-react';
 import type { FeedChunk, FeedItem } from '@/entities/session';
-import { useChatPreferences } from '@/shared/lib/chat-preferences';
-import { toolRevealClassName } from '../model/tool-reveal';
 import { ActivityLine } from './activity-line';
 import { ActivityRail } from './activity-rail';
 import { AskLine } from './ask-line';
@@ -21,8 +19,6 @@ export function ActivityItems({
   threadId?: string;
   onOpenSpawn?: (spawnId: string, agentId: string) => void;
 }) {
-  const alwaysShowTools = useChatPreferences((state) => state.alwaysShowTools);
-  const revealClassName = toolRevealClassName(alwaysShowTools);
   return (
     <ActivityRail live={live}>
       {items.length === 0 && pending ? (
@@ -31,22 +27,15 @@ export function ActivityItems({
       {items.map((item, index) => {
         const itemLive = live && index === items.length - 1;
         if (item.type === 'group') {
-          const groupProps = {
-            chunks: item.chunks,
-            live: itemLive,
-            runLive: live,
-            threadId,
-            onOpenSpawn,
-          };
-          if (revealClassName === undefined) {
-            return <ToolGroup key={item.key} {...groupProps} />;
-          }
           return (
-            <div key={item.key} data-slot="tool-reveal" className={revealClassName}>
-              <div className="min-h-0 overflow-hidden">
-                <ToolGroup {...groupProps} />
-              </div>
-            </div>
+            <ToolGroup
+              key={item.key}
+              chunks={item.chunks}
+              live={itemLive}
+              runLive={live}
+              threadId={threadId}
+              onOpenSpawn={onOpenSpawn}
+            />
           );
         }
         return (

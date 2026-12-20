@@ -36,6 +36,7 @@ import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { useEvalsFilter } from '../model/evals-filter.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { EvalThreadsSection } from './eval-threads-section';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
@@ -204,7 +205,13 @@ function evalMeta(bench: EvalBenchSummary): string {
   return `${benchStatusLabel(bench.status)} · ${panes}`;
 }
 
-export function EvalsSection({ onSelectDone }: { onSelectDone: () => void }) {
+export function EvalsSection({
+  activeThreadId,
+  onSelectDone,
+}: {
+  activeThreadId: string | null;
+  onSelectDone: () => void;
+}) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   const location = useLocation();
@@ -288,6 +295,13 @@ export function EvalsSection({ onSelectDone }: { onSelectDone: () => void }) {
         testId="evals-search"
       />
       {content}
+      {benchesQuery.isSuccess && items.length > 0 ? (
+        <EvalThreadsSection
+          benches={items}
+          activeThreadId={activeThreadId}
+          onSelectDone={onSelectDone}
+        />
+      ) : null}
     </div>
   );
 }

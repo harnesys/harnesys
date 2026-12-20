@@ -4,6 +4,7 @@ import { resolveBoardIcon } from '@/features/manage-issues';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { type FoldStats, FoldStatsTotal, FoldStatsTrailing } from '../model/row-status';
+import { FoldStack } from './fold-stack';
 import { SidebarCardRow } from './sidebar-card-row';
 
 export function IssueFoldCard({
@@ -28,15 +29,20 @@ export function IssueFoldCard({
     <div>
       <SidebarCardRow
         leading={
-          <span
-            className={cn(
-              'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
-              entityColorTintClass(board?.color ?? null),
-            )}
-            style={entityColorTintStyle(board?.color ?? null)}
+          <FoldStack
+            toneClassName={entityColorTintClass(board?.color ?? null)}
+            toneStyle={entityColorTintStyle(board?.color ?? null)}
           >
-            <BoardIcon className="size-4" />
-          </span>
+            <span
+              className={cn(
+                'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+                entityColorTintClass(board?.color ?? null),
+              )}
+              style={entityColorTintStyle(board?.color ?? null)}
+            >
+              <BoardIcon className="size-4" />
+            </span>
+          </FoldStack>
         }
         title={issue.title}
         unread={unread && !expanded}

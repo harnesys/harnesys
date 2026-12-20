@@ -8,8 +8,10 @@ import {
   RotateCcwIcon,
   Trash2Icon,
 } from 'lucide-react';
+import { useChatPreferences } from '@/shared/lib/chat-preferences';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { messageActionsVisibilityClass } from '../model/message-actions-visibility';
 import { SpeakButton } from './speak-button';
 
 interface MessageActionsProps {
@@ -42,6 +44,7 @@ export function MessageActions({
   onRetry,
   onDelete,
 }: MessageActionsProps) {
+  const alwaysShowMessageActions = useChatPreferences((state) => state.alwaysShowMessageActions);
   if (inherited) {
     return null;
   }
@@ -50,7 +53,8 @@ export function MessageActions({
       data-slot="message-actions"
       data-testid={`message-actions-${entryId}`}
       className={cn(
-        'flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-focus-within/message:opacity-100 group-hover/message:opacity-100 max-md:opacity-100',
+        'flex items-center gap-0.5',
+        messageActionsVisibilityClass(alwaysShowMessageActions),
         align === 'end' && 'self-end',
       )}
     >

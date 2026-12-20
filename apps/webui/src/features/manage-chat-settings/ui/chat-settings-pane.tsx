@@ -19,8 +19,8 @@ export function ChatSettingsPane() {
     setChatFontSize,
     feedDetail,
     setFeedDetail,
-    alwaysShowTools,
-    setAlwaysShowTools,
+    alwaysShowMessageActions,
+    setAlwaysShowMessageActions,
   } = useChatPreferences();
   return (
     <div className="flex w-full flex-col gap-6" data-testid="chat-settings-pane">
@@ -76,11 +76,11 @@ export function ChatSettingsPane() {
           </ToggleGroup>
         </SettingsField>
         <SettingsToggle
-          id="chat-always-show-tools"
-          label="Always show tools"
-          description="Show tool calls under thread messages at all times. When off, tool calls appear only while hovering a message."
-          checked={alwaysShowTools}
-          onCheckedChange={setAlwaysShowTools}
+          id="chat-always-show-message-actions"
+          label="Always show message actions"
+          description="Show copy, reply, speak, and branch actions under thread messages at all times. When off, actions appear on hover."
+          checked={alwaysShowMessageActions}
+          onCheckedChange={setAlwaysShowMessageActions}
         />
       </SettingsSection>
 

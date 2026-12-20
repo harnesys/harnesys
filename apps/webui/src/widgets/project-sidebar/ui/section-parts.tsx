@@ -78,7 +78,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         icon: <Icon />,
         title: 'Evals',
         actions: <EvalsSectionActions />,
-        content: <EvalsSection onSelectDone={onSelectDone} />,
+        content: <EvalsSection activeThreadId={ctx.activeThreadId} onSelectDone={onSelectDone} />,
       };
     case 'issues':
       return {

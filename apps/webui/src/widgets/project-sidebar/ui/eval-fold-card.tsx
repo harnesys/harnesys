@@ -1,6 +1,7 @@
 import { FlaskConicalIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { type FoldStats, FoldStatsTotal, FoldStatsTrailing } from '../model/row-status';
+import { FoldStack } from './fold-stack';
 import { SidebarCardRow } from './sidebar-card-row';
 
 export function EvalFoldCard({
@@ -24,9 +25,11 @@ export function EvalFoldCard({
     <div>
       <SidebarCardRow
         leading={
-          <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
-            <FlaskConicalIcon className="size-4" />
-          </span>
+          <FoldStack toneClassName="bg-teal-500/15 text-teal-600 dark:text-teal-400">
+            <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
+              <FlaskConicalIcon className="size-4" />
+            </span>
+          </FoldStack>
         }
         title={title}
         unread={unread && !expanded}
