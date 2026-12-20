@@ -21,7 +21,10 @@ import {
   slugifyWorkflowName,
 } from '../../../domain/workflow/definition/workflow-definition.ts';
 import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
-import { normalizeWorkflowSpec } from '../../../domain/workflow/definition/workflow-validation.ts';
+import {
+  normalizeWorkflowSpec,
+  withWorkflowIssueActions,
+} from '../../../domain/workflow/definition/workflow-validation.ts';
 
 export interface WorkflowDraftServices {
   repository: WorkflowDefinitionRepositoryPort;
@@ -99,9 +102,10 @@ export async function assertValidWorkflowSpec(
   spec: unknown,
 ): Promise<WorkflowSpec> {
   const result = await validator.validate(spec);
-  const hasErrors = result.issues.some((issue) => issue.severity !== 'warning');
+  const issues = withWorkflowIssueActions(result.issues);
+  const hasErrors = issues.some((issue) => issue.severity !== 'warning');
   if (!result.valid || hasErrors) {
-    throw new WorkflowValidation('spec_invalid', { issues: result.issues });
+    throw new WorkflowValidation('spec_invalid', { issues });
   }
   try {
     return normalizeWorkflowSpec(spec);

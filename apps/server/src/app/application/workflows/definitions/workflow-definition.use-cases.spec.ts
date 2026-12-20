@@ -15,6 +15,7 @@ import { GetWorkflowUseCase } from './get-workflow.use-case.ts';
 import { InMemoryWorkflowDefinitionRepository } from './in-memory-workflow-definition.repository.ts';
 import { ListWorkflowsUseCase } from './list-workflows.use-case.ts';
 import { UpdateWorkflowUseCase } from './update-workflow.use-case.ts';
+import { ValidateWorkflowUseCase } from './validate-workflow.use-case.ts';
 import {
   agentSpec,
   ContractsWorkflowSpecValidator,
@@ -50,7 +51,27 @@ function setup() {
     listVersions: new ListWorkflowVersionsUseCase(repository),
     getVersion: new GetWorkflowVersionUseCase(repository),
     publish: new PublishWorkflowUseCase(repository, validator, actors, audit),
+    validate: new ValidateWorkflowUseCase(validator),
   };
+}
+
+const brokenSpec = {
+  meta: { name: 'Broken' },
+  graph: { nodes: [], edges: [] },
+} as unknown as WorkflowSpec;
+
+function validationIssuesOf(error: unknown) {
+  expect(error).toBeInstanceOf(WorkflowValidation);
+  const details = (error as WorkflowValidation).details as
+    | { issues?: Array<{ action?: string }> }
+    | undefined;
+  expect(Array.isArray(details?.issues)).toBe(true);
+  const issues = details?.issues ?? [];
+  expect(issues.length).toBeGreaterThan(0);
+  for (const issue of issues) {
+    expect(issue.action?.length ?? 0).toBeGreaterThan(0);
+  }
+  return issues;
 }
 
 describe('workflow definition use-cases', () => {
@@ -213,6 +234,60 @@ describe('workflow definition use-cases', () => {
     expect(published.version.versionNumber).toBe(1);
     expect(published.version.capabilities.agents).toHaveLength(1);
     expect(published.version.changeNote).toBe('with agents');
+  });
+
+  test('validate and create/update/publish errors include actionable issues', async () => {
+    const ctx = setup();
+    const validation = await ctx.validate.execute({ orgId: TEST_ORG_ID, spec: brokenSpec });
+    expect(validation.valid).toBe(false);
+    expect(validation.issues.length).toBeGreaterThan(0);
+    for (const issue of validation.issues) {
+      expect(issue.action?.length ?? 0).toBeGreaterThan(0);
+    }
+
+    const created = await ctx.create.execute({
+      orgId: TEST_ORG_ID,
+      principal,
+      body: { name: 'Audit', spec: minimalSpec() },
+    });
+
+    let createError: unknown;
+    try {
+      await ctx.create.execute({
+        orgId: TEST_ORG_ID,
+        principal,
+        body: { name: 'Broken create', spec: brokenSpec },
+      });
+    } catch (error) {
+      createError = error;
+    }
+    validationIssuesOf(createError);
+
+    let updateError: unknown;
+    try {
+      await ctx.update.execute({
+        orgId: TEST_ORG_ID,
+        workflowId: created.id,
+        principal,
+        body: { spec: brokenSpec },
+      });
+    } catch (error) {
+      updateError = error;
+    }
+    validationIssuesOf(updateError);
+
+    let publishError: unknown;
+    try {
+      await ctx.publish.execute({
+        orgId: TEST_ORG_ID,
+        workflowId: created.id,
+        principal,
+        body: { spec: brokenSpec },
+      });
+    } catch (error) {
+      publishError = error;
+    }
+    validationIssuesOf(publishError);
   });
 
   test('list/get/version lookups and not found errors', async () => {

@@ -9,9 +9,11 @@ import { AppConfigSchema } from '../../../../config.schema.ts';
 import { WorkflowsController } from '../../../api/rest/workflows.controller.ts';
 import { AppModule } from '../../../app.module.ts';
 import { WorkflowDefinitionsUseCaseModule } from '../../../application/workflows/definitions/workflow-definitions.use-case.module.ts';
+import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import { CoreWorkflowSpecValidator } from './core-workflow-spec.validator.ts';
+import { WorkflowActorAdapter } from './workflow-actor.adapter.ts';
 import { WorkflowDefinitionSqlAdapter } from './workflow-definition.sql.adapter.ts';
 import { WorkflowDefinitionsInfraModule } from './workflow-definitions.module.ts';
 
@@ -72,6 +74,9 @@ describe('WorkflowDefinitions DI registration', () => {
       const validator =
         await app.container.resolve<WorkflowSpecValidatorPort>(WorkflowSpecValidatorPort);
       expect(validator).toBeInstanceOf(CoreWorkflowSpecValidator);
+      const actorPort =
+        await app.container.resolve<WorkflowActorRefPort>(WorkflowActorRefPort);
+      expect(actorPort).toBeInstanceOf(WorkflowActorAdapter);
       const controller = await app.container.resolve<WorkflowsController>(WorkflowsController);
       expect(controller).toBeInstanceOf(WorkflowsController);
     } finally {

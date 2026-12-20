@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { type ValidateWorkflowResponse, ValidateWorkflowResponseSchema } from '@harnesys/contracts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { withWorkflowIssueActions } from '../../../domain/workflow/definition/workflow-validation.ts';
 
 export interface ValidateWorkflowRequest {
   orgId: string;
@@ -15,7 +16,7 @@ export class ValidateWorkflowUseCase {
     const result = await this.validator.validate(request.spec);
     return ValidateWorkflowResponseSchema.parse({
       valid: result.valid,
-      issues: result.issues,
+      issues: withWorkflowIssueActions(result.issues),
     });
   }
 }

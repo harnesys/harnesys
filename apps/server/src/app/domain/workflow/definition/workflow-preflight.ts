@@ -127,7 +127,7 @@ function estimateForeachItems(
     const count = known.length;
     if (count > maxItems) {
       addWarning(state, {
-        code: 'foreach_items_exceed_max',
+        code: 'limit_max_items',
         message: `foreach "${nodeId}" has ${count} items; maxItems is ${maxItems}`,
         severity: 'error',
         nodeId,
@@ -142,6 +142,11 @@ function estimateForeachItems(
     }
     return exactEstimate(count);
   }
+  addWarning(state, {
+    code: 'dynamic_fanout',
+    message: `foreach "${nodeId}" items is dynamic; estimating 0..${maxItems} items`,
+    nodeId,
+  });
   if (maxItems > LARGE_FANOUT_WARNING_THRESHOLD) {
     addWarning(state, {
       code: 'large_fanout',
@@ -269,7 +274,7 @@ function appendLimitWarnings(state: PreflightState): void {
     });
   } else if (agentMax > limit) {
     addWarning(state, {
-      code: 'agent_calls_exceed_limit',
+      code: 'limit_max_agent_calls',
       message: `workflow may issue up to ${agentMax} agent calls; the limit is ${limit}`,
       severity: 'error',
     });

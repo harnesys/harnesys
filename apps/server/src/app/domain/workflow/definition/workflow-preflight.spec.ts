@@ -132,9 +132,12 @@ describe('workflow preflight', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  test('foreach without a known array is a range and warns on large fanout', () => {
+  test('foreach without a known array is a range and warns on dynamic and large fanout', () => {
     const result = buildWorkflowPreflight(foreachSpec({ maxItems: 500 }));
     expect(result.steps).toEqual({ kind: 'range', min: 3, max: 1503 });
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ code: 'dynamic_fanout', nodeId: 'each', severity: 'warning' }),
+    );
     expect(result.warnings).toContainEqual(
       expect.objectContaining({ code: 'large_fanout', nodeId: 'each', severity: 'warning' }),
     );
@@ -146,7 +149,7 @@ describe('workflow preflight', () => {
     });
     expect(result.warnings).toContainEqual(
       expect.objectContaining({
-        code: 'foreach_items_exceed_max',
+        code: 'limit_max_items',
         nodeId: 'each',
         severity: 'error',
       }),
@@ -204,7 +207,7 @@ describe('workflow preflight', () => {
     const result = buildWorkflowPreflight(spec, { files: items });
     expect(result.agentCalls).toEqual({ kind: 'exact', value: 1001 });
     expect(result.warnings).toContainEqual(
-      expect.objectContaining({ code: 'agent_calls_exceed_limit', severity: 'error' }),
+      expect.objectContaining({ code: 'limit_max_agent_calls', severity: 'error' }),
     );
   });
 });
