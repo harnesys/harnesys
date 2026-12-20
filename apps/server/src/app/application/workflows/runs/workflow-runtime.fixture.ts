@@ -1,0 +1,349 @@
+import { CreateWorkflowAmendmentUseCase } from '../amendments/create-workflow-amendment.use-case.ts';
+import { ListWorkflowAmendmentsUseCase } from '../amendments/list-workflow-amendments.use-case.ts';
+import { SaveAmendmentAsVersionUseCase } from '../amendments/save-amendment-as-version.use-case.ts';
+import { ControlWorkflowRunUseCase } from '../control/control-workflow-run.use-case.ts';
+import { RetryWorkflowRunUseCase } from '../control/retry-workflow-run.use-case.ts';
+import { RetryWorkflowStepUseCase } from '../control/retry-workflow-step.use-case.ts';
+import { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
+import { ListWorkflowHumanTasksUseCase } from '../human/list-workflow-human-tasks.use-case.ts';
+import { RespondWorkflowHumanTaskUseCase } from '../human/respond-workflow-human-task.use-case.ts';
+import { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
+import {
+  MemoryArtifactStore,
+  ManualClock,
+  FakeAdmission,
+  FakeAgentSteps,
+  FakeAgents,
+  FakeAudit,
+  FakeDefinitions,
+  FakeScriptExecutor,
+  FakeVersionWriter,
+  FakeWaitEvents,
+  RecordingSettlementHook,
+  StaticSettings,
+  fakeIssueOperations,
+  nullLogger,
+  expressionsForTests,
+} from './workflow-runtime.fakes.ts';
+import { WorkflowArtifactService } from './workflow-artifact.service.ts';
+import { WorkflowAuditService } from './workflow-audit.service.ts';
+import { WorkflowEventLogService } from './workflow-event-log.service.ts';
+import { WorkflowGraphRunner } from './workflow-graph-runner.ts';
+import { WorkflowNodeExecutor } from './workflow-node-executor.ts';
+import { WorkflowPlanLoader } from './workflow-plan-loader.ts';
+import { WorkflowRunCoordinator } from './workflow-run-coordinator.ts';
+import { WorkflowRunKicker } from './workflow-run-kicker.ts';
+import { WorkflowRunLauncher } from './workflow-run-launcher.ts';
+import { WorkflowRunSettlementService } from './workflow-run-settlement.service.ts';
+import { GetWorkflowRunUseCase } from './get-workflow-run.use-case.ts';
+import { ListWorkflowRunsUseCase } from './list-workflow-runs.use-case.ts';
+import { StartWorkflowRunUseCase } from './start-workflow-run.use-case.ts';
+import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
+import { WorkflowStepLifecycle } from './workflow-step.lifecycle.ts';
+import type { WorkflowSpec } from '@harnesys/contracts';
+import { createRuntimeActorMocks } from './workflow-runtime.actor-fakes.ts';
+import {
+  InProcessWorkflowRuntimeEvents,
+  MemoryWorkflowAmendmentRepository,
+  MemoryWorkflowArtifactRepository,
+  MemoryWorkflowEventRepository,
+  MemoryWorkflowHumanTaskRepository,
+  MemoryWorkflowRunRepository,
+  MemoryWorkflowStepRepository,
+  MemoryWorkflowStore,
+} from '../../../infra/workflows/runtime/memory/index.ts';
+
+const ORG_ID = 'org-1';
+const USER_ID = 'user-1';
+const ACTOR_ID = 'actor-user-1';
+
+export function createRuntimeHarness() {
+  const clock = new ManualClock();
+  const logger = nullLogger();
+  const store = new MemoryWorkflowStore();
+  const runs = new MemoryWorkflowRunRepository(store);
+  const steps = new MemoryWorkflowStepRepository(store);
+  const amendments = new MemoryWorkflowAmendmentRepository(store);
+  const humanTaskRepo = new MemoryWorkflowHumanTaskRepository(store);
+  const artifacts = new MemoryWorkflowArtifactRepository(store);
+  const eventRepo = new MemoryWorkflowEventRepository(store);
+  const runtimeEvents = new InProcessWorkflowRuntimeEvents();
+  const emitted: Array<Parameters<InProcessWorkflowRuntimeEvents['emit']>[0]> = [];
+  runtimeEvents.subscribe((event) => emitted.push(event));
+  const definitions = new FakeDefinitions();
+  const versionWriter = new FakeVersionWriter();
+  const settings = new StaticSettings();
+  const kicker = new WorkflowRunKicker();
+  const events = new WorkflowEventLogService(eventRepo, runtimeEvents, clock);
+  const agents = new FakeAgents();
+  const admission = new FakeAdmission();
+  const agentSteps = new FakeAgentSteps();
+  const scripts = new FakeScriptExecutor();
+  const waitEvents = new FakeWaitEvents();
+  const expressions = expressionsForTests();
+  const audit = new FakeAudit();
+  const auditService = new WorkflowAuditService(audit, clock, logger);
+  const artifactStore = new MemoryArtifactStore();
+  const artifactService = new WorkflowArtifactService(artifacts, artifactStore, events, settings, clock);
+  const settlementHook = new RecordingSettlementHook();
+  const settlement = new WorkflowRunSettlementService(runs, events, settlementHook, kicker, clock, logger);
+
+  const { actor, actorRef, actorPort, actorsResolver, sinkCalls, notifications } =
+    createRuntimeActorMocks(ORG_ID, USER_ID);
+  const humanTaskService = new WorkflowHumanTaskService(
+    humanTaskRepo,
+    runs,
+    events,
+    notifications,
+    kicker,
+    clock,
+    logger,
+  );
+  const launcher = new WorkflowRunLauncher(definitions, runs, events, kicker, settings, clock);
+  const plans = new WorkflowPlanLoader(definitions, amendments);
+  const canceller = new WorkflowRunCanceller(
+    runs,
+    steps,
+    humanTaskRepo,
+    agentSteps,
+    scripts,
+    waitEvents,
+    events,
+    settlement,
+    clock,
+    logger,
+  );
+  const issueOperations = fakeIssueOperations();
+  const lifecycle = new WorkflowStepLifecycle({ artifacts: artifactService, audit: auditService });
+  const nodeExecutor = new WorkflowNodeExecutor({
+    lifecycle,
+    expressions,
+    agents,
+    admission,
+    agentSteps,
+    scripts,
+    humanTasks: humanTaskRepo,
+    humanTaskService,
+    waitEvents,
+    runs,
+    subflowLauncher: launcher,
+    issueOperations,
+    notifications,
+  });
+  const graphRunner = new WorkflowGraphRunner({
+    nodeExecutor,
+    containerDeps: { expressions, canceller },
+  });
+  const coordinator = new WorkflowRunCoordinator(
+    {
+      runs,
+      steps,
+      humanTasks: humanTaskRepo,
+      humanTaskService,
+      events,
+      settlement,
+      plans,
+      settings,
+      graphRunner,
+      kicker,
+      clock,
+    },
+    logger,
+  );
+  const startRun = new StartWorkflowRunUseCase(launcher, actorsResolver);
+  const startIssueRun = new StartIssueWorkflowRunUseCase(launcher, actorsResolver);
+  const listRuns = new ListWorkflowRunsUseCase(runs);
+  const getRun = new GetWorkflowRunUseCase(runs, steps, humanTaskRepo, amendments, artifacts);
+  const controlRun = new ControlWorkflowRunUseCase(
+    runs,
+    canceller,
+    events,
+    kicker,
+    actorsResolver,
+    auditService,
+    clock,
+  );
+  const retryStep = new RetryWorkflowStepUseCase(
+    runs,
+    steps,
+    plans,
+    canceller,
+    events,
+    kicker,
+    actorsResolver,
+    auditService,
+    clock,
+  );
+  const retryRun = new RetryWorkflowRunUseCase(
+    runs,
+    steps,
+    plans,
+    retryStep,
+    events,
+    kicker,
+    actorsResolver,
+    auditService,
+    clock,
+  );
+  const createAmendment = new CreateWorkflowAmendmentUseCase(
+    runs,
+    steps,
+    amendments,
+    definitions,
+    actorsResolver,
+    events,
+    kicker,
+    clock,
+  );
+  const listAmendments = new ListWorkflowAmendmentsUseCase(runs, amendments);
+  const saveAmendmentAsVersion = new SaveAmendmentAsVersionUseCase(
+    runs,
+    amendments,
+    versionWriter,
+    actorsResolver,
+  );
+  const listHumanTasks = new ListWorkflowHumanTasksUseCase(humanTaskRepo, runs, definitions);
+  const respondHumanTask = new RespondWorkflowHumanTaskUseCase(
+    humanTaskRepo,
+    runs,
+    actorsResolver,
+    events,
+    kicker,
+    clock,
+  );
+
+  async function tick(advanceMs = 0): Promise<void> {
+    if (advanceMs !== 0) {
+      clock.advance(advanceMs);
+    }
+    const processed = await kicker.idle();
+    if (processed === 0) {
+      await coordinator.tickOrg(ORG_ID);
+    }
+    await kicker.idle();
+  }
+
+  async function driveUntil(
+    predicate: () => Promise<boolean> | boolean,
+    options: { maxTicks?: number; advanceMs?: number } = {},
+  ): Promise<boolean> {
+    const maxTicks = options.maxTicks ?? 30;
+    for (let index = 0; index < maxTicks; index += 1) {
+      if (await predicate()) {
+        return true;
+      }
+      await tick(options.advanceMs ?? 0);
+    }
+    return await predicate();
+  }
+
+  return {
+    orgId: ORG_ID,
+    userId: USER_ID,
+    actor,
+    actorRef,
+    clock,
+    logger,
+    store,
+    runs,
+    steps,
+    amendments,
+    humanTaskRepo,
+    artifacts,
+    artifactStore,
+    eventRepo,
+    runtimeEvents,
+    emitted,
+    definitions,
+    versionWriter,
+    settings,
+    kicker,
+    events,
+    agents,
+    admission,
+    agentSteps,
+    scripts,
+    waitEvents,
+    expressions,
+    audit,
+    artifactService,
+    settlementHook,
+    settlement,
+    notifications,
+    sinkCalls,
+    humanTaskService,
+    launcher,
+    plans,
+    canceller,
+    issueOperations,
+    coordinator,
+    startRun,
+    startIssueRun,
+    listRuns,
+    getRun,
+    controlRun,
+    retryStep,
+    retryRun,
+    createAmendment,
+    listAmendments,
+    saveAmendmentAsVersion,
+    listHumanTasks,
+    respondHumanTask,
+    tick,
+    driveUntil,
+    registerWorkflow(workflowId: string, spec: WorkflowSpec, options: { versionId?: string; active?: boolean; versionNumber?: number } = {}) {
+      return definitions.registerWorkflow({
+        orgId: ORG_ID,
+        workflowId,
+        spec,
+        ...options,
+      });
+    },
+    async start(workflowId: string, inputs: Record<string, unknown> = {}, options: {
+      idempotencyKey?: string;
+      origin?: import('@harnesys/contracts').WorkflowRunOrigin;
+      budget?: import('@harnesys/contracts').WorkflowBudget;
+      versionId?: string;
+      parentRunId?: string;
+      parentStepPath?: string;
+    } = {}) {
+      return await launcher.launch({
+        orgId: ORG_ID,
+        workflowId,
+        inputs,
+        origin: options.origin ?? 'api',
+        initiator: actorRef,
+        ...(options.idempotencyKey === undefined ? {} : { idempotencyKey: options.idempotencyKey }),
+        ...(options.budget === undefined ? {} : { budget: options.budget }),
+        ...(options.versionId === undefined ? {} : { versionId: options.versionId }),
+        ...(options.parentRunId === undefined ? {} : { parentRunId: options.parentRunId }),
+        ...(options.parentStepPath === undefined ? {} : { parentStepPath: options.parentStepPath }),
+      });
+    },
+    async run(runId: string) {
+      const record = await runs.find(ORG_ID, runId);
+      if (record === undefined) {
+        throw new Error(`run not found: ${runId}`);
+      }
+      return record;
+    },
+    async step(runId: string, pathKey: string) {
+      const record = await steps.find(runId, pathKey);
+      if (record === undefined) {
+        throw new Error(`step not found: ${pathKey}`);
+      }
+      return record;
+    },
+    async runEvents(runId: string) {
+      return await eventRepo.list(runId);
+    },
+    async tasks(runId: string) {
+      return await humanTaskRepo.listByRun(ORG_ID, runId);
+    },
+    async artifactsOf(runId: string) {
+      return await artifacts.listByRun(ORG_ID, runId);
+    },
+  };
+}
+
+export type RuntimeHarness = ReturnType<typeof createRuntimeHarness>;
