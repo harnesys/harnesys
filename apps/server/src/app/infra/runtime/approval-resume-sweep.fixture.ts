@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { InMemoryRunLifecycleStore } from 'harnesys';
 import { StubEventClaims, StubNodeCommands } from '../../application/approvals/approval-fakes.ts';
+import type { ApprovalResumePlan } from '../../domain/approval/approval.ts';
 import {
   type ApprovalEvent,
   ApprovalEventsPort,
@@ -49,6 +50,11 @@ export interface ApprovalSweepFixture {
     runId: string,
     threadId: string,
   ): Promise<void>;
+  seedRunningLifecycle(
+    lifecycle: InMemoryRunLifecycleStore,
+    runId: string,
+    threadId: string,
+  ): Promise<void>;
   sweepOf(
     orgId: string,
     lifecycle: InMemoryRunLifecycleStore,
@@ -58,6 +64,12 @@ export interface ApprovalSweepFixture {
       claims?: EventClaimPort;
       commands?: NodeCommandQueuePort;
       hub?: FleetHubPort;
+      resolveDelegated?: (
+        runId: string,
+        interruptId: string,
+        plan: ApprovalResumePlan,
+        note?: string,
+      ) => boolean;
     },
   ): ApprovalResumeSweep;
   dispose(): void;
@@ -170,11 +182,29 @@ export function createApprovalSweepFixture(): ApprovalSweepFixture {
     });
   }
 
+  async function seedRunningLifecycle(
+    lifecycle: InMemoryRunLifecycleStore,
+    runId: string,
+    threadId: string,
+  ): Promise<void> {
+    const record = await lifecycle.create({
+      runId,
+      threadId,
+      agentId: 'agent-1',
+      agentName: 'Agent',
+    });
+    await lifecycle.transition(runId, record.leaseEpoch, {
+      from: 'queued',
+      to: 'running',
+    });
+  }
+
   return {
     approvals,
     seedRun,
     seedDecidedApproval,
     seedParkedLifecycle,
+    seedRunningLifecycle,
     sweepOf(orgId, lifecycle, sessionFor, events, overrides) {
       return createApprovalResumeSweep({
         provider,
@@ -185,6 +215,9 @@ export function createApprovalSweepFixture(): ApprovalSweepFixture {
         ...(overrides?.hub === undefined ? {} : { hub: overrides.hub }),
         lifecycle,
         sessionFor,
+        ...(overrides?.resolveDelegated === undefined
+          ? {}
+          : { resolveDelegated: overrides.resolveDelegated }),
         approvalEvents: events,
         logger: new RecordingLogger(),
       });

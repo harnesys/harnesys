@@ -68,21 +68,22 @@ export function EventWakeCard({
   const tone = failed ? 'danger' : KIND_TONE[view.kind];
   const triggerKind = useTriggerKindMeta(view);
   return (
-    <div className="flex w-full flex-col items-end gap-2">
+    <div className="flex w-full flex-col gap-1.5">
       <FeedNotice
         tone={tone}
         icon={KIND_ICON[view.kind]}
         iconSlot={
           triggerKind ? (
-            <IconRef icon={triggerKind.icon || 'zap'} className="size-3.5 shrink-0 opacity-90" />
+            <IconRef icon={triggerKind.icon || 'zap'} className="size-3 shrink-0" />
           ) : undefined
         }
         label={triggerKind?.label || KIND_LABEL[view.kind]}
         labelColor={triggerKind?.color || undefined}
         meta={<EventHeader view={view} threadId={threadId} />}
         footer={<EventFooter view={view} />}
-        className="w-full max-w-[min(100%,40rem)]"
+        className="max-w-[min(100%,40rem)]"
         collapsible
+        plain
       >
         <EventContent view={view} threadId={threadId} />
       </FeedNotice>

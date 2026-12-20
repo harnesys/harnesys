@@ -81,7 +81,7 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
       <MessageScrollerProvider autoScroll>
         <MessageScroller>
           <MessageScrollerViewport>
-            <MessageScrollerContent className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-8 text-[length:var(--chat-font-size)]">
+            <MessageScrollerContent className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 text-[length:var(--chat-font-size)]">
               <LoadEarlierButton renderWindow={renderWindow} />
               {visible.map((run, sliceIndex) => (
                 <JournalRunItem

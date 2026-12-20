@@ -146,6 +146,67 @@ describe('FileAccessRuleAdapter', () => {
     );
     await expect(adapter.remove(orgId, agentRule.id)).rejects.toThrow();
   });
+
+  test('listForAgent includes rules inherited from ancestor agents', async () => {
+    const parentId = '33333333-3333-4333-8333-00000000000c';
+    const childId = '33333333-3333-4333-8333-00000000000d';
+    const session = await provider.openOrg(orgId);
+    const now = new Date().toISOString();
+    for (const [id, parent] of [
+      [parentId, null],
+      [childId, parentId],
+    ] as const) {
+      await session.kysely
+        .insertInto('agents')
+        .values({
+          id,
+          org_id: orgId,
+          name: `agent-${id}`,
+          role: 'coder',
+          instructions: '',
+          parent_id: parent,
+          created_at: now,
+          updated_at: now,
+        })
+        .execute();
+    }
+    const parentRule = await adapter.insert({
+      orgId,
+      agentId: parentId,
+      hostId,
+      pathPattern: '/Users/mike/parent/**',
+      action: 'read',
+      effect: 'allow',
+    });
+    const globalRule = await adapter.insert({
+      orgId,
+      agentId: null,
+      hostId,
+      pathPattern: '/Users/mike/global/**',
+      action: 'read',
+      effect: 'allow',
+    });
+
+    const rules = await adapter.listForAgent(orgId, childId);
+    expect(rules.map((rule) => rule.id).sort()).toEqual([parentRule.id, globalRule.id].sort());
+  });
+
+  test('inserting the same rule twice is idempotent and returns the existing row', async () => {
+    const rule = {
+      orgId,
+      agentId,
+      hostId,
+      pathPattern: '/Users/mike/project/**',
+      action: 'read' as const,
+      effect: 'allow' as const,
+    };
+    const first = await adapter.insert(rule);
+    const second = await adapter.insert(rule);
+
+    expect(second.id).toBe(first.id);
+    expect(second).toEqual(first);
+    expect(await adapter.list(orgId)).toHaveLength(1);
+  });
 });
 
 const describePostgres = RUN_POSTGRES ? describe : describe.skip;
@@ -194,6 +255,22 @@ describePostgres('FileAccessRuleAdapter on Postgres', () => {
     await adapter.remove(orgId, agentRule.id);
     expect((await adapter.list(orgId)).map((rule) => rule.id)).toEqual([orgRule.id]);
     await expect(adapter.remove(orgId, agentRule.id)).rejects.toThrow();
+  });
+
+  test('upserts a duplicate rule identity without a conflict error', async () => {
+    const orgId = org('file-rules-duplicate');
+    const rule = {
+      orgId,
+      agentId: 'agent-1',
+      hostId: 'host-1',
+      pathPattern: '/srv/agent/**',
+      action: 'read' as const,
+      effect: 'allow' as const,
+    };
+    const first = await adapter.insert(rule);
+    const second = await adapter.insert(rule);
+    expect(second.id).toBe(first.id);
+    expect(await adapter.list(orgId)).toHaveLength(1);
   });
 
   test('keeps the same rule id isolated between two orgs', async () => {

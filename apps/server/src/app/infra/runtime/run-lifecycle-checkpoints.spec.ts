@@ -209,4 +209,25 @@ describe('run lifecycle checkpoints', () => {
     expect(snapshotCount(harness.sqlite, 'run-1')).toBe(0);
     expect(harness.checkpoints.pendingOf('run-1')).toBeUndefined();
   });
+
+  test('a failed child transition keeps its snapshot for a later retry', async () => {
+    const harness = harnessOf();
+    await harness.lifecycle.create({ ...runOf('child-1'), parentRunId: 'run-parent' });
+    await harness.lifecycle.transition('child-1', 0, { from: 'queued', to: 'running' });
+    await harness.transactions.runInTransaction(ORG_ID, async () => {
+      await harness.checkpoints.upsert(
+        requireRunTransactionExecutor(ORG_ID),
+        pendingCheckpointOf(THREAD_ID, snapshotOf('child-1', 2), []),
+      );
+    });
+
+    await harness.lifecycle.transition('child-1', 1, {
+      from: 'running',
+      to: 'failed',
+      events: [{ type: 'run.failed', message: 'boom' }],
+    });
+
+    expect(snapshotCount(harness.sqlite, 'child-1')).toBe(1);
+    expect(harness.checkpoints.pendingOf('child-1')).toBeUndefined();
+  });
 });

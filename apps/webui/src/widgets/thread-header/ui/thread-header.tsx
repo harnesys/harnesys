@@ -8,6 +8,7 @@ import {
   MessagesSquareIcon,
   MoreHorizontalIcon,
   RefreshCwIcon,
+  Settings2Icon,
   SquareKanbanIcon,
   Trash2Icon,
   UserRoundIcon,
@@ -17,6 +18,11 @@ import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, useThreadStore, viewerMutedIn } from '@/entities/thread';
 import { refreshThread, useDeskStore, useThreadWaiting } from '@/features/desk';
+import {
+  openAgentConfigDialog,
+  updateAgent,
+  updateAgentCapabilities,
+} from '@/features/manage-agent';
 import { mutateThread, useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useRunPhase } from '@/features/send-message';
 import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread';
@@ -71,6 +77,26 @@ export function ThreadHeader({
   const openSettings = () => {
     useDeskStore.getState().setInspectorTab('settings');
     useDeskStore.getState().setInspectorOpen(true);
+  };
+  const openAgentConfig = () => {
+    if (!agent) {
+      return;
+    }
+    const agentOrgId = agent.orgId || routeOrgId;
+    void openAgentConfigDialog(agent, agentOrgId).then(async (result) => {
+      if (!result || result.deleted) {
+        return;
+      }
+      try {
+        await updateAgent(agentOrgId, agent.id, result.fields);
+        await updateAgentCapabilities(agentOrgId, agent.id, result.capabilities);
+        toast.add({ title: 'Agent updated', description: agent.name });
+      } catch (error) {
+        toast.add({
+          title: error instanceof Error ? error.message : 'Could not save agent',
+        });
+      }
+    });
   };
   const copyLink = () => {
     const project = thread.orgId ?? projectId;
@@ -156,6 +182,12 @@ export function ThreadHeader({
               <CogIcon className="size-3.5" />
               Thread settings
             </DropdownMenuItem>
+            {agent ? (
+              <DropdownMenuItem onClick={openAgentConfig} data-testid="thread-agent-config">
+                <Settings2Icon className="size-3.5" />
+                Agent config
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={copyLink} data-testid="thread-copy-link">
               <LinkIcon className="size-3.5" />

@@ -13,13 +13,19 @@ import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import {
+  deferWithoutAgent,
+  errorCodeOf,
+  failRunWithoutExecutor,
+  noteTransientFailure,
+  planOf,
+  type TransientRetry,
+} from './approval-resume-sweep-recovery.ts';
 import { runAnswerDelivered, runStatusOf } from './run-row-queries.ts';
 
 const RESUME_AFTER_MS = 10_000;
 const RESUME_LIMIT = 25;
 const REENQUEUE_COOLDOWN_MS = 60_000;
-const TRANSIENT_RETRY_BASE_MS = 15_000;
-const TRANSIENT_RETRY_MAX_MS = 5 * 60_000;
 
 const TERMINAL_RUN_STATUSES: ReadonlySet<string> = new Set([
   'completed',
@@ -35,12 +41,6 @@ const PERMANENT_RESUME_ERROR_CODES: ReadonlySet<string> = new Set([
   'ENTITY_NOT_FOUND',
 ]);
 
-interface TransientRetry {
-  attempts: number;
-  retryAt: number;
-  missingAgentWarned?: boolean;
-}
-
 export interface ApprovalResumeSweepDeps {
   provider: PersistenceProvider;
   orgId: string;
@@ -50,6 +50,12 @@ export interface ApprovalResumeSweepDeps {
   hub?: FleetHubPort;
   lifecycle: Pick<RunLifecycleStore, 'get' | 'transition'>;
   sessionFor: (threadId: string, agentId: string) => Promise<SessionHandle>;
+  resolveDelegated?: (
+    runId: string,
+    interruptId: string,
+    plan: ApprovalResumePlan,
+    note?: string,
+  ) => boolean;
   approvalEvents?: ApprovalEventsPort;
   logger?: Logger;
 }
@@ -130,13 +136,18 @@ async function resumeDecided(
     await reenqueueResume(deps, enqueuedAt, approval, claim.nodeId);
     return;
   }
+  const plan = planOf(approval);
+  if (
+    deps.resolveDelegated?.(approval.runId, approval.interruptId, plan, approval.context.note) ===
+    true
+  ) {
+    await settleDecided(deps, approval, 'applied', 'local delegated resume accepted the decision');
+    return;
+  }
   if (status === 'running' || status === 'queued') {
-    await settleDecided(
-      deps,
-      approval,
-      'cancelled',
-      `run is ${status} without a delivered answer and has no live executor`,
-    );
+    const reason = `run is ${status} without a delivered answer and has no live executor`;
+    await failRunWithoutExecutor(deps, approval, reason);
+    await settleDecided(deps, approval, 'cancelled', reason);
     return;
   }
   await respondLocally(deps, transientRetries, approval);
@@ -288,57 +299,4 @@ async function failPermanently(
     }
   }
   await settleDecided(deps, approval, 'cancelled', reason);
-}
-
-function deferWithoutAgent(
-  deps: ApprovalResumeSweepDeps,
-  transientRetries: Map<string, TransientRetry>,
-  approval: ApprovalRecord,
-): void {
-  const previous = transientRetries.get(approval.id);
-  if (previous?.missingAgentWarned !== true) {
-    deps.logger?.warn(
-      { orgId: deps.orgId, runId: approval.runId },
-      'approval resume sweep: run has no agent; decision left to inline HITL',
-    );
-  }
-  transientRetries.set(approval.id, {
-    attempts: previous?.attempts ?? 0,
-    retryAt: Date.now() + TRANSIENT_RETRY_MAX_MS,
-    missingAgentWarned: true,
-  });
-}
-
-function noteTransientFailure(
-  deps: ApprovalResumeSweepDeps,
-  transientRetries: Map<string, TransientRetry>,
-  approval: ApprovalRecord,
-  err: unknown,
-  code: string,
-): void {
-  const attempts = (transientRetries.get(approval.id)?.attempts ?? 0) + 1;
-  const retryInMs = Math.min(TRANSIENT_RETRY_BASE_MS * 2 ** (attempts - 1), TRANSIENT_RETRY_MAX_MS);
-  transientRetries.set(approval.id, { attempts, retryAt: Date.now() + retryInMs });
-  deps.logger?.warn(
-    {
-      err,
-      orgId: deps.orgId,
-      runId: approval.runId,
-      approvalId: approval.id,
-      code,
-      attempts,
-      retryInMs,
-    },
-    'approval resume sweep: local respond failed, decision stays decided',
-  );
-}
-
-function errorCodeOf(error: unknown): string {
-  const candidate = error as { code?: unknown; errorCode?: unknown } | null;
-  const code = candidate?.code ?? candidate?.errorCode;
-  return typeof code === 'string' && code.length > 0 ? code : 'unknown';
-}
-
-function planOf(approval: ApprovalRecord): ApprovalResumePlan {
-  return approval.context.resume ?? { decision: approval.status === 'denied' ? 'deny' : 'approve' };
 }

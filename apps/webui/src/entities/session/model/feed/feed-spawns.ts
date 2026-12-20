@@ -183,10 +183,19 @@ function settleSpawn(
   ev: SessionEvent,
   seenAt: SpawnSeenAt | undefined,
 ): boolean {
+  const draft = fold.drafts.get(runId);
+  if (ev.type === 'run.resumed') {
+    if (!draft) {
+      return false;
+    }
+    draft.info.status = 'running';
+    draft.info.lastSeenAt = seenOr(draft.info.lastSeenAt, seenAt, ev);
+    draft.dirty = true;
+    return true;
+  }
   if (!RUN_TERMINAL_EVENT_TYPES.has(ev.type)) {
     return false;
   }
-  const draft = fold.drafts.get(runId);
   if (draft && draft.info.status === 'running') {
     draft.info.status = ev.type === 'done' || ev.type === 'run.completed' ? 'done' : 'failed';
     draft.info.lastSeenAt = seenOr(draft.info.lastSeenAt, seenAt, ev);

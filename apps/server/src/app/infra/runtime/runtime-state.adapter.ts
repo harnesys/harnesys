@@ -91,11 +91,41 @@ export class RuntimeStateStore extends InMemoryRuntimeState {
     if (parsed === null) {
       return null;
     }
-    if (parsed.cursor.interrupt === undefined) {
-      repairDanglingToolCalls(parsed);
+    const normalized = await this.normalizeRetrySnapshot(parsed);
+    if (normalized.cursor.interrupt === undefined) {
+      repairDanglingToolCalls(normalized);
     }
-    this.hydrate(parsed);
-    return parsed;
+    this.hydrate(normalized);
+    return normalized;
+  }
+
+  private async normalizeRetrySnapshot(snapshot: Snapshot): Promise<Snapshot> {
+    if (snapshot.status === 'idle' || !(await this.isRetriedChildRun())) {
+      return snapshot;
+    }
+    const state = { ...(snapshot.state as Record<string, unknown> | undefined) };
+    delete state.$resume;
+    return {
+      ...snapshot,
+      status: 'idle',
+      state,
+      cursor: { nodes: {} },
+      output: null,
+    };
+  }
+
+  private async isRetriedChildRun(): Promise<boolean> {
+    if (this.runId === null) {
+      return false;
+    }
+    const row = await kyselyExecutorFor(this.orgId, this.session)
+      .selectFrom('runs')
+      .select(['parent_run_id', 'attempt'])
+      .where('org_id', '=', this.orgId)
+      .where('run_id', '=', this.runId)
+      .executeTakeFirst()
+      .catch(() => undefined);
+    return row !== undefined && row.parent_run_id !== null && row.attempt > 1;
   }
 
   private parseRow(row: { snapshot: string }): Snapshot | null {

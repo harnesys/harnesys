@@ -31,6 +31,7 @@ import {
   useMessageScrollerScrollable,
 } from '@/shared/ui/message-scroller';
 import { useLoadEarlierTrigger } from '../model/load-earlier-trigger';
+import { runContinuityStates } from '../model/run-continuity';
 import { runIndexForSeq } from '../model/run-index-for-seq';
 import { useSyncedThread } from '../model/thread-sync';
 import { useUnseenBoundary } from '../model/unseen-boundary';
@@ -110,6 +111,7 @@ export function ThreadPanel({
     }
   }, [streaming, threadId, revealState.key]);
   const runs = feed?.runs ?? EMPTY_RUNS;
+  const continuity = runContinuityStates(runs);
   const renderWindow = useRenderWindow(threadId, runs);
   const panelRef = useRef<HTMLDivElement>(null);
   useMessageJump(threadId, active, runs, renderWindow, panelRef);
@@ -156,7 +158,7 @@ export function ThreadPanel({
       >
         <MessageScroller>
           <MessageScrollerViewport onScroll={onScrollEarlier}>
-            <MessageScrollerContent className="text-(length:--chat-font-size) mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-8 opacity-80">
+            <MessageScrollerContent className="text-(length:--chat-font-size) mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 opacity-80">
               <LoadEarlierButton renderWindow={renderWindow} />
               {parentThreadId ? (
                 <MessageScrollerItem messageId="fork-separator">
@@ -171,7 +173,13 @@ export function ThreadPanel({
                 const last = index === runs.length - 1;
                 const runStreaming =
                   (streaming && last && !compacting) || hasRunningCompaction(run);
+                const state = continuity[index];
                 const forkAt = run.runId ?? run.id ?? '';
+                const mergeGap =
+                  Boolean(state?.continuesFromPrevious) &&
+                  sliceIndex > 0 &&
+                  index !== unseenRunIndex &&
+                  index !== dividerIndex;
                 return (
                   <Fragment key={run.key}>
                     {index === unseenRunIndex ? (
@@ -183,6 +191,7 @@ export function ThreadPanel({
                     <MessageScrollerItem
                       messageId={run.key}
                       scrollAnchor={last && run.key === revealKey}
+                      className={mergeGap ? '-mt-2' : undefined}
                     >
                       <div className={index < coveredCount ? 'opacity-55' : undefined}>
                         <RunTurn
@@ -193,6 +202,8 @@ export function ThreadPanel({
                           streaming={runStreaming}
                           branchChildren={branchChildrenByRun[forkAt]}
                           undoable={undoableRunKey === run.key}
+                          continued={state?.continuesFromPrevious}
+                          showMessageActions={state?.showMessageActions}
                           onRetry={
                             run.runId && last && !streaming && !compacting
                               ? () => void retryRun(threadId, run.runId ?? '').catch(() => {})

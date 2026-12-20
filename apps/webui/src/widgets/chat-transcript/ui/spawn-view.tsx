@@ -1,7 +1,7 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { SquareIcon } from 'lucide-react';
-import { useState } from 'react';
+import { RotateCcwIcon, SquareIcon } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { agentColorClass, useAgentStore } from '@/entities/agent';
 import {
   createSpawnFold,
@@ -15,7 +15,7 @@ import { useThreadStore } from '@/entities/thread';
 import { useThreadEvents } from '@/features/desk';
 import type { IdeTab } from '@/features/ide';
 import { useOpenSpawnTab } from '@/features/ide';
-import { cancelRun, getRunSubtree } from '@/shared/api';
+import { cancelRun, getRunSubtree, retryRun } from '@/shared/api';
 import { entityColorDotStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -33,6 +33,7 @@ import { SpawnLocationChip } from '@/widgets/chat-composer';
 import { ThreadDock } from '@/widgets/thread-dock';
 import { RetryBanner } from '@/widgets/thread-run-status';
 import { agentFallbackName } from '../model/agent-label';
+import { runContinuityStates } from '../model/run-continuity';
 import { spawnFallback } from '../model/spawn-fallback';
 import { useSyncedThread } from '../model/thread-sync';
 import { EventStatus } from './event-facts';
@@ -186,8 +187,10 @@ export function SpawnView({
   const taskCollapsed =
     spawnedTask !== undefined && Array.from(spawnedTask).length > TASK_COLLAPSE_AT && !taskExpanded;
   const running = spawn?.status === 'running';
+  const failed = spawn?.status === 'failed';
   const queryClient = useQueryClient();
   const [stopping, setStopping] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const onStop = () => {
     setStopping(true);
     cancelRun(threadId, spawnId)
@@ -200,6 +203,19 @@ export function SpawnView({
         });
       })
       .finally(() => setStopping(false));
+  };
+  const onRetry = () => {
+    setRetrying(true);
+    retryRun(threadId, spawnId)
+      .then(() => queryClient.invalidateQueries({ queryKey: ['run-subtree', threadId, spawnId] }))
+      .catch((error) => {
+        toast.add({
+          title: 'Retry failed',
+          description: error instanceof Error ? error.message : 'Could not retry the subagent',
+          type: 'error',
+        });
+      })
+      .finally(() => setRetrying(false));
   };
   if (!spawn) {
     return (
@@ -219,6 +235,39 @@ export function SpawnView({
     (ev) => !(ev.type === 'agent.spawned' && ev.spawnId === spawnId),
   );
   const runs = splitRuns(timelineEvents);
+  const continuity = runContinuityStates(runs);
+  let actions: ReactNode = null;
+  if (running) {
+    actions = (
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        disabled={stopping}
+        className="shrink-0 gap-1.5 text-muted-foreground hover:text-destructive"
+        onClick={onStop}
+        data-testid="ide-spawn-stop"
+      >
+        <SquareIcon className="size-3 fill-current" />
+        Stop
+      </Button>
+    );
+  } else if (failed) {
+    actions = (
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        disabled={retrying}
+        className="shrink-0 gap-1.5 text-muted-foreground hover:text-foreground"
+        onClick={onRetry}
+        data-testid="ide-spawn-retry"
+      >
+        <RotateCcwIcon className="size-3" />
+        {retrying ? 'Retrying…' : 'Retry'}
+      </Button>
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-spawn">
       {spawnedTask ? (
@@ -245,19 +294,29 @@ export function SpawnView({
       <MessageScrollerProvider autoScroll>
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport>
-            <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-7 px-4 py-8 text-[length:var(--chat-font-size)]">
-              {runs.map((run, index) => (
-                <MessageScrollerItem key={run.key} messageId={run.key}>
-                  <RunTurn
-                    run={run}
-                    runId={run.runId ?? spawnId}
-                    streaming={Boolean(running) && index === runs.length - 1}
-                    threadId={threadId}
-                    onOpenSpawn={onOpenSpawn}
-                    readOnly
-                  />
-                </MessageScrollerItem>
-              ))}
+            <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-5 px-4 py-8 text-[length:var(--chat-font-size)]">
+              {runs.map((run, index) => {
+                const state = continuity[index];
+                const mergeGap = Boolean(state?.continuesFromPrevious) && index > 0;
+                return (
+                  <MessageScrollerItem
+                    key={run.key}
+                    messageId={run.key}
+                    className={mergeGap ? '-mt-2' : undefined}
+                  >
+                    <RunTurn
+                      run={run}
+                      runId={run.runId ?? spawnId}
+                      streaming={Boolean(running) && index === runs.length - 1}
+                      threadId={threadId}
+                      onOpenSpawn={onOpenSpawn}
+                      readOnly
+                      continued={state?.continuesFromPrevious}
+                      showMessageActions={state?.showMessageActions}
+                    />
+                  </MessageScrollerItem>
+                );
+              })}
             </MessageScrollerContent>
           </MessageScrollerViewport>
         </MessageScroller>
@@ -288,20 +347,7 @@ export function SpawnView({
               {running ? <RunAttributionBadge run={activeRun} /> : null}
             </>
           ),
-          actions: running ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={stopping}
-              className="shrink-0 gap-1.5 text-muted-foreground hover:text-destructive"
-              onClick={onStop}
-              data-testid="ide-spawn-stop"
-            >
-              <SquareIcon className="size-3 fill-current" />
-              Stop
-            </Button>
-          ) : null,
+          actions,
         }}
       />
     </div>

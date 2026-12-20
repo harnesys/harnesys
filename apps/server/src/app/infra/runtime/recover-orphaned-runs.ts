@@ -162,7 +162,10 @@ async function sweepTerminalSnapshots(orgId: string): Promise<void> {
             .selectFrom('runs')
             .select('run_id')
             .where('org_id', '=', orgId)
-            .where('status', 'in', [...RUN_TERMINAL_STATUSES]),
+            .where('status', 'in', [...RUN_TERMINAL_STATUSES])
+            .where((runEb) =>
+              runEb.or([runEb('parent_run_id', 'is', null), runEb('status', '=', 'completed')]),
+            ),
         )
         .execute();
     },

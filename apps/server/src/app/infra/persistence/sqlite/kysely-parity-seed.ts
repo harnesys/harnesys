@@ -37,6 +37,11 @@ export function seedLifecycleRows(fixture: Fixture): void {
   row('r-cl2', 't-cl2', 'queued', { createdAt: at(3) });
   row('r-cl3', 't-cl3', 'queued', { createdAt: at(4) });
   row('r-cl-child', 't-cl3', 'queued', { parentRunId: 'r-parent', createdAt: at(1) });
+  row('r-cl-child-retry', 't-cl4', 'queued', {
+    parentRunId: 'r-parent',
+    attempt: 2,
+    createdAt: at(2.5),
+  });
   row('r-cl-claimed', 't-cl5', 'queued', { createdAt: at(5), claim: null });
   row('r-cl-done', 't-cl6', 'queued', { createdAt: at(6), claim: at(7) });
   row('r-wait-1', 't-w1', 'waiting', { waitFireAt: T + 2000, wakeKey: 'k1', updatedAt: at(2) });

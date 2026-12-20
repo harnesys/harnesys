@@ -25,7 +25,16 @@ export async function writeTransitionCheckpoint(
     return;
   }
   if (RUN_TERMINAL_STATUSES.has(to)) {
-    await deps.checkpoints.delete(executor, runId);
+    const run = await executor
+      .selectFrom('runs')
+      .select('parent_run_id')
+      .where('org_id', '=', deps.orgId)
+      .where('run_id', '=', runId)
+      .executeTakeFirst();
+    const keepSnapshot = to !== 'completed' && run?.parent_run_id != null;
+    if (!keepSnapshot) {
+      await deps.checkpoints.delete(executor, runId);
+    }
     deps.transactions.afterCommit(deps.orgId, () => deps.checkpoints.drop([runId]));
   }
 }

@@ -32,12 +32,16 @@ export interface BranchSeedDeps {
   threads: ThreadRepositoryPort;
   events: RunEventStore;
   lifecycle: RunLifecycleStore;
-  stateFactory?: (threadId: string, runId: string | null) => InMemoryRuntimeState;
+  stateFactory?: (
+    threadId: string,
+    runId: string | null,
+    sessionId: string,
+  ) => InMemoryRuntimeState;
 }
 
 export function createBranchSeed(deps: BranchSeedDeps) {
   const stateOf = (threadId: string): InMemoryRuntimeState =>
-    deps.stateFactory?.(threadId, null) ?? new InMemoryRuntimeState(threadId);
+    deps.stateFactory?.(threadId, null, threadId) ?? new InMemoryRuntimeState(threadId);
   return {
     seededThreadState(threadId: string, agentId?: string): Promise<InMemoryRuntimeState> {
       const key = threadSessionKey(threadId, agentId);
@@ -49,18 +53,29 @@ export function createBranchSeed(deps: BranchSeedDeps) {
       deps.sessions.set(key, { state });
       return seedBranchState(threadId, state, null, agentId).then(() => state);
     },
-    seededRunState(
+    async seededRunState(
       threadId: string,
       runId: string | null,
       agentId?: string,
     ): Promise<InMemoryRuntimeState> {
-      const state = deps.stateFactory?.(threadId, runId) ?? new InMemoryRuntimeState(threadId);
-      return seedBranchState(threadId, state, runId, agentId).then(() => state);
+      const sessionId = await runSessionId(threadId, runId);
+      const state =
+        deps.stateFactory?.(threadId, runId, sessionId) ?? new InMemoryRuntimeState(sessionId);
+      await seedBranchState(threadId, state, runId, agentId);
+      return state;
     },
     seedBranchState(threadId: string, state: RuntimeState, agentId?: string): Promise<void> {
       return seedBranchState(threadId, state, null, agentId);
     },
   };
+
+  async function runSessionId(threadId: string, runId: string | null): Promise<string> {
+    if (runId === null) {
+      return threadId;
+    }
+    const run = await deps.lifecycle.get(runId).catch(() => null);
+    return run?.parentRunId !== undefined ? `${threadId}:${runId}` : threadId;
+  }
 
   function reseedIfEmpty(
     threadId: string,

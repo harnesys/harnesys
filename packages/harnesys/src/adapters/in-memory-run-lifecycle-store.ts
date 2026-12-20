@@ -227,7 +227,8 @@ export class InMemoryRunLifecycleStore implements RunLifecycleStore {
   listClaimable(opts?: { limit?: number; before?: string }): Promise<RunRecord[]> {
     return Promise.resolve(
       this.select(
-        (record) => record.status === 'queued' && record.parentRunId === undefined,
+        (record) =>
+          record.status === 'queued' && (record.parentRunId === undefined || record.attempt > 1),
         (record) => record.createdAt,
         opts?.limit,
         opts?.before,

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { InMemoryRunEventStore, InMemoryRunLifecycleStore } from 'harnesys';
-import { cancelThreadRun, type RunControlDeps } from './org-runtime-runs.ts';
+import { cancelThreadRun, type RunControlDeps, retryThreadRun } from './org-runtime-runs.ts';
 
 interface RunningRun {
   runId: string;
@@ -56,6 +56,36 @@ test('cancelling a cancelled run is a no-op', async () => {
 
   expect((await lifecycle.get(runId))?.status).toBe('cancelled');
   expect(await events.listByRun(runId)).toHaveLength(eventCount);
+});
+
+test('retrying a failed child requeues it for claim and records run.resumed', async () => {
+  const events = new InMemoryRunEventStore();
+  const lifecycle = new InMemoryRunLifecycleStore(events);
+  const runId = crypto.randomUUID();
+  await lifecycle.create({
+    runId,
+    threadId: crypto.randomUUID(),
+    agentId: 'agent-1',
+    agentName: 'Agent',
+    parentRunId: crypto.randomUUID(),
+  });
+  await lifecycle.claim(runId, 'instance-1', 60_000);
+  await lifecycle.transition(runId, 1, {
+    from: 'running',
+    to: 'failed',
+    events: [{ type: 'run.failed', message: 'boom' }],
+  });
+  let kicked = 0;
+
+  await retryThreadRun({ ...depsOf(lifecycle), kick: () => (kicked += 1) }, runId);
+
+  const record = await lifecycle.get(runId);
+  expect(record?.status).toBe('queued');
+  expect(record?.attempt).toBe(2);
+  expect(kicked).toBe(1);
+  const resumed = (await events.listByRun(runId)).filter((event) => event.type === 'run.resumed');
+  expect(resumed).toHaveLength(1);
+  expect((await lifecycle.listClaimable()).map((run) => run.runId)).toContain(runId);
 });
 
 test('cancel tolerates an executor that terminalizes the run first', async () => {

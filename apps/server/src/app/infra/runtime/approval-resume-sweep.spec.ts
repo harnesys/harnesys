@@ -69,7 +69,7 @@ class RecordingCommands extends NodeCommandQueuePort {
 }
 
 const fixture = createApprovalSweepFixture();
-const { approvals, seedRun, seedDecidedApproval, sweepOf } = fixture;
+const { approvals, seedRun, seedDecidedApproval, seedRunningLifecycle, sweepOf } = fixture;
 
 afterAll(() => {
   fixture.dispose();
@@ -170,7 +170,7 @@ test('a re-enqueued remote decision is routed to the live peer', async () => {
   expect(commands.enqueued[0]).toMatchObject({ type: 'APPROVAL_RESUME' });
 });
 
-test('a decided approval on a running run without an answer is terminalized once', async () => {
+test('a decided approval on a running run without an answer terminalizes run and approval once', async () => {
   const orgId = crypto.randomUUID();
   const runId = crypto.randomUUID();
   const threadId = crypto.randomUUID();
@@ -178,6 +178,7 @@ test('a decided approval on a running run without an answer is terminalized once
   await seedRun(orgId, runId, threadId, 'running');
   const approvalId = await seedDecidedApproval(orgId, runId, threadId, interruptId);
   const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
+  await seedRunningLifecycle(lifecycle, runId, threadId);
   const events = new RecordingApprovalEvents();
   let sessionCalls = 0;
   const sweep = sweepOf(
@@ -196,6 +197,7 @@ test('a decided approval on a running run without an answer is terminalized once
   const approval = await approvals.get(orgId, approvalId);
   expect(approval?.status).toBe('cancelled');
   expect(approval?.resumeState).toBe('applied');
+  expect((await lifecycle.get(runId))?.status).toBe('failed');
   expect(sessionCalls).toBe(0);
   expect(events.events.filter((event) => event.type === 'cancelled')).toHaveLength(1);
 });

@@ -13,6 +13,7 @@ export interface TurnFooterProps {
   branchChildren?: BranchChild[];
   answerText: string;
   onReply?: () => void;
+  showMessageActions?: boolean;
 }
 
 function footerFlags({
@@ -23,10 +24,11 @@ function footerFlags({
   branchChildren,
   answerText,
   readOnly,
+  showMessageActions = true,
 }: TurnFooterProps): { hasAttachments: boolean; hasActions: boolean } {
   const live = streaming && run.terminal === null;
   const hasAttachments = !live && collectRunAttachments(run, threadId).length > 0;
-  const hasAnswerActions = Boolean(answerText && !readOnly && !inherited);
+  const hasAnswerActions = Boolean(showMessageActions && answerText && !readOnly && !inherited);
   const hasActions = Boolean((branchChildren && branchChildren.length > 0) || hasAnswerActions);
   return { hasAttachments, hasActions };
 }
@@ -47,6 +49,7 @@ export function TurnFooter(props: TurnFooterProps) {
     branchChildren,
     answerText,
     onReply,
+    showMessageActions = true,
   } = props;
   const { hasAttachments, hasActions } = footerFlags(props);
   if (!hasAttachments && !hasActions) {
@@ -67,7 +70,7 @@ export function TurnFooter(props: TurnFooterProps) {
           {branchChildren && branchChildren.length > 0 ? (
             <BranchPointBadge runId={runId} branches={branchChildren} />
           ) : null}
-          {answerText && !readOnly && !inherited ? (
+          {showMessageActions && answerText && !readOnly && !inherited ? (
             <TurnMessageActions
               runId={runId}
               answerText={answerText}

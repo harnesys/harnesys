@@ -879,6 +879,112 @@ describe('spawn delegated access', () => {
     expect(captured).toHaveLength(0);
   });
 
+  test('refreshes delegated file access after a delegated approval before resuming the child', async () => {
+    const askPolicy: FileAccessPolicy = () => ({
+      decision: 'ask',
+      subject: { file: { path: '/outside/a.txt', action: 'read' } },
+    });
+    const allowPolicy: FileAccessPolicy = () => ({ decision: 'allow' });
+    let resolves = 0;
+    let asks = 0;
+    let childSnapshot: Snapshot = snapshot('completed');
+    const childState: RuntimeState = {
+      sessionId: 'spawn-refresh',
+      load: async () => childSnapshot,
+      commit: async () => {},
+      child: () => childState,
+    };
+    let attempts = 0;
+    const seenAccess: FileAccessPolicy[] = [];
+    const childRunner = (opts: GraphOpts): AsyncIterable<Event> => ({
+      [Symbol.asyncIterator]() {
+        let done = false;
+        return {
+          next: async (): Promise<IteratorResult<Event>> => {
+            if (done) {
+              return { done: true, value: undefined };
+            }
+            done = true;
+            attempts += 1;
+            if (opts.fileAccess !== undefined) {
+              seenAccess.push(opts.fileAccess);
+            }
+            if (attempts === 1) {
+              childSnapshot = {
+                ...snapshot('needs_input'),
+                runId: opts.runId ?? 'spawn-refresh',
+                sessionId: opts.state.sessionId,
+                cursor: {
+                  nodes: {},
+                  interrupt: {
+                    interruptId: 'ask-1',
+                    reason: 'allow read /outside/a.txt?',
+                    resumeSchema: { type: 'object' },
+                    nodeId: 'read',
+                    source: 'permission',
+                    tool: {
+                      name: 'read_file',
+                      input: { path: '/outside/a.txt' },
+                      toolCallId: 'call-1',
+                      subject: { file: { path: '/outside/a.txt', action: 'read' } },
+                    },
+                  },
+                },
+              };
+            } else {
+              childSnapshot = {
+                ...snapshot('completed'),
+                runId: opts.runId ?? 'spawn-refresh',
+                sessionId: opts.state.sessionId,
+              };
+            }
+            return { done: true, value: undefined };
+          },
+        };
+      },
+    });
+    const parentState: RuntimeState = {
+      sessionId: 'session-1',
+      load: async () => snapshot('completed'),
+      commit: async () => {},
+      child: () => childState,
+    };
+    const { parent } = wiredOpts({
+      state: parentState,
+      delegatedAccessFor: async () => {
+        resolves += 1;
+        return { fileAccess: resolves === 1 ? askPolicy : allowPolicy };
+      },
+      delegatedApprovals: {
+        ask: async () => {
+          asks += 1;
+          return { status: 'approved', scope: 'always' };
+        },
+      },
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: {
+        spawns: [
+          {
+            agentId: CHILD.id,
+            spawnId: 'spawn-refresh',
+            input: 'task',
+            budget: { maxSteps: 10 },
+          },
+        ],
+      },
+    });
+    await executeSpawn(prepared, parent, childRunner);
+    await waitUntil(() => attempts === 2);
+
+    expect(asks).toBe(1);
+    expect(resolves).toBe(2);
+    expect(seenAccess).toEqual([askPolicy, allowPolicy]);
+    expect(seenAccess[0]?.({ path: '/outside/a.txt', action: 'read' }).decision).toBe('ask');
+    expect(seenAccess[1]?.({ path: '/outside/a.txt', action: 'read' }).decision).toBe('allow');
+  });
+
   test('keeps parent access when the host has no resolver', async () => {
     const parentFileAccess: FileAccessPolicy = () => ({ decision: 'allow' });
     const parentPaths = { cwd: '/parent-root', threadDir: '/thread-dir' };

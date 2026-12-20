@@ -1,8 +1,10 @@
+import { RotateCcwIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { RowHeader } from '@/shared/ui/capability-rows';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
+import { ErrorNotice, ErrorNoticeAction } from '@/shared/ui/error-notice';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Switch } from '@/shared/ui/switch';
 
@@ -211,18 +213,17 @@ export function SettingsErrorBanner({
   testId?: string;
 }) {
   return (
-    <div
-      role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2"
-      data-testid={testId}
-    >
-      <div className="min-w-0 text-destructive text-sm">{message}</div>
-      {onRetry ? (
-        <Button type="button" size="sm" variant="outline" onClick={onRetry}>
-          Retry
-        </Button>
-      ) : null}
-    </div>
+    <ErrorNotice
+      testId={testId}
+      message={message}
+      actions={
+        onRetry ? (
+          <ErrorNoticeAction icon={RotateCcwIcon} onClick={onRetry}>
+            Retry
+          </ErrorNoticeAction>
+        ) : null
+      }
+    />
   );
 }
 

@@ -15,6 +15,8 @@ export function RunTurn({
   inherited = false,
   branchChildren,
   undoable = false,
+  continued = false,
+  showMessageActions = true,
 }: {
   run: FeedRun;
   runId: string;
@@ -26,6 +28,8 @@ export function RunTurn({
   inherited?: boolean;
   branchChildren?: BranchChild[];
   undoable?: boolean;
+  continued?: boolean;
+  showMessageActions?: boolean;
 }) {
   const deletable = !streaming && !readOnly && !inherited ? errorEventOf(run) : undefined;
   return (
@@ -40,6 +44,8 @@ export function RunTurn({
         inherited={inherited}
         branchChildren={branchChildren}
         undoable={undoable}
+        continued={continued}
+        showMessageActions={showMessageActions}
       />
       {run.error ? (
         <FailedMessageView

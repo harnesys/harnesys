@@ -132,6 +132,27 @@ describe('DecideApprovalUseCase rule persistence', () => {
   });
 });
 
+test('a losing decide reports the stored applied state instead of decided', async () => {
+  const { useCase, store } = build();
+  if (store.row === null) {
+    throw new Error('approval row fixture is missing');
+  }
+  store.row = { ...store.row, status: 'approved', resumeState: 'applied' };
+  store.decide = async () => ({ winner: false, status: 'approved' });
+  const result = await useCase.execute({
+    orgId: 'org-1',
+    approvalId: 'approval-1',
+    acting: APPROVAL_TEST_ACTING,
+    body: { decision: 'approve', surface: 'web' },
+  });
+  expect(result).toEqual({
+    winner: false,
+    status: 'approved',
+    resumed: true,
+    resumeState: 'applied',
+  });
+});
+
 describe('DecideApprovalUseCase operation persistence', () => {
   function withOps(store: StoreStub): void {
     if (store.row) {

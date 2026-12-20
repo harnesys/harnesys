@@ -45,7 +45,14 @@ class LiveClaimStub extends EventClaimPort {
 }
 
 const fixture = createApprovalSweepFixture();
-const { approvals, seedRun, seedDecidedApproval, seedParkedLifecycle, sweepOf } = fixture;
+const {
+  approvals,
+  seedRun,
+  seedDecidedApproval,
+  seedParkedLifecycle,
+  seedRunningLifecycle,
+  sweepOf,
+} = fixture;
 
 afterAll(() => {
   fixture.dispose();
@@ -169,6 +176,42 @@ test('an unknown interrupt for an undelivered answer cancels the stale approval 
   expect(approval?.resumeState).toBe('applied');
   expect((await lifecycle.get(runId))?.status).toBe('needs_input');
   expect(events.events.filter((event) => event.type === 'cancelled')).toHaveLength(1);
+});
+
+test('a live local delegated waiter still receives a decided approval', async () => {
+  const orgId = crypto.randomUUID();
+  const runId = crypto.randomUUID();
+  const threadId = crypto.randomUUID();
+  const interruptId = 'perm/run/act/0';
+  await seedRun(orgId, runId, threadId, 'running');
+  const approvalId = await seedDecidedApproval(orgId, runId, threadId, interruptId);
+  const lifecycle = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
+  await seedRunningLifecycle(lifecycle, runId, threadId);
+  const events = new RecordingApprovalEvents();
+  const delegated: Array<{ runId: string; interruptId: string }> = [];
+  const sweep = sweepOf(
+    orgId,
+    lifecycle,
+    async () => {
+      throw new Error('a delegated waiter must be resolved without a session');
+    },
+    events,
+    {
+      resolveDelegated: (resolvedRunId, resolvedInterruptId) => {
+        delegated.push({ runId: resolvedRunId, interruptId: resolvedInterruptId });
+        return true;
+      },
+    },
+  );
+
+  await sweep.sweep();
+
+  const approval = await approvals.get(orgId, approvalId);
+  expect(approval?.status).toBe('approved');
+  expect(approval?.resumeState).toBe('applied');
+  expect(delegated).toEqual([{ runId, interruptId }]);
+  expect((await lifecycle.get(runId))?.status).toBe('running');
+  expect(events.events.filter((event) => event.type === 'cancelled')).toHaveLength(0);
 });
 
 test('the sweep processes every resumable page, not only the first 25', async () => {

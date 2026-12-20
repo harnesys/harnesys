@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { spyOn } from 'bun:test';
-import { and, eq, gt, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, lte, or, type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { RunRecord } from 'harnesys';
 import type { InsertObject, Kysely } from 'kysely';
@@ -296,7 +296,7 @@ export function claimableWhere(before?: string): SQL | undefined {
   const base = and(
     eq(runs.orgId, ORG_ID),
     eq(runs.status, 'queued'),
-    isNull(runs.parentRunId),
+    or(isNull(runs.parentRunId), gt(runs.attempt, 1)),
     notWorkerClaimedRun(),
   );
   return before === undefined ? base : and(base, gt(runs.createdAt, before));

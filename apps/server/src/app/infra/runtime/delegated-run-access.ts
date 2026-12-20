@@ -50,6 +50,7 @@ export interface DelegatedAccessParent {
   };
   paths: { cwd: string; threadDir: string };
   fileAccess: FileAccessPolicy;
+  refreshFileAccess?: () => Promise<FileAccessPolicy>;
   runtimeContext?: ThreadRuntimeContext;
   runtime?: RuntimePromptInfo;
   thread?: { id: string; kind: ThreadKind };
@@ -95,13 +96,15 @@ async function resolveDelegatedAccess(
   const parentCwd = canonicalExistingDirectory(parent.paths.cwd);
   const threadDir = canonicalExistingDirectory(parent.paths.threadDir);
   const cwd = workspace?.cwd ?? parentCwd;
+  const freshParent = await refreshParentFileAccess(parent);
   if (workspace !== null) {
-    assertWorkspaceAllowed(parent, workspace, parentCwd, threadDir);
+    assertWorkspaceAllowed(freshParent, workspace, parentCwd, threadDir);
   }
   const writable =
-    workspace === null || parent.fileAccess({ path: cwd, action: 'edit' }).decision === 'allow';
+    workspace === null ||
+    freshParent.fileAccess({ path: cwd, action: 'edit' }).decision === 'allow';
   const fileAccess = await childFileAccess(deps, {
-    parent,
+    parent: freshParent,
     request,
     grants,
     cwd,
@@ -122,6 +125,20 @@ async function resolveDelegatedAccess(
     ...(workspace !== null && parent.process !== undefined ? { process: parent.process } : {}),
     ...(grants.warnings.length > 0 ? { warnings: grants.warnings } : {}),
   };
+}
+
+async function refreshParentFileAccess(
+  parent: DelegatedAccessParent,
+): Promise<DelegatedAccessParent> {
+  if (parent.refreshFileAccess === undefined) {
+    return parent;
+  }
+  try {
+    const fileAccess = await parent.refreshFileAccess();
+    return { ...parent, fileAccess };
+  } catch {
+    return parent;
+  }
 }
 
 async function resolveGrants(

@@ -1,7 +1,6 @@
 import type { ThreadActiveRun } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertCircleIcon,
   CircleCheckIcon,
   CirclePauseIcon,
   LoaderCircleIcon,
@@ -17,6 +16,7 @@ import { type RunPhase, rerunIssueTask, retryRun, useRunPhase } from '@/features
 import { cancelRun } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { Button } from '@/shared/ui/button';
+import { ErrorNotice, ErrorNoticeAction } from '@/shared/ui/error-notice';
 import { RunAttributionBadge } from '@/shared/ui/run-attribution-badge';
 import { toast } from '@/shared/ui/toast';
 import { RetryBanner, useRetrySignal } from './retry-banner';
@@ -237,25 +237,21 @@ function FailedBar({
 }: BarActions & { text: string; runId: string | null }) {
   const { threadId, issueId, orgId, busy, setBusy } = actions;
   return (
-    <div className="flex items-center justify-between gap-2 bg-destructive/5 px-3 py-1.5">
-      <div className="flex min-w-0 items-center gap-2 text-xs">
-        <AlertCircleIcon className="size-3 shrink-0 text-destructive" />
-        <span className="truncate font-mono text-destructive" title={text}>
-          {text}
-        </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button
-          variant="outline"
-          size="xs"
-          disabled={busy !== null}
-          onClick={() => void relaunch({ threadId, orgId, issueId, runId, setBusy })}
-          data-testid="thread-run-retry"
-        >
-          <RotateCcwIcon />
-          {retryLabel(busy, issueId)}
-        </Button>
-      </div>
+    <div className="px-2 py-1.5">
+      <ErrorNotice
+        message={text}
+        mono
+        actions={
+          <ErrorNoticeAction
+            icon={RotateCcwIcon}
+            disabled={busy !== null}
+            onClick={() => void relaunch({ threadId, orgId, issueId, runId, setBusy })}
+            data-testid="thread-run-retry"
+          >
+            {retryLabel(busy, issueId)}
+          </ErrorNoticeAction>
+        }
+      />
     </div>
   );
 }

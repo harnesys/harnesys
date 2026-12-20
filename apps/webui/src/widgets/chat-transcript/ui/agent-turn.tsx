@@ -1,8 +1,9 @@
-import { AlertCircleIcon, RotateCcwIcon, TerminalIcon, Trash2Icon } from 'lucide-react';
+import { RotateCcwIcon, TerminalIcon, Trash2Icon } from 'lucide-react';
 import { useAgentStore } from '@/entities/agent';
 import type { FeedRun, FeedSegment } from '@/entities/session';
 import { quoteOfRunAnswer, replyHandlerOf } from '@/features/message-quote';
 import { cn } from '@/shared/lib/utils';
+import { ErrorNotice, ErrorNoticeAction } from '@/shared/ui/error-notice';
 import { pendingReplySpacing, segmentSpacing } from '../model/turn-spacing';
 import { useThreadHistoryAnchor } from '../model/use-thread-history-anchor';
 import { ActivityItems } from './activity-items';
@@ -27,42 +28,25 @@ export function FailedMessageView({
   onDelete?: () => void;
 }) {
   return (
-    <FeedNotice
+    <ErrorNotice
       testId="error-message-view"
-      tone="danger"
-      icon={AlertCircleIcon}
-      label="Error"
+      message={text}
+      mono
       actions={
         <>
           {onRetry ? (
-            <button
-              type="button"
-              onClick={onRetry}
-              title="Retry run"
-              className="inline-flex items-center gap-1 rounded-md border border-destructive/35 px-2 py-0.5 text-[11px] text-destructive transition-colors hover:bg-destructive/10"
-            >
-              <RotateCcwIcon className="size-3" />
+            <ErrorNoticeAction icon={RotateCcwIcon} onClick={onRetry} title="Retry run">
               Retry
-            </button>
+            </ErrorNoticeAction>
           ) : null}
           {onDelete ? (
-            <button
-              type="button"
-              onClick={onDelete}
-              title="Delete error"
-              className="inline-flex items-center gap-1 rounded-md border border-destructive/35 px-2 py-0.5 text-[11px] text-destructive transition-colors hover:bg-destructive/10"
-            >
-              <Trash2Icon className="size-3" />
+            <ErrorNoticeAction icon={Trash2Icon} onClick={onDelete} title="Delete error">
               Delete
-            </button>
+            </ErrorNoticeAction>
           ) : null}
         </>
       }
-    >
-      <div className="wrap-break-word font-mono text-destructive text-xs leading-relaxed">
-        {text}
-      </div>
-    </FeedNotice>
+    />
   );
 }
 export function SystemMessageView({ text }: { text: string }) {
@@ -85,6 +69,8 @@ export function AssistantMessageView({
   inherited = false,
   branchChildren,
   undoable = false,
+  continued = false,
+  showMessageActions = true,
 }: {
   run: FeedRun;
   runId: string;
@@ -95,6 +81,8 @@ export function AssistantMessageView({
   inherited?: boolean;
   branchChildren?: { id: string; agentId: string | null; title: string }[];
   undoable?: boolean;
+  continued?: boolean;
+  showMessageActions?: boolean;
 }) {
   const segments = run.segments;
   const { anchorSeq, toggle } = useThreadHistoryAnchor(threadId);
@@ -133,6 +121,7 @@ export function AssistantMessageView({
     branchChildren,
     answerText,
     onReply,
+    showMessageActions,
   };
   const footer = hasTurnFooter(footerProps) ? <TurnFooter {...footerProps} /> : null;
   return (
@@ -174,7 +163,7 @@ export function AssistantMessageView({
             }
             return (
               <div key={segment.key} className={cn('min-w-0', spacing)}>
-                {index === firstAssistantIndex ? (
+                {!continued && index === firstAssistantIndex ? (
                   <AgentTurnHeading agent={agent} name={runAgentName} at={runAt} />
                 ) : null}
                 {segmentNode}
@@ -189,7 +178,7 @@ export function AssistantMessageView({
       ) : null}
       {pendingReply && !pendingInline ? (
         <div className={pendingReplySpacing(lastSegment)}>
-          <AgentTurnHeading agent={agent} name={runAgentName} at={runAt} />
+          {!continued ? <AgentTurnHeading agent={agent} name={runAgentName} at={runAt} /> : null}
           <ActivityRail live={true}>
             <ThinkingLine text="" live={true} threadId={threadId} />
           </ActivityRail>

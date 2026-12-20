@@ -3,6 +3,7 @@ import type {
   ApprovalDecisionScope,
   ApprovalOption,
   ApprovalRule,
+  ApprovalStatus,
   DecideApprovalBody,
   DecideApprovalResponse,
 } from '@harnesys/contracts';
@@ -95,26 +96,44 @@ export class DecideApprovalUseCase {
       ...(extend === undefined ? {} : { extend }),
       ...(scope === undefined ? {} : { scope }),
     };
-    const result = await this.store.decide(request.orgId, {
-      approvalId: request.approvalId,
-      decision,
-      surface: request.body.surface,
-      decidedByActorId: actor.id,
-      resume: plan,
-      ...(request.body.note === undefined ? {} : { note: request.body.note }),
-    });
-    if (!result.winner) {
-      return { winner: false, status: result.status, resumed: false, resumeState: 'decided' };
+    let winner = false;
+    let status: ApprovalStatus = row.status;
+    let decided = row;
+    const work = async (): Promise<void> => {
+      const result = await this.store.decide(request.orgId, {
+        approvalId: request.approvalId,
+        decision,
+        surface: request.body.surface,
+        decidedByActorId: actor.id,
+        resume: plan,
+        ...(request.body.note === undefined ? {} : { note: request.body.note }),
+      });
+      winner = result.winner;
+      status = result.status;
+      if (!winner) {
+        return;
+      }
+      decided = (await this.store.get(request.orgId, request.approvalId)) ?? row;
+      await this.persistRule(request.orgId, decided, decision, rule, scope);
+    };
+    await (this.transactions?.runInTransaction(request.orgId, work, 'approval decision') ?? work());
+    if (!winner) {
+      const current = await this.store.get(request.orgId, request.approvalId);
+      const resumeState = current?.resumeState === 'applied' ? 'applied' : 'decided';
+      return {
+        winner: false,
+        status: current?.status ?? status,
+        resumed: resumeState === 'applied',
+        resumeState,
+      };
     }
-    const decided = (await this.store.get(request.orgId, request.approvalId)) ?? row;
-    await this.persistRule(request.orgId, decided, decision, rule, scope);
     this.events.emit(request.orgId, { type: 'decided', approval: decided });
     const resumeState = await this.resume(request.orgId, {
       row: decided,
       plan,
       note: request.body.note,
     });
-    return { winner: true, status: result.status, resumed: resumeState === 'applied', resumeState };
+    return { winner: true, status, resumed: resumeState === 'applied', resumeState };
   }
 
   private async decideAgentChange(
@@ -225,15 +244,14 @@ export class DecideApprovalUseCase {
         plan: input.plan,
         ...(input.note === undefined ? {} : { note: input.note }),
       });
-      if (!applied) {
-        this.log.info(
-          { orgId, runId: input.row.runId, interruptId: input.row.interruptId },
-          'approval resume skipped: delegated child has no live waiter',
-        );
-        return 'decided';
+      if (applied) {
+        await this.store.markResumeApplied(orgId, input.row.id);
+        return 'applied';
       }
-      await this.store.markResumeApplied(orgId, input.row.id);
-      return 'applied';
+      this.log.info(
+        { orgId, runId: input.row.runId, interruptId: input.row.interruptId },
+        'approval resume: no live delegated waiter, falling back to local resume',
+      );
     }
     const claim = await this.claims.findByRun(orgId, input.row.runId);
     if (claim !== null) {

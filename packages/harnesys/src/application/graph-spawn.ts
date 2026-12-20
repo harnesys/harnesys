@@ -1023,6 +1023,23 @@ async function runOneChild(input: {
           ...toolUseProp(),
         };
       }
+      const refreshed = await resolveSpawnAccess(parent, target);
+      if (refreshed.error !== undefined) {
+        parent.logger?.warn(
+          `[delegated-access] could not refresh access after approval: ${refreshed.error.message}`,
+        );
+      } else if (refreshed.access !== undefined) {
+        childOpts.fileAccess = refreshed.access.fileAccess;
+        if (refreshed.access.paths !== undefined) {
+          childOpts.paths = refreshed.access.paths;
+        }
+        if (refreshed.access.process !== undefined) {
+          childOpts.process = refreshed.access.process;
+        }
+        if (refreshed.access.runtime !== undefined) {
+          childOpts.runtime = refreshed.access.runtime;
+        }
+      }
       attemptOpts = {
         ...childOpts,
         input: null,

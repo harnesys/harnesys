@@ -141,7 +141,10 @@ export async function retryThreadRun(
     advanceAttempt: true,
     interruptId: null,
     waitFireAt: null,
-    events: [],
+    events:
+      rec.parentRunId === undefined
+        ? []
+        : [{ type: 'run.resumed', message: 'subagent retried by user' }],
   });
   deps.kick();
   return { runId };

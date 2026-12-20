@@ -280,7 +280,7 @@ export class SqliteRunLifecycleStore implements RunLifecycleStore {
       .select(RUN_RECORD_COLUMNS)
       .where('org_id', '=', this.deps.orgId)
       .where('status', '=', 'queued')
-      .where('parent_run_id', 'is', null)
+      .where((eb) => eb.or([eb('parent_run_id', 'is', null), eb('attempt', '>', 1)]))
       .where(notWorkerClaimedRunKysely);
     const scoped =
       opts?.before === undefined ? matching : matching.where('created_at', '>', opts.before);

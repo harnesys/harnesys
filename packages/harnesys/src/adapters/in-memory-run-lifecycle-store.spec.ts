@@ -34,6 +34,20 @@ describe('in-memory run lifecycle store', () => {
     expect(stale).toEqual([]);
   });
 
+  test('listClaimable includes retried child runs but not fresh child queue rows', async () => {
+    const store = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
+    store.runs.set(
+      'fresh-child',
+      record({ runId: 'fresh-child', parentRunId: 'root-1', status: 'queued', attempt: 1 }),
+    );
+    store.runs.set(
+      'retried-child',
+      record({ runId: 'retried-child', parentRunId: 'root-1', status: 'queued', attempt: 2 }),
+    );
+    const claimable = await store.listClaimable();
+    expect(claimable.map((run) => run.runId)).toEqual(['retried-child']);
+  });
+
   test('listStaleRunning lists a stale root run', async () => {
     const store = new InMemoryRunLifecycleStore(new InMemoryRunEventStore());
     const now = Date.now();

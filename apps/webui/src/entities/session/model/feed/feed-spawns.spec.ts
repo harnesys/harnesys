@@ -47,6 +47,23 @@ describe('spawn fold ownership', () => {
     expect(spawn?.agentName).toBe('Worker');
   });
 
+  test('a resumed child run returns to running after a failure', () => {
+    const fold = createSpawnFold();
+    spawnProcess(fold, spawned(), undefined);
+    spawnProcess(
+      fold,
+      { type: 'run.failed', message: 'boom', runId: 'spawn-1' } as SessionEvent,
+      undefined,
+    );
+    expect(spawnSnapshot(fold)[0]?.status).toBe('failed');
+    spawnProcess(
+      fold,
+      { type: 'run.resumed', message: 'subagent retried by user', runId: 'spawn-1' },
+      undefined,
+    );
+    expect(spawnSnapshot(fold)[0]?.status).toBe('running');
+  });
+
   test('settles an owned child on error', () => {
     const fold = createSpawnFold();
     spawnProcess(fold, spawned(), undefined);

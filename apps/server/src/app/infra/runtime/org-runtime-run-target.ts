@@ -318,6 +318,7 @@ function delegatedAccessForOf(
       agent: prepared.agent,
       paths: prepared.paths,
       fileAccess: access.fileAccess,
+      refreshFileAccess: () => runTargetFileAccess(deps, prepared),
       runtimeContext: prepared.runtime,
       runtime: access.runtime,
       thread: prepared.thread,

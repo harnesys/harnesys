@@ -13,7 +13,7 @@ import {
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
-import { createDelegatedApprovalHub } from './delegated-approval-hub.ts';
+import { createDelegatedApprovalHub, delegatedResolveHook } from './delegated-approval-hub.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
 import { wireOrgPlugins } from './org-plugin-wiring.ts';
 import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
@@ -183,10 +183,10 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     threads: deps.threads,
     events: runEvents,
     lifecycle: runLifecycle,
-    stateFactory: (threadId, runId) =>
+    stateFactory: (_threadId, runId, sessionId) =>
       new RuntimeStateStore(
         deps.orgId,
-        threadId,
+        sessionId,
         runId,
         { kysely: session.kysely, kyselyReader: session.kyselyReader },
         checkpointSink,
@@ -261,6 +261,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
           hub: deps.hub,
           lifecycle: runLifecycle,
           sessionFor,
+          ...delegatedResolveHook(delegatedApprovals),
           ...(deps.approvalEvents === undefined ? {} : { approvalEvents: deps.approvalEvents }),
           ...(deps.logger === undefined ? {} : { logger: deps.logger }),
         })

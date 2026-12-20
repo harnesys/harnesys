@@ -29,6 +29,23 @@ export interface DelegatedApprovalHubCreateDeps {
   logger?: Logger;
 }
 
+export function delegatedResolveHook(hub: DelegatedApprovalHub | undefined): {
+  resolveDelegated?: (
+    runId: string,
+    interruptId: string,
+    plan: ApprovalResumePlan,
+    note?: string,
+  ) => boolean;
+} {
+  if (hub === undefined) {
+    return {};
+  }
+  return {
+    resolveDelegated: (runId, interruptId, plan, note) =>
+      hub.resolve(runId, interruptId, plan, note),
+  };
+}
+
 export function createDelegatedApprovalHub(
   deps: DelegatedApprovalHubCreateDeps,
 ): DelegatedApprovalHub | undefined {
