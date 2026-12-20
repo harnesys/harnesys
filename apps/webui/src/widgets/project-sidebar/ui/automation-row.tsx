@@ -4,9 +4,9 @@ import { automationKindLabel } from '@/integrations/registry';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 import { IconRef } from '@/shared/ui/icon';
 import { RowActivityTrailing } from '../model/row-status';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 export function AutomationRow({
   automation,
@@ -74,33 +74,25 @@ export function AutomationRow({
       }
       actions={
         archived ? (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Restore automation"
+          <SidebarCardAction
+            label="Restore automation"
+            icon={<ArchiveRestoreIcon />}
             data-testid={`automation-restore-${automation.id}`}
             onClick={(event) => {
               event.stopPropagation();
               onRestore?.();
             }}
-          >
-            <ArchiveRestoreIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-            <span className="sr-only">Restore automation</span>
-          </Button>
+          />
         ) : (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Configure automation"
+          <SidebarCardAction
+            label="Configure automation"
+            icon={<CogIcon />}
             data-testid={`automation-config-${automation.id}`}
             onClick={(event) => {
               event.stopPropagation();
               onSettings();
             }}
-          >
-            <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-            <span className="sr-only">Configure automation</span>
-          </Button>
+          />
         )
       }
       onClick={onSelect}

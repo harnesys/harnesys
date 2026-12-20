@@ -7,6 +7,16 @@ import { UnreadDot } from './unread-dot';
 
 type CardDataAttributes = Record<`data-${string}`, string>;
 
+function actionPaddingClass(count: number): string {
+  if (count === 1) {
+    return 'group-hover/sidebar-card:pr-6';
+  }
+  if (count === 2) {
+    return 'group-hover/sidebar-card:pr-12';
+  }
+  return 'group-hover/sidebar-card:pr-[4.25rem]';
+}
+
 export interface SidebarCardRowProps {
   leading: ReactNode;
   title: string;
@@ -17,6 +27,7 @@ export interface SidebarCardRowProps {
   branched?: boolean;
   tags?: ReactNode;
   actions?: ReactNode;
+  actionsCount?: number;
   selected?: boolean;
   archived?: boolean;
   testId?: string;
@@ -42,6 +53,7 @@ export function SidebarCardRow({
   branched = false,
   tags = null,
   actions = null,
+  actionsCount,
   selected = false,
   archived = false,
   testId,
@@ -56,13 +68,16 @@ export function SidebarCardRow({
   onClick,
   onDoubleClick,
 }: SidebarCardRowProps) {
+  const resolvedActionsCount = actions ? (actionsCount ?? 1) : 0;
   const content = (
     <>
       <span className="row-span-2 flex">{leading}</span>
       <span
         className={cn(
           'flex min-w-0 items-center gap-1',
-          actions && titleClassName === undefined && 'group-hover/sidebar-card:pr-6',
+          resolvedActionsCount > 0 &&
+            titleClassName === undefined &&
+            actionPaddingClass(resolvedActionsCount),
           titleClassName,
           contentClassName,
         )}

@@ -5,7 +5,7 @@ import { INBOX_KIND_ICONS, INBOX_KIND_TONES } from '@/features/manage-inbox';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 
 const APPROVAL_STATUS_TONES: Record<ReturnType<typeof statusTone>, string> = {
@@ -47,6 +47,9 @@ export function InboxEventRow({
     item.kind === 'approval'
       ? 'Review and decide'
       : item.text || fieldsSummary || (item.readOnly ? 'Org notice' : '');
+  const showActions = unread || item.kind !== 'approval';
+  const canDelete = item.kind !== 'approval';
+  const actionsCount = showActions ? 1 + (canDelete && unread ? 1 : 0) : undefined;
   return (
     <SidebarCardRow
       testId={`inbox-item-${item.id}`}
@@ -80,42 +83,34 @@ export function InboxEventRow({
         ) : null
       }
       tooltip={meta || item.title}
+      actionsCount={actionsCount}
       actions={
-        unread || item.kind !== 'approval' ? (
+        showActions ? (
           <>
             {unread ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                title="Mark read"
-                aria-label="Mark read"
+              <SidebarCardAction
+                label="Mark read"
+                icon={<CheckIcon />}
                 disabled={markPending}
                 data-testid={`inbox-item-read-${item.id}`}
                 onClick={(event) => {
                   event.stopPropagation();
                   onMarkRead();
                 }}
-              >
-                <CheckIcon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-              </Button>
+              />
             ) : null}
-            {item.kind !== 'approval' ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                title="Delete notification"
-                aria-label="Delete notification"
+            {canDelete ? (
+              <SidebarCardAction
+                label="Delete notification"
+                icon={<Trash2Icon />}
+                destructive
                 disabled={deletePending}
                 data-testid={`inbox-item-delete-${item.id}`}
                 onClick={(event) => {
                   event.stopPropagation();
                   onDelete();
                 }}
-              >
-                <Trash2Icon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-              </Button>
+              />
             ) : null}
           </>
         ) : null

@@ -16,6 +16,7 @@ import { UserAvatar } from '@/shared/ui/user-avatar';
 import { threadAgentId } from '../model/all-threads-view';
 import { RowActivityTrailing, threadActivity } from '../model/row-status';
 import { openThreadRecord } from '../model/thread-actions';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { ThreadKindIcon } from './thread-kind-icon';
 
@@ -122,14 +123,12 @@ export function ConversationRow({
       pinned={thread.pinned}
       metaRight={metaRight}
       tags={tags}
-      titleClassName={canDelete ? 'group-hover/sidebar-card:pr-11' : undefined}
+      actionsCount={canDelete ? 2 : 1}
       actions={
         <>
-          <button
-            type="button"
-            className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
-            title={archived ? 'Restore thread' : 'Archive thread'}
-            aria-label={archived ? 'Restore thread' : 'Archive thread'}
+          <SidebarCardAction
+            label={archived ? 'Restore thread' : 'Archive thread'}
+            icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
             data-testid={
               archived ? `conversation-restore-${thread.id}` : `conversation-archive-${thread.id}`
             }
@@ -137,27 +136,18 @@ export function ConversationRow({
               event.stopPropagation();
               toggleArchive(thread);
             }}
-          >
-            {archived ? (
-              <ArchiveRestoreIcon className="size-3" />
-            ) : (
-              <ArchiveIcon className="size-3" />
-            )}
-          </button>
+          />
           {canDelete ? (
-            <button
-              type="button"
-              className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent hover:text-destructive"
-              title="Delete thread"
-              aria-label="Delete thread"
+            <SidebarCardAction
+              label="Delete thread"
+              icon={<Trash2Icon />}
+              destructive
               data-testid={`conversation-delete-${thread.id}`}
               onClick={(event) => {
                 event.stopPropagation();
                 deleteThread(thread, { navigate: selected });
               }}
-            >
-              <Trash2Icon className="size-3" />
-            </button>
+            />
           ) : null}
         </>
       }

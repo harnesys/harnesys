@@ -13,12 +13,12 @@ import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 
@@ -189,19 +189,15 @@ function DashboardRow({
       title={name}
       meta={`${widgetCount} ${widgetCount === 1 ? 'widget' : 'widgets'}`}
       actions={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title="Configure dashboard"
+        <SidebarCardAction
+          label="Configure dashboard"
+          icon={<CogIcon />}
           data-testid={`dashboard-config-${dashboardId}`}
           onClick={(event) => {
             event.stopPropagation();
             onSettings();
           }}
-        >
-          <CogIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-          <span className="sr-only">Configure dashboard</span>
-        </Button>
+        />
       }
       onClick={onSelect}
     />

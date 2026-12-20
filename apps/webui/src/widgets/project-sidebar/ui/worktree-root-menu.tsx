@@ -19,7 +19,6 @@ import {
   repositoryWorktreeDeleteFailureText,
   repositoryWorktreesQueryKey,
 } from '@/shared/api/repository-worktrees';
-import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
+import { SidebarCardAction } from './sidebar-card-action';
 import { worktreeFilesTreeQueryKey } from './worktree-tree-key';
 
 export interface WorktreeRootMenuProps {
@@ -48,18 +48,14 @@ export function WorktreeRootMenu({ projectId, orgId, worktree, onRefresh }: Work
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <DropdownMenuTrigger
         render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Worktree actions · ${worktree.branch}`}
+          <SidebarCardAction
+            label={`Worktree actions · ${worktree.branch}`}
+            icon={<MoreHorizontalIcon />}
             className="opacity-0 group-hover/ws:opacity-100 data-open:opacity-100"
           />
         }
         onClick={(event) => event.stopPropagation()}
-      >
-        <MoreHorizontalIcon className="text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-        <span className="sr-only">Worktree actions</span>
-      </DropdownMenuTrigger>
+      />
       <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
         <WorktreeRootMenuItems
           projectId={projectId}

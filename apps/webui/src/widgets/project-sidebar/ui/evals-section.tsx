@@ -39,6 +39,7 @@ import { matchesSectionSearch, useSectionSearchStore } from '../model/section-se
 import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { EvalThreadsSection } from './eval-threads-section';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroupHeader } from './sidebar-group-header';
@@ -176,12 +177,11 @@ function EvalBenchRow({
       title={bench.title}
       meta={<span className={running ? 'text-live' : undefined}>{evalMeta(bench)}</span>}
       actions={
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          disabled={!archived && running}
+        <SidebarCardAction
+          label={archived ? 'Restore eval' : 'Archive eval'}
           title={archiveTitle}
-          aria-label={archived ? 'Restore eval' : 'Archive eval'}
+          icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+          disabled={!archived && running}
           data-testid={
             archived ? `eval-bench-restore-${bench.id}` : `eval-bench-archive-${bench.id}`
           }
@@ -189,13 +189,7 @@ function EvalBenchRow({
             event.stopPropagation();
             onToggleArchive();
           }}
-        >
-          {archived ? (
-            <ArchiveRestoreIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-          ) : (
-            <ArchiveIcon className="size-3.5 text-sidebar-foreground/50 group-hover:button:text-sidebar-foreground" />
-          )}
-        </Button>
+        />
       }
       onClick={onOpen}
     />

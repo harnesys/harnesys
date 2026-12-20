@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TerminalSessionRecord } from '@/shared/api/terminals';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 
 function TerminalTitleInput({
@@ -117,56 +117,39 @@ export function TerminalRow({
           {session.exited ? 'Exited' : 'Active'}
         </span>
       }
-      titleClassName="group-hover/sidebar-card:pr-16"
+      actionsCount={session.exited ? 2 : 3}
       actions={
         <>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-5"
-            aria-label="Rename terminal"
-            title="Rename terminal"
+          <SidebarCardAction
+            label="Rename terminal"
+            icon={<PencilIcon />}
             data-testid={`terminal-rename-${session.id}`}
             onClick={(event) => {
               event.stopPropagation();
               setEditing(true);
             }}
-          >
-            <PencilIcon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-          </Button>
+          />
           {!session.exited ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="size-5"
-              aria-label="Stop session"
-              title="Stop session"
+            <SidebarCardAction
+              label="Stop session"
+              icon={<CircleStopIcon />}
               data-testid={`terminal-stop-${session.id}`}
               onClick={(event) => {
                 event.stopPropagation();
                 onStop();
               }}
-            >
-              <CircleStopIcon className="size-3 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
-            </Button>
+            />
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="size-5"
-            aria-label="Kill terminal"
-            title="Kill terminal"
+          <SidebarCardAction
+            label="Kill terminal"
+            icon={<Trash2Icon />}
+            destructive
             data-testid={`terminal-kill-${session.id}`}
             onClick={(event) => {
               event.stopPropagation();
               onDelete();
             }}
-          >
-            <Trash2Icon className="size-3 text-sidebar-foreground/50 group-hover/button:text-destructive" />
-          </Button>
+          />
         </>
       }
       draggable
