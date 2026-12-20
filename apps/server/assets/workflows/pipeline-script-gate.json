@@ -1,0 +1,282 @@
+{
+  "name": "Pipeline with script gate",
+  "description": "Plan -> implement -> script gate -> report pipeline with typed failure on gate error/failure. Replace placeholder agents 11111111-1111-4111-8111-111111111108 (planner), ...103 (implementer), ...106 (reporter).",
+  "tags": [
+    "pipeline",
+    "script",
+    "gate"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Pipeline with script gate",
+      "description": "Multi-agent pipeline stopped by a shell script gate that must print passed JSON.",
+      "tags": [
+        "pipeline",
+        "script",
+        "gate"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "string",
+          "description": "Task to plan and implement."
+        },
+        "gateCommand": {
+          "type": "string",
+          "description": "Shell gate command; exits 0 and prints JSON {\"passed\":true|false,\"details\":\"...\"}."
+        }
+      },
+      "required": [
+        "task",
+        "gateCommand"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "gateDetails": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "gateDetails"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "plan",
+        "title": "Plan"
+      },
+      {
+        "id": "implement",
+        "title": "Implement"
+      },
+      {
+        "id": "gate",
+        "title": "Script gate"
+      },
+      {
+        "id": "report",
+        "title": "Report"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "plan",
+          "type": "agent",
+          "phase": "plan",
+          "label": "Plan the task",
+          "agentId": "11111111-1111-4111-8111-111111111108",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "plan": {
+                "type": "string"
+              },
+              "targetFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "plan",
+              "targetFiles"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Task: {{ inputs.task }}\nBreak the task into a short plan and target files. Return ONLY JSON {\"plan\":\"...\",\"targetFiles\":[\"...\"]}."
+        },
+        {
+          "id": "implement",
+          "type": "agent",
+          "phase": "implement",
+          "label": "Implement the plan",
+          "agentId": "11111111-1111-4111-8111-111111111103",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string"
+              },
+              "changedFiles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "summary",
+              "changedFiles"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Task: {{ inputs.task }}\nPlan: {{ steps.plan.output }}\nImplement the plan. Return ONLY JSON {\"summary\":\"...\",\"changedFiles\":[\"...\"]}."
+        },
+        {
+          "id": "gate",
+          "type": "script",
+          "phase": "gate",
+          "label": "Run script gate",
+          "command": "{{ inputs.gateCommand }}",
+          "shell": "bash",
+          "timeoutS": 300,
+          "onError": "error-edge",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "passed": {
+                "type": "boolean"
+              },
+              "details": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "passed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
+          "id": "route",
+          "type": "branch",
+          "phase": "report",
+          "label": "Gate verdict",
+          "cases": [
+            {
+              "id": "pass",
+              "when": "steps.gate.output.passed === true",
+              "label": "Gate passed"
+            }
+          ],
+          "default": {
+            "label": "Gate failed"
+          }
+        },
+        {
+          "id": "report",
+          "type": "agent",
+          "phase": "report",
+          "label": "Report pipeline result",
+          "agentId": "11111111-1111-4111-8111-111111111106",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string"
+              },
+              "gateDetails": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "summary",
+              "gateDetails"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Task: {{ inputs.task }}\nPlan: {{ steps.plan.output }}\nImplementation: {{ steps.implement.output }}\nGate result: {{ steps.gate.output }}\nReturn ONLY JSON {\"summary\":\"...\",\"gateDetails\":\"...\"} describing the change and the gate output."
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "script_failed",
+          "message": "Script gate failed for task {{ inputs.task }}"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "summary": "{{ steps.report.output.summary }}",
+            "gateDetails": "{{ steps.report.output.gateDetails }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "plan"
+        },
+        {
+          "id": "e2",
+          "from": "plan",
+          "fromHandle": "out",
+          "to": "implement"
+        },
+        {
+          "id": "e3",
+          "from": "plan",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e4",
+          "from": "implement",
+          "fromHandle": "out",
+          "to": "gate"
+        },
+        {
+          "id": "e5",
+          "from": "implement",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e6",
+          "from": "gate",
+          "fromHandle": "out",
+          "to": "route"
+        },
+        {
+          "id": "e7",
+          "from": "gate",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e8",
+          "from": "route",
+          "fromHandle": "case:pass",
+          "to": "report"
+        },
+        {
+          "id": "e9",
+          "from": "route",
+          "fromHandle": "default",
+          "to": "failed"
+        },
+        {
+          "id": "e10",
+          "from": "report",
+          "fromHandle": "out",
+          "to": "done"
+        },
+        {
+          "id": "e11",
+          "from": "report",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

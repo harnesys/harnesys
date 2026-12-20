@@ -1,0 +1,157 @@
+---
+name: workflow-authoring
+description: Author, validate, publish and operate Harnesys Workflows with the workflow_* tools - WorkflowSpec JSON (nodes, edges, handles, expressions, templates, JSON Schemas), fan-out/loop/parallel/subflow/human-gate patterns, bundled templates, validation errors and run control.
+when_to_use: "Whenever the task asks to create, edit, validate, publish, run, pause/resume/stop/retry or debug a multi-step workflow, or to choose between a workflow, an issue board and agents. Load before calling workflow_create/workflow_update/workflow_validate/workflow_run or interpreting workflow validation/run errors."
+---
+
+# Workflow Authoring
+
+Workflows are durable, versioned multi-step orchestrations: agent steps, shell scripts, sandboxed
+JavaScript transforms, branches, parallel/foreach/loop containers, subflows, durable human gates,
+issue/notify effects. A workflow is defined by a `WorkflowSpec` JSON document (`schemaVersion: 1`)
+and run through immutable published versions.
+
+Use the `workflow_*` tools for authoring and operation. Use `automation_*` to attach a schedule,
+webhook or event trigger to a workflow (target `workflow`); triggers are not part of the spec.
+
+## How to use this skill
+
+Load a reference file with `load_skill` `{ "name": "workflow-authoring", "file": "references/<name>.md" }`
+only when the task needs it:
+
+| File | Contents | Load when |
+|---|---|---|
+| `references/spec-reference.md` | Exact WorkflowSpec contract: meta/inputs/outputs/phases/budget, every node type and its fields, handles, expressions, templates, JSON Schema rules, limits, retries and errors | Writing or editing any spec, or checking a field name |
+| `references/tools.md` | Every `workflow_*` tool: inputs, outputs, lifecycle order, error codes and next actions | Choosing which tool to call or fixing a tool error |
+| `references/patterns.md` | Recipes: fan-out + outputSchema, fan-out/in (S1/S4), parallel worktree-per-item (S3), loop-until (S2/S6), FSM via loop+branch, parallel, subflow, human gate, wait, issueOp/notify, triggers, anti-patterns | Designing a workflow, not just translating a spec |
+| `references/templates.md` | The 9 bundled starter templates, their inputs/outputs/placeholder agent ids and how to instantiate/override them | A starter template fits, or the user asks what templates exist |
+| `references/troubleshooting.md` | Validation issue codes and fixes, runtime error/stop codes, control-state errors, effect/indeterminate semantics | `workflow_validate` or a tool returned issues/errors |
+
+## Quick start
+
+1. **Choose the surface.** Use a workflow when work fans out, loops until a check passes, waits on
+   people/timers, returns typed data, or must be versioned/reusable. Use an issue board when cards
+   and columns are the source of truth; use a single agent/delegation for one bounded request.
+2. **Inspect first.** `workflow_list` (existing definitions), `workflow_get { workflowId }`
+   (activeVersion/draft/inputSchema), `workflow_templates_list` (starter specs), `agents_list`
+   (exact agent ids for `agent` nodes). Never invent ids or input names.
+3. **Author the spec.** Follow `references/spec-reference.md`. Give every agent/script/transform an
+   `outputSchema` when its result drives control flow or later steps. Include a `branch default` edge
+   and explicit `error` edges where failures should route to a handler.
+4. **Validate before saving.** `workflow_validate { spec }` returns `{ valid, issues }`; each issue
+   has `path`, `code`, `message`, `severity`, optional `nodeId` and `action`. Fix **every** error and
+   every `branch_no_default` warning, then validate again.
+5. **Create/update, then publish.** `workflow_create` (new definition, starts as draft) or
+   `workflow_update` (existing definition, edits the draft), then `workflow_publish` to create the
+   immutable active version. A workflow without a published version cannot run
+   (`version_not_published`).
+6. **Run and observe.** `workflow_run` returns immediately with `{ run }`; it is asynchronous.
+   Use `workflow_status { runId }` (status, steps, attempts, humanTasks, artifacts, usage, error),
+   `workflow_events { runId, fromSeq? }` (durable journal), `workflow_control` (pause/resume/stop/
+   cancel/soft-stop/retry), `workflow_step_retry { runId, stepPathKey }` for one step. Human gates
+   appear in `workflow_status.humanTasks` and are answered from the Inbox/run UI — no workflow tool
+   answers them.
+7. **Reuse/transfer.** `workflow_export { workflowId }` returns a portable document; pass it as
+   `document` to `workflow_import` with optional `agentMapping` (old agentId → new agentId) and
+   `overwrite`. `workflow_archive` archives/restores a definition; running runs are not stopped.
+
+## Minimal valid spec
+
+```json
+{
+  "schemaVersion": 1,
+  "meta": { "name": "Audit target files", "tags": ["audit"] },
+  "inputs": {
+    "type": "object",
+    "properties": { "target": { "type": "string" } },
+    "required": ["target"],
+    "additionalProperties": false
+  },
+  "outputs": {
+    "type": "object",
+    "properties": {
+      "ok": { "type": "boolean" },
+      "summary": { "type": "string" }
+    },
+    "required": ["ok", "summary"],
+    "additionalProperties": false
+  },
+  "phases": [{ "id": "audit", "title": "Audit" }],
+  "graph": {
+    "nodes": [
+      { "id": "start", "type": "start" },
+      {
+        "id": "audit",
+        "type": "agent",
+        "phase": "audit",
+        "agentId": "11111111-1111-4111-8111-111111111111",
+        "prompt": "Audit {{ inputs.target }}. Return ONLY JSON {\"ok\":true|false,\"summary\":\"...\"}.",
+        "outputSchema": {
+          "type": "object",
+          "properties": { "ok": { "type": "boolean" }, "summary": { "type": "string" } },
+          "required": ["ok", "summary"],
+          "additionalProperties": false
+        }
+      },
+      { "id": "done", "type": "end", "output": {
+          "ok": "{{ steps.audit.output.ok }}",
+          "summary": "{{ steps.audit.output.summary }}"
+      } }
+    ],
+    "edges": [
+      { "id": "e1", "from": "start", "fromHandle": "out", "to": "audit" },
+      { "id": "e2", "from": "audit", "fromHandle": "out", "to": "done" }
+    ]
+  }
+}
+```
+
+(The agent id above is a placeholder; use a real id from `agents_list` or a template override.)
+
+## Ground rules
+
+- **No invented fields, types or handles.** The contract is `packages/contracts/src/workflows-*.ts`;
+  `references/spec-reference.md` mirrors it. Node ids and case ids are lowercase slugs
+  (`a-z`, `0-9`, `_`, `-`).
+- **One start, at least one end per graph/body; no cycles** except loop bodies. Repeated execution
+  is only a `loop` node with `until` or `while` and `maxIterations`.
+- **Reference only preceding steps.** `steps.<nodeId>.output` is valid only from nodes that run
+  before (dominate) the current node or are outer steps. Templates use data references only
+  (`{{ inputs.x }}`, `{{ steps.id.output.y }}`, `{{ item }}`, `{{ index }}`, `{{ items }}`,
+  `{{ iteration }}`); put conditions/arithmetic in expression fields (`when`, `until`, `while`,
+  `items`, `concurrency`, `itemKey`) or a `transform` step.
+- **Structured results are validated.** A step's `outputSchema` validates its returned JSON; invalid
+  agent output is repaired up to 5 attempts and then fails with `agent_invalid_output` /
+  `schema_repair_exhausted`. Always give structured outputs a strict schema and ask the model for
+  JSON only.
+- **Effects are honest.** Completed steps never rerun. After an uncertain failure an effect step
+  (`agent`, `script`, `issueOp`, `notify`) becomes `indeterminate` and is not auto-retried; retry
+  explicitly with `workflow_step_retry` (or `workflow_control action:"retry"`) and an
+  `idempotencyKey`.
+- **Human input is a `human` node**, durable on `workflow_human_tasks` — never `ask_user` or
+  run-scoped approvals inside an agent step. Agents inside workflow steps cannot call `ask_user`,
+  `map`, `wait`, delegation or any `workflow_*` tool (`WORKFLOW_STEP_TOOL_POLICY`).
+- **Secrets never go in a spec.** Prompt/script text and exported documents are portable; use
+  vault-backed credentials/connection names and existing permissions. Declare agent/script
+  permissions as narrowly as possible; a workflow cannot widen the initiator's rights.
+- **Respect limits:** up to 4096 items per foreach/parallel, 1000 agent calls per run, agent
+  concurrency 1..256 (default 16, foreach default 2), loop iterations ≤ 1000, 1000 nodes per graph /
+  4096 total, nesting 16, subflow depth 8, schema repair attempts 5, stall restarts 5.
+- **Run confirmation.** A run may require confirmation (preflight policy/thresholds). Pass
+  `confirm: true` to `workflow_run` only after the user confirmed; never loop-retry `policy_denied`.
+- **Bundled templates use placeholder agent ids** (`11111111-1111-4111-8111-111111111101` …
+  `...108`). Instantiate with `specOverride` that maps them to real agents from `agents_list`.
+
+## Failure playbook (short)
+
+| Symptom | Fix |
+|---|---|
+| `workflow_validation_failed` / `valid:false` | Read each issue's `path`, `nodeId` and `action`; fix the spec and run `workflow_validate` again. Full code table: `references/troubleshooting.md`. |
+| `branch_no_default` warning | Add an edge from handle `default` of the branch node. |
+| `step_reference_not_preceding` | Reference only steps that run before on every path; move computation after the container or pass data via container output. |
+| `version_not_published` on run | Call `workflow_publish` first (or pass a published `versionId`). |
+| `workflow_invalid_state` on control | Read `workflow_status` first; only non-terminal runs can pause/resume, and a retry needs failed/indeterminate/cancelled work. |
+| `workflow_idempotency_required` | Pass `idempotencyKey` when retrying an indeterminate/effectful step or run. |
+| `confirmation_required` / `policy_denied` | Get explicit user confirmation, then retry `workflow_run` with `confirm: true` (or report the policy denial; do not loop). |
+| `agent_invalid_output` / `schema_repair_exhausted` | Tighten the node `outputSchema` / prompt ("Return ONLY JSON…"), then `workflow_step_retry` with the same output contract. |
+| `limit_max_agent_calls` / `limit_max_items` | Reduce fan-out `maxItems`, loop `maxIterations`, or batch the input; limits are named in the error. |

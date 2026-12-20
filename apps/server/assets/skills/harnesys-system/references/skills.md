@@ -38,7 +38,7 @@ Installing a skill (Skills page, `install_skill`, `create_skill`, seeding) only 
 
 ## Bundled skills
 
-Nine ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workspace-ops`.
+Ten ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workflow-authoring`, `workspace-ops`.
 
 | Skill | Use |
 |---|---|
@@ -48,6 +48,7 @@ Nine ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `au
 | `org-admin` | Root-level org configuration: units, leads, primary units, owners, board units, member access, escalation policy. |
 | `automations` | Trigger config fields, pre/post script gates and the action table. |
 | `widget-creator` | Dashboard WidgetDoc contract, catalog, recipes, validation. |
+| `workflow-authoring` | WorkflowSpec contract, node/handle reference, patterns, bundled templates, validation and run-control fixes for the `workflow_*` tools. |
 | `addon-creator` | Authoring an add-on package. |
 | `find-skills` | Finding and installing skills from known sources. |
 | `harnesys-system` | This manual. |
