@@ -5,9 +5,13 @@ import {
   CreateWorkflowAmendmentBodySchema,
   RetryWorkflowRunBodySchema,
   RetryWorkflowStepBodySchema,
+  SaveAmendmentAsVersionBodySchema,
+  SaveAmendmentAsVersionResponseSchema,
   StartIssueWorkflowRunBodySchema,
   StartWorkflowRunBodySchema,
+  WORKFLOW_ARTIFACTS_PATH_SEGMENT,
   WorkflowRunSseFrameSchema,
+  workflowArtifactContentPath,
 } from './workflows-run-api.ts';
 import {
   WorkflowAmendmentSchema,
@@ -148,11 +152,26 @@ describe('runs, steps, attempts, events and human tasks', () => {
 
   test('start, control, retry and human responses validate', () => {
     expect(StartWorkflowRunBodySchema.safeParse({ workflowId: WORKFLOW_ID }).success).toBe(true);
+    expect(
+      StartWorkflowRunBodySchema.parse({ workflowId: WORKFLOW_ID, confirm: true }).confirm,
+    ).toBe(true);
+    expect(
+      StartWorkflowRunBodySchema.parse({ workflowId: WORKFLOW_ID, confirm: false }).confirm,
+    ).toBe(false);
+    expect(
+      StartWorkflowRunBodySchema.safeParse({ workflowId: WORKFLOW_ID, confirm: 'yes' }).success,
+    ).toBe(false);
     const issueStart = StartIssueWorkflowRunBodySchema.parse({ workflowId: WORKFLOW_ID });
     expect(issueStart.comment).toBe('always');
+    expect(issueStart.confirm).toBeUndefined();
     expect(
-      StartIssueWorkflowRunBodySchema.safeParse({ workflowId: WORKFLOW_ID, comment: 'sometimes' })
-        .success,
+      StartIssueWorkflowRunBodySchema.safeParse({
+        workflowId: WORKFLOW_ID,
+        comment: 'sometimes',
+      }).success,
+    ).toBe(false);
+    expect(
+      StartIssueWorkflowRunBodySchema.safeParse({ workflowId: WORKFLOW_ID, confirm: 1 }).success,
     ).toBe(false);
     expect(ControlWorkflowRunBodySchema.safeParse({ action: 'pause' }).success).toBe(true);
     expect(ControlWorkflowRunBodySchema.safeParse({ action: 'explode' }).success).toBe(false);
@@ -189,5 +208,36 @@ describe('runs, steps, attempts, events and human tasks', () => {
         response: { kind: 'question', answer: 'yes' },
       }).success,
     ).toBe(true);
+  });
+
+  test('save amendment as version and artifact content path validate', () => {
+    expect(SaveAmendmentAsVersionBodySchema.safeParse({}).success).toBe(true);
+    expect(SaveAmendmentAsVersionBodySchema.parse({ changeNote: '  improved  ' }).changeNote).toBe(
+      'improved',
+    );
+    expect(SaveAmendmentAsVersionBodySchema.safeParse({ changeNote: '' }).success).toBe(false);
+    expect(
+      SaveAmendmentAsVersionBodySchema.safeParse({ changeNote: 'x'.repeat(2001) }).success,
+    ).toBe(false);
+    expect(
+      SaveAmendmentAsVersionResponseSchema.safeParse({
+        versionId: VERSION_ID,
+        versionNumber: 3,
+      }).success,
+    ).toBe(true);
+    expect(SaveAmendmentAsVersionResponseSchema.safeParse({ versionId: VERSION_ID }).success).toBe(
+      true,
+    );
+    expect(
+      SaveAmendmentAsVersionResponseSchema.safeParse({ versionId: VERSION_ID, versionNumber: 0 })
+        .success,
+    ).toBe(false);
+    expect(WORKFLOW_ARTIFACTS_PATH_SEGMENT).toBe('workflow-artifacts');
+    expect(workflowArtifactContentPath('org/1', 'artifact?x=1')).toBe(
+      '/api/orgs/org%2F1/workflow-artifacts/artifact%3Fx%3D1/content',
+    );
+    expect(workflowArtifactContentPath(ORG_ID, STEP_ID)).toBe(
+      `/api/orgs/${ORG_ID}/workflow-artifacts/${STEP_ID}/content`,
+    );
   });
 });
