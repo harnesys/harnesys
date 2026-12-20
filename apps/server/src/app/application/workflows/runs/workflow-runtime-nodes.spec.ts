@@ -1,0 +1,147 @@
+import { describe, expect, test } from 'bun:test';
+import type { WorkflowNode } from '@harnesys/contracts';
+import { WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
+import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+
+describe('workflow runtime nodes', () => {
+  test('human step waits durably, notifies and resumes after response', async () => {
+    const h = createRuntimeHarness();
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        {
+          id: 'approve',
+          type: 'human',
+          kind: 'approval',
+          title: 'Ship it?',
+          prompt: 'Please approve',
+          allowAttachments: false,
+          onTimeout: 'fail',
+          assignee: { actorIds: ['00000000-0000-4000-8000-000000000001'] },
+        },
+        endNode('end', { decision: '{{ steps.approve.output.decision }}' }),
+      ],
+      edges: [edge('start', 'approve'), edge('approve', 'end')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.driveUntil(async () => (await h.run(run.id)).status === 'waiting');
+    expect((await h.run(run.id)).status).toBe('waiting');
+    const tasks = await h.tasks(run.id);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ kind: 'approval', status: 'pending', pathKey: 'root/human:approve' });
+    expect(h.sinkCalls[0]).toMatchObject({
+      title: 'Ship it?',
+      recipientActorIds: ['00000000-0000-4000-8000-000000000001'],
+      dedupeKey: `workflow-human:${run.id}:${tasks[0]?.id}`,
+    });
+    const answered = await h.respondHumanTask.execute({
+      orgId: h.orgId,
+      taskId: tasks[0]!.id,
+      body: { response: { kind: 'approval', decision: 'approved', note: 'lgtm' } },
+      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+    });
+    expect(answered.task.status).toBe('answered');
+    await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
+    expect((await h.run(run.id)).outputs).toEqual({ decision: 'approved' });
+    const events = (await h.runEvents(run.id)).map((event) => event.type);
+    expect(events).toContain('human.requested');
+    expect(events).toContain('human.responded');
+  });
+
+  test('wait timer survives ticks and resumes after deadline', async () => {
+    const h = createRuntimeHarness();
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        { id: 'pause', type: 'wait', waitFor: { kind: 'timer', durationMs: 5_000 } },
+        endNode('end', { kind: '{{ steps.pause.output.kind }}' }),
+      ],
+      edges: [edge('start', 'pause'), edge('pause', 'end')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.tick();
+    expect((await h.run(run.id)).status).toBe('waiting');
+    expect((await h.run(run.id)).waitingReason).toBe('wait:root/wait:pause');
+    await h.tick(4_999);
+    expect((await h.run(run.id)).status).toBe('waiting');
+    await h.tick(1);
+    expect((await h.run(run.id)).status).toBe('completed');
+    expect((await h.run(run.id)).outputs).toEqual({ kind: 'timer' });
+  });
+
+  test('wait event matches and resumes on signal', async () => {
+    const h = createRuntimeHarness();
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        {
+          id: 'signal',
+          type: 'wait',
+          timeoutMs: 60_000,
+          waitFor: { kind: 'event', eventName: 'platform:test:done', filter: { ok: true } },
+        },
+        endNode('end', { payload: '{{ steps.signal.output.payload }}' }),
+      ],
+      edges: [edge('start', 'signal'), edge('signal', 'end')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.tick();
+    expect((await h.run(run.id)).status).toBe('waiting');
+    h.waitEvents.match(h.orgId, run.id, 'root/wait:signal', { done: 42 });
+    await h.tick();
+    expect((await h.run(run.id)).status).toBe('completed');
+    expect((await h.run(run.id)).outputs).toEqual({ payload: { done: 42 } });
+  });
+
+  test('branch routes by expression and fails when no case or default matches', async () => {
+    const h = createRuntimeHarness();
+    const spec = makeSpec({
+      inputs: { type: 'object', properties: { flag: { type: 'boolean' } }, required: ['flag'] },
+      nodes: [
+        startNode(),
+        {
+          id: 'choose',
+          type: 'branch',
+          cases: [
+            { id: 'yes', when: 'inputs.flag === true' },
+            { id: 'no', when: 'inputs.flag === false' },
+          ],
+        },
+        endNode('yes_end', { branch: 'yes' }),
+        endNode('no_end', { branch: 'no' }),
+      ],
+      edges: [
+        edge('start', 'choose'),
+        edge('choose', 'yes_end', 'case:yes' as never),
+        edge('choose', 'no_end', 'case:no' as never),
+      ],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const yesRun = await h.start(WORKFLOW_ID, { flag: true });
+    await h.driveUntil(async () => (await h.run(yesRun.id)).status === 'completed');
+    expect((await h.run(yesRun.id)).outputs).toEqual({ branch: 'yes' });
+    const noRun = await h.start(WORKFLOW_ID, { flag: false });
+    await h.driveUntil(async () => (await h.run(noRun.id)).status === 'completed');
+    expect((await h.run(noRun.id)).outputs).toEqual({ branch: 'no' });
+
+    const specNoDefault = makeSpec({
+      inputs: { type: 'object', properties: { flag: { type: 'boolean' } }, required: ['flag'] },
+      nodes: [
+        startNode(),
+        { id: 'choose', type: 'branch', cases: [{ id: 'yes', when: 'inputs.flag === true' }] },
+        endNode('yes_end', { branch: 'yes' }),
+      ],
+      edges: [edge('start', 'choose'), edge('choose', 'yes_end', 'case:yes' as never)],
+    });
+    h.registerWorkflow(WORKFLOW_ID, specNoDefault);
+    const unmatched = await h.start(WORKFLOW_ID, { flag: false });
+    await h.driveUntil(async () => (await h.run(unmatched.id)).status === 'failed');
+    expect((await h.run(unmatched.id)).error?.code).toBe('branch_no_match');
+  });
+});

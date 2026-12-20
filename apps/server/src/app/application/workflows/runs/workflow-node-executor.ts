@@ -1,0 +1,160 @@
+import type { WorkflowIssueOperations } from '@harnesys/contracts';
+import type { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import type { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
+import type { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
+import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
+import type { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
+import type { WorkflowExpressionPort } from 'harnesys';
+import {
+  executeFailAttempt,
+  executeIssueOpAttempt,
+  executeNoteAttempt,
+  executeNotifyAttempt,
+  type ActionHandlerDeps,
+} from './workflow-action.handlers.ts';
+import { agentPreAttempt, type AgentHandlerDeps } from './workflow-agent-admission.ts';
+import { executeAgentAttempt } from './workflow-agent.handler.ts';
+import { executeHumanAttempt, executeWaitAttempt } from './workflow-human-wait.handler.ts';
+import type { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
+import type { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
+import type { AttemptContext, AttemptOutcome, LeafStepResult, PreAttemptResult, PreAttemptDecline, PreAttemptFailure } from './workflow-node-context.ts';
+import { executeScriptAttempt, scriptPreAttempt, type ScriptHandlerDeps } from './workflow-script.handler.ts';
+import { executeBranchAttempt, executeTransformAttempt } from './workflow-transform.handler.ts';
+import type { WorkflowRunLauncher } from './workflow-run-launcher.ts';
+import type { WorkflowStepLifecycle } from './workflow-step.lifecycle.ts';
+import { executeSubflowAttempt } from './workflow-subflow.handler.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import type { CompiledWorkflowGraph, WorkflowExpressionContext } from 'harnesys';
+
+export interface WorkflowNodeExecutorDeps {
+  lifecycle: WorkflowStepLifecycle;
+  expressions: WorkflowExpressionPort;
+  agents: AgentRegistryPort;
+  admission?: AgentStepAdmissionPort;
+  agentSteps: WorkflowAgentStepPort;
+  scripts: WorkflowScriptExecutorPort;
+  humanTasks: WorkflowHumanTaskRepositoryPort;
+  humanTaskService: WorkflowHumanTaskService;
+  waitEvents: WorkflowWaitEventPort;
+  runs: WorkflowRunRepositoryPort;
+  subflowLauncher: WorkflowRunLauncher;
+  issueOperations: WorkflowIssueOperations;
+  notifications: WorkflowNotificationService;
+}
+
+export interface RunLeafInput {
+  session: WorkflowExecutionSession;
+  graph: CompiledWorkflowGraph;
+  node: import('@harnesys/contracts').WorkflowNode;
+  pathKey: string;
+  scopePrefix: string;
+  expressionContext: WorkflowExpressionContext;
+}
+
+export class WorkflowNodeExecutor {
+  private readonly agentDeps: AgentHandlerDeps;
+  private readonly scriptDeps: ScriptHandlerDeps;
+  private readonly actionDeps: ActionHandlerDeps;
+
+  constructor(private readonly deps: WorkflowNodeExecutorDeps) {
+    this.agentDeps = {
+      agents: deps.agents,
+      ...(deps.admission === undefined ? {} : { admission: deps.admission }),
+      stepRunner: deps.agentSteps,
+    };
+    this.scriptDeps = { executor: deps.scripts };
+    this.actionDeps = {
+      issueOperations: deps.issueOperations,
+      notifications: deps.notifications,
+    };
+  }
+
+  async runLeaf(input: RunLeafInput): Promise<LeafStepResult> {
+    const node = input.node;
+    const preAttempt = this.preAttemptOf(input);
+    const execute = (ctx: AttemptContext): Promise<AttemptOutcome> => this.executeOf(input, ctx);
+    return await this.deps.lifecycle.runLeaf({
+      session: input.session,
+      graph: input.graph,
+      node,
+      pathKey: input.pathKey,
+      scopePrefix: input.scopePrefix,
+      expressionContext: input.expressionContext,
+      ...(preAttempt === undefined ? {} : { preAttempt }),
+      execute,
+    });
+  }
+
+  private preAttemptOf(input: RunLeafInput):
+    | ((attempt: number) => Promise<PreAttemptResult | PreAttemptDecline | PreAttemptFailure>)
+    | undefined {
+    const { node, session, pathKey } = input;
+    if (node.type === 'agent') {
+      return async (attempt) =>
+        await agentPreAttempt({
+          session,
+          node,
+          pathKey,
+          attempt,
+          deps: this.agentDeps,
+        });
+    }
+    if (node.type === 'script') {
+      return async () =>
+        await scriptPreAttempt({
+          session,
+          node,
+          pathKey,
+          deps: this.scriptDeps,
+        });
+    }
+    return undefined;
+  }
+
+  private async executeOf(input: RunLeafInput, ctx: AttemptContext): Promise<AttemptOutcome> {
+    const node = input.node;
+    switch (node.type) {
+      case 'agent':
+        return await executeAgentAttempt(ctx, this.agentDeps);
+      case 'script':
+        return await executeScriptAttempt(ctx, this.scriptDeps);
+      case 'transform':
+        return await executeTransformAttempt(ctx, { expressions: this.deps.expressions });
+      case 'branch':
+        return await executeBranchAttempt(ctx, { expressions: this.deps.expressions });
+      case 'human':
+        return await executeHumanAttempt(ctx, {
+          tasks: this.deps.humanTasks,
+          service: this.deps.humanTaskService,
+        });
+      case 'wait':
+        return await executeWaitAttempt(ctx, { waitEvents: this.deps.waitEvents });
+      case 'subflow':
+        return await executeSubflowAttempt(ctx, {
+          runs: this.deps.runs,
+          launcher: this.deps.subflowLauncher,
+        });
+      case 'issueOp':
+        return await executeIssueOpAttempt(ctx, this.actionDeps);
+      case 'notify':
+        return await executeNotifyAttempt(ctx, this.actionDeps);
+      case 'note':
+        return await executeNoteAttempt(ctx);
+      case 'fail':
+        return await executeFailAttempt(ctx);
+      default:
+        return {
+          kind: 'failed',
+          error: {
+            code: 'internal_error',
+            message: `unsupported workflow leaf node type: ${node.type}`,
+            nodeId: node.id,
+            pathKey: ctx.pathKey,
+          },
+          failureKind: 'failed',
+        };
+    }
+  }
+}

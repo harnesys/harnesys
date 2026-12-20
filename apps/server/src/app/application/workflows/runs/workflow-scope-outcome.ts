@@ -1,0 +1,65 @@
+import type { WorkflowRunError } from '@harnesys/contracts';
+import type { WorkflowStepRecord } from '../../../domain/workflow/run/workflow-run.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+
+export type ScopeOutcome =
+  | { status: 'ok'; output: unknown }
+  | { status: 'failed'; error: WorkflowRunError }
+  | { status: 'indeterminate'; error: WorkflowRunError }
+  | { status: 'cancelled'; error?: WorkflowRunError }
+  | { status: 'active' }
+  | { status: 'new' };
+
+const ACTIVE_STATUSES = new Set(['queued', 'running', 'waiting', 'waiting_capacity']);
+
+export function scopeOutcomeOf(
+  session: WorkflowExecutionSession,
+  scopePrefix: string,
+): ScopeOutcome {
+  const steps = session
+    .getStepsUnder(scopePrefix)
+    .filter((step) => step.pathKey !== scopePrefix)
+    .sort((left, right) => (left.settledAt ?? '').localeCompare(right.settledAt ?? ''));
+  const endSteps = steps.filter((step) => step.nodeType === 'end' && step.status === 'ok');
+  if (endSteps.length > 0) {
+    const lastEnd = endSteps[endSteps.length - 1] as WorkflowStepRecord;
+    return { status: 'ok', output: lastEnd.output ?? null };
+  }
+  const indeterminate = steps.find((step) => step.status === 'indeterminate');
+  if (indeterminate !== undefined) {
+    return {
+      status: 'indeterminate',
+      error: indeterminate.error ?? {
+        code: 'indeterminate',
+        message: `step ${indeterminate.pathKey} is indeterminate`,
+        pathKey: indeterminate.pathKey,
+      },
+    };
+  }
+  const failed = steps.find((step) => step.status === 'failed');
+  if (failed !== undefined) {
+    return {
+      status: 'failed',
+      error: failed.error ?? {
+        code: 'internal_error',
+        message: `step ${failed.pathKey} failed`,
+        pathKey: failed.pathKey,
+      },
+    };
+  }
+  const cancelled = steps.find((step) => step.status === 'cancelled');
+  if (cancelled !== undefined) {
+    return {
+      status: 'cancelled',
+      ...(cancelled.error === null ? {} : { error: cancelled.error }),
+    };
+  }
+  if (steps.some((step) => ACTIVE_STATUSES.has(step.status))) {
+    return { status: 'active' };
+  }
+  if (steps.length > 0) {
+    const last = steps[steps.length - 1] as WorkflowStepRecord;
+    return { status: 'ok', output: last.output ?? null };
+  }
+  return { status: 'new' };
+}
