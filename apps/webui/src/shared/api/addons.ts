@@ -19,6 +19,7 @@ import type {
   AddonTriggerNotifyTargetBody,
   AddonTriggerScriptTargetBody,
   AddonTriggerThreadTargetBody,
+  AddonTriggerWorkflowTargetBody,
 } from './addon-trigger-targets.ts';
 import { apiJson } from './client';
 import { watchEventSource } from './sse';
@@ -132,7 +133,8 @@ export type AddonTriggerUpsertBody = Omit<TriggerInstanceUpsertBody, 'target'> &
   target:
     | AddonTriggerThreadTargetBody
     | AddonTriggerScriptTargetBody
-    | AddonTriggerNotifyTargetBody;
+    | AddonTriggerNotifyTargetBody
+    | AddonTriggerWorkflowTargetBody;
 };
 
 export function createOrgAddonTrigger(

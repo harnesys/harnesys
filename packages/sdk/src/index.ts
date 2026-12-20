@@ -24,6 +24,7 @@ export {
   type AddonTriggerScripts,
   type AddonTriggers,
   type AddonTriggerTarget,
+  type AddonTriggerWorkflowTarget,
   type AddonTriggerWorkspace,
   type AddonUsage,
   type AddonWorkers,

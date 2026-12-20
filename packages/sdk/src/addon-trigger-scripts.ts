@@ -56,4 +56,14 @@ export interface AddonTriggerScriptTarget {
   scripts: AddonTriggerScripts;
 }
 
-export type AddonTriggerTarget = AddonTriggerThreadTarget | AddonTriggerScriptTarget;
+export interface AddonTriggerWorkflowTarget {
+  kind: 'workflow';
+  workflowId: string;
+  workflowVersion?: string;
+  args?: Record<string, unknown>;
+}
+
+export type AddonTriggerTarget =
+  | AddonTriggerThreadTarget
+  | AddonTriggerScriptTarget
+  | AddonTriggerWorkflowTarget;

@@ -108,7 +108,18 @@ const ScriptTriggerTargetSchema = z
     }
   });
 
-const TriggerTargetSchema = z.union([ThreadTriggerTargetSchema, ScriptTriggerTargetSchema]);
+const WorkflowTriggerTargetSchema = z.object({
+  kind: z.literal('workflow'),
+  workflowId: str,
+  workflowVersion: str.optional(),
+  args: z.record(z.string(), z.unknown()).optional(),
+});
+
+const TriggerTargetSchema = z.union([
+  ThreadTriggerTargetSchema,
+  ScriptTriggerTargetSchema,
+  WorkflowTriggerTargetSchema,
+]);
 
 const AddonRunSummarySchema = z.object({
   runId: str,
