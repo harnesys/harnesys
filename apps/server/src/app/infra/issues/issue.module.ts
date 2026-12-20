@@ -10,6 +10,12 @@ import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueScriptRunRepositoryPort } from '../../domain/issue/issue-script-run-repository.port.ts';
+import { IssueWorkflowRunRepositoryPort } from '../../domain/issue/issue-workflow-run-repository.port.ts';
+import {
+  WorkflowBoardStartPort,
+  WorkflowBoardTransferImportPort,
+  WorkflowDefinitionLookupPort,
+} from '../../domain/issue/workflow-board.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { IssueExecutionAdapter } from '../org-sqlite/issue-execution.adapter.ts';
@@ -23,6 +29,12 @@ import { IssueDependencyRepositoryAdapter } from './issue-dependency-repository.
 import { IssueEventsAdapter } from './issue-events.adapter.ts';
 import { IssueRepositoryAdapter } from './issue-repository.adapter.ts';
 import { IssueScriptRunRepositoryAdapter } from './issue-script-run-repository.adapter.ts';
+import { IssueWorkflowRunMemoryAdapter } from './issue-workflow-run-memory.adapter.ts';
+import {
+  UnconfiguredWorkflowBoardStartAdapter,
+  UnconfiguredWorkflowBoardTransferImportAdapter,
+  UnconfiguredWorkflowDefinitionLookupAdapter,
+} from './workflow-board-ports.unconfigured.ts';
 import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
 
 @Module({
@@ -41,6 +53,12 @@ import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
     { provide: IssueExecutionPort, useClass: IssueExecutionAdapter },
     { provide: IssueExecutionJournalPort, useClass: IssueExecutionJournalAdapter },
     { provide: IssueScriptRunRepositoryPort, useClass: IssueScriptRunRepositoryAdapter },
+    // G2: replace with the SQL adapter for `issue_workflow_runs` once the migration/table types land.
+    { provide: IssueWorkflowRunRepositoryPort, useClass: IssueWorkflowRunMemoryAdapter },
+    // INT: replace these fallbacks with SR-DEF/SR-RUN adapters after G4.
+    { provide: WorkflowDefinitionLookupPort, useClass: UnconfiguredWorkflowDefinitionLookupAdapter },
+    { provide: WorkflowBoardStartPort, useClass: UnconfiguredWorkflowBoardStartAdapter },
+    { provide: WorkflowBoardTransferImportPort, useClass: UnconfiguredWorkflowBoardTransferImportAdapter },
   ],
   exports: [
     IssueRepositoryPort,
@@ -55,6 +73,10 @@ import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
     IssueExecutionPort,
     IssueExecutionJournalPort,
     IssueScriptRunRepositoryPort,
+    IssueWorkflowRunRepositoryPort,
+    WorkflowDefinitionLookupPort,
+    WorkflowBoardStartPort,
+    WorkflowBoardTransferImportPort,
   ],
 })
 export class IssueInfraModule {}

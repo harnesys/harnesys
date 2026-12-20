@@ -17,6 +17,7 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyDispatchResult } from './apply-dispatch-result.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 
@@ -41,6 +42,7 @@ export class IssueAssignmentDispatchService {
     logger: Logger,
     private readonly journal?: IssueExecutionJournalPort,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('issue-assignment-dispatch');
   }
@@ -92,6 +94,7 @@ export class IssueAssignmentDispatchService {
       ...(input.explicit === true ? { explicit: true } : {}),
       ...(this.journal !== undefined ? { journal: this.journal } : {}),
       scripts: this.scripts,
+      workflows: this.workflows,
       executions: this.executions,
       fire: this.fire,
       issues: this.issues,

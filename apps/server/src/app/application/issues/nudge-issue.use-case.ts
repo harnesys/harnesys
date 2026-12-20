@@ -34,8 +34,10 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
-import { isScriptBlockReason, scriptGateBlockReason } from './board-script-gate-rules.ts';
+import { scriptGateBlockReason } from './board-script-gate-rules.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { isGateBlockReason, workflowGateBlockReason } from './board-workflow-gate-rules.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
@@ -87,6 +89,7 @@ export class NudgeIssueUseCase {
     private readonly createIssueWorktree: CreateIssueWorktreeUseCase,
     logger: Logger,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('nudge-issue');
   }
@@ -105,9 +108,13 @@ export class NudgeIssueUseCase {
         mapNudgeSignal({ kind: 'active', state: active.state, runId: active.runId }, null),
       );
     }
-    const gateReason = await scriptGateBlockReason(this.scripts, orgId, issue, {
-      allowSettledFailure: true,
-    });
+    const gateReason =
+      (await scriptGateBlockReason(this.scripts, orgId, issue, {
+        allowSettledFailure: true,
+      })) ??
+      (await workflowGateBlockReason(this.workflows, orgId, issue, {
+        allowSettledFailure: true,
+      }));
     if (gateReason !== null) {
       const blocked = await this.withBlockedReason(orgId, issue, gateReason);
       return await this.response(
@@ -192,6 +199,7 @@ export class NudgeIssueUseCase {
         profileId: effective.profileId,
         journal: this.journal,
         scripts: this.scripts,
+        workflows: this.workflows,
         executions: this.executions,
         fire: this.fire,
         issues: this.issues,
@@ -205,7 +213,10 @@ export class NudgeIssueUseCase {
         logger: this.log,
         contentProxy: this.contentProxy,
       });
-      if (result.kind === 'blocked' && result.blockedBy === 'script') {
+      if (
+        result.kind === 'blocked' &&
+        (result.blockedBy === 'script' || result.blockedBy === 'workflow')
+      ) {
         await this.withBlockedReason(orgId, issue, result.notification);
       }
       const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
@@ -303,7 +314,7 @@ export class NudgeIssueUseCase {
     if (issue.blockedReason === null) {
       return false;
     }
-    if (isScriptBlockReason(issue.blockedReason)) {
+    if (isGateBlockReason(issue.blockedReason)) {
       return false;
     }
     const last = issue.fireTrail.at(-1);

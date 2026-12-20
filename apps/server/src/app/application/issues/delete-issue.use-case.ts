@@ -8,6 +8,7 @@ import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.t
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { DeleteThreadUseCase } from '../threads/delete-thread.use-case.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 
 export interface DeleteIssueRequest {
   orgId: string;
@@ -24,6 +25,7 @@ export class DeleteIssueUseCase {
     private readonly deleteThread: DeleteThreadUseCase,
     private readonly runControl: IssueRunControlPort,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {}
 
   async execute(request: DeleteIssueRequest): Promise<void> {
@@ -43,6 +45,10 @@ export class DeleteIssueUseCase {
       updatedAt: now,
     });
     await this.scripts?.cancelForIssue(request.orgId, issue.id, {
+      reason: 'issue deleted',
+      discard: true,
+    });
+    await this.workflows?.cancelForIssue(request.orgId, issue.id, {
       reason: 'issue deleted',
       discard: true,
     });

@@ -2,10 +2,11 @@ import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
 import {
   gateRequestBlockReasonOrFallback,
-  isScriptBlockReason,
-} from './board-script-gate-rules.ts';
+  gatesRequested,
+} from './board-gates.ts';
+import { isGateBlockReason } from './board-workflow-gate-rules.ts';
+import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
-import { gateScriptRequested } from './board-script-schedule.ts';
 
 export interface SettledGateBlock {
   gateRequested: boolean;
@@ -15,24 +16,26 @@ export interface SettledGateBlock {
 
 export async function resolveSettledGateBlock(input: {
   scripts: BoardScriptRunService | undefined;
+  workflows?: BoardWorkflowRunService | undefined;
   orgId: string;
   issue: IssueRecord;
-  resolved: Pick<ResolvedFire, 'scriptRuns'>;
+  resolved: Pick<ResolvedFire, 'scriptRuns' | 'workflowRuns'>;
   finalStatusKey: string;
 }): Promise<SettledGateBlock> {
-  const gateRequested = await gateScriptRequested(
-    input.scripts,
+  const gates = { scripts: input.scripts, workflows: input.workflows };
+  const gateRequested = await gatesRequested(
+    gates,
     input.orgId,
     input.issue.id,
-    input.resolved.scriptRuns,
+    input.resolved,
     input.finalStatusKey,
   );
   if (gateRequested) {
     const blockedReason = await gateRequestBlockReasonOrFallback(
-      input.scripts,
+      gates,
       input.orgId,
       input.issue,
-      input.resolved.scriptRuns,
+      input.resolved,
       input.finalStatusKey,
     );
     return { gateRequested, blockedReason, nextBlockedReason: blockedReason };
@@ -40,7 +43,7 @@ export async function resolveSettledGateBlock(input: {
   return {
     gateRequested,
     blockedReason: null,
-    nextBlockedReason: isScriptBlockReason(input.issue.blockedReason) ? null : undefined,
+    nextBlockedReason: isGateBlockReason(input.issue.blockedReason) ? null : undefined,
   };
 }
 
@@ -50,16 +53,14 @@ export async function cancelSettledGateOnMove(
   issueId: string,
   fromStatusKey: string,
   toStatusKey: string,
+  workflows?: BoardWorkflowRunService | undefined,
 ): Promise<void> {
-  if (scripts === undefined || fromStatusKey === toStatusKey) {
+  if (fromStatusKey === toStatusKey) {
     return;
   }
-  if (typeof (scripts as { cancelForIssue?: unknown }).cancelForIssue !== 'function') {
-    return;
+  const reason = `card moved from ${fromStatusKey} to ${toStatusKey}`;
+  if (scripts !== undefined && typeof (scripts as { cancelForIssue?: unknown }).cancelForIssue === 'function') {
+    await scripts.cancelForIssue(orgId, issueId, { phase: 'gate', reason, discard: true });
   }
-  await scripts.cancelForIssue(orgId, issueId, {
-    phase: 'gate',
-    reason: `card moved from ${fromStatusKey} to ${toStatusKey}`,
-    discard: true,
-  });
+  await workflows?.cancelForIssue(orgId, issueId, { phase: 'gate', reason, discard: true });
 }

@@ -4,6 +4,7 @@ import { IssueNotFoundException } from '../../domain/issue/issue.error.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 
 export interface SetIssueArchiveRequest {
@@ -19,6 +20,7 @@ export class SetIssueArchiveUseCase {
     private readonly events: IssueEventsPort,
     private readonly publics: IssuePublicService,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {}
 
   async execute(request: SetIssueArchiveRequest): Promise<{ issue: IssuePublic }> {
@@ -33,6 +35,10 @@ export class SetIssueArchiveUseCase {
     });
     if (request.archived) {
       await this.scripts?.cancelForIssue(request.orgId, issue.id, {
+        reason: 'issue archived',
+        discard: true,
+      });
+      await this.workflows?.cancelForIssue(request.orgId, issue.id, {
         reason: 'issue archived',
         discard: true,
       });

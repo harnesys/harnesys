@@ -31,6 +31,7 @@ import type { IssueAttemptsSnapshot } from '../../domain/issue/issue-execution-j
 import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-journal.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueScriptRunRepositoryPort } from '../../domain/issue/issue-script-run-repository.port.ts';
+import { IssueWorkflowRunRepositoryPort } from '../../domain/issue/issue-workflow-run-repository.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { pickAssignment } from '../../domain/issue/pick-assignment.ts';
 import type { EngineRefs } from '../../domain/issue/rule-engine.ts';
@@ -47,6 +48,7 @@ import {
   toDependencyPublic,
   toRulePublic,
   toScriptRunPublic,
+  toWorkflowRunPublic,
 } from './issue-mappers.ts';
 import { buildIssueProjections } from './issue-next.ts';
 import { issuePlacementDiagnosis } from './issue-placement-diagnosis.ts';
@@ -88,6 +90,7 @@ export class GetIssueUseCase {
     private readonly departments: DepartmentRegistryPort,
     private readonly memberships: DepartmentMembershipPort,
     private readonly scriptRuns?: IssueScriptRunRepositoryPort,
+    private readonly workflowRuns?: IssueWorkflowRunRepositoryPort,
   ) {}
 
   async execute(request: GetIssueRequest): Promise<GetIssueResponse> {
@@ -209,6 +212,13 @@ export class GetIssueUseCase {
         : {
             scriptRuns: (await this.scriptRuns.listByIssue(orgId, issueId, 20)).map(
               toScriptRunPublic,
+            ),
+          }),
+      ...(this.workflowRuns === undefined
+        ? {}
+        : {
+            workflowRuns: (await this.workflowRuns.listByIssue(orgId, issueId, 20)).map(
+              toWorkflowRunPublic,
             ),
           }),
     };

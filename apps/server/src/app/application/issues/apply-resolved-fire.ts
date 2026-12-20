@@ -22,9 +22,9 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
-import { gateRequestBlockReasonOrFallback } from './board-script-gate-rules.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
-import { gateScriptRequested } from './board-script-schedule.ts';
+import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { gateRequestBlockReasonOrFallback, gatesRequested } from './board-gates.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import {
@@ -58,6 +58,7 @@ export interface ApplyResolvedFireDeps {
   log: Logger;
   contentProxy?: FleetContentProxyPort;
   scripts?: BoardScriptRunService;
+  workflows?: BoardWorkflowRunService;
 }
 
 export interface ApplyResolvedFireInput {
@@ -101,19 +102,19 @@ export async function applyResolvedFire(
       handoff: { executions: deps.executions, executionId: input.handoffExecutionId },
     });
   }
-  const gateRequested = await gateScriptRequested(
-    deps.scripts,
+  const gateRequested = await gatesRequested(
+    deps,
     orgId,
     issue.id,
-    resolved.scriptRuns,
+    resolved,
     resolved.finalStatusKey,
   );
   const gateBlockReason = gateRequested
     ? await gateRequestBlockReasonOrFallback(
-        deps.scripts,
+        deps,
         orgId,
         issue,
-        resolved.scriptRuns,
+        resolved,
         resolved.finalStatusKey,
       )
     : null;
@@ -181,6 +182,7 @@ export async function applyResolvedFire(
     profileId: effective.profileId,
     explicit: true,
     scripts: deps.scripts,
+    workflows: deps.workflows,
     onReserved: async () => {
       updated = await persistIssueStatus(movingPersist);
     },

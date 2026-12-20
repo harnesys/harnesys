@@ -14,6 +14,7 @@ import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
+import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { fireReservedExecution } from './dispatch-issue-fire.ts';
 import { resolveDispatchStart } from './dispatch-issue-start.ts';
@@ -53,10 +54,11 @@ export interface DispatchIssueExecutionInput {
   logger: Logger;
   contentProxy?: FleetContentProxyPort;
   scripts?: BoardScriptRunService | undefined;
+  workflows?: BoardWorkflowRunService | undefined;
 }
 
 export type DispatchIssueExecutionResult =
-  | { kind: 'blocked'; notification: string; blockedBy?: 'script' }
+  | { kind: 'blocked'; notification: string; blockedBy?: 'script' | 'workflow' }
   | { kind: 'worktree-failed'; notification: string }
   | { kind: 'cap-blocked'; notification: string }
   | { kind: 'idempotent' }
@@ -68,9 +70,9 @@ export type DispatchIssueExecutionResult =
 export async function dispatchIssueExecution(
   input: DispatchIssueExecutionInput,
 ): Promise<DispatchIssueExecutionResult> {
-  const scriptBlock = await scriptGateBlock(input);
-  if (scriptBlock !== null) {
-    return scriptBlock;
+  const gateBlock = await dispatchGateBlock(input);
+  if (gateBlock !== null) {
+    return gateBlock;
   }
   const capBlock = await enforceRunCap(input);
   if (capBlock !== null) {
@@ -147,20 +149,27 @@ async function releaseReservation(
   }
 }
 
-async function scriptGateBlock(
+async function dispatchGateBlock(
   input: DispatchIssueExecutionInput,
 ): Promise<DispatchIssueExecutionResult | null> {
-  if (input.scripts === undefined) {
-    return null;
-  }
   const gateIssue =
     input.statusKey === input.issue.statusKey
       ? input.issue
       : { ...input.issue, statusKey: input.statusKey };
-  const reason = await input.scripts.gateBlockReason(input.orgId, gateIssue, {
-    allowSettledFailure: input.reason === 'override',
-  });
-  return reason === null ? null : { kind: 'blocked', notification: reason, blockedBy: 'script' };
+  const options = { allowSettledFailure: input.reason === 'override' };
+  if (input.scripts !== undefined) {
+    const reason = await input.scripts.gateBlockReason(input.orgId, gateIssue, options);
+    if (reason !== null) {
+      return { kind: 'blocked', notification: reason, blockedBy: 'script' };
+    }
+  }
+  if (input.workflows !== undefined) {
+    const reason = await input.workflows.gateBlockReason(input.orgId, gateIssue, options);
+    if (reason !== null) {
+      return { kind: 'blocked', notification: reason, blockedBy: 'workflow' };
+    }
+  }
+  return null;
 }
 
 async function emitCheckoutWarning(

@@ -40,6 +40,7 @@ import { CollaborationActorResolver } from '../actors/collaboration-actor.resolv
 import { AssignmentService } from './assignment.service.ts';
 import { assignmentTargetFromInput } from './assignment-input.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { fireCreatedIssueRules } from './create-issue-fire.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { insertIssueDependencies } from './insert-issue-dependencies.ts';
@@ -99,6 +100,7 @@ export class CreateIssueUseCase {
     private readonly transactions: OrgTransactionPort,
     logger: Logger,
     private readonly scripts?: BoardScriptRunService,
+    private readonly workflows?: BoardWorkflowRunService,
   ) {
     this.log = logger.child('create-issue');
   }
@@ -337,6 +339,7 @@ export class CreateIssueUseCase {
         createIssueWorktree: this.createIssueWorktree,
         log: this.log,
         ...(this.scripts === undefined ? {} : { scripts: this.scripts }),
+        ...(this.workflows === undefined ? {} : { workflows: this.workflows }),
       },
       { orgId, issue, board, assignmentTarget, byActorId },
     );

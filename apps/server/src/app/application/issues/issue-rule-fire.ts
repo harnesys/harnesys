@@ -31,9 +31,11 @@ import type { SourceRegistryPort } from '../../domain/source/source-registry.por
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import type { AssignmentService } from './assignment.service.ts';
-import { gateRequestBlockReasonOrFallback } from './board-script-gate-rules.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
-import { gateScriptRequested, scheduleResolvedScripts } from './board-script-schedule.ts';
+import { scheduleResolvedScripts } from './board-script-schedule.ts';
+import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { scheduleResolvedWorkflows } from './board-workflow-schedule.ts';
+import { gateRequestBlockReasonOrFallback, gatesRequested } from './board-gates.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
@@ -67,6 +69,7 @@ export interface IssueRuleFireDeps {
   createIssueWorktree: Pick<CreateIssueWorktreeUseCase, 'start'>;
   log: Logger;
   scripts?: BoardScriptRunService;
+  workflows?: BoardWorkflowRunService;
 }
 
 export interface IssueFireResult {
@@ -99,19 +102,19 @@ export async function fireIssueRules(
     (status) => status.key === resolved.finalStatusKey,
   )?.category;
   const agentId = resolved.assignment?.agentId ?? null;
-  const gateRequested = await gateScriptRequested(
-    deps.scripts,
+  const gateRequested = await gatesRequested(
+    deps,
     orgId,
     issue.id,
-    resolved.scriptRuns,
+    resolved,
     resolved.finalStatusKey,
   );
   const gateBlockReason = gateRequested
     ? await gateRequestBlockReasonOrFallback(
-        deps.scripts,
+        deps,
         orgId,
         issue,
-        resolved.scriptRuns,
+        resolved,
         resolved.finalStatusKey,
       )
     : null;
@@ -140,6 +143,14 @@ export async function fireIssueRules(
       resolved,
       log: deps.log,
     });
+    await scheduleResolvedWorkflows({
+      workflows: deps.workflows,
+      orgId,
+      issue: persisted,
+      board,
+      resolved,
+      log: deps.log,
+    });
     return { issue: persisted, fireSuppressed };
   }
   const result = await dispatchAssignedAgent(deps, {
@@ -154,6 +165,14 @@ export async function fireIssueRules(
   });
   await scheduleResolvedScripts({
     scripts: deps.scripts,
+    orgId,
+    issue: result,
+    board,
+    resolved,
+    log: deps.log,
+  });
+  await scheduleResolvedWorkflows({
+    workflows: deps.workflows,
     orgId,
     issue: result,
     board,
@@ -256,6 +275,7 @@ async function dispatchAssignedAgent(
     profileId: effective.profileId,
     ...(deps.journal !== undefined ? { journal: deps.journal } : {}),
     scripts: deps.scripts,
+    workflows: deps.workflows,
     onReserved: async () => {
       updated = await persistRuleOutcome(deps, {
         orgId,
