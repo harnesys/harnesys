@@ -27,7 +27,11 @@ import {
   type GraphValidationContext,
 } from './graph-analysis.ts';
 import { validateSpecGraph } from './validate-graph.ts';
-import { addValidationIssue, type IssuePath } from './validation-utils.ts';
+import {
+  actionForValidationIssue,
+  addValidationIssue,
+  type IssuePath,
+} from './validation-utils.ts';
 
 interface ResolvedValidationOptions {
   limits: WorkflowLimits;
@@ -62,6 +66,7 @@ function mapZodIssues(input: unknown, issues: Array<{ path: PropertyKey[]; code:
       code: 'schema_invalid',
       message: issue.message,
       severity: 'error',
+      action: actionForValidationIssue({ code: 'schema_invalid', path, severity: 'error' }),
     };
     const nodeId = mapZodPathToNodeId(input, path);
     if (nodeId !== undefined) {

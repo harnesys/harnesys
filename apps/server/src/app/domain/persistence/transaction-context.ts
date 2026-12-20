@@ -44,8 +44,13 @@ export function bindOrgTransactions(port: OrgTransactionPort): void {
   boundPort = port;
 }
 
-export function unbindOrgTransactions(): void {
+export function unbindOrgTransactions(port?: OrgTransactionPort): boolean {
+  if (port !== undefined && boundPort !== port) {
+    return false;
+  }
+  const wasBound = boundPort !== undefined;
   boundPort = undefined;
+  return wasBound;
 }
 
 export function orgTransactions(): OrgTransactionPort {

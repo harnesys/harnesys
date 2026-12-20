@@ -7,7 +7,7 @@ import {
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { defaultKind } from './create-thread.helpers.ts';
+import { assertPublicThreadKind, defaultKind } from './create-thread.helpers.ts';
 import {
   type CreateThreadRequest,
   type ForkInfo,
@@ -24,7 +24,7 @@ export class CreateThreadUseCase {
   ) {}
 
   async execute(request: CreateThreadRequest): Promise<ThreadPublic> {
-    const kind = request.body.kind ?? defaultKind(request.body);
+    const kind = assertPublicThreadKind(request.body.kind ?? defaultKind(request.body));
     const fork = kind === 'direct' ? NO_FORK : await this.resolveFork(request, kind);
     return await this.core.execute(request, fork);
   }

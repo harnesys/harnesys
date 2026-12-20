@@ -21,3 +21,4 @@ export * from './validate-expressions.ts';
 export * from './validate-graph.ts';
 export * from './validate-spec.ts';
 export * from './validate-structure.ts';
+export * from './validation-utils.ts';

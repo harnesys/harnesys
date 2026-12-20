@@ -10,6 +10,7 @@ import type {
   WorkflowSchemaValidationError,
   WorkflowSchemaValidationResult,
 } from './types.ts';
+import { actionForValidationIssue } from './validation-utils.ts';
 
 const JSON_SCHEMA_DRAFT_2020_12 = '2020-12';
 const TYPE_NAMES = ['null', 'boolean', 'object', 'array', 'number', 'string', 'integer'] as const;
@@ -27,7 +28,12 @@ function addIssue(
   code: string,
   message: string,
 ): void {
-  issues.push({ path, code, message });
+  issues.push({
+    path,
+    code,
+    message,
+    action: actionForValidationIssue({ code, path, severity: 'error' }),
+  });
 }
 
 function typeListOf(value: unknown): string[] | null {
@@ -233,7 +239,7 @@ function compileAjvSchema(schema: WorkflowJsonSchema): ValidateFunction {
 export function validateJsonSchemaDefinition(schema: unknown): WorkflowSchemaIssue[] {
   const issues: WorkflowSchemaIssue[] = [];
   for (const issue of findWorkflowJsonSchemaIssues(schema)) {
-    issues.push({ path: issue.path, code: 'schema_invalid', message: issue.message });
+    addIssue(issues, issue.path, 'schema_invalid', issue.message);
   }
   if (!isWorkflowJsonSchemaValue(schema)) {
     return issues;

@@ -20,6 +20,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { CollaborationActorResolver } from '../actors/collaboration-actor.resolver.ts';
 import {
+  assertPublicThreadKind,
   defaultKind,
   defaultVisibility,
   type ResolvedCreate,
@@ -171,7 +172,7 @@ export class ThreadCreationService {
   }
 
   private async resolveCreate(request: CreateThreadRequest): Promise<ResolvedCreate> {
-    const requestedKind = request.body.kind ?? defaultKind(request.body);
+    const requestedKind = assertPublicThreadKind(request.body.kind ?? defaultKind(request.body));
     if (requestedKind === 'direct') {
       throw new ThreadValidationException(
         'direct threads are created through POST /threads/dm, not POST /threads',

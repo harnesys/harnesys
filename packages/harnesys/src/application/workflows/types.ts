@@ -13,6 +13,27 @@ import type {
 export const WORKFLOW_ROOT_PATH_KEY = 'root';
 export const WORKFLOW_MAX_GRAPH_NESTING = 16;
 export const WORKFLOW_MAX_TOTAL_NODES = 4096;
+/** Script env keys with this prefix are provided by the harness and may not be overridden. */
+export const WORKFLOW_RESERVED_ENV_PREFIX = 'HARNESYS_';
+
+export function isReservedWorkflowEnvKey(key: string): boolean {
+  return key.startsWith(WORKFLOW_RESERVED_ENV_PREFIX);
+}
+
+/**
+ * Canonical machine codes for CORE preflight/dry-run warnings (`WorkflowPreflightWarning.code`).
+ * Validation issue codes stay distinct; dry-run maps limit validation issues to these codes.
+ */
+export const WORKFLOW_PREFLIGHT_WARNING_CODES = {
+  dynamicFanout: 'dynamic_fanout',
+  largeFanout: 'large_fanout',
+  foreachItemsExceedMax: 'foreach_items_exceed_max',
+  agentCallsExceedLimit: 'agent_calls_exceed_limit',
+  costEstimateUnknown: 'cost_estimate_unknown',
+  invalidInputs: 'invalid_inputs',
+} as const;
+export type WorkflowPreflightWarningCode =
+  (typeof WORKFLOW_PREFLIGHT_WARNING_CODES)[keyof typeof WORKFLOW_PREFLIGHT_WARNING_CODES];
 export const WORKFLOW_RETRY_DEFAULT_ON = [
   'failed',
   'timeout',
@@ -136,6 +157,7 @@ export interface WorkflowSchemaIssue {
   path: Array<string | number>;
   code: string;
   message: string;
+  action?: string;
 }
 
 export function isWorkflowEffectNode(node: WorkflowNode): boolean {

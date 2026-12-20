@@ -12,8 +12,12 @@ transforms are evaluated outside CORE through `WorkflowExpressionPort`.
   available only from dominating/outer steps`), scope variables (`item/index/items` inside
   foreach, `iteration` inside loop), limits (fanout, concurrency, agent calls, node counts,
   graph nesting), subflow depth/static links, phases, JSON Schema validation and
-  contradictions. Issues carry `path` and `nodeId` where applicable.
-- `validateJsonSchemaDefinition(schema)` — Ajv draft 2020-12 compile + semantic contradictions.
+  contradictions. Issues carry `path`, `nodeId` where applicable and a deterministic
+  `action` (short fix instruction derived from the issue code/path). Script `env` keys
+  with the `HARNESYS_` prefix are rejected with `env_key_reserved` (`WORKFLOW_RESERVED_ENV_PREFIX`,
+  `isReservedWorkflowEnvKey`); non-reserved script env keys still work.
+- `validateJsonSchemaDefinition(schema)` — Ajv draft 2020-12 compile + semantic contradictions;
+  returned `WorkflowSchemaIssue`s also carry `action`.
 - `validateJsonSchemaValue`, `validateWorkflowInputs`, `validateWorkflowOutputs`,
   `validateNodeOutput` — runtime value validation with Ajv error paths.
 - `validateWorkflowGraph` / `analyzeGraph` / `collectAllStepIds` — lower-level graph checks.
@@ -32,6 +36,10 @@ transforms are evaluated outside CORE through `WorkflowExpressionPort`.
 - `buildWorkflowDryRun(spec, options?)` and `preflightWorkflow` produce the compiled plan,
   static path templates, step/agent-call/cost estimates (`exact|range|unknown`), scripts,
   agents and warnings (dynamic/large fan-out, cost unknown, input errors, limit overflow).
+  Preflight warning codes are canonical (`WORKFLOW_PREFLIGHT_WARNING_CODES`):
+  `dynamic_fanout`, `large_fanout`, `foreach_items_exceed_max`, `agent_calls_exceed_limit`,
+  `cost_estimate_unknown`, `invalid_inputs`. Validation issue codes stay distinct; dry-run
+  maps `limit_max_items`/`limit_max_agent_calls` validation issues to the canonical warning codes.
 
 ## Expressions, templates and context
 
