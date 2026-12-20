@@ -3,12 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon, SendIcon, XIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { WorkflowArgumentsForm } from '@/features/workflows/common';
-import {
-  respondWorkflowHumanTask,
-  workflowHumanTasksQueryKey,
-  workflowRunQueryKey,
-  workflowRunsQueryKey,
-} from '@/shared/api/workflows';
+import { respondWorkflowHumanTask, workflowRunQueryKey } from '@/shared/api/workflows';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -132,8 +127,8 @@ export function WorkflowHumanForm({
             },
     );
     void queryClient.invalidateQueries({ queryKey: workflowRunQueryKey(orgId, updated.runId) });
-    void queryClient.invalidateQueries({ queryKey: workflowHumanTasksQueryKey(orgId) });
-    void queryClient.invalidateQueries({ queryKey: workflowRunsQueryKey(orgId) });
+    void queryClient.invalidateQueries({ queryKey: ['workflow-human-tasks', orgId] });
+    void queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] });
   };
 
   const submitDraft = async (draft: HumanTaskDraft): Promise<void> => {

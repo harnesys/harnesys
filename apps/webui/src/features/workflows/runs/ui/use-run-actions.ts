@@ -18,7 +18,6 @@ import {
   retryWorkflowRun,
   retryWorkflowStep,
   workflowRunQueryKey,
-  workflowRunsQueryKey,
 } from '@/shared/api/workflows';
 import { toast } from '@/shared/ui/toast';
 import {
@@ -85,7 +84,7 @@ export function useRunActions(options: RunActionsOptions): UseRunActionsResult {
     );
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: workflowRunQueryKey(orgId, runId) }),
-      queryClient.invalidateQueries({ queryKey: workflowRunsQueryKey(orgId) }),
+      queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] }),
     ]);
   };
 

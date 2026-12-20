@@ -10,7 +10,6 @@ import {
   streamWorkflowRunEvents,
   workflowRunQuery,
   workflowRunQueryKey,
-  workflowRunsQueryKey,
 } from '@/shared/api/workflows';
 import { errorStatusOf } from '../model/run-controls';
 import {
@@ -189,7 +188,7 @@ export function useRunLive(options: UseRunLiveOptions): UseRunLiveResult {
         if (effect.kind === 'refetch') {
           void queryClient.invalidateQueries({ queryKey: workflowRunQueryKey(orgId, runId) });
         } else if (effect.kind === 'settled') {
-          void queryClient.invalidateQueries({ queryKey: workflowRunsQueryKey(orgId) });
+          void queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] });
         } else if (effect.kind === 'reconnect') {
           needsReconnect = true;
         }
