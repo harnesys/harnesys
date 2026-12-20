@@ -171,41 +171,47 @@ export function ItemInspector({
   );
   return (
     <aside
-      className="flex h-full min-h-0 w-full flex-col overflow-y-auto border-border border-l bg-background"
+      className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-border border-l bg-background"
       aria-label="Selected item inspector"
       data-testid="run-inspector"
     >
-      <div className="flex flex-col gap-2 border-border border-b p-4">
+      <div className="flex shrink-0 flex-col gap-2 border-border border-b p-4">
         <div className="flex items-center gap-2">
           <span className="truncate font-medium text-sm">{item.label}</span>
           <WorkflowStepStatusBadge status={item.status} />
         </div>
         <span className="truncate font-mono text-[11px] text-muted-foreground">{item.pathKey}</span>
       </div>
-      <div data-testid="run-item-inspector">
-        <WorkflowPanelSection title="Steps" count={itemSteps.length}>
-          {itemSteps.length === 0 ? (
-            <p className="text-muted-foreground text-xs">No steps recorded for this item yet.</p>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {itemSteps.map((step) => (
-                <li key={step.pathKey}>
-                  <button
-                    type="button"
-                    className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-1 text-left hover:bg-accent"
-                    onClick={() => onSelectNode(step.nodeId)}
-                  >
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
-                      {step.pathKey}
-                    </span>
-                    <WorkflowStepStatusBadge status={step.status} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </WorkflowPanelSection>
-      </div>
+      <section
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        aria-label="Selected item details"
+        data-testid="run-item-inspector-scroll"
+      >
+        <div data-testid="run-item-inspector">
+          <WorkflowPanelSection title="Steps" count={itemSteps.length}>
+            {itemSteps.length === 0 ? (
+              <p className="text-muted-foreground text-xs">No steps recorded for this item yet.</p>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {itemSteps.map((step) => (
+                  <li key={step.pathKey}>
+                    <button
+                      type="button"
+                      className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-1 text-left hover:bg-accent"
+                      onClick={() => onSelectNode(step.nodeId)}
+                    >
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+                        {step.pathKey}
+                      </span>
+                      <WorkflowStepStatusBadge status={step.status} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </WorkflowPanelSection>
+        </div>
+      </section>
     </aside>
   );
 }
