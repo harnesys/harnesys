@@ -1,0 +1,68 @@
+import { cn } from '@/shared/lib/utils';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/shared/ui/breadcrumb';
+import { Button } from '@/shared/ui/button';
+import type { WorkflowDrillCrumb, WorkflowDrillStep } from '../model/graph-types';
+
+export interface WorkflowBreadcrumbsProps {
+  crumbs: readonly WorkflowDrillCrumb[];
+  onNavigate?: (path: readonly WorkflowDrillStep[]) => void;
+  className?: string;
+  testId?: string;
+}
+
+export function WorkflowBreadcrumbs({
+  crumbs,
+  onNavigate,
+  className,
+  testId,
+}: WorkflowBreadcrumbsProps) {
+  if (crumbs.length === 0) {
+    return null;
+  }
+  return (
+    <Breadcrumb aria-label="Workflow drill path" className={cn('min-w-0', className)}>
+      <BreadcrumbList
+        className="flex-nowrap gap-1 text-xs"
+        data-testid={testId ?? 'workflow-breadcrumbs'}
+      >
+        {crumbs.map((crumb, index) => {
+          const last = index === crumbs.length - 1;
+          return (
+            <BreadcrumbItem key={crumb.key} className="min-w-0">
+              {last ? (
+                <BreadcrumbPage className="max-w-56 truncate text-xs" aria-current="page">
+                  {crumb.label}
+                </BreadcrumbPage>
+              ) : (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  className="h-auto max-w-48 truncate px-0 text-muted-foreground text-xs"
+                  disabled={onNavigate === undefined}
+                  onClick={() => onNavigate?.(crumb.path)}
+                  data-testid={`workflow-breadcrumb-${index}`}
+                >
+                  {crumb.label}
+                </Button>
+              )}
+              {last ? null : (
+                <BreadcrumbSeparator>
+                  <span aria-hidden="true" className="text-muted-foreground/60">
+                    /
+                  </span>
+                </BreadcrumbSeparator>
+              )}
+            </BreadcrumbItem>
+          );
+        })}
+      </BreadcrumbList>
+    </Breadcrumb>
+  );
+}

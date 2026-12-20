@@ -1,0 +1,86 @@
+import type {
+  WorkflowHandle,
+  WorkflowNode,
+  WorkflowNodeId,
+  WorkflowStepStatus,
+} from '@harnesys/contracts';
+import type { Edge as FlowEdge, Node as FlowNode } from '@xyflow/react';
+
+export type WorkflowRankdir = 'LR' | 'TB';
+
+export type WorkflowNodeIssueSeverity = 'error' | 'warning';
+
+export interface WorkflowNodeIssue {
+  message: string;
+  severity: WorkflowNodeIssueSeverity;
+}
+
+export interface WorkflowForeachProgressView {
+  done: number;
+  total: number;
+  failed?: number;
+  running?: number;
+  status?: WorkflowStepStatus;
+}
+
+/** Live/editor overlay data for a single step node. Kept separate from the definition node. */
+export interface WorkflowNodeOverlay {
+  status?: WorkflowStepStatus;
+  progress?: WorkflowForeachProgressView;
+  attempt?: number;
+  durationMs?: number | null;
+  errorMessage?: string;
+  /** Used while amending a run: started/finished steps cannot be edited. */
+  locked?: boolean;
+  lockedReason?: string;
+}
+
+export interface WorkflowNodeData {
+  node: WorkflowNode;
+  rankdir?: WorkflowRankdir;
+  overlay?: WorkflowNodeOverlay;
+  issues?: readonly WorkflowNodeIssue[];
+  /** True when the node owns a nested graph that can be opened via drill-in. */
+  drillable?: boolean;
+  childCount?: number;
+  [key: string]: unknown;
+}
+
+export type WorkflowCanvasNode = FlowNode<WorkflowNodeData, 'workflow-node'>;
+
+export type WorkflowEdgeTone = 'default' | 'error' | 'branch';
+
+export interface WorkflowEdgeData {
+  label: string;
+  handle: WorkflowHandle;
+  tone: WorkflowEdgeTone;
+  active?: boolean;
+  status?: WorkflowStepStatus;
+  locked?: boolean;
+  [key: string]: unknown;
+}
+
+export type WorkflowCanvasEdge = FlowEdge<WorkflowEdgeData, 'workflow-edge'>;
+
+export interface WorkflowPoint {
+  x: number;
+  y: number;
+}
+
+export interface WorkflowDrillStep {
+  nodeId: WorkflowNodeId;
+  /** Set for a `parallel` branch; omitted for `foreach`/`loop` bodies. */
+  branchId?: WorkflowNodeId;
+}
+
+export interface WorkflowDrillCrumb {
+  key: string;
+  label: string;
+  path: readonly WorkflowDrillStep[];
+}
+
+export interface WorkflowDrillTarget {
+  step: WorkflowDrillStep;
+  label: string;
+  childCount: number;
+}
