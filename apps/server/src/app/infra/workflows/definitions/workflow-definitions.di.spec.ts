@@ -25,7 +25,6 @@ class WorkflowDefinitionsDiTestModule {
         WorkflowDefinitionsInfraModule,
         WorkflowDefinitionsUseCaseModule,
       ],
-      controllers: [WorkflowsController],
     };
   }
 }
