@@ -9,7 +9,11 @@ import { OrgIdRequiredException } from '../../domain/fleet/fleet.error.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { PRINCIPAL_CONTEXT_KEY } from './session.guard.ts';
-import { orgIdFromRequest } from './worker-desk-proxy.ts';
+import {
+  ORG_ID_HEADER,
+  ORG_SCOPE_MISMATCH_MESSAGE,
+  orgScopeFromRequest,
+} from './worker-desk-proxy.ts';
 
 @Injectable()
 export class OrgAccessGuard extends CanActivate {
@@ -22,7 +26,14 @@ export class OrgAccessGuard extends CanActivate {
     if (principal?.kind !== 'user') {
       throw new UnauthorizedException('No session principal resolved');
     }
-    const orgId = orgIdFromRequest(new URL(ctx.request.url), ctx.request.headers.get('X-Org-Id'));
+    const scope = orgScopeFromRequest(
+      new URL(ctx.request.url),
+      ctx.request.headers.get(ORG_ID_HEADER),
+    );
+    if (scope.mismatch) {
+      throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
+    }
+    const orgId = scope.orgId;
     if (!orgId) {
       throw new OrgIdRequiredException();
     }
