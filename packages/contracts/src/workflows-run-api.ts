@@ -24,6 +24,12 @@ import {
 
 export const WORKFLOW_RUN_SSE_EVENT = 'workflow-run';
 
+export const WORKFLOW_ARTIFACTS_PATH_SEGMENT = 'workflow-artifacts';
+
+export function workflowArtifactContentPath(orgId: string, artifactId: string): string {
+  return `/api/orgs/${encodeURIComponent(orgId)}/${WORKFLOW_ARTIFACTS_PATH_SEGMENT}/${encodeURIComponent(artifactId)}/content`;
+}
+
 export const StartWorkflowRunBodySchema = z.object({
   workflowId: z.string().uuid(),
   versionId: z.string().uuid().optional(),
@@ -32,7 +38,12 @@ export const StartWorkflowRunBodySchema = z.object({
   originRef: WorkflowRunOriginRefSchema.optional(),
   idempotencyKey: WorkflowIdempotencyKeySchema.optional(),
   budget: WorkflowBudgetSchema.optional(),
-  confirm: z.boolean().optional(),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe(
+      'Must be true when preflight confirmationRequired is true or org confirmation policy applies; otherwise start is rejected with confirmation_required or policy_denied.',
+    ),
 });
 export type StartWorkflowRunBody = z.infer<typeof StartWorkflowRunBodySchema>;
 
@@ -46,7 +57,12 @@ export const StartIssueWorkflowRunBodySchema = z.object({
   idempotencyKey: WorkflowIdempotencyKeySchema.optional(),
   budget: WorkflowBudgetSchema.optional(),
   comment: ScriptCommentModeSchema.default('always'),
-  confirm: z.boolean().optional(),
+  confirm: z
+    .boolean()
+    .optional()
+    .describe(
+      'Must be true when preflight confirmationRequired is true or org confirmation policy applies; otherwise start is rejected with confirmation_required or policy_denied.',
+    ),
 });
 export type StartIssueWorkflowRunBody = z.infer<typeof StartIssueWorkflowRunBodySchema>;
 
@@ -136,6 +152,17 @@ export const CreateWorkflowAmendmentResponseSchema = z.object({
   amendment: WorkflowAmendmentSchema,
 });
 export type CreateWorkflowAmendmentResponse = z.infer<typeof CreateWorkflowAmendmentResponseSchema>;
+
+export const SaveAmendmentAsVersionBodySchema = z.object({
+  changeNote: z.string().trim().min(1).max(2000).optional(),
+});
+export type SaveAmendmentAsVersionBody = z.infer<typeof SaveAmendmentAsVersionBodySchema>;
+
+export const SaveAmendmentAsVersionResponseSchema = z.object({
+  versionId: z.string().uuid(),
+  versionNumber: z.number().int().positive().optional(),
+});
+export type SaveAmendmentAsVersionResponse = z.infer<typeof SaveAmendmentAsVersionResponseSchema>;
 
 export const WorkflowRunEventsQuerySchema = z.object({
   fromSeq: z.coerce.number().int().nonnegative().optional(),

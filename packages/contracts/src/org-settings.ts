@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  WORKFLOW_AGENT_CONCURRENCY_DEFAULT,
+  WORKFLOW_AGENT_CONCURRENCY_MAX,
+  WORKFLOW_AGENT_CONCURRENCY_MIN,
+} from './workflows-common.ts';
 
 export function isIanaTimeZone(value: string): boolean {
   try {
@@ -137,6 +142,12 @@ const GeneralSettingsShape = {
   skillsSourceAutoLoad: z.boolean(),
   maxConcurrentRuns: z.number().int().positive().nullable(),
   orgDailyBudgetUsd: z.number().finite().nonnegative().nullable(),
+  workflowAgentConcurrency: z
+    .number()
+    .int()
+    .min(WORKFLOW_AGENT_CONCURRENCY_MIN)
+    .max(WORKFLOW_AGENT_CONCURRENCY_MAX),
+  workflowsEnabled: z.boolean(),
   timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }),
 };
 
@@ -145,6 +156,10 @@ export const GeneralSettingsSchema = z.object({
   skillsSourceAutoLoad: GeneralSettingsShape.skillsSourceAutoLoad.default(true),
   maxConcurrentRuns: GeneralSettingsShape.maxConcurrentRuns.default(null),
   orgDailyBudgetUsd: GeneralSettingsShape.orgDailyBudgetUsd.default(null),
+  workflowAgentConcurrency: GeneralSettingsShape.workflowAgentConcurrency.default(
+    WORKFLOW_AGENT_CONCURRENCY_DEFAULT,
+  ),
+  workflowsEnabled: GeneralSettingsShape.workflowsEnabled.default(true),
   timezone: GeneralSettingsShape.timezone.default('UTC'),
 });
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
@@ -188,6 +203,8 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
       skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
       maxConcurrentRuns: settings.maxConcurrentRuns,
       orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
+      workflowAgentConcurrency: settings.workflowAgentConcurrency,
+      workflowsEnabled: settings.workflowsEnabled,
       timezone: settings.timezone,
     },
     browser: settings.browser,
@@ -225,6 +242,14 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
         patch.orgDailyBudgetUsd === undefined
           ? categories.general.orgDailyBudgetUsd
           : patch.orgDailyBudgetUsd,
+      workflowAgentConcurrency:
+        patch.workflowAgentConcurrency === undefined
+          ? categories.general.workflowAgentConcurrency
+          : patch.workflowAgentConcurrency,
+      workflowsEnabled:
+        patch.workflowsEnabled === undefined
+          ? categories.general.workflowsEnabled
+          : patch.workflowsEnabled,
       timezone: patch.timezone ?? categories.general.timezone,
     },
     browser: { ...categories.browser, ...patch.browser },
