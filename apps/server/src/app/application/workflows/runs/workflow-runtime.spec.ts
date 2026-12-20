@@ -366,9 +366,15 @@ describe('workflow runtime', () => {
     expect((await h.listRuns.execute({ orgId: h.orgId, query: { limit: 50 } })).items).toHaveLength(
       0,
     );
-    await expect(
-      h.startRun.execute({ orgId: h.orgId, body: { workflowId: WORKFLOW_ID, inputs: {} }, principal }),
-    ).rejects.toMatchObject({ errorCode: 'confirmation_required', status: 409 });
+    for (const origin of ['ui', 'thread', 'api'] as const) {
+      await expect(
+        h.startRun.execute({
+          orgId: h.orgId,
+          body: { workflowId: WORKFLOW_ID, inputs: {}, origin },
+          principal,
+        }),
+      ).rejects.toMatchObject({ errorCode: 'confirmation_required', status: 409 });
+    }
     const started = await h.startRun.execute({
       orgId: h.orgId,
       body: { workflowId: WORKFLOW_ID, inputs: {}, confirm: true },

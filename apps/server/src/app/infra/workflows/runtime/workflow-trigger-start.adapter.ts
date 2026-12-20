@@ -12,6 +12,20 @@ import { WorkflowRunValidationException } from '../../../domain/workflow/run/wor
 import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowRunLauncher } from '../../../application/workflows/runs/workflow-run-launcher.ts';
 
+/**
+ * Triggers are owner-configured non-interactive starts (`schedule`, `webhook`,
+ * `event`; `automation` is kept for future trigger origins that launch workflow
+ * runs). The stored trigger configuration is the owner's confirmation, so
+ * preflight confirmationRequired does not block these starts. Org enablement,
+ * access, input validation, limits and budget checks still run in the launcher.
+ */
+const TRUSTED_TRIGGER_ORIGINS: ReadonlySet<string> = new Set([
+  'schedule',
+  'webhook',
+  'event',
+  'automation',
+]);
+
 /** SR-RUN implementation of TRIG's WorkflowTriggerStartPort. */
 @Injectable()
 export class WorkflowTriggerStartAdapter extends WorkflowTriggerStartPort {
@@ -41,6 +55,7 @@ export class WorkflowTriggerStartAdapter extends WorkflowTriggerStartPort {
         origin: input.origin,
         originRef: input.originRef,
         idempotencyKey: input.idempotencyKey,
+        confirm: TRUSTED_TRIGGER_ORIGINS.has(input.origin),
         initiator: actor === null ? null : toActorRef(actor),
       });
       return { runId: run.id };

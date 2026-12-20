@@ -1,6 +1,7 @@
 import type { SubflowNode } from '@harnesys/contracts';
 import { enterSubflow, sha256Hex, subflowDepthFromPathKey } from 'harnesys';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
+import { WorkflowRunPolicyDeniedException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts';
 import { WorkflowRunLauncher } from './workflow-run-launcher.ts';
 
@@ -97,6 +98,10 @@ export async function executeSubflowAttempt(
       initiator: ctx.session.run.initiator,
       parentRunId: ctx.session.run.id,
       parentStepPath: ctx.pathKey,
+      // The parent run already exists (started by the owner, an explicit
+      // confirm, or a trusted trigger), so its subflow call carries that
+      // confirmation. Child workflowsEnabled/limits/budget checks still apply.
+      confirm: true,
     });
     await ctx.patchAttempt({ childWorkflowRunId: child.id });
     await ctx.patchStep({ status: 'waiting' });
@@ -114,7 +119,7 @@ export async function executeSubflowAttempt(
     return {
       kind: 'failed',
       error: {
-        code: 'subflow_failed',
+        code: error instanceof WorkflowRunPolicyDeniedException ? 'policy_denied' : 'subflow_failed',
         message: `subflow "${node.id}" failed to start: ${error instanceof Error ? error.message : String(error)}`,
         nodeId: node.id,
         pathKey: ctx.pathKey,
