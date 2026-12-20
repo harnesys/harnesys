@@ -15,7 +15,8 @@ export type ThreadEventKind =
   | 'background'
   | 'schedule'
   | 'webhook'
-  | 'approval';
+  | 'approval'
+  | 'workflow';
 
 export const THREAD_EVENT_KINDS: readonly ThreadEventKind[] = [
   'issue',
@@ -24,6 +25,7 @@ export const THREAD_EVENT_KINDS: readonly ThreadEventKind[] = [
   'schedule',
   'webhook',
   'approval',
+  'workflow',
 ];
 
 export interface ThreadEventNote {
