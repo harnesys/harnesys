@@ -17,9 +17,9 @@
 
 .modern-shell .modern-topbar-left {
   display: flex;
-  flex: 0 0 calc(var(--modern-left-zone) + var(--modern-toggle-shift));
+  flex: 0 0 var(--modern-left-zone);
   align-items: center;
-  width: calc(var(--modern-left-zone) + var(--modern-toggle-shift));
+  width: var(--modern-left-zone);
   min-width: 0;
   height: 100%;
   padding-left: 10px;
@@ -33,10 +33,6 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 
 /* Collapsed sidebar: don't reserve the empty sidebar column in the header.
    The toggle docks right next to the org selector and the tabbar follows it. */
-.modern-shell[data-sidebar-open="false"] {
-  --modern-toggle-shift: 0px;
-}
-
 .modern-shell[data-sidebar-open="false"] .modern-topbar-left {
   flex: 0 1 auto;
   width: auto;
@@ -61,12 +57,6 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   padding-left: 10px;
 }
 
-.modern-shell .modern-topbar-left [data-testid="ide-tab-scroll-controls"] {
-  flex-shrink: 0;
-  margin-left: 4px;
-  color: var(--muted-foreground);
-}
-
 .modern-shell .modern-sidebar-toggle {
   flex-shrink: 0;
   border-radius: var(--radius-md);
@@ -85,7 +75,6 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   align-items: center;
   min-width: 0;
   height: 40px;
-  /* starts 8px after the sidebar toggle and tab scroll controls */
   margin-left: 8px;
 }
 

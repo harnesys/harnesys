@@ -1,12 +1,11 @@
 import { PanelRightIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
 import { useIdeTabs } from '@/features/ide';
 import { isMacDesktopShell } from '@/features/pwa/model/pwa';
 import { OrgHeader } from '@/features/switch-org';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { SidebarTrigger } from '@/shared/ui/sidebar';
-import { IdeGroupTabs, TabScrollControls } from '@/widgets/ide-tabs';
+import { IdeGroupTabs } from '@/widgets/ide-tabs';
 import './modern-shell.css';
 
 export function ModernTopbar({
@@ -23,8 +22,6 @@ export function ModernTopbar({
   const activeGroup = activeGroupId
     ? (workspace.groups.find((group) => group.id === activeGroupId) ?? null)
     : null;
-  const [tabScroll, setTabScroll] = useState({ left: false, right: false });
-  const tabScrollerRef = useRef<((direction: -1 | 1) => void) | null>(null);
   return (
     <header className="modern-topbar" data-testid="modern-topbar" data-window-drag-region="">
       <div className="modern-topbar-left">
@@ -34,22 +31,10 @@ export function ModernTopbar({
           avatarClassName={isMacDesktopShell() ? 'size-6 text-[11px]' : undefined}
         />
         <SidebarTrigger className="modern-sidebar-toggle" />
-        <TabScrollControls
-          canScrollLeft={Boolean(activeGroup) && tabScroll.left}
-          canScrollRight={Boolean(activeGroup) && tabScroll.right}
-          onScrollLeft={() => tabScrollerRef.current?.(-1)}
-          onScrollRight={() => tabScrollerRef.current?.(1)}
-        />
       </div>
       <div className="modern-tabbar">
         {activeGroup ? (
-          <IdeGroupTabs
-            key={activeGroup.id}
-            groupId={activeGroup.id}
-            scrollControls
-            onScrollStateChange={setTabScroll}
-            scrollControllerRef={tabScrollerRef}
-          />
+          <IdeGroupTabs key={activeGroup.id} groupId={activeGroup.id} />
         ) : (
           <div className="flex-1" />
         )}

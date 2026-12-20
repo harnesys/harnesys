@@ -26,22 +26,15 @@ import { ideDrag, setIdeDrag, takeIdeDrag } from '../model/ide-dnd';
 import { GroupMenuItems } from './group-menu-items';
 import { TabIcon, useTabLabel } from './tab-meta';
 import { useTabFlip } from './use-tab-flip';
-import { useTabScroll } from './use-tab-scroll';
 
 export function IdeGroupTabs({
   groupId,
   leading = false,
   trailing = false,
-  scrollControls = false,
-  onScrollStateChange,
-  scrollControllerRef,
 }: {
   groupId: string;
   leading?: boolean;
   trailing?: boolean;
-  scrollControls?: boolean;
-  onScrollStateChange?: (state: { left: boolean; right: boolean }) => void;
-  scrollControllerRef?: RefObject<((direction: -1 | 1) => void) | null>;
 }) {
   const group = useIdeGroup(groupId);
   const ws = useIdeTabs();
@@ -54,13 +47,6 @@ export function IdeGroupTabs({
   const tabsBoxRef = useRef<HTMLDivElement | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const captureFlip = useTabFlip(tabsBoxRef, group ? group.tabIds.join('|') : '');
-  useTabScroll({
-    enabled: scrollControls,
-    viewportRef: tabsViewportRef,
-    boxRef: tabsBoxRef,
-    onStateChange: onScrollStateChange,
-    controllerRef: scrollControllerRef,
-  });
   const tabs = group
     ? group.tabIds
         .map((id) => ws.tabs.find((t) => t.id === id))
