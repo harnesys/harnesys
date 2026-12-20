@@ -258,6 +258,20 @@ export {
   packsForTools,
 } from './src/application/tools-to-packs.ts';
 export { validateStructural } from './src/application/validate.ts';
+export { isSandboxError, SandboxError, type SandboxErrorInit } from './src/application/workflow-sandbox/errors.ts';
+export { evaluateExpression, evaluateTransform } from './src/application/workflow-sandbox/evaluate.ts';
+export {
+  DEFAULT_SANDBOX_LIMITS,
+  SANDBOX_ERROR_CODES,
+  SANDBOX_RUNTIME,
+  type SandboxErrorCode,
+  type SandboxGuestError,
+  type SandboxLimits,
+  type SandboxNowInput,
+  type SandboxOptions,
+  type SandboxSeedInput,
+  type SandboxStage,
+} from './src/application/workflow-sandbox/types.ts';
 export {
   BINARY_PROBE_BYTES,
   DECISIONS_MAX_QUESTIONS_PER_REQUEST,
