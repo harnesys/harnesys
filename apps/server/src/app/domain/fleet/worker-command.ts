@@ -19,6 +19,23 @@ export type WorkerCommand =
       reason?: string;
     }
   | {
+      type: 'WORK_SCRIPT_RUN';
+      scriptId: string;
+      command: string;
+      args?: string[];
+      shell?: 'bash' | 'zsh' | 'sh' | 'powershell';
+      cwd: string;
+      env?: Record<string, string>;
+      stdin?: string;
+      timeoutMs?: number;
+      captureLimitChars?: number;
+    }
+  | {
+      type: 'WORK_SCRIPT_CANCEL';
+      scriptId: string;
+      reason?: string;
+    }
+  | {
       type: 'WORK_ASK_RESUME';
       runId: string;
       askId: string;
@@ -148,10 +165,15 @@ export type WorkerCommand =
       worktrees: Array<{ id: string; oldPath: string; newPath: string }>;
     };
 
+export type WorkerScriptRunCommand = Extract<WorkerCommand, { type: 'WORK_SCRIPT_RUN' }>;
+export type WorkerScriptCancelCommand = Extract<WorkerCommand, { type: 'WORK_SCRIPT_CANCEL' }>;
+
 export function isQueueableCommand(command: WorkerCommand): boolean {
   return (
     command.type === 'RUN_PLACE' ||
     command.type === 'WORK_CANCEL' ||
+    command.type === 'WORK_SCRIPT_RUN' ||
+    command.type === 'WORK_SCRIPT_CANCEL' ||
     command.type === 'WORK_ASK_RESUME' ||
     command.type === 'APPROVAL_RESUME' ||
     command.type === 'NODE_RESUME' ||

@@ -2,6 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import type { ThreadSummary } from '@harnesys/contracts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
+import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -25,7 +26,7 @@ export class GetThreadSummaryUseCase {
 
   async execute(request: GetThreadSummaryRequest): Promise<ThreadSummary> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
-    if (!thread) {
+    if (!thread || isHiddenThreadKind(thread.kind)) {
       throw new ThreadNotFoundException(request.threadId);
     }
     if (request.principal) {

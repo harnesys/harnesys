@@ -20,6 +20,7 @@ import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { buildPulse } from '../../../domain/manager/pulse-math.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
+import { isHiddenThreadKind } from '../../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
 import { localDayRange } from '../../../domain/usage/daily-budget.ts';
@@ -62,7 +63,7 @@ export class OrgManagerPort extends ManagerObservationPort {
   async pulse(scope: CapabilityScope): Promise<ManagerPulse> {
     const agents = await this.deps.agents.list(scope.orgId);
     const threads = (await this.deps.threads.listByOrg(scope.orgId)).filter(
-      (thread) => (thread.archivedAt ?? null) === null,
+      (thread) => !isHiddenThreadKind(thread.kind) && (thread.archivedAt ?? null) === null,
     );
     const agentIdByThread = new Map<string, string>();
     const rosters = await loadThreadRosters(

@@ -82,6 +82,7 @@ export interface SendThreadRunRequest {
   expiresAt?: string | null;
   branch?: string;
   workspacePrimaryAllows?: boolean;
+  runId?: string;
 }
 
 @Injectable()
@@ -319,7 +320,7 @@ export class SendThreadRunUseCase {
       primaryAllows: request.workspacePrimaryAllows,
     };
     const preContainer = await resolveRunEnvironment(runEnvironmentDeps, environmentInput);
-    const runId = randomUUID();
+    const runId = request.runId ?? randomUUID();
     const placementInput = {
       orgId: request.orgId,
       runId,

@@ -307,7 +307,7 @@ export function toThreadSummary(input: ThreadSummaryInput): ThreadSummary {
     autoReplyAgentId: thread.autoReplyAgentId,
     policy: thread.policy,
     participants,
-    kind: thread.kind,
+    kind: thread.kind as ThreadSummary['kind'],
     origin: originOf(thread),
     ...(evalBenchId === undefined ? {} : { evalBenchId }),
     ...(evalBenchTitle === undefined ? {} : { evalBenchTitle }),

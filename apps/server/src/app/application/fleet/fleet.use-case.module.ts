@@ -1,8 +1,10 @@
 import { Module } from '@harnesys/brix';
+import { AgentStepAdmissionPort } from '../../domain/fleet/agent-step-admission.port.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts';
 import { ExecutionProfileUseCaseModule } from '../execution-profile/execution-profile.use-case.module.ts';
 import { PromoteRelayUseCase } from '../host/promote-relay.use-case.ts';
+import { AdmitAgentStepUseCase } from './admit-agent-step.use-case.ts';
 import { AdmitRunCapacityUseCase } from './admit-run-capacity.use-case.ts';
 import { BuildOrgExecutionSnapshotUseCase } from './build-org-execution-snapshot.use-case.ts';
 import { ClaimWorkUseCase } from './claim-work.use-case.ts';
@@ -37,6 +39,7 @@ import { RunAdmissionReconciler } from './run-admission-reconciler.ts';
   imports: [ExecutionProfileUseCaseModule, ApprovalUseCaseModule],
   providers: [
     AdmitRunCapacityUseCase,
+    { provide: AgentStepAdmissionPort, useClass: AdmitAgentStepUseCase },
     IssueInviteUseCase,
     ListInvitesUseCase,
     RevokeInviteUseCase,
@@ -69,6 +72,7 @@ import { RunAdmissionReconciler } from './run-admission-reconciler.ts';
   ],
   exports: [
     AdmitRunCapacityUseCase,
+    AgentStepAdmissionPort,
     IssueInviteUseCase,
     ListInvitesUseCase,
     RevokeInviteUseCase,

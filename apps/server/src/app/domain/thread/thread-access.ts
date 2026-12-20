@@ -1,8 +1,9 @@
-import type { ThreadKind, ThreadVisibility } from '@harnesys/contracts';
+import type { ThreadVisibility } from '@harnesys/contracts';
+import { isHiddenThreadKind, type ServerThreadKind } from './thread.ts';
 import type { ThreadMemberRole } from './thread.ts';
 
 export interface ThreadAccessFacts {
-  kind: ThreadKind;
+  kind: ServerThreadKind;
   visibility: ThreadVisibility;
   actorId: string | null;
   capabilities: readonly string[];
@@ -13,9 +14,12 @@ export interface ThreadAccessFacts {
 }
 
 export function effectiveThreadVisibility(
-  kind: ThreadKind,
+  kind: ServerThreadKind,
   visibility: ThreadVisibility,
 ): ThreadVisibility {
+  if (isHiddenThreadKind(kind)) {
+    return 'members';
+  }
   if (kind === 'issue') {
     return 'org';
   }
@@ -33,6 +37,9 @@ export function threadMemberRoleOf(
 }
 
 export function canReadThread(facts: ThreadAccessFacts): boolean {
+  if (isHiddenThreadKind(facts.kind)) {
+    return false;
+  }
   if (facts.actorId === null) {
     return false;
   }
@@ -56,6 +63,9 @@ export function canWriteThread(facts: ThreadAccessFacts): boolean {
 }
 
 export function canManageThreadMembers(facts: ThreadAccessFacts): boolean {
+  if (isHiddenThreadKind(facts.kind)) {
+    return false;
+  }
   if (facts.kind === 'direct') {
     return false;
   }

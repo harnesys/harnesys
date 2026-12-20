@@ -1,10 +1,23 @@
-import type { ThreadKind, ThreadPolicy, ThreadVisibility, WorkspaceRef } from '@harnesys/contracts';
+import type {
+  ThreadKind as ContractThreadKind,
+  ThreadPolicy,
+  ThreadVisibility,
+  WorkspaceRef,
+} from '@harnesys/contracts';
+
+export type ServerThreadKind = ContractThreadKind | 'workflow';
+export type ThreadKind = ServerThreadKind;
+export const WORKFLOW_THREAD_KIND = 'workflow' as const;
+export const HIDDEN_THREAD_KINDS: readonly ServerThreadKind[] = [WORKFLOW_THREAD_KIND];
+export function isHiddenThreadKind(kind: string): boolean {
+  return HIDDEN_THREAD_KINDS.includes(kind as ServerThreadKind);
+}
 
 export interface ThreadRecord {
   id: string;
   orgId: string;
   title: string;
-  kind: ThreadKind;
+  kind: ContractThreadKind;
   visibility: ThreadVisibility;
   dmKey: string | null;
   autoReplyAgentId: string | null;
@@ -62,7 +75,7 @@ export function toThreadRecord(rec: ThreadInsert): ThreadRecord {
   };
 }
 
-export function isMultiAgentThreadKind(kind: ThreadKind): boolean {
+export function isMultiAgentThreadKind(kind: ServerThreadKind): boolean {
   return kind === 'group';
 }
 
@@ -125,7 +138,7 @@ export interface ThreadActiveRun {
 
 export type ThreadPatch = Partial<{
   title: string;
-  kind: ThreadKind;
+  kind: ContractThreadKind;
   visibility: ThreadVisibility;
   autoReplyAgentId: string | null;
   policy: ThreadPolicy;

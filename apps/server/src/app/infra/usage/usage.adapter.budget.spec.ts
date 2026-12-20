@@ -102,4 +102,48 @@ describe('UsageAdapter guard budget', () => {
     });
     expect(report.rows.map((row) => row.runId)).toEqual(['run-1']);
   });
+
+  test('sumOrgDayCostUsd sums all org usage except guard calls', async () => {
+    await adapter.record(orgId, {
+      id: 'u-org-a',
+      ts: '2026-10-22T09:00:00.000Z',
+      agentId: 'agent-1',
+      runId: 'run-2',
+      model: 'model-1',
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 1.25,
+      pricingSource: 'catalog',
+    });
+    await adapter.record(orgId, {
+      id: 'u-org-b',
+      ts: '2026-10-22T10:00:00.000Z',
+      agentId: 'agent-2',
+      runId: 'run-3',
+      model: 'model-1',
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 2.5,
+      pricingSource: 'catalog',
+    });
+    await adapter.record(orgId, {
+      id: 'u-org-guard',
+      ts: '2026-10-22T11:00:00.000Z',
+      agentId: 'agent-1',
+      runId: null,
+      model: 'model-1',
+      inputTokens: 1,
+      outputTokens: 0,
+      kind: 'decision',
+      purpose: 'guard.tool_output',
+      costUsd: 9,
+      pricingSource: 'catalog',
+    });
+    const spent = await adapter.sumOrgDayCostUsd(
+      orgId,
+      '2026-10-22T00:00:00.000Z',
+      '2026-10-23T00:00:00.000Z',
+    );
+    expect(spent).toBeCloseTo(3.75);
+  });
 });

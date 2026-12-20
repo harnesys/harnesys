@@ -191,3 +191,19 @@ describe('thread unread state', () => {
     expect(dmKeyOf(['actor-a', 'actor-b'])).toBe('actor-a:actor-b');
   });
 });
+
+describe('hidden workflow threads', () => {
+  test('cannot be read or written through normal thread access', () => {
+    const hidden = facts({
+      kind: 'workflow',
+      visibility: 'members',
+      actorId: 'actor-a',
+      capabilities: ['desk.read', 'desk.write', 'member.manage'],
+      memberRoles: new Map([['actor-a', 'owner']]),
+      memberActorIds: new Set(['actor-a']),
+    });
+    expect(canReadThread(hidden)).toBe(false);
+    expect(canWriteThread(hidden)).toBe(false);
+    expect(canManageThreadMembers(hidden)).toBe(false);
+  });
+});

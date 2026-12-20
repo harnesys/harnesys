@@ -7,6 +7,7 @@ import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeCommandQueuePort } from '../../domain/fleet/node-command-queue.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { NodeSnapshotAckPort } from '../../domain/fleet/node-snapshot-ack.port.ts';
+import { WorkflowScriptRunPort } from '../../domain/fleet/workflow-script-run.port.ts';
 import { MaterializationEventsPort } from '../../domain/source/materialization-events.port.ts';
 import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
@@ -51,6 +52,7 @@ export function registerFleetWorkerWs(app: HonoLike, container: Container): void
   );
   const snapshotAcks = container.resolve<NodeSnapshotAckPort>(NodeSnapshotAckPort);
   const commands = container.resolve<NodeCommandQueuePort>(NodeCommandQueuePort);
+  const scriptRuns = container.resolve<WorkflowScriptRunPort>(WorkflowScriptRunPort);
 
   app.get(
     '/api/fleet/worker',
@@ -76,6 +78,7 @@ export function registerFleetWorkerWs(app: HonoLike, container: Container): void
             buildSnapshot,
             snapshotAcks,
             commands,
+            scriptRuns,
           });
         },
         onClose: () => {

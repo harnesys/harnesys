@@ -17,3 +17,23 @@ export class DailyBudgetExceededException extends ConflictException {
     );
   }
 }
+
+export interface OrgDailyBudgetExceededDetails {
+  orgId: string;
+  day: string;
+  spentUsd: number;
+  limitUsd: number;
+}
+
+export class OrgDailyBudgetExceededException extends ConflictException {
+  readonly code = 'org_daily_budget_exceeded';
+
+  constructor(details: OrgDailyBudgetExceededDetails) {
+    super(
+      `Daily org budget exceeded for org ${details.orgId}: spent $${details.spentUsd.toFixed(
+        2,
+      )} of $${details.limitUsd.toFixed(2)} on ${details.day}`,
+      details,
+    );
+  }
+}

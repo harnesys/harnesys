@@ -64,3 +64,22 @@ describe('isQueueableCommand', () => {
     expect(isQueueableCommand({ type: 'NODE_DRAIN' })).toBe(false);
   });
 });
+
+describe('workflow script worker commands', () => {
+  test('WORK_SCRIPT_RUN and WORK_SCRIPT_CANCEL are queueable', () => {
+    expect(
+      isQueueableCommand({
+        type: 'WORK_SCRIPT_RUN',
+        scriptId: 'script-1',
+        command: 'echo hi',
+        cwd: '/tmp',
+      }),
+    ).toBe(true);
+    expect(
+      isQueueableCommand({
+        type: 'WORK_SCRIPT_CANCEL',
+        scriptId: 'script-1',
+      }),
+    ).toBe(true);
+  });
+});
