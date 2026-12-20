@@ -141,6 +141,7 @@ import {
   migrateOrgSettingsContentGuardColumn,
 } from './org-sql-settings.ts';
 import { ensureThreadsSchema } from './org-sql-thread-schema.ts';
+import { CREATE_WORKFLOWS_SQL } from './org-sql-workflows.ts';
 
 export {
   migrateAgentMemoryArchiveColumn,
@@ -350,7 +351,7 @@ export function ensureOrgSchema(
     migratePendingPlacementsEnvironmentColumn(exec, all);
     migrateWorkspaceModeSandboxToThread(exec, all);
   }
-  exec(CREATE_DASHBOARDS_SQL);
+  exec(`${CREATE_DASHBOARDS_SQL}\n${CREATE_WORKFLOWS_SQL}`);
   migrateDashboardPresentationColumns(exec, all);
   return worktreeBranchDupes;
 }

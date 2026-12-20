@@ -137,10 +137,12 @@ import type {
   SecretsTable,
   UsageTable,
 } from './org-db.usage.ts';
+import type { WorkflowTables } from './org-db.workflows.ts';
 
 export type * from './org-db.eval.ts';
 export type * from './org-db.issues.ts';
 export type * from './org-db.usage.ts';
+export type * from './org-db.workflows.ts';
 export type {
   ActorsTable,
   AddonBindingsTable,
@@ -339,3 +341,4 @@ export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, Notif
   knowledge_vectors: KnowledgeVectorsTable;
 }
 export interface OrgDB extends EvalTables {}
+export interface OrgDB extends WorkflowTables {}
