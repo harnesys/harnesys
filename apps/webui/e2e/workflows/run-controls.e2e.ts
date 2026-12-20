@@ -12,7 +12,8 @@ import { expect, test } from '@playwright/test';
  * - HARNESYS_E2E_AMEND_RUN_ID (run with at least one locked started/completed
  *   step and at least one unstarted node)
  * - HARNESYS_E2E_ALLOW_STOP=1 to allow destructive stop confirmation
- * - HARNESYS_E2E_ALLOW_PUBLISH=1 to allow publishWorkflow ("Save as version")
+ * - HARNESYS_E2E_ALLOW_PUBLISH=1 to allow saving an amendment as a draft version
+ *   ("Save as version" -> saveAmendmentAsVersion)
  */
 const orgId = process.env.HARNESYS_E2E_ORG_ID ?? '';
 const workflowId = process.env.HARNESYS_E2E_WORKFLOW_ID ?? '';

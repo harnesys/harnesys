@@ -65,7 +65,9 @@ export function RunAmendmentDialog({
 }: RunAmendmentDialogProps) {
   const wasOpen = useRef(false);
   const locks = computeAmendmentLocks(baseSpec, steps);
-  const [draftSpec, setDraftSpec] = useState<WorkflowSpec>(baseSpec);
+  const currentAmendment = effectiveAmendmentForRun(run, amendments);
+  const amendmentBase = currentAmendment?.derivedSpec ?? baseSpec;
+  const [draftSpec, setDraftSpec] = useState<WorkflowSpec>(amendmentBase);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [editorText, setEditorText] = useState('');
   const [editorError, setEditorError] = useState<string | null>(null);
@@ -77,9 +79,9 @@ export function RunAmendmentDialog({
 
   useEffect(() => {
     if (open && !wasOpen.current) {
-      const entries = listSpecNodes(baseSpec);
+      const entries = listSpecNodes(amendmentBase);
       const selected = initialAmendmentSelection(entries, locks);
-      setDraftSpec(baseSpec);
+      setDraftSpec(amendmentBase);
       setSelectedKey(selected);
       const entry = entries.find((candidate) => candidate.key === selected);
       setEditorText(entry === undefined ? '' : formatJsonText(entry.node));
@@ -91,17 +93,17 @@ export function RunAmendmentDialog({
       setPublishing(false);
     }
     wasOpen.current = open;
-  }, [open, baseSpec, locks]);
+  }, [open, amendmentBase, locks]);
 
   const entries = listSpecNodes(draftSpec);
   const selectedEntry = entries.find((entry) => entry.key === selectedKey) ?? null;
   const selectedLocked =
     selectedEntry !== null && locks.lockedNodeIds.includes(selectedEntry.node.id);
-  const localValidation = validateAmendmentDraft(baseSpec, draftSpec, locks);
-  const patch = computeAmendmentPatch(baseSpec, draftSpec);
+  const localValidation = validateAmendmentDraft(amendmentBase, draftSpec, locks);
+  const patch = computeAmendmentPatch(amendmentBase, draftSpec);
   const dirty = patch.length > 0;
   const localErrors = localValidation.issues.filter((issue) => issue.severity === 'error');
-  const currentAmendment = effectiveAmendmentForRun(run, amendments);
+  const canSaveAsVersion = (dirty || currentAmendment !== null) && localValidation.valid;
 
   const selectNode = (key: string): void => {
     const entry = entries.find((candidate) => candidate.key === key);
@@ -179,14 +181,32 @@ export function RunAmendmentDialog({
   };
 
   const saveAsVersion = async (): Promise<void> => {
-    if (!dirty || !localValidation.valid) {
+    if (!canSaveAsVersion) {
       return;
     }
     setPublishing(true);
     setServerIssues([]);
     try {
-      const published = await actions.saveAsVersion(draftSpec, changeNote);
-      if (published !== null) {
+      let amendmentId = currentAmendment?.id;
+      if (dirty) {
+        const body: CreateWorkflowAmendmentBody = {
+          baseVersionId: run.versionId,
+          derivedSpec: draftSpec,
+          patch,
+          ...(currentAmendment === null ? {} : { previousAmendmentId: currentAmendment.id }),
+          ...(reason.trim().length === 0 ? {} : { reason: reason.trim() }),
+        };
+        const created = await actions.createAmendment(body);
+        if (created === null) {
+          return;
+        }
+        amendmentId = created.id;
+      }
+      if (amendmentId === undefined) {
+        return;
+      }
+      const saved = await actions.saveAsVersion(amendmentId, changeNote);
+      if (saved !== null) {
         setChangeNote('');
       }
     } finally {
@@ -293,8 +313,8 @@ export function RunAmendmentDialog({
             <div className="flex min-w-0 flex-col gap-2 rounded-md border p-2.5">
               <span className="font-medium text-xs">Save as new version</span>
               <p className="text-[11px] text-muted-foreground">
-                Publishes the current draft as a new workflow version for future runs via the
-                available publish API. Existing amendments stay attached to this run.
+                Saves the current amendment as a new draft workflow version for future runs.
+                Existing amendments stay attached to this run.
               </p>
               <div className="flex min-w-0 items-center gap-2">
                 <Input
@@ -309,7 +329,7 @@ export function RunAmendmentDialog({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!dirty || !localValidation.valid || publishing || saving}
+                  disabled={!canSaveAsVersion || publishing || saving}
                   data-testid="run-save-version"
                   onClick={() => void saveAsVersion()}
                 >

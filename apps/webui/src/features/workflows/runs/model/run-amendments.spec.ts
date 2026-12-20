@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
 import { listSpecNodes, nodeIdentityError, replaceSpecNode } from './run-amendment-spec';
+import { buildSaveAsVersionBody } from './run-amendment-version';
 import {
   computeAmendmentLocks,
   computeAmendmentPatch,
@@ -178,5 +179,11 @@ describe('amendment spec editing and patch diff', () => {
     expect(added).toEqual([{ op: 'add', path: '/a/c', value: 2 }]);
     const removed = computeAmendmentPatch({ a: { b: 1, c: 2 } }, { a: { b: 1 } });
     expect(removed).toEqual([{ op: 'remove', path: '/a/c' }]);
+  });
+
+  test('builds save-as-version bodies with trimmed optional change note', () => {
+    expect(buildSaveAsVersionBody()).toEqual({});
+    expect(buildSaveAsVersionBody('   ')).toEqual({});
+    expect(buildSaveAsVersionBody('  Keep v2  ')).toEqual({ changeNote: 'Keep v2' });
   });
 });

@@ -275,6 +275,7 @@ export function RunPageWorkspace({
         </div>
         <div className="flex max-h-[45%] min-h-0 w-full shrink-0 flex-col border-border border-t lg:max-h-none lg:w-[380px] lg:border-t-0">
           <RunInspector
+            orgId={orgId}
             run={run}
             node={selectedNode}
             overlay={selectedNodeOverlay(overlays, selectedNodeId)}

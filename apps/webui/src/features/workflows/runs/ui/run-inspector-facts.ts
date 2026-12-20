@@ -161,11 +161,3 @@ export function nodeDefinitionFacts(node: WorkflowNode): InspectorFact[] {
   const specific = stepExecutionFacts(node) ?? containerFacts(node) ?? dataFacts(node) ?? [];
   return compactFacts([...baseFacts(node), ...specific]);
 }
-
-/** Only render an anchor when the storage reference is URL-like. */
-export function artifactHref(storageRef: string): string | null {
-  if (/^https?:\/\//i.test(storageRef) || storageRef.startsWith('/api/')) {
-    return storageRef;
-  }
-  return null;
-}

@@ -41,6 +41,7 @@ import type { UseRunActionsResult } from './use-run-actions';
 import { WorkflowHumanForm } from './workflow-human-form';
 
 export interface RunInspectorProps {
+  orgId: string;
   run: WorkflowRun | null;
   node: WorkflowNode | null;
   overlay?: WorkflowNodeOverlay;
@@ -160,6 +161,7 @@ function ErrorSection({
 
 export function RunInspector(props: RunInspectorProps) {
   const {
+    orgId,
     run,
     node,
     overlay,
@@ -298,7 +300,7 @@ export function RunInspector(props: RunInspectorProps) {
           </WorkflowPanelSection>
         </div>
       )}
-      <ArtifactsSection artifacts={stepArtifacts} />
+      <ArtifactsSection orgId={orgId} artifacts={stepArtifacts} />
       <div data-testid="run-inspector-cost">
         <WorkflowPanelSection title="Cost & usage">
           <WorkflowKeyValueList>
