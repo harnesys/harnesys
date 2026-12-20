@@ -26,33 +26,59 @@ export function cloneJsonValue<T>(value: T): T {
   return output as T;
 }
 
+function implicitTypeValue(schema: JsonSchema, root: JsonSchema, depth: number): unknown {
+  if (depth >= MAX_DEFAULT_DEPTH) {
+    return undefined;
+  }
+  const resolved = resolvedJsonSchemaObject(schema, root);
+  if (resolved === null) {
+    return undefined;
+  }
+  const kind = jsonSchemaKind(resolved, root);
+  if (kind === 'boolean') {
+    return false;
+  }
+  if (kind === 'array') {
+    return [];
+  }
+  if (kind === 'object') {
+    return defaultObjectValue(resolved, root, depth + 1);
+  }
+  return undefined;
+}
+
 function defaultObjectValue(
   schema: Record<string, unknown>,
   root: JsonSchema,
   depth: number,
 ): Record<string, unknown> {
   const output: Record<string, unknown> = {};
+  if (depth >= MAX_DEFAULT_DEPTH) {
+    return output;
+  }
   for (const property of jsonSchemaObjectProperties(schema, root)) {
-    const value = initialJsonSchemaValue(property.schema, root, depth + 1);
-    if (value !== undefined) {
-      output[property.key] = value;
+    const explicit = defaultValueForSchema(property.schema, root);
+    if (explicit !== undefined) {
+      output[property.key] = explicit;
+      continue;
+    }
+    if (property.required) {
+      const implicit = implicitTypeValue(property.schema, root, depth + 1);
+      if (implicit !== undefined) {
+        output[property.key] = implicit;
+      }
     }
   }
   return output;
 }
 
 /**
- * Form-friendly initial value: explicit `default`/`const`, `false` for booleans,
- * `[]` for arrays and an object populated with child defaults for objects.
+ * Form-friendly initial value. Explicit `default`/`const` always win. Only
+ * required properties receive implicit type fallbacks (`false`, `[]`, object
+ * with its required/default children); untouched optional fields stay omitted
+ * so submitting the form does not invent values the schema did not ask for.
  */
-export function initialJsonSchemaValue(
-  schema: JsonSchema,
-  root: JsonSchema = schema,
-  depth = 0,
-): unknown {
-  if (depth >= MAX_DEFAULT_DEPTH) {
-    return undefined;
-  }
+export function initialJsonSchemaValue(schema: JsonSchema, root: JsonSchema = schema): unknown {
   const resolved = resolvedJsonSchemaObject(schema, root);
   if (resolved === null) {
     return undefined;
@@ -71,7 +97,7 @@ export function initialJsonSchemaValue(
     return [];
   }
   if (kind === 'object') {
-    return defaultObjectValue(resolved, root, depth);
+    return defaultObjectValue(resolved, root, 0);
   }
   return undefined;
 }

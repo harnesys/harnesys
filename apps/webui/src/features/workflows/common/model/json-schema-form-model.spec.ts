@@ -50,10 +50,9 @@ describe('json schema form model', () => {
         flag: { type: 'boolean' },
       },
     };
-    expect(initialWorkflowInputs(schema)).toEqual({ name: 'Ada', flag: false });
+    expect(initialWorkflowInputs(schema)).toEqual({ name: 'Ada' });
     expect(initialWorkflowInputs(schema, { count: 4 })).toEqual({
       name: 'Ada',
-      flag: false,
       count: 4,
     });
     expect(initialWorkflowInputs({})).toEqual({});

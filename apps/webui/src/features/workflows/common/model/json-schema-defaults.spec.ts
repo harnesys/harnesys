@@ -33,15 +33,16 @@ describe('json schema defaults', () => {
     expect(defaultValueForSchema({ default: { nested: [1] } })).toEqual({ nested: [1] });
   });
 
-  test('builds form-friendly object values with nested defaults', () => {
+  test('builds form-friendly object values with explicit and required defaults', () => {
     const schema = {
       type: 'object',
-      required: ['name'],
+      required: ['name', 'nested', 'flag'],
       properties: {
         name: { type: 'string' },
         count: { type: 'integer', default: 3 },
         enabled: { type: 'boolean' },
         tags: { type: 'array', items: { type: 'string' } },
+        flag: { type: 'boolean' },
         nested: {
           type: 'object',
           properties: {
@@ -54,10 +55,21 @@ describe('json schema defaults', () => {
     };
     expect(initialJsonSchemaValue(schema)).toEqual({
       count: 3,
-      enabled: false,
-      tags: [],
-      nested: { mode: 'b', retry: false },
+      flag: false,
+      nested: { mode: 'b' },
     });
+    expect(
+      initialJsonSchemaValue({
+        type: 'object',
+        properties: { tags: { type: 'array' }, enabled: { type: 'boolean' } },
+      }),
+    ).toEqual({});
+  });
+
+  test('root fallbacks for standalone boolean and array schemas', () => {
+    expect(initialJsonSchemaValue({ type: 'boolean' })).toBe(false);
+    expect(initialJsonSchemaValue({ type: 'array', items: { type: 'string' } })).toEqual([]);
+    expect(initialJsonSchemaValue({ enum: ['a', 'b'] })).toBeUndefined();
   });
 
   test('resolves refs and handles boolean schemas', () => {
