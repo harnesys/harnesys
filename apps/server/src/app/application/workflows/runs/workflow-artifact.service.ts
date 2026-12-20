@@ -71,7 +71,7 @@ export class WorkflowArtifactService {
       bytes,
       contentType,
       storageRef: stored.storageRef,
-    });
+    }, input.orgId);
     return {
       output: { $artifact: artifactId },
       artifactRefs: [artifactId],

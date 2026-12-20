@@ -68,7 +68,7 @@ export class WorkflowHumanTaskService {
       pathKey: stored.pathKey,
       kind: stored.kind,
       deadlineAt: stored.deadlineAt ?? null,
-    });
+    }, input.run.orgId);
     this.events.emitHuman(input.run, stored, 'requested');
     try {
       await this.notifications.notifyHumanTask({ run: input.run, task: stored });
@@ -103,7 +103,7 @@ export class WorkflowHumanTaskService {
         await this.events.record(run.id, 'human.expired', {
           taskId: task.id,
           pathKey: task.pathKey ?? null,
-        });
+        }, run.orgId);
         this.events.emitHuman(run, updated, 'expired');
         this.kicker.kick(orgId, run.id);
       }

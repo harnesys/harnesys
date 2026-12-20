@@ -112,7 +112,7 @@ export class CreateWorkflowAmendmentUseCase {
         );
       }
     }
-    const stepRows = await this.steps.listByRun(run.id);
+    const stepRows = await this.steps.listByRun(run.id, input.orgId);
     const validation = validateWorkflowAmendment({
       baseSpec: effectiveBase,
       derivedSpec: input.body.derivedSpec,
@@ -155,7 +155,7 @@ export class CreateWorkflowAmendmentUseCase {
       ...(input.body.reason === undefined ? {} : { reason: input.body.reason }),
       createdAt: new Date(this.clock.nowMs()).toISOString(),
     };
-    await this.amendments.insert(record);
+    await this.amendments.insert(record, input.orgId);
     const updated = await this.runs.update(input.orgId, run.id, {
       currentAmendmentId: record.id,
     });
@@ -165,7 +165,7 @@ export class CreateWorkflowAmendmentUseCase {
       changedNodeIds: validation.diff?.changedNodeIds ?? [],
       addedNodeIds: validation.diff?.addedNodeIds ?? [],
       removedNodeIds: validation.diff?.removedNodeIds ?? [],
-    });
+    }, input.orgId);
     if (updated !== undefined) {
       this.events.emitRun(updated, 'updated');
       if (updated.status === 'queued' || updated.status === 'waiting') {

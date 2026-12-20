@@ -2,6 +2,12 @@ import type { ScriptNode } from '@harnesys/contracts';
 import { validateJsonSchemaValue } from 'harnesys';
 import type { WorkflowScriptShell } from '../../../domain/fleet/workflow-script-run.port.ts';
 import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
+import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
+import { issueIdOfWorkflowRun } from '../../../domain/workflow/run/workflow-workspace.port.ts';
+import {
+  effectiveNodeWorkspace,
+  itemWorktreeForPath,
+} from './workflow-workspace.context.ts';
 import type {
   AttemptContext,
   AttemptOutcome,
@@ -13,6 +19,7 @@ import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
 export interface ScriptHandlerDeps {
   executor: WorkflowScriptExecutorPort;
+  workspaces?: WorkflowWorkspaceResolverPort;
 }
 
 const TAIL_CHARS = 2000;
@@ -28,15 +35,23 @@ export async function scriptPreAttempt(input: {
   deps: ScriptHandlerDeps;
 }): Promise<PreAttemptResult | PreAttemptDecline | PreAttemptFailure> {
   const { session, node, pathKey, deps } = input;
+  const itemWorktree = await itemWorktreeForPath({
+    session,
+    pathKey,
+    ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
+  });
+  const workspace = effectiveNodeWorkspace({
+    ...(node.workspace === undefined ? {} : { workspace: node.workspace }),
+    ...(itemWorktree === undefined ? {} : { itemWorktree }),
+  });
+  const issueId = issueIdOfWorkflowRun(session.run);
   const preflight = await deps.executor.preflight({
     orgId: session.run.orgId,
     runId: session.run.id,
     stepPathKey: pathKey,
-    ...(node.workspace === undefined ? {} : { workspace: node.workspace }),
+    ...(workspace === undefined ? {} : { workspace }),
     ...(node.cwd === undefined ? {} : { cwd: node.cwd }),
-    ...(session.run.originRef?.issueId === undefined
-      ? {}
-      : { issueId: session.run.originRef.issueId }),
+    ...(issueId === undefined ? {} : { issueId }),
   });
   if (!preflight.ok) {
     return {
@@ -77,12 +92,22 @@ export async function executeScriptAttempt(
       };
     }
   }
+  const itemWorktree = await itemWorktreeForPath({
+    session: ctx.session,
+    pathKey: ctx.pathKey,
+    ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
+  });
+  const workspace = effectiveNodeWorkspace({
+    ...(node.workspace === undefined ? {} : { workspace: node.workspace }),
+    ...(itemWorktree === undefined ? {} : { itemWorktree }),
+  });
+  const issueId = issueIdOfWorkflowRun(ctx.session.run);
   const outcome = await deps.executor.execute({
     orgId: ctx.session.run.orgId,
     runId: ctx.session.run.id,
     stepPathKey: ctx.pathKey,
     attempt: ctx.attempt.attempt,
-    ...(node.workspace === undefined ? {} : { workspace: node.workspace }),
+    ...(workspace === undefined ? {} : { workspace }),
     ...(node.cwd === undefined ? {} : { cwd: node.cwd }),
     command: node.command,
     ...(node.args === undefined ? {} : { args: node.args }),
@@ -93,9 +118,7 @@ export async function executeScriptAttempt(
     },
     stdin: JSON.stringify(ctx.input ?? null),
     timeoutMs: node.timeoutS * 1000,
-    ...(ctx.session.run.originRef?.issueId === undefined
-      ? {}
-      : { issueId: ctx.session.run.originRef.issueId }),
+    ...(issueId === undefined ? {} : { issueId }),
   });
   switch (outcome.status) {
     case 'unavailable':

@@ -75,7 +75,7 @@ export class RespondWorkflowHumanTaskUseCase {
         pathKey: answered.pathKey ?? null,
         kind: answered.kind,
         actorId: actorRef?.id ?? null,
-      });
+      }, run.orgId);
       this.events.emitHuman(run, answered, 'responded');
       this.kicker.kick(input.orgId, run.id);
     }

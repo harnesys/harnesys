@@ -12,6 +12,11 @@ import type {
   AttemptOutcome,
 } from './workflow-node-context.ts';
 import type { AgentHandlerDeps } from './workflow-agent-admission.ts';
+import { issueIdOfWorkflowRun } from '../../../domain/workflow/run/workflow-workspace.port.ts';
+import {
+  effectiveNodeWorkspace,
+  itemWorktreeForPath,
+} from './workflow-workspace.context.ts';
 
 export type { AgentHandlerDeps };
 
@@ -36,21 +41,59 @@ export async function executeAgentAttempt(
   deps: AgentHandlerDeps,
 ): Promise<AttemptOutcome> {
   const node = ctx.node as AgentNode;
-  const workspace = node.workspace;
-  if (workspace?.kind === 'issue' || workspace?.kind === 'worktree-per-item') {
-    return {
-      kind: 'failed',
-      error: {
-        code: 'workspace_unavailable',
-        message: `agent workspace kind "${workspace.kind}" requires an issue/worktree resolver before starting the step`,
-        nodeId: node.id,
-        pathKey: ctx.pathKey,
-        details: { code: 'workspace_unavailable', workspaceKind: workspace.kind },
-      },
-      failureKind: 'failed',
-    };
+  const itemWorktree = await itemWorktreeForPath({
+    session: ctx.session,
+    pathKey: ctx.pathKey,
+    ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
+  });
+  const workspace = effectiveNodeWorkspace({
+    ...(node.workspace === undefined ? {} : { workspace: node.workspace }),
+    ...(itemWorktree === undefined ? {} : { itemWorktree }),
+  });
+  let workspaceRef: WorkspaceRef | undefined;
+  if (deps.workspaces === undefined) {
+    if (workspace?.kind === 'issue' || workspace?.kind === 'worktree-per-item') {
+      return {
+        kind: 'failed',
+        error: {
+          code: 'workspace_unavailable',
+          message: `agent workspace kind "${workspace.kind}" requires an issue/worktree resolver before starting the step`,
+          nodeId: node.id,
+          pathKey: ctx.pathKey,
+          details: { code: 'workspace_unavailable', workspaceKind: workspace.kind },
+        },
+        failureKind: 'failed',
+      };
+    }
+    workspaceRef = workspace as WorkspaceRef | undefined;
+  } else {
+    const issueId = issueIdOfWorkflowRun(ctx.session.run);
+    const resolved = await deps.workspaces.resolveAgentWorkspace({
+      orgId: ctx.session.run.orgId,
+      run: ctx.session.run,
+      ...(workspace === undefined ? {} : { workspace }),
+      ...(issueId === undefined ? {} : { issueId }),
+      ...(itemWorktree === undefined ? {} : { itemWorktree }),
+    });
+    if (!resolved.ok) {
+      return {
+        kind: 'failed',
+        error: {
+          code: 'workspace_unavailable',
+          message: resolved.message,
+          nodeId: node.id,
+          pathKey: ctx.pathKey,
+          details: {
+            ...(resolved.details ?? {}),
+            code: 'workspace_unavailable',
+            workspaceKind: workspace?.kind ?? node.workspace?.kind ?? null,
+          },
+        },
+        failureKind: 'failed',
+      };
+    }
+    workspaceRef = resolved.workspaceRef;
   }
-  const workspaceRef = workspace as WorkspaceRef | undefined;
   const outputSchema = node.outputSchema;
   const prompt = typeof ctx.input === 'string' ? ctx.input : JSON.stringify(ctx.input ?? null);
   const capabilities = {

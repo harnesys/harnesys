@@ -80,7 +80,7 @@ export class RetryWorkflowStepUseCase {
     if (run === undefined) {
       throw new WorkflowRunNotFoundException(input.runId);
     }
-    const step = await this.steps.find(run.id, input.pathKey);
+    const step = await this.steps.find(run.id, input.pathKey, input.orgId);
     if (step === undefined) {
       throw new WorkflowRunValidationException(`workflow step not found: ${input.pathKey}`, {
         runId: run.id,
@@ -131,8 +131,8 @@ export class RetryWorkflowStepUseCase {
       settledAt: null,
       pendingIdempotencyKey: input.body.idempotencyKey ?? null,
       ...inputPatch,
-    });
-    await this.invalidateDownstream(run.id, loaded.plan, step.pathKey, step.nodeId);
+    }, input.orgId);
+    await this.invalidateDownstream(run.id, input.orgId, loaded.plan, step.pathKey, step.nodeId);
     const runPatch =
       isTerminalRun(run) || run.status === 'paused'
         ? run.status === 'paused'
@@ -175,9 +175,9 @@ export class RetryWorkflowStepUseCase {
         this.kicker.kick(updatedRun.orgId, updatedRun.id);
       }
     }
-    const refreshedStep = await this.steps.find(run.id, step.pathKey);
+    const refreshedStep = await this.steps.find(run.id, step.pathKey, input.orgId);
     const refreshedRun = (await this.runs.find(input.orgId, run.id)) ?? updatedRun ?? run;
-    const attempts = refreshedStep === undefined ? [] : await this.steps.listAttempts(refreshedStep.id);
+    const attempts = refreshedStep === undefined ? [] : await this.steps.listAttempts(refreshedStep.id, input.orgId);
     const actor =
       input.principal?.kind === 'user'
         ? await this.actors.refOfUser(input.orgId, input.principal.userId)
@@ -200,11 +200,12 @@ export class RetryWorkflowStepUseCase {
 
   private async invalidateDownstream(
     runId: string,
+    runOrgId: string,
     plan: ReturnType<typeof compileWorkflow>,
     pathKey: WorkflowPathKey,
     nodeId: string,
   ): Promise<void> {
-    const allSteps = await this.steps.listByRun(runId);
+    const allSteps = await this.steps.listByRun(runId, runOrgId);
     const invalidation = planStepInvalidation({
       previousSteps: allSteps.map((row) => ({
         pathKey: row.pathKey,
@@ -238,7 +239,7 @@ export class RetryWorkflowStepUseCase {
         error: null,
         startedAt: null,
         settledAt: null,
-      });
+      }, runOrgId);
     }
   }
 }

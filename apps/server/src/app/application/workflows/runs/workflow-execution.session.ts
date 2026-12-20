@@ -1,4 +1,4 @@
-import type { WorkflowEventType, WorkflowSpec } from '@harnesys/contracts';
+import type { WorkflowEventType, WorkflowSpec, WorkflowWorktreeResult } from '@harnesys/contracts';
 import {
   createExpressionContext,
   type CompiledWorkflowPlan,
@@ -31,6 +31,7 @@ export class WorkflowLeaseLostError extends Error {
 export class WorkflowExecutionSession {
   private readonly stepCache = new Map<string, WorkflowStepRecord>();
   private readonly attemptCache = new Map<string, WorkflowAttemptRecord[]>();
+  private readonly itemWorktrees = new Map<string, WorkflowWorktreeResult>();
 
   constructor(
     public run: WorkflowRunRecord,
@@ -76,13 +77,13 @@ export class WorkflowExecutionSession {
   }
 
   async insertStep(step: WorkflowStepRecord): Promise<WorkflowStepRecord> {
-    const inserted = await this.steps.insert(step);
+    const inserted = await this.steps.insert(step, this.run.orgId);
     this.stepCache.set(inserted.pathKey, inserted);
     return inserted;
   }
 
   async updateStep(pathKey: string, patch: WorkflowStepPatch): Promise<WorkflowStepRecord | undefined> {
-    const updated = await this.steps.update(this.run.id, pathKey, patch);
+    const updated = await this.steps.update(this.run.id, pathKey, patch, this.run.orgId);
     if (updated !== undefined) {
       this.stepCache.set(pathKey, updated);
     }
@@ -94,16 +95,16 @@ export class WorkflowExecutionSession {
     if (cached !== undefined) {
       return cached;
     }
-    const rows = await this.steps.listAttempts(step.id);
+    const rows = await this.steps.listAttempts(step.id, this.run.orgId);
     this.attemptCache.set(step.pathKey, rows);
     return rows;
   }
 
   async insertAttempt(attempt: WorkflowAttemptRecord): Promise<WorkflowAttemptRecord> {
-    const inserted = await this.steps.insertAttempt(attempt);
+    const inserted = await this.steps.insertAttempt(attempt, this.run.orgId);
     const step = [...this.stepCache.values()].find((entry) => entry.id === attempt.stepId);
     if (step !== undefined) {
-      const rows = await this.steps.listAttempts(step.id);
+      const rows = await this.steps.listAttempts(step.id, this.run.orgId);
       this.attemptCache.set(step.pathKey, rows);
     }
     return inserted;
@@ -114,8 +115,8 @@ export class WorkflowExecutionSession {
     attempt: number,
     patch: WorkflowAttemptPatch,
   ): Promise<WorkflowAttemptRecord | undefined> {
-    const updated = await this.steps.updateAttempt(step.id, attempt, patch);
-    const rows = await this.steps.listAttempts(step.id);
+    const updated = await this.steps.updateAttempt(step.id, attempt, patch, this.run.orgId);
+    const rows = await this.steps.listAttempts(step.id, this.run.orgId);
     this.attemptCache.set(step.pathKey, rows);
     return updated;
   }
@@ -143,7 +144,7 @@ export class WorkflowExecutionSession {
   }
 
   async record(type: WorkflowEventType, payload: unknown): Promise<void> {
-    await this.events.record(this.run.id, type, payload);
+    await this.events.record(this.run.id, type, payload, this.run.orgId);
   }
 
   emitRun(action: 'started' | 'updated' | 'settled', humanTaskId?: string): void {
@@ -209,6 +210,41 @@ export class WorkflowExecutionSession {
   visibleSteps(scopePrefix: string): WorkflowStepRecord[] {
     const allowed = ancestorPrefixes(scopePrefix);
     return this.allSteps().filter((step) => isVisible(step.pathKey, scopePrefix, allowed));
+  }
+
+  setItemWorktree(prefix: string, result: WorkflowWorktreeResult): void {
+    this.itemWorktrees.set(prefix, result);
+  }
+
+  getItemWorktree(prefix: string): WorkflowWorktreeResult | undefined {
+    return this.itemWorktrees.get(prefix);
+  }
+
+  itemScopePrefixesOf(pathKey: string): string[] {
+    const segments = pathKey.split('/');
+    const prefixes: string[] = [];
+    let built = '';
+    for (const segment of segments) {
+      built = built.length === 0 ? segment : `${built}/${segment}`;
+      if (/\[[0-9]+\]$/.test(segment)) {
+        prefixes.push(built);
+      }
+    }
+    return prefixes;
+  }
+
+  itemWorktreeFor(pathKey: string): WorkflowWorktreeResult | undefined {
+    const prefixes = this.itemScopePrefixesOf(pathKey);
+    for (let index = prefixes.length - 1; index >= 0; index -= 1) {
+      const prefix = prefixes[index];
+      if (prefix !== undefined) {
+        const found = this.itemWorktrees.get(prefix);
+        if (found !== undefined) {
+          return found;
+        }
+      }
+    }
+    return undefined;
   }
 }
 

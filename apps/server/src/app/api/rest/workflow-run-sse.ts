@@ -194,7 +194,7 @@ export function streamWorkflowRunSse(input: WorkflowRunSseStreamInput): Response
       steps: stepRows.map((step) => toWorkflowStepPublic(step)),
       humanTasks: tasks,
     });
-    const initialLatest = await input.events.latestSeq(input.runId);
+    const initialLatest = await input.events.latestSeq(input.runId, input.orgId);
     if (cursor > initialLatest) {
       writeSse(controller, encoder, {
         kind: 'resync',
@@ -243,8 +243,8 @@ export function streamWorkflowRunSse(input: WorkflowRunSseStreamInput): Response
   ): Promise<number> {
     let cursor = startCursor;
     for (;;) {
-      const batch = await input.events.listAfter(input.runId, cursor, EVENT_BATCH);
-      const latestSeq = await input.events.latestSeq(input.runId);
+      const batch = await input.events.listAfter(input.runId, cursor, EVENT_BATCH, input.orgId);
+      const latestSeq = await input.events.latestSeq(input.runId, input.orgId);
       if (batch.length === 0) {
         if (cursor < latestSeq) {
           writeSse(controller, encoder, {

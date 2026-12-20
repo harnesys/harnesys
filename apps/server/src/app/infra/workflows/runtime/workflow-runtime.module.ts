@@ -5,9 +5,10 @@ import { ActorUseCaseModule } from '../../../application/actors/actor.use-case.m
 import { FleetUseCaseModule } from '../../../application/fleet/fleet.use-case.module.ts';
 import { NotificationsUseCaseModule } from '../../../application/notifications/notifications-use-case.module.ts';
 import { NotificationService } from '../../../application/notifications/notification.service.ts';
-import { ThreadUseCaseModule } from '../../../application/threads/thread.use-case.module.ts';
-import { SendThreadRunUseCase } from '../../../application/threads/send-thread-run.use-case.ts';
+import { SourceUseCaseModule } from '../../../application/source/source.use-case.module.ts';
 import { RunCancellationService } from '../../../application/threads/run-cancellation.service.ts';
+import { SendThreadRunUseCase } from '../../../application/threads/send-thread-run.use-case.ts';
+import { ThreadUseCaseModule } from '../../../application/threads/thread.use-case.module.ts';
 import { CreateWorkflowAmendmentUseCase } from '../../../application/workflows/amendments/create-workflow-amendment.use-case.ts';
 import { ListWorkflowAmendmentsUseCase } from '../../../application/workflows/amendments/list-workflow-amendments.use-case.ts';
 import { SaveAmendmentAsVersionUseCase } from '../../../application/workflows/amendments/save-amendment-as-version.use-case.ts';
@@ -30,30 +31,21 @@ import { WorkflowArtifactService } from '../../../application/workflows/runs/wor
 import { WorkflowAuditService } from '../../../application/workflows/runs/workflow-audit.service.ts';
 import { WorkflowEventLogService } from '../../../application/workflows/runs/workflow-event-log.service.ts';
 import { WorkflowExecutionSession } from '../../../application/workflows/runs/workflow-execution.session.ts';
-import { WorkflowGraphRunner } from '../../../application/workflows/runs/workflow-graph-runner.ts';
-import { WorkflowNodeExecutor } from '../../../application/workflows/runs/workflow-node-executor.ts';
 import { WorkflowPlanLoader } from '../../../application/workflows/runs/workflow-plan-loader.ts';
 import { WorkflowRunCoordinator } from '../../../application/workflows/runs/workflow-run-coordinator.ts';
-import { WorkflowRunKicker } from '../../../application/workflows/runs/workflow-run-kicker.ts';
 import { WorkflowRunLauncher } from '../../../application/workflows/runs/workflow-run-launcher.ts';
 import { WorkflowRunSettlementService } from '../../../application/workflows/runs/workflow-run-settlement.service.ts';
 import { WorkflowRunTickerService } from '../../../application/workflows/runs/workflow-run-ticker.service.ts';
-import { WorkflowStepLifecycle } from '../../../application/workflows/runs/workflow-step.lifecycle.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
-import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
-import { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
-import { WorkflowScriptRunPort } from '../../../domain/fleet/workflow-script-run.port.ts';
-import { MembershipRepository } from '../../../domain/identity/membership-repository.port.ts';
 import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.ts';
-import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
 import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
-import { WorkflowClockPort, SystemWorkflowClock } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import {
   WorkflowDefinitionReaderPort,
   WorkflowVersionWriterPort,
@@ -71,136 +63,36 @@ import {
   WORKFLOW_ISSUE_OPERATIONS,
   WORKFLOW_NOTIFICATION_SINK,
 } from '../../../domain/workflow/run/workflow-runtime.tokens.ts';
-import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowScriptExecutorPort, WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
+import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
+import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import { IdentitySqliteModule } from '../../identity-sqlite/identity-sqlite.module.ts';
 import { WorkflowIssueBridgeModule } from '../../issues/workflow-issue-bridge.module.ts';
-import { WorkflowDefinitionReaderAdapter } from '../../runtime/packs/workflows/workflow-definition-reader.adapter.ts';
+import { PersistenceModule } from '../../persistence/persistence.module.ts';
 import { RuntimeModule } from '../../runtime/runtime.module.ts';
 import { WorkflowDefinitionsInfraModule } from '../definitions/workflow-definitions.module.ts';
-import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent-step-runner.ts';
-import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
-import { EventBusWorkflowWaitAdapter } from './event-bus-workflow-wait.adapter.ts';
-import { HybridWorkflowScriptExecutor } from './local-workflow-script.executor.ts';
-import {
-  MemoryWorkflowAmendmentRepository,
-  MemoryWorkflowArtifactRepository,
-  MemoryWorkflowEventRepository,
-  MemoryWorkflowHumanTaskRepository,
-  MemoryWorkflowRunRepository,
-  MemoryWorkflowStepRepository,
-  MemoryWorkflowStore,
-  InProcessWorkflowRuntimeEvents,
-} from './memory/index.ts';
-import { OrgSettingsWorkflowRuntimeSettings } from './org-settings.runtime-settings.adapter.ts';
-import { UnavailableWorkflowVersionWriter } from './unavailable-workflow-adapters.ts';
-import { WorkflowAgentStepAdapter } from './workflow-agent-step.adapter.ts';
-import { createWorkflowExpressionPort } from './workflow-expression.adapter.ts';
-import { DefaultWorkflowScriptPlacementAdapter } from './workflow-workspace.placement.ts';
+import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
 import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts';
 import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-providers.ts';
+import { WORKFLOW_RUNTIME_INFRA_PROVIDERS } from './workflow-runtime.providers.ts';
 
 @Module({
   global: true,
   imports: [
+    PersistenceModule,
+    WorkflowDefinitionsInfraModule,
+    SourceUseCaseModule,
     IdentitySqliteModule,
     ActorUseCaseModule,
     ThreadUseCaseModule,
     FleetUseCaseModule,
     NotificationsUseCaseModule,
     RuntimeModule,
-    WorkflowDefinitionsInfraModule,
     WorkflowIssueBridgeModule,
   ],
   providers: [
-    { provide: MemoryWorkflowStore, useFactory: () => new MemoryWorkflowStore() },
-    {
-      provide: WorkflowRunRepositoryPort,
-      useFactory: (store: MemoryWorkflowStore) => new MemoryWorkflowRunRepository(store),
-      inject: [MemoryWorkflowStore],
-    },
-    {
-      provide: WorkflowStepRepositoryPort,
-      useFactory: (store: MemoryWorkflowStore) => new MemoryWorkflowStepRepository(store),
-      inject: [MemoryWorkflowStore],
-    },
-    {
-      provide: WorkflowAmendmentRepositoryPort,
-      useFactory: (store: MemoryWorkflowStore) => new MemoryWorkflowAmendmentRepository(store),
-      inject: [MemoryWorkflowStore],
-    },
-    {
-      provide: WorkflowHumanTaskRepositoryPort,
-      useFactory: (store: MemoryWorkflowStore) => new MemoryWorkflowHumanTaskRepository(store),
-      inject: [MemoryWorkflowStore],
-    },
-    {
-      provide: WorkflowArtifactRepositoryPort,
-      useFactory: (store: MemoryWorkflowStore) => new MemoryWorkflowArtifactRepository(store),
-      inject: [MemoryWorkflowStore],
-    },
-    {
-      provide: WorkflowEventRepositoryPort,
-      useFactory: (store: MemoryWorkflowStore) => new MemoryWorkflowEventRepository(store),
-      inject: [MemoryWorkflowStore],
-    },
-    { provide: WorkflowClockPort, useFactory: () => new SystemWorkflowClock() },
-    { provide: WorkflowRuntimeEventsPort, useFactory: () => new InProcessWorkflowRuntimeEvents() },
-    { provide: WorkflowRunKickPort, useFactory: () => new WorkflowRunKicker() },
-    { provide: WorkflowRuntimeSettingsPort, useClass: OrgSettingsWorkflowRuntimeSettings },
-    {
-      provide: WorkflowDefinitionReaderPort,
-      useClass: WorkflowDefinitionReaderAdapter,
-    },
-    {
-      provide: WorkflowVersionWriterPort,
-      useFactory: () => new UnavailableWorkflowVersionWriter(),
-    },
-    { provide: WorkflowArtifactStorePort, useClass: HostFsWorkflowArtifactStore },
-    { provide: WorkflowWaitEventPort, useClass: EventBusWorkflowWaitAdapter },
-    { provide: WorkflowScriptPlacementPort, useClass: DefaultWorkflowScriptPlacementAdapter },
-    { provide: WorkflowScriptExecutorPort, useClass: HybridWorkflowScriptExecutor },
-    {
-      provide: WorkflowAgentStepRunner,
-      useFactory: (
-        threads: ThreadRepositoryPort,
-        members: ThreadMemberRepositoryPort,
-        actors: ActorDirectoryPort,
-        agents: AgentRegistryPort,
-        executor: LocalExecutorPort,
-        sendThreadRun: SendThreadRunUseCase,
-        cancelRun: RunCancellationService,
-      ) =>
-        createWorkflowAgentStepRunner({
-          threads,
-          members,
-          actors,
-          agents,
-          executor,
-          sendThreadRun,
-          cancelRun,
-        }),
-      inject: [
-        ThreadRepositoryPort,
-        ThreadMemberRepositoryPort,
-        ActorDirectoryPort,
-        AgentRegistryPort,
-        LocalExecutorPort,
-        SendThreadRunUseCase,
-        RunCancellationService,
-      ],
-    },
-    { provide: WorkflowAgentStepPort, useClass: WorkflowAgentStepAdapter },
-    {
-      provide: WORKFLOW_NOTIFICATION_SINK,
-      useFactory: (service: NotificationService): WorkflowNotificationSink => service,
-      inject: [NotificationService],
-    },
-    {
-      provide: WORKFLOW_EXPRESSION_PORT,
-      useFactory: (): WorkflowExpressionPort => createWorkflowExpressionPort(),
-    },
+    ...WORKFLOW_RUNTIME_INFRA_PROVIDERS,
     WorkflowEventLogService,
     WorkflowActorResolver,
     WorkflowRunLauncher,
@@ -225,6 +117,7 @@ import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-p
     ListWorkflowHumanTasksUseCase,
     RespondWorkflowHumanTaskUseCase,
     WorkflowRunTickerService,
+    WorkflowBoardStartAdapter,
     WorkflowTriggerStartAdapter,
     ...WORKFLOW_RUNTIME_FACTORY_PROVIDERS,
   ],
@@ -248,6 +141,7 @@ import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-p
     WorkflowRunSettlementHookPort,
     WorkflowArtifactStorePort,
     WorkflowWaitEventPort,
+    WorkflowWorkspaceResolverPort,
     WorkflowScriptPlacementPort,
     WorkflowScriptExecutorPort,
     WorkflowAgentStepPort,
@@ -275,9 +169,23 @@ import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-p
     RespondWorkflowHumanTaskUseCase,
     WorkflowRunTickerService,
     WorkflowRunCoordinator,
+    WorkflowBoardStartAdapter,
     WorkflowTriggerStartAdapter,
   ],
 })
 export class WorkflowRuntimeModule {}
 
-export type { OrgAudit, OrgMachineStore, WorkflowExecutionSession };
+export type {
+  OrgAudit,
+  OrgMachineStore,
+  WorkflowExecutionSession,
+  ActorDirectoryPort,
+  ThreadMemberRepositoryPort,
+  ThreadRepositoryPort,
+  RunCancellationService,
+  SendThreadRunUseCase,
+  NotificationService,
+  WorkflowIssueOperations,
+  WorkflowExpressionPort,
+  WorkflowNotificationSink,
+};

@@ -74,19 +74,19 @@ export class WorkflowRunCanceller {
     step: WorkflowStepRecord,
     reason: string,
   ): Promise<void> {
-    const attempts = await this.steps.listAttempts(step.id);
+    const attempts = await this.steps.listAttempts(step.id, run.orgId);
     for (const attempt of attempts) {
       if (attempt.status !== 'running') {
         continue;
       }
       await this.cancelAttemptSideEffect(run, step, attempt, reason);
-      await this.settleCancelledAttempt(step, attempt);
+      await this.settleCancelledAttempt(run.orgId, step, attempt);
     }
   }
 
   private async cancelRunSteps(run: WorkflowRunRecord, reason: string): Promise<void> {
     const now = new Date(this.clock.nowMs()).toISOString();
-    const steps = await this.steps.listByRun(run.id);
+    const steps = await this.steps.listByRun(run.id, run.orgId);
     for (const step of steps) {
       if (
         step.status === 'ok' ||
@@ -97,19 +97,19 @@ export class WorkflowRunCanceller {
       ) {
         continue;
       }
-      const attempts = await this.steps.listAttempts(step.id);
+      const attempts = await this.steps.listAttempts(step.id, run.orgId);
       for (const attempt of attempts) {
         if (attempt.status !== 'running') {
           continue;
         }
         await this.cancelAttemptSideEffect(run, step, attempt, reason);
-        await this.settleCancelledAttempt(step, attempt);
+        await this.settleCancelledAttempt(run.orgId, step, attempt);
       }
       await this.steps.update(run.id, step.pathKey, {
         status: 'cancelled',
         error: null,
         settledAt: now,
-      });
+      }, run.orgId);
       await this.events.record(run.id, 'step.cancelled', {
         pathKey: step.pathKey,
         nodeId: step.nodeId,
@@ -119,6 +119,7 @@ export class WorkflowRunCanceller {
   }
 
   private async settleCancelledAttempt(
+    orgId: string,
     step: WorkflowStepRecord,
     attempt: WorkflowAttemptRecord,
   ): Promise<void> {
@@ -128,7 +129,7 @@ export class WorkflowRunCanceller {
       status: 'cancelled',
       settledAt: new Date(nowMs).toISOString(),
       durationMs: Number.isFinite(startedAtMs) ? Math.max(0, nowMs - startedAtMs) : null,
-    });
+    }, orgId);
   }
 
   private async cancelAttemptSideEffect(

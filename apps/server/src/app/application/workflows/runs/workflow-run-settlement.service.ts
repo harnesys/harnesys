@@ -89,9 +89,10 @@ export class WorkflowRunSettlementService {
         stopReason: input.stopReason ?? null,
         errorCode: error?.code ?? null,
       },
+      input.orgId,
     );
     if (error !== null) {
-      await this.events.record(updated.id, 'run.error', { error });
+      await this.events.record(updated.id, 'run.error', { error }, input.orgId);
     }
     this.events.emitRun(updated, 'settled');
     try {

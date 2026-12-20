@@ -164,7 +164,7 @@ export class WorkflowRunCoordinator {
       return;
     }
     const settings = await this.deps.settings.load(orgId);
-    const initialSteps = await this.deps.steps.listByRun(runId);
+    const initialSteps = await this.deps.steps.listByRun(runId, orgId);
     const session = new WorkflowExecutionSession(
       run,
       loaded.spec,

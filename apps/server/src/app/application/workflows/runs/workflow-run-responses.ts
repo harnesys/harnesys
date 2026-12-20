@@ -15,14 +15,14 @@ export async function loadRunDetail(input: {
   artifacts: WorkflowArtifactRepositoryPort;
 }): Promise<GetWorkflowRunResponse> {
   const [stepRows, humanTasks, amendments, artifacts] = await Promise.all([
-    input.steps.listByRun(input.run.id),
+    input.steps.listByRun(input.run.id, input.orgId),
     input.humanTasks.listByRun(input.orgId, input.run.id),
     input.amendments.listByRun(input.orgId, input.run.id),
     input.artifacts.listByRun(input.orgId, input.run.id),
   ]);
   const steps = await Promise.all(
     stepRows.map(async (step) =>
-      toWorkflowStepPublic(step, await input.steps.listAttempts(step.id)),
+      toWorkflowStepPublic(step, await input.steps.listAttempts(step.id, input.orgId)),
     ),
   );
   return {
