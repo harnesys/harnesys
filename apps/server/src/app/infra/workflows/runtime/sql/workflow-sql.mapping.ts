@@ -263,6 +263,7 @@ export function stepInsertValues(
     error_json: encodeStepError(record.error, record.pendingIdempotencyKey ?? null),
     started_at: record.startedAt,
     settled_at: record.settledAt,
+    pending_idempotency_key: record.pendingIdempotencyKey ?? null,
   };
 }
 
