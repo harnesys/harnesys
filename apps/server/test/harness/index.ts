@@ -164,20 +164,46 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     storage,
   });
 
+  const restoreEnvironment = (): void => {
+    for (const [key, value] of Object.entries(previousEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  };
+  const removeCreatedHome = (): void => {
+    if (createdHome && options.keepHome !== true) {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+
   const app = Brix.create<AppConfig>(AppModule.forRoot(), {
     config: { schema: AppConfigSchema, preloadedConfig: config },
   });
-  await app.init();
   try {
-    await app.container.resolve<InitOwnerUseCase>(InitOwnerUseCase).execute({
-      login: owner.login,
-      name: owner.name,
-      password: owner.password,
-    });
-  } catch (error) {
-    if (!(error instanceof OwnerAlreadyInitializedException)) {
-      throw error;
+    await app.init();
+    try {
+      await app.container.resolve<InitOwnerUseCase>(InitOwnerUseCase).execute({
+        login: owner.login,
+        name: owner.name,
+        password: owner.password,
+      });
+    } catch (error) {
+      if (!(error instanceof OwnerAlreadyInitializedException)) {
+        throw error;
+      }
     }
+  } catch (error) {
+    try {
+      await app.close();
+    } catch {
+      // best-effort cleanup when startup fails
+    }
+    restoreEnvironment();
+    removeCreatedHome();
+    throw error;
   }
 
   const cleanups: Array<() => void | Promise<void>> = [];
@@ -323,16 +349,8 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     try {
       await app.close();
     } finally {
-      for (const [key, value] of Object.entries(previousEnv)) {
-        if (value === undefined) {
-          delete process.env[key];
-        } else {
-          process.env[key] = value;
-        }
-      }
-      if (createdHome && options.keepHome !== true) {
-        rmSync(home, { recursive: true, force: true });
-      }
+      restoreEnvironment();
+      removeCreatedHome();
     }
   };
 

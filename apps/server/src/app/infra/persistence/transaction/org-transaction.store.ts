@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { Inject, Injectable, Logger, type ModuleDestroyHook } from '@harnesys/brix';
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
 import {
   DatabaseBusyException,
@@ -8,6 +8,7 @@ import {
   createTransactionScope,
   currentTransactionScope,
   runInTransactionScope,
+  unbindOrgTransactions,
 } from '../../../domain/persistence/transaction-context.ts';
 import { isDatabaseBusy } from '../db-constraint.ts';
 import { PersistenceProvider } from '../persistence-provider.ts';
@@ -26,7 +27,7 @@ interface TransactionOutcome<T> {
 }
 
 @Injectable()
-export class OrgTransactionStore extends OrgTransactionPort {
+export class OrgTransactionStore extends OrgTransactionPort implements ModuleDestroyHook {
   private readonly afterCommitByScope = new Map<string, AfterCommitCallback[]>();
   private readonly logger: Logger;
 
@@ -36,6 +37,10 @@ export class OrgTransactionStore extends OrgTransactionPort {
   ) {
     super();
     this.logger = logger.child('org-transaction');
+  }
+
+  onModuleDestroy(): void {
+    unbindOrgTransactions(this);
   }
 
   override runInTransaction<T>(
