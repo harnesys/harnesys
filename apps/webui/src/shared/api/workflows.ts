@@ -108,6 +108,8 @@ export const updateWorkflow = (orgId: string, workflowId: string, body: UpdateWo
     'definition',
     body,
   );
+export const deleteWorkflow = (orgId: string, workflowId: string): Promise<void> =>
+  apiJson<void>(wfPath(orgId, workflowId), { method: 'DELETE' });
 export const listWorkflowVersions = (orgId: string, workflowId: string) =>
   getField<WorkflowVersion[], 'items'>(`${wfPath(orgId, workflowId)}/versions`, 'items');
 export const getWorkflowVersion = (orgId: string, workflowId: string, versionId: string) =>

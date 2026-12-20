@@ -109,6 +109,7 @@ export class WorkflowDefinitionSqlAdapter extends WorkflowDefinitionSqlReads {
           ...(input.name === undefined ? {} : { name: input.name }),
           ...(input.description === undefined ? {} : { description: input.description }),
           ...(input.tags === undefined ? {} : { tags_json: JSON.stringify(input.tags) }),
+          ...(input.status === undefined ? {} : { status: input.status }),
           updated_at: input.updatedAt,
         })
         .where('org_id', '=', orgId)

@@ -1,6 +1,6 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlayIcon, SaveIcon, SendIcon, WorkflowIcon } from 'lucide-react';
+import { PlayIcon, SaveIcon, SendIcon, Trash2Icon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
@@ -11,6 +11,7 @@ import {
 } from '@/features/workflows/library';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
+  deleteWorkflow,
   exportWorkflow,
   getWorkflowVersion,
   listWorkflowVersions,
@@ -26,6 +27,7 @@ import {
 import { studioPath } from '@/shared/config/routes';
 import { downloadJson } from '@/shared/lib/download-json';
 import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
+import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
@@ -177,6 +179,23 @@ export function WorkflowDetailSurface({
       });
     },
   });
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteWorkflow(orgId, workflowId),
+    onSuccess: () => {
+      useIdeStore.getState().closeByEntity(orgId, 'workflow', workflowId);
+      queryClient.removeQueries({ queryKey: workflowQueryKey(orgId, workflowId) });
+      void queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) });
+      toast.add({ title: `Deleted ${definition?.name ?? 'workflow'}`, type: 'success' });
+      void navigate(studioPath.workflows(orgId));
+    },
+    onError: (error) => {
+      toast.add({
+        title: 'Could not delete workflow',
+        description: error instanceof Error ? error.message : 'try again',
+        type: 'error',
+      });
+    },
+  });
   const [tab, setTab] = useState<DetailTab>('graph');
   const publishedVersions = versions.filter((version) => version.status === 'published');
   if (definitionQuery.isPending || (needsDraftVersion && draftVersionQuery.isPending)) {
@@ -276,11 +295,24 @@ export function WorkflowDetailSurface({
       }
     });
   };
+  const deleteCurrent = async () => {
+    const confirmed = await alert.confirm({
+      title: `Delete ${definition.name}?`,
+      description:
+        'The workflow is removed from the list and cannot start new runs. Existing runs and version history are kept.',
+      confirmText: 'Delete workflow',
+      variant: 'destructive',
+      testId: 'workflow-delete-dialog',
+    });
+    if (confirmed) {
+      deleteMutation.mutate();
+    }
+  };
   const agents = (agentsQuery.data?.items ?? [])
     .filter((agent) => agent.orgId === orgId || agent.orgId === undefined)
     .map((agent) => ({ id: agent.id, name: agent.name }));
   const workflowOptions = (definitionsQuery.data ?? [])
-    .filter((item) => item.id !== workflowId)
+    .filter((item) => item.id !== workflowId && item.status !== 'archived')
     .map((item) => ({ id: item.id, name: item.name }));
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-detail-surface">
@@ -321,6 +353,15 @@ export function WorkflowDetailSurface({
             </Button>
             <Button size="sm" onClick={runWorkflow} data-testid="workflow-run">
               <PlayIcon /> Run
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={deleteMutation.isPending}
+              onClick={() => void deleteCurrent()}
+              data-testid="workflow-delete"
+            >
+              <Trash2Icon /> Delete
             </Button>
           </>
         }

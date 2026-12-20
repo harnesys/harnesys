@@ -6,6 +6,7 @@ import { GetWorkflowVersionUseCase } from '../versions/get-workflow-version.use-
 import { ListWorkflowVersionsUseCase } from '../versions/list-workflow-versions.use-case.ts';
 import { PublishWorkflowUseCase } from '../versions/publish-workflow.use-case.ts';
 import { CreateWorkflowUseCase } from './create-workflow.use-case.ts';
+import { DeleteWorkflowUseCase } from './delete-workflow.use-case.ts';
 import { ExportWorkflowUseCase } from './export-workflow.use-case.ts';
 import { GetWorkflowUseCase } from './get-workflow.use-case.ts';
 import { ImportWorkflowUseCase } from './import-workflow.use-case.ts';
@@ -19,6 +20,7 @@ const useCases = [
   GetWorkflowUseCase,
   CreateWorkflowUseCase,
   UpdateWorkflowUseCase,
+  DeleteWorkflowUseCase,
   ListWorkflowVersionsUseCase,
   GetWorkflowVersionUseCase,
   PublishWorkflowUseCase,

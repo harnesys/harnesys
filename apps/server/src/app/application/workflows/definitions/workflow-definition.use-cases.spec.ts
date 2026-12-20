@@ -11,6 +11,7 @@ import { GetWorkflowVersionUseCase } from '../versions/get-workflow-version.use-
 import { ListWorkflowVersionsUseCase } from '../versions/list-workflow-versions.use-case.ts';
 import { PublishWorkflowUseCase } from '../versions/publish-workflow.use-case.ts';
 import { CreateWorkflowUseCase } from './create-workflow.use-case.ts';
+import { DeleteWorkflowUseCase } from './delete-workflow.use-case.ts';
 import { GetWorkflowUseCase } from './get-workflow.use-case.ts';
 import { InMemoryWorkflowDefinitionRepository } from './in-memory-workflow-definition.repository.ts';
 import { ListWorkflowsUseCase } from './list-workflows.use-case.ts';
@@ -48,6 +49,7 @@ function setup() {
     get: new GetWorkflowUseCase(repository),
     list: new ListWorkflowsUseCase(repository),
     update: new UpdateWorkflowUseCase(repository, validator, audit),
+    delete: new DeleteWorkflowUseCase(repository, audit),
     listVersions: new ListWorkflowVersionsUseCase(repository),
     getVersion: new GetWorkflowVersionUseCase(repository),
     publish: new PublishWorkflowUseCase(repository, validator, actors, audit),
@@ -288,6 +290,34 @@ describe('workflow definition use-cases', () => {
       publishError = error;
     }
     validationIssuesOf(publishError);
+  });
+
+  test('delete archives a definition idempotently and keeps versions', async () => {
+    const ctx = setup();
+    const created = await ctx.create.execute({
+      orgId: TEST_ORG_ID,
+      principal,
+      body: { name: 'Audit', spec: minimalSpec() },
+    });
+    const archived = await ctx.delete.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      principal,
+    });
+    expect(archived.status).toBe('archived');
+    expect(archived.versionCount).toBe(1);
+    expect(await ctx.list.execute({ orgId: TEST_ORG_ID, query: {} })).toEqual([]);
+    expect(
+      (await ctx.list.execute({ orgId: TEST_ORG_ID, query: { status: 'archived' } })).map(
+        (item) => item.id,
+      ),
+    ).toEqual([created.id]);
+    await ctx.delete.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      principal,
+    });
+    expect(ctx.audit.rows.filter((row) => row.action === 'workflow_archived')).toHaveLength(1);
   });
 
   test('list/get/version lookups and not found errors', async () => {

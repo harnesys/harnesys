@@ -48,6 +48,7 @@ export interface UpdateWorkflowDefinitionRecord {
   name?: string;
   description?: string;
   tags?: string[];
+  status?: WorkflowDefinitionStatus;
   updatedAt: string;
 }
 
