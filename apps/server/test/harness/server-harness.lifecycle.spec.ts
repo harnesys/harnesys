@@ -37,4 +37,20 @@ describe('server test harness lifecycle', () => {
     }
     expect(() => orgTransactions()).toThrow(MissingTransactionPortException);
   }, 60_000);
+
+  test('can disable bundled system skill seeding explicitly', async () => {
+    const server = await startTestServer({ seedSystemSkills: false });
+    try {
+      const auth = await server.login();
+      const org = await server.createOrg(auth, 'Unseeded Skills Org');
+      const listed = await server.api<{
+        skills: Array<{ name: string; origin: { kind: string } }>;
+      }>(`/orgs/${org.orgId}/skills`, {
+        headers: orgHeaders(auth, org.orgId),
+      });
+      expect(listed.skills.filter((skill) => skill.origin.kind === 'system')).toHaveLength(0);
+    } finally {
+      await server.close();
+    }
+  }, 60_000);
 });
