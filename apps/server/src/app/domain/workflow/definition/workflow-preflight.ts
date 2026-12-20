@@ -127,7 +127,7 @@ function estimateForeachItems(
     const count = known.length;
     if (count > maxItems) {
       addWarning(state, {
-        code: 'limit_max_items',
+        code: 'foreach_items_exceed_max',
         message: `foreach "${nodeId}" has ${count} items; maxItems is ${maxItems}`,
         severity: 'error',
         nodeId,
@@ -274,7 +274,7 @@ function appendLimitWarnings(state: PreflightState): void {
     });
   } else if (agentMax > limit) {
     addWarning(state, {
-      code: 'limit_max_agent_calls',
+      code: 'agent_calls_exceed_limit',
       message: `workflow may issue up to ${agentMax} agent calls; the limit is ${limit}`,
       severity: 'error',
     });

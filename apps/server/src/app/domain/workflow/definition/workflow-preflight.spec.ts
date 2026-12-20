@@ -149,7 +149,7 @@ describe('workflow preflight', () => {
     });
     expect(result.warnings).toContainEqual(
       expect.objectContaining({
-        code: 'limit_max_items',
+        code: 'foreach_items_exceed_max',
         nodeId: 'each',
         severity: 'error',
       }),
@@ -207,7 +207,7 @@ describe('workflow preflight', () => {
     const result = buildWorkflowPreflight(spec, { files: items });
     expect(result.agentCalls).toEqual({ kind: 'exact', value: 1001 });
     expect(result.warnings).toContainEqual(
-      expect.objectContaining({ code: 'limit_max_agent_calls', severity: 'error' }),
+      expect.objectContaining({ code: 'agent_calls_exceed_limit', severity: 'error' }),
     );
   });
 });

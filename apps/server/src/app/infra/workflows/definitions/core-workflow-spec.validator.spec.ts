@@ -48,7 +48,7 @@ describe('CoreWorkflowSpecValidator', () => {
       expect(issue.action?.length ?? 0).toBeGreaterThan(0);
     }
     const referenceIssue = result.issues.find((issue) => issue.code === 'unknown_step_reference');
-    expect(referenceIssue?.action).toContain('steps.<nodeId>');
+    expect(referenceIssue?.action).toContain('preceding step id');
   });
 
   test('structural validator returns contract issues with actions', async () => {
