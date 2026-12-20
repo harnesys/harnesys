@@ -737,10 +737,8 @@ describe('workflow definitions HTTP acceptance', () => {
     expect(anonymous.status).toBe(401);
   });
 
-  // DEFECT (reported to SR-DEF): WorkflowActorAdapter.resolveUserActorRef only looks up an
-  // already-materialized user actor instead of ensuring it; fresh orgs return createdBy=null
-  // and publishedBy=null until another surface happens to materialize the actor.
-  test.skip('DEFECT: createdBy and publishedBy resolve the acting user actor on fresh orgs', async () => {
+  // Regression: fresh orgs materialize the acting user actor on demand for attribution.
+  test('createdBy and publishedBy resolve the acting user actor on fresh orgs', async () => {
     const org = await freshOrg(server, ownerAuth);
     const created = await createWorkflow(server, org.headers, org.orgId, {
       name: 'Actor refs',

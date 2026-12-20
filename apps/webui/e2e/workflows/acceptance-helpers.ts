@@ -133,53 +133,6 @@ export async function createPublishedWorkflowViaApi(
   return { definition, versionId: published.versionId };
 }
 
-const runtimeProbeCache = new Map<string, Promise<boolean>>();
-
-/**
- * Probes whether the workflow run API is wired to definitions/execution yet.
- * While SR-DEF/SR-RUN adapters are still placeholders the API returns 400 with
- * "is not wired"; tests that depend on runtime execution skip with a clear
- * reason and activate automatically once the wiring lands.
- */
-export function detectRuntimeWired(api: E2eApi, state: E2eState): Promise<boolean> {
-  const cached = runtimeProbeCache.get(state.orgId);
-  if (cached !== undefined) {
-    return cached;
-  }
-  const probe = (async () => {
-    const definition = await createWorkflowViaApi(api, state, {
-      name: `Runtime probe ${Date.now()}`,
-      spec: simpleSpec('Runtime probe'),
-    });
-    await publishWorkflowViaApi(api, state, definition.id);
-    try {
-      const started = await api.request<{ run: { id: string } }>(
-        `/orgs/${state.orgId}/workflow-runs`,
-        {
-          method: 'POST',
-          orgId: state.orgId,
-          body: { workflowId: definition.id, inputs: {}, origin: 'ui' },
-        },
-      );
-      await api
-        .request(`/orgs/${state.orgId}/workflow-runs/${started.run.id}/control`, {
-          method: 'POST',
-          orgId: state.orgId,
-          body: { action: 'stop', reason: 'QA probe cleanup' },
-        })
-        .catch(() => undefined);
-      return true;
-    } catch (error) {
-      if (error instanceof Error && /not wired|is not configured/i.test(error.message)) {
-        return false;
-      }
-      throw error;
-    }
-  })();
-  runtimeProbeCache.set(state.orgId, probe);
-  return probe;
-}
-
 export async function waitForRunViaApi(
   api: E2eApi,
   state: E2eState,

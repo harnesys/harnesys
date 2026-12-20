@@ -559,14 +559,9 @@ describe('workflow security contract and API boundaries', () => {
     expect(unchanged.definition.slug).toBe('minimal-only');
   });
 
-  // DEFECT (reported to CORE/SR-RUN): script node env is spread after harnessEnv() in
-  // workflow-script.handler.ts, and CORE validation does not reject reserved HARNESYS_*
-  // keys, so a definition can spoof HARNESYS_WORKFLOW_RUN_ID / step contract variables.
-  // Enable this test once validation rejects reserved keys or runtime env wins over node.env.
-  // DEFECT (reported to platform guards owner / INT): OrgAccessGuard + DeskReadGuard resolve
-  // the org from X-Org-Id before the path, while controllers trust `:orgId` from the path.
-  // A member of org A can therefore read org B definitions by sending X-Org-Id: org A.
-  test.skip('DEFECT: mismatched X-Org-Id header cannot bypass org isolation on path orgId', async () => {
+  // Regression: a member of org A must not read org B definitions by sending X-Org-Id: org A.
+  // The org guards validate the path orgId against the X-Org-Id header before controllers run.
+  test('mismatched X-Org-Id header cannot bypass org isolation on path orgId', async () => {
     const orgA = await freshOrg(server, ownerAuth, 'Guard org A');
     const orgB = await freshOrg(server, ownerAuth, 'Guard org B');
     const viewerA = await createViewerSession(server, ownerAuth, orgA.orgId);
@@ -588,7 +583,7 @@ describe('workflow security contract and API boundaries', () => {
     expect(mismatched.status).toBe(403);
   });
 
-  test.skip('DEFECT: script env cannot spoof reserved HARNESYS_* harness variables', async () => {
+  test('script env cannot spoof reserved HARNESYS_* harness variables', async () => {
     const org = await freshOrg(server, ownerAuth);
     const spoofSpec = {
       schemaVersion: 1,
@@ -622,5 +617,10 @@ describe('workflow security contract and API boundaries', () => {
     });
     expect(validation.status).toBe(200);
     expect((validation.body as { valid: boolean }).valid).toBe(false);
+    const issues = (validation.body as { issues?: Array<{ code?: string; nodeId?: string; action?: string }> }).issues ?? [];
+    const reserved = issues.filter((issue) => issue.code === 'env_key_reserved');
+    expect(reserved.length).toBe(2);
+    expect(reserved.every((issue) => issue.nodeId === 'sh')).toBe(true);
+    expect(reserved.every((issue) => typeof issue.action === 'string' && issue.action.length > 0)).toBe(true);
   });
 });
