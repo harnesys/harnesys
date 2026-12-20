@@ -28,3 +28,26 @@ export const RulePreviewScriptSchema = z.object({
   phase: ScriptPhaseSchema,
 });
 export type RulePreviewScript = z.infer<typeof RulePreviewScriptSchema>;
+
+export const RunWorkflowActionSchema = z.object({
+  type: z.literal('run_workflow'),
+  step: ScriptStepKeySchema,
+  workflowId: z.string().uuid(),
+  workflowVersion: z.number().int().positive().optional(),
+  args: z.record(z.string(), z.unknown()).optional(),
+  phase: ScriptPhaseSchema.default('gate'),
+  verdicts: IssueVerdictsSchema.optional(),
+  comment: ScriptCommentModeSchema.default('always'),
+});
+export type RunWorkflowAction = z.infer<typeof RunWorkflowActionSchema>;
+
+export const RulePreviewWorkflowSchema = z.object({
+  ruleId: z.string().uuid(),
+  step: ScriptStepKeySchema,
+  workflowId: z.string().uuid(),
+  workflowVersion: z.number().int().positive().nullable().optional(),
+  workflowName: z.string().min(1).optional(),
+  phase: ScriptPhaseSchema,
+  verdicts: z.array(IssueVerdictSchema),
+});
+export type RulePreviewWorkflow = z.infer<typeof RulePreviewWorkflowSchema>;

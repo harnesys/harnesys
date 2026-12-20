@@ -1,0 +1,193 @@
+import { describe, expect, test } from 'bun:test';
+import { RespondWorkflowHumanTaskBodySchema, WorkflowHumanTaskSchema } from './workflows-human.ts';
+import {
+  ControlWorkflowRunBodySchema,
+  CreateWorkflowAmendmentBodySchema,
+  RetryWorkflowRunBodySchema,
+  RetryWorkflowStepBodySchema,
+  StartIssueWorkflowRunBodySchema,
+  StartWorkflowRunBodySchema,
+  WorkflowRunSseFrameSchema,
+} from './workflows-run-api.ts';
+import {
+  WorkflowAmendmentSchema,
+  WorkflowArtifactSchema,
+  WorkflowAttemptSchema,
+  WorkflowEventSchema,
+  WorkflowRunSchema,
+  WorkflowStepSchema,
+} from './workflows-runs.ts';
+
+const WORKFLOW_ID = '22222222-2222-4222-8222-222222222222';
+const VERSION_ID = '33333333-3333-4333-8333-333333333333';
+const ORG_ID = '44444444-4444-4444-8444-444444444444';
+const RUN_ID = '55555555-5555-4555-8555-555555555555';
+const STEP_ID = '66666666-6666-4666-8666-666666666666';
+
+function graphOf(nodes: unknown[], edges: unknown[]) {
+  return { nodes, edges };
+}
+
+function minimalGraph() {
+  return graphOf(
+    [
+      { id: 'start', type: 'start' },
+      { id: 'done', type: 'end' },
+    ],
+    [{ id: 'e1', from: 'start', fromHandle: 'out', to: 'done' }],
+  );
+}
+
+function minimalSpec() {
+  return { meta: { name: 'Audit' }, graph: minimalGraph() };
+}
+
+describe('runs, steps, attempts, events and human tasks', () => {
+  test('run and step schemas parse with defaults', () => {
+    const run = WorkflowRunSchema.parse({
+      id: RUN_ID,
+      orgId: ORG_ID,
+      definitionId: WORKFLOW_ID,
+      versionId: VERSION_ID,
+      origin: 'ui',
+      status: 'queued',
+      inputs: {},
+      createdAt: '2026-01-01T00:00:00Z',
+      startedAt: null,
+      settledAt: null,
+    });
+    expect(run.outcome).toBeNull();
+    expect(run.usage.usd).toBe(0);
+    expect(WorkflowRunSchema.safeParse({ ...run, status: 'bogus' }).success).toBe(false);
+    const step = WorkflowStepSchema.parse({
+      id: STEP_ID,
+      runId: RUN_ID,
+      pathKey: 'root/agent:audit',
+      nodeId: 'audit',
+      nodeType: 'agent',
+      status: 'queued',
+      inputHash: 'abc',
+      startedAt: null,
+      settledAt: null,
+    });
+    expect(step.currentAttempt).toBe(0);
+    expect(step.artifactRefs).toEqual([]);
+    const attempt = WorkflowAttemptSchema.parse({
+      id: STEP_ID,
+      stepId: STEP_ID,
+      attempt: 1,
+      status: 'running',
+      startedAt: '2026-01-01T00:00:00Z',
+      settledAt: null,
+    });
+    expect(attempt.costUsd).toBe(0);
+  });
+
+  test('events, SSE frames, amendments and artifacts parse', () => {
+    const event = WorkflowEventSchema.parse({
+      id: RUN_ID,
+      runId: RUN_ID,
+      seq: 1,
+      type: 'run.started',
+      payload: { status: 'running' },
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    expect(event.seq).toBe(1);
+    expect(
+      WorkflowRunSseFrameSchema.safeParse({
+        kind: 'event',
+        runId: RUN_ID,
+        event,
+      }).success,
+    ).toBe(true);
+    expect(
+      WorkflowRunSseFrameSchema.safeParse({
+        kind: 'settled',
+        runId: RUN_ID,
+        status: 'completed',
+        outcome: 'completed',
+      }).success,
+    ).toBe(true);
+    expect(
+      WorkflowRunSseFrameSchema.safeParse({
+        kind: 'resync',
+        runId: RUN_ID,
+        latestSeq: 12,
+        reason: 'gap',
+      }).success,
+    ).toBe(true);
+    expect(WorkflowRunSseFrameSchema.safeParse({ kind: 'unknown' }).success).toBe(false);
+    expect(
+      WorkflowAmendmentSchema.parse({
+        id: STEP_ID,
+        runId: RUN_ID,
+        baseVersionId: VERSION_ID,
+        derivedSpec: minimalSpec(),
+        createdAt: '2026-01-01T00:00:00Z',
+      }).patch,
+    ).toEqual([]);
+    expect(
+      CreateWorkflowAmendmentBodySchema.safeParse({
+        baseVersionId: VERSION_ID,
+        derivedSpec: minimalSpec(),
+      }).success,
+    ).toBe(true);
+    expect(
+      WorkflowArtifactSchema.safeParse({
+        id: STEP_ID,
+        orgId: ORG_ID,
+        runId: RUN_ID,
+        storageRef: 'runs/1/out.json',
+        bytes: 12,
+        contentType: 'application/json',
+        retention: '30d',
+        createdAt: '2026-01-01T00:00:00Z',
+      }).success,
+    ).toBe(true);
+  });
+
+  test('start, control, retry and human responses validate', () => {
+    expect(StartWorkflowRunBodySchema.safeParse({ workflowId: WORKFLOW_ID }).success).toBe(true);
+    const issueStart = StartIssueWorkflowRunBodySchema.parse({ workflowId: WORKFLOW_ID });
+    expect(issueStart.comment).toBe('always');
+    expect(
+      StartIssueWorkflowRunBodySchema.safeParse({ workflowId: WORKFLOW_ID, comment: 'sometimes' })
+        .success,
+    ).toBe(false);
+    expect(ControlWorkflowRunBodySchema.safeParse({ action: 'pause' }).success).toBe(true);
+    expect(ControlWorkflowRunBodySchema.safeParse({ action: 'explode' }).success).toBe(false);
+    expect(RetryWorkflowRunBodySchema.safeParse({}).success).toBe(true);
+    expect(RetryWorkflowStepBodySchema.safeParse({ restart: true }).success).toBe(true);
+    const task = WorkflowHumanTaskSchema.parse({
+      id: STEP_ID,
+      orgId: ORG_ID,
+      runId: RUN_ID,
+      stepId: STEP_ID,
+      kind: 'approval',
+      payload: { title: 'Approve' },
+      status: 'pending',
+      createdAt: '2026-01-01T00:00:00Z',
+    });
+    expect(task.payload.allowAttachments).toBe(false);
+    expect(
+      RespondWorkflowHumanTaskBodySchema.safeParse({
+        response: { kind: 'approval', decision: 'approved' },
+      }).success,
+    ).toBe(true);
+    expect(
+      RespondWorkflowHumanTaskBodySchema.safeParse({
+        response: { kind: 'approval', decision: 'maybe' },
+      }).success,
+    ).toBe(false);
+    expect(
+      RespondWorkflowHumanTaskBodySchema.safeParse({
+        response: { kind: 'form', values: { ok: true } },
+      }).success,
+    ).toBe(true);
+    expect(
+      RespondWorkflowHumanTaskBodySchema.safeParse({
+        response: { kind: 'question', answer: 'yes' },
+      }).success,
+    ).toBe(true);
+  });
+});

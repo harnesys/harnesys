@@ -8,6 +8,7 @@ import {
   ScriptSettledOutcomeSchema,
   ScriptStepKeySchema,
   StatusCategorySchema,
+  WorkflowSettledOutcomeSchema,
 } from './boards.ts';
 import { IssueVerdictSchema, IssueVerdictsSchema } from './issue-fields.ts';
 
@@ -82,6 +83,32 @@ export const BoardFlowScriptSchema = z.object({
 });
 export type BoardFlowScript = z.infer<typeof BoardFlowScriptSchema>;
 
+export const BoardFlowWorkflowBranchSchema = z.object({
+  ruleId: z.string().uuid(),
+  enabled: z.boolean(),
+  outcomes: z.array(WorkflowSettledOutcomeSchema).min(1),
+  verdicts: IssueVerdictsSchema.nullable(),
+  noVerdict: z.boolean(),
+  fromStatusKey: BoardStatusKeySchema.nullable(),
+  toStatusKey: z.string().min(1).nullable(),
+  assignTarget: AssignmentTargetSchema.nullable(),
+});
+export type BoardFlowWorkflowBranch = z.infer<typeof BoardFlowWorkflowBranchSchema>;
+
+export const BoardFlowWorkflowSchema = z.object({
+  step: ScriptStepKeySchema,
+  ruleId: z.string().uuid(),
+  enabled: z.boolean(),
+  phase: ScriptPhaseSchema,
+  workflowId: z.string().uuid(),
+  workflowVersion: z.number().int().positive().nullable(),
+  workflowName: z.string().min(1).optional(),
+  verdicts: z.array(IssueVerdictSchema),
+  statusKey: BoardStatusKeySchema.nullable(),
+  branches: z.array(BoardFlowWorkflowBranchSchema),
+});
+export type BoardFlowWorkflow = z.infer<typeof BoardFlowWorkflowSchema>;
+
 export const BoardFlowWarningSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('global-edge'),
@@ -148,6 +175,25 @@ export const BoardFlowWarningSchema = z.discriminatedUnion('kind', [
     ruleId: z.string().uuid(),
     step: ScriptStepKeySchema,
   }),
+  z.object({
+    kind: z.literal('workflow-dead-ref'),
+    message: z.string().trim().min(1),
+    ruleId: z.string().uuid(),
+    step: ScriptStepKeySchema,
+    workflowId: z.string().uuid(),
+  }),
+  z.object({
+    kind: z.literal('workflow-duplicate-step'),
+    message: z.string().trim().min(1),
+    step: ScriptStepKeySchema,
+    ruleIds: z.array(z.string().uuid()).min(2),
+  }),
+  z.object({
+    kind: z.literal('workflow-missing-branch'),
+    message: z.string().trim().min(1),
+    ruleId: z.string().uuid(),
+    step: ScriptStepKeySchema,
+  }),
 ]);
 export type BoardFlowWarning = z.infer<typeof BoardFlowWarningSchema>;
 
@@ -158,6 +204,7 @@ export const BoardFlowSchema = z.object({
   nodes: z.array(BoardFlowNodeSchema),
   edges: z.array(BoardFlowEdgeSchema),
   scripts: z.array(BoardFlowScriptSchema).default([]),
+  workflows: z.array(BoardFlowWorkflowSchema).default([]),
   warnings: z.array(BoardFlowWarningSchema),
 });
 export type BoardFlow = z.infer<typeof BoardFlowSchema>;

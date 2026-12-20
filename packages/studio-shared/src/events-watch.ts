@@ -7,6 +7,8 @@ import type {
   NotificationRecord,
   OrgSkill,
   ThreadFileRoot,
+  WorkflowOutcome,
+  WorkflowRunStatus,
 } from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
 import type { DeskEvent } from './desk-events.ts';
@@ -154,6 +156,19 @@ export interface EventsWatchApprovalContext {
     agentId: string;
     name: string;
   };
+}
+
+export interface EventsWatchWorkflowRunsFrame {
+  orgId: OrgId;
+  type: 'created' | 'updated' | 'settled';
+  runId: string;
+  workflowId: string;
+  workflowName?: string;
+  versionNumber?: number;
+  status: WorkflowRunStatus;
+  outcome?: WorkflowOutcome | null;
+  humanTaskId?: string;
+  updatedAt: string;
 }
 
 export interface EventsWatchApprovalRecord {
