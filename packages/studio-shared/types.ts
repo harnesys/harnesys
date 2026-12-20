@@ -141,6 +141,7 @@ export type {
   GitFileStatus,
   GitFileStatusMap,
   GitFileStatusResponse,
+  GitHeadCommit,
   GitMachineInfo,
   GitOrgFileStatus,
   GitSourceSummary,

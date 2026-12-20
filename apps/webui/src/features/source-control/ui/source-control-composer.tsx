@@ -12,6 +12,7 @@ interface SourceControlComposerProps {
   onGenerate: () => void;
   generatePending: boolean;
   amend: boolean;
+  amendPending?: boolean;
   onAmendChange: (value: boolean) => void;
   headSha: string | null;
   checkedCount: number;
@@ -33,6 +34,7 @@ export function SourceControlComposer({
   onGenerate,
   generatePending,
   amend,
+  amendPending = false,
   onAmendChange,
   headSha,
   checkedCount,
@@ -80,7 +82,7 @@ export function SourceControlComposer({
               onCommit();
             }
           }}
-          placeholder={totalCount > 0 ? 'Commit message' : 'No changes to commit'}
+          placeholder={totalCount > 0 || amend ? 'Commit message' : 'No changes to commit'}
           style={{ height: messageHeight.height }}
           className="field-sizing-fixed resize-none border-0 bg-transparent p-0 pr-7 text-[13px] shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
           aria-label="Commit message"
@@ -111,11 +113,13 @@ export function SourceControlComposer({
           <Checkbox
             id={amendId}
             checked={amend}
+            disabled={!headSha}
             onCheckedChange={(value) => onAmendChange(value === true)}
             aria-label="Amend HEAD commit"
             className="size-3.5 rounded-[3px] [&_[data-slot=checkbox-indicator]>svg]:size-3"
           />
           <span className="truncate">Amend {amend && headSha ? headSha.slice(0, 7) : 'HEAD'}</span>
+          {amendPending ? <Loader2Icon className="size-3 animate-spin" /> : null}
         </label>
         <span
           className="ml-auto shrink-0 text-[10px] text-muted-foreground tabular-nums"

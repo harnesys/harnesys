@@ -16,6 +16,7 @@ import { FetchGitUseCase } from './fetch-git.use-case.ts';
 import { GenerateCommitMessageUseCase } from './generate-commit-message.use-case.ts';
 import { GetGitDiffUseCase } from './get-git-diff.use-case.ts';
 import { GetGitFileStatusUseCase } from './get-git-file-status.use-case.ts';
+import { GetGitHeadMessageUseCase } from './get-git-head-message.use-case.ts';
 import { GetGitLogUseCase } from './get-git-log.use-case.ts';
 import { GetGitMachineInfoUseCase } from './get-git-machine-info.use-case.ts';
 import { GetGitShowUseCase } from './get-git-show.use-case.ts';
@@ -96,6 +97,7 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     GetGitDiffUseCase,
     GetGitLogUseCase,
     GetGitShowUseCase,
+    GetGitHeadMessageUseCase,
     StageGitUseCase,
     UnstageGitUseCase,
     DiscardGitUseCase,
@@ -157,6 +159,7 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     GetGitDiffUseCase,
     GetGitLogUseCase,
     GetGitShowUseCase,
+    GetGitHeadMessageUseCase,
     StageGitUseCase,
     UnstageGitUseCase,
     DiscardGitUseCase,

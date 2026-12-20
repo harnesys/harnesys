@@ -7,6 +7,7 @@ import {
   SourceControlChangeList,
   SourceControlComposer,
   SourceControlHeader,
+  useAmendHead,
   useCommitDraftStore,
   useCommitSelection,
   useGitActions,
@@ -26,7 +27,18 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
   const message = useCommitDraftStore((state) => state.messages[projectId] ?? '');
   const setMessage = useCommitDraftStore((state) => state.setMessage);
   const clearMessage = useCommitDraftStore((state) => state.clearMessage);
-  const [amend, setAmend] = useState(false);
+  const {
+    amend,
+    amendPending,
+    headMessage: amendHeadMessage,
+    handleAmendChange,
+    resetAmend,
+  } = useAmendHead({
+    projectId,
+    headSha: entry.head,
+    message,
+    onChangeMessage: (value) => setMessage(projectId, value),
+  });
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [focusSignal, setFocusSignal] = useState(0);
   const focusRequest = useGitPanelStore((state) => state.focusRequest);
@@ -79,10 +91,14 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
     }
   };
   const selectedEntries = files.filter((file) => selectedPaths.has(file.path));
+  const trimmedMessage = message.trim();
+  const hasCheckedFiles = checkedPaths.size > 0 && files.length > 0;
+  const amendMessageChanged =
+    amendHeadMessage === null || trimmedMessage !== amendHeadMessage.trim();
+  const hasAmendWork = hasCheckedFiles || amendMessageChanged;
   const canCommit =
-    checkedPaths.size > 0 &&
-    message.trim().length > 0 &&
-    files.length > 0 &&
+    trimmedMessage.length > 0 &&
+    (amend ? Boolean(entry.head) && !amendPending && hasAmendWork : hasCheckedFiles) &&
     !commitMutation.isPending &&
     !pushMutation.isPending;
   const runCommit = (push: boolean) => {
@@ -90,11 +106,11 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       return;
     }
     commitMutation.mutate(
-      { message: message.trim(), paths: [...checkedPaths], amend },
+      { message: trimmedMessage, paths: [...checkedPaths], amend },
       {
         onSuccess: () => {
           clearMessage(projectId);
-          setAmend(false);
+          resetAmend();
           setSelectedPaths(new Set());
           if (push) {
             pushMutation.mutate();
@@ -184,7 +200,8 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
         }}
         generatePending={generateMutation.isPending}
         amend={amend}
-        onAmendChange={setAmend}
+        amendPending={amendPending}
+        onAmendChange={handleAmendChange}
         headSha={entry.head}
         checkedCount={checkedPaths.size}
         totalCount={files.length}

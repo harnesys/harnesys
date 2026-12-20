@@ -11,6 +11,7 @@ import type {
   GitCommitSummary,
   GitDiffResponse,
   GitFileStatusResponse,
+  GitHeadCommit,
   GitStatusResponse,
   GitSummaryMeta,
 } from '../../../../../domain/source/git-vcs.types.ts';
@@ -26,7 +27,7 @@ import { commitChanges, discardPaths, stagePaths, unstagePaths } from './git-cha
 import { getCommitDiff } from './git-commit-diff.ts';
 import { getDiff } from './git-diff.ts';
 import { execGit, execGitTrim } from './git-exec.ts';
-import { getLog, getShow, revertCommit } from './git-log.ts';
+import { getHeadCommitMessage, getLog, getShow, revertCommit } from './git-log.ts';
 import { readMachineInfo, writeGlobalIdentity } from './git-machine.ts';
 import { fetchRemote, pullRemote, pushRemote } from './git-remote.ts';
 import { type GitStatusCache, getFileStatus, getStatus, refreshFileStatus } from './git-status.ts';
@@ -144,6 +145,11 @@ export class GitCliAdapter extends GitVcsPort {
   async show(cwd: string, sha: string): Promise<GitCommitDetail> {
     const safeCwd = await this.resolveCwd(cwd);
     return getShow(safeCwd, sha);
+  }
+
+  async headMessage(cwd: string): Promise<GitHeadCommit | null> {
+    const safeCwd = await this.resolveCwd(cwd);
+    return getHeadCommitMessage(safeCwd);
   }
 
   async revert(cwd: string, sha: string): Promise<void> {

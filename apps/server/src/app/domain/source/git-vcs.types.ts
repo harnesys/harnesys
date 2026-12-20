@@ -55,6 +55,11 @@ export interface GitCommitDetail {
   truncated: boolean;
 }
 
+export interface GitHeadCommit {
+  sha: string;
+  message: string;
+}
+
 export interface GitBranch {
   name: string;
   current: boolean;

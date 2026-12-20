@@ -14,6 +14,7 @@ import { FetchGitUseCase } from '../../application/source/fetch-git.use-case.ts'
 import { GenerateCommitMessageUseCase } from '../../application/source/generate-commit-message.use-case.ts';
 import { GetGitDiffUseCase } from '../../application/source/get-git-diff.use-case.ts';
 import { GetGitFileStatusUseCase } from '../../application/source/get-git-file-status.use-case.ts';
+import { GetGitHeadMessageUseCase } from '../../application/source/get-git-head-message.use-case.ts';
 import {
   type GetGitLogResult,
   GetGitLogUseCase,
@@ -31,6 +32,7 @@ import type {
   GitCommitDetail,
   GitDiffResponse,
   GitFileStatusResponse,
+  GitHeadCommit,
   GitStatusResponse,
 } from '../../domain/source/git-vcs.types.ts';
 import * as gitSchema from './source-git.schema.ts';
@@ -44,6 +46,7 @@ export class SourceGitController {
     private readonly getDiff: GetGitDiffUseCase,
     private readonly getGitLog: GetGitLogUseCase,
     private readonly getGitShow: GetGitShowUseCase,
+    private readonly getGitHeadMessage: GetGitHeadMessageUseCase,
     private readonly stageGit: StageGitUseCase,
     private readonly unstageGit: UnstageGitUseCase,
     private readonly discardGit: DiscardGitUseCase,
@@ -128,6 +131,20 @@ export class SourceGitController {
       hostId: query.hostId,
       worktreeId: query.worktreeId,
       sha: query.sha,
+    });
+  }
+
+  @Get('head-message')
+  headMessage(
+    @Param('orgId') orgId: string,
+    @Param('sourceId') sourceId: string,
+    @Query(gitSchema.GitHostWorktreeQuerySchema) query: gitSchema.GitHostWorktreeQuery,
+  ): Promise<GitHeadCommit | null> {
+    return this.getGitHeadMessage.execute({
+      orgId,
+      sourceId,
+      hostId: query.hostId,
+      worktreeId: query.worktreeId,
     });
   }
 

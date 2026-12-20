@@ -40,6 +40,10 @@ export interface GitCommitDetail {
   patch: string;
   truncated: boolean;
 }
+export interface GitHeadCommit {
+  sha: string;
+  message: string;
+}
 export interface GitBranch {
   name: string;
   current: boolean;

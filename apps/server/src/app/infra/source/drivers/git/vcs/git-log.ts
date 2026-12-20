@@ -3,6 +3,7 @@ import type {
   GitCommitFileChange,
   GitCommitSummary,
   GitFileStatus,
+  GitHeadCommit,
 } from '../../../../../domain/source/git-vcs.types.ts';
 import { execGit } from './git-exec.ts';
 
@@ -26,6 +27,20 @@ export async function getLog(cwd: string, limit: number): Promise<GitCommitSumma
     .split('\n')
     .filter((line) => line.length > 0)
     .map((line) => toSummary(line.split('\x1f')));
+}
+
+export async function getHeadCommitMessage(cwd: string): Promise<GitHeadCommit | null> {
+  const res = await execGit(cwd, ['log', '-1', '--no-color', '--format=%H%x1f%B']);
+  if (res.code !== 0) {
+    return null;
+  }
+  const separator = res.stdout.indexOf('\x1f');
+  if (separator < 0) {
+    return null;
+  }
+  const sha = res.stdout.slice(0, separator).trim();
+  const message = res.stdout.slice(separator + 1).trim();
+  return sha ? { sha, message } : null;
 }
 
 export async function getShow(cwd: string, sha: string): Promise<GitCommitDetail> {

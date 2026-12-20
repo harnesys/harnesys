@@ -4,6 +4,7 @@ import type {
   GitCommitSummary,
   GitDiffResponse,
   GitFileStatusResponse,
+  GitHeadCommit,
   GitStatusResponse,
   GitSummaryMeta,
 } from './git-vcs.types.ts';
@@ -50,6 +51,7 @@ export abstract class GitVcsPort {
   abstract commit(cwd: string, message: string, paths?: string[], amend?: boolean): Promise<void>;
   abstract log(cwd: string, limit: number): Promise<GitCommitSummary[]>;
   abstract show(cwd: string, sha: string): Promise<GitCommitDetail>;
+  abstract headMessage(cwd: string): Promise<GitHeadCommit | null>;
   abstract revert(cwd: string, sha: string): Promise<void>;
   abstract getMachineInfo(): Promise<GitMachineInfo>;
   abstract setIdentity(identity: GitIdentity): Promise<GitMachineInfo>;

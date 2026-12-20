@@ -3,6 +3,7 @@ import type {
   GitCommitSummary,
   GitDiffResponse,
   GitFileStatusResponse,
+  GitHeadCommit,
   GitMachineInfo,
   GitOrgFileStatus,
   GitSourceSummary,
@@ -238,6 +239,12 @@ export async function getGitShow(projectId: string, sha: string): Promise<GitCom
   const location = await resolveGitLocation(projectId);
   const q = new URLSearchParams({ ...location, sha });
   return apiJson(orgSourceGitPath(projectId, `show?${q.toString()}`));
+}
+
+export async function getGitHeadMessage(projectId: string): Promise<GitHeadCommit | null> {
+  const location = await resolveGitLocation(projectId);
+  const q = new URLSearchParams(location);
+  return apiJson(orgSourceGitPath(projectId, `head-message?${q.toString()}`));
 }
 
 export async function getGitDiff(projectId: string, filePath: string): Promise<GitDiffResponse> {

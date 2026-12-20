@@ -8,6 +8,7 @@ export {
   isDeletableStatus,
   isStagedStatus,
 } from './model/source-control';
+export { useAmendHead } from './model/use-amend-head';
 export { useCommitSelection } from './model/use-commit-selection';
 export { useGitActions } from './model/use-git-actions';
 export {

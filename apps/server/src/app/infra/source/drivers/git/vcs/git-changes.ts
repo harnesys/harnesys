@@ -90,20 +90,22 @@ export async function commitChanges(
     throw new Error('invalid commit message');
   }
   const clean = sanitizePaths(paths ?? []);
-  const commitArgs = amend ? ['commit', '--amend', '-m', msg] : null;
-  if (clean.length === 0) {
-    const addRes = await execGit(cwd, ['add', '-A']);
-    if (addRes.code !== 0) {
-      throw new Error((addRes.stderr || addRes.stdout).trim() || `git add failed (${addRes.code})`);
-    }
-    await runCommit(cwd, commitArgs ?? ['commit', '-m', msg]);
-    return;
+  if (clean.length > 0) {
+    await stageOrFail(cwd, ['add', '--', ...clean]);
+  } else if (!amend) {
+    await stageOrFail(cwd, ['add', '-A']);
   }
-  const addRes = await execGit(cwd, ['add', '--', ...clean]);
-  if (addRes.code !== 0) {
-    throw new Error((addRes.stderr || addRes.stdout).trim() || `git add failed (${addRes.code})`);
+  const args = amend
+    ? ['commit', '--amend', '-m', msg]
+    : ['commit', '-m', msg, ...(clean.length > 0 ? ['--', ...clean] : [])];
+  await runCommit(cwd, args);
+}
+
+async function stageOrFail(cwd: string, args: string[]): Promise<void> {
+  const res = await execGit(cwd, args);
+  if (res.code !== 0) {
+    throw new Error((res.stderr || res.stdout).trim() || `git add failed (${res.code})`);
   }
-  await runCommit(cwd, commitArgs ?? ['commit', '-m', msg, '--', ...clean]);
 }
 
 async function runCommit(cwd: string, args: string[]): Promise<void> {
