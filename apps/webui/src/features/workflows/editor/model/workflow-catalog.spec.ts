@@ -1,0 +1,61 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  WORKFLOW_FANOUT_MAX_ITEMS,
+  WORKFLOW_NODE_TYPES,
+  WorkflowNodeSchema,
+  WorkflowSpecSchema,
+} from '@harnesys/contracts';
+import {
+  defaultWorkflowNode,
+  defaultWorkflowSpec,
+  emptyWorkflowSubgraph,
+  nextWorkflowNodeId,
+  WORKFLOW_NODE_CATALOG,
+  workflowNodeCatalogInfo,
+  workflowNodeSlug,
+} from './workflow-catalog';
+
+describe('workflow node catalog', () => {
+  test('covers every node type exactly once', () => {
+    expect(WORKFLOW_NODE_CATALOG.map((entry) => entry.type).sort()).toEqual(
+      [...WORKFLOW_NODE_TYPES].sort(),
+    );
+    expect(new Set(WORKFLOW_NODE_CATALOG.map((entry) => entry.type)).size).toBe(
+      WORKFLOW_NODE_TYPES.length,
+    );
+    expect(workflowNodeCatalogInfo('agent').group).toBe('steps');
+    expect(workflowNodeCatalogInfo('foreach').description.length).toBeGreaterThan(0);
+  });
+
+  test('default node for every type satisfies the contract node schema', () => {
+    for (const type of WORKFLOW_NODE_TYPES) {
+      const node = defaultWorkflowNode(type, `node-${workflowNodeSlug(type)}`);
+      const parsed = WorkflowNodeSchema.safeParse(node);
+      expect(parsed.success ? null : parsed.error.message).toBeNull();
+    }
+    expect(
+      defaultWorkflowNode('agent', 'agent-1', { agentId: '11111111-1111-4111-8111-111111111111' }),
+    ).toMatchObject({
+      agentId: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(defaultWorkflowNode('foreach', 'each')).toMatchObject({
+      maxItems: WORKFLOW_FANOUT_MAX_ITEMS,
+      body: { nodes: [{ id: 'start' }, { id: 'end' }], edges: [{ id: 'edge-start-end' }] },
+    });
+  });
+
+  test('default spec is a valid start -> end workflow', () => {
+    const spec = defaultWorkflowSpec('Audit');
+    expect(spec.meta.name).toBe('Audit');
+    expect(spec.graph).toEqual(emptyWorkflowSubgraph());
+    const parsed = WorkflowSpecSchema.safeParse(spec);
+    expect(parsed.success ? null : parsed.error.message).toBeNull();
+  });
+
+  test('generates unique node ids', () => {
+    expect(nextWorkflowNodeId('agent', [])).toBe('agent');
+    expect(nextWorkflowNodeId('agent', ['agent'])).toBe('agent-2');
+    expect(nextWorkflowNodeId('agent', ['agent', 'agent-2'])).toBe('agent-3');
+    expect(nextWorkflowNodeId('issueOp', [])).toBe('issue-op');
+  });
+});

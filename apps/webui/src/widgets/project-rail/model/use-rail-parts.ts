@@ -36,6 +36,8 @@ export function useRailParts(): (id: SidebarSectionId) => SectionParts {
     activeThreadId,
     activeBoardId: focus.kind === 'board' ? focus.boardId : null,
     activeTerminalSessionId: focus.kind === 'terminal' ? focus.sessionId : null,
+    activeWorkflowId:
+      focus.kind === 'workflow' || focus.kind === 'workflow-run' ? focus.workflowId : null,
     deskPending,
     onSelectDone: noop,
   };

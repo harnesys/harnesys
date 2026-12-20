@@ -8,8 +8,9 @@ export function buildThreadTree(
   threads: Thread[],
   isActive?: (thread: Thread) => boolean,
 ): ThreadTreeNode[] {
+  const visible = threads.filter((thread) => thread.kind !== 'workflow');
   const byId = new Map<string, ThreadTreeNode>(
-    threads.map((thread) => [thread.id, { thread, children: [] }]),
+    visible.map((thread) => [thread.id, { thread, children: [] }]),
   );
   const roots: ThreadTreeNode[] = [];
   for (const node of byId.values()) {

@@ -32,6 +32,15 @@ export function useStudioNavigation() {
     openEval(benchId: string) {
       void navigate(studioPath.eval(orgId, benchId));
     },
+    openWorkflows() {
+      void navigate(studioPath.workflows(orgId));
+    },
+    openWorkflow(workflowId: string) {
+      void navigate(studioPath.workflow(orgId, workflowId));
+    },
+    openWorkflowRun(workflowId: string, runId: string) {
+      void navigate(studioPath.workflowRun(orgId, workflowId, runId));
+    },
     openSpawn(projectId: string, threadId: string, spawnId: string) {
       void navigate(studioPath.spawn(orgId, projectId, threadId, spawnId));
     },

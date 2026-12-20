@@ -1,4 +1,6 @@
 import { compactThread } from '@/features/compact-thread';
+import { openWorkflowFromChat } from '@/features/workflows/library';
+import { getActiveOrgId } from '@/shared/api/active-org';
 import type { EntityKind } from '@/shared/lib/entity-kinds';
 export interface SlashCommandContext {
   threadId: string;
@@ -63,5 +65,23 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     name: 'skills',
     description: 'Attach a skill to this message',
     outcome: { type: 'picker', kind: 'skill' },
+  },
+  {
+    name: 'workflow',
+    description: 'Run a workflow with arguments',
+    outcome: {
+      type: 'execute',
+      async run() {
+        const orgId = getActiveOrgId();
+        if (!orgId) {
+          return 'No active organization';
+        }
+        const run = await openWorkflowFromChat(orgId);
+        if (!run) {
+          return undefined;
+        }
+        return `Workflow run started: ${run.id.slice(0, 8)}…`;
+      },
+    },
   },
 ];

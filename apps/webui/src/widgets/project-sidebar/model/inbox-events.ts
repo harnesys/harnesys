@@ -9,6 +9,7 @@ export const INBOX_EVENT_SECTION_ORDER: readonly InboxEventSectionKey[] = [
   'error',
   'approval',
   'waiting',
+  'workflow',
   'escalation',
   'mention',
   'assignment',
@@ -21,6 +22,7 @@ export const INBOX_EVENT_SECTION_LABELS: Record<InboxEventSectionKey, string> = 
   error: 'Errors',
   approval: 'Approvals',
   waiting: 'Waiting threads',
+  workflow: 'Workflows',
   escalation: 'Escalations',
   mention: 'Mentions',
   assignment: 'Assignments',
@@ -70,7 +72,7 @@ export function buildInboxEntries(input: InboxEventInput): InboxEventEntry[] {
   }
   const errorIds = new Set<string>();
   for (const thread of input.errorThreads) {
-    if (errorIds.has(thread.id)) {
+    if (thread.kind === 'workflow' || errorIds.has(thread.id)) {
       continue;
     }
     errorIds.add(thread.id);
@@ -83,7 +85,7 @@ export function buildInboxEntries(input: InboxEventInput): InboxEventEntry[] {
   }
   const seenWaiting = new Set<string>();
   for (const thread of input.waitingThreads) {
-    if (seenWaiting.has(thread.id) || errorIds.has(thread.id)) {
+    if (thread.kind === 'workflow' || seenWaiting.has(thread.id) || errorIds.has(thread.id)) {
       continue;
     }
     seenWaiting.add(thread.id);

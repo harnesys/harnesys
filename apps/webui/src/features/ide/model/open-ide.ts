@@ -30,6 +30,14 @@ export function pathForIdeTab(orgId: string, projectId: string, tab: IdeTab): st
   if (tab.kind === 'eval' && tab.benchId) {
     return studioPath.eval(orgId, tab.benchId);
   }
+  if (tab.kind === 'workflows') {
+    return studioPath.workflows(orgId);
+  }
+  if (tab.kind === 'workflow' && tab.workflowId) {
+    return tab.workflowRunId
+      ? studioPath.workflowRun(orgId, tab.workflowId, tab.workflowRunId)
+      : studioPath.workflow(orgId, tab.workflowId);
+  }
   if (tab.kind === 'spawn' && tab.threadId && tab.spawnId) {
     return studioPath.spawn(orgId, projectId, tab.threadId, tab.spawnId);
   }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SessionEvent } from '@harnesys/studio-shared';
-import { isWaiting } from './waiting-state.ts';
+import { isHiddenWorkflowThread, isWaiting } from './waiting-state.ts';
 
 const PARENT_RUN = 'parent-run';
 const CHILD_RUN = 'child-run';
@@ -52,5 +52,13 @@ describe('isWaiting', () => {
 
   test('a closing event without a run id still closes everything after it', () => {
     expect(isWaiting([ask(PARENT_RUN), done()])).toBe(false);
+  });
+});
+
+describe('hidden workflow threads', () => {
+  test('detects hidden workflow threads', () => {
+    expect(isHiddenWorkflowThread({ kind: 'workflow' })).toBe(true);
+    expect(isHiddenWorkflowThread({ kind: 'chat' })).toBe(false);
+    expect(isHiddenWorkflowThread({ kind: 'issue' })).toBe(false);
   });
 });

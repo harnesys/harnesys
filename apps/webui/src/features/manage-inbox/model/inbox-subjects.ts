@@ -6,7 +6,11 @@ import { ensureThreadCached } from '@/features/desk/model/refresh-thread';
 import { useIdeStore } from '@/features/ide/model/ide.store';
 import { useIssueDrawerStore } from '@/features/manage-issues/model/issue-drawer.store';
 import { getIssueDetail } from '@/shared/api/issue-detail';
+import { getWorkflowRun } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
+import { inboxItemHasSubject, workflowRunSubjectHref } from './inbox-navigation';
+
+export { inboxItemHasSubject };
 
 export type InboxNavigate = (to: string) => void;
 
@@ -52,16 +56,27 @@ export function approvalIdOfItem(item: InboxItem): string {
   return item.sourceId ?? '';
 }
 
-export function inboxItemHasSubject(item: InboxItem): boolean {
-  if (item.kind === 'approval') {
-    return true;
+export function openWorkflowRunSubject(
+  orgId: string,
+  item: Pick<InboxItem, 'sourceKind' | 'sourceId' | 'fields'>,
+  navigate: InboxNavigate,
+): void {
+  const runId = item.sourceId;
+  if (item.sourceKind !== 'workflow_run' || runId === null || runId.length === 0) {
+    return;
   }
-  if (item.sourceId === null) {
-    return false;
+  const href = workflowRunSubjectHref(orgId, item);
+  if (href !== null) {
+    navigate(href);
+    return;
   }
-  return (
-    item.sourceKind === 'issue' || item.sourceKind === 'thread' || item.sourceKind === 'approval'
-  );
+  void getWorkflowRun(orgId, runId)
+    .then((response) => {
+      navigate(studioPath.workflowRun(orgId, response.run.definitionId, runId));
+    })
+    .catch(() => {
+      navigate(studioPath.workflows(orgId));
+    });
 }
 
 export function openInboxItemSubject(
@@ -82,5 +97,9 @@ export function openInboxItemSubject(
   }
   if (item.sourceKind === 'thread') {
     openThreadSubject(orgId, sourceId, navigate);
+    return;
+  }
+  if (item.sourceKind === 'workflow_run') {
+    openWorkflowRunSubject(orgId, item, navigate);
   }
 }

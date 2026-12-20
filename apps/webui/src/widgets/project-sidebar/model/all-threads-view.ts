@@ -1,4 +1,5 @@
 import type { Thread } from '@/entities/thread';
+import { matchesThreadTitle } from './all-threads-query';
 import { sortThreadsByActivity } from './thread-order';
 
 export type AllThreadKind = 'agents' | 'evals' | 'groups' | 'issues' | 'people' | 'runs';
@@ -91,6 +92,9 @@ export const ALL_VIEW_OPTIONS: readonly { id: AllView; label: string }[] = [
 ];
 
 export function allKindOf(thread: Thread): AllThreadKind {
+  if (thread.kind === 'workflow') {
+    return 'runs';
+  }
   if (thread.origin === 'eval') {
     return 'evals';
   }
@@ -166,6 +170,9 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
   const showInactive = allStates || input.views.includes('inactive');
   const isArchived = input.isArchived ?? ((thread: Thread) => (thread.archivedAt ?? null) !== null);
   const filtered = input.threads.filter((thread) => {
+    if (thread.kind === 'workflow') {
+      return false;
+    }
     const kind = allKindOf(thread);
     if (!visibleKinds.includes(kind)) {
       return false;
@@ -176,7 +183,7 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
     if (!input.showArchived && isArchived(thread)) {
       return false;
     }
-    if (!matchesQuery(thread, input.query)) {
+    if (!matchesThreadTitle(thread, input.query)) {
       return false;
     }
     if (kind === 'issues' && !input.issueThreadVisible(thread)) {
@@ -337,12 +344,4 @@ function matchesScopes(
   }
   const departments = departmentsOf(thread);
   return scopes.some((scope) => scope !== ALL_SCOPE_MINE && departments.includes(scope));
-}
-
-function matchesQuery(thread: Thread, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (needle.length === 0) {
-    return true;
-  }
-  return thread.title.toLowerCase().includes(needle);
 }

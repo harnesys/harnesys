@@ -1,0 +1,93 @@
+import {
+  WorkflowBreadcrumbs,
+  type WorkflowDrillCrumb,
+  type WorkflowDrillStep,
+  type WorkflowRankdir,
+} from '@/features/workflows/common';
+import { Button } from '@/shared/ui/button';
+
+export interface WorkflowGraphToolbarProps {
+  crumbs: readonly WorkflowDrillCrumb[];
+  onNavigate: (path: readonly WorkflowDrillStep[]) => void;
+  mode: 'canvas' | 'json';
+  onModeChange: (mode: 'canvas' | 'json') => void;
+  rankdir: WorkflowRankdir;
+  onRankdirChange: (rankdir: WorkflowRankdir) => void;
+  onAutoLayout: () => void;
+  readOnly: boolean;
+}
+
+export function WorkflowGraphToolbar({
+  crumbs,
+  onNavigate,
+  mode,
+  onModeChange,
+  rankdir,
+  onRankdirChange,
+  onAutoLayout,
+  readOnly,
+}: WorkflowGraphToolbarProps) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-2.5 py-1.5">
+      <WorkflowBreadcrumbs
+        crumbs={crumbs}
+        onNavigate={onNavigate}
+        testId="workflow-graph-breadcrumbs"
+      />
+      <div className="ml-auto flex items-center gap-1">
+        {mode === 'canvas' ? (
+          <>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={onAutoLayout}
+              disabled={readOnly}
+              data-testid="workflow-auto-layout"
+            >
+              Auto layout
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={rankdir === 'LR' ? 'secondary' : 'ghost'}
+              aria-pressed={rankdir === 'LR'}
+              onClick={() => onRankdirChange('LR')}
+            >
+              LR
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={rankdir === 'TB' ? 'secondary' : 'ghost'}
+              aria-pressed={rankdir === 'TB'}
+              onClick={() => onRankdirChange('TB')}
+            >
+              TB
+            </Button>
+          </>
+        ) : null}
+        <Button
+          type="button"
+          size="xs"
+          variant={mode === 'canvas' ? 'secondary' : 'ghost'}
+          aria-pressed={mode === 'canvas'}
+          onClick={() => onModeChange('canvas')}
+          data-testid="workflow-mode-canvas"
+        >
+          Graph
+        </Button>
+        <Button
+          type="button"
+          size="xs"
+          variant={mode === 'json' ? 'secondary' : 'ghost'}
+          aria-pressed={mode === 'json'}
+          onClick={() => onModeChange('json')}
+          data-testid="workflow-mode-json"
+        >
+          JSON
+        </Button>
+      </div>
+    </div>
+  );
+}

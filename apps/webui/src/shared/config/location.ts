@@ -118,6 +118,9 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
   const orgEvalNew = useMatch('/o/:orgId/evals/new');
   const orgEvals = useMatch('/o/:orgId/evals');
   const orgEval = useMatch('/o/:orgId/evals/:benchId');
+  const orgWorkflows = useMatch('/o/:orgId/workflows');
+  const orgWorkflowRun = useMatch('/o/:orgId/workflows/:workflowId/runs/:runId');
+  const orgWorkflow = useMatch('/o/:orgId/workflows/:workflowId');
   const orgSpawn = useMatch('/o/:orgId/spawn/:threadId/:spawnId');
   const orgTerminal = useMatch('/o/:orgId/terminal/:sessionId');
   const orgAttachment = useMatch('/o/:orgId/attachment/:issueId/:attachmentId');
@@ -147,6 +150,26 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
     }
     if (orgEvals) {
       return { orgId, focus: { kind: 'evals', projectId: orgId } };
+    }
+    const workflowRunId = orgWorkflowRun?.params.runId;
+    const workflowRunWorkflowId = orgWorkflowRun?.params.workflowId;
+    if (workflowRunWorkflowId && workflowRunId) {
+      return {
+        orgId,
+        focus: {
+          kind: 'workflow-run',
+          projectId: orgId,
+          workflowId: workflowRunWorkflowId,
+          runId: workflowRunId,
+        },
+      };
+    }
+    const workflowId = orgWorkflow?.params.workflowId;
+    if (workflowId) {
+      return { orgId, focus: { kind: 'workflow', projectId: orgId, workflowId } };
+    }
+    if (orgWorkflows) {
+      return { orgId, focus: { kind: 'workflows', projectId: orgId } };
     }
     const focus = orgLevelFocus(orgId, {
       thread: orgThread ?? undefined,

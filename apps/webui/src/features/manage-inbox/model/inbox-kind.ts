@@ -8,6 +8,7 @@ import {
   ShieldCheckIcon,
   TriangleAlertIcon,
   UserPlusIcon,
+  WorkflowIcon,
 } from 'lucide-react';
 
 const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
@@ -18,6 +19,7 @@ const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   structure: 'Structure',
   agent: 'Agent',
   approval: 'Approval',
+  workflow: 'Workflow',
 };
 
 export function inboxKindLabel(kind: InboxItemKind): string {
@@ -32,6 +34,7 @@ export const INBOX_KIND_ICONS: Record<InboxItemKind, typeof InboxIcon> = {
   structure: Building2Icon,
   agent: BotIcon,
   approval: ShieldCheckIcon,
+  workflow: WorkflowIcon,
 };
 
 export interface InboxTone {
@@ -80,5 +83,11 @@ export const INBOX_KIND_TONES: Record<InboxItemKind, InboxTone> = {
     icon: 'bg-status-ok/20 text-status-ok',
     chip: 'bg-status-ok/15',
     label: 'text-status-ok',
+  },
+  workflow: {
+    strip: 'border-l-status-violet',
+    icon: 'bg-status-violet/20 text-status-violet',
+    chip: 'bg-status-violet/15',
+    label: 'text-status-violet',
   },
 };

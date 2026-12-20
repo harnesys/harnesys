@@ -141,6 +141,8 @@ export function ProjectSidebar({
   const activeThreadId = ideTabs.tabs.find((tab) => tab.id === ideTabs.activeId)?.threadId ?? null;
   const activeBoardId = focus.kind === 'board' ? focus.boardId : null;
   const activeTerminalSessionId = focus.kind === 'terminal' ? focus.sessionId : null;
+  const activeWorkflowId =
+    focus.kind === 'workflow' || focus.kind === 'workflow-run' ? focus.workflowId : null;
   const collapsed = useAccordionStore((state) => state.collapsed);
   const sizes = useAccordionStore((state) => state.sizes);
   const order = useAccordionStore((state) => state.order);
@@ -201,6 +203,7 @@ export function ProjectSidebar({
     activeThreadId,
     activeBoardId,
     activeTerminalSessionId,
+    activeWorkflowId,
     deskPending,
     onSelectDone,
   };

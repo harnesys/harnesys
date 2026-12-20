@@ -3,7 +3,11 @@ import { isRunScopedApprovalKind } from '@harnesys/contracts';
 import type { EventsWatchApprovalRecord } from '@harnesys/studio-shared';
 import { useThreadStore } from '@/entities/thread';
 import { openApprovalDialog, openNotificationDialog } from '@/features/manage-inbox';
-import { openIssueSubject, openThreadSubject } from '@/features/manage-inbox/model/inbox-subjects';
+import {
+  openIssueSubject,
+  openThreadSubject,
+  openWorkflowRunSubject,
+} from '@/features/manage-inbox/model/inbox-subjects';
 import { toast } from '@/shared/ui/toast';
 import { useDeskStore } from './desk.store';
 
@@ -13,6 +17,9 @@ export interface RunToastNav {
   openThread: (threadId: string) => void;
   openIssue: (issueId: string) => void;
   openApproval: (approvalId: string) => void;
+  openWorkflowRun: (
+    notification: Pick<NotificationRecord, 'sourceKind' | 'sourceId' | 'fields'>,
+  ) => void;
   openNotification: (notification: NotificationRecord) => void;
 }
 
@@ -33,6 +40,9 @@ export function createRunToastNav(orgId: string, navigate: (to: string) => void)
     },
     openApproval: (approvalId) => {
       openApprovalDialog(approvalId);
+    },
+    openWorkflowRun: (notification) => {
+      openWorkflowRunSubject(orgId, notification, go);
     },
     openNotification: (notification) => {
       openNotificationDialog(notification);
@@ -158,6 +168,7 @@ const NOTIFICATION_TOAST_COPY: Partial<Record<NotificationKind, NotificationToas
   mention: { title: 'You were mentioned', type: 'info' },
   escalation: { title: 'Escalation alert', type: 'warning' },
   agent: { title: 'Agent run needs attention', type: 'warning' },
+  workflow: { title: 'Workflow update', type: 'info' },
 };
 
 export function toastNotification(notification: NotificationRecord, nav: RunToastNav): void {
@@ -197,6 +208,9 @@ function notificationOpen(notification: NotificationRecord, nav: RunToastNav): (
   }
   if (notification.sourceKind === 'thread') {
     return () => nav.openThread(sourceId);
+  }
+  if (notification.sourceKind === 'workflow_run') {
+    return () => nav.openWorkflowRun(notification);
   }
   return () => nav.openNotification(notification);
 }

@@ -13,6 +13,7 @@ import type { SectionParts } from './section-rail';
 import { SECTION_META, type SidebarSectionId } from './sections-meta';
 import { TerminalSection, TerminalSectionActions } from './terminal-section';
 import { ThreadsSectionActions } from './threads-section-actions';
+import { WorkflowsSection, WorkflowsSectionActions } from './workflows-section';
 
 export interface SectionPartsContext {
   agents: Agent[];
@@ -22,6 +23,7 @@ export interface SectionPartsContext {
   activeThreadId: string | null;
   activeBoardId: string | null;
   activeTerminalSessionId: string | null;
+  activeWorkflowId?: string | null;
   deskPending: boolean;
   onSelectDone: () => void;
 }
@@ -91,6 +93,18 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
             activeThreadId={ctx.activeThreadId}
             onSelectDone={onSelectDone}
             loading={ctx.deskPending}
+          />
+        ),
+      };
+    case 'workflows':
+      return {
+        icon: <Icon />,
+        title: 'Workflows',
+        actions: <WorkflowsSectionActions />,
+        content: (
+          <WorkflowsSection
+            activeWorkflowId={ctx.activeWorkflowId ?? null}
+            onSelectDone={onSelectDone}
           />
         ),
       };

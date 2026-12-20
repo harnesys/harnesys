@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  inboxItemHasSubject,
+  workflowIdFromNotificationFields,
+  workflowRunSubjectHref,
+} from './inbox-navigation';
+
+const WORKFLOW_ID = '11111111-1111-4111-8111-111111111111';
+
+describe('inbox navigation helpers', () => {
+  test('extracts workflow id from notification fields', () => {
+    expect(
+      workflowIdFromNotificationFields([
+        { label: 'Workflow', value: WORKFLOW_ID },
+        { label: 'Status', value: 'running' },
+      ]),
+    ).toBe(WORKFLOW_ID);
+    expect(
+      workflowIdFromNotificationFields([{ label: 'Workflow', value: 'not-a-uuid' }]),
+    ).toBeNull();
+    expect(workflowIdFromNotificationFields([{ label: 'Run', value: WORKFLOW_ID }])).toBeNull();
+  });
+
+  test('builds workflow run subject href from explicit href or workflow id field', () => {
+    expect(
+      workflowRunSubjectHref('org-1', {
+        sourceKind: 'workflow_run',
+        sourceId: 'run-1',
+        fields: [{ label: 'Run', value: 'run-1', href: '/custom/run' }],
+      }),
+    ).toBe('/custom/run');
+    expect(
+      workflowRunSubjectHref('org-1', {
+        sourceKind: 'workflow_run',
+        sourceId: 'run-1',
+        fields: [{ label: 'Workflow', value: WORKFLOW_ID }],
+      }),
+    ).toBe(`/o/org-1/workflows/${WORKFLOW_ID}/runs/run-1`);
+    expect(
+      workflowRunSubjectHref('org-1', {
+        sourceKind: 'workflow_run',
+        sourceId: 'run-1',
+        fields: [],
+      }),
+    ).toBeNull();
+    expect(
+      workflowRunSubjectHref('org-1', {
+        sourceKind: 'thread',
+        sourceId: 'run-1',
+        fields: [{ label: 'Workflow', value: WORKFLOW_ID }],
+      }),
+    ).toBeNull();
+  });
+
+  test('marks workflow run items and approvals as subjects', () => {
+    expect(
+      inboxItemHasSubject({ kind: 'workflow', sourceKind: 'workflow_run', sourceId: 'run-1' }),
+    ).toBe(true);
+    expect(
+      inboxItemHasSubject({ kind: 'workflow', sourceKind: 'workflow_run', sourceId: null }),
+    ).toBe(false);
+    expect(inboxItemHasSubject({ kind: 'approval', sourceKind: null, sourceId: null })).toBe(true);
+    expect(inboxItemHasSubject({ kind: 'system', sourceKind: 'system', sourceId: 'x' })).toBe(
+      false,
+    );
+  });
+});

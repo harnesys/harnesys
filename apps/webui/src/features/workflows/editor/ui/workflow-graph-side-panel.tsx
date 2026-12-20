@@ -1,0 +1,133 @@
+import type { WorkflowEdge, WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
+import {
+  drillPathKey,
+  type WorkflowCanvasIssueInput,
+  type WorkflowDrillStep,
+  type WorkflowDrillTarget,
+} from '@/features/workflows/common';
+import { Button } from '@/shared/ui/button';
+import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
+import { EdgeInspector, IssuesOverview } from './workflow-graph-panels';
+import { WorkflowNodeInspector } from './workflow-node-inspector';
+
+export interface WorkflowGraphSidePanelProps {
+  spec: WorkflowSpec;
+  selectedNode: WorkflowNode | null;
+  selectedEdge: WorkflowEdge | null;
+  drillTargets: readonly WorkflowDrillTarget[];
+  variables: readonly string[];
+  agents: readonly WorkflowAgentOption[];
+  workflowOptions: readonly WorkflowOption[];
+  issues: readonly WorkflowCanvasIssueInput[];
+  graphNodes: readonly { id: string }[];
+  readOnly: boolean;
+  onDrill: (step: WorkflowDrillStep) => void;
+  onNodeChange: (node: WorkflowNode) => void;
+  onNodeDelete: () => void;
+  onEdgeLabelChange: (label: string | undefined) => void;
+  onEdgeDelete: () => void;
+  onSelectNode: (nodeId: string) => void;
+  onClearSelection: () => void;
+}
+
+export function WorkflowGraphSidePanel({
+  spec,
+  selectedNode,
+  selectedEdge,
+  drillTargets,
+  variables,
+  agents,
+  workflowOptions,
+  issues,
+  graphNodes,
+  readOnly,
+  onDrill,
+  onNodeChange,
+  onNodeDelete,
+  onEdgeLabelChange,
+  onEdgeDelete,
+  onSelectNode,
+  onClearSelection,
+}: WorkflowGraphSidePanelProps) {
+  const nodeIssues =
+    selectedNode === null
+      ? []
+      : issues
+          .filter((issue) => issue.nodeId === selectedNode.id)
+          .map((issue) => ({
+            message: issue.message,
+            severity: issue.severity ?? 'error',
+          }));
+  return (
+    <aside className="flex min-h-0 w-[300px] shrink-0 flex-col border-border border-l bg-background/60">
+      {selectedNode === null ? null : (
+        <>
+          {drillTargets.length > 0 ? (
+            <div className="flex shrink-0 flex-col gap-1 border-border border-b px-2.5 py-2">
+              <span className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+                Nested graphs
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {drillTargets.map((target) => (
+                  <Button
+                    key={drillPathKey([target.step])}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => onDrill(target.step)}
+                    data-testid={`workflow-drill-${target.step.nodeId}-${target.step.branchId ?? 'body'}`}
+                  >
+                    Open {target.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <div className="min-h-0 flex-1">
+            <WorkflowNodeInspector
+              key={selectedNode.id}
+              node={selectedNode}
+              spec={spec}
+              variables={variables}
+              agents={agents}
+              workflowOptions={workflowOptions}
+              issues={nodeIssues}
+              onChange={(next) => {
+                if (!readOnly) {
+                  onNodeChange(next);
+                }
+              }}
+              onDelete={() => {
+                if (!readOnly) {
+                  onNodeDelete();
+                }
+              }}
+              onClose={onClearSelection}
+            />
+          </div>
+        </>
+      )}
+      {selectedNode === null && selectedEdge !== null ? (
+        <EdgeInspector
+          edgeId={selectedEdge.id}
+          label={selectedEdge.label}
+          from={selectedEdge.from}
+          to={selectedEdge.to}
+          fromHandle={selectedEdge.fromHandle}
+          readOnly={readOnly}
+          onChangeLabel={onEdgeLabelChange}
+          onDelete={onEdgeDelete}
+          onClose={onClearSelection}
+        />
+      ) : null}
+      {selectedNode === null && selectedEdge === null ? (
+        <IssuesOverview issues={issues} graph={{ nodes: graphNodes }} onSelectNode={onSelectNode} />
+      ) : null}
+    </aside>
+  );
+}
+
+/** Kept here so callers don't need to import the editor model just for a breadcrumb label. */
+export function sidePanelDrillKey(drillPath: readonly WorkflowDrillStep[]): string {
+  return drillPathKey(drillPath);
+}

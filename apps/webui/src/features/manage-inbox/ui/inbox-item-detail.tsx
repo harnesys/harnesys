@@ -18,6 +18,7 @@ import {
   InboxDetailShell,
   InboxDetailStatus,
 } from './inbox-detail-shell';
+import { WorkflowHumanTaskHost } from './workflow-human-task-host';
 
 function openLabelOf(item: InboxItem): string {
   if (item.sourceKind === 'issue') {
@@ -28,6 +29,9 @@ function openLabelOf(item: InboxItem): string {
   }
   if (item.sourceKind === 'approval') {
     return 'Review approval';
+  }
+  if (item.sourceKind === 'workflow_run') {
+    return 'Open run';
   }
   return 'Open';
 }
@@ -135,6 +139,7 @@ export function InboxItemDetail({
         }
       />
       <div className="mt-5 flex flex-col gap-5">
+        <WorkflowHumanTaskHost item={item} />
         {item.text.trim() ? (
           <Markdown
             text={item.text}
