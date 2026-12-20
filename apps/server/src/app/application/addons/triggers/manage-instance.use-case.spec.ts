@@ -10,6 +10,10 @@ import {
   TARGET,
   THREAD_ID,
 } from './manage-instance.fakes.ts';
+import { FakeWorkflowTriggerStartPort } from './workflow-target.fakes.ts';
+
+const WORKFLOW_ID = '66666666-6666-4666-8666-666666666666';
+const WORKFLOW_VERSION = '77777777-7777-4777-8777-777777777777';
 
 describe('ManageTriggerInstanceUseCase', () => {
   test('creates instance and starts it when enabled', async () => {
@@ -338,5 +342,79 @@ describe('ManageTriggerInstanceUseCase platform subscriptions', () => {
     expect(JSON.parse(String((await triggers.find(ORG, row.id))?.configJson)).events).toBe(
       'platform:runs:failed',
     );
+  });
+});
+
+describe('ManageTriggerInstanceUseCase workflow targets', () => {
+  const workflowTarget = {
+    kind: 'workflow',
+    workflowId: WORKFLOW_ID,
+    workflowVersion: WORKFLOW_VERSION,
+    args: { repo: '{{payload.repo}}' },
+  };
+
+  test('validates and stores a workflow target', async () => {
+    const workflow = new FakeWorkflowTriggerStartPort();
+    const { useCase, triggers, calls } = build(true, undefined, undefined, workflow);
+    const row = await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Run workflow',
+      config: {},
+      target: workflowTarget,
+      actor: ACTOR,
+    });
+    expect(workflow.asserts).toEqual([
+      { orgId: ORG, workflowId: WORKFLOW_ID, workflowVersion: WORKFLOW_VERSION },
+    ]);
+    expect(JSON.parse(row.targetJson)).toEqual(workflowTarget);
+    expect(calls.calls).toContain(`trigger.start:${row.id}`);
+    expect(await triggers.list(ORG)).toHaveLength(1);
+  });
+
+  test('rejects a missing workflow target with a 422 AddonException', async () => {
+    const workflow = new FakeWorkflowTriggerStartPort();
+    workflow.assertError = new Error(`workflow not found: ${WORKFLOW_ID}`);
+    const { useCase } = build(true, undefined, undefined, workflow);
+    const error = await useCase
+      .create({
+        orgId: ORG,
+        addonId: 'acme.tool',
+        triggerId: 'feed',
+        label: 'Run workflow',
+        config: {},
+        target: workflowTarget,
+        actor: ACTOR,
+      })
+      .catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(AddonException);
+    expect((error as AddonException).status).toBe(422);
+    expect((error as Error).message).toContain('target.workflowId rejected');
+    expect((error as Error).message).toContain('workflow not found');
+  });
+
+  test('revalidates a workflow target on patch and enable', async () => {
+    const workflow = new FakeWorkflowTriggerStartPort();
+    const { useCase, triggers } = build(true, undefined, undefined, workflow);
+    const row = await useCase.create({
+      orgId: ORG,
+      addonId: 'acme.tool',
+      triggerId: 'feed',
+      label: 'Run workflow',
+      config: {},
+      target: workflowTarget,
+      actor: ACTOR,
+      enabled: false,
+    });
+    await useCase.patch(ORG, row.id, {
+      targetJson: JSON.stringify({ ...workflowTarget, workflowVersion: undefined, args: undefined }),
+    });
+    expect(workflow.asserts.at(-1)).toEqual({ orgId: ORG, workflowId: WORKFLOW_ID });
+    workflow.assertError = new Error('workflow archived');
+    await expect(useCase.enable({ orgId: ORG, instanceId: row.id })).rejects.toThrow(
+      'target.workflowId rejected: workflow archived',
+    );
+    expect((await triggers.find(ORG, row.id))?.enabled).toBe(false);
   });
 });

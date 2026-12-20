@@ -20,7 +20,7 @@ import { Badge } from '@/shared/ui/badge';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { Switch } from '@/shared/ui/switch';
 import type { AddonTriggerDraft, AddonTriggerTargetKind } from '../model/addon-trigger';
-import { scriptScriptsOf } from './addon-trigger-draft';
+import { parseWorkflowArgs, scriptScriptsOf } from './addon-trigger-draft';
 import {
   SubscriptionNotifyTargetFields,
   SubscriptionTargetKindSelect,
@@ -30,6 +30,7 @@ import { TriggerScriptRunsList } from './trigger-script-runs';
 import { TriggerScriptsField } from './trigger-scripts-field';
 import { ConnectionMissingBanner, NameAgentBlock } from './trigger-standard-blocks';
 import { ScriptTargetField, TriggerTargetField } from './trigger-target-field';
+import { WorkflowTargetField } from './workflow-target-field';
 
 export function TriggerHeader({
   orgId,
@@ -113,6 +114,7 @@ export function TriggerTargetSection({
   draft,
   supportsNotify,
   supportsScript,
+  supportsWorkflow,
   channels,
   currentThreadId,
   setDraft,
@@ -121,12 +123,14 @@ export function TriggerTargetSection({
   draft: AddonTriggerDraft;
   supportsNotify: boolean;
   supportsScript: boolean;
+  supportsWorkflow: boolean;
   channels: readonly NotificationChannelView[];
   currentThreadId: string | undefined;
   setDraft: (update: (current: AddonTriggerDraft) => AddonTriggerDraft) => void;
 }) {
   const notify = supportsNotify && draft.targetKind === 'notify';
   const script = draft.targetKind === 'script';
+  const workflow = supportsWorkflow && draft.targetKind === 'workflow';
   const changeTargetKind = (targetKind: AddonTriggerTargetKind): void => {
     setDraft((current) => {
       if (current.targetKind === targetKind) {
@@ -140,7 +144,7 @@ export function TriggerTargetSection({
           scripts: scriptScriptsOf(current.scripts),
         };
       }
-      if (targetKind === 'notify') {
+      if (targetKind === 'notify' || targetKind === 'workflow') {
         return { ...current, targetKind };
       }
       return {
@@ -187,14 +191,32 @@ export function TriggerTargetSection({
         onWorkspace={(ref) => setDraft((current) => ({ ...current, workspace: ref }))}
       />
     );
+  } else if (workflow) {
+    targetFields = (
+      <WorkflowTargetField
+        orgId={orgId}
+        workflowId={draft.workflowId}
+        workflowVersion={draft.workflowVersion}
+        args={draft.workflowArgs}
+        error={draft.workflowId.trim() === '' ? null : parseWorkflowArgs(draft.workflowArgs).error}
+        onWorkflow={(workflowId) =>
+          setDraft((current) => ({ ...current, workflowId, workflowVersion: '' }))
+        }
+        onVersion={(workflowVersion) =>
+          setDraft((current) => ({ ...current, workflowVersion }))
+        }
+        onArgs={(workflowArgs) => setDraft((current) => ({ ...current, workflowArgs }))}
+      />
+    );
   }
   return (
     <>
-      {supportsNotify || supportsScript ? (
+      {supportsNotify || supportsScript || supportsWorkflow ? (
         <SubscriptionTargetKindSelect
           value={draft.targetKind}
           supportsNotify={supportsNotify}
           supportsScript={supportsScript}
+          supportsWorkflow={supportsWorkflow}
           onChange={changeTargetKind}
         />
       ) : null}
@@ -252,6 +274,7 @@ export function TriggerScriptsSection({
   instanceId,
   standard,
   notify,
+  workflow,
   scriptOnly,
   scripts,
   onChange,
@@ -261,6 +284,7 @@ export function TriggerScriptsSection({
   instanceId: string | undefined;
   standard: TriggerStandardOverrides;
   notify: boolean;
+  workflow: boolean;
   scriptOnly: boolean;
   scripts: TriggerScripts;
   onChange: (scripts: TriggerScripts) => void;
@@ -272,6 +296,13 @@ export function TriggerScriptsSection({
     return (
       <p className="text-muted-foreground text-xs" data-testid="addon-trigger-scripts-notify-hint">
         Notification targets do not support scripts.
+      </p>
+    );
+  }
+  if (workflow) {
+    return (
+      <p className="text-muted-foreground text-xs" data-testid="addon-trigger-scripts-workflow-hint">
+        Workflow targets do not support scripts.
       </p>
     );
   }
@@ -294,6 +325,7 @@ export function TriggerInspectionBlocks({
   addonId,
   automation,
   notify,
+  workflow,
   scriptsError,
   validation,
 }: {
@@ -301,13 +333,14 @@ export function TriggerInspectionBlocks({
   addonId: string;
   automation: ClientAutomation | null;
   notify: boolean;
+  workflow: boolean;
   scriptsError: string | null;
   validation: Record<string, string>;
 }) {
   const hasErrors = Object.keys(validation).length > 0;
   return (
     <>
-      {automation === null || notify ? null : (
+      {automation === null || notify || workflow ? null : (
         <TriggerScriptRunsList orgId={orgId} addonId={addonId} instanceId={automation.id} />
       )}
       {automation === null ? null : (

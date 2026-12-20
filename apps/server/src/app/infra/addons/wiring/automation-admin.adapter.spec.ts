@@ -27,6 +27,7 @@ import { ManageTriggerInstanceUseCase } from '../../../application/addons/trigge
 import { TestTriggerScriptUseCase } from '../../../application/addons/triggers/test-trigger-script.use-case.ts';
 import { TriggerInstanceLifecycleService } from '../../../application/addons/triggers/trigger-instance-lifecycle.service.ts';
 import { TriggerRuntimeSync } from '../../../application/addons/triggers/trigger-runtime-sync.ts';
+import { FakeWorkflowTriggerStartPort } from '../../../application/addons/triggers/workflow-target.fakes.ts';
 import { notificationTargetHarness } from '../../../application/notifications/notification-target.fixture.ts';
 import { FakeThreads } from '../../../application/threads/thread.fakes.ts';
 import {
@@ -185,6 +186,7 @@ function buildHarness() {
   const scriptRuns = new FakeScriptRuns();
   const automationEvents = new FakeAutomationEvents();
   const runtime = new TriggerRuntimeSync(calls, new NullLogger());
+  const workflow = new FakeWorkflowTriggerStartPort();
   const manage = new ManageTriggerInstanceUseCase(
     orgAddons,
     catalog,
@@ -207,6 +209,7 @@ function buildHarness() {
       buildTriggerScripts(repo).jobs,
       automationEvents,
     ),
+    workflow,
   );
   const automations = new AutomationAdminAdapter(
     orgAddons,
@@ -235,7 +238,7 @@ function buildHarness() {
   const tools = new Map<string, ToolDefinition>(
     (created.tools ?? []).map((entry) => [entry.name, entry]),
   );
-  return { repo, calls, tools };
+  return { repo, calls, tools, workflow };
 }
 
 async function runTool(
@@ -334,5 +337,79 @@ describe('automation trigger instance ids', () => {
       enabled: false,
     });
     expect((await repo.find(ORG, cronId))?.enabled).toBe(false);
+  });
+});
+
+describe('automation workflow targets', () => {
+  const WORKFLOW_ID = '66666666-6666-4666-8666-666666666666';
+  const WORKFLOW_VERSION = '77777777-7777-4777-8777-777777777777';
+
+  test('workflow target is validated, stored and read back with targetKind workflow', async () => {
+    const { repo, tools, workflow } = buildHarness();
+    const created = (await runTool(tools, 'automation_create', {
+      addonId: CRON_ADDON,
+      kind: CRON_KIND,
+      label: 'Nightly workflow',
+      targetKind: 'workflow',
+      workflowId: WORKFLOW_ID,
+      workflowVersion: WORKFLOW_VERSION,
+      args: { repo: '{{payload.repo}}' },
+      config: { cron: '0 2 * * *' },
+    })) as {
+      instance: { instanceId: string; targetKind: string; target: Record<string, unknown> };
+      delivery: { kind: string; workflowId?: string; workflowVersion?: string };
+    };
+    expect(workflow.asserts).toEqual([
+      { orgId: ORG, workflowId: WORKFLOW_ID, workflowVersion: WORKFLOW_VERSION },
+    ]);
+    expect(created.instance.targetKind).toBe('workflow');
+    expect(created.instance.target).toEqual({
+      kind: 'workflow',
+      workflowId: WORKFLOW_ID,
+      workflowVersion: WORKFLOW_VERSION,
+      args: { repo: '{{payload.repo}}' },
+    });
+    expect(created.delivery).toMatchObject({
+      kind: 'workflow',
+      workflowId: WORKFLOW_ID,
+      workflowVersion: WORKFLOW_VERSION,
+    });
+    const stored = await repo.find(ORG, created.instance.instanceId);
+    expect(stored).not.toBeNull();
+    const got = (await runTool(tools, 'automation_get', {
+      instanceId: created.instance.instanceId,
+    })) as { instance: { targetKind: string; target: Record<string, unknown> } };
+    expect(got.instance.targetKind).toBe('workflow');
+    expect(got.instance.target).toMatchObject({ workflowId: WORKFLOW_ID, workflowVersion: WORKFLOW_VERSION });
+  });
+
+  test('workflow target retargets through automation_update', async () => {
+    const { tools, workflow } = buildHarness();
+    const created = (await runTool(tools, 'automation_create', {
+      addonId: CRON_ADDON,
+      kind: CRON_KIND,
+      label: 'Nightly workflow',
+      targetKind: 'workflow',
+      workflowId: WORKFLOW_ID,
+      config: { cron: '0 2 * * *' },
+    })) as { instance: { instanceId: string } };
+    await runTool(tools, 'automation_update', {
+      instanceId: created.instance.instanceId,
+      targetKind: 'workflow',
+      workflowId: WORKFLOW_ID,
+      workflowVersion: WORKFLOW_VERSION,
+      args: { issue: '{{payload.issueId}}' },
+    });
+    const got = (await runTool(tools, 'automation_get', {
+      instanceId: created.instance.instanceId,
+    })) as { instance: { targetKind: string; target: Record<string, unknown> } };
+    expect(got.instance.targetKind).toBe('workflow');
+    expect(got.instance.target).toEqual({
+      kind: 'workflow',
+      workflowId: WORKFLOW_ID,
+      workflowVersion: WORKFLOW_VERSION,
+      args: { issue: '{{payload.issueId}}' },
+    });
+    expect(workflow.asserts).toHaveLength(2);
   });
 });

@@ -36,7 +36,7 @@ export interface AutomationInstance {
   instructions: string;
   config: Record<string, unknown>;
   target: Record<string, unknown> | null;
-  targetKind?: 'thread' | 'script' | 'notify';
+  targetKind?: 'thread' | 'script' | 'notify' | 'workflow';
   channel?: string | null;
   /** Set when the stored thread target no longer exists in the org. */
   targetMissing?: boolean;

@@ -1,12 +1,19 @@
 import type { TriggerAgentMode, TriggerScripts, WorkspaceRef } from '@harnesys/contracts';
 import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { FireScriptContext } from './fire-script-context.ts';
-import { type FireTarget, fireScriptsOf, fireTargetOf, scriptTargetOf } from './fire-target.ts';
+import {
+  type FireTarget,
+  fireScriptsOf,
+  fireTargetOf,
+  scriptTargetOf,
+  workflowTargetOf,
+} from './fire-target.ts';
 import type { FireTriggerInput } from './fire-trigger.use-case.ts';
-import type { ScriptTriggerTarget } from './trigger-target.schema.ts';
+import type { ScriptTriggerTarget, WorkflowTriggerTarget } from './trigger-target.schema.ts';
 
 export type FirePreparation =
   | { kind: 'suppressed'; reason: 'no_target' | 'no-scripts' }
+  | { kind: 'workflow'; target: WorkflowTriggerTarget }
   | { kind: 'run'; context: FireScriptContext; mode: TriggerAgentMode };
 
 export interface PrepareFireDeps {
@@ -22,7 +29,7 @@ export async function prepareFire(input: {
 }): Promise<FirePreparation> {
   const { resolved, instance, now, deps } = input;
   const resolvedTargets = resolveTargets(instance);
-  if (resolvedTargets.kind === 'suppressed') {
+  if (resolvedTargets.kind === 'suppressed' || resolvedTargets.kind === 'workflow') {
     return resolvedTargets;
   }
   const { target, scriptTarget } = resolvedTargets;
@@ -53,8 +60,16 @@ function resolveTargets(
   instance: TriggerInstanceRow,
 ):
   | { kind: 'suppressed'; reason: 'no_target' | 'no-scripts' }
+  | { kind: 'workflow'; target: WorkflowTriggerTarget }
   | { kind: 'targets'; target: FireTarget; scriptTarget: ScriptTriggerTarget | null } {
   const rawTarget = fireTargetOf(instance);
+  const workflowTarget = workflowTargetOf(instance);
+  if (workflowTarget !== null) {
+    return { kind: 'workflow', target: workflowTarget };
+  }
+  if (rawTarget.kind === 'workflow') {
+    return { kind: 'suppressed', reason: 'no_target' };
+  }
   const scriptTarget = scriptTargetOf(instance);
   if (rawTarget.kind === 'script') {
     return scriptTarget === null

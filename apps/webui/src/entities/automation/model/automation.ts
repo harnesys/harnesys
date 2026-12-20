@@ -39,7 +39,7 @@ export interface ClientAutomation {
   running: boolean;
   threadId: string | null;
   targetAgentId: string | null;
-  targetKind: 'thread' | 'script' | 'notify';
+  targetKind: 'thread' | 'script' | 'notify' | 'workflow';
   channel: string | null;
   connection: AutomationConnection;
   meta: Record<string, string>;

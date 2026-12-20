@@ -27,6 +27,21 @@ export interface TriggerTargetDraft {
   scripts?: TriggerScripts;
   channel?: string;
   recipient?: Record<string, FieldValue>;
+  workflowId?: string;
+  workflowVersion?: string;
+  workflowArgs?: string;
+}
+
+function workflowArgsTextOf(value: unknown): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  return Object.keys(value as Record<string, unknown>).length === 0
+    ? ''
+    : JSON.stringify(value, null, 2);
 }
 
 function recipientOf(target: Record<string, unknown>): Record<string, FieldValue> | undefined {
@@ -49,9 +64,11 @@ export function targetOf(target: unknown): TriggerTargetDraft {
   const workspace = WorkspaceRefSchema.safeParse(record.workspace);
   const scripts = TriggerScriptsSchema.safeParse(record.scripts);
   const recipient = recipientOf(record);
+  const workflowArgs = workflowArgsTextOf(record.args);
   return {
     ...(record.kind === 'notify' ? { kind: 'notify' as const } : {}),
     ...(record.kind === 'script' ? { kind: 'script' as const } : {}),
+    ...(record.kind === 'workflow' ? { kind: 'workflow' as const } : {}),
     ...(typeof record.threadId === 'string' ? { threadId: record.threadId } : {}),
     ...(typeof record.agentId === 'string' ? { agentId: record.agentId } : {}),
     ...(typeof record.modeId === 'string' ? { modeId: record.modeId } : {}),
@@ -59,6 +76,11 @@ export function targetOf(target: unknown): TriggerTargetDraft {
     ...(scripts.success ? { scripts: scripts.data } : {}),
     ...(typeof record.channel === 'string' ? { channel: record.channel } : {}),
     ...(recipient === undefined ? {} : { recipient }),
+    ...(typeof record.workflowId === 'string' ? { workflowId: record.workflowId } : {}),
+    ...(typeof record.workflowVersion === 'string'
+      ? { workflowVersion: record.workflowVersion }
+      : {}),
+    ...(workflowArgs === undefined ? {} : { workflowArgs }),
   };
 }
 
@@ -90,7 +112,41 @@ function targetKindOfDraft(kind: AddonTriggerTargetKind | undefined): AddonTrigg
   if (kind === 'script') {
     return 'script';
   }
+  if (kind === 'workflow') {
+    return 'workflow';
+  }
   return 'thread';
+}
+
+export interface WorkflowArgsParse {
+  args: Record<string, unknown> | null;
+  error: string | null;
+}
+
+export function parseWorkflowArgs(text: string): WorkflowArgsParse {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return { args: {}, error: null };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { args: null, error: 'Workflow arguments must be valid JSON.' };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { args: null, error: 'Workflow arguments must be a JSON object.' };
+  }
+  return { args: parsed as Record<string, unknown>, error: null };
+}
+
+export function workflowDraftError(
+  draft: Pick<AddonTriggerDraft, 'workflowId' | 'workflowArgs'>,
+): string | null {
+  if (draft.workflowId.trim() === '') {
+    return 'Choose a workflow to run.';
+  }
+  return parseWorkflowArgs(draft.workflowArgs).error;
 }
 
 export function scriptScriptsOf(scripts: TriggerScripts | undefined): TriggerScripts {
@@ -128,6 +184,9 @@ export function initialDraft(input: {
     instructions: input.instance?.instructions ?? '',
     channel: input.target.channel ?? 'inbox',
     recipient: input.target.recipient ?? {},
+    workflowId: input.target.workflowId ?? '',
+    workflowVersion: input.target.workflowVersion ?? '',
+    workflowArgs: input.target.workflowArgs ?? '',
     enabled: input.instance?.status !== 'paused',
     once: input.instance?.once ?? false,
     config: initialFieldValues(
@@ -143,6 +202,7 @@ export interface TriggerFormValidity {
   missingConnection: boolean;
   instructionsMissing: boolean;
   scriptsError: string | null;
+  workflowError: string | null;
   validation: Record<string, string>;
   notifyReady: boolean;
 }
@@ -159,6 +219,9 @@ export function triggerCanSave(input: TriggerFormValidity): boolean {
   }
   if (input.notify) {
     return input.notifyReady;
+  }
+  if (input.draft.targetKind === 'workflow') {
+    return input.workflowError === null;
   }
   if (input.draft.targetKind === 'script') {
     const workspace = input.draft.workspace;
@@ -226,6 +289,30 @@ export function notifyBodyOf(triggerId: string, draft: AddonTriggerDraft): Addon
       kind: 'notify',
       channel: draft.channel,
       recipient: notifyRecipientOf(draft.recipient),
+    },
+    enabled: draft.enabled,
+    once: draft.once,
+  };
+}
+
+export function workflowBodyOf(triggerId: string, draft: AddonTriggerDraft): AddonTriggerBody {
+  const error = workflowDraftError(draft);
+  if (error !== null) {
+    throw new Error(error);
+  }
+  const { args } = parseWorkflowArgs(draft.workflowArgs);
+  const workflowVersion = draft.workflowVersion.trim();
+  const hasArgs = args !== null && Object.keys(args).length > 0;
+  return {
+    triggerId,
+    label: draft.label.trim(),
+    config: draft.config,
+    instructions: '',
+    target: {
+      kind: 'workflow',
+      workflowId: draft.workflowId.trim(),
+      ...(workflowVersion === '' ? {} : { workflowVersion }),
+      ...(hasArgs ? { args: args as Record<string, unknown> } : {}),
     },
     enabled: draft.enabled,
     once: draft.once,

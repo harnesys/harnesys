@@ -3,7 +3,14 @@ import type { AutomationCreateInput, AutomationUpdateInput } from '../../ports/a
 import type { AutomationToolsDeps } from './schemas.ts';
 import { resolveAutomationWorkspace } from './workspace.ts';
 
-export const AUTOMATION_TARGET_KINDS = ['current', 'new', 'existing', 'script', 'notify'] as const;
+export const AUTOMATION_TARGET_KINDS = [
+  'current',
+  'new',
+  'existing',
+  'script',
+  'notify',
+  'workflow',
+] as const;
 export type AutomationTargetKind = (typeof AUTOMATION_TARGET_KINDS)[number];
 
 export const AUTOMATION_UPDATE_TARGET_KINDS = [
@@ -12,6 +19,7 @@ export const AUTOMATION_UPDATE_TARGET_KINDS = [
   'existing',
   'script',
   'notify',
+  'workflow',
 ] as const;
 export type AutomationUpdateTargetKind = (typeof AUTOMATION_UPDATE_TARGET_KINDS)[number];
 
@@ -21,6 +29,9 @@ export interface TargetFields {
   modeId?: string;
   workspace?: Record<string, unknown>;
   scripts?: Record<string, unknown>;
+  workflowId?: string;
+  workflowVersion?: string;
+  args?: Record<string, unknown>;
 }
 
 export interface AutomationCreateToolInput extends TargetFields {
@@ -154,6 +165,42 @@ function scriptTargetOf(
   };
 }
 
+function workflowTargetOf(input: TargetFields): Record<string, unknown> {
+  if (
+    input.threadId !== undefined ||
+    input.agentId !== undefined ||
+    input.modeId !== undefined ||
+    input.workspace !== undefined ||
+    input.scripts !== undefined
+  ) {
+    throw new Error(
+      'targetKind "workflow" starts a workflow run: omit threadId, agentId, modeId, workspace and scripts',
+    );
+  }
+  const workflowId = input.workflowId?.trim();
+  if (workflowId === undefined || workflowId === '') {
+    throw new Error('targetKind "workflow" needs workflowId (workflows_list shows the ids)');
+  }
+  if (input.workflowVersion !== undefined && input.workflowVersion.trim() === '') {
+    throw new Error('workflowVersion must be a workflow version id when passed; omit it for latest');
+  }
+  if (input.args !== undefined && !isPlainObject(input.args)) {
+    throw new Error('args must be a JSON object of workflow inputs');
+  }
+  return {
+    kind: 'workflow',
+    workflowId,
+    ...(input.workflowVersion === undefined
+      ? {}
+      : { workflowVersion: input.workflowVersion.trim() }),
+    ...(input.args === undefined ? {} : { args: input.args }),
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function createTargetOf(
   input: AutomationCreateToolInput,
   targetInput: AutomationCreateToolInput,
@@ -165,7 +212,22 @@ function createTargetOf(
   if (input.targetKind === 'script') {
     return scriptTargetOf(input, targetInput.workspace);
   }
+  if (input.targetKind === 'workflow') {
+    return workflowTargetOf(input);
+  }
   return threadTargetFor(input.targetKind, targetInput, scope);
+}
+
+function rejectWorkflowFieldsForOtherTargets(input: TargetFields): void {
+  if (
+    input.workflowId !== undefined ||
+    input.workflowVersion !== undefined ||
+    input.args !== undefined
+  ) {
+    throw new Error(
+      'workflowId, workflowVersion and args belong to targetKind "workflow": remove them or set targetKind workflow',
+    );
+  }
 }
 
 export async function createPayloadOf(
@@ -173,7 +235,10 @@ export async function createPayloadOf(
   input: AutomationCreateToolInput,
   scope: CapabilityScope,
 ): Promise<AutomationCreateInput> {
-  const workspace = await resolveAutomationWorkspace(deps, scope, input.workspace);
+  const workspace =
+    input.targetKind === 'workflow'
+      ? undefined
+      : await resolveAutomationWorkspace(deps, scope, input.workspace);
   const targetInput: AutomationCreateToolInput =
     workspace === undefined ? input : { ...input, workspace: workspace as Record<string, unknown> };
   if (
@@ -181,8 +246,13 @@ export async function createPayloadOf(
     (input.channel !== undefined || input.recipient !== undefined)
   ) {
     throw new Error(
-      'channel and recipient belong to targetKind "notify": remove them or set notify',
+      input.targetKind === 'workflow'
+        ? 'channel and recipient belong to targetKind "notify": remove them or use targetKind notify'
+        : 'channel and recipient belong to targetKind "notify": remove them or set notify',
     );
+  }
+  if (input.targetKind !== 'workflow') {
+    rejectWorkflowFieldsForOtherTargets(input);
   }
   return {
     addonId: input.addonId,
@@ -212,13 +282,23 @@ export function updateTargetPayloadOf(
     return patch === undefined ? {} : { target: patch };
   }
   if (input.targetKind === 'notify') {
+    rejectWorkflowFieldsForOtherTargets(input);
     return { target: notifyTargetOf(input), replaceTarget: true };
+  }
+  if (input.targetKind === 'workflow') {
+    if (input.channel !== undefined || input.recipient !== undefined) {
+      throw new Error(
+        'channel and recipient belong to targetKind "notify": remove them or use targetKind notify',
+      );
+    }
+    return { target: workflowTargetOf(input), replaceTarget: true };
   }
   if (input.channel !== undefined || input.recipient !== undefined) {
     throw new Error(
       'channel and recipient belong to targetKind "notify": remove them or set notify',
     );
   }
+  rejectWorkflowFieldsForOtherTargets(input);
   if (input.targetKind === 'script') {
     return {
       target: scriptTargetOf(input, input.workspace),
@@ -237,7 +317,10 @@ export async function updateRequestOf(
   input: AutomationUpdateToolInput,
   scope: CapabilityScope,
 ): Promise<AutomationUpdateInput> {
-  const workspace = await resolveAutomationWorkspace(deps, scope, input.workspace);
+  const workspace =
+    input.targetKind === 'workflow'
+      ? undefined
+      : await resolveAutomationWorkspace(deps, scope, input.workspace);
   const targetInput: AutomationUpdateToolInput =
     workspace === undefined ? input : { ...input, workspace: workspace as Record<string, unknown> };
   return {
@@ -267,6 +350,15 @@ export function targetPatchOf(input: TargetFields): Record<string, unknown> | un
   }
   if (input.scripts !== undefined) {
     patch.scripts = scriptsOf(input.scripts);
+  }
+  if (input.workflowId !== undefined) {
+    patch.workflowId = input.workflowId;
+  }
+  if (input.workflowVersion !== undefined) {
+    patch.workflowVersion = input.workflowVersion;
+  }
+  if (input.args !== undefined) {
+    patch.args = input.args;
   }
   return Object.keys(patch).length === 0 ? undefined : patch;
 }

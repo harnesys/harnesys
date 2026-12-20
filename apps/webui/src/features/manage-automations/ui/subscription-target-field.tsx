@@ -35,23 +35,28 @@ const TARGET_ITEMS: Array<{ value: AddonTriggerTargetKind; label: string }> = [
   { value: 'thread', label: 'Run an agent' },
   { value: 'script', label: 'Run scripts only' },
   { value: 'notify', label: 'Send a notification' },
+  { value: 'workflow', label: 'Run a workflow' },
 ];
 
-/** Target-kind picker: agent thread, script-only job, or notification where supported. */
+/** Target-kind picker: agent thread, script-only job, notification or workflow where supported. */
 export function SubscriptionTargetKindSelect({
   value,
   supportsNotify,
   supportsScript,
+  supportsWorkflow,
   onChange,
 }: {
   value: AddonTriggerTargetKind;
   supportsNotify: boolean;
   supportsScript: boolean;
+  supportsWorkflow: boolean;
   onChange: (kind: AddonTriggerTargetKind) => void;
 }) {
   const items = TARGET_ITEMS.filter(
     (item) =>
-      (item.value !== 'notify' || supportsNotify) && (item.value !== 'script' || supportsScript),
+      (item.value !== 'notify' || supportsNotify) &&
+      (item.value !== 'script' || supportsScript) &&
+      (item.value !== 'workflow' || supportsWorkflow),
   );
   return (
     <Field>
@@ -60,7 +65,7 @@ export function SubscriptionTargetKindSelect({
         items={items}
         value={value}
         onValueChange={(next) => {
-          if (next === 'thread' || next === 'script' || next === 'notify') {
+          if (next === 'thread' || next === 'script' || next === 'notify' || next === 'workflow') {
             onChange(next);
           }
         }}

@@ -24,8 +24,10 @@ import type {
   ScriptTriggerTarget,
   TriggerTarget,
   TriggerTargetUnion,
+  WorkflowTriggerTarget,
 } from './trigger-target.schema.ts';
 import { scriptsIssueMessages, TriggerTargetUnionSchema } from './trigger-target.schema.ts';
+import type { WorkflowTriggerStartPort } from './workflow-target.ts';
 
 export interface TargetValidationDeps {
   threads: ThreadRepositoryPort;
@@ -35,6 +37,7 @@ export interface TargetValidationDeps {
   channels: NotificationChannelCatalogPort;
   notificationTargets: NotificationTargetResolver;
   workspace: TriggerWorkspacePort;
+  workflow: WorkflowTriggerStartPort;
 }
 
 export async function assertStoredTarget(
@@ -50,7 +53,7 @@ export async function assertStoredTarget(
       'invalid_params',
       422,
       scriptsIssues.length === 0
-        ? 'target must be an object with threadId, agentId, optional modeId, workspace and scripts, kind "script" with workspace and scripts, or kind "notify" with channel and recipient'
+        ? 'target must be an object with threadId, agentId, optional modeId, workspace and scripts, kind "script" with workspace and scripts, kind "notify" with channel and recipient, or kind "workflow" with workflowId, optional workflowVersion and args'
         : scriptsIssues.join('; '),
     );
   }
@@ -60,7 +63,31 @@ export async function assertStoredTarget(
   if (parsed.data.kind === 'script') {
     return await assertScriptTarget(deps, orgId, parsed.data);
   }
+  if (parsed.data.kind === 'workflow') {
+    return await assertWorkflowTarget(deps, orgId, parsed.data);
+  }
   return assertThreadTarget(deps, orgId, parsed.data, exceptInstanceId);
+}
+
+async function assertWorkflowTarget(
+  deps: TargetValidationDeps,
+  orgId: string,
+  target: WorkflowTriggerTarget,
+): Promise<WorkflowTriggerTarget> {
+  try {
+    await deps.workflow.assertStartable({
+      orgId,
+      workflowId: target.workflowId,
+      ...(target.workflowVersion === undefined ? {} : { workflowVersion: target.workflowVersion }),
+    });
+  } catch (error) {
+    if (error instanceof AddonException) {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    throw new AddonException('invalid_params', 422, `target.workflowId rejected: ${message}`);
+  }
+  return target;
 }
 
 async function assertScriptTarget(
