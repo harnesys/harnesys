@@ -21,6 +21,7 @@ import {
   validateTemplatesDeep,
   type WorkflowDataVariable,
 } from './validate-expressions.ts';
+import { isReservedWorkflowEnvKey } from './types.ts';
 
 const NO_VARIABLES: ReadonlySet<WorkflowDataVariable> = new Set();
 
@@ -172,6 +173,17 @@ function validateNodeFields(
         validateTemplatesDeep(node.args, base, [...nodePath, 'args'], 'args');
       }
       if (node.env !== undefined) {
+        for (const key of Object.keys(node.env).sort()) {
+          if (isReservedWorkflowEnvKey(key)) {
+            addValidationIssue(ctx.issues, {
+              path: [...nodePath, 'env', key],
+              code: 'env_key_reserved',
+              message: `script "${node.id}" env key "${key}" is reserved for harness variables and cannot be set`,
+              nodeId: node.id,
+              action: `Rename or remove env key "${key}"; HARNESYS_* variables are reserved by the harness.`,
+            });
+          }
+        }
         validateTemplatesDeep(node.env, base, [...nodePath, 'env'], 'env');
       }
       if (node.cwd !== undefined) {

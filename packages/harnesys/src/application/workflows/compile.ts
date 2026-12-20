@@ -12,6 +12,7 @@ import type {
 import { nodePathKey, parallelBranchPathKey, workflowNodeSegment } from './paths.ts';
 import { parseWorkflowSpec } from './validate-spec.ts';
 import { handlesOfRawNode } from './validate-structure.ts';
+import { addValidationIssue } from './validation-utils.ts';
 import { workflowSpecHash } from './hashing.ts';
 import {
   WORKFLOW_ROOT_PATH_KEY,
@@ -251,7 +252,7 @@ export function compileWorkflow(
   const errors: WorkflowValidationIssue[] = [];
   const startNodes = normalized.graph.nodes.filter((node) => node.type === 'start');
   if (startNodes.length !== 1) {
-    errors.push({
+    addValidationIssue(errors, {
       path: ['graph', 'nodes'],
       code: 'start_count',
       message: `graph needs exactly one start node, found ${startNodes.length}`,

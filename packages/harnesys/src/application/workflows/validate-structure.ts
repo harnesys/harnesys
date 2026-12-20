@@ -1,6 +1,5 @@
 import type { WorkflowValidationIssue } from '@harnesys/contracts';
-
-type IssuePath = Array<string | number>;
+import { addValidationIssue, type IssuePath } from './validation-utils.ts';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -16,16 +15,7 @@ function addIssue(
     severity?: 'error' | 'warning';
   },
 ): void {
-  const issue: WorkflowValidationIssue = {
-    path: input.path,
-    code: input.code,
-    message: input.message,
-    severity: input.severity ?? 'error',
-  };
-  if (input.nodeId !== undefined) {
-    issue.nodeId = input.nodeId;
-  }
-  issues.push(issue);
+  addValidationIssue(issues, input);
 }
 
 export function handlesOfRawNode(node: unknown): Set<string> | null {

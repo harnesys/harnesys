@@ -81,6 +81,15 @@ describe('validateJsonSchemaDefinition', () => {
   test('rejects non-schema values', () => {
     expect(validateJsonSchemaDefinition('nope').length).toBeGreaterThan(0);
   });
+
+  test('attaches deterministic actions to schema issues', () => {
+    const issues = validateJsonSchemaDefinition({ type: 'string', minLength: 5, maxLength: 2 });
+    expect(issues.length).toBeGreaterThan(0);
+    for (const issue of issues) {
+      expect(typeof issue.action).toBe('string');
+      expect(issue.action?.trim().length ?? 0).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('validateJsonSchemaValue', () => {
