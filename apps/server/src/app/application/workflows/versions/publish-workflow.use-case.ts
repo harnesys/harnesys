@@ -1,0 +1,120 @@
+import { Injectable } from '@harnesys/brix';
+import type { PublishWorkflowBody, WorkflowDefinition, WorkflowVersion } from '@harnesys/contracts';
+import type { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
+import type { UserPrincipal } from '../../../domain/identity/principal.ts';
+import type { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
+import { WorkflowConflict } from '../../../domain/workflow/definition/workflow-definition.error.ts';
+import type { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { buildWorkflowVersionContent } from '../../../domain/workflow/definition/workflow-definition.ts';
+import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import {
+  appendWorkflowAudit,
+  assertValidWorkflowSpec,
+  draftVersionOf,
+  latestVersionOf,
+  requireWorkflowDefinition,
+} from '../definitions/workflow.helpers.ts';
+
+export interface PublishWorkflowRequest {
+  orgId: string;
+  workflowId: string;
+  principal: UserPrincipal;
+  body: PublishWorkflowBody;
+}
+
+function noteFor(
+  requested: string | undefined,
+  existing: string | undefined,
+): { changeNote?: string } {
+  const value = requested ?? existing;
+  return value === undefined ? {} : { changeNote: value };
+}
+
+@Injectable()
+export class PublishWorkflowUseCase {
+  constructor(
+    private readonly repository: WorkflowDefinitionRepositoryPort,
+    private readonly validator: WorkflowSpecValidatorPort,
+    private readonly actors: WorkflowActorRefPort,
+    private readonly audit: OrgAudit,
+  ) {}
+
+  async execute(
+    request: PublishWorkflowRequest,
+  ): Promise<{ definition: WorkflowDefinition; version: WorkflowVersion }> {
+    await requireWorkflowDefinition(this.repository, request.orgId, request.workflowId);
+    const versions = await this.repository.listVersions(request.orgId, request.workflowId);
+    const draft = draftVersionOf(versions);
+    const versionId = await this.prepareDraft(request, draft, latestVersionOf(versions));
+    const actor = await this.actors.resolveUserActorRef(request.orgId, request.principal.userId);
+    const now = new Date().toISOString();
+    const published = await this.repository.publishVersion(
+      request.orgId,
+      request.workflowId,
+      versionId,
+      { publishedAt: now, publishedBy: actor, updatedAt: now },
+    );
+    await appendWorkflowAudit(this.audit, {
+      orgId: request.orgId,
+      actorId: request.principal.userId,
+      action: 'workflow_published',
+      resource: request.workflowId,
+      at: now,
+    });
+    return published;
+  }
+
+  private async prepareDraft(
+    request: PublishWorkflowRequest,
+    draft: WorkflowVersion | null,
+    latest: WorkflowVersion | null,
+  ): Promise<string> {
+    if (request.body.spec !== undefined) {
+      return await this.saveAndPickDraft(request, draft, latest);
+    }
+    if (draft === null) {
+      throw new WorkflowConflict('no_draft_version', { workflowId: request.workflowId });
+    }
+    if (request.body.changeNote !== undefined) {
+      await this.repository.updateDraftVersion(request.orgId, request.workflowId, draft.id, {
+        spec: draft.spec,
+        inputSchema: draft.inputSchema,
+        outputSchema: draft.outputSchema,
+        capabilities: draft.capabilities,
+        contentHash: draft.contentHash,
+        changeNote: request.body.changeNote,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return draft.id;
+  }
+
+  private async saveAndPickDraft(
+    request: PublishWorkflowRequest,
+    draft: WorkflowVersion | null,
+    latest: WorkflowVersion | null,
+  ): Promise<string> {
+    const parsed = await assertValidWorkflowSpec(this.validator, request.body.spec);
+    const content = buildWorkflowVersionContent(parsed);
+    const now = new Date().toISOString();
+    if (draft !== null) {
+      await this.repository.updateDraftVersion(request.orgId, request.workflowId, draft.id, {
+        ...content,
+        ...noteFor(request.body.changeNote, draft.changeNote),
+        updatedAt: now,
+      });
+      return draft.id;
+    }
+    const created = await this.repository.createVersion(request.orgId, request.workflowId, {
+      id: crypto.randomUUID(),
+      versionNumber: (latest?.versionNumber ?? 0) + 1,
+      status: 'draft',
+      ...content,
+      ...noteFor(request.body.changeNote, undefined),
+      publishedAt: null,
+      publishedBy: null,
+      createdAt: now,
+    });
+    return created.id;
+  }
+}
