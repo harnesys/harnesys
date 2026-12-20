@@ -5,6 +5,8 @@ type RunSettledTrigger = Extract<RuleTrigger, { type: 'run_settled' }>;
 type RunSettledEvent = Extract<RuleEvent, { type: 'run_settled' }>;
 type ScriptSettledTrigger = Extract<RuleTrigger, { type: 'script_settled' }>;
 type ScriptSettledEvent = Extract<RuleEvent, { type: 'script_settled' }>;
+type WorkflowSettledTrigger = Extract<RuleTrigger, { type: 'workflow_settled' }>;
+type WorkflowSettledEvent = Extract<RuleEvent, { type: 'workflow_settled' }>;
 
 function matchesSettledVerdict(
   trigger: { verdicts?: string[]; noVerdict?: boolean },
@@ -48,6 +50,20 @@ function matchesScriptSettled(
   return matchesSettledVerdict(trigger, event.verdict, options.ignoreVerdicts === true);
 }
 
+function matchesWorkflowSettled(
+  trigger: WorkflowSettledTrigger,
+  event: WorkflowSettledEvent,
+  options: TriggerMatchOptions,
+): boolean {
+  if (trigger.step !== event.step || !trigger.outcomes.includes(event.outcome)) {
+    return false;
+  }
+  if (trigger.statusKey !== undefined && trigger.statusKey !== event.statusKey) {
+    return false;
+  }
+  return matchesSettledVerdict(trigger, event.verdict, options.ignoreVerdicts === true);
+}
+
 export function triggerMatches(
   trigger: RuleTrigger,
   event: RuleEvent,
@@ -62,5 +78,7 @@ export function triggerMatches(
       return event.type === 'run_settled' && matchesRunSettled(trigger, event, options);
     case 'script_settled':
       return event.type === 'script_settled' && matchesScriptSettled(trigger, event, options);
+    case 'workflow_settled':
+      return event.type === 'workflow_settled' && matchesWorkflowSettled(trigger, event, options);
   }
 }

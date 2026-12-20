@@ -69,6 +69,22 @@ export const BOARD_RULE_SCRIPT_ACTION_PROPERTIES = {
     type: 'string',
     enum: [...SCRIPT_COMMENT_MODES],
     description:
-      'run_script only; defaults to always. Post the script outcome on the card always, only when the outcome is not completed (on_failure: failed, timeout or cancelled), or never.',
+      'run_script and run_workflow; defaults to always. Post the outcome on the card always, only when the outcome is not completed (on_failure: failed, timeout or cancelled), or never.',
+  },
+  workflowId: {
+    type: 'string',
+    description:
+      'Required for run_workflow: id of a published workflow definition in this organization.',
+  },
+  workflowVersion: {
+    type: 'integer',
+    minimum: 1,
+    description:
+      'Optional for run_workflow: published version number to pin; when omitted the active published version at fire time is recorded.',
+  },
+  args: {
+    type: 'object',
+    description:
+      'Optional for run_workflow: JSON arguments merged into the workflow inputs together with the issue snapshot ({ issue, args }).',
   },
 };

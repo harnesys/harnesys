@@ -4,6 +4,7 @@ import type {
   RuleAction,
   RuleNotifyAction,
   RunScriptAction,
+  RunWorkflowAction,
   SetStatusAction,
   WakeAgentAction,
 } from '@harnesys/contracts';
@@ -33,6 +34,7 @@ export type {
   EngineStop,
   EngineStopReason,
   EngineWake,
+  EngineWorkflowRun,
   RuleAttemptsContext,
   RuleEvent,
   RunRulesInput,
@@ -68,6 +70,7 @@ export function runRules(input: RunRulesInput): EngineOutcome {
     wakes: state.wakes,
     redispatches: state.redispatches,
     scriptRuns: state.scriptRuns,
+    workflowRuns: state.workflowRuns,
     matchedRuleIds: state.matchedRuleIds,
     skippedRules: state.skippedRules,
     stop: state.stop,
@@ -95,6 +98,7 @@ function createState(input: RunRulesInput, events: RuleEvent[]): EngineState {
     wakes: [],
     redispatches: [],
     scriptRuns: [],
+    workflowRuns: [],
     matchedRuleIds: [],
     skippedRules: [],
     visited,
@@ -164,6 +168,9 @@ function applyAction(context: EngineContext, rule: BoardRuleRecord, action: Rule
       return;
     case 'run_script':
       applyRunScript(context.state, rule, action);
+      return;
+    case 'run_workflow':
+      applyRunWorkflow(context.state, rule, action);
       return;
     case 'stop':
       context.state.stopped = true;
@@ -288,6 +295,26 @@ function applyRunScript(state: EngineState, rule: BoardRuleRecord, action: RunSc
     ruleId: rule.id,
     step: action.step,
     script: action.script,
+    verdicts: [...(action.verdicts ?? [])],
+    phase: action.phase ?? 'gate',
+    comment: action.comment ?? 'always',
+  });
+}
+
+function applyRunWorkflow(
+  state: EngineState,
+  rule: BoardRuleRecord,
+  action: RunWorkflowAction,
+): void {
+  if (state.workflowRuns.some((entry) => entry.ruleId === rule.id && entry.step === action.step)) {
+    return;
+  }
+  state.workflowRuns.push({
+    ruleId: rule.id,
+    step: action.step,
+    workflowId: action.workflowId,
+    workflowVersion: action.workflowVersion,
+    args: action.args === undefined ? undefined : { ...action.args },
     verdicts: [...(action.verdicts ?? [])],
     phase: action.phase ?? 'gate',
     comment: action.comment ?? 'always',

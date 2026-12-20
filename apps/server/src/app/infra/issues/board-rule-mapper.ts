@@ -57,7 +57,7 @@ export function triggerPayload(trigger: RuleTrigger): Record<string, unknown> {
       ...(trigger.noVerdict === undefined ? {} : { noVerdict: trigger.noVerdict }),
     };
   }
-  if (trigger.type === 'script_settled') {
+  if (trigger.type === 'script_settled' || trigger.type === 'workflow_settled') {
     return {
       step: trigger.step,
       outcomes: trigger.outcomes,

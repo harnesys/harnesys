@@ -16,6 +16,8 @@ import {
 } from './board-flow-edges.ts';
 import { scriptWarnings } from './board-flow-script-warnings.ts';
 import { scriptsOf } from './board-flow-scripts.ts';
+import { workflowWarnings } from './board-flow-workflow-warnings.ts';
+import { workflowsOf } from './board-flow-workflows.ts';
 import { boardFlowWarnings } from './board-flow-warnings.ts';
 
 function nodeOf(status: BoardStatus, rules: BoardRule[], edges: BoardFlowEdge[]): BoardFlowNode {
@@ -45,6 +47,7 @@ export function projectBoardFlow(board: IssueBoardRecord): BoardFlow {
   );
   const edges = sources.flatMap(edgesOf);
   const scripts = scriptsOf(rules);
+  const workflows = workflowsOf(rules);
   const statuses = [...board.statuses].sort((left, right) => left.order - right.order);
   const nodes = statuses.map((status) => nodeOf(status, rules, edges));
   const mode: BoardFlowMode = declaresSettledTransitions(board.rules) ? 'flow' : 'manual';
@@ -58,7 +61,7 @@ export function projectBoardFlow(board: IssueBoardRecord): BoardFlow {
           statusKeys: new Set(statuses.map((status) => status.key)),
           statusOrder: new Map(statuses.map((status, index) => [status.key, index])),
         })
-      : scriptWarnings(rules);
+      : [...scriptWarnings(rules), ...workflowWarnings(rules)];
   return {
     boardId: board.id,
     maxConcurrentRuns: board.maxConcurrentRuns ?? null,
@@ -66,6 +69,7 @@ export function projectBoardFlow(board: IssueBoardRecord): BoardFlow {
     nodes,
     edges,
     scripts,
+    workflows,
     warnings,
   };
 }

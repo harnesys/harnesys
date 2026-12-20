@@ -1,12 +1,33 @@
-import type { IssueVerdict, RuleTrigger, RunSettledOutcome } from '@harnesys/contracts';
+import type {
+  IssueVerdict,
+  RuleTrigger,
+  RunSettledOutcome,
+  WorkflowOutcome,
+} from '@harnesys/contracts';
 import type { RuleEvent } from '../../domain/issue/rule-engine.ts';
 
 export function previewRuleEvent(
-  request: { rule?: { trigger: RuleTrigger }; outcome?: RunSettledOutcome; verdict?: IssueVerdict },
+  request: {
+    rule?: { trigger: RuleTrigger };
+    outcome?: RunSettledOutcome;
+    verdict?: IssueVerdict;
+    workflowOutcome?: WorkflowOutcome;
+    workflowVerdict?: IssueVerdict;
+    workflowStep?: string;
+  },
   targetStatusKey: string,
 ): RuleEvent | RuleEvent[] {
   if (request.rule !== undefined) {
     return ruleTriggerEvent(request.rule.trigger, targetStatusKey);
+  }
+  if (request.workflowOutcome !== undefined) {
+    return {
+      type: 'workflow_settled',
+      outcome: request.workflowOutcome,
+      step: request.workflowStep ?? '',
+      statusKey: targetStatusKey,
+      ...(request.workflowVerdict !== undefined ? { verdict: request.workflowVerdict } : {}),
+    };
   }
   if (request.outcome !== undefined) {
     return {
@@ -41,6 +62,21 @@ function ruleTriggerEvent(trigger: RuleTrigger, targetStatusKey: string): RuleEv
         (verdict) =>
           ({
             type: 'script_settled',
+            outcome,
+            step: trigger.step,
+            statusKey: targetStatusKey,
+            ...(verdict === undefined ? {} : { verdict }),
+          }) as const,
+      ),
+    );
+  }
+  if (trigger.type === 'workflow_settled') {
+    const verdicts = trigger.verdicts ?? [undefined];
+    return trigger.outcomes.flatMap((outcome) =>
+      verdicts.map(
+        (verdict) =>
+          ({
+            type: 'workflow_settled',
             outcome,
             step: trigger.step,
             statusKey: targetStatusKey,
