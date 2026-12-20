@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import { ThreadMemberInvalid } from '../../domain/thread/thread.error.ts';
+import {
+  ThreadMemberInvalid,
+  ThreadValidationException,
+} from '../../domain/thread/thread.error.ts';
 import { validateThreadKind } from './create-thread.helpers.ts';
 
 function userActor(id: string): ActorRecord {
@@ -118,5 +121,28 @@ describe('create thread kind validation', () => {
         memberActors: [userActor('user-2')],
       }),
     ).toBe('group');
+  });
+});
+
+describe('create thread hidden kinds', () => {
+  test('workflow threads cannot be created through public validation', () => {
+    let error: unknown;
+    try {
+      validateThreadKind({
+        kind: 'workflow',
+        agent: null,
+        agentActor: null,
+        issueId: null,
+        creator: userActor('user-1'),
+        memberActors: [],
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ThreadValidationException);
+    expect((error as ThreadValidationException).status).toBeUndefined();
+    expect((error as Error).message).toBe(
+      'thread kind "workflow" is internal and cannot be created through the threads API',
+    );
   });
 });
