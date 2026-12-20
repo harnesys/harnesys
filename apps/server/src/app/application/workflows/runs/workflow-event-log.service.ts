@@ -7,6 +7,8 @@ import { WorkflowRuntimeEventsPort } from '../../../domain/workflow/run/workflow
 
 @Injectable()
 export class WorkflowEventLogService {
+  private readonly runOrgIds = new Map<string, string>();
+
   constructor(
     private readonly events: WorkflowEventRepositoryPort,
     private readonly runtimeEvents: WorkflowRuntimeEventsPort,
@@ -17,9 +19,15 @@ export class WorkflowEventLogService {
     runId: string,
     type: WorkflowEventType,
     payload: unknown,
+    orgId?: string,
   ): Promise<WorkflowEventRecord> {
+    const resolvedOrg = orgId ?? this.runOrgIds.get(runId);
+    if (orgId !== undefined) {
+      this.runOrgIds.set(runId, orgId);
+    }
     return await this.events.append({
       runId,
+      ...(resolvedOrg === undefined ? {} : { orgId: resolvedOrg }),
       type,
       payload,
       createdAt: new Date(this.clock.nowMs()).toISOString(),
@@ -32,7 +40,7 @@ export class WorkflowEventLogService {
     payload: unknown,
     action: 'started' | 'updated' | 'settled',
   ): Promise<WorkflowEventRecord> {
-    const event = await this.record(run.id, type, payload);
+    const event = await this.record(run.id, type, payload, run.orgId);
     this.emitRun(run, action);
     return event;
   }

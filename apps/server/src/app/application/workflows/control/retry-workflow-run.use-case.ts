@@ -72,7 +72,7 @@ export class RetryWorkflowRunUseCase {
         { runId: run.id, status: run.status },
       );
     }
-    const allSteps = await this.steps.listByRun(run.id);
+    const allSteps = await this.steps.listByRun(run.id, run.orgId);
     const retryable = allSteps.filter(
       (step) =>
         step.status === 'failed' || step.status === 'indeterminate' || step.status === 'cancelled',
@@ -108,7 +108,7 @@ export class RetryWorkflowRunUseCase {
         startedAt: null,
         settledAt: null,
         pendingIdempotencyKey: input.body.idempotencyKey ?? null,
-      });
+      }, run.orgId);
     }
     const updated = await this.runs.update(run.orgId, run.id, {
       status: 'queued',

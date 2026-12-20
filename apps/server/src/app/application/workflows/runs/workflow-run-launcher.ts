@@ -12,6 +12,7 @@ import {
   WorkflowValidationError,
 } from 'harnesys';
 import {
+  WorkflowRunConflictException,
   WorkflowRunValidationException,
 } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
@@ -138,12 +139,23 @@ export class WorkflowRunLauncher {
       startedAt: null,
       settledAt: null,
     };
-    const inserted = await this.runs.insert(record);
+    let inserted: WorkflowRunRecord;
+    try {
+      inserted = await this.runs.insert(record);
+    } catch (error) {
+      if (input.idempotencyKey !== undefined && error instanceof WorkflowRunConflictException) {
+        const existing = await this.runs.findByIdempotencyKey(input.orgId, input.idempotencyKey);
+        if (existing !== undefined) {
+          return existing;
+        }
+      }
+      throw error;
+    }
     await this.events.record(inserted.id, 'run.queued', {
       workflowId: inserted.definitionId,
       versionId: inserted.versionId,
       origin: inserted.origin,
-    });
+    }, input.orgId);
     this.events.emitRun(inserted, 'created');
     this.kicker.kick(input.orgId, inserted.id);
     return inserted;
