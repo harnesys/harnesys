@@ -69,8 +69,13 @@ Wait: `wait_timeout`. Effects: `issue_op_failed`, `notify_failed`. Effect ambigu
   `idempotencyKey`. Do not omit it for effects.
 - `workflow_conflict`: concurrent control/amendment; re-read state and retry.
 - `version_not_published`: publish first (`workflow_publish`).
-- `confirmation_required` / `policy_denied`: get explicit user confirmation before retrying
-  `workflow_run` with `confirm: true`; a policy denial is not retried in a loop.
+- `confirmation_required`: `workflow_run` needs explicit confirmation (`details` carries
+  `confirmationRequired: true`, `steps`, `agentCalls`, `scripts`, `warnings`). Show the plan to the
+  user, ask for confirmation, then retry `workflow_run` with `confirm: true` (same
+  `idempotencyKey`). Never pass `confirm: true` without the user's confirmation; no run was
+  created by the refused call.
+- `policy_denied`: permission or org policy denial (e.g. `workflowsEnabled=false`). Report it to
+  the user; `confirm: true` does not override it and a policy denial is not retried in a loop.
 
 ## Debugging a stuck or failed run
 

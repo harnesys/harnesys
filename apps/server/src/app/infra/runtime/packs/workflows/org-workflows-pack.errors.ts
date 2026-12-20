@@ -9,6 +9,7 @@ import {
   WorkflowVersionNotFound,
 } from '../../../../domain/workflow/definition/workflow-definition.error.ts';
 import {
+  WorkflowRunConfirmationRequiredException,
   WorkflowRunConflictException,
   WorkflowRunIllegalStateException,
   WorkflowRunNotFoundException,
@@ -383,6 +384,15 @@ export function toWorkflowPackError(error: unknown): WorkflowPackError {
         code: 'workflow_conflict',
         message: error.message,
         action: 'Read workflow_status and retry the action.',
+        details,
+      });
+    }
+    if (error instanceof WorkflowRunConfirmationRequiredException) {
+      return new WorkflowPackError({
+        code: 'confirmation_required',
+        message: error.message,
+        action:
+          'Show details (steps, agentCalls, scripts, warnings) to the user, ask for explicit confirmation, then retry workflow_run with confirm: true (keep the same idempotencyKey). Never pass confirm: true without user confirmation.',
         details,
       });
     }

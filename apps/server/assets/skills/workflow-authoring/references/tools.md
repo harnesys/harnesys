@@ -77,10 +77,16 @@ agents_list (agent ids) ─┘                                       │
   `maxAgentCalls/maxSteps/maxTokens/maxCostUsd/deadlineMs` with `onExhaustion: ask|error|close`.
 - Returns `{ run }` immediately (status `queued`/`running`...). It is asynchronous: observe with
   `workflow_status`/`workflow_events`, intervene with `workflow_control`/`workflow_step_retry`.
-- Pass `idempotencyKey` when retrying this call to avoid duplicate runs. Pass `confirm: true` only
-  after explicit user confirmation when preflight requires it.
+- Pass `idempotencyKey` when retrying this call to avoid duplicate runs.
+- **Confirmation.** Runs with agent/script steps (or other preflight thresholds) are refused until
+  confirmed: without `confirm: true` the call fails with `confirmation_required` and `details`
+  containing `confirmationRequired: true`, `workflowId`, `steps`, `agentCalls`, `scripts` and
+  `warnings`. Show that plan to the user, ask for explicit confirmation, and only then retry
+  `workflow_run` with `confirm: true` (keep the same `idempotencyKey`). Never pass `confirm: true`
+  on your own. `policy_denied` (permissions or org settings such as disabled workflows) cannot be
+  overridden by `confirm: true` and must not be loop-retried.
 - Errors: `version_not_published` (publish first), `workflow_not_found`, `workflow_input_invalid`
-  (inputs do not match `inputSchema`), `policy_denied` / `confirmation_required`, `limit_max_items`,
+  (inputs do not match `inputSchema`), `confirmation_required`, `policy_denied`, `limit_max_items`,
   `limit_max_agent_calls`, `limit_max_concurrent_agents`, `budget_max_cost`/`budget_max_tokens`/
   `budget_max_steps`, `deadline_exceeded`.
 
@@ -182,7 +188,8 @@ agents_list (agent ids) ─┘                                       │
 | `workflow_step_not_retryable` | Step is not failed/indeterminate/cancelled or is already running. |
 | `workflow_idempotency_required` | Pass `idempotencyKey` for effectful/indeterminate retry. |
 | `workflow_import_invalid` | Import document failed contract validation; fix `details`/`issues`. |
-| `policy_denied` / `confirmation_required` | Permissions/policy or preflight confirmation: ask the user; retry `workflow_run` with `confirm: true` only on explicit confirmation. |
+| `confirmation_required` | Preflight requires explicit confirmation (`details.confirmationRequired: true`, `steps`, `agentCalls`, `scripts`, `warnings`). Show the plan to the user, ask for confirmation, then retry `workflow_run` with `confirm: true` and the same `idempotencyKey`; never confirm on your own. |
+| `policy_denied` | Permissions or org policy (e.g. workflows disabled for the org). Report the denial to the user; `confirm: true` does not override it and the call must not be loop-retried. |
 | `limit_max_items` / `limit_max_agent_calls` / `limit_max_concurrent_agents` | Reduce fan-out/concurrency or split work; the message names the limit. |
 | `budget_max_cost` / `budget_max_tokens` / `budget_max_steps` / `deadline_exceeded` | Raise the run budget intentionally or narrow the workflow. |
 
