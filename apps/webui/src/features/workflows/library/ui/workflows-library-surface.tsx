@@ -7,7 +7,7 @@ import { useIdeStore } from '@/features/ide';
 import { WorkflowRunsList } from '@/features/workflows/runs';
 import { workflowsQuery } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
-import { relativeTimeText } from '@/shared/lib/relative-time';
+import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
@@ -21,11 +21,14 @@ import {
 } from '@/shared/ui/select';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { filterWorkflowDefinitions, workflowTags } from '../model/workflow-library';
 import {
-  filterWorkflowDefinitions,
-  workflowDefinitionMeta,
-  workflowTags,
-} from '../model/workflow-library';
+  buildWorkflowTree,
+  collectWorkflowTreeExpandableKeys,
+  filterWorkflowTree,
+} from '../model/workflow-tree';
+import { useWorkflowTreeExpand } from '../model/workflow-tree-expand.store';
+import { WorkflowDefinitionTree } from './workflow-definition-tree';
 import { openWorkflowCreateDialog, openWorkflowImportDialog } from './workflow-dialogs';
 
 export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
@@ -36,11 +39,29 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   const definitionsQuery = useQuery(workflowsQuery(orgId));
   const definitions = definitionsQuery.data ?? [];
   const tags = workflowTags(definitions);
-  const visibleDefinitions = filterWorkflowDefinitions(
-    definitions,
-    query,
-    tag === '__all__' ? null : tag,
-  );
+  const collapsedKeys = useWorkflowTreeExpand((state) => state.collapsedKeys);
+  const toggleTreeKey = useWorkflowTreeExpand((state) => state.toggleCollapsed);
+  const expandAllTree = useWorkflowTreeExpand((state) => state.expandAll);
+  const collapseTreeKeys = useWorkflowTreeExpand((state) => state.collapseKeys);
+  const fullTree = buildWorkflowTree(definitions);
+  const searchActive = isSearchableQuery(query);
+  const activeTag = tag === '__all__' ? null : tag;
+  const hasFilter = searchActive || activeTag !== null;
+  const visibleTree = hasFilter
+    ? filterWorkflowTree(fullTree, (node) => {
+        if (node.definition === null) {
+          const needle = query.trim().toLowerCase();
+          return (
+            activeTag === null &&
+            (needle.length === 0 ||
+              node.definitionId.toLowerCase().includes(needle) ||
+              node.label.toLowerCase().includes(needle))
+          );
+        }
+        return filterWorkflowDefinitions([node.definition], query, activeTag).length > 0;
+      })
+    : fullTree;
+  const expandableKeys = collectWorkflowTreeExpandableKeys(visibleTree);
   const openWorkflow = (definition: WorkflowDefinition) => {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
@@ -75,7 +96,7 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
           : 'Could not load workflows'}
       </p>
     );
-  } else if (visibleDefinitions.length === 0) {
+  } else if (visibleTree.length === 0) {
     definitionsContent = (
       <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground text-sm">
         {definitions.length === 0 ? 'No workflows yet.' : 'No workflows match the search.'}
@@ -84,13 +105,35 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   } else {
     definitionsContent = (
       <div className="flex flex-col gap-1.5" data-testid="workflows-definitions-list">
-        {visibleDefinitions.map((definition) => (
-          <DefinitionRow
-            key={definition.id}
-            definition={definition}
-            onOpen={() => openWorkflow(definition)}
-          />
-        ))}
+        {expandableKeys.length > 0 ? (
+          <div className="flex items-center justify-end gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={expandAllTree}
+              data-testid="workflows-tree-expand-all"
+            >
+              Expand all
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => collapseTreeKeys(expandableKeys)}
+              data-testid="workflows-tree-collapse-all"
+            >
+              Collapse all
+            </Button>
+          </div>
+        ) : null}
+        <WorkflowDefinitionTree
+          nodes={visibleTree}
+          collapsedKeys={collapsedKeys}
+          searchActive={hasFilter}
+          onToggle={toggleTreeKey}
+          onOpen={openWorkflow}
+        />
       </div>
     );
   }
@@ -198,49 +241,5 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
         </Tabs>
       </div>
     </div>
-  );
-}
-
-function DefinitionRow({
-  definition,
-  onOpen,
-}: {
-  definition: WorkflowDefinition;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      data-testid={`workflow-definition-row-${definition.id}`}
-      className="flex min-w-0 items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted/40"
-    >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
-        <WorkflowIcon className="size-4" aria-hidden="true" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium text-sm">{definition.name}</span>
-          <span className="font-mono text-[10px] text-muted-foreground">{definition.slug}</span>
-        </span>
-        <span className="truncate text-muted-foreground text-xs">
-          {definition.description || workflowDefinitionMeta(definition)}
-        </span>
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        {definition.activeVersionId ? (
-          <span className="rounded bg-status-ok/15 px-1.5 py-0.5 text-[10px] text-status-ok">
-            active
-          </span>
-        ) : (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-            draft
-          </span>
-        )}
-        <span className="font-mono text-[10px] text-muted-foreground">
-          {relativeTimeText(definition.updatedAt)}
-        </span>
-      </div>
-    </button>
   );
 }

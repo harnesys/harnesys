@@ -1,6 +1,6 @@
-import type { WorkflowNode } from '@harnesys/contracts';
-import { Handle, type NodeProps, Position } from '@xyflow/react';
-import { AlertTriangleIcon, LockIcon } from 'lucide-react';
+import { type NodeProps } from '@xyflow/react';
+import { AlertTriangleIcon, ChevronDownIcon, ExternalLinkIcon, LockIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { StatusDot } from '@/shared/ui/status-dot';
 import {
@@ -10,12 +10,15 @@ import {
 } from '../model/graph-drill';
 import type {
   WorkflowCanvasNode,
+  WorkflowNodeData,
   WorkflowNodeIssue,
   WorkflowNodeOverlay,
 } from '../model/graph-types';
-import { workflowNodeHandles } from '../model/node-handles';
 import { formatWorkflowDuration, workflowStepStatusVisual } from '../model/step-status';
+import { useWorkflowCanvasActions } from './workflow-canvas-context';
+import { WorkflowInlineGroupView } from './workflow-inline-group';
 import { workflowNodeAppearance } from './workflow-node-appearance';
+import { WorkflowSourceHandles, WorkflowTargetHandle } from './workflow-node-handles';
 import { WorkflowForeachProgress } from './workflow-status';
 
 function issueCounts(issues: readonly WorkflowNodeIssue[] | undefined): {
@@ -56,86 +59,6 @@ function nodeBorderClass(errors: number, warnings: number, status: string | unde
     return 'border-amber-500/60';
   }
   return 'border-border';
-}
-
-function handleClass(base: string): string {
-  return cn('!size-2 !border-0', base);
-}
-
-function TargetHandle({
-  node,
-  rankdir,
-  className,
-}: {
-  node: WorkflowNode;
-  rankdir: 'LR' | 'TB';
-  className: string;
-}) {
-  if (node.type === 'start') {
-    return null;
-  }
-  return (
-    <Handle
-      type="target"
-      position={rankdir === 'TB' ? Position.Top : Position.Left}
-      className={handleClass(className)}
-    />
-  );
-}
-
-function SourceHandles({
-  node,
-  rankdir,
-  handleClassName,
-}: {
-  node: WorkflowNode;
-  rankdir: 'LR' | 'TB';
-  handleClassName: string;
-}) {
-  const handles = workflowNodeHandles(node);
-  if (handles.length === 0) {
-    return null;
-  }
-  if (rankdir === 'TB') {
-    return (
-      <div className="flex flex-wrap items-center justify-end gap-2 border-border/60 border-t px-2 pt-1 pb-2">
-        {handles.map((handle) => (
-          <span
-            key={handle.id}
-            className="relative inline-flex items-center gap-1 font-mono text-[9px] text-muted-foreground"
-            data-testid={`workflow-node-handle-${handle.id}`}
-          >
-            {handle.label}
-            <Handle
-              id={handle.id}
-              type="source"
-              position={Position.Bottom}
-              className={handleClass(handleClassName)}
-            />
-          </span>
-        ))}
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-col border-border/60 border-t">
-      {handles.map((handle) => (
-        <div
-          key={handle.id}
-          className="relative flex items-center justify-end pr-2.5"
-          data-testid={`workflow-node-handle-${handle.id}`}
-        >
-          <span className="font-mono text-[9px] text-muted-foreground">{handle.label}</span>
-          <Handle
-            id={handle.id}
-            type="source"
-            position={Position.Right}
-            className={handleClass(handleClassName)}
-          />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function NodeStatusRow({ overlay }: { overlay: WorkflowNodeOverlay | undefined }) {
@@ -190,6 +113,89 @@ function NodeIssuesBadge({
   );
 }
 
+function InlineOpenButton({
+  path,
+  workflowName,
+  workflowId,
+  versionId,
+}: {
+  path: string;
+  workflowName: string;
+  workflowId: string;
+  versionId: string | undefined;
+}) {
+  const actions = useWorkflowCanvasActions();
+  if (actions.openSubflow === undefined) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      className="nodrag inline-flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      aria-label={`Open ${workflowName}`}
+      title="Open subflow"
+      data-testid={`workflow-inline-open-${path}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        actions.openSubflow?.(workflowId, versionId);
+      }}
+    >
+      <ExternalLinkIcon className="size-2.5" aria-hidden="true" />
+    </button>
+  );
+}
+
+function InlineSubflowSummary({ data }: { data: WorkflowNodeData }) {
+  const actions = useWorkflowCanvasActions();
+  const meta = data.inline;
+  const subflow = meta?.subflow;
+  if (meta === undefined || subflow === undefined || subflow.state === 'expanded') {
+    return null;
+  }
+  const name = subflow.workflowName ?? workflowNodeLabel(data.node);
+  if (subflow.state === 'collapsed') {
+    return (
+      <div className="flex items-center gap-1 border-border/50 border-t px-2.5 py-1 text-[9px] text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">
+          {name} · {subflow.childNodeCount ?? 0} nodes
+        </span>
+        <InlineOpenButton
+          path={meta.path}
+          workflowName={name}
+          workflowId={subflow.workflowId}
+          versionId={subflow.versionId}
+        />
+        <button
+          type="button"
+          className="nodrag inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[9px] text-foreground/80 transition-colors hover:bg-muted"
+          data-testid={`workflow-inline-expand-${meta.path}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.toggleInlineSubflow?.(meta.path);
+          }}
+        >
+          <ChevronDownIcon className="size-2.5" aria-hidden="true" />
+          Expand
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-start gap-1 border-amber-500/40 border-t bg-amber-500/5 px-2.5 py-1.5 text-[9px] text-amber-700 leading-snug dark:text-amber-400">
+      <AlertTriangleIcon className="mt-px size-2.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 break-words">{subflow.message ?? 'Subflow unavailable'}</span>
+      {subflow.availability === 'missing' ? null : (
+        <InlineOpenButton
+          path={meta.path}
+          workflowName={name}
+          workflowId={subflow.workflowId}
+          versionId={subflow.versionId}
+        />
+      )}
+    </div>
+  );
+}
+
 export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNode>) {
   const { node, overlay, issues } = data;
   const rankdir = data.rankdir ?? 'LR';
@@ -197,6 +203,38 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
   const Icon = appearance.icon;
   const { errors, warnings } = issueCounts(issues);
   const title = nodeTitle(issues, overlay?.errorMessage ?? overlay?.lockedReason);
+  if (data.inline?.subflow?.state === 'expanded' && data.inline.frame !== undefined) {
+    return (
+      <WorkflowInlineGroupView
+        data={data}
+        selected={selected === true}
+        appearance={appearance}
+        errors={errors}
+        warnings={warnings}
+        title={title}
+      />
+    );
+  }
+  let lockIndicator: ReactNode = null;
+  if (data.readOnly === true) {
+    lockIndicator = (
+      <span
+        title="Read-only inline preview"
+        className="mt-0.5 flex shrink-0 items-center"
+        data-testid={`workflow-node-readonly-${node.id}`}
+      >
+        <LockIcon aria-hidden="true" className="size-3 text-muted-foreground/80" />
+      </span>
+    );
+  } else if (overlay?.locked === true) {
+    lockIndicator = (
+      <LockIcon
+        aria-hidden="true"
+        className="mt-0.5 size-3 shrink-0 text-muted-foreground"
+        data-testid={`workflow-node-lock-${node.id}`}
+      />
+    );
+  }
   const containerSummary = isWorkflowContainer(node) ? workflowContainerSummary(node) : undefined;
   return (
     <section
@@ -209,11 +247,14 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
       )}
       title={title}
       data-testid={`workflow-node-${node.id}`}
+      data-inline-path={data.inline?.path}
       data-node-type={node.type}
       data-status={overlay?.status ?? 'none'}
+      data-readonly={data.readOnly === true ? 'true' : 'false'}
+      data-dimmed={data.dimmed === true ? 'true' : 'false'}
       aria-label={`${workflowNodeLabel(node)} (${appearance.label})`}
     >
-      <TargetHandle node={node} rankdir={rankdir} className={appearance.handle} />
+      <WorkflowTargetHandle node={node} rankdir={rankdir} className={appearance.handle} />
       <div className="flex min-w-0 items-start gap-2 px-2.5 py-2">
         <span
           className={cn(
@@ -237,13 +278,7 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
             )}
           </p>
         </div>
-        {overlay?.locked === true ? (
-          <LockIcon
-            aria-hidden="true"
-            className="mt-0.5 size-3 shrink-0 text-muted-foreground"
-            data-testid={`workflow-node-lock-${node.id}`}
-          />
-        ) : null}
+        {lockIndicator}
         <NodeIssuesBadge nodeId={node.id} errors={errors} warnings={warnings} />
       </div>
       <NodeStatusRow overlay={overlay} />
@@ -271,7 +306,8 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
           ) : null}
         </div>
       )}
-      <SourceHandles node={node} rankdir={rankdir} handleClassName={appearance.handle} />
+      <InlineSubflowSummary data={data} />
+      <WorkflowSourceHandles node={node} rankdir={rankdir} handleClassName={appearance.handle} />
     </section>
   );
 }

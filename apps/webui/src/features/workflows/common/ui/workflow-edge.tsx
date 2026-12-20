@@ -1,6 +1,7 @@
 import { BaseEdge, EdgeLabelRenderer, type EdgeProps, getBezierPath } from '@xyflow/react';
 import { cn } from '@/shared/lib/utils';
 import type { WorkflowCanvasEdge } from '../model/graph-types';
+import { WORKFLOW_INLINE_DIM_OPACITY } from '../model/inline-subflow-types';
 import {
   workflowEdgeDasharray,
   workflowEdgeStroke,
@@ -29,6 +30,13 @@ export function WorkflowEdgeView({
   });
   const stroke = workflowEdgeStroke(data, selected);
   const active = data?.active === true;
+  const dimmed = data?.dimmed === true;
+  let opacity = 0.9;
+  if (dimmed) {
+    opacity = WORKFLOW_INLINE_DIM_OPACITY;
+  } else if (data?.locked === true) {
+    opacity = 0.5;
+  }
   return (
     <>
       <BaseEdge
@@ -41,7 +49,7 @@ export function WorkflowEdgeView({
           stroke,
           strokeWidth: workflowEdgeStrokeWidth(data, selected),
           strokeDasharray: workflowEdgeDasharray(data, selected),
-          opacity: data?.locked === true ? 0.5 : 0.9,
+          opacity,
         }}
       />
       {data?.label === undefined || data.label.length === 0 ? null : (
@@ -55,6 +63,7 @@ export function WorkflowEdgeView({
             )}
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+              opacity: dimmed ? WORKFLOW_INLINE_DIM_OPACITY : undefined,
             }}
             data-testid={`workflow-edge-label-${id}`}
           >
