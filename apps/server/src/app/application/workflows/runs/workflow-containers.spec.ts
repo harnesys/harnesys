@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
-import { WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
+import {
+  AGENT_ID,
+  WORKFLOW_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+} from './workflow-spec.fixtures.ts';
+import { agentState } from './workflow-runtime.fakes.ts';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 import { orderItemsForPromptCache } from './workflow-fanout.scheduler.ts';
 
@@ -219,6 +227,104 @@ describe('workflow containers', () => {
     expect(child.outputs).toEqual({ value: 14 });
     const childVersion = await h.definitions.resolvePublishedVersion(h.orgId, CHILD_ID);
     expect(child.versionId).toBe(childVersion?.versionId ?? '');
+  });
+
+  test('subflow starts a confirmation-required child from a trusted parent run', async () => {
+    const h = createRuntimeHarness();
+    h.agents.add(h.orgId, AGENT_ID, 'Worker');
+    h.agentSteps.onStart = (request) =>
+      agentState('completed', {
+        threadId: `thread-${request.workflowRunId}`,
+        runId: `run-${request.workflowRunId}`,
+        output: { ok: true },
+      });
+    h.registerWorkflow(
+      CHILD_ID,
+      makeSpec({
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'work', type: 'agent', agentId: AGENT_ID, prompt: 'do child work' },
+          endNode('end', { ok: '{{ steps.work.output.ok }}' }),
+        ],
+        edges: [edge('start', 'work'), edge('work', 'end')],
+      }),
+    );
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      makeSpec({
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'call', type: 'subflow', workflowId: CHILD_ID, inputs: {} },
+          endNode('end', { ok: '{{ steps.call.output.ok }}' }),
+        ],
+        edges: [edge('start', 'call'), edge('call', 'end')],
+      }),
+    );
+    // The parent itself needs no confirmation; the child has an agent step and does.
+    const parent = await h.start(WORKFLOW_ID, {}, { confirm: false });
+    await h.driveUntil(async () => (await h.run(parent.id)).status === 'completed');
+    const settled = await h.run(parent.id);
+    expect(settled.status).toBe('completed');
+    expect(settled.outputs).toEqual({ ok: true });
+    const children = await h.runs.listChildRuns(h.orgId, parent.id);
+    expect(children).toHaveLength(1);
+    expect(children[0]?.definitionId).toBe(CHILD_ID);
+    expect(children[0]?.origin).toBe('subflow');
+    expect(children[0]?.status).toBe('completed');
+  });
+
+  test('subflow child start keeps policy_denied when workflows are disabled mid-run', async () => {
+    const h = createRuntimeHarness();
+    h.registerWorkflow(
+      CHILD_ID,
+      makeSpec({
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'noop', type: 'transform', code: 'return { ok: true };' },
+          endNode(),
+        ],
+        edges: [edge('start', 'noop'), edge('noop', 'end')],
+      }),
+    );
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      makeSpec({
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          {
+            id: 'gate',
+            type: 'human',
+            kind: 'approval',
+            title: 'Continue?',
+            allowAttachments: false,
+            onTimeout: 'fail',
+          },
+          { id: 'call', type: 'subflow', workflowId: CHILD_ID, inputs: {} },
+          endNode(),
+        ],
+        edges: [edge('start', 'gate'), edge('gate', 'call'), edge('call', 'end')],
+      }),
+    );
+    const parent = await h.start(WORKFLOW_ID, {});
+    await h.driveUntil(async () => (await h.run(parent.id)).status === 'waiting');
+    const task = (await h.tasks(parent.id))[0]!;
+    h.settings.set({ workflowsEnabled: false });
+    await h.respondHumanTask.execute({
+      orgId: h.orgId,
+      taskId: task.id,
+      body: { response: { kind: 'approval', decision: 'approved' } },
+      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+    });
+    await h.driveUntil(async () => (await h.run(parent.id)).status === 'failed');
+    const settled = await h.run(parent.id);
+    expect(settled.status).toBe('failed');
+    expect(settled.error?.code).toBe('policy_denied');
+    expect(settled.stopReason).toBe('policy-denied');
+    expect(await h.runs.listChildRuns(h.orgId, parent.id)).toHaveLength(0);
   });
 
   test('fan-out scheduling groups prompt-cache keys in staggered rounds', () => {
