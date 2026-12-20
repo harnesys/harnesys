@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowNode } from '@harnesys/contracts';
-import { AGENT_ID, WORKFLOW_ID, edge, endNode, makeSpec, startNode } from '../../application/workflows/runs/workflow-spec.fixtures.ts';
-import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
 import { agentState, nullLogger } from '../../application/workflows/runs/workflow-runtime.fakes.ts';
+import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
+import {
+  AGENT_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+  WORKFLOW_ID,
+} from '../../application/workflows/runs/workflow-spec.fixtures.ts';
 import { streamWorkflowRunSse } from './workflow-run-sse.ts';
 
 function parseSse(text: string): Array<{ event: string; id?: string; data: unknown }> {
@@ -25,7 +32,11 @@ function parseSse(text: string): Array<{ event: string; id?: string; data: unkno
       }
     }
     if (data.length > 0) {
-      frames.push({ event, ...(id === undefined ? {} : { id }), data: JSON.parse(data.join('\n')) });
+      frames.push({
+        event,
+        ...(id === undefined ? {} : { id }),
+        data: JSON.parse(data.join('\n')),
+      });
     }
   }
   return frames;
@@ -55,7 +66,9 @@ describe('workflow run SSE', () => {
       log: h.logger,
     });
     expect(response.headers.get('Content-Type')).toContain('text/event-stream');
-    const frames = parseSse(await response.text()).filter((frame) => frame.event === 'workflow-run');
+    const frames = parseSse(await response.text()).filter(
+      (frame) => frame.event === 'workflow-run',
+    );
     expect(frames.length).toBeGreaterThan(2);
     const snapshot = frames[0]?.data as { kind: string; run: { id: string }; steps: unknown[] };
     expect(snapshot.kind).toBe('snapshot');
@@ -70,6 +83,7 @@ describe('workflow run SSE', () => {
       runId: run.id,
       status: 'completed',
       outcome: 'completed',
+      run: { id: run.id, status: 'completed' },
     });
   });
 

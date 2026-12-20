@@ -26,6 +26,16 @@ import {
   withWorkflowIssueActions,
 } from '../../../domain/workflow/definition/workflow-validation.ts';
 
+export function eventVersionIdOf(definition: WorkflowDefinition): { versionId?: string } {
+  const versionId =
+    definition.draft?.id ??
+    definition.draftVersionId ??
+    definition.activeVersion?.id ??
+    definition.activeVersionId ??
+    undefined;
+  return versionId === undefined || versionId === null ? {} : { versionId };
+}
+
 export interface WorkflowDraftServices {
   repository: WorkflowDefinitionRepositoryPort;
   validator: WorkflowSpecValidatorPort;

@@ -34,7 +34,10 @@ import type {
   WorkflowVersion,
 } from '@harnesys/contracts';
 import { WORKFLOW_RUN_SSE_EVENT, workflowArtifactContentPath } from '@harnesys/contracts';
-import type { EventsWatchWorkflowRunsFrame } from '@harnesys/studio-shared';
+import type {
+  EventsWatchWorkflowRunsFrame,
+  EventsWatchWorkflowsFrame,
+} from '@harnesys/studio-shared';
 import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson, apiUrl } from './client';
@@ -43,6 +46,7 @@ import { authenticatedFetch } from './session';
 import { readSse } from './sse-read';
 
 export const WORKFLOW_RUNS_WATCH_TOPIC = 'workflow-runs';
+export const WORKFLOWS_WATCH_TOPIC = 'workflows';
 
 function requireOrgId(orgId?: string): string {
   const resolved = orgId ?? getActiveOrgId();
@@ -302,20 +306,52 @@ export function watchWorkflowRuns(
   );
 }
 
+export function watchWorkflowsChanged(
+  orgId: string,
+  onFrame: (frame: EventsWatchWorkflowsFrame) => void,
+  options?: { onOpen?: () => void; onError?: () => void },
+): () => void {
+  return watchEventSource(
+    eventsWatchUrl,
+    WORKFLOWS_WATCH_TOPIC,
+    (data) => {
+      try {
+        const frame = JSON.parse(data) as EventsWatchWorkflowsFrame;
+        if (frame.orgId === orgId) {
+          onFrame(frame);
+        }
+      } catch {
+        // malformed frames are ignored
+      }
+    },
+    { orgId, ...options },
+  );
+}
+
 function queryOn<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>, enabled: boolean) {
   return queryOptions({ queryKey, queryFn, enabled });
 }
 export const workflowsQueryKey = (orgId: string) => ['workflows', orgId] as const;
 export const workflowsQuery = (orgId: string) =>
-  queryOn(workflowsQueryKey(orgId), () => listWorkflows(orgId), Boolean(orgId));
+  queryOptions({
+    queryKey: workflowsQueryKey(orgId),
+    queryFn: () => listWorkflows(orgId),
+    enabled: Boolean(orgId),
+    // Live updates arrive on the `workflows` watch topic; refetch on remount/focus
+    // covers a dropped watch stream without adding polling.
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
 export const workflowQueryKey = (orgId: string, workflowId: string) =>
   ['workflows', orgId, workflowId] as const;
 export const workflowQuery = (orgId: string, workflowId: string) =>
-  queryOn(
-    workflowQueryKey(orgId, workflowId),
-    () => getWorkflow(orgId, workflowId),
-    Boolean(orgId),
-  );
+  queryOptions({
+    queryKey: workflowQueryKey(orgId, workflowId),
+    queryFn: () => getWorkflow(orgId, workflowId),
+    enabled: Boolean(orgId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
 export const workflowVersionsQueryKey = (orgId: string, workflowId: string) =>
   ['workflows', orgId, workflowId, 'versions'] as const;
 export const workflowTemplatesQueryKey = (orgId: string) =>

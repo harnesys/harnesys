@@ -15,8 +15,9 @@ import { SourceModule } from '../source/source.module.ts';
 import { SourceWatchModule } from '../source/source-watch.module.ts';
 import { TerminalModule } from '../terminal/terminal.module.ts';
 import { ThreadModule } from '../thread/thread.module.ts';
-import { WorkflowWatchPublisher } from './events-watch.workflow.ts';
+import { WorkflowDefinitionsInfraModule } from '../workflows/definitions/workflow-definitions.module.ts';
 import { IssueWatchPublisher } from './events-watch.issue.ts';
+import { WorkflowWatchPublisher } from './events-watch.workflow.ts';
 import { EventsWatchBridge } from './events-watch-bridge.ts';
 import { EVENTS_WATCH_HUB_OPTIONS, EventsWatchHub } from './events-watch-hub.ts';
 import { ThreadWatchPublisher } from './thread-watch.publisher.ts';
@@ -38,6 +39,7 @@ import { ThreadWatchPublisher } from './thread-watch.publisher.ts';
     TerminalModule,
     NotificationsInfraModule,
     IssueAssignmentUseCaseModule,
+    WorkflowDefinitionsInfraModule,
   ],
   providers: [
     { provide: EventsWatchHubPort, useClass: EventsWatchHub },

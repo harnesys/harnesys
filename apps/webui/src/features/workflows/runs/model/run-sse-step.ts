@@ -202,17 +202,17 @@ export function applyStepEvent(
   }
   const pathKey = stepPathFromPayload(payload);
   if (pathKey === null) {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
     return;
   }
   const existing = working.steps.get(pathKey);
   if (existing === undefined) {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
     return;
   }
   const result = applyStepPayloadUpdate(existing, type, payload);
   if (result.refetch || !result.changed) {
-    effects.push({ kind: 'refetch' });
+    effects.push({ kind: 'sync' });
     return;
   }
   working.steps.set(pathKey, result.step);

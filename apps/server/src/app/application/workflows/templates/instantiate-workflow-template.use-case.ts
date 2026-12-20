@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
 import type {
   InstantiateWorkflowTemplateBody,
   WorkflowDefinition,
@@ -9,12 +9,17 @@ import type { UserPrincipal } from '../../../domain/identity/principal.ts';
 import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
 import { WorkflowTemplateNotFound } from '../../../domain/workflow/definition/workflow-definition.error.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import {
   BundledWorkflowTemplatesPort,
   WorkflowTemplateRepositoryPort,
 } from '../../../domain/workflow/definition/workflow-template.repository.port.ts';
-import { appendWorkflowAudit, createWorkflowDraft } from '../definitions/workflow.helpers.ts';
+import {
+  appendWorkflowAudit,
+  createWorkflowDraft,
+  eventVersionIdOf,
+} from '../definitions/workflow.helpers.ts';
 
 export interface InstantiateWorkflowTemplateRequest {
   orgId: string;
@@ -32,6 +37,8 @@ export class InstantiateWorkflowTemplateUseCase {
     private readonly validator: WorkflowSpecValidatorPort,
     private readonly actors: WorkflowActorRefPort,
     private readonly audit: OrgAudit,
+    @Inject(WorkflowDefinitionEventsPort)
+    private readonly events?: WorkflowDefinitionEventsPort,
   ) {}
 
   async execute(request: InstantiateWorkflowTemplateRequest): Promise<WorkflowDefinition> {
@@ -57,6 +64,19 @@ export class InstantiateWorkflowTemplateUseCase {
       actorId: request.principal.userId,
       action: 'workflow_instantiated_from_template',
       resource: definition.id,
+      at: definition.updatedAt,
+    });
+    this.events?.emit({
+      type: 'definition',
+      action: 'instantiated',
+      orgId: request.orgId,
+      workflowId: definition.id,
+      definition,
+      ...(definition.draft === undefined || definition.draft === null
+        ? {}
+        : { version: definition.draft }),
+      ...eventVersionIdOf(definition),
+      at: definition.updatedAt,
     });
     return definition;
   }

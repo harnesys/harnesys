@@ -11,15 +11,17 @@ import type {
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
+  applyWorkflowDefinitionMutation,
+  applyWorkflowRunUpdate,
+  upsertWorkflowStepInRunCache,
+} from '@/features/workflows/library/model/workflow-watch';
+import {
   controlWorkflowRun,
   createWorkflowAmendment,
   retryWorkflowRun,
   retryWorkflowStep,
   saveAmendmentAsVersion,
-  workflowQueryKey,
   workflowRunQueryKey,
-  workflowsQueryKey,
-  workflowVersionsQueryKey,
 } from '@/shared/api/workflows';
 import { toast } from '@/shared/ui/toast';
 import { buildSaveAsVersionBody } from '../model/run-amendment-version';
@@ -77,18 +79,12 @@ function stepRetryToastTitle(kind: 'retry' | 'restart' | 'retry-with-input'): st
 }
 
 export function useRunActions(options: RunActionsOptions): UseRunActionsResult {
-  const { orgId, runId, workflowId } = options;
+  const { orgId, runId } = options;
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<Record<string, boolean>>({});
 
   const refreshRun = async (run: WorkflowRun): Promise<void> => {
-    queryClient.setQueryData<GetWorkflowRunResponse>(workflowRunQueryKey(orgId, runId), (old) =>
-      old === undefined ? old : { ...old, run },
-    );
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: workflowRunQueryKey(orgId, runId) }),
-      queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] }),
-    ]);
+    applyWorkflowRunUpdate(queryClient, orgId, run);
   };
 
   const runAction = async <T>(
@@ -160,6 +156,7 @@ export function useRunActions(options: RunActionsOptions): UseRunActionsResult {
           }),
         ),
       async (result) => {
+        upsertWorkflowStepInRunCache(queryClient, orgId, runId, result.step);
         await refreshRun(result.run);
         toast.add({ title: stepRetryToastTitle(kind) });
       },
@@ -184,7 +181,6 @@ export function useRunActions(options: RunActionsOptions): UseRunActionsResult {
             };
           },
         );
-        await queryClient.invalidateQueries({ queryKey: workflowRunQueryKey(orgId, runId) });
         toast.add({ title: 'Amendment saved' });
       },
     );
@@ -197,11 +193,13 @@ export function useRunActions(options: RunActionsOptions): UseRunActionsResult {
       'save-version',
       () => saveAmendmentAsVersion(orgId, runId, amendmentId, buildSaveAsVersionBody(changeNote)),
       async (response) => {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: workflowVersionsQueryKey(orgId, workflowId) }),
-          queryClient.invalidateQueries({ queryKey: workflowQueryKey(orgId, workflowId) }),
-          queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) }),
-        ]);
+        if (response.definition !== undefined) {
+          applyWorkflowDefinitionMutation(queryClient, orgId, response.definition, {
+            action: 'version_saved',
+            ...(response.version === undefined ? {} : { version: response.version }),
+            ...(response.versions === undefined ? {} : { versions: response.versions }),
+          });
+        }
         toast.add({
           title: 'Saved as new version',
           description:

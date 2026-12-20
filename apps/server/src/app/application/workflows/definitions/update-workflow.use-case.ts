@@ -1,10 +1,11 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
 import type { UpdateWorkflowBody, WorkflowDefinition, WorkflowVersion } from '@harnesys/contracts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
 import type { UpdateWorkflowDefinitionRecord } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { buildWorkflowVersionContent } from '../../../domain/workflow/definition/workflow-definition.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import {
   appendWorkflowAudit,
@@ -27,13 +28,16 @@ export class UpdateWorkflowUseCase {
     private readonly repository: WorkflowDefinitionRepositoryPort,
     private readonly validator: WorkflowSpecValidatorPort,
     private readonly audit: OrgAudit,
+    @Inject(WorkflowDefinitionEventsPort)
+    private readonly events?: WorkflowDefinitionEventsPort,
   ) {}
 
   async execute(request: UpdateWorkflowRequest): Promise<WorkflowDefinition> {
     await requireWorkflowDefinition(this.repository, request.orgId, request.workflowId);
     const now = new Date().toISOString();
+    let versionId: string | undefined;
     if (request.body.spec !== undefined) {
-      await this.saveSpec(request.orgId, request.workflowId, request.body.spec, now);
+      versionId = await this.saveSpec(request.orgId, request.workflowId, request.body.spec, now);
     }
     const patch = metadataPatch(request.body, now);
     if (patch === null) {
@@ -43,6 +47,9 @@ export class UpdateWorkflowUseCase {
         request.workflowId,
       );
       await this.auditUpdate(request, now);
+      if (versionId !== undefined) {
+        this.emitUpdated(request.orgId, request.workflowId, updated, versionId, now);
+      }
       return updated;
     }
     const updated = await this.repository.updateDefinition(
@@ -51,7 +58,32 @@ export class UpdateWorkflowUseCase {
       patch,
     );
     await this.auditUpdate(request, now);
+    this.emitUpdated(request.orgId, request.workflowId, updated, versionId, now);
     return updated;
+  }
+
+  private emitUpdated(
+    orgId: string,
+    workflowId: string,
+    definition: WorkflowDefinition,
+    versionId: string | undefined,
+    at: string,
+  ): void {
+    const version =
+      versionId === undefined
+        ? undefined
+        : ((definition.draft?.id === versionId ? definition.draft : undefined) ??
+          (definition.activeVersion?.id === versionId ? definition.activeVersion : undefined));
+    this.events?.emit({
+      type: 'definition',
+      action: 'updated',
+      orgId,
+      workflowId,
+      definition,
+      ...(version === undefined ? {} : { version }),
+      ...(versionId === undefined ? {} : { versionId }),
+      at,
+    });
   }
 
   private async saveSpec(
@@ -59,7 +91,7 @@ export class UpdateWorkflowUseCase {
     workflowId: string,
     spec: unknown,
     now: string,
-  ): Promise<void> {
+  ): Promise<string> {
     const parsed = await assertValidWorkflowSpec(this.validator, spec);
     const content = buildWorkflowVersionContent(parsed);
     const versions = await this.repository.listVersions(orgId, workflowId);
@@ -70,9 +102,9 @@ export class UpdateWorkflowUseCase {
         ...(draft.changeNote === undefined ? {} : { changeNote: draft.changeNote }),
         updatedAt: now,
       });
-      return;
+      return draft.id;
     }
-    await this.createNextDraft(orgId, workflowId, content, latestVersionOf(versions), now);
+    return await this.createNextDraft(orgId, workflowId, content, latestVersionOf(versions), now);
   }
 
   private async createNextDraft(
@@ -81,8 +113,8 @@ export class UpdateWorkflowUseCase {
     content: ReturnType<typeof buildWorkflowVersionContent>,
     latest: WorkflowVersion | null,
     now: string,
-  ): Promise<void> {
-    await this.repository.createVersion(orgId, workflowId, {
+  ): Promise<string> {
+    const created = await this.repository.createVersion(orgId, workflowId, {
       id: crypto.randomUUID(),
       versionNumber: (latest?.versionNumber ?? 0) + 1,
       status: 'draft',
@@ -91,6 +123,7 @@ export class UpdateWorkflowUseCase {
       publishedBy: null,
       createdAt: now,
     });
+    return created.id;
   }
 
   private async auditUpdate(request: UpdateWorkflowRequest, at: string): Promise<void> {

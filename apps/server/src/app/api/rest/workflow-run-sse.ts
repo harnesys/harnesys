@@ -1,18 +1,21 @@
 import type { Logger } from '@harnesys/brix';
 import {
+  WORKFLOW_RUN_SSE_EVENT,
   type WorkflowOutcome,
   type WorkflowRunSseFrame,
   type WorkflowTerminalRunStatus,
   workflowOutcomeOfRunStatus,
 } from '@harnesys/contracts';
-import { WORKFLOW_RUN_SSE_EVENT } from '@harnesys/contracts';
 import { SSE_KEEP_ALIVE_MS } from '@harnesys/studio-shared';
-import type { WorkflowHumanTaskRepositoryPort } from '../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import type { WorkflowEventRepositoryPort } from '../../domain/workflow/run/workflow-event-repository.port.ts';
-import type { WorkflowRuntimeEventsPort } from '../../domain/workflow/run/workflow-runtime-events.port.ts';
+import type { WorkflowHumanTaskRepositoryPort } from '../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import {
+  toWorkflowRunPublic,
+  toWorkflowStepPublic,
+} from '../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowRunRepositoryPort } from '../../domain/workflow/run/workflow-run-repository.port.ts';
+import type { WorkflowRuntimeEventsPort } from '../../domain/workflow/run/workflow-runtime-events.port.ts';
 import type { WorkflowStepRepositoryPort } from '../../domain/workflow/run/workflow-step-repository.port.ts';
-import { toWorkflowRunPublic, toWorkflowStepPublic } from '../../domain/workflow/run/workflow-run.ts';
 
 const DEFAULT_POLL_MS = 500;
 const EVENT_BATCH = 500;
@@ -66,13 +69,21 @@ function parseCursor(input: WorkflowRunSseStreamInput): number {
 }
 
 function terminalStatusOf(status: string): WorkflowTerminalRunStatus {
-  if (status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'timeout') {
+  if (
+    status === 'completed' ||
+    status === 'failed' ||
+    status === 'cancelled' ||
+    status === 'timeout'
+  ) {
     return status;
   }
   return 'failed';
 }
 
-function outcomeOf(runOutcome: WorkflowOutcome | null, status: WorkflowTerminalRunStatus): WorkflowOutcome {
+function outcomeOf(
+  runOutcome: WorkflowOutcome | null,
+  status: WorkflowTerminalRunStatus,
+): WorkflowOutcome {
   return runOutcome ?? workflowOutcomeOfRunStatus(status) ?? 'failed';
 }
 
@@ -217,12 +228,7 @@ export function streamWorkflowRunSse(input: WorkflowRunSseStreamInput): Response
       if (isTerminalStatus(current.status)) {
         cursor = await flushEvents(controller, cursor, true);
         const status = terminalStatusOf(current.status);
-        writeSse(controller, encoder, {
-          kind: 'settled',
-          runId: input.runId,
-          status,
-          outcome: outcomeOf(current.outcome, status),
-        });
+        writeSse(controller, encoder, settledFrameOf(current, status));
         return;
       }
       if (!input.follow) {
@@ -303,6 +309,21 @@ export function streamWorkflowRunSse(input: WorkflowRunSseStreamInput): Response
   }
 }
 
+function settledFrameOf(
+  run: Parameters<typeof toWorkflowRunPublic>[0],
+  status: WorkflowTerminalRunStatus,
+): WorkflowRunSseFrame {
+  return {
+    kind: 'settled',
+    runId: run.id,
+    status,
+    outcome: outcomeOf(run.outcome, status),
+    run: toWorkflowRunPublic(run),
+  };
+}
+
 function isTerminalStatus(status: string): boolean {
-  return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'timeout';
+  return (
+    status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'timeout'
+  );
 }

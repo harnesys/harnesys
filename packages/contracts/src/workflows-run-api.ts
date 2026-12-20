@@ -5,6 +5,7 @@ import {
   WorkflowIdempotencyKeySchema,
   WorkflowPathKeySchema,
 } from './workflows-common.ts';
+import { WorkflowDefinitionSchema, WorkflowVersionSchema } from './workflows-definitions.ts';
 import { WorkflowHumanTaskSchema } from './workflows-human.ts';
 import {
   WorkflowAmendmentPatchOpSchema,
@@ -161,6 +162,9 @@ export type SaveAmendmentAsVersionBody = z.infer<typeof SaveAmendmentAsVersionBo
 export const SaveAmendmentAsVersionResponseSchema = z.object({
   versionId: z.string().uuid(),
   versionNumber: z.number().int().positive().optional(),
+  definition: WorkflowDefinitionSchema.optional(),
+  version: WorkflowVersionSchema.optional(),
+  versions: z.array(WorkflowVersionSchema).optional(),
 });
 export type SaveAmendmentAsVersionResponse = z.infer<typeof SaveAmendmentAsVersionResponseSchema>;
 
@@ -193,6 +197,7 @@ export const WorkflowRunSseFrameSchema = z.discriminatedUnion('kind', [
     runId: z.string().uuid(),
     status: z.enum(['completed', 'failed', 'cancelled', 'timeout']),
     outcome: WorkflowOutcomeSchema,
+    run: WorkflowRunSchema.optional(),
   }),
 ]);
 export type WorkflowRunSseFrame = z.infer<typeof WorkflowRunSseFrameSchema>;

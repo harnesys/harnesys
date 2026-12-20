@@ -21,6 +21,7 @@ import {
 } from '@/shared/ui/select';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { useWorkflowsWatch } from '../model/use-workflows-watch';
 import {
   filterWorkflowDefinitions,
   workflowDefinitionMeta,
@@ -33,6 +34,7 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   const [tab, setTab] = useState<'definitions' | 'runs'>('definitions');
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('__all__');
+  useWorkflowsWatch(orgId);
   const definitionsQuery = useQuery(workflowsQuery(orgId));
   const definitions = definitionsQuery.data ?? [];
   const tags = workflowTags(definitions);

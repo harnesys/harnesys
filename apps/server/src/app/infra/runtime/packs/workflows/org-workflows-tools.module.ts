@@ -17,6 +17,7 @@ import { GetWorkflowVersionUseCase } from '../../../../application/workflows/ver
 import { PublishWorkflowUseCase } from '../../../../application/workflows/versions/publish-workflow.use-case.ts';
 import { ActorDirectoryPort } from '../../../../domain/actor/actor-directory.port.ts';
 import { OrgAudit } from '../../../../domain/fleet/org-audit.port.ts';
+import { WorkflowDefinitionEventsPort } from '../../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowEventRepositoryPort } from '../../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { ActorModule } from '../../../actor/actor.module.ts';
@@ -25,8 +26,8 @@ import { WorkflowDefinitionsInfraModule } from '../../../workflows/definitions/w
 import { WorkflowRuntimeModule } from '../../../workflows/runtime/workflow-runtime.module.ts';
 import { OrgWorkflowsPackPort } from './org-workflows.pack.port.ts';
 import { OrgWorkflowsToolsProvider } from './org-workflows-tools.provider.ts';
-import { WorkflowDefinitionArchiveSqlAdapter } from './workflow-definition-archive.sql.adapter.ts';
 import { WorkflowDefinitionArchivePort } from './workflow-definition-archive.port.ts';
+import { WorkflowDefinitionArchiveSqlAdapter } from './workflow-definition-archive.sql.adapter.ts';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { WorkflowDefinitionArchivePort } from './workflow-definition-archive.por
         runs: WorkflowRunRepositoryPort,
         actors: ActorDirectoryPort,
         audit: OrgAudit,
+        definitionEvents: WorkflowDefinitionEventsPort,
       ) =>
         new OrgWorkflowsPackPort({
           definitions: {
@@ -89,6 +91,7 @@ import { WorkflowDefinitionArchivePort } from './workflow-definition-archive.por
           },
           actors,
           audit,
+          events: definitionEvents,
         }),
       inject: [
         ListWorkflowsUseCase,
@@ -111,6 +114,7 @@ import { WorkflowDefinitionArchivePort } from './workflow-definition-archive.por
         WorkflowRunRepositoryPort,
         ActorDirectoryPort,
         OrgAudit,
+        WorkflowDefinitionEventsPort,
       ],
     },
     OrgWorkflowsToolsProvider,

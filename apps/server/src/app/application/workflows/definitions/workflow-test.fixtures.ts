@@ -11,6 +11,11 @@ import {
   type OrgAuditRow,
 } from '../../../domain/fleet/org-audit.port.ts';
 import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
+import type {
+  WorkflowDefinitionEvent,
+  WorkflowDefinitionEventListener,
+} from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import {
   type WorkflowSpecValidationResult,
   WorkflowSpecValidatorPort,
@@ -117,6 +122,18 @@ export class StubWorkflowActors extends WorkflowActorRefPort {
 
   override async resolveActorRefById(_orgId: string, actorId: string): Promise<ActorRef | null> {
     return testActorRef(actorId, 'Test User');
+  }
+}
+
+export class RecordingWorkflowDefinitionEvents extends WorkflowDefinitionEventsPort {
+  readonly events: WorkflowDefinitionEvent[] = [];
+
+  override emit(event: WorkflowDefinitionEvent): void {
+    this.events.push(event);
+  }
+
+  override subscribe(_listener: WorkflowDefinitionEventListener): () => void {
+    return () => {};
   }
 }
 

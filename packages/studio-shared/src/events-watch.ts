@@ -7,8 +7,13 @@ import type {
   NotificationRecord,
   OrgSkill,
   ThreadFileRoot,
+  WorkflowDefinition,
+  WorkflowHumanTask,
   WorkflowOutcome,
+  WorkflowRun,
   WorkflowRunStatus,
+  WorkflowTemplate,
+  WorkflowVersion,
 } from '@harnesys/contracts';
 import type { SessionEvent } from 'harnesys';
 import type { DeskEvent } from './desk-events.ts';
@@ -168,6 +173,42 @@ export interface EventsWatchWorkflowRunsFrame {
   status: WorkflowRunStatus;
   outcome?: WorkflowOutcome | null;
   humanTaskId?: string;
+  /** Complete public run so clients can update list/detail caches without refetching. */
+  run: WorkflowRun;
+  /** Complete public human task for human task watch frames. */
+  humanTask?: WorkflowHumanTask;
+  humanAction?: 'requested' | 'responded' | 'expired' | 'cancelled';
+  updatedAt: string;
+}
+
+export type EventsWatchWorkflowsFrameAction =
+  | 'created'
+  | 'updated'
+  | 'published'
+  | 'archived'
+  | 'restored'
+  | 'imported'
+  | 'instantiated'
+  | 'version_saved'
+  | 'deleted'
+  | 'template_created'
+  | 'template_deleted';
+
+export interface EventsWatchWorkflowsFrame {
+  orgId: OrgId;
+  kind: 'definition' | 'template';
+  action: EventsWatchWorkflowsFrameAction;
+  workflowId?: string;
+  versionId?: string;
+  templateId?: string;
+  /** Complete public definition for created/updated/published/imported/instantiated/restored/archived mutations. */
+  definition?: WorkflowDefinition;
+  /** Published/saved public version when the mutation creates or changes a version. */
+  version?: WorkflowVersion;
+  /** Complete version list when the mutation replaces it (for example import). */
+  versions?: WorkflowVersion[];
+  /** Complete public template for template mutations. */
+  template?: WorkflowTemplate;
   updatedAt: string;
 }
 

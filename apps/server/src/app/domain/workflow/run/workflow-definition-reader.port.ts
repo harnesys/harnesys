@@ -1,5 +1,10 @@
-import type { WorkflowJsonSchema, WorkflowSpec } from '@harnesys/contracts';
-import type { ActorRef } from '@harnesys/contracts';
+import type {
+  ActorRef,
+  WorkflowDefinition,
+  WorkflowJsonSchema,
+  WorkflowSpec,
+  WorkflowVersion,
+} from '@harnesys/contracts';
 
 export interface WorkflowResolvedVersion {
   workflowId: string;
@@ -47,5 +52,11 @@ export abstract class WorkflowVersionWriterPort {
     amendmentId: string;
     actor: ActorRef | null;
     changeNote?: string;
-  }): Promise<{ versionId: string; versionNumber?: number }>;
+  }): Promise<{
+    versionId: string;
+    versionNumber?: number;
+    definition?: WorkflowDefinition;
+    version?: WorkflowVersion;
+    versions?: WorkflowVersion[];
+  }>;
 }

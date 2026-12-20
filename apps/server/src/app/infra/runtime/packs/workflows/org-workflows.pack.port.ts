@@ -11,10 +11,10 @@ import type {
   ImportWorkflowResponse,
   InstantiateWorkflowTemplateBody,
   InstantiateWorkflowTemplateResponse,
-  ListWorkflowTemplatesQuery,
-  ListWorkflowTemplatesResponse,
   ListWorkflowsQuery,
   ListWorkflowsResponse,
+  ListWorkflowTemplatesQuery,
+  ListWorkflowTemplatesResponse,
   PublishWorkflowBody,
   PublishWorkflowResponse,
   RetryWorkflowRunBody,
@@ -28,11 +28,14 @@ import type {
   WorkflowDefinition,
   WorkflowExportDocument,
 } from '@harnesys/contracts';
+import { StartWorkflowRunBodySchema, WorkflowPathKeySchema } from '@harnesys/contracts';
 import {
-  StartWorkflowRunBodySchema,
-  WorkflowPathKeySchema,
-} from '@harnesys/contracts';
-import { WorkflowPackError, type CapabilityScope, type WorkflowsPackPort, type WorkflowRunEventsQuery, type WorkflowRunEventsResult } from 'harnesys';
+  type CapabilityScope,
+  WorkflowPackError,
+  type WorkflowRunEventsQuery,
+  type WorkflowRunEventsResult,
+  type WorkflowsPackPort,
+} from 'harnesys';
 import { ControlWorkflowRunUseCase } from '../../../../application/workflows/control/control-workflow-run.use-case.ts';
 import { RetryWorkflowRunUseCase } from '../../../../application/workflows/control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../../../../application/workflows/control/retry-workflow-step.use-case.ts';
@@ -53,11 +56,12 @@ import { toActorRef } from '../../../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../../../domain/actor/actor-directory.port.ts';
 import { OrgAudit } from '../../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../../domain/identity/principal.ts';
+import { WorkflowDefinitionEventsPort } from '../../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { collectWorkflowSubflowRefs } from '../../../../domain/workflow/definition/workflow-export.ts';
 import { WorkflowEventRepositoryPort } from '../../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { toWorkflowRunPublic } from '../../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunRepositoryPort } from '../../../../domain/workflow/run/workflow-run-repository.port.ts';
-import { toWorkflowPackError, runWithWorkflowPackErrors } from './org-workflows-pack.errors.ts';
+import { runWithWorkflowPackErrors, toWorkflowPackError } from './org-workflows-pack.errors.ts';
 import type { WorkflowDefinitionArchivePort } from './workflow-definition-archive.port.ts';
 
 export interface OrgWorkflowsPackPortDeps {
@@ -87,6 +91,7 @@ export interface OrgWorkflowsPackPortDeps {
   };
   actors: ActorDirectoryPort;
   audit: OrgAudit;
+  events: WorkflowDefinitionEventsPort;
 }
 
 function invalidInput(error: {
@@ -115,7 +120,8 @@ function archivedError(workflowId: string): WorkflowPackError {
   return new WorkflowPackError({
     code: 'workflow_archived',
     message: `workflow ${workflowId} is archived`,
-    action: 'Restore it with workflow_archive { workflowId, archived: false } or choose another workflow.',
+    action:
+      'Restore it with workflow_archive { workflowId, archived: false } or choose another workflow.',
     details: { workflowId },
   });
 }
@@ -262,6 +268,14 @@ export class OrgWorkflowsPackPort implements WorkflowsPackPort {
         orgId: scope.orgId,
         workflowId,
       });
+      this.deps.events.emit({
+        type: 'definition',
+        action: archived ? 'archived' : 'restored',
+        orgId: scope.orgId,
+        workflowId,
+        definition: updated,
+        at: now,
+      });
       return { definition: updated };
     });
   }
@@ -320,7 +334,8 @@ export class OrgWorkflowsPackPort implements WorkflowsPackPort {
         throw new WorkflowPackError({
           code: 'workflow_run_not_found',
           message: `workflow run not found: ${runId}`,
-          action: 'Use the runId returned by workflow_run; read workflow_status to confirm the run id.',
+          action:
+            'Use the runId returned by workflow_run; read workflow_status to confirm the run id.',
           details: { runId },
         });
       }
@@ -434,7 +449,8 @@ export class OrgWorkflowsPackPort implements WorkflowsPackPort {
         throw new WorkflowPackError({
           code: 'workflow_version_not_found',
           message: `workflow version not found: ${versionId}`,
-          action: 'Call workflow_get without versionId to inspect the active/draft versions and ids.',
+          action:
+            'Call workflow_get without versionId to inspect the active/draft versions and ids.',
           details: { workflowId, versionId },
         });
       }

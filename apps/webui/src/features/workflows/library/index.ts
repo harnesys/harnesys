@@ -1,4 +1,5 @@
 export { useWorkflowRunsWatch } from './model/use-workflow-runs-watch';
+export { useWorkflowsWatch } from './model/use-workflows-watch';
 export type { WorkflowRunFilter } from './model/workflow-library';
 export {
   filterWorkflowDefinitions,
@@ -11,6 +12,17 @@ export {
   workflowTags,
   workflowVersionLabel,
 } from './model/workflow-library';
+export {
+  applyWorkflowDefinitionMutation,
+  applyWorkflowHumanTaskToRunCache,
+  applyWorkflowRunsWatchFrame,
+  applyWorkflowRunUpdate,
+  applyWorkflowsWatchFrame,
+  applyWorkflowTemplateMutation,
+  syncWorkflowRunDetailCache,
+  upsertWorkflowHumanTaskInCache,
+  upsertWorkflowStepInRunCache,
+} from './model/workflow-watch';
 export {
   openWorkflowCreateDialog,
   openWorkflowImportDialog,

@@ -103,13 +103,13 @@ function applyResync(
   working.lastSeq = Math.max(working.lastSeq, frame.latestSeq);
   working.resyncReason = frame.reason;
   working.resyncCount += 1;
-  effects.push({ kind: 'refetch' });
   effects.push({ kind: 'reconnect', fromSeq: working.lastSeq });
 }
 
 interface SettledFrame {
   status: WorkflowTerminalRunStatus;
   outcome: WorkflowOutcome;
+  run?: WorkflowRun;
 }
 
 function applySettled(
@@ -117,10 +117,11 @@ function applySettled(
   frame: SettledFrame,
   effects: RunSseEffect[],
 ): void {
-  if (working.run !== null) {
+  if (frame.run !== undefined) {
+    working.run = frame.run;
+  } else if (working.run !== null) {
     working.run = { ...working.run, status: frame.status, outcome: frame.outcome };
   }
-  effects.push({ kind: 'refetch' });
   effects.push({ kind: 'settled', status: frame.status, outcome: frame.outcome });
 }
 
@@ -148,12 +149,12 @@ function applyFrame(
 }
 
 function dedupeEffects(effects: readonly RunSseEffect[]): RunSseEffect[] {
-  let refetch = false;
+  let sync = false;
   let reconnectFrom: number | null = null;
   let settled: Extract<RunSseEffect, { kind: 'settled' }> | null = null;
   for (const effect of effects) {
-    if (effect.kind === 'refetch') {
-      refetch = true;
+    if (effect.kind === 'sync') {
+      sync = true;
     } else if (effect.kind === 'reconnect') {
       reconnectFrom =
         reconnectFrom === null ? effect.fromSeq : Math.max(reconnectFrom, effect.fromSeq);
@@ -162,8 +163,8 @@ function dedupeEffects(effects: readonly RunSseEffect[]): RunSseEffect[] {
     }
   }
   const result: RunSseEffect[] = [];
-  if (refetch) {
-    result.push({ kind: 'refetch' });
+  if (sync) {
+    result.push({ kind: 'sync' });
   }
   if (reconnectFrom !== null) {
     result.push({ kind: 'reconnect', fromSeq: reconnectFrom });

@@ -102,7 +102,7 @@ describe('run SSE batching', () => {
     expect(settled.state.run?.settledAt).toBe('2026-01-01T00:00:10.000Z');
   });
 
-  test('step events without an existing step or path request a refetch', () => {
+  test('step events without an existing step or path request a cache sync', () => {
     const state = mergeRunQueryData(emptyRunStreamState(), {
       run: makeRun(),
       steps: [makeStep({ status: 'queued' })],
@@ -126,10 +126,10 @@ describe('run SSE batching', () => {
       result.state,
       eventFrame({ seq: 2, type: 'step.started', payload: { pathKey: 'root/script:other' } }),
     );
-    expect(missing.effects).toEqual([{ kind: 'refetch' }]);
+    expect(missing.effects).toEqual([{ kind: 'sync' }]);
   });
 
-  test('resync updates cursor, records reason and emits refetch + reconnect once', () => {
+  test('resync updates cursor, records reason and emits reconnect once', () => {
     const state = mergeRunQueryData(emptyRunStreamState(), {
       run: makeRun(),
       steps: [],
@@ -144,10 +144,10 @@ describe('run SSE batching', () => {
     expect(result.state.lastSeq).toBe(50);
     expect(result.state.resyncReason).toBe('slow');
     expect(result.state.resyncCount).toBe(2);
-    expect(result.effects).toEqual([{ kind: 'refetch' }, { kind: 'reconnect', fromSeq: 50 }]);
+    expect(result.effects).toEqual([{ kind: 'reconnect', fromSeq: 50 }]);
   });
 
-  test('settled frame updates status and emits settled + refetch', () => {
+  test('settled frame updates status and applies full run without emitting sync', () => {
     const state = mergeRunQueryData(emptyRunStreamState(), {
       run: makeRun({ status: 'running' }),
       steps: [],
@@ -163,12 +163,16 @@ describe('run SSE batching', () => {
     });
     expect(result.state.run?.status).toBe('failed');
     expect(result.state.run?.outcome).toBe('failed');
-    expect(result.effects).toContainEqual({ kind: 'refetch' });
-    expect(result.effects).toContainEqual({
+    expect(result.effects).toEqual([{ kind: 'settled', status: 'failed', outcome: 'failed' }]);
+    const fullRun = makeRun({ status: 'completed', outcome: 'completed' });
+    const withRun = applyRunSseFrame(state, {
       kind: 'settled',
-      status: 'failed',
-      outcome: 'failed',
+      runId: RUN_ID,
+      status: 'completed',
+      outcome: 'completed',
+      run: fullRun,
     });
+    expect(withRun.state.run).toEqual(fullRun);
   });
 
   test('human, artifact and amendment events update local collections', () => {
@@ -261,7 +265,7 @@ describe('run SSE batching', () => {
     }
     const result = applyRunSseBatch(state, frames);
     expect(result.state.lastSeq).toBe(total);
-    expect(result.effects).toEqual([{ kind: 'refetch' }]);
+    expect(result.effects).toEqual([{ kind: 'sync' }]);
   });
 
   test('keeps a bounded event log and filters events for the selected step', () => {

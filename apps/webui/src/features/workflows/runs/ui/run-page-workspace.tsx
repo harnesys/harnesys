@@ -229,12 +229,7 @@ export function RunPageWorkspace({
           />
         </div>
       )}
-      <RunHumanTasks
-        tasks={live.state.humanTasks}
-        onResponded={() => {
-          void live.refetch();
-        }}
-      />
+      <RunHumanTasks tasks={live.state.humanTasks} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div

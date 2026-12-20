@@ -1,48 +1,5 @@
-import { CreateWorkflowAmendmentUseCase } from '../amendments/create-workflow-amendment.use-case.ts';
-import { ListWorkflowAmendmentsUseCase } from '../amendments/list-workflow-amendments.use-case.ts';
-import { SaveAmendmentAsVersionUseCase } from '../amendments/save-amendment-as-version.use-case.ts';
-import { ControlWorkflowRunUseCase } from '../control/control-workflow-run.use-case.ts';
-import { RetryWorkflowRunUseCase } from '../control/retry-workflow-run.use-case.ts';
-import { RetryWorkflowStepUseCase } from '../control/retry-workflow-step.use-case.ts';
-import { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
-import { ListWorkflowHumanTasksUseCase } from '../human/list-workflow-human-tasks.use-case.ts';
-import { RespondWorkflowHumanTaskUseCase } from '../human/respond-workflow-human-task.use-case.ts';
-import { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
-import {
-  MemoryArtifactStore,
-  ManualClock,
-  FakeAdmission,
-  FakeAgentSteps,
-  FakeAgents,
-  FakeAudit,
-  FakeDefinitions,
-  FakeScriptExecutor,
-  FakeVersionWriter,
-  FakeWaitEvents,
-  RecordingSettlementHook,
-  RecordingWorkflowThreadEventPort,
-  StaticSettings,
-  fakeIssueOperations,
-  nullLogger,
-  expressionsForTests,
-} from './workflow-runtime.fakes.ts';
-import { WorkflowArtifactService } from './workflow-artifact.service.ts';
-import { WorkflowAuditService } from './workflow-audit.service.ts';
-import { WorkflowEventLogService } from './workflow-event-log.service.ts';
-import { WorkflowGraphRunner } from './workflow-graph-runner.ts';
-import { WorkflowNodeExecutor } from './workflow-node-executor.ts';
-import { WorkflowPlanLoader } from './workflow-plan-loader.ts';
-import { WorkflowRunCoordinator } from './workflow-run-coordinator.ts';
-import { WorkflowRunKicker } from './workflow-run-kicker.ts';
-import { WorkflowRunLauncher } from './workflow-run-launcher.ts';
-import { WorkflowRunSettlementService } from './workflow-run-settlement.service.ts';
-import { GetWorkflowRunUseCase } from './get-workflow-run.use-case.ts';
-import { ListWorkflowRunsUseCase } from './list-workflow-runs.use-case.ts';
-import { StartWorkflowRunUseCase } from './start-workflow-run.use-case.ts';
-import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
-import { WorkflowStepLifecycle } from './workflow-step.lifecycle.ts';
 import type { WorkflowSpec } from '@harnesys/contracts';
-import { createRuntimeActorMocks } from './workflow-runtime.actor-fakes.ts';
+import { InProcessWorkflowDefinitionEvents } from '../../../infra/workflows/definitions/in-process-workflow-definition-events.ts';
 import {
   InProcessWorkflowRuntimeEvents,
   MemoryWorkflowAmendmentRepository,
@@ -53,12 +10,59 @@ import {
   MemoryWorkflowStepRepository,
   MemoryWorkflowStore,
 } from '../../../infra/workflows/runtime/memory/index.ts';
+import { CreateWorkflowAmendmentUseCase } from '../amendments/create-workflow-amendment.use-case.ts';
+import { ListWorkflowAmendmentsUseCase } from '../amendments/list-workflow-amendments.use-case.ts';
+import { SaveAmendmentAsVersionUseCase } from '../amendments/save-amendment-as-version.use-case.ts';
+import { ControlWorkflowRunUseCase } from '../control/control-workflow-run.use-case.ts';
+import { RetryWorkflowRunUseCase } from '../control/retry-workflow-run.use-case.ts';
+import { RetryWorkflowStepUseCase } from '../control/retry-workflow-step.use-case.ts';
+import { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
+import { ListWorkflowHumanTasksUseCase } from '../human/list-workflow-human-tasks.use-case.ts';
+import { RespondWorkflowHumanTaskUseCase } from '../human/respond-workflow-human-task.use-case.ts';
+import { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
+import { GetWorkflowRunUseCase } from './get-workflow-run.use-case.ts';
+import { ListWorkflowRunsUseCase } from './list-workflow-runs.use-case.ts';
+import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
+import { StartWorkflowRunUseCase } from './start-workflow-run.use-case.ts';
+import { WorkflowArtifactService } from './workflow-artifact.service.ts';
+import { WorkflowAuditService } from './workflow-audit.service.ts';
+import { WorkflowEventLogService } from './workflow-event-log.service.ts';
+import { WorkflowGraphRunner } from './workflow-graph-runner.ts';
+import { WorkflowNodeExecutor } from './workflow-node-executor.ts';
+import { WorkflowPlanLoader } from './workflow-plan-loader.ts';
+import { WorkflowRunCoordinator } from './workflow-run-coordinator.ts';
+import { WorkflowRunKicker } from './workflow-run-kicker.ts';
+import { WorkflowRunLauncher } from './workflow-run-launcher.ts';
+import { WorkflowRunSettlementService } from './workflow-run-settlement.service.ts';
+import { createRuntimeActorMocks } from './workflow-runtime.actor-fakes.ts';
+import {
+  expressionsForTests,
+  FakeAdmission,
+  FakeAgentSteps,
+  FakeAgents,
+  FakeAudit,
+  FakeDefinitions,
+  FakeScriptExecutor,
+  FakeVersionWriter,
+  FakeWaitEvents,
+  fakeIssueOperations,
+  ManualClock,
+  MemoryArtifactStore,
+  nullLogger,
+  RecordingSettlementHook,
+  RecordingWorkflowThreadEventPort,
+  StaticSettings,
+} from './workflow-runtime.fakes.ts';
+import { WorkflowStepLifecycle } from './workflow-step.lifecycle.ts';
+
 const ORG_ID = 'org-1';
 const USER_ID = 'user-1';
 const ACTOR_ID = 'actor-user-1';
-export function createRuntimeHarness(options: {
-  workspaces?: import('../../../domain/workflow/run/workflow-workspace.port.ts').WorkflowWorkspaceResolverPort;
-} = {}) {
+export function createRuntimeHarness(
+  options: {
+    workspaces?: import('../../../domain/workflow/run/workflow-workspace.port.ts').WorkflowWorkspaceResolverPort;
+  } = {},
+) {
   const clock = new ManualClock();
   const logger = nullLogger();
   const store = new MemoryWorkflowStore();
@@ -71,6 +75,9 @@ export function createRuntimeHarness(options: {
   const runtimeEvents = new InProcessWorkflowRuntimeEvents();
   const emitted: Array<Parameters<InProcessWorkflowRuntimeEvents['emit']>[0]> = [];
   runtimeEvents.subscribe((event) => emitted.push(event));
+  const definitionEvents = new InProcessWorkflowDefinitionEvents();
+  const definitionEmitted: Array<Parameters<InProcessWorkflowDefinitionEvents['emit']>[0]> = [];
+  definitionEvents.subscribe((event) => definitionEmitted.push(event));
   const definitions = new FakeDefinitions();
   const versionWriter = new FakeVersionWriter();
   const settings = new StaticSettings();
@@ -86,9 +93,22 @@ export function createRuntimeHarness(options: {
   const audit = new FakeAudit();
   const auditService = new WorkflowAuditService(audit, clock, logger);
   const artifactStore = new MemoryArtifactStore();
-  const artifactService = new WorkflowArtifactService(artifacts, artifactStore, events, settings, clock);
+  const artifactService = new WorkflowArtifactService(
+    artifacts,
+    artifactStore,
+    events,
+    settings,
+    clock,
+  );
   const settlementHook = new RecordingSettlementHook();
-  const settlement = new WorkflowRunSettlementService(runs, events, settlementHook, kicker, clock, logger);
+  const settlement = new WorkflowRunSettlementService(
+    runs,
+    events,
+    settlementHook,
+    kicker,
+    clock,
+    logger,
+  );
   const { actor, actorRef, actorPort, actorsResolver, sinkCalls, notifications } =
     createRuntimeActorMocks(ORG_ID, USER_ID);
   const humanTaskService = new WorkflowHumanTaskService(
@@ -217,6 +237,7 @@ export function createRuntimeHarness(options: {
     versionWriter,
     actorsResolver,
     auditService,
+    definitionEvents,
   );
   const listHumanTasks = new ListWorkflowHumanTasksUseCase(humanTaskRepo, runs, definitions);
   const respondHumanTask = new RespondWorkflowHumanTaskUseCase(
@@ -268,6 +289,8 @@ export function createRuntimeHarness(options: {
     eventRepo,
     runtimeEvents,
     emitted,
+    definitionEvents,
+    definitionEmitted,
     definitions,
     versionWriter,
     settings,
@@ -307,7 +330,11 @@ export function createRuntimeHarness(options: {
     respondHumanTask,
     tick,
     driveUntil,
-    registerWorkflow(workflowId: string, spec: WorkflowSpec, options: { versionId?: string; active?: boolean; versionNumber?: number } = {}) {
+    registerWorkflow(
+      workflowId: string,
+      spec: WorkflowSpec,
+      options: { versionId?: string; active?: boolean; versionNumber?: number } = {},
+    ) {
       return definitions.registerWorkflow({
         orgId: ORG_ID,
         workflowId,
@@ -315,16 +342,20 @@ export function createRuntimeHarness(options: {
         ...options,
       });
     },
-    async start(workflowId: string, inputs: Record<string, unknown> = {}, options: {
-      idempotencyKey?: string;
-      origin?: import('@harnesys/contracts').WorkflowRunOrigin;
-      originRef?: import('@harnesys/contracts').WorkflowRunOriginRef;
-      budget?: import('@harnesys/contracts').WorkflowBudget;
-      versionId?: string;
-      parentRunId?: string;
-      parentStepPath?: string;
-      confirm?: boolean;
-    } = {}) {
+    async start(
+      workflowId: string,
+      inputs: Record<string, unknown> = {},
+      options: {
+        idempotencyKey?: string;
+        origin?: import('@harnesys/contracts').WorkflowRunOrigin;
+        originRef?: import('@harnesys/contracts').WorkflowRunOriginRef;
+        budget?: import('@harnesys/contracts').WorkflowBudget;
+        versionId?: string;
+        parentRunId?: string;
+        parentStepPath?: string;
+        confirm?: boolean;
+      } = {},
+    ) {
       return await launcher.launch({
         orgId: ORG_ID,
         workflowId,

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
 import { validateWorkflowSpec } from 'harnesys';
-import { WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+import { edge, endNode, makeSpec, startNode, WORKFLOW_ID } from './workflow-spec.fixtures.ts';
 
 function normalized(spec: unknown): WorkflowSpec {
   const result = validateWorkflowSpec(spec);
@@ -92,7 +92,9 @@ describe('workflow amendments', () => {
     });
     const updatedRun = await h.run(run.id);
     expect(updatedRun.currentAmendmentId).toBe(result.amendment.id);
-    expect((await h.listAmendments.execute({ orgId: h.orgId, runId: run.id })).items).toHaveLength(1);
+    expect((await h.listAmendments.execute({ orgId: h.orgId, runId: run.id })).items).toHaveLength(
+      1,
+    );
     const tasks = await h.tasks(run.id);
     await h.respondHumanTask.execute({
       orgId: h.orgId,
@@ -113,6 +115,15 @@ describe('workflow amendments', () => {
     });
     expect(saved.versionId).toBe('00000000-0000-4000-8000-000000000099');
     expect(h.versionWriter.calls).toHaveLength(1);
+    expect(h.definitionEmitted).toContainEqual(
+      expect.objectContaining({
+        type: 'definition',
+        action: 'version_saved',
+        orgId: h.orgId,
+        workflowId: WORKFLOW_ID,
+        versionId: saved.versionId,
+      }),
+    );
   });
 
   test('rejects amendment when patch result diverges or run is terminal', async () => {

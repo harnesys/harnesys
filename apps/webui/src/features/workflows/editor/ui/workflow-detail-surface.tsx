@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import {
+  applyWorkflowDefinitionMutation,
+  applyWorkflowRunUpdate,
   openWorkflowTemplateDialog,
   useWorkflowRunsWatch,
   workflowVersionLabel,
@@ -18,9 +20,7 @@ import {
   updateWorkflow,
   validateWorkflow,
   workflowQuery,
-  workflowQueryKey,
   workflowsQuery,
-  workflowsQueryKey,
   workflowVersionsQueryKey,
 } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
@@ -67,6 +67,8 @@ export function WorkflowDetailSurface({
     queryKey: workflowVersionsQueryKey(orgId, workflowId),
     queryFn: () => listWorkflowVersions(orgId, workflowId),
     enabled: Boolean(orgId && workflowId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const definitionsQuery = useQuery(workflowsQuery(orgId));
   const agentsQuery = useQuery({ ...orgScopedAgentsQuery(orgId), enabled: Boolean(orgId) });
@@ -119,9 +121,7 @@ export function WorkflowDetailSurface({
       return updateWorkflow(orgId, workflowId, { spec });
     },
     onSuccess: (next) => {
-      queryClient.setQueryData(workflowQueryKey(orgId, workflowId), next);
-      void queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) });
-      void queryClient.invalidateQueries({ queryKey: workflowVersionsQueryKey(orgId, workflowId) });
+      applyWorkflowDefinitionMutation(queryClient, orgId, next, { action: 'updated' });
       setEditorSpec((current) =>
         current === null
           ? current
@@ -152,9 +152,10 @@ export function WorkflowDetailSurface({
       });
     },
     onSuccess: (response) => {
-      queryClient.setQueryData(workflowQueryKey(orgId, workflowId), response.definition);
-      void queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) });
-      void queryClient.invalidateQueries({ queryKey: workflowVersionsQueryKey(orgId, workflowId) });
+      applyWorkflowDefinitionMutation(queryClient, orgId, response.definition, {
+        action: 'published',
+        version: response.version,
+      });
       setEditorSpec((current) =>
         current === null
           ? current
@@ -225,7 +226,7 @@ export function WorkflowDetailSurface({
       if (!run) {
         return;
       }
-      void queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] });
+      applyWorkflowRunUpdate(queryClient, orgId, run);
       useIdeStore.getState().openWorkflow(orgId, workflowId, { runId: run.id });
       void navigate(studioPath.workflowRun(orgId, workflowId, run.id));
     });

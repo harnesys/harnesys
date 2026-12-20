@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
 import {
   type ActorRef,
   type ImportWorkflowBody,
@@ -21,10 +21,15 @@ import {
   buildWorkflowVersionContent,
   type WorkflowVersionContent,
 } from '../../../domain/workflow/definition/workflow-definition.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { mapWorkflowSpecAgentIds } from '../../../domain/workflow/definition/workflow-export.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import { workflowIssuesFromZod } from '../../../domain/workflow/definition/workflow-validation.ts';
-import { appendWorkflowAudit, assertValidWorkflowSpec } from './workflow.helpers.ts';
+import {
+  appendWorkflowAudit,
+  assertValidWorkflowSpec,
+  eventVersionIdOf,
+} from './workflow.helpers.ts';
 
 export interface ImportWorkflowRequest {
   orgId: string;
@@ -39,6 +44,8 @@ export class ImportWorkflowUseCase {
     private readonly validator: WorkflowSpecValidatorPort,
     private readonly actors: WorkflowActorRefPort,
     private readonly audit: OrgAudit,
+    @Inject(WorkflowDefinitionEventsPort)
+    private readonly events?: WorkflowDefinitionEventsPort,
   ) {}
 
   async execute(request: ImportWorkflowRequest): Promise<WorkflowDefinition> {
@@ -84,6 +91,17 @@ export class ImportWorkflowUseCase {
       actorId: request.principal.userId,
       action: 'workflow_imported',
       resource: definition.id,
+      at: now,
+    });
+    const versions = await this.repository.listVersions(request.orgId, definition.id);
+    this.events?.emit({
+      type: 'definition',
+      action: 'imported',
+      orgId: request.orgId,
+      workflowId: definition.id,
+      definition,
+      versions,
+      ...eventVersionIdOf(definition),
       at: now,
     });
     return definition;

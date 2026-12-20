@@ -1,30 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import {
-  watchWorkflowRuns,
-  workflowQueryKey,
-  workflowRunsQueryKey,
-  workflowsQueryKey,
-} from '@/shared/api/workflows';
+import { watchWorkflowRuns, watchWorkflowsChanged } from '@/shared/api/workflows';
+import { applyWorkflowRunsWatchFrame, applyWorkflowsWatchFrame } from './workflow-watch';
 
-/** Invalidate cached workflow lists/runs whenever the org `workflow-runs` topic fires. */
-export function useWorkflowRunsWatch(orgId: string, workflowId?: string): void {
+/** Applies org `workflow-runs` and `workflows` watch frames directly to the query cache. */
+export function useWorkflowRunsWatch(orgId: string, _workflowId?: string): void {
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!orgId) {
       return;
     }
-    return watchWorkflowRuns(orgId, (frame) => {
-      void queryClient.invalidateQueries({ queryKey: workflowRunsQueryKey(orgId) });
-      void queryClient.invalidateQueries({ queryKey: workflowsQueryKey(orgId) });
-      if (workflowId !== undefined) {
-        void queryClient.invalidateQueries({ queryKey: workflowQueryKey(orgId, workflowId) });
-      }
-      if (frame.workflowId) {
-        void queryClient.invalidateQueries({
-          queryKey: workflowQueryKey(orgId, frame.workflowId),
-        });
-      }
+    const stopRuns = watchWorkflowRuns(orgId, (frame) => {
+      applyWorkflowRunsWatchFrame(queryClient, orgId, frame);
     });
-  }, [orgId, queryClient, workflowId]);
+    const stopWorkflows = watchWorkflowsChanged(orgId, (frame) => {
+      applyWorkflowsWatchFrame(queryClient, orgId, frame);
+    });
+    return () => {
+      stopRuns();
+      stopWorkflows();
+    };
+  }, [orgId, queryClient]);
 }
