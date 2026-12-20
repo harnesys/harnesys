@@ -11,6 +11,7 @@ import {
   type WorkflowSpecValidationResult,
   WorkflowSpecValidatorPort,
 } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { withWorkflowIssueActions } from '../../../domain/workflow/definition/workflow-validation.ts';
 
 /**
  * CORE-backed validator: structural + graph/expression/reference semantics,
@@ -22,7 +23,7 @@ export class CoreWorkflowSpecValidator extends WorkflowSpecValidatorPort {
     const validation = validateCoreWorkflowSpec(spec);
     const result = ValidateWorkflowResponseSchema.parse({
       valid: validation.valid,
-      issues: validation.issues,
+      issues: withWorkflowIssueActions(validation.issues),
     });
     if (!result.valid) {
       return result;
@@ -36,7 +37,7 @@ export class CoreWorkflowSpecValidator extends WorkflowSpecValidatorPort {
       if (error instanceof WorkflowValidationError) {
         return ValidateWorkflowResponseSchema.parse({
           valid: false,
-          issues: error.issues,
+          issues: withWorkflowIssueActions(error.issues),
         });
       }
       throw error;

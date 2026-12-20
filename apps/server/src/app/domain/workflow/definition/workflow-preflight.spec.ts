@@ -132,9 +132,12 @@ describe('workflow preflight', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  test('foreach without a known array is a range and warns on large fanout', () => {
+  test('foreach without a known array is a range and warns on dynamic and large fanout', () => {
     const result = buildWorkflowPreflight(foreachSpec({ maxItems: 500 }));
     expect(result.steps).toEqual({ kind: 'range', min: 3, max: 1503 });
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ code: 'dynamic_fanout', nodeId: 'each', severity: 'warning' }),
+    );
     expect(result.warnings).toContainEqual(
       expect.objectContaining({ code: 'large_fanout', nodeId: 'each', severity: 'warning' }),
     );

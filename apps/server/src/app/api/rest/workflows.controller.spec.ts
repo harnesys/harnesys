@@ -109,6 +109,9 @@ describe('WorkflowsController', () => {
     });
     expect(invalid.valid).toBe(false);
     expect(invalid.issues.length).toBeGreaterThan(0);
+    for (const issue of invalid.issues) {
+      expect(issue.action?.length ?? 0).toBeGreaterThan(0);
+    }
 
     const preflight = await controller.preflight(TEST_ORG_ID, {
       workflowId,

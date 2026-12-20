@@ -1,4 +1,5 @@
 import { Module } from '@harnesys/brix';
+import { ActorUseCaseModule } from '../../../application/actors/actor.use-case.module.ts';
 import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
@@ -15,6 +16,7 @@ import { WorkflowTemplateSqlAdapter } from './workflow-template.sql.adapter.ts';
 
 @Module({
   global: true,
+  imports: [ActorUseCaseModule],
   providers: [
     StructuralWorkflowSpecValidator,
     CoreWorkflowSpecValidator,

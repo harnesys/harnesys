@@ -142,6 +142,11 @@ function estimateForeachItems(
     }
     return exactEstimate(count);
   }
+  addWarning(state, {
+    code: 'dynamic_fanout',
+    message: `foreach "${nodeId}" items is dynamic; estimating 0..${maxItems} items`,
+    nodeId,
+  });
   if (maxItems > LARGE_FANOUT_WARNING_THRESHOLD) {
     addWarning(state, {
       code: 'large_fanout',

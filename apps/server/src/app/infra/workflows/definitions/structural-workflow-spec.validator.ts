@@ -4,6 +4,7 @@ import {
   type WorkflowSpecValidationResult,
   WorkflowSpecValidatorPort,
 } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { withWorkflowIssueActions } from '../../../domain/workflow/definition/workflow-validation.ts';
 
 /**
  * Structural validator backed by the frozen contracts schemas.
@@ -12,6 +13,10 @@ import {
 @Injectable()
 export class StructuralWorkflowSpecValidator extends WorkflowSpecValidatorPort {
   async validate(spec: unknown): Promise<WorkflowSpecValidationResult> {
-    return ValidateWorkflowResponseSchema.parse(validateWorkflowSpec(spec));
+    const response = validateWorkflowSpec(spec);
+    return ValidateWorkflowResponseSchema.parse({
+      valid: response.valid,
+      issues: withWorkflowIssueActions(response.issues),
+    });
   }
 }
