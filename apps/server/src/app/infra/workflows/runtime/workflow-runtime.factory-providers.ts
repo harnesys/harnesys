@@ -15,6 +15,7 @@ import {
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
+import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import { WorkflowHumanTaskService } from '../../../application/workflows/human/workflow-human-task.service.ts';
 import { WorkflowRunCanceller } from '../../../application/workflows/control/workflow-run-canceller.ts';
 import { WorkflowNotificationService } from '../../../application/workflows/notifications/workflow-notification.service.ts';
@@ -53,6 +54,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         subflowLauncher: WorkflowRunLauncher,
         issueOperations: WorkflowIssueOperations,
         notifications: WorkflowNotificationService,
+        workspaces: WorkflowWorkspaceResolverPort,
       ) =>
         new WorkflowNodeExecutor({
           lifecycle,
@@ -68,6 +70,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
           subflowLauncher,
           issueOperations,
           notifications,
+          workspaces,
         }),
       inject: [
         WorkflowStepLifecycle,
@@ -83,6 +86,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         WorkflowRunLauncher,
         WORKFLOW_ISSUE_OPERATIONS,
         WorkflowNotificationService,
+        WorkflowWorkspaceResolverPort,
       ],
     },
     {
@@ -91,12 +95,18 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         nodeExecutor: WorkflowNodeExecutor,
         expressions: WorkflowExpressionPort,
         canceller: WorkflowRunCanceller,
+        workspaces: WorkflowWorkspaceResolverPort,
       ) =>
         new WorkflowGraphRunner({
           nodeExecutor,
-          containerDeps: { expressions, canceller },
+          containerDeps: { expressions, canceller, workspaces },
         }),
-      inject: [WorkflowNodeExecutor, WORKFLOW_EXPRESSION_PORT, WorkflowRunCanceller],
+      inject: [
+        WorkflowNodeExecutor,
+        WORKFLOW_EXPRESSION_PORT,
+        WorkflowRunCanceller,
+        WorkflowWorkspaceResolverPort,
+      ],
     },
     {
       provide: WorkflowRunCoordinator,
