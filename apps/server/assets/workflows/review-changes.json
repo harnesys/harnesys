@@ -1,0 +1,341 @@
+{
+  "name": "Review changed files",
+  "description": "Fan out per changed file with structured findings, flatten/dedupe/rank them in a transform, then write a ranked summary. Replace placeholder agents 11111111-1111-4111-8111-111111111104 (reviewer) and ...106 (synthesizer).",
+  "tags": [
+    "review",
+    "dedupe",
+    "rank",
+    "s4"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Review changed files",
+      "description": "Review changed files in parallel, dedupe and rank findings, summarize.",
+      "tags": [
+        "review",
+        "dedupe",
+        "rank"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 500
+        },
+        "context": {
+          "type": "string",
+          "description": "Optional change context or instructions."
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "ranked": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "category": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "severity",
+              "category",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "summary",
+        "ranked",
+        "count"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "review",
+        "title": "Review files"
+      },
+      {
+        "id": "report",
+        "title": "Summarize"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "fan",
+          "type": "foreach",
+          "phase": "review",
+          "label": "Review each changed file",
+          "items": "inputs.files",
+          "itemKey": "item",
+          "concurrency": 4,
+          "maxItems": 500,
+          "errorMode": "collect-errors",
+          "body": {
+            "nodes": [
+              {
+                "id": "body-start",
+                "type": "start"
+              },
+              {
+                "id": "review",
+                "type": "agent",
+                "label": "Review file",
+                "agentId": "11111111-1111-4111-8111-111111111104",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "severity": {
+                            "type": "string",
+                            "enum": [
+                              "low",
+                              "medium",
+                              "high"
+                            ]
+                          },
+                          "category": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "severity",
+                          "category",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "findings"
+                  ],
+                  "additionalProperties": false
+                },
+                "prompt": "Review changed file \"{{ item }}\".\nAdditional context: {{ inputs.context }}\nReturn ONLY JSON {\"findings\":[{\"file\":\"...\",\"line\":1,\"severity\":\"low|medium|high\",\"category\":\"...\",\"message\":\"...\"}]}."
+              },
+              {
+                "id": "body-end",
+                "type": "end",
+                "output": {
+                  "findings": "{{ steps.review.output.findings }}"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "b1",
+                "from": "body-start",
+                "fromHandle": "out",
+                "to": "review"
+              },
+              {
+                "id": "b2",
+                "from": "review",
+                "fromHandle": "out",
+                "to": "body-end"
+              }
+            ]
+          }
+        },
+        {
+          "id": "collect",
+          "type": "transform",
+          "phase": "review",
+          "label": "Dedupe and rank findings",
+          "code": "const raw = ctx.steps.fan.output;\nconst rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.values) ? raw.values : []);\nconst seen = new Set();\nconst all = [];\nfor (const row of rows) {\n  const list = row && Array.isArray(row.findings) ? row.findings : [];\n  for (const item of list) {\n    if (!item || typeof item !== 'object') continue;\n    const key = [item.file, item.line === undefined ? '' : item.line, item.category, item.message].join('|');\n    if (seen.has(key)) continue;\n    seen.add(key);\n    all.push(item);\n  }\n}\nconst rank = { high: 0, medium: 1, low: 2 };\nall.sort((a, b) => (rank[a.severity] === undefined ? 3 : rank[a.severity]) - (rank[b.severity] === undefined ? 3 : rank[b.severity]));\nreturn { findings: all, count: all.length };"
+        },
+        {
+          "id": "report",
+          "type": "agent",
+          "phase": "report",
+          "label": "Summarize ranked findings",
+          "agentId": "11111111-1111-4111-8111-111111111106",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string"
+              },
+              "ranked": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                      ]
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "severity",
+                    "category",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "summary",
+              "ranked",
+              "count"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Changed files: {{ inputs.files }}\nContext: {{ inputs.context }}\nDeduplicated and ranked findings: {{ steps.collect.output }}\nReturn ONLY JSON {\"summary\":\"...\",\"ranked\":[...],\"count\":<number>} keeping the ranked findings and count."
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "agent_failed",
+          "message": "Review workflow failed"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "summary": "{{ steps.report.output.summary }}",
+            "ranked": "{{ steps.report.output.ranked }}",
+            "count": "{{ steps.report.output.count }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "fan"
+        },
+        {
+          "id": "e2",
+          "from": "fan",
+          "fromHandle": "done",
+          "to": "collect"
+        },
+        {
+          "id": "e3",
+          "from": "fan",
+          "fromHandle": "empty",
+          "to": "collect"
+        },
+        {
+          "id": "e4",
+          "from": "fan",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e5",
+          "from": "collect",
+          "fromHandle": "out",
+          "to": "report"
+        },
+        {
+          "id": "e6",
+          "from": "collect",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e7",
+          "from": "report",
+          "fromHandle": "out",
+          "to": "done"
+        },
+        {
+          "id": "e8",
+          "from": "report",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

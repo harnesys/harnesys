@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import * as runtime from '../packages/harnesys/index.ts';
 import { lspCapability } from '../packages/harnesys/src/packs/lsp/index.ts';
 import { skillsCapability } from '../packages/harnesys/src/packs/skills/index.ts';
+import { workflowsCapability } from '../packages/harnesys/src/packs/workflows/index.ts';
 
 const ROOT = join(import.meta.dir, '..');
 const TOOLS_MD = join(ROOT, 'apps/server/assets/skills/harnesys-system/references/tools.md');
@@ -37,6 +38,7 @@ const CAPABILITIES: Record<string, PackCapability> = {
   'knowledge-memory': runtime.knowledgeMemoryCapability,
   skills: skillsCapability,
   sources: runtime.sourcesCapability,
+  workflows: workflowsCapability,
 };
 
 const NUMBER_WORDS = [

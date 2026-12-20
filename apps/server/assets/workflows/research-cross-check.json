@@ -1,0 +1,383 @@
+{
+  "name": "Research with cross-check",
+  "description": "Gather claims from each source in a fan-out (errors collected as data), normalize cited versus unverified claims in a transform, cross-check them, and produce a cited report with an unverified count. Replace placeholder agents 11111111-1111-4111-8111-111111111105 (researcher), ...102 (verifier), ...106 (synthesizer).",
+  "tags": [
+    "research",
+    "citations",
+    "cross-check",
+    "s5"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Research with cross-check",
+      "description": "Gather from multiple sources, normalize citations, cross-check and report unverified claims.",
+      "tags": [
+        "research",
+        "citations",
+        "cross-check"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "description": "Research question."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "required": [
+        "question",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "string"
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "claim": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "cited",
+                  "unverified"
+                ]
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "claim",
+              "status",
+              "sources"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "unverifiedCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "report",
+        "claims",
+        "unverifiedCount"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "gather",
+        "title": "Gather"
+      },
+      {
+        "id": "check",
+        "title": "Cross-check"
+      },
+      {
+        "id": "report",
+        "title": "Report"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "gather",
+          "type": "foreach",
+          "phase": "gather",
+          "label": "Read each source",
+          "items": "inputs.sources",
+          "concurrency": 4,
+          "maxItems": 64,
+          "errorMode": "collect-errors",
+          "body": {
+            "nodes": [
+              {
+                "id": "body-start",
+                "type": "start"
+              },
+              {
+                "id": "read",
+                "type": "agent",
+                "label": "Extract claims from source",
+                "agentId": "11111111-1111-4111-8111-111111111105",
+                "outputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string"
+                    },
+                    "claims": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "claim": {
+                            "type": "string"
+                          },
+                          "quote": {
+                            "type": "string"
+                          },
+                          "citedUrl": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "claim",
+                          "quote"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "claims"
+                  ],
+                  "additionalProperties": false
+                },
+                "prompt": "Question: {{ inputs.question }}\nSource: \"{{ item }}\".\nExtract factual claims with a supporting quote and citation URL when available. Return ONLY JSON {\"source\":\"...\",\"claims\":[{\"claim\":\"...\",\"quote\":\"...\",\"citedUrl\":\"...\"}]}."
+              },
+              {
+                "id": "body-end",
+                "type": "end",
+                "output": {
+                  "source": "{{ item }}",
+                  "result": "{{ steps.read.output }}"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "id": "b1",
+                "from": "body-start",
+                "fromHandle": "out",
+                "to": "read"
+              },
+              {
+                "id": "b2",
+                "from": "read",
+                "fromHandle": "out",
+                "to": "body-end"
+              }
+            ]
+          }
+        },
+        {
+          "id": "normalize",
+          "type": "transform",
+          "phase": "check",
+          "label": "Normalize cited and unverified claims",
+          "code": "const raw = ctx.steps.gather.output;\nconst rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.values) ? raw.values : []);\nconst errors = raw && Array.isArray(raw.errors) ? raw.errors : [];\nconst claims = [];\nfor (const row of rows) {\n  if (!row || !row.result || !Array.isArray(row.result.claims)) continue;\n  const source = String(row.source || row.result.source || '');\n  for (const entry of row.result.claims) {\n    if (!entry || typeof entry.claim !== 'string') continue;\n    const quote = typeof entry.quote === 'string' ? entry.quote : '';\n    const citedUrl = typeof entry.citedUrl === 'string' ? entry.citedUrl : '';\n    const cited = citedUrl.length > 0 && quote.length > 0;\n    claims.push({\n      claim: entry.claim,\n      status: cited ? 'cited' : 'unverified',\n      sources: source.length > 0 ? [source] : [],\n    });\n  }\n}\nfor (const failure of errors) {\n  const key = failure && failure.key !== undefined ? String(failure.key) : '';\n  claims.push({\n    claim: 'source could not be verified',\n    status: 'unverified',\n    sources: key.length > 0 ? [key] : [],\n  });\n}\nreturn { claims, failedSources: errors.length };"
+        },
+        {
+          "id": "verify",
+          "type": "agent",
+          "phase": "check",
+          "label": "Cross-check claims",
+          "agentId": "11111111-1111-4111-8111-111111111102",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "claims": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "claim": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "cited",
+                        "unverified"
+                      ]
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "claim",
+                    "status",
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "claims"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Question: {{ inputs.question }}\nNormalized claims: {{ steps.normalize.output }}\nCross-check every claim against its sources. Keep \"cited\" only when a quote and citation support it; otherwise mark \"unverified\". Never invent sources. Return ONLY JSON {\"claims\":[{\"claim\":\"...\",\"status\":\"cited|unverified\",\"sources\":[\"...\"]}]}."
+        },
+        {
+          "id": "report",
+          "type": "agent",
+          "phase": "report",
+          "label": "Write cited report",
+          "agentId": "11111111-1111-4111-8111-111111111106",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "report": {
+                "type": "string"
+              },
+              "claims": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "claim": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "cited",
+                        "unverified"
+                      ]
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "claim",
+                    "status",
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "unverifiedCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "report",
+              "claims",
+              "unverifiedCount"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "Question: {{ inputs.question }}\nChecked claims: {{ steps.verify.output }}\nWrite a cited report. Keep every claim with status cited or unverified and its sources. Return ONLY JSON {\"report\":\"...\",\"claims\":[...],\"unverifiedCount\":<number>} where unverifiedCount counts claims with status \"unverified\"."
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "agent_failed",
+          "message": "Research cross-check failed for question {{ inputs.question }}"
+        },
+        {
+          "id": "done",
+          "type": "end",
+          "output": {
+            "report": "{{ steps.report.output.report }}",
+            "claims": "{{ steps.report.output.claims }}",
+            "unverifiedCount": "{{ steps.report.output.unverifiedCount }}"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "gather"
+        },
+        {
+          "id": "e2",
+          "from": "gather",
+          "fromHandle": "done",
+          "to": "normalize"
+        },
+        {
+          "id": "e3",
+          "from": "gather",
+          "fromHandle": "empty",
+          "to": "normalize"
+        },
+        {
+          "id": "e4",
+          "from": "gather",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e5",
+          "from": "normalize",
+          "fromHandle": "out",
+          "to": "verify"
+        },
+        {
+          "id": "e6",
+          "from": "normalize",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e7",
+          "from": "verify",
+          "fromHandle": "out",
+          "to": "report"
+        },
+        {
+          "id": "e8",
+          "from": "verify",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e9",
+          "from": "report",
+          "fromHandle": "out",
+          "to": "done"
+        },
+        {
+          "id": "e10",
+          "from": "report",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

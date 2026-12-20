@@ -65,6 +65,30 @@ Gotchas that bite most often:
 - Delegation tools are rejected for subagents.
 - Give a delegate exactly the tools its bounded task needs; every extra tool is paid tokens on every step.
 
+### When to grant the `workflows` pack
+
+`workflow_*` tools are the agent surface for Harnesys Workflows (durable multi-step orchestrations:
+agent steps, scripts, sandboxed transforms, branches, parallel/foreach/loop, subflows, human gates).
+Grant them only to an agent that should **author and/or operate** workflows, and attach the
+`workflow-authoring` skill in `skills` so it can load the spec contract, patterns and templates.
+
+- Authoring agent: `workflow_list`, `workflow_get`, `workflow_templates_list`,
+  `workflow_template_instantiate`, `workflow_validate`, `workflow_create`, `workflow_update`,
+  `workflow_publish` (+ `workflow_export`/`workflow_import`, `workflow_archive` when needed).
+- Operator/runner agent: `workflow_list`, `workflow_get`, `workflow_run`, `workflow_status`,
+  `workflow_events`, `workflow_control`, `workflow_step_retry` (+ `workflow_templates_list` to start
+  from a template). Ask for explicit confirmation before a run whose preflight requires it; pass
+  `confirm: true` to `workflow_run` only after the user agreed.
+- Naming any `workflow_*` tool enables pack `workflows` automatically (source `pack:workflows` in
+  `tools_catalog`). Prefer the 5-8 tools the role actually calls; each extra tool costs tokens.
+- An agent used as a **step executor inside a workflow** does not need (and cannot use) any
+  `workflow_*` tool: workflow agent steps always have pack `workflows`, the `agents` group,
+  delegation (`agents_spawn`/`handoff`/`status`/`send`/`stop`), `ask_user`, `map` and `wait` removed
+  by the workflow step tool policy (`WORKFLOW_STEP_TOOL_POLICY`), even when granted. Human input in
+  a workflow comes only from a `human` node; do not grant workflow tools to executor agents.
+- Triggering a published workflow on a schedule/webhook/event is an automation (`automation_*`,
+  `targetKind: "workflow"`), not a `workflow_*` tool; see the `automations` skill.
+
 ### Composing the toolset (applies to `agents_create` team members and `agents_create_subagent` delegates alike)
 
 1. Before creating, call `tools_catalog` — the default result is compact: `{ tools: [names] }`, paginated (`count`/`total`/`nextOffset`, `limit` up to 500). Pass `detail: true` for `{ name, description, sideEffect?, operations?, exposure?, source?, state?, group? }` rows; narrow with `query` (name/description substring), `exposure`, `state`, `source`, or `group`. `scope: "agent"` shows one agent's configured grants instead of the deployment view.
