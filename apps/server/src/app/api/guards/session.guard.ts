@@ -1,6 +1,7 @@
 import {
   CanActivate,
   createParamDecorator,
+  ForbiddenException,
   type GuardContext,
   Injectable,
   UnauthorizedException,
@@ -10,7 +11,12 @@ import { SessionExpiredException } from '../../domain/identity/identity.error.ts
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import { type SessionRecord, SessionStore } from '../../domain/identity/session-store.port.ts';
-import { extractBearerToken, orgIdFromRequest } from './worker-desk-proxy.ts';
+import {
+  extractBearerToken,
+  ORG_ID_HEADER,
+  ORG_SCOPE_MISMATCH_MESSAGE,
+  orgScopeFromRequest,
+} from './worker-desk-proxy.ts';
 
 export const PRINCIPAL_CONTEXT_KEY = 'identity:principal';
 export const TICKET_HEADER_NAME = 'X-Harnesys-Ticket';
@@ -119,11 +125,15 @@ export class SessionGuard extends CanActivate {
   }
 
   async canActivate(ctx: GuardContext): Promise<boolean> {
+    const url = new URL(ctx.request.url);
+    const scope = orgScopeFromRequest(url, ctx.request.headers.get(ORG_ID_HEADER));
     const accessToken = extractBearerToken(ctx.request.headers.get('Authorization'));
     if (!accessToken) {
-      const url = new URL(ctx.request.url);
       const credential = localOpsCredentialParam(url.pathname, ctx.request.method);
       if (credential !== null && hasLocalOpsCredential(ctx.request, credential)) {
+        if (scope.mismatch) {
+          throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
+        }
         return true;
       }
       throw new SessionExpiredException();
@@ -132,8 +142,10 @@ export class SessionGuard extends CanActivate {
     if (!isAlive(session)) {
       throw new SessionExpiredException();
     }
-    const orgId =
-      orgIdFromRequest(new URL(ctx.request.url), ctx.request.headers.get('X-Org-Id')) ?? '';
+    if (scope.mismatch) {
+      throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
+    }
+    const orgId = scope.orgId ?? '';
     const membership = orgId
       ? await this.memberships.findByUserAndOrg(session.userId, orgId)
       : null;

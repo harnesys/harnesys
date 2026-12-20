@@ -1,26 +1,40 @@
-import { createParamDecorator } from '@harnesys/brix';
+import { createParamDecorator, ForbiddenException } from '@harnesys/brix';
 import { OrgIdRequiredException } from '../domain/fleet/fleet.error.ts';
+import {
+  ORG_ID_HEADER,
+  ORG_SCOPE_MISMATCH_MESSAGE,
+  orgScopeFromRequest,
+} from './guards/worker-desk-proxy.ts';
 
-export const OrgIdHeader = createParamDecorator((_data, context) => {
-  const value = context.request.headers.get('X-Org-Id')?.trim() ?? '';
-  if (!value) {
-    throw new OrgIdRequiredException();
-  }
-  return value;
-});
+interface OrgIdResolutionOptions {
+  allowQuery: boolean;
+}
 
-export const OrgIdFromRequest = createParamDecorator((_data, context) => {
-  const header = context.request.headers.get('X-Org-Id')?.trim() ?? '';
-  if (header) {
-    return header;
+export function resolveOrgIdFromRequest(request: Request, options: OrgIdResolutionOptions): string {
+  const url = new URL(request.url);
+  const scope = orgScopeFromRequest(url, request.headers.get(ORG_ID_HEADER));
+  if (scope.mismatch) {
+    throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
   }
-  const url = new URL(context.request.url);
-  const query = url.searchParams.get('orgId')?.trim() ?? '';
-  if (!query) {
-    throw new OrgIdRequiredException();
+  if (scope.orgId) {
+    return scope.orgId;
   }
-  return query;
-});
+  if (options.allowQuery) {
+    const query = url.searchParams.get('orgId')?.trim() ?? '';
+    if (query) {
+      return query;
+    }
+  }
+  throw new OrgIdRequiredException();
+}
+
+export const OrgIdHeader = createParamDecorator((_data, context) =>
+  resolveOrgIdFromRequest(context.request, { allowQuery: false }),
+);
+
+export const OrgIdFromRequest = createParamDecorator((_data, context) =>
+  resolveOrgIdFromRequest(context.request, { allowQuery: true }),
+);
 
 export const BearerToken = createParamDecorator((_data, context) => {
   const header = context.request.headers.get('Authorization') ?? '';
