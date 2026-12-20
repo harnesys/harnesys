@@ -8,6 +8,9 @@ import { WorkspaceRefSchema } from './workspace-ref.ts';
 export const ThreadKindSchema = z.enum(['direct', 'chat', 'group', 'issue', 'workflow']);
 export type ThreadKind = z.infer<typeof ThreadKindSchema>;
 
+export const CreateThreadKindSchema = z.enum(['direct', 'chat', 'group', 'issue']);
+export type CreateThreadKind = z.infer<typeof CreateThreadKindSchema>;
+
 export const ThreadOriginSchema = z.enum(['user', 'automation', 'eval']);
 export type ThreadOrigin = z.infer<typeof ThreadOriginSchema>;
 
@@ -236,7 +239,7 @@ export const CreateThreadBodySchema = z.object({
     .trim()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
-  kind: ThreadKindSchema.optional(),
+  kind: CreateThreadKindSchema.optional(),
   origin: ThreadOriginSchema.optional(),
   evalBenchId: z.string().uuid().optional(),
   evalBenchTitle: z.string().trim().min(1).max(120).optional(),

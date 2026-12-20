@@ -203,7 +203,7 @@ describe('issue workflow runs, notifications, automations and thread kind', () =
     expect(item.targetKind).toBe('workflow');
     expect(ThreadKindSchema.safeParse('workflow').success).toBe(true);
     expect(CreateThreadBodySchema.safeParse({ kind: 'workflow', title: 'Hidden' }).success).toBe(
-      true,
+      false,
     );
   });
 });
