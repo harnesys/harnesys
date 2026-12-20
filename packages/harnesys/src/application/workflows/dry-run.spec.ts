@@ -80,7 +80,9 @@ describe('buildWorkflowDryRun and preflightWorkflow', () => {
     expect(dry.preflight.steps).toEqual({ kind: 'exact', value: 1 });
     expect(dry.preflight.agentCalls).toEqual({ kind: 'exact', value: 1 });
     expect(dry.preflight.costUsd).toEqual({ kind: 'unknown' });
-    expect(dry.preflight.warnings.some((warning) => warning.code === 'cost_unknown')).toBe(true);
+    expect(
+      dry.preflight.warnings.some((warning) => warning.code === 'cost_estimate_unknown'),
+    ).toBe(true);
     expect(dry.preflight.agents).toEqual([
       { agentId: AGENT_A, nodeIds: ['work'], calls: { kind: 'exact', value: 1 } },
     ]);
@@ -236,8 +238,37 @@ describe('buildWorkflowDryRun and preflightWorkflow', () => {
     );
     expect(
       limited.warnings.some(
-        (warning) => warning.code === 'limit_max_agent_calls' && warning.severity === 'error',
+        (warning) => warning.code === 'agent_calls_exceed_limit' && warning.severity === 'error',
       ),
     ).toBe(true);
+  });
+
+  test('uses the canonical preflight warning codes instead of legacy limit/cost names', () => {
+    const foreach = foreachSpec(2);
+    const exceeded = preflightWorkflow(foreach, { files: ['a', 'b', 'c'] });
+    expect(exceeded.warnings.some((warning) => warning.code === 'foreach_items_exceed_max')).toBe(
+      true,
+    );
+    expect(
+      exceeded.warnings.some(
+        (warning) =>
+          warning.code === 'foreach_items_exceed_max' && warning.severity === 'error',
+      ),
+    ).toBe(true);
+
+    const limited = preflightWorkflow(
+      foreachSpec(),
+      { files: ['a', 'b', 'c'] },
+      { limits: { maxAgentCalls: 2 } },
+    );
+    const codes = new Set(limited.warnings.map((warning) => warning.code));
+    expect(codes.has('agent_calls_exceed_limit')).toBe(true);
+    expect(codes.has('cost_estimate_unknown')).toBe(true);
+    expect(codes.has('limit_max_agent_calls')).toBe(false);
+    expect(codes.has('limit_max_items')).toBe(false);
+    expect(codes.has('cost_unknown')).toBe(false);
+
+    const invalid = preflightWorkflow(foreach, {});
+    expect(invalid.warnings.some((warning) => warning.code === 'invalid_inputs')).toBe(true);
   });
 });

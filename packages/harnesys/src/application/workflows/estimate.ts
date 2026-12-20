@@ -10,6 +10,7 @@ import type { CompiledWorkflowGraph, CompiledWorkflowPlan } from './compile.ts';
 import { createExpressionContext } from './context.ts';
 import { nodePathKey, parallelBranchPathKey } from './paths.ts';
 import { parseReferencePath, resolveReferencePath } from './references.ts';
+import { WORKFLOW_PREFLIGHT_WARNING_CODES } from './types.ts';
 
 export interface Multiplicity {
   min: number;
@@ -160,7 +161,7 @@ export function estimateGraph(
         const items = foreachItemRange(node, state);
         if (items.dynamic) {
           state.warnings.push({
-            code: 'dynamic_fanout',
+            code: WORKFLOW_PREFLIGHT_WARNING_CODES.dynamicFanout,
             severity: 'warning',
             nodeId: node.id,
             message: `foreach "${node.id}" items is dynamic; estimating 0..${items.range.max} items`,
@@ -168,7 +169,7 @@ export function estimateGraph(
         }
         if (items.range.max > state.largeFanoutThreshold) {
           state.warnings.push({
-            code: 'large_fanout',
+            code: WORKFLOW_PREFLIGHT_WARNING_CODES.largeFanout,
             severity: 'warning',
             nodeId: node.id,
             message: `foreach "${node.id}" can fan out up to ${items.range.max} items`,
@@ -176,7 +177,7 @@ export function estimateGraph(
         }
         if (items.exceeded) {
           state.warnings.push({
-            code: 'limit_max_items',
+            code: WORKFLOW_PREFLIGHT_WARNING_CODES.foreachItemsExceedMax,
             severity: 'error',
             nodeId: node.id,
             message: `foreach "${node.id}" items exceed maxItems ${Math.min(node.maxItems, state.limits.fanoutMaxItems)}`,

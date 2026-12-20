@@ -21,6 +21,7 @@ import type { WorkflowSchemaValidationResult, WorkflowValidationOptions } from '
 import {
   WORKFLOW_MAX_GRAPH_NESTING,
   WORKFLOW_MAX_TOTAL_NODES,
+  WORKFLOW_PREFLIGHT_WARNING_CODES,
   WorkflowValidationError,
 } from './types.ts';
 import { validateWorkflowInputs, validateWorkflowSpec } from './validate-spec.ts';
@@ -44,10 +45,15 @@ export interface WorkflowDryRunOptions {
   requireConfirmation?: boolean;
 }
 
+const PREFLIGHT_WARNING_CODE_BY_ISSUE_CODE: Record<string, string> = {
+  limit_max_items: WORKFLOW_PREFLIGHT_WARNING_CODES.foreachItemsExceedMax,
+  limit_max_agent_calls: WORKFLOW_PREFLIGHT_WARNING_CODES.agentCallsExceedLimit,
+};
+
 function issuesToWarnings(issues: readonly WorkflowValidationIssue[]): WorkflowPreflightWarning[] {
   return issues.map((issue) => {
     const warning: WorkflowPreflightWarning = {
-      code: issue.code,
+      code: PREFLIGHT_WARNING_CODE_BY_ISSUE_CODE[issue.code] ?? issue.code,
       message: issue.message,
       severity: issue.severity,
     };
@@ -93,7 +99,7 @@ export function buildWorkflowDryRun(
   estimateGraph(plan.graph, plan.graph.pathPrefix, { min: 1, max: 1 }, 0, state);
   if (state.agentCalls.max > limits.maxAgentCalls) {
     state.warnings.push({
-      code: 'limit_max_agent_calls',
+      code: WORKFLOW_PREFLIGHT_WARNING_CODES.agentCallsExceedLimit,
       severity: 'error',
       message: `estimated agent calls (${state.agentCalls.max}) exceed maxAgentCalls limit ${limits.maxAgentCalls}`,
     });
@@ -109,7 +115,7 @@ export function buildWorkflowDryRun(
     } else {
       costUsd = { kind: 'unknown' };
       state.warnings.push({
-        code: 'cost_unknown',
+        code: WORKFLOW_PREFLIGHT_WARNING_CODES.costEstimateUnknown,
         severity: 'warning',
         message: 'cost estimate is unknown because agent pricing is not provided',
       });
@@ -161,7 +167,7 @@ export function preflightWorkflow(
   }
   const inputWarnings: WorkflowPreflightWarning[] = dryRun.inputValidation.errors.map(
     (error) => ({
-      code: 'invalid_inputs',
+      code: WORKFLOW_PREFLIGHT_WARNING_CODES.invalidInputs,
       severity: 'error' as const,
       message: `inputs.${error.path.join('.') || '$'}: ${error.message}`,
     }),

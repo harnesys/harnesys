@@ -155,6 +155,7 @@ describe('validateWorkflowAmendment', () => {
     const issue = changedLocked.issues.find((entry) => entry.code === 'locked_node_changed');
     expect(issue?.nodeId).toBe('a');
     expect(issue?.message).toContain('a');
+    expect(issue?.action).toContain('started/settled nodes');
 
     const invalidDerived = validateWorkflowAmendment({
       baseSpec: base,

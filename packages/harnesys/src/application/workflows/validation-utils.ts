@@ -6,6 +6,89 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const VALIDATION_ISSUE_ACTIONS: Record<string, string> = {
+  schema_invalid:
+    'Fix the field at the listed path to match the WorkflowSpec schema (schemaVersion 1).',
+  schema_dialect: 'Remove $schema or use a JSON Schema draft 2020-12 dialect URI.',
+  schema_contradiction:
+    'Fix the contradictory JSON Schema constraints (bounds, required/additionalProperties, enum/const).',
+  duplicate_node_id: 'Rename the node so every node id is unique within its graph.',
+  duplicate_edge_id: 'Rename the edge so every edge id is unique within its graph.',
+  duplicate_branch_case: 'Use unique case ids within the branch node.',
+  duplicate_parallel_branch: 'Use unique branch ids within the parallel node.',
+  start_count: 'Keep exactly one node of type "start" in every graph.',
+  end_count: 'Add at least one node of type "end" to every graph.',
+  start_has_incoming: 'Remove edges that target the start node.',
+  edge_endpoint_missing:
+    'Point edge.from/edge.to at existing node ids in the same graph or create the missing node.',
+  edge_handle_invalid:
+    'Connect the edge from a handle the source node exposes (out/error, branch case:<id>/default, foreach done/empty/error, loop done/exhausted/error, parallel done/error).',
+  edge_ambiguous: 'Keep one outgoing edge per handle; use a branch node for alternatives.',
+  node_dead_end:
+    'Connect the node on a valid outgoing handle to the next node or an end node, or remove it.',
+  unreachable_node: 'Connect the node on a path reachable from the start node, or remove it.',
+  graph_cycle: 'Replace the cycle with a loop node; only loop bodies may repeat.',
+  branch_no_default: 'Add an edge from the branch node handle "default".',
+  unknown_phase: 'Declare the phase id in spec.phases or remove node.phase.',
+  step_reference_not_preceding:
+    'Reference only steps that always execute before this node (or outer steps inside containers).',
+  unknown_step_reference: 'Change the reference to an existing preceding step id.',
+  steps_reference_missing_node: 'Use steps.<nodeId>.output with a concrete node id.',
+  dynamic_step_reference: 'Use a static steps.<nodeId> reference instead of steps[...].',
+  scope_variable_unavailable:
+    'Use item/index/items only inside foreach bodies and iteration only inside loop bodies/conditions.',
+  template_syntax: 'Close every {{ ... }} template tag.',
+  template_expression_invalid:
+    'Use only data references like {{ inputs.x }} or {{ steps.<id>.output.field }} in templates.',
+  template_reference_unknown:
+    'Reference only inputs, steps, item, index, items or iteration in templates.',
+  loop_missing_condition: 'Add until or while to the loop.',
+  limit_max_items: 'Reduce foreach maxItems or the items array to the fan-out limit (4096).',
+  limit_max_concurrency: 'Set foreach concurrency within the allowed agent concurrency bounds.',
+  limit_max_agent_calls: 'Reduce agent nodes or fan-out/loop ranges to the agent-call limit (1000).',
+  limit_loop_iterations: 'Reduce loop maxIterations to 1000 or less.',
+  limit_nodes: 'Split the workflow so each graph has at most 1000 nodes.',
+  limit_total_nodes: 'Split the workflow so nested graphs have at most 4096 nodes total.',
+  limit_graph_nesting: 'Reduce container nesting to 16 levels or less.',
+  subflow_depth_exceeded: 'Reduce nested subflow depth to 8 or fewer.',
+  unknown_subflow_workflow: 'Use the id of an existing workflow or publish it first.',
+  env_key_reserved:
+    'Rename or remove the HARNESYS_* env key; those variables are reserved by the harness.',
+  locked_node_changed:
+    'Keep started/settled nodes unchanged; start a new run to change their logic.',
+  locked_edge_changed:
+    'Keep edges touching started/settled nodes unchanged; start a new run to change them.',
+};
+
+export function actionForValidationIssue(input: {
+  code: string;
+  path: readonly (string | number)[];
+  severity?: 'error' | 'warning';
+}): string {
+  if (input.code === 'edge_endpoint_missing') {
+    const endpoint = input.path[input.path.length - 1];
+    if (endpoint === 'from') {
+      return 'Point edge.from at an existing node id in the same graph or create that node.';
+    }
+    if (endpoint === 'to') {
+      return 'Point edge.to at an existing node id in the same graph or create that node.';
+    }
+  }
+  if (input.code === 'env_key_reserved') {
+    const key = input.path[input.path.length - 1];
+    const name = typeof key === 'string' && key.length > 0 ? key : 'HARNESYS_*';
+    return `Rename or remove env key "${name}"; HARNESYS_* variables are reserved by the harness.`;
+  }
+  const known = VALIDATION_ISSUE_ACTIONS[input.code];
+  if (known !== undefined) {
+    return known;
+  }
+  if (input.severity === 'warning') {
+    return 'Review this warning and adjust the graph if the behavior is unintended.';
+  }
+  return 'Fix the issue at the listed path, then validate the workflow again.';
+}
+
 export function addValidationIssue(
   issues: WorkflowValidationIssue[],
   input: {
@@ -17,17 +100,18 @@ export function addValidationIssue(
     action?: string;
   },
 ): void {
+  const severity = input.severity ?? 'error';
   const issue: WorkflowValidationIssue = {
     path: input.path,
     code: input.code,
     message: input.message,
-    severity: input.severity ?? 'error',
+    severity,
+    action:
+      input.action ??
+      actionForValidationIssue({ code: input.code, path: input.path, severity }),
   };
   if (input.nodeId !== undefined) {
     issue.nodeId = input.nodeId;
-  }
-  if (input.action !== undefined) {
-    issue.action = input.action;
   }
   issues.push(issue);
 }

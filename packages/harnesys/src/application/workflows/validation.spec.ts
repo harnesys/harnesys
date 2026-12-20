@@ -230,4 +230,123 @@ describe('validateWorkflowSpec structure', () => {
     expect(result.valid).toBe(false);
     expect(result.issues.some((issue) => issue.message.includes('ghost'))).toBe(true);
   });
+
+  test('accepts non-reserved script env keys and rejects HARNESYS_* override attempts', () => {
+    const scriptSpec = (env: Record<string, string>) =>
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            { id: 'shell', type: 'script', command: 'echo hi', env },
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'shell' },
+            { id: 'e2', from: 'shell', fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      );
+
+    const valid = validateWorkflowSpec(
+      scriptSpec({ INPUT_PATH: 'src', OTHER_KEY: 'ok' }),
+    );
+    expect(valid.valid).toBe(true);
+    expect(valid.issues).toEqual([]);
+
+    const reserved = validateWorkflowSpec(
+      scriptSpec({
+        HARNESYS_WORKFLOW_RUN_ID: 'spoofed',
+        HARNESYS_WORKFLOW_ORG_ID: 'spoofed-org',
+        SAFE_KEY: 'ok',
+      }),
+    );
+    expect(reserved.valid).toBe(false);
+    const reservedIssues = reserved.issues.filter((issue) => issue.code === 'env_key_reserved');
+    expect(reservedIssues).toHaveLength(2);
+    expect(reservedIssues.map((issue) => issue.path)).toEqual([
+      ['graph', 'nodes', 1, 'env', 'HARNESYS_WORKFLOW_ORG_ID'],
+      ['graph', 'nodes', 1, 'env', 'HARNESYS_WORKFLOW_RUN_ID'],
+    ]);
+    expect(reservedIssues.every((issue) => issue.nodeId === 'shell')).toBe(true);
+    expect(reservedIssues.every((issue) => issue.severity === 'error')).toBe(true);
+    expect(reservedIssues[0]?.action).toContain('HARNESYS_WORKFLOW_ORG_ID');
+    expect(reservedIssues.every((issue) => typeof issue.action === 'string' && issue.action.length > 0)).toBe(
+      true,
+    );
+  });
+
+  test('attaches a deterministic action to every validation issue', () => {
+    const cases = [
+      validateWorkflowSpec({ meta: { name: 'No start' }, graph: { nodes: [], edges: [] } }),
+      validateWorkflowSpec(
+        specWithGraph(
+          graph(
+            [{ id: 'start', type: 'start' }, { id: 'done', type: 'end' }],
+            [{ id: 'e1', from: 'start', fromHandle: 'error', to: 'done' }],
+          ),
+        ),
+      ),
+      validateWorkflowSpec(specWithGraph(linearAgentGraph(1, () => 'Use {{ steps.ghost.output }}'))),
+      validateWorkflowSpec(
+        specWithGraph(
+          graph(
+            [
+              { id: 'start', type: 'start' },
+              {
+                id: 'loop',
+                type: 'loop',
+                maxIterations: 3,
+                body: graph(
+                  [{ id: 'bs', type: 'start' }, { id: 'be', type: 'end' }],
+                  [{ id: 'b', from: 'bs', fromHandle: 'out', to: 'be' }],
+                ),
+              },
+              { id: 'done', type: 'end' },
+            ],
+            [
+              { id: 'e1', from: 'start', fromHandle: 'out', to: 'loop' },
+              { id: 'e2', from: 'loop', fromHandle: 'done', to: 'done' },
+            ],
+          ),
+        ),
+      ),
+      validateWorkflowSpec(
+        specWithGraph(
+          graph(
+            [
+              { id: 'start', type: 'start' },
+              {
+                id: 'shell',
+                type: 'script',
+                command: 'echo hi',
+                env: { HARNESYS_WORKFLOW_RUN_ID: 'spoofed' },
+              },
+              { id: 'done', type: 'end' },
+            ],
+            [
+              { id: 'e1', from: 'start', fromHandle: 'out', to: 'shell' },
+              { id: 'e2', from: 'shell', fromHandle: 'out', to: 'done' },
+            ],
+          ),
+        ),
+      ),
+      validateWorkflowSpec({ meta: { name: 'Bad schema' }, graph: { nodes: 'nope' } }),
+    ];
+    for (const result of cases) {
+      expect(result.valid).toBe(false);
+      expect(result.issues.length).toBeGreaterThan(0);
+      for (const issue of result.issues) {
+        expect(typeof issue.action).toBe('string');
+        expect(issue.action?.trim().length ?? 0).toBeGreaterThan(0);
+      }
+    }
+    const missingStart = cases[0]?.issues.find((issue) => issue.code === 'start_count');
+    expect(missingStart?.action).toBe('Keep exactly one node of type "start" in every graph.');
+    const badHandle = cases[1]?.issues.find((issue) => issue.code === 'edge_handle_invalid');
+    expect(badHandle?.action).toContain('handle');
+    const reservedIssue = cases[4]?.issues.find((issue) => issue.code === 'env_key_reserved');
+    expect(reservedIssue?.action).toContain('HARNESYS_WORKFLOW_RUN_ID');
+    const schemaIssue = cases[5]?.issues.find((issue) => issue.code === 'schema_invalid');
+    expect(schemaIssue?.action).toContain('WorkflowSpec schema');
+  });
 });
