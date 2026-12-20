@@ -150,6 +150,7 @@ export function retryChunk(error: unknown, attempt: number, plan: RetryPlan): St
     maxRetries,
     delayMs: plan.waitMs,
     message: retryMessage(error, attempt + 1, maxRetries, plan.waitMs),
+    code: 'provider_retry',
   };
 }
 export function abortableSleep(waitMs: number, signal: AbortSignal | undefined): Promise<void> {

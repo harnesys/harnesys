@@ -192,3 +192,79 @@ describe('graph resume from checkpoint', () => {
     expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
   });
 });
+
+describe('graph resume budget preservation', () => {
+  test('keeps steps, tokens, startedAt, stops, extend and deadline on resume from waiting', async () => {
+    const modelCalls = { count: 0 };
+    const toolCalls = { count: 0 };
+    const state = new InMemoryRuntimeState('session-waiting-budget');
+    const agent: AgentDefinition = {
+      ...agentOf(),
+      budget: { maxSteps: 100, maxTokens: 1000, policy: 'error' },
+      graph: {
+        nodes: {
+          start: { type: 'core:start' },
+          think: {
+            type: 'llm:generate',
+            prompt: 'main',
+            messages: '$state.messages',
+            tools: [],
+          },
+          end: { type: 'core:end' },
+        },
+        edges: [
+          { from: 'start', to: 'think' },
+          { from: 'think', to: 'end' },
+        ],
+      },
+    };
+    const snap = snapOf({ messages: [{ role: 'user', content: 'hi' }] }, 5);
+    snap.status = 'waiting';
+    snap.cursor = {
+      nodes: { think: { phase: 'recorded', nodeExecutionId: 'run-1:think:0' } },
+      interrupt: {
+        interruptId: 'wait-1',
+        reason: 'wait',
+        resumeSchema: { type: 'object' },
+        nodeId: 'think',
+        source: 'wait',
+      },
+      budget: {
+        steps: 7,
+        tokens: 50,
+        startedAt: 1000,
+        stops: 2,
+        extend: { steps: 5 },
+        deadlineAt: 5000,
+      },
+    };
+    state.hydrate(snap);
+    const events: Event[] = [];
+    for await (const ev of startGraph({
+      agent,
+      input: null,
+      state,
+      models: modelPort(modelCalls),
+      toolRegistry: new Map([[spyTool(toolCalls).name, spyTool(toolCalls)]]),
+      paths: { cwd: '/private/var/folders/9n/rd8dcm_j16g_hg2pv661mn3w0000gn/T/opencode' },
+      plan: compileOrThrow(agent),
+      toolMessages: 'barrier',
+      agents: { resolve: () => undefined },
+      startNodeId: 'think',
+      resumePayload: { timedOut: false },
+    })) {
+      events.push(ev);
+    }
+    const finalSnap = await state.load();
+    expect(finalSnap?.status).toBe('completed');
+    expect(finalSnap?.cursor.budget).toMatchObject({
+      steps: 8,
+      tokens: 50,
+      startedAt: 1000,
+      stops: 2,
+      extend: { steps: 5 },
+      deadlineAt: 5000,
+    });
+    expect(events.some((ev) => ev.type === 'run.completed')).toBe(true);
+  });
+});

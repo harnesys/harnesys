@@ -179,3 +179,105 @@ describe('eventToSessionEvent replay fields', () => {
     expect(out !== null && Object.hasOwn(out, 'purpose')).toBe(false);
   });
 });
+
+describe('agent spawn/complete session event fields', () => {
+  test('preserves quotaSteps, agentName and workspace on agent.spawned', () => {
+    const out = eventToSessionEvent(
+      graphEvent('agent.spawned', {
+        agentId: 'delegate',
+        agentName: 'Verifier',
+        spawnId: 'spawn-1',
+        quotaSteps: 12,
+        taskInput: { x: 1 },
+        workspace: { kind: 'thread' },
+      }),
+    );
+    expect(out).toMatchObject({
+      type: 'agent.spawned',
+      agentId: 'delegate',
+      agentName: 'Verifier',
+      spawnId: 'spawn-1',
+      quotaSteps: 12,
+      workspace: { kind: 'thread' },
+    });
+  });
+
+  test('preserves delegate identity on agent.completed and agent.failed', () => {
+    const completed = eventToSessionEvent(
+      graphEvent('agent.completed', {
+        agentId: 'delegate',
+        agentName: 'Verifier',
+        spawnId: 'spawn-1',
+      }),
+    );
+    expect(completed).toEqual({
+      type: 'agent.completed',
+      agentId: 'delegate',
+      agentName: 'Verifier',
+      spawnId: 'spawn-1',
+    });
+    const failed = eventToSessionEvent(
+      graphEvent('agent.failed', {
+        agentId: 'delegate',
+        agentName: 'Verifier',
+        spawnId: 'spawn-1',
+        code: 'model_error',
+        message: 'down',
+      }),
+    );
+    expect(failed).toMatchObject({
+      type: 'agent.failed',
+      agentId: 'delegate',
+      agentName: 'Verifier',
+      code: 'model_error',
+      message: 'down',
+    });
+  });
+});
+
+describe('model.stats prompt cache fields', () => {
+  test('keeps promptCacheKey and toolSetDigest when present', () => {
+    const out = eventToSessionEvent(
+      graphEvent('model.stats', {
+        tools: 2,
+        promptCacheKey: 'key-1',
+        toolSetDigest: 'digest-1',
+      }),
+    );
+    expect(out).toMatchObject({
+      type: 'model.stats',
+      promptCacheKey: 'key-1',
+      toolSetDigest: 'digest-1',
+    });
+  });
+});
+
+describe('retry events', () => {
+  test('keeps provider retry code and structured repair diagnostics', () => {
+    const provider = eventToSessionEvent(
+      graphEvent('model.retry', {
+        attempt: 1,
+        maxRetries: 6,
+        delayMs: 10,
+        message: 'retrying',
+        code: 'provider_retry',
+      }),
+    );
+    expect(provider).toMatchObject({ type: 'model.retry', code: 'provider_retry' });
+    const repair = eventToSessionEvent(
+      graphEvent('model.retry', {
+        attempt: 1,
+        maxRetries: 5,
+        delayMs: 0,
+        message: 'structured output invalid',
+        code: 'structured_output_invalid',
+        issues: [{ instancePath: '/score', message: 'must be integer' }],
+      }),
+    );
+    expect(repair).toMatchObject({
+      type: 'model.retry',
+      code: 'structured_output_invalid',
+      issues: [{ instancePath: '/score', message: 'must be integer' }],
+    });
+  });
+});

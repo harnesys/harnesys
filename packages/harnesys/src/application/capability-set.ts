@@ -60,6 +60,47 @@ export type {
   RunToolEntry,
 } from './capability-explain.ts';
 export { isOn, PACK_PREFIX, projectToolRegistry } from './capability-explain.ts';
+export interface CapabilityToolPolicy {
+  denyPacks?: readonly string[];
+  denyTools?: readonly string[];
+  denyGroups?: readonly string[];
+  denyInteractive?: boolean;
+  reason?: string;
+}
+
+export const WORKFLOW_STEP_TOOL_POLICY: CapabilityToolPolicy = {
+  denyPacks: ['workflows', 'orchestration', 'delegation'],
+  denyGroups: ['agents'],
+  denyTools: [
+    'ask_user',
+    'map',
+    'wait',
+    'agents_spawn',
+    'agents_handoff',
+    'agents_status',
+    'agents_send',
+    'agents_stop',
+    'workflow_list',
+    'workflow_get',
+    'workflow_create',
+    'workflow_update',
+    'workflow_validate',
+    'workflow_publish',
+    'workflow_archive',
+    'workflow_run',
+    'workflow_status',
+    'workflow_events',
+    'workflow_control',
+    'workflow_step_retry',
+    'workflow_templates_list',
+    'workflow_template_instantiate',
+    'workflow_export',
+    'workflow_import',
+  ],
+  denyInteractive: true,
+  reason: 'workflow agent step policy',
+};
+
 export interface CapabilityUniverse {
   registrations: PackRegistration[];
   baseRegistry: Map<string, ToolDefinition>;
@@ -73,6 +114,7 @@ export interface CapabilityUniverse {
   modeSource?: ModeBindingSource;
   sandbox?: boolean;
   permissions?: PermissionMap;
+  toolPolicy?: CapabilityToolPolicy;
 }
 export interface CapabilitySet {
   registry: RunRegistry;
@@ -127,6 +169,7 @@ export function resolveCapabilitySet(
   subtractDisallowed(asm, def);
   applyAgentExposure(asm, def);
   applyMode(asm, def, universe.mode ?? def.mode);
+  applyToolPolicy(asm, universe.toolPolicy);
   applySandbox(asm, universe);
   applyDeniedOps(asm, universe);
   applyToolAllowlist(asm, def);
@@ -429,6 +472,28 @@ function subtractModeLists(asm: Assembly, mode: ModeCapabilityFields): void {
     }
     asm.registry.delete(name);
     asm.ex.disabled(name, 'tool', entry.source, `mode:${mode.id} disabledTools`);
+  }
+}
+function applyToolPolicy(asm: Assembly, policy: CapabilityToolPolicy | undefined): void {
+  if (policy === undefined) {
+    return;
+  }
+  const denyPacks = new Set(policy.denyPacks ?? []);
+  const denyTools = new Set(policy.denyTools ?? []);
+  const denyGroups = new Set(policy.denyGroups ?? []);
+  const reason = policy.reason ?? 'tool policy';
+  for (const [name, entry] of asm.registry) {
+    const pack = packNameOf(entry.source);
+    const denied =
+      (pack !== undefined && denyPacks.has(pack)) ||
+      denyTools.has(name) ||
+      (entry.def.group !== undefined && denyGroups.has(entry.def.group)) ||
+      (policy.denyInteractive === true && entry.def.interactive === true);
+    if (!denied) {
+      continue;
+    }
+    asm.registry.delete(name);
+    asm.ex.deniedByUniverse(name, 'tool', entry.source, reason);
   }
 }
 function applySandbox(asm: Assembly, universe: CapabilityUniverse): void {
@@ -827,6 +892,16 @@ function filteredDiscover(
       allowed !== undefined &&
       !isToolAllowed(allowed, toolName) &&
       !isToolAllowlistExempt(toolName, 'host', coreOn)
+    ) {
+      return undefined;
+    }
+    const policy = universe.toolPolicy;
+    if (
+      policy !== undefined &&
+      ((policy.denyGroups?.includes(found.group ?? '') ?? false) ||
+        (policy.denyTools?.includes(toolName) ?? false) ||
+        (policy.denyPacks?.some((name) => pack === name) ?? false) ||
+        (policy.denyInteractive === true && found.interactive === true))
     ) {
       return undefined;
     }

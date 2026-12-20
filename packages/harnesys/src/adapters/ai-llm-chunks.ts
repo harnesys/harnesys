@@ -3,6 +3,7 @@ import type { ToolDefinition } from '../ports/tools.ts';
 import { hoistEmbeddedSchemaDefs } from './ai-llm-normalize.ts';
 
 export { STREAM_CHUNK_SIZE } from '../constants.ts';
+export const STRUCTURED_OUTPUT_TOOL_NAME = 'structured_output';
 export interface CallModelResult {
   finishReason: string;
   text?: string;
@@ -75,12 +76,14 @@ export type StreamChunk =
       maxRetries: number;
       delayMs: number;
       message: string;
+      code?: string;
     }
   | {
       type: 'throttle';
       reason: 'rpm' | 'rpd' | 'tpm' | 'tpd';
       delayMs: number;
       message: string;
+      code?: string;
     }
   | {
       type: 'completed';

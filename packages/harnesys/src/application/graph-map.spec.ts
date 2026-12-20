@@ -93,3 +93,42 @@ describe('map worker child run', () => {
     });
   });
 });
+
+describe('map worker run wiring', () => {
+  test('child opts keep the worker runId, snapshot runId and model gate', async () => {
+    const state = new InMemoryRuntimeState('session-map-gate');
+    const parent: GraphOpts = {
+      agent: AGENT,
+      input: null,
+      state,
+      models: MODELS,
+      toolRegistry: new Map(),
+      plan: compileOrThrow(AGENT),
+      toolMessages: 'barrier',
+      agents: { resolve: () => undefined },
+    };
+    const gate = { quota: {}, concurrency: {} } as never;
+    const slots = { input: null, state: { items: ['one'] }, output: null, resume: null };
+    const prepared = prepareMap(NODE, parent, slots, 'map-node');
+    let captured: GraphOpts | undefined;
+    const childRunner = (opts: GraphOpts) => {
+      captured = opts;
+      return (async function* () {})();
+    };
+    const emissions: MapEmission[] = [];
+    for await (const emission of executeMap(
+      prepared,
+      { ...parent, modelGate: gate },
+      slots.state,
+      childRunner,
+    )) {
+      emissions.push(emission);
+    }
+    const workerId = emissions.find((e) => e.type === 'map.item.started')?.metadata.workerId;
+    expect(workerId).toBeString();
+    expect(captured?.runId).toBe(workerId);
+    expect(captured?.modelGate).toBe(gate);
+    const snapshot = await captured?.state.load();
+    expect(snapshot?.runId).toBe(workerId);
+  });
+});

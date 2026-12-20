@@ -5,7 +5,11 @@ import { definePack, registerPack } from '../domain/pack.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { ToolContext, ToolDefinition } from '../ports/tools.ts';
 import type { CapabilityUniverse, ModeCapabilityFields } from './capability-set.ts';
-import { projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
+import {
+  projectToolRegistry,
+  resolveCapabilitySet,
+  WORKFLOW_STEP_TOOL_POLICY,
+} from './capability-set.ts';
 import { effectiveSkillRegistry } from './packs/pack-run.ts';
 import { createLoadSkillTool } from './skills/create-load-skill-tool.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
@@ -544,5 +548,46 @@ describe('boundaries tool reasons', () => {
     expect(allowlistSet.registry.has('modes_list')).toBe(false);
     expect(allowlistSet.registry.has('modes_switch')).toBe(true);
     expect(allowlistSet.boundaries.toolReasons?.get('modes_list')).toBe('agent tools allowlist');
+  });
+});
+
+describe('workflow agent step tool policy', () => {
+  test('removes workflow/orchestration/delegation packs, agents group and ask_user without sandbox', () => {
+    const workflowTool = { ...toolOf('workflow_run'), group: 'workflows' };
+    const orchestrationTool = { ...toolOf('orchestrate'), group: 'orchestration' };
+    const agentTool = { ...toolOf('agents_spawn'), group: 'agents' };
+    const askUser = { ...toolOf('ask_user'), group: 'control', interactive: true };
+    const normal = { ...toolOf('read_file'), group: 'files' };
+    const def = defWith({
+      workflows: true,
+      orchestration: true,
+      agents: true,
+      files: true,
+      core: true,
+    });
+    const set = resolveCapabilitySet(def, {
+      registrations: [
+        packOfTools('workflows', [workflowTool]),
+        packOfTools('orchestration', [orchestrationTool]),
+        packOfTools('agents', [agentTool]),
+        packOfTools('files', [normal]),
+        packOfTools('core', [askUser]),
+      ],
+      baseRegistry: new Map(),
+      roster: [],
+      makeLoadTools: () => toolOf('load_tools'),
+      toolPolicy: WORKFLOW_STEP_TOOL_POLICY,
+      discoverTool: (name) =>
+        [workflowTool, orchestrationTool, agentTool, askUser, normal].find(
+          (entry) => entry.name === name,
+        ),
+    });
+    expect(set.registry.has('workflow_run')).toBe(false);
+    expect(set.registry.has('orchestrate')).toBe(false);
+    expect(set.registry.has('agents_spawn')).toBe(false);
+    expect(set.registry.has('ask_user')).toBe(false);
+    expect(set.registry.has('read_file')).toBe(true);
+    expect(set.discoverTool?.('workflow_run')).toBeUndefined();
+    expect(set.discoverTool?.('read_file')?.name).toBe('read_file');
   });
 });

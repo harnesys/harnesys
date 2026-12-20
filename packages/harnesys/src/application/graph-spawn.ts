@@ -834,6 +834,7 @@ async function runOneChild(input: {
     permissions: childPerms,
     paths: access?.paths ?? parent.paths,
     process: access?.process ?? parent.process,
+    ...(parent.modelGate !== undefined ? { modelGate: parent.modelGate } : {}),
     ...(parent.permissionGrants !== undefined ? { permissionGrants: parent.permissionGrants } : {}),
     models: parent.models,
     fileAccess: access?.fileAccess ?? parent.fileAccess,
@@ -1292,6 +1293,24 @@ function startBackgroundTarget(
   void settled
     .then((handle) => {
       release();
+      parent.childJournal?.(target.spawnId, {
+        eventId: crypto.randomUUID(),
+        type: handle.error !== undefined ? 'agent.failed' : 'agent.completed',
+        timestamp: Date.now(),
+        sessionId: parent.state.sessionId,
+        runId: target.spawnId,
+        agentId: target.def.id,
+        sequence: 0,
+        metadata: {
+          spawnId: target.spawnId,
+          agentId: target.def.id,
+          ...(handle.agentName !== undefined ? { agentName: handle.agentName } : {}),
+          ...(target.quota?.maxSteps !== undefined ? { quotaSteps: target.quota.maxSteps } : {}),
+          ...(handle.error !== undefined
+            ? { code: handle.error.code, message: handle.error.message }
+            : {}),
+        },
+      });
       wiring.backgroundReport({
         runId,
         threadId: handle.threadId,
