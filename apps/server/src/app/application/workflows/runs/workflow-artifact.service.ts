@@ -4,6 +4,7 @@ import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/wor
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
+import { WorkflowArtifactNotFoundException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 
 export interface ArtifactSpillResult {
@@ -77,6 +78,21 @@ export class WorkflowArtifactService {
       artifactRefs: [artifactId],
       artifactIds: [artifactId],
     };
+  }
+
+  async readContent(input: {
+    orgId: string;
+    artifactId: string;
+  }): Promise<{ artifact: WorkflowArtifactRecord; bytes: Uint8Array }> {
+    const artifact = await this.artifacts.find(input.orgId, input.artifactId);
+    if (artifact === undefined) {
+      throw new WorkflowArtifactNotFoundException(input.artifactId);
+    }
+    const bytes = await this.store.read(input.orgId, artifact.storageRef);
+    if (bytes === undefined) {
+      throw new WorkflowArtifactNotFoundException(input.artifactId);
+    }
+    return { artifact, bytes };
   }
 
   async sweepExpired(limit = 100): Promise<number> {

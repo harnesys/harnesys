@@ -173,7 +173,7 @@ describe('workflow runtime workspace integration', () => {
     const started = await h.startIssueRun.execute({
       orgId: h.orgId,
       context: { issueId },
-      body: { workflowId: WORKFLOW_ID, inputs: {}, comment: 'always' },
+      body: { workflowId: WORKFLOW_ID, inputs: {}, comment: 'always', confirm: true },
     });
     await h.driveUntil(async () => (await h.run(started.run.id)).status === 'completed');
     expect(h.scripts.executes[0]).toMatchObject({

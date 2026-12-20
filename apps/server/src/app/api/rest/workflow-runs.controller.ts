@@ -25,6 +25,8 @@ import type {
   RetryWorkflowRunResponse,
   RetryWorkflowStepBody,
   RetryWorkflowStepResponse,
+  SaveAmendmentAsVersionBody,
+  SaveAmendmentAsVersionResponse,
   StartWorkflowRunBody,
   StartWorkflowRunResponse,
   WorkflowRunEventsQuery,
@@ -35,11 +37,13 @@ import {
   ListWorkflowRunsQuerySchema,
   RetryWorkflowRunBodySchema,
   RetryWorkflowStepBodySchema,
+  SaveAmendmentAsVersionBodySchema,
   StartWorkflowRunBodySchema,
   WorkflowRunEventsQuerySchema,
 } from '@harnesys/contracts';
 import { CreateWorkflowAmendmentUseCase } from '../../application/workflows/amendments/create-workflow-amendment.use-case.ts';
 import { ListWorkflowAmendmentsUseCase } from '../../application/workflows/amendments/list-workflow-amendments.use-case.ts';
+import { SaveAmendmentAsVersionUseCase } from '../../application/workflows/amendments/save-amendment-as-version.use-case.ts';
 import { ControlWorkflowRunUseCase } from '../../application/workflows/control/control-workflow-run.use-case.ts';
 import { RetryWorkflowRunUseCase } from '../../application/workflows/control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../../application/workflows/control/retry-workflow-step.use-case.ts';
@@ -80,6 +84,7 @@ export class WorkflowRunsController {
     private readonly retryStep: RetryWorkflowStepUseCase,
     private readonly createAmendment: CreateWorkflowAmendmentUseCase,
     private readonly listAmendments: ListWorkflowAmendmentsUseCase,
+    private readonly saveAmendmentAsVersion: SaveAmendmentAsVersionUseCase,
     private readonly runs: WorkflowRunRepositoryPort,
     private readonly steps: WorkflowStepRepositoryPort,
     private readonly humanTasks: WorkflowHumanTaskRepositoryPort,
@@ -206,5 +211,24 @@ export class WorkflowRunsController {
     @Body(CreateWorkflowAmendmentBodySchema) body: CreateWorkflowAmendmentBody,
   ): Promise<CreateWorkflowAmendmentResponse> {
     return this.createAmendment.execute({ orgId, runId, body, principal });
+  }
+
+  @Post(':runId/amendments/:amendmentId/save-as-version')
+  @HttpCode(200)
+  @UseGuards(DeskWriteGuard)
+  saveAmendmentAsVersionRoute(
+    @Param('orgId') orgId: string,
+    @Param('runId') runId: string,
+    @Param('amendmentId') amendmentId: string,
+    @SessionPrincipal() principal: Principal,
+    @Body(SaveAmendmentAsVersionBodySchema) body: SaveAmendmentAsVersionBody,
+  ): Promise<SaveAmendmentAsVersionResponse> {
+    return this.saveAmendmentAsVersion.execute({
+      orgId,
+      runId,
+      amendmentId,
+      principal,
+      ...(body.changeNote === undefined ? {} : { changeNote: body.changeNote }),
+    });
   }
 }

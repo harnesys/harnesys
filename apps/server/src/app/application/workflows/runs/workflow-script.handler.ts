@@ -113,8 +113,8 @@ export async function executeScriptAttempt(
     ...(node.args === undefined ? {} : { args: node.args }),
     shell: scriptShellOf(node.shell),
     env: {
-      ...harnessEnv(ctx),
       ...(node.env ?? {}),
+      ...harnessEnv(ctx),
     },
     stdin: JSON.stringify(ctx.input ?? null),
     timeoutMs: node.timeoutS * 1000,

@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type {
   ActorRef,
   WorkflowBudget,
@@ -12,7 +12,9 @@ import {
   WorkflowValidationError,
 } from 'harnesys';
 import {
+  WorkflowRunConfirmationRequiredException,
   WorkflowRunConflictException,
+  WorkflowRunPolicyDeniedException,
   WorkflowRunValidationException,
 } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
@@ -22,6 +24,7 @@ import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workf
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
+import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 
 export interface LaunchWorkflowRunInput {
@@ -36,10 +39,14 @@ export interface LaunchWorkflowRunInput {
   initiator: ActorRef | null;
   parentRunId?: string;
   parentStepPath?: string;
+  /** Explicit user confirmation for preflight-confirmed runs (contract `confirm`). */
+  confirm?: boolean;
 }
 
 @Injectable()
 export class WorkflowRunLauncher {
+  private readonly logger: Logger;
+
   constructor(
     private readonly definitions: WorkflowDefinitionReaderPort,
     private readonly runs: WorkflowRunRepositoryPort,
@@ -47,7 +54,11 @@ export class WorkflowRunLauncher {
     private readonly kicker: WorkflowRunKickPort,
     private readonly settings: WorkflowRuntimeSettingsPort,
     private readonly clock: WorkflowClockPort,
-  ) {}
+    private readonly threadEvents: WorkflowThreadEventPort,
+    @Inject(Logger) logger: Logger,
+  ) {
+    this.logger = logger.child('workflow-run-launcher');
+  }
 
   async launch(input: LaunchWorkflowRunInput): Promise<WorkflowRunRecord> {
     if (input.idempotencyKey !== undefined) {
@@ -55,6 +66,17 @@ export class WorkflowRunLauncher {
       if (existing !== undefined) {
         return existing;
       }
+    }
+    const runtimeSettings = await this.settings.load(input.orgId);
+    if (!runtimeSettings.workflowsEnabled) {
+      throw new WorkflowRunPolicyDeniedException(
+        `workflows are disabled for organization ${input.orgId}`,
+        {
+          code: 'policy_denied',
+          setting: 'workflowsEnabled',
+          workflowId: input.workflowId,
+        },
+      );
     }
     const resolved = await this.definitions.resolvePublishedVersion(
       input.orgId,
@@ -94,7 +116,6 @@ export class WorkflowRunLauncher {
         { code: 'validation_error', errors: inputValidation.errors },
       );
     }
-    const runtimeSettings = await this.settings.load(input.orgId);
     const preflight = preflightWorkflow(spec, input.inputs, {
       limits: { agentConcurrencyDefault: runtimeSettings.workflowAgentConcurrency },
     });
@@ -103,6 +124,20 @@ export class WorkflowRunLauncher {
       throw new WorkflowRunValidationException(
         `workflow preflight failed: ${blocking.map((warning) => warning.message).join('; ')}`,
         { code: 'validation_error', warnings: blocking },
+      );
+    }
+    if (preflight.confirmationRequired && input.confirm !== true) {
+      throw new WorkflowRunConfirmationRequiredException(
+        `workflow ${input.workflowId} requires explicit confirmation before starting a run`,
+        {
+          code: 'confirmation_required',
+          workflowId: input.workflowId,
+          confirmationRequired: true,
+          steps: preflight.steps,
+          agentCalls: preflight.agentCalls,
+          scripts: preflight.scripts,
+          warnings: preflight.warnings,
+        },
       );
     }
     const now = new Date(this.clock.nowMs()).toISOString();
@@ -156,6 +191,34 @@ export class WorkflowRunLauncher {
       versionId: inserted.versionId,
       origin: inserted.origin,
     }, input.orgId);
+    if (
+      inserted.origin === 'thread' &&
+      inserted.originRef?.threadId !== undefined &&
+      inserted.parentRunId === null
+    ) {
+      try {
+        await this.threadEvents.recordRunStarted({
+          orgId: inserted.orgId,
+          runId: inserted.id,
+          workflowId: inserted.definitionId,
+          workflowName: inserted.definitionName ?? inserted.definitionId,
+          status: inserted.status,
+          origin: inserted.origin,
+          originRef: inserted.originRef,
+          at: inserted.createdAt,
+        });
+      } catch (error) {
+        this.logger.warn(
+          {
+            orgId: inserted.orgId,
+            runId: inserted.id,
+            threadId: inserted.originRef.threadId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'workflow run thread event failed',
+        );
+      }
+    }
     this.events.emitRun(inserted, 'created');
     this.kicker.kick(input.orgId, inserted.id);
     return inserted;

@@ -1,0 +1,205 @@
+import { describe, expect, test } from 'bun:test';
+import { parseThreadEventText, threadWakeView } from '@harnesys/studio-shared';
+import {
+  bindOrgTransactions,
+  unbindOrgTransactions,
+} from '../../../domain/persistence/transaction-context.ts';
+import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
+import type {
+  ThreadEventsPort,
+  ThreadRunEvent,
+} from '../../../domain/thread/thread-events.port.ts';
+import type { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
+import type { ThreadRecord } from '../../../domain/thread/thread.ts';
+import type { WorkflowRunStartedThreadEventInput } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
+import {
+  createSqliteWorkflowRuntimeStore,
+  type SqliteWorkflowRuntimeStore,
+} from './sql/workflow-runtime.sql.test-fixtures.ts';
+import {
+  LocalWorkflowThreadEventAdapter,
+  workflowRunThreadEventClientId,
+} from './local-workflow-thread-event.adapter.ts';
+
+class FakeThreadEvents {
+  emitted: Array<{ orgId: string; event: ThreadRunEvent }> = [];
+  emit(orgId: string, event: ThreadRunEvent): void {
+    this.emitted.push({ orgId, event });
+  }
+}
+
+const RUN_ID = '00000000-0000-4000-8000-000000000777';
+const WORKFLOW_ID = '00000000-0000-4000-8000-000000000888';
+const THREAD_ID = '00000000-0000-4000-8000-000000000999';
+const HIDDEN_THREAD_ID = '00000000-0000-4000-8000-000000000aaa';
+const NOW = '2026-01-02T03:04:05.000Z';
+
+async function insertThread(
+  store: SqliteWorkflowRuntimeStore,
+  id: string,
+  kind: 'chat' | 'workflow',
+): Promise<void> {
+  await store.transactions.runInTransaction(store.orgId, async () => {
+    await store.provider.openOrg(store.orgId);
+    await writeExecutorFor(store.orgId)
+      .insertInto('threads')
+      .values({
+        id,
+        org_id: store.orgId,
+        title: `thread ${id}`,
+        kind,
+        visibility: 'org',
+        dm_key: null,
+        auto_reply_agent_id: null,
+        policy: '{"version":1}',
+        last_thread_seq: 0,
+        conversation_count: 0,
+        parent_thread_id: null,
+        fork_at: null,
+        inherited_event_count: '0',
+        metadata: '{}',
+        issue_id: null,
+        run_profile_id: null,
+        workspace_ref: null,
+        archived_at: null,
+        created_at: NOW,
+        updated_at: NOW,
+      })
+      .execute();
+  });
+}
+
+function setup(threads: Array<{ id: string; kind: 'chat' | 'workflow' }>) {
+  const store = createSqliteWorkflowRuntimeStore();
+  bindOrgTransactions(store.transactions);
+  const events = new FakeThreadEvents();
+  const threadsRepo = {
+    findById: async (_orgId: string, id: string) =>
+      threads.some((thread) => thread.id === id)
+        ? ({ id, kind: threads.find((thread) => thread.id === id)?.kind } as ThreadRecord)
+        : undefined,
+  } as unknown as ThreadRepositoryPort;
+  const adapter = new LocalWorkflowThreadEventAdapter(
+    threadsRepo,
+    store.transactions,
+    store.provider,
+    events as unknown as ThreadEventsPort,
+  );
+  return { store, adapter, events };
+}
+
+function input(
+  overrides: Partial<WorkflowRunStartedThreadEventInput> = {},
+): WorkflowRunStartedThreadEventInput {
+  return {
+    orgId: 'org-placeholder',
+    runId: RUN_ID,
+    workflowId: WORKFLOW_ID,
+    workflowName: 'Nightly audit',
+    status: 'queued',
+    origin: 'thread',
+    originRef: { threadId: THREAD_ID, messageId: 'msg-1' },
+    at: NOW,
+    ...overrides,
+  };
+}
+
+describe('LocalWorkflowThreadEventAdapter', () => {
+  test('writes a parseable kind:workflow event into the origin transcript without waking an agent', async () => {
+    const { store, adapter, events } = setup([{ id: THREAD_ID, kind: 'chat' }]);
+    try {
+      await insertThread(store, THREAD_ID, 'chat');
+      const orgId = store.orgId;
+      await adapter.recordRunStarted(input({ orgId }));
+      const session = await store.provider.openOrg(orgId);
+      const rows = await session.kyselyReader
+        .selectFrom('run_events')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('thread_id', '=', THREAD_ID)
+        .where('conversational', '=', 1)
+        .execute();
+      expect(rows).toHaveLength(1);
+      const row = rows[0]!;
+      expect(row.client_event_id).toBe(workflowRunThreadEventClientId(RUN_ID));
+      const metadata = JSON.parse(row.metadata ?? '{}') as { text: string; origin?: string };
+      expect(metadata.origin).toBe('workflow');
+      const parsed = parseThreadEventText(metadata.text);
+      expect(parsed).not.toBeNull();
+      expect(parsed).toMatchObject({
+        kind: 'workflow',
+        source: WORKFLOW_ID,
+        code: RUN_ID,
+        badge: 'Nightly audit',
+        status: 'queued',
+        at: NOW,
+        title: 'Nightly audit',
+        fields: [
+          { label: 'Workflow', value: 'Nightly audit' },
+          { label: 'Run', value: RUN_ID },
+        ],
+        body: '',
+      });
+      expect(threadWakeView(metadata.text)).toEqual(parsed);
+      const queued = await session.kyselyReader
+        .selectFrom('thread_message_queue')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('thread_id', '=', THREAD_ID)
+        .execute();
+      expect(queued).toHaveLength(0);
+      expect(events.emitted).toHaveLength(1);
+      expect(events.emitted[0]).toMatchObject({
+        orgId,
+        event: { type: 'events', threadId: THREAD_ID },
+      });
+
+      // A repeated call for the same run is deduplicated by clientEventId.
+      await adapter.recordRunStarted(input({ orgId }));
+      const afterReplay = await session.kyselyReader
+        .selectFrom('run_events')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('thread_id', '=', THREAD_ID)
+        .where('conversational', '=', 1)
+        .execute();
+      expect(afterReplay).toHaveLength(1);
+      expect(events.emitted).toHaveLength(1);
+    } finally {
+      unbindOrgTransactions(store.transactions);
+      store.close();
+    }
+  });
+
+  test('skips hidden workflow threads, non-thread origins and missing threads', async () => {
+    const { store, adapter, events } = setup([
+      { id: HIDDEN_THREAD_ID, kind: 'workflow' },
+      { id: THREAD_ID, kind: 'chat' },
+    ]);
+    try {
+      await insertThread(store, HIDDEN_THREAD_ID, 'workflow');
+      await insertThread(store, THREAD_ID, 'chat');
+      const orgId = store.orgId;
+      await adapter.recordRunStarted(
+        input({ orgId, originRef: { threadId: HIDDEN_THREAD_ID } }),
+      );
+      await adapter.recordRunStarted(input({ orgId, origin: 'subflow' }));
+      await adapter.recordRunStarted(input({ orgId, origin: 'api' }));
+      await adapter.recordRunStarted(
+        input({ orgId, originRef: { threadId: '00000000-0000-4000-8000-000000000bbb' } }),
+      );
+      const session = await store.provider.openOrg(orgId);
+      const rows = await session.kyselyReader
+        .selectFrom('run_events')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('conversational', '=', 1)
+        .execute();
+      expect(rows).toHaveLength(0);
+      expect(events.emitted).toHaveLength(0);
+    } finally {
+      unbindOrgTransactions(store.transactions);
+      store.close();
+    }
+  });
+});

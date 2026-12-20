@@ -41,3 +41,21 @@ export class WorkflowAmendmentConflictException extends DomainException {
     super('WORKFLOW_AMENDMENT_CONFLICT', message, details, 409);
   }
 }
+
+export class WorkflowRunPolicyDeniedException extends DomainException {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super('policy_denied', message, details, 403);
+  }
+}
+
+export class WorkflowRunConfirmationRequiredException extends DomainException {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super('confirmation_required', message, details, 409);
+  }
+}
+
+export class WorkflowArtifactNotFoundException extends EntityNotFoundException {
+  constructor(artifactId: string) {
+    super(`Workflow artifact not found: ${artifactId}`, { artifactId });
+  }
+}
