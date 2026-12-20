@@ -319,6 +319,7 @@ export {
   updateThreadBinding,
   updateThreadIssue,
 } from './threads';
+export * from './workflows';
 export {
   deleteVaultEntry,
   listVault,
