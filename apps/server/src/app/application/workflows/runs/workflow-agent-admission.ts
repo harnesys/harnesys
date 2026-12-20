@@ -6,6 +6,7 @@ import type {
 } from '../../../domain/fleet/agent-step-admission.port.ts';
 import type { PlacementTrigger } from '../../../domain/fleet/pending-placement.ts';
 import type { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import type {
   PreAttemptDecline,
   PreAttemptFailure,
@@ -17,6 +18,7 @@ export interface AgentHandlerDeps {
   agents: AgentRegistryPort;
   admission?: AgentStepAdmissionPort;
   stepRunner: WorkflowAgentStepPort;
+  workspaces?: WorkflowWorkspaceResolverPort;
 }
 
 function triggerOf(session: WorkflowExecutionSession): PlacementTrigger {

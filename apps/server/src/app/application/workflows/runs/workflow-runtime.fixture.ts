@@ -52,12 +52,12 @@ import {
   MemoryWorkflowStepRepository,
   MemoryWorkflowStore,
 } from '../../../infra/workflows/runtime/memory/index.ts';
-
 const ORG_ID = 'org-1';
 const USER_ID = 'user-1';
 const ACTOR_ID = 'actor-user-1';
-
-export function createRuntimeHarness() {
+export function createRuntimeHarness(options: {
+  workspaces?: import('../../../domain/workflow/run/workflow-workspace.port.ts').WorkflowWorkspaceResolverPort;
+} = {}) {
   const clock = new ManualClock();
   const logger = nullLogger();
   const store = new MemoryWorkflowStore();
@@ -87,7 +87,6 @@ export function createRuntimeHarness() {
   const artifactService = new WorkflowArtifactService(artifacts, artifactStore, events, settings, clock);
   const settlementHook = new RecordingSettlementHook();
   const settlement = new WorkflowRunSettlementService(runs, events, settlementHook, kicker, clock, logger);
-
   const { actor, actorRef, actorPort, actorsResolver, sinkCalls, notifications } =
     createRuntimeActorMocks(ORG_ID, USER_ID);
   const humanTaskService = new WorkflowHumanTaskService(
@@ -129,10 +128,15 @@ export function createRuntimeHarness() {
     subflowLauncher: launcher,
     issueOperations,
     notifications,
+    ...(options.workspaces === undefined ? {} : { workspaces: options.workspaces }),
   });
   const graphRunner = new WorkflowGraphRunner({
     nodeExecutor,
-    containerDeps: { expressions, canceller },
+    containerDeps: {
+      expressions,
+      canceller,
+      ...(options.workspaces === undefined ? {} : { workspaces: options.workspaces }),
+    },
   });
   const coordinator = new WorkflowRunCoordinator(
     {
@@ -211,7 +215,6 @@ export function createRuntimeHarness() {
     kicker,
     clock,
   );
-
   async function tick(advanceMs = 0): Promise<void> {
     if (advanceMs !== 0) {
       clock.advance(advanceMs);
@@ -222,7 +225,6 @@ export function createRuntimeHarness() {
     }
     await kicker.idle();
   }
-
   async function driveUntil(
     predicate: () => Promise<boolean> | boolean,
     options: { maxTicks?: number; advanceMs?: number } = {},
@@ -236,7 +238,6 @@ export function createRuntimeHarness() {
     }
     return await predicate();
   }
-
   return {
     orgId: ORG_ID,
     userId: USER_ID,
@@ -276,6 +277,7 @@ export function createRuntimeHarness() {
     plans,
     canceller,
     issueOperations,
+    workspaces: options.workspaces,
     coordinator,
     startRun,
     startIssueRun,
@@ -345,5 +347,4 @@ export function createRuntimeHarness() {
     },
   };
 }
-
 export type RuntimeHarness = ReturnType<typeof createRuntimeHarness>;

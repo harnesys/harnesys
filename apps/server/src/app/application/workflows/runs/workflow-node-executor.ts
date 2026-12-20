@@ -6,6 +6,7 @@ import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/r
 import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import type { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
+import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import type { WorkflowExpressionPort } from 'harnesys';
 import {
   executeFailAttempt,
@@ -42,6 +43,7 @@ export interface WorkflowNodeExecutorDeps {
   subflowLauncher: WorkflowRunLauncher;
   issueOperations: WorkflowIssueOperations;
   notifications: WorkflowNotificationService;
+  workspaces?: WorkflowWorkspaceResolverPort;
 }
 
 export interface RunLeafInput {
@@ -63,8 +65,12 @@ export class WorkflowNodeExecutor {
       agents: deps.agents,
       ...(deps.admission === undefined ? {} : { admission: deps.admission }),
       stepRunner: deps.agentSteps,
+      ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
     };
-    this.scriptDeps = { executor: deps.scripts };
+    this.scriptDeps = {
+      executor: deps.scripts,
+      ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
+    };
     this.actionDeps = {
       issueOperations: deps.issueOperations,
       notifications: deps.notifications,
