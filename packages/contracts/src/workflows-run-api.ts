@@ -168,6 +168,85 @@ export const SaveAmendmentAsVersionResponseSchema = z.object({
 });
 export type SaveAmendmentAsVersionResponse = z.infer<typeof SaveAmendmentAsVersionResponseSchema>;
 
+export const WorkflowAgentExecutionModelSchema = z.object({
+  provider: z.string().nullable().default(null),
+  model: z.string().nullable().default(null),
+  effort: z.string().nullable().default(null),
+});
+export type WorkflowAgentExecutionModel = z.infer<typeof WorkflowAgentExecutionModelSchema>;
+
+export const WorkflowAgentExecutionAgentSchema = z.object({
+  id: z.string(),
+  found: z.boolean(),
+  name: z.string().nullable().default(null),
+  role: z.string().nullable().default(null),
+  color: z.string().nullable().default(null),
+  model: WorkflowAgentExecutionModelSchema.nullable().default(null),
+  effectiveModel: WorkflowAgentExecutionModelSchema.nullable().default(null),
+  declaredTools: z.array(z.string()).default([]),
+  nodeTools: z.array(z.string()).nullable().default(null),
+  effectiveTools: z.array(z.string()).default([]),
+  packs: z.array(z.string()).default([]),
+  permissions: z.record(z.string(), z.string()).default({}),
+});
+export type WorkflowAgentExecutionAgent = z.infer<typeof WorkflowAgentExecutionAgentSchema>;
+
+export const WorkflowAgentLlmCallSchema = z.object({
+  index: z.number().int().nonnegative(),
+  model: z.string().nullable().default(null),
+  promptTokens: z.number().int().nonnegative().default(0),
+  outputTokens: z.number().int().nonnegative().default(0),
+  cacheReadTokens: z.number().int().nonnegative().default(0),
+  cacheWriteTokens: z.number().int().nonnegative().default(0),
+  reasoningTokens: z.number().int().nonnegative().default(0),
+  durationMs: z.number().nullable().default(null),
+  costUsd: z.number().nullable().default(null),
+  finishReason: z.string().nullable().default(null),
+  text: z.string().nullable().default(null),
+  startedAt: z.string().nullable().default(null),
+});
+export type WorkflowAgentLlmCall = z.infer<typeof WorkflowAgentLlmCallSchema>;
+
+export const WorkflowAgentToolCallSchema = z.object({
+  toolCallId: z.string(),
+  name: z.string(),
+  status: z.enum(['requested', 'running', 'completed', 'failed', 'skipped']),
+  input: z.unknown().optional(),
+  output: z.unknown().optional(),
+  error: z.string().nullable().default(null),
+  sideEffect: z.string().nullable().default(null),
+  durationMs: z.number().nullable().default(null),
+  at: z.string().nullable().default(null),
+});
+export type WorkflowAgentToolCall = z.infer<typeof WorkflowAgentToolCallSchema>;
+
+export const GetWorkflowAgentStepExecutionResponseSchema = z.object({
+  runId: z.string().uuid(),
+  pathKey: z.string(),
+  attempt: z.number().int().positive(),
+  agent: WorkflowAgentExecutionAgentSchema,
+  usage: z.object({
+    modelCalls: z.number().int().nonnegative().default(0),
+    inputTokens: z.number().int().nonnegative().default(0),
+    outputTokens: z.number().int().nonnegative().default(0),
+    cacheReadTokens: z.number().int().nonnegative().default(0),
+    cacheWriteTokens: z.number().int().nonnegative().default(0),
+    costUsd: z.number().default(0),
+  }),
+  transcript: z.object({
+    threadId: z.string().nullable().default(null),
+    childRunId: z.string().nullable().default(null),
+    status: z.string().nullable().default(null),
+    userPrompt: z.string().nullable().default(null),
+    finalText: z.string().nullable().default(null),
+  }),
+  llmCalls: z.array(WorkflowAgentLlmCallSchema).default([]),
+  toolCalls: z.array(WorkflowAgentToolCallSchema).default([]),
+});
+export type GetWorkflowAgentStepExecutionResponse = z.infer<
+  typeof GetWorkflowAgentStepExecutionResponseSchema
+>;
+
 export const WorkflowRunEventsQuerySchema = z.object({
   fromSeq: z.coerce.number().int().nonnegative().optional(),
   follow: z.enum(['true', 'false']).optional(),
