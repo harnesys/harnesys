@@ -24,8 +24,27 @@
   }
 }
 
+.workflow-node-live-ring {
+  animation: workflow-node-live-ring 1.8s ease-out infinite;
+}
+
+@keyframes workflow-node-live-ring {
+  0% {
+    opacity: 0.9;
+  }
+  70%,
+  100% {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .workflow-flow .workflow-edge-active {
     animation: none;
+  }
+
+  .workflow-node-live-ring {
+    animation: none;
+    opacity: 0.55;
   }
 }

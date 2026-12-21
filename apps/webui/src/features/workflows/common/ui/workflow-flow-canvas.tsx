@@ -5,6 +5,7 @@ import {
   MarkerType,
   type OnConnect,
   type OnEdgesChange,
+  type OnMoveStart,
   type OnNodesChange,
   ReactFlow,
 } from '@xyflow/react';
@@ -40,6 +41,8 @@ export interface WorkflowFlowCanvasProps {
   onEdgeClick?: (edge: WorkflowCanvasEdge) => void;
   onPaneClick?: () => void;
   onSelectionChange?: (selection: WorkflowCanvasSelection) => void;
+  /** Fires when panning/zooming starts; `event === null` for programmatic moves. */
+  onMoveStart?: OnMoveStart;
   /** Inline subflow actions (expand/collapse, open subflow) used by node views. */
   actions?: WorkflowCanvasActions;
   children?: ReactNode;
@@ -62,6 +65,7 @@ export function WorkflowFlowCanvas({
   onEdgeClick,
   onPaneClick,
   onSelectionChange,
+  onMoveStart,
   actions,
   children,
   className,
@@ -100,6 +104,7 @@ export function WorkflowFlowCanvas({
           onNodeDoubleClick={onNodeDoubleClick ? (_, node) => onNodeDoubleClick(node) : undefined}
           onEdgeClick={onEdgeClick ? (_, edge) => onEdgeClick(edge) : undefined}
           onPaneClick={onPaneClick}
+          onMoveStart={onMoveStart}
           onSelectionChange={
             onSelectionChange
               ? ({ nodes: selectedNodes, edges: selectedEdges }) =>

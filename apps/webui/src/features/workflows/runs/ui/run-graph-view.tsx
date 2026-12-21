@@ -1,15 +1,17 @@
 import type { WorkflowGraph, WorkflowNode } from '@harnesys/contracts';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import { useMemo } from 'react';
 import {
   buildWorkflowCanvas,
   isWorkflowBodyContainer,
   layoutWorkflowGraph,
   type WorkflowCanvasEdgeOverlay,
-  WorkflowFlowCanvas,
   type WorkflowNodeOverlay,
   workflowNodeLabel,
 } from '@/features/workflows/common';
+import type { RunActiveNode } from '../model/run-active-node';
 import { moveRovingNodeId, type RunRovingKey } from '../model/run-drill';
+import { RunGraphCanvas } from './run-graph-canvas';
 import { RunGraphNodeList } from './run-graph-node-list';
 
 export const RUN_GRAPH_DIRECT_NODE_LIMIT = 150;
@@ -29,6 +31,8 @@ export interface RunGraphViewProps {
   overlays: Readonly<Record<string, WorkflowNodeOverlay>>;
   edgeOverlays: Readonly<Record<string, WorkflowCanvasEdgeOverlay>>;
   selectedNodeId: string | null;
+  activeNode: RunActiveNode | null;
+  activeNodeLabel: string | null;
   onSelectNode: (nodeId: string | null) => void;
   onDrillNode: (nodeId: string) => void;
   onExitDrill: () => void;
@@ -46,12 +50,75 @@ function isDrillable(node: WorkflowNode): boolean {
   return isWorkflowBodyContainer(node);
 }
 
+function RunGraphDirectCanvas({
+  graph,
+  overlays,
+  edgeOverlays,
+  selectedNodeId,
+  activeNode,
+  activeNodeLabel,
+  onSelectNode,
+  onDrillNode,
+}: {
+  graph: WorkflowGraph;
+  overlays: Readonly<Record<string, WorkflowNodeOverlay>>;
+  edgeOverlays: Readonly<Record<string, WorkflowCanvasEdgeOverlay>>;
+  selectedNodeId: string | null;
+  activeNode: RunActiveNode | null;
+  activeNodeLabel: string | null;
+  onSelectNode: (nodeId: string | null) => void;
+  onDrillNode: (nodeId: string) => void;
+}) {
+  const layout = useMemo(() => layoutWorkflowGraph(graph, { useSavedPositions: true }), [graph]);
+  const canvas = useMemo(
+    () =>
+      buildWorkflowCanvas({
+        graph,
+        rankdir: layout.rankdir,
+        positions: layout.positions,
+        overlays,
+        edgeOverlays,
+      }),
+    [graph, layout, overlays, edgeOverlays],
+  );
+  const activeNodeId = activeNode?.nodeId ?? null;
+  const flowNodes = useMemo(
+    () =>
+      canvas.nodes.map((node) => ({
+        ...node,
+        selected: node.id === selectedNodeId,
+        data: {
+          ...node.data,
+          active: activeNodeId !== null && node.id === activeNodeId,
+        },
+      })),
+    [canvas.nodes, selectedNodeId, activeNodeId],
+  );
+  return (
+    <RunGraphCanvas
+      nodes={flowNodes}
+      edges={canvas.edges}
+      activeNode={activeNode}
+      activeNodeLabel={activeNodeLabel}
+      onNodeClick={(nodeId) => onSelectNode(nodeId)}
+      onNodeDoubleClick={(node) => {
+        if (isDrillable(node.data.node)) {
+          onDrillNode(node.id);
+        }
+      }}
+      onPaneClick={() => onSelectNode(null)}
+    />
+  );
+}
+
 export function RunGraphView({
   graph,
   scopeKey,
   overlays,
   edgeOverlays,
   selectedNodeId,
+  activeNode,
+  activeNodeLabel,
   onSelectNode,
   onDrillNode,
   onExitDrill,
@@ -91,33 +158,17 @@ export function RunGraphView({
 
   let content: ReactNode;
   if (directRender) {
-    const layout = layoutWorkflowGraph(graph, { useSavedPositions: true });
-    const canvas = buildWorkflowCanvas({
-      graph,
-      rankdir: layout.rankdir,
-      positions: layout.positions,
-      overlays,
-      edgeOverlays,
-    });
-    const flowNodes = canvas.nodes.map((node) => ({
-      ...node,
-      selected: node.id === selectedNodeId,
-    }));
     content = (
-      <WorkflowFlowCanvas
+      <RunGraphDirectCanvas
         key={scopeKey}
-        nodes={flowNodes}
-        edges={canvas.edges}
-        readOnly
-        fitView
-        testId="run-graph-canvas"
-        onNodeClick={(node) => onSelectNode(node.id)}
-        onNodeDoubleClick={(node) => {
-          if (isDrillable(node.data.node)) {
-            onDrillNode(node.id);
-          }
-        }}
-        onPaneClick={() => onSelectNode(null)}
+        graph={graph}
+        overlays={overlays}
+        edgeOverlays={edgeOverlays}
+        selectedNodeId={selectedNodeId}
+        activeNode={activeNode}
+        activeNodeLabel={activeNodeLabel}
+        onSelectNode={onSelectNode}
+        onDrillNode={onDrillNode}
       />
     );
   } else {
